@@ -8,6 +8,7 @@ import {
     reloadLocationList,
 } from "../common/location-list.js"
 import { showSuccessSnackBar } from "../common/snackbar.js"
+import { reloadLocationRows } from "../search-results/location-rows.js"
 import { runSearch } from "../search-results/search.js"
 
 /**
@@ -55,11 +56,15 @@ export function registerLocationListeners(app) {
         },
     )
 
+    // Which cells name the Location or Category is not known here, so every loaded cell's Location
+    // row is read again
     document.body.addEventListener(Const.events.locationRenamed, async () => {
+        reloadLocationRows()
         await reloadLocationList(repoId())
     })
 
     document.body.addEventListener(Const.events.locationMoved, async () => {
+        reloadLocationRows()
         await reloadLocationList(repoId())
     })
 
@@ -70,9 +75,10 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets may now be in no Location, one of the Triage summary's counts and a TODO
-            // row's badge; which assets were in it is not known here, so every loaded cell's row is
-            // read again
+            // Its assets lose it, and may now be in no Location, one of the Triage summary's counts and
+            // a TODO row's badge; which assets were in it is not known here, so every loaded cell's
+            // rows are read again
+            reloadLocationRows()
             app.reloadTriage()
 
             await reloadLocationList(repoId())
@@ -142,7 +148,7 @@ export function registerLocationListeners(app) {
     )
 
     // What the dialog added: `added` is the server's count, and `assetIds` the picked assets it was of.
-    // Over a whole search it names none, so every loaded cell's TODO row is read again
+    // Over a whole search it names none, so every loaded cell's rows are read again
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {

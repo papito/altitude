@@ -8,8 +8,8 @@ import {
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { isExternalAsset } from "../search-results/cells.js"
+import { NONE } from "../search-results/row-refresh.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
-import { NONE } from "../search-results/todo-refresh.js"
 
 /**
  * A single-asset drop escalates to a batch when the asset is in the Selection; an excluded one is not,
@@ -212,10 +212,10 @@ export function registerAssetListeners(app) {
      * Runs the search on show again after an op whose cells the page cannot take off the grid: it shows what is left, or what
      * arrived meanwhile. The Selection goes at once, as picked assets are unpicked once an action has taken them. The new results
      * clear it too, but until they land it would say that everything is selected, over the old cells, and a second op could be
-     * started from it. Every count reloads, with no TODO row read again (`NONE`): the search renders every cell anew.
+     * started from it. Every count reloads, with no row read again (`NONE`): the search renders every cell anew.
      *
      * The op has no time limit, and its dialog can be closed while it runs. What the user has selected since is then theirs, and
-     * a search would clear it, so the grid stays as it is and every loaded cell's TODO row is read again. With a search out it
+     * a search would clear it, so the grid stays as it is and every loaded cell's rows are read again. With a search out it
      * would be cleared as that one lands, so there it is as if nothing were selected.
      */
     function showWhatIsLeft({ isSelectedSince }) {

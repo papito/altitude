@@ -6,8 +6,8 @@ import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
+import { NONE } from "../search-results/row-refresh.js"
 import { runSearch } from "../search-results/search.js"
-import { NONE } from "../search-results/todo-refresh.js"
 
 const CURATE_PARAM = "curate"
 
@@ -190,7 +190,7 @@ export function registerCurationListeners(app) {
     /**
      * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
      * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped. No
-     * TODO row is read again (`NONE`): the search renders every cell anew, and the cells still on screen until it lands are the
+     * row is read again (`NONE`): the search renders every cell anew, and the cells still on screen until it lands are the
      * outgoing grid's.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
@@ -221,7 +221,7 @@ export function registerCurationListeners(app) {
         let searching = null
         if (searchesAgain) {
             searching = runSearch()
-            // The search renders every cell anew, so no TODO row is read again
+            // The search renders every cell anew, so no row is read again
             app.assetActions.refreshCounts({ assetIds: NONE })
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =

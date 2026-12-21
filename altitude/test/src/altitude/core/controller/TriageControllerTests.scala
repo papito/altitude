@@ -389,17 +389,6 @@ import altitude.core.util.TriageSubset
   private def todosOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
     postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
 
-  private val todoEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
-
-  /** An answer's entries in its order, each its asset's ID and what it holds; the answer holds nothing else */
-  private def entriesOf(answer: requests.Response): List[(String, String)] = {
-    answer.statusCode shouldBe 200
-    answer.headers("content-type").head should include("text/html")
-    val text = answer.text()
-    withClue(s"Only entries in: $text\n")(todoEntry.replaceAllIn(text, "").replace("<!doctype html>", "").trim shouldBe "")
-    todoEntry.findAllMatchIn(text).map(entry => entry.group(1) -> entry.group(2)).toList
-  }
-
   /** The markup of the TODO row in `html`, from its opening tag to its closing one */
   private def todoMarkupOf(html: String): String = {
     val row = """(?s)<div class="triageTodos".*?</div>""".r.findFirstIn(html)
@@ -457,7 +446,7 @@ import altitude.core.util.TriageSubset
         val asked = List(allFour, undated).map(_.persistedId) ++ placeholders
         var answer: requests.Response = null
         todoReadsDuring { answer = todosOf(host, asked :+ allFour.persistedId) } shouldBe 1
-        val entries = entriesOf(answer)
+        val entries = rowEntriesOf(answer)
         entries.map(_._1) shouldBe asked.sorted
 
         val held = entries.toMap
@@ -468,7 +457,7 @@ import altitude.core.util.TriageSubset
           }
         for (id <- placeholders) withClue(s"$id: ")(held(id) shouldBe "")
 
-        entriesOf(todosOf(host, Nil)) shouldBe Nil
+        rowEntriesOf(todosOf(host, Nil)) shouldBe Nil
     }
   }
 
@@ -490,10 +479,10 @@ import altitude.core.util.TriageSubset
     login()
     withServer(App) {
       host =>
-        val ids = List.fill(Const.Triage.MAX_TODO_ASSETS + 1)(java.util.UUID.randomUUID.toString)
-        Const.Triage.MAX_TODO_ASSETS shouldBe 500
+        val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(java.util.UUID.randomUUID.toString)
+        Const.Search.MAX_ROW_ASSETS shouldBe 500
 
-        entriesOf(todosOf(host, ids.tail)).size shouldBe 500
+        rowEntriesOf(todosOf(host, ids.tail)).size shouldBe 500
 
         val tooMany = todosOf(host, ids)
         tooMany.statusCode shouldBe 400
@@ -536,7 +525,8 @@ import altitude.core.util.TriageSubset
         guest.headers("content-type").head should include("text/plain")
 
         val member = todosOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.User, Permissions.none))
-        entriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(asset.persistedId -> rowOf(TriageSubset.values*))
+        rowEntriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(
+          asset.persistedId -> rowOf(TriageSubset.values*))
     }
   }
 

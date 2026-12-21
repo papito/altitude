@@ -1,8 +1,11 @@
 package altitude.core.controller
 
+import altitude.test.Markup.cellsOf
+import altitude.test.Markup.divIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
+import java.net.HttpCookie
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -10,8 +13,10 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.Permissions
 
 @DoNotDiscover class LocationActionControllerTests extends ControllerTestCore {
   private val jsonHeaders = Map("Content-Type" -> "application/json")
@@ -937,6 +942,149 @@ import altitude.core.models.Folder
         requests
           .delete(s"$host/htmx/location/r/$repoId/", params = Map("id" -> repoId), headers = headers, check = false)
           .statusCode shouldBe 401
+    }
+  }
+
+  /** A request for Location rows with `body`, sent as `contentType`, by the session of `cookies` */
+  private def postRows(
+      host: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies,
+      contentType: String = "application/json") =
+    requests.post(
+      s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/rows",
+      headers = Map("Content-Type" -> contentType),
+      data = body,
+      cookies = cookies,
+      check = false
+    )
+
+  /** The Location rows of the assets, as the client asks for them: their IDs in one JSON array */
+  private def rowsOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
+    postRows(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
+
+  /** The Location row of the asset's cell in a page of results */
+  private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="locations"""")
+
+  test("The Location rows route answers each asset's row, as its cell has it, or a hidden empty row") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Location "Alba". An
+     * asset in Rome and Alba, one in Alba alone, one in no Location, and an asset of another Library in a Location of its own.
+     * Their Location rows asked for at once, with an unknown ID and one of the IDs twice.
+     *
+     * Assertions:
+     *
+     * The answer holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the order of the IDs,
+     * and nothing else. The entry of an asset in Locations holds the very Location row its cell has in Browse's results, which
+     * names its Locations. Every other entry holds the row of the cell in no Location, hidden and empty.
+     *
+     * Edge cases:
+     *
+     * The asset in no Location, the other Library's and the unknown ID each have the hidden empty row. An empty list of IDs is
+     * answered with no entry.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        val rome = locations.addLocation("Rome", 1, 2, Some(italy.persistedId))
+        val alba = locations.addLocation("Alba", 1, 2)
+        val inTwo = testContext.insertAssetAt(rome)
+        locations.addAssets(alba.persistedId, Set(inTwo.persistedId))
+        val inAlba = testContext.insertAssetAt(alba)
+        val inNone = testContext.insertAsset()
+        val grid = requests.get(s"$host/htmx/search/r/$repoId", cookies = testContext.cookies).text()
+
+        val mine = testContext.repository
+        val otherLibrary = testContext.persistRepository()
+        testApp.service.repository.switchContextToRepository(otherLibrary)
+        val foreign = testContext.insertAssetAt(locations.addLocation("Elsewhere", 3, 4), repository = Some(otherLibrary))
+        testApp.service.repository.switchContextToRepository(mine)
+        val unknownId = UUID.randomUUID.toString
+
+        val hiddenEmpty = List(inNone, foreign).map(_.persistedId) :+ unknownId
+        val asked = List(inTwo, inAlba).map(_.persistedId) ++ hiddenEmpty
+        val entries = rowEntriesOf(rowsOf(host, asked :+ inTwo.persistedId))
+        entries.map(_._1) shouldBe asked.sorted
+
+        val held = entries.map((id, row) => id -> row.trim).toMap
+        for ((asset, names) <- List(inTwo -> List("Alba", "Rome"), inAlba -> List("Alba"))) withClue(s"${asset.fileName}: ") {
+          held(asset.persistedId) shouldBe cellRowOf(grid, asset)
+          for (name <- names) held(asset.persistedId) should include(name)
+        }
+        for (id <- hiddenEmpty) withClue(s"$id: ")(held(id) shouldBe cellRowOf(grid, inNone))
+
+        rowEntriesOf(rowsOf(host, Nil)) shouldBe Nil
+    }
+  }
+
+  test("The Location rows route takes up to 500 asset UUIDs and refuses other input with a plain-text 400") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. Requests for the Location rows of 500 unknown IDs and of 501, and requests that are not an
+     * array of UUIDs under `assetIds`.
+     *
+     * Assertions:
+     *
+     * The 500 are answered an entry each. The 501, a request with no `assetIds`, one whose `assetIds` is no array, one with an
+     * entry that is no UUID, a body that is no JSON, and a form are each refused with a 400 in plain text.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(UUID.randomUUID.toString)
+        Const.Search.MAX_ROW_ASSETS shouldBe 500
+
+        rowEntriesOf(rowsOf(host, ids.tail)).size shouldBe 500
+
+        val refused = List(
+          "501" -> rowsOf(host, ids),
+          "no assetIds" -> postRows(host, "{}"),
+          "assetIds no array" -> postRows(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> rowsOf(host, List(ids.head, "not-a-uuid")),
+          "no JSON" -> postRows(host, "assetIds=" + ids.head),
+          "a form" -> postRows(host, "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+        )
+        for ((what, response) <- refused) withClue(s"$what: ") {
+          response.statusCode shouldBe 400
+          response.headers("content-type").head should include("text/plain")
+        }
+    }
+  }
+
+  test("The Location rows route answers a User without Permissions and refuses a Guest") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset in the Location "Alba", and two accounts logged in to it: a Guest and a User holding no Permission.
+     *
+     * Assertions:
+     *
+     * The Guest is answered 403 in plain text. The User is answered the asset's Location row, which names Alba.
+     */
+    val library = testContext.persistRepository()
+    val asset = testContext.insertAssetAt(testApp.service.location.addLocation("Alba", 1, 2))
+
+    withServer(App) {
+      host =>
+        val guest = rowsOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
+        guest.statusCode shouldBe 403
+        guest.headers("content-type").head should include("text/plain")
+
+        val user = sessionOf(host, library, AccountType.User, Permissions.none)
+        val member = rowEntriesOf(rowsOf(host, List(asset.persistedId), user))
+        member.map(_._1) shouldBe List(asset.persistedId)
+        member.head._2 should include("Alba")
     }
   }
 }

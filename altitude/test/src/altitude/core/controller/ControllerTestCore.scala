@@ -17,7 +17,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
-import org.scalatest.matchers.should.Matchers.shouldBe
+import org.scalatest.matchers.should.Matchers.*
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
@@ -192,6 +192,17 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
       logger.setAdditive(additive)
     }
     appender.list.asScala.count(_.getFormattedMessage.startsWith(prefix))
+  }
+
+  private val rowEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
+
+  /** An answer of rows of cells: its entries in order, each its asset's ID and what it holds; the answer holds nothing else */
+  def rowEntriesOf(answer: requests.Response): List[(String, String)] = {
+    answer.statusCode shouldBe 200
+    answer.headers("content-type").head should include("text/html")
+    val text = answer.text()
+    withClue(s"Only entries in: $text\n")(rowEntry.replaceAllIn(text, "").replace("<!doctype html>", "").trim shouldBe "")
+    rowEntry.findAllMatchIn(text).map(entry => entry.group(1) -> entry.group(2)).toList
   }
 
   /** The server's embedding of a description, which a Describe search's fixtures are placed around */

@@ -1,9 +1,18 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
+import {
+    LOCATIONS_FIELD,
+    reloadLocationRows,
+} from "../../search-results/location-rows.js"
 import { TRIAGE_TODOS_FIELD } from "../../search-results/metadata-fields.js"
 import { runSearch } from "../../search-results/search.js"
 import { reloadTriageTodos } from "../../search-results/todo-rows.js"
+
+const rowReloads = new Map([
+    [TRIAGE_TODOS_FIELD, reloadTriageTodos],
+    [LOCATIONS_FIELD, reloadLocationRows],
+])
 
 /**
  * The View settings dialog: one switch per grid metadata field, bound to the context's reactive
@@ -27,10 +36,8 @@ export function viewSettings() {
             }
 
             context.addGridMetadataField(field)
-            // No TODO row is read again while they are hidden, so those shown again are read anew
-            if (field === TRIAGE_TODOS_FIELD) {
-                reloadTriageTodos()
-            }
+            // No row is read again while hidden, so those shown again are read anew
+            rowReloads.get(field)?.()
         },
 
         hasTodosOption() {

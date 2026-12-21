@@ -6,12 +6,12 @@ import {
     refreshFolderCounts,
 } from "../common/folder-tree.js"
 import { showSuccessSnackBar, showWarningSnackBar } from "../common/snackbar.js"
+import { NONE } from "../search-results/row-refresh.js"
 import {
     isSearchOut,
     runSearch,
     searchAgain,
 } from "../search-results/search.js"
-import { NONE } from "../search-results/todo-refresh.js"
 
 export function registerExternalFolderListeners(app) {
     document.body.addEventListener(
