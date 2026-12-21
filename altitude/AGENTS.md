@@ -33,6 +33,7 @@ These apply to every change, server or frontend.
 
 - Use test-driven development with a strict red-green-refactor cycle, using integration tests. Skip TDD for
   documentation-only or configuration-only changes and for frontend-facing code.
+- Run only narrow, focused tests while working on a long task (that means controller, sqlite, postgres), and the sqlite suite when needed to check larger changes. Only run the full test suite at the end of the run.
 - Write the minimal code that keeps clarity, readability and maintainability. Minimal does not mean leaving dead or
   redundant code behind after a change or refactor.
 - **DO NOT add new migrations or bump the schema version.** A schema change goes into the original definitions of both
