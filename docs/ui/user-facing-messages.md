@@ -900,13 +900,11 @@ default by then: it opens on the default as pressed.
 
 > {what it does}
 
-> {screen}. Now {keys}.
-
 **Field:** Press the new keys (a placeholder; the field shows the keys pressed)
 
 **Under the field:**
 
-- Before a press: "Any key but Esc and Tab, alone or with Ctrl/Cmd, Alt or Shift."
+- Before a press: "Combine with Ctrl/Cmd, Alt, or Shift"
 - Its keys now: "That is its shortcut already."
 - Keys another shortcut has where this one is live, as a warning: "{keys} is taken in {screen}: “{what it does}”. Swap
   gives that one {its keys now}."
@@ -2033,7 +2031,6 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
 
 **The Keyboard shortcuts tab:**
 
-- The intro ends: "Click a shortcut's keys to change it. One with a lock cannot change."
 - A lock's title: "This shortcut cannot change"
 - A changed shortcut's Reset, its title: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}."; where another
   shortcut has the default by then, it opens Change shortcut instead. Where another tab gave the default away after the

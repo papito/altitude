@@ -97,7 +97,6 @@ import altitude.core.models.Shortcuts.Id
         val page = get(host, s"settings/preferences/r/$repoId").text()
         for (screen <- List("Everywhere", "Results grid", "Asset detail", "Edit panel", "Crop tool", "Curation"))
           page should include(s"<h2>$screen</h2>")
-        Markup.plain(page) should include("Click a shortcut's keys to change it. One with a lock cannot change.")
         page should include("""hx-get="/htmx/account/dialogs/shortcut?shortcut=keep-left"""")
         page should include("Keeps the left frame, or takes that back")
         page should include("Keeps the right frame, or takes that back")
@@ -111,7 +110,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("The editor says what the shortcut does, where and its keys now, and what each taken key would come to") {
+  test("The editor says what the shortcut does and what each taken key would come to") {
 
     /**
      * Setup:
@@ -121,9 +120,10 @@ import altitude.core.models.Shortcuts.Id
      *
      * Assertions:
      *
-     * The editor is the Change shortcut dialog with what the shortcut does, its screen and M. Its keys taken around Asset detail
-     * carry their words: the Face highlights' P is a swap, the Edit panel's Enter cannot change. Opened on P, it carries P as
-     * pressed. A changed shortcut's editor offers its reset by its default. An unknown shortcut is a 404.
+     * The editor is the Change shortcut dialog with what the shortcut does, and neither its screen nor its keys now. Its keys
+     * taken around Asset detail carry their words: the Face highlights' P is a swap, the Edit panel's Enter cannot change.
+     * Opened on P, it carries P as pressed. A changed shortcut's editor offers its reset by its default. An unknown shortcut is a
+     * 404.
      */
     loginAs(AccountType.User, Permissions.none)
 
@@ -132,7 +132,7 @@ import altitude.core.models.Shortcuts.Id
         val dialog = get(host, s"htmx/account/dialogs/shortcut?shortcut=${Id.DETAIL_PANEL}").text()
         dialog should include("""data-app-modal-title="Change shortcut"""")
         dialog should include("Opens or closes the Detail panel")
-        Markup.plain(dialog) should include("Asset detail. Now M.")
+        (Markup.plain(dialog) should not).include("Now M")
         Markup.plain(dialog) should include(
           "P is taken in Asset detail: “Shows or hides the Face highlights”. Swap gives that one M.")
         Markup.plain(dialog) should include(

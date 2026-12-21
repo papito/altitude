@@ -1,5 +1,4 @@
-/* The Change shortcut dialog: what the shortcut does, where and its keys now, the field, what the press comes to, then
-   the reset */
+/* The Change shortcut dialog: what the shortcut does, the field, what the press comes to, then the reset */
 #shortcutDialog .dialog-body {
   display: grid;
   row-gap: var(--space-4);

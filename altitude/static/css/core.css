@@ -369,6 +369,11 @@ kbd {
     font-size: var(--font-size-xs);
 }
 
+/* The "+" between the keys of a shortcut (`Shortcuts.html`) */
+.key-plus {
+    margin-inline: var(--space-3);
+}
+
 .action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;

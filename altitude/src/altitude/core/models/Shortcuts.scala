@@ -94,7 +94,7 @@ object Shortcuts:
     FixedShortcut(
       Everywhere,
       "`Esc`",
-      "Closes one open thing per press: a menu, the advanced search panel, a dialog or the map's pin panel"),
+      "Closes dialogs, pop-overs, modals, and also escapes your personal problems"),
     Shortcut(Id.SELECT_ALL, ResultsGrid, "Select all. Pressed again, puts back any excluded assets", "mod a"),
     FixedShortcut(
       ResultsGrid,
@@ -201,20 +201,23 @@ object Shortcuts:
   /** "Ctrl/Cmd+Shift+Z" */
   def text(keys: String): String = labelsOf(keys).mkString("+")
 
-  /** Each key a `kbd`, joined by "+" */
-  def html(keys: String): String = labelsOf(keys).map(label => s"<kbd>${HtmlFormat.escape(label).body}</kbd>").mkString("+")
+  /** The "+" that joins a key to the next key or gesture, apart so a stylesheet can space it */
+  private val PLUS = """<span class="key-plus">+</span>"""
 
-  /** A text with each key in backticks, as markup with each key a `kbd` */
+  /** Each key a `kbd`, joined by "+" */
+  def html(keys: String): String = labelsOf(keys).map(label => s"<kbd>${HtmlFormat.escape(label).body}</kbd>").mkString(PLUS)
+
+  /** A text with each key in backticks, as markup with each key a `kbd`, and a "+" beside a key marked as in [[html]] */
   def ticksHtml(text: String): String =
-    text
-      .split("`", -1)
-      .zipWithIndex
-      .map {
-        case (part, i) =>
-          val escaped = HtmlFormat.escape(part).body
-          if i % 2 == 1 then s"<kbd>$escaped</kbd>" else escaped
-      }
-      .mkString
+    val parts = text.split("`", -1)
+    parts.zipWithIndex.map {
+      case (part, i) =>
+        val escaped = HtmlFormat.escape(part).body
+        if i % 2 == 1 then s"<kbd>$escaped</kbd>"
+        else
+          val afterKey = if i > 0 && escaped.startsWith("+") then PLUS + escaped.drop(1) else escaped
+          if i < parts.length - 1 && afterKey.endsWith("+") then afterKey.dropRight(1) + PLUS else afterKey
+    }.mkString
 
   /** The plain text of [[ticksHtml]] */
   def ticksText(text: String): String = text.replace("`", "")

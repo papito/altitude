@@ -22,14 +22,6 @@
 
 @changeable(shortcut: Shortcut) = {
   @defining(s"shortcut-${shortcut.id}") { keysId =>
-    <button type="button"
-            id="@keysId"
-            data-app-shortcut-keys
-            class="action-button small"
-            title="Change shortcut"
-            aria-label="Change shortcut: @Shortcuts.ticksText(shortcut.label)"
-            hx-get="@editor(shortcut, None)"
-            @dialogAnchor(keysId)>@Html(Shortcuts.html(keys.keysOf(shortcut)))@shortcut.suffix@for(alias <- shortcut.alias if !keys.isChanged(shortcut)) { or @Html(Shortcuts.html(alias))}</button>
     @if(keys.isChanged(shortcut)) {
       @defining(s"Reset to ${Shortcuts.text(shortcut.keys)}") { title =>
         @if(keys.taken(shortcut, shortcut.keys).isDefined) {
@@ -47,6 +39,14 @@
         }
       }
     }
+    <button type="button"
+            id="@keysId"
+            data-app-shortcut-keys
+            class="action-button small"
+            title="Change shortcut"
+            aria-label="Change shortcut: @Shortcuts.ticksText(shortcut.label)"
+            hx-get="@editor(shortcut, None)"
+            @dialogAnchor(keysId)>@Html(Shortcuts.html(keys.keysOf(shortcut)))@shortcut.suffix@for(alias <- shortcut.alias if !keys.isChanged(shortcut)) { or @Html(Shortcuts.html(alias))}</button>
   }
 }
 
@@ -82,16 +82,11 @@
 }
 
 <section id="shortcuts" role="tabpanel" aria-labelledby="shortcutsTab" data-app-shortcuts-url="@Urls.Account.shortcuts()">
-  <div class="shortcuts-head">
-    <p>Single-letter keys work while no text field has focus. "Ctrl/Cmd" means either key on any platform, but on a Mac use Cmd
-      for clicks and drags, since Ctrl+click opens the browser's context menu. Click a shortcut's keys to change it. One with a
-      lock cannot change.</p>
-    <button type="button"
-            id="resetShortcutsBtn"
-            class="action-button small"@if(keys.changes.isEmpty) { disabled}
-            hx-get="@Urls.Account.resetShortcutsDialog()"
-            @dialogAnchor("resetShortcutsBtn")>Reset all</button>
-  </div>
+  <button type="button"
+          id="resetShortcutsBtn"
+          class="action-button small"@if(keys.changes.isEmpty) { disabled}
+          hx-get="@Urls.Account.resetShortcutsDialog()"
+          @dialogAnchor("resetShortcutsBtn")>Reset all</button>
 
   @for(screen <- Shortcuts.screens) {
     <section class="form-group">

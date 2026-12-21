@@ -42,7 +42,6 @@
     }
     <div class="dialog-body">
         <p>@Html(Shortcuts.ticksHtml(shortcut.what))</p>
-        <p class="shortcut-hint">@shortcut.screen.label. Now @Html(Shortcuts.html(keys.keysOf(shortcut)))@shortcut.suffix.</p>
         <input type="text"
                readonly
                data-app-shortcut-field
@@ -56,7 +55,7 @@
                x-on:keyup="release($event)">
         <div id="shortcutMessage" aria-live="polite">
             <template x-if="verdict === 'idle'">
-                <p class="shortcut-hint">Any key but <kbd>Esc</kbd> and <kbd>Tab</kbd>, alone or with <kbd>Ctrl/Cmd</kbd>, <kbd>Alt</kbd> or <kbd>Shift</kbd>.</p>
+                <p class="shortcut-hint">Combine with <kbd>Ctrl/Cmd</kbd>, <kbd>Alt</kbd>, or <kbd>Shift</kbd></p>
             </template>
             <template x-if="verdict === 'same'">
                 <p class="shortcut-hint">That is its shortcut already.</p>

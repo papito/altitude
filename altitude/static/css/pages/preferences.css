@@ -1,24 +1,22 @@
-/* User Preferences' Keyboard shortcuts tab: the intro with Reset all beside it, a group to a screen laid out as the
-   Defaults form's are (htmx/settings_form.css), then the focused controls' table */
+/* User Preferences' Keyboard shortcuts tab: Reset all, a group to a screen laid out as the Defaults form's are
+   (htmx/settings_form.css), then the focused controls' table */
 #shortcuts p {
   margin: 0;
 }
 
-#shortcuts .shortcuts-head {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-6);
-  align-items: start;
+#resetShortcutsBtn {
+  justify-self: end;
 }
 
-/* The keys and a changed shortcut's Reset share the row, the keys' track as wide as a number field of the form unless
-   they need more */
+/* A row spans the tab: the words take what the keys leave, the keys keep the right edge on one line */
+#shortcuts .form-group {
+  grid-template-columns: 1fr max-content;
+  column-gap: var(--space-9);
+}
+
 #shortcuts .control {
-  grid-template-columns: minmax(var(--settings-field-width), max-content) max-content 1fr;
-}
-
-#shortcuts .control > button {
-  justify-self: start;
+  display: flex;
+  justify-content: end;
   white-space: nowrap;
 }
 

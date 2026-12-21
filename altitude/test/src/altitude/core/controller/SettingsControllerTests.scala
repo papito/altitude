@@ -118,7 +118,7 @@ import altitude.core.models.Settings
      * Assertions:
      *
      * The page answers 200 with its Keyboard shortcuts tab and the shortcuts table, and the nav's Settings menu marks User
-     * Preferences as the page shown.
+     * Preferences as the page shown. The "+" that joins two keys, or a key and a mouse gesture, is marked to be spaced.
      */
     for (accountType <- List(AccountType.Admin, AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -129,7 +129,8 @@ import altitude.core.models.Settings
           val page = requests.get(preferencesUrl(host, repoId), cookies = testContext.cookies, check = false)
           page.statusCode shouldBe 200
           page.text() should include("Keyboard shortcuts")
-          page.text() should include("<kbd>Ctrl/Cmd</kbd>+<kbd>A</kbd>")
+          page.text() should include("""<kbd>Ctrl/Cmd</kbd><span class="key-plus">+</span><kbd>A</kbd>""")
+          page.text() should include("""<kbd>Shift</kbd><span class="key-plus">+</span>click""")
           (page.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = true))
       }
     }
