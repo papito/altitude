@@ -188,8 +188,8 @@ The Locations tab works as the **Albums tab** does, with one level of nesting an
 A Category holds no assets, so it has no count, takes no drop, searches nothing and is never green.
 
 The Add to location dialog announces `assetsAddedToLocation` with the same detail as the album's. After picked assets
-only their cells' TODO rows are read again, and after a whole search, which names none, those of every loaded cell
-(**TODO row**, `docs/ui/results.md`).
+only their cells' TODO and Location rows are read again, and after a whole search, which names none, those of every
+loaded cell (**TODO row**, **Location row**, `docs/ui/results.md`).
 
 ## Location pin editor
 

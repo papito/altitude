@@ -139,8 +139,8 @@ configures a fragment (`data-app-dialog-*`, `data-app-success-*`), are read from
 
 - **`data-asset-id` belongs to the grid's thumbnail boxes**, and a lookup by it finds every cell of an asset: a Location
   grouping shows one once per Location, so a cell is never looked up by its element's ID. Anything else that names an
-  asset has an attribute of its own. The Detail panel and the TODO rows have `data-app-asset-id`, and a frame in
-  Curation's rail `data-frame-id`.
+  asset has an attribute of its own. The Detail panel and the TODO and Location rows have `data-app-asset-id`, and a
+  frame in Curation's rail `data-frame-id`.
 - Two controls whose clicks are both heard on the body need two attributes, as the two Dock side menus have.
 - A key of `Const.attributes` need not match its attribute: `loupeLevel` is `data-level`, and `sequenceId` is
   `data-app-sequence-id`, which `dataset` reads as `appSequenceId`.
