@@ -18,10 +18,10 @@
  * event that asks for it (`listeners/assets.js`), so this module reads no store that a page may not have.
  *
  * In Asset detail, outside text fields and while the Edit panel's warning is closed: its shortcuts and
- * the Edit panel's, the Crop tool's while it is open. A focused control keeps the keys it takes itself
- * (`isTakenByFocus`). Previous and next asset repeat while held, the others ignore repeats; holding Show
- * original shows an edited asset's original until the key is released. Enter is Done while changes are
- * held, unless on a control. The Edit panel's state is read through `common/edit-keys.js`, so this module
+ * the Edit panel's, the Crop tool's while it is open. A focused control keeps the keys it takes itself:
+ * those it cancels, and those `isTakenByFocus` names. Previous and next asset repeat while held, the
+ * others ignore repeats; holding Show original shows an edited asset's original until the key is
+ * released. Enter is Done while changes are held, unless on a control. The Edit panel's state is read through `common/edit-keys.js`, so this module
  * imports no edit module.
  */
 import { closeOpenContextMenu } from "./alpine/components/context-menu.js"
@@ -109,7 +109,8 @@ document.addEventListener("keydown", (event) => {
     if (
         getActiveModalHost() !== ModalHost.assetDetail ||
         isTextEditingTarget(event.target) ||
-        isLeaveDialogOpen()
+        isLeaveDialogOpen() ||
+        event.defaultPrevented
     ) {
         return
     }
@@ -179,9 +180,9 @@ const PLAYER_KEYS = new Set([
 const ARROWS = new Set(["arrowleft", "arrowright", "arrowup", "arrowdown"])
 
 /**
- * Whether the focused control takes the press itself: the player its own keys, its sliders, the Detail
- * panel's divider and the Edit panel's tools the arrows, with Shift too (the crop's step of 10), the Detail
- * panel and the Edit panel's tools Space, a button or a link Enter. Space on Asset detail's toolbar is still
+ * Whether the focused control takes a press it does not cancel: the player its own keys, its sliders,
+ * the Detail panel's divider and the Edit panel's tools the arrows, with Shift too (the crop's step of
+ * 10), the Detail panel and the Edit panel's tools Space, a button or a link Enter. Space on Asset detail's toolbar is still
  * Play or pause.
  */
 function isTakenByFocus(event) {

@@ -551,12 +551,14 @@ export function editPanel() {
          */
         curveKey(event) {
             const recipe = panel?.recipe()
+            // AltGr is reported as Ctrl+Alt
+            const altGraph = event.getModifierState("AltGraph")
             if (
                 !recipe ||
                 !this.ready ||
-                event.ctrlKey ||
-                event.metaKey ||
-                event.altKey
+                ((event.ctrlKey || event.metaKey) && !altGraph) ||
+                // A layout may need Option or AltGr to type `[`, `]` or `+`
+                ((event.altKey || altGraph) && event.key.length > 1)
             ) {
                 return
             }

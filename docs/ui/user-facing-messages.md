@@ -2040,7 +2040,9 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
   snackbar says "“{shortcut label}” already uses {keys} in {screen}."
 - Above the table for focused controls: "Fixed shortcuts for focused controls."
 - In that table, the Move to folder filter box: "First match / Most recent destination". The video player's P key:
-  "Toggles picture-in-picture and may toggle Face highlights".
+  "Toggles picture-in-picture and may toggle Face highlights". The video player's ? key: "Opens the player's own list of
+  shortcuts, where ← →, F, M, and C do not apply". The map's `+` or `=` / `-`: "Zooms in / out by one level, or three
+  with Shift. A + typed with Shift zooms three."
 
 **Shortcut descriptions**, grouped by screen. Where a description has several sentences, the list shows the first
 sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
