@@ -41,6 +41,7 @@
 @import "htmx/add_to_album_dialog.css";
 @import "htmx/merge_people_modal.css";
 @import "htmx/choose_person_cover_face_modal.css";
+@import "htmx/discard_person_dialog.css";
 @import "htmx/triage_summary.css";
 @import "htmx/batch_confirm_dialog.css";
 @import "htmx/move_to_folder_dialog.css";

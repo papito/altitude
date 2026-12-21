@@ -99,9 +99,12 @@ the layout. It names no folder, since in the Trash a trigger with a `folderId`, 
 
 **A Person's title** is rendered by `htmx/person`. `#person` is the block itself, the drop zone of a merge
 (`js/dragdrop/people.js`) and the target of Hide, Show and Discard, whose routes answer `htmx/person_inner`. Which of
-those links shows follows the Person's number of Faces, so what changes a Person's name or Faces from elsewhere calls
+those buttons shows follows the Person's number of Faces, so what changes a Person's name or Faces from elsewhere calls
 `reloadPersonTitle` (`js/search-results/person-title.js`). It does nothing unless the title is that Person's. For a holder
-of Edit metadata the name is a button that opens Rename person, the People tab's popover dialog, anchored to it.
+of Edit metadata the name is a button that opens Rename person, the People tab's popover dialog, anchored to it. For a
+holder of Organize the cover is a button that opens Change cover image, and Discard asks first, in a popover dialog that
+the title holds as a `<template>` (`htmx/discard_person_dialog`). The title paints a gradient of its own over the pane's
+background.
 
 **A folder's title** is its path, each folder above a search trigger. The root folder has none, as it is the whole
 Library. In an External folder the icon has that one's eye (`includes/scope_icon`), as have the folder's chip and the

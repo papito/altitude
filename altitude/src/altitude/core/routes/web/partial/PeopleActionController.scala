@@ -70,7 +70,7 @@ class PeopleActionController(using logger: Logger) extends BaseController:
       cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
     }
 
-  /** A person's results title, read again after a Face correction because its Hide and Discard links depend on the count */
+  /** A person's results title, read again after a Face correction because its Hide and Discard buttons depend on the count */
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/p/:personId/title")
   def showPersonTitle(repoId: String, personId: String)(using request: Request): Response[String] =

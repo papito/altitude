@@ -199,7 +199,7 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 - The number on the People tab is what opening the Person finds (`ListedPerson.visibleCount`, read in one snapshot):
   the count, less their triaged assets while those are hidden. Whoever has none left is not listed, and a list that this
   empties says so (`ListedPeople.leftOffByTriage`). Only the number follows the switch: the buckets, the Hide and
-  Discard links and the direction of a merge by drag go by the whole count.
+  Discard buttons and the direction of a merge by drag go by the whole count.
 
 ### Covers and people with no Face
 
