@@ -172,7 +172,8 @@ server.secure_cookies=false
 `ALTITUDE_HOST=0.0.0.0` and `ALTITUDE_SECURE_COOKIES=false` in the environment do the same. The first takes requests on
 every network interface of the machine. The second lets the session cookie travel over plain HTTP, as
 [Sign in from another machine](README-DOCKER.md#sign-in-from-another-machine) in the Docker guide explains, and every
-start then logs a warning that says so. `server.port`, or `ALTITUDE_PORT`, moves it off port 8080.
+start then logs a warning that says so. `server.port`, or `ALTITUDE_PORT`, moves it off port 8080; 0 takes any free
+port, which the start logs.
 
 Anywhere else, keep both lines out and serve HTTPS through a reverse proxy, as [HTTPS](README-DOCKER.md#https) in the
 Docker guide shows: a proxy on the same machine reaches the jar on `localhost` as it is.

@@ -584,15 +584,15 @@ object Altitude:
           "config file, to the address to listen on (0.0.0.0 for every network interface), or leave it unset for localhost")
     host
 
-  /** Require a port from 1 to 65535 before opening any resources. */
+  /** Require a port from 0 to 65535 before opening any resources; 0 binds any free port. */
   def serverPortOf(config: Config): Int =
     // As text, so a fraction is refused, where `getInt` would drop what follows the point
     val value = config.getString(Const.Conf.SERVER_PORT)
-    value.toIntOption.filter(port => port >= 1 && port <= 65535).getOrElse {
+    value.toIntOption.filter(port => port >= 0 && port <= 65535).getOrElse {
       throw IllegalStateException(
         s"""${Const.Conf.SERVER_PORT} is "$value", which is no port number: set """ +
-          s"the ALTITUDE_PORT environment variable, or ${Const.Conf.SERVER_PORT} in the config file, to a whole number from 1 " +
-          "to 65535")
+          s"the ALTITUDE_PORT environment variable, or ${Const.Conf.SERVER_PORT} in the config file, to a whole number from 0 " +
+          "(any free port) to 65535")
     }
 
   // Include `fakeowner` for possible Docker Desktop VirtioFS host mounts. Match FUSE file system types by prefix so variants are
