@@ -1,11 +1,43 @@
-/* User Preferences' Keyboard shortcuts tab: the intro, then a table under each heading */
-#shortcuts {
-  display: grid;
-  row-gap: var(--section-vertical-space);
-}
-
+/* User Preferences' Keyboard shortcuts tab: the intro with Reset all beside it, a group to a screen laid out as the
+   Defaults form's are (htmx/settings_form.css), then the focused controls' table */
 #shortcuts p {
   margin: 0;
+}
+
+#shortcuts .shortcuts-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* The keys and a changed shortcut's Reset share the row, the keys' track as wide as a number field of the form unless
+   they need more */
+#shortcuts .control {
+  grid-template-columns: minmax(var(--settings-field-width), max-content) max-content 1fr;
+}
+
+#shortcuts .control > button {
+  justify-self: start;
+  white-space: nowrap;
+}
+
+/* A shortcut's keys in the list: pills, filled as the nav's counts are, the size of the labels. A key in running text
+   keeps the kbd box. */
+#shortcuts :is(.control, td.keys) kbd {
+  padding: var(--chip-padding);
+  border: none;
+  border-radius: var(--chip-border-radius);
+  background-color: var(--theme-accent);
+  color: var(--theme-on-accent);
+  font-size: var(--font-size-medium);
+}
+
+/* After the keys of a shortcut that cannot change */
+#shortcuts .fa-lock {
+  margin-left: var(--space-3);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xs);
 }
 
 #shortcuts table {
@@ -31,6 +63,6 @@
 }
 
 /* A shortcut's keys stay on one line */
-#shortcuts td:first-child {
+#shortcuts td.keys {
   white-space: nowrap;
 }

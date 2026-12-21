@@ -110,6 +110,19 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
     val sql = s"UPDATE account SET ${FieldConst.User.PASSWORD_HASH} = ? WHERE ${FieldConst.ID} = ?"
     updateByBySql(sql, List(passwordHash, id))
 
+  override def getShortcuts(id: String): Option[String] = shortcutsOf(id, lock = "")
+
+  override def lockShortcuts(id: String): Option[String] = shortcutsOf(id, lock = forNoKeyUpdate)
+
+  // jsonb on PostgreSQL, read back as text
+  private def shortcutsOf(id: String, lock: String): Option[String] =
+    manyBySqlQuery(s"SELECT ${FieldConst.User.SHORTCUTS} FROM account WHERE ${FieldConst.ID} = ? $lock", List(id)).headOption
+      .map(_(FieldConst.User.SHORTCUTS).toString)
+
+  override def setShortcuts(id: String, json: String): Int =
+    val sql = s"UPDATE account SET ${FieldConst.User.SHORTCUTS} = $jsonFunc WHERE ${FieldConst.ID} = ?"
+    updateByBySql(sql, List(json, id))
+
   override def recordLogin(id: String): Unit =
     val sql = s"UPDATE account SET ${FieldConst.User.LAST_LOGIN_AT} = ? WHERE ${FieldConst.ID} = ?"
     updateByBySql(sql, List(nativeUtcTimestamp(Util.utcNow), id)): Unit

@@ -40,6 +40,7 @@ object FieldConst:
     val NEW_LIBRARY_PERMISSIONS = "new_library_permissions"
     val CREATED_BY_ACCOUNT_ID = "created_by_account_id"
     val LAST_LOGIN_AT = "last_login_at"
+    val SHORTCUTS = "shortcuts"
     // Error keys of the account rules for what has no column: the password and the grants
     val PASSWORD = "password"
     val GRANTS = "grants"

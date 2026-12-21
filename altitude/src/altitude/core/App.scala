@@ -47,6 +47,7 @@ import altitude.core.routes.web.partial.SearchPanelController
 import altitude.core.routes.web.partial.SearchResultsController
 import altitude.core.routes.web.partial.SettingsFormController
 import altitude.core.routes.web.partial.SetupFormController
+import altitude.core.routes.web.partial.ShortcutController
 import altitude.core.routes.web.partial.TrashActionController
 import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
@@ -243,6 +244,7 @@ object App extends cask.Main:
     new LibraryActionController,
     new UserActionController,
     new OwnPasswordController,
+    new ShortcutController,
     new AccountInfoController,
     new AlbumActionController,
     new LocationActionController,

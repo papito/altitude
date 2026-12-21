@@ -1,0 +1,129 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.FixedShortcut
+@import altitude.core.models.Shortcut
+@import altitude.core.models.ShortcutChange
+@import altitude.core.models.ShortcutKeys
+@import altitude.core.models.Shortcuts
+@import play.twirl.api.Html
+
+@* The Keyboard shortcuts tab of User Preferences, which the page reads again after a change: a section to a screen, laid out as
+   a group of the Defaults form, then the focused controls' table. The keys of a shortcut that can change open its editor; a
+   changed one has a Reset, which opens the editor on the default when another shortcut has it by now. *@
+@(keys: ShortcutKeys)
+
+@ticks(text: String) = @{ Html(Shortcuts.ticksHtml(text)) }
+
+@dialogAnchor(id: String) = {style="anchor-name: --@id" data-app-dialog-anchor="@id" hx-target="#popoverContent" hx-swap="innerHTML"}
+
+@editor(shortcut: Shortcut, pressed: Option[String]) = @{
+  Urls.withQuery(Urls.Account.shortcutDialog(), (Api.Field.Shortcut.SHORTCUT -> shortcut.id) +: pressed.map(Api.Field.Shortcut.KEYS -> _).toSeq*)
+}
+
+@changeable(shortcut: Shortcut) = {
+  @defining(s"shortcut-${shortcut.id}") { keysId =>
+    <button type="button"
+            id="@keysId"
+            data-app-shortcut-keys
+            class="action-button small"
+            title="Change shortcut"
+            aria-label="Change shortcut: @Shortcuts.ticksText(shortcut.label)"
+            hx-get="@editor(shortcut, None)"
+            @dialogAnchor(keysId)>@Html(Shortcuts.html(keys.keysOf(shortcut)))@shortcut.suffix@for(alias <- shortcut.alias if !keys.isChanged(shortcut)) { or @Html(Shortcuts.html(alias))}</button>
+    @if(keys.isChanged(shortcut)) {
+      @defining(s"Reset to ${Shortcuts.text(shortcut.keys)}") { title =>
+        @if(keys.taken(shortcut, shortcut.keys).isDefined) {
+          <button type="button" class="action-button small" title="@title" hx-get="@editor(shortcut, Some(shortcut.keys))" @dialogAnchor(keysId)>Reset</button>
+        } else {
+          <button type="button"
+                  class="action-button small"
+                  title="@title"
+                  hx-put="@Urls.Account.resetShortcut()"
+                  hx-vals='{"@Api.Field.Shortcut.SHORTCUT": "@shortcut.id"}'
+                  hx-json-enc
+                  hx-swap="none"
+                  data-app-success-event="SHORTCUTS_CHANGED_EVENT"
+                  data-app-success-detail="@ujson.write(ujson.Obj(Api.Field.Shortcut.MESSAGE -> ShortcutChange.Reset(shortcut.keys).message, Api.Field.Shortcut.SHORTCUT -> shortcut.id))">Reset</button>
+        }
+      }
+    }
+  }
+}
+
+@onControl = @{ List(
+  ("`↑` `↓` `Home` `End`", "Any menu", "Moves through the options"),
+  ("`Enter` or `Space`", "Any menu", "Picks the option"),
+  ("Arrow keys", "Divider of the explorer, Detail panel or Edit panel", "Resizes the panel by 1%, or 5% with `Shift`"),
+  ("`Home` / `End` / `Enter`", "The same dividers", "Smallest / largest / default size"),
+  ("`Enter` / `Shift`+`Enter`", "Advanced search, Describe", "Searches / starts a new line"),
+  ("`↑` `↓`, `Enter`, `Esc`", "Advanced search filters, People field in the Detail panel", "Moves through the suggestions, picks one, closes the list"),
+  ("`Backspace` in an empty field", "Advanced search filters", "Removes the last chip"),
+  ("`Enter` / `Esc`", "Advanced search, date field", "Opens / closes the calendar"),
+  ("Arrow keys", "Advanced search, calendar", "Moves by a day or a week"),
+  ("`Ctrl`+`←` `→` / `Ctrl`+`↑` `↓`", "Advanced search, calendar", "Changes the month / the year"),
+  ("`↓` / `↑`", "Move to folder, filter box", "Goes to the first match / the latest Recent destination"),
+  ("`Enter` or `Space`", "Move to folder, on a folder", "Chooses it. `Enter` on the chosen folder moves the assets"),
+  ("`Enter`", "Location editor, place search", "Searches for the place"),
+  ("`←` `→` `Home` `End`", "Edit panel, tabs", "Switches the tab"),
+  ("`Enter` / `Esc`", "Edit panel, a slider's number field", "Applies the value / puts the old one back"),
+  ("Arrow keys", "Edit panel, tone curve", "Moves the point by 0.01, or 0.05 with `Shift`"),
+  ("`[` / `]`", "Edit panel, tone curve", "Selects the previous / next point"),
+  ("`+` or `Insert`", "Edit panel, tone curve", "Adds a point"),
+  ("`Delete` or `Backspace`", "Edit panel, tone curve", "Removes the point"),
+  ("`←` / `→`", "Before/after divider", "Moves it by 5%"),
+  ("`Space` or `K`", "Video player", "Plays or pauses"),
+  ("`J` / `L`", "Video player", "Back / forward 10 seconds"),
+  ("`↑` / `↓`", "Video player", "Volume up / down"),
+  ("`<` / `>`", "Video player", "Slower / faster"),
+  ("`P`", "Video player", "Picture-in-picture, and the Face highlights as everywhere in Asset detail"),
+  ("`?`", "Video player", "Opens the player's own list of shortcuts"),
+  ("Arrow keys", "Map view, Location editor's map", "Pans, three times as far with `Shift`"),
+  ("`+` / `-`", "Map view, Location editor's map", "Zooms in / out, three levels with `Shift`"))
+}
+
+<section id="shortcuts" role="tabpanel" aria-labelledby="shortcutsTab" data-app-shortcuts-url="@Urls.Account.shortcuts()">
+  <div class="shortcuts-head">
+    <p>Single-letter keys work while no text field has focus. "Ctrl/Cmd" means either key on any platform, but on a Mac use Cmd
+      for clicks and drags, since Ctrl+click opens the browser's context menu. Click a shortcut's keys to change it. One with a
+      lock cannot change.</p>
+    <button type="button"
+            id="resetShortcutsBtn"
+            class="action-button small"@if(keys.changes.isEmpty) { disabled}
+            hx-get="@Urls.Account.resetShortcutsDialog()"
+            @dialogAnchor("resetShortcutsBtn")>Reset all</button>
+  </div>
+
+  @for(screen <- Shortcuts.screens) {
+    <section class="form-group">
+      <h2>@screen.label</h2>
+      @for(row <- Shortcuts.rows if row.screen == screen) {
+        <div>
+          <span class="form-label">@ticks(row.label)</span>
+          <div class="control">
+            @row match {
+              case shortcut: Shortcut => { @changeable(shortcut) }
+              case fixed: FixedShortcut => {
+                <span class="fixed-keys">@ticks(fixed.keysText)<i class="fas fa-lock" role="img" title="This shortcut cannot change" aria-label="This shortcut cannot change"></i></span>
+              }
+            }
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  <section>
+    <h2>On a focused control</h2>
+    <p>These are the control's own and cannot change.</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Shortcut</th><th scope="col">Where</th><th scope="col">What it does</th></tr>
+      </thead>
+      <tbody>
+      @for((keysText, where, what) <- onControl) {
+        <tr><td class="keys">@ticks(keysText)</td><td>@where</td><td>@ticks(what)</td></tr>
+      }
+      </tbody>
+    </table>
+  </section>
+</section>

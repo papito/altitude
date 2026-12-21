@@ -514,7 +514,7 @@ _Avoid_: Default Configuration, Settings page.
 
 **User Preferences**:
 The settings page that every account has of its own. It lists the keyboard
-shortcuts.
+shortcuts, and each account changes the keys of most of them for itself.
 _Avoid_: Profile, Account settings.
 
 **Live setting**:

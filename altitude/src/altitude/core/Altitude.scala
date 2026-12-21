@@ -55,6 +55,7 @@ import altitude.core.service.RepositoryService
 import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
+import altitude.core.service.ShortcutService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
@@ -401,6 +402,7 @@ class Altitude(
     val paseto: PasetoService = PasetoService(app)
     val accountVersions: AccountVersions = AccountVersions.processWide
     val user: UserService = UserService(app)
+    val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
     val audit: AuditService = AuditService(app)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()

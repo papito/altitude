@@ -55,6 +55,8 @@ const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { registerAssetListeners } =
     await import("../../altitude/static/js/listeners/assets.js")
+// The account's keys, read once as `global.js` loads: Select all's default
+elements = { shortcutKeys: { textContent: '{"select-all":["mod a"]}' } }
 await import("../../altitude/static/js/global.js")
 
 registerAssetListeners({})

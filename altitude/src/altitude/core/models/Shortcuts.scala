@@ -1,0 +1,326 @@
+package altitude.core.models
+
+import play.twirl.api.HtmlFormat
+
+import scala.util.Try
+
+/** Where a shortcut is live. A screen inside another shares its keys: one of Asset detail is live in the Edit panel too. */
+enum ShortcutScreen(val label: String):
+  case Everywhere extends ShortcutScreen("Everywhere")
+  case ResultsGrid extends ShortcutScreen("Results grid")
+  case AssetDetail extends ShortcutScreen("Asset detail")
+  case EditPanel extends ShortcutScreen("Edit panel")
+  case CropTool extends ShortcutScreen("Crop tool")
+  case Curation extends ShortcutScreen("Curation")
+
+  private def within: Option[ShortcutScreen] = this match
+    case EditPanel => Some(AssetDetail)
+    case CropTool => Some(EditPanel)
+    case _ => None
+
+  /** This screen and those it is inside */
+  private def chain: List[ShortcutScreen] = this :: within.toList.flatMap(_.chain)
+
+  /** Whether the shortcuts of the two screens are live at once */
+  def overlaps(other: ShortcutScreen): Boolean =
+    this == Everywhere || other == Everywhere || chain.contains(other) || other.chain.contains(this)
+
+/** A row of the list of shortcuts. `what` says what it does, each key in it in backticks. */
+sealed trait ShortcutRow:
+  def screen: ShortcutScreen
+  def what: String
+
+  /** The label of its row: `what` up to its first full stop */
+  def label: String = what.split("\\. ", 2).head
+
+/**
+ * A shortcut an account can change. `keys` are its default, in the form [[Shortcuts.isValid]] takes. `alias` works beside the
+ * default alone: once the shortcut is changed, the alias is gone too.
+ */
+final case class Shortcut(
+    id: String,
+    screen: ShortcutScreen,
+    what: String,
+    keys: String,
+    alias: Option[String] = None,
+    suffix: String = "")
+  extends ShortcutRow
+
+/** A shortcut no one can change: `keysText` is how the list writes it. `holds` are the keys it takes on its screen. */
+final case class FixedShortcut(screen: ShortcutScreen, keysText: String, what: String, holds: Set[String] = Set.empty)
+  extends ShortcutRow
+
+/**
+ * The registry of keyboard shortcuts, the "By screen" list of User Preferences in its order, and the form of their keys: the
+ * parts joined by a space, the modifiers first and in this order, `mod` (Ctrl or Cmd), `alt`, `shift`, then the key, as
+ * `static/js/common/shortcut-keys.js` reads a press: "m", "mod shift z", "arrowleft", "space", "+".
+ */
+object Shortcuts:
+  object Id:
+    val SELECT_ALL = "select-all"
+    val PREVIOUS_ASSET = "previous-asset"
+    val NEXT_ASSET = "next-asset"
+    val PLAY = "play"
+    val DETAIL_PANEL = "detail-panel"
+    val FACE_HIGHLIGHTS = "face-highlights"
+    val FULLSCREEN = "fullscreen"
+    val SHOW_ORIGINAL = "show-original"
+    val EDIT_PANEL = "edit-panel"
+    val CROP_TOOL = "crop-tool"
+    val UNDO = "undo"
+    val REDO = "redo"
+    val CROP_GUIDE = "crop-guide"
+    val CROP_ORIENTATION = "crop-orientation"
+    val KEEP_LEFT = "keep-left"
+    val KEEP_RIGHT = "keep-right"
+    val RECYCLE_LEFT = "recycle-left"
+    val RECYCLE_RIGHT = "recycle-right"
+    val PIN = "pin"
+    val RESOLVE = "resolve"
+    val KEEP_ALL = "keep-all"
+    val RECYCLE_BUNDLE = "recycle-bundle"
+    val HISTOGRAM = "histogram"
+    val LOUPE = "loupe"
+    val LOUPE_UP = "loupe-up"
+    val LOUPE_DOWN = "loupe-down"
+    val CURATION_UNDO = "curation-undo"
+    val NEXT_SEQUENCE = "next-sequence"
+    val PREVIOUS_SEQUENCE = "previous-sequence"
+    val SEQUENCE_RAIL = "sequence-rail"
+
+  import ShortcutScreen.*
+
+  val rows: List[ShortcutRow] = List(
+    FixedShortcut(
+      Everywhere,
+      "`Esc`",
+      "Closes one open thing per press: a menu, the advanced search panel, a dialog or the map's pin panel"),
+    Shortcut(Id.SELECT_ALL, ResultsGrid, "Select all. Pressed again, puts back any excluded assets", "mod a"),
+    FixedShortcut(
+      ResultsGrid,
+      "`Shift`+click",
+      "Selects or deselects the asset without opening it. After Select all, puts back an excluded asset; on any other, ends Select all and leaves the rest of the loaded assets selected"
+    ),
+    FixedShortcut(
+      ResultsGrid,
+      "`Shift`+`Ctrl/Cmd`+click",
+      "After Select all, excludes the asset or puts it back. Otherwise the same as `Shift`+click"),
+    FixedShortcut(
+      ResultsGrid,
+      "`Shift`+drag",
+      "Adds the assets in the box to the selection. After Select all, puts back the excluded ones in it"),
+    FixedShortcut(
+      ResultsGrid,
+      "`Shift`+`Ctrl/Cmd`+drag",
+      "After Select all, excludes the assets in the box. Otherwise the same as `Shift`+drag"),
+    FixedShortcut(ResultsGrid, "`Esc`", "Cancels the box"),
+    Shortcut(Id.PREVIOUS_ASSET, AssetDetail, "Previous asset", "arrowleft"),
+    Shortcut(Id.NEXT_ASSET, AssetDetail, "Next asset", "arrowright"),
+    Shortcut(Id.PLAY, AssetDetail, "Plays or pauses a video", "space"),
+    Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "m"),
+    Shortcut(Id.FACE_HIGHLIGHTS, AssetDetail, "Shows or hides the Face highlights", "p"),
+    Shortcut(Id.FULLSCREEN, AssetDetail, "Enters or leaves fullscreen", "f"),
+    Shortcut(Id.SHOW_ORIGINAL, AssetDetail, "Shows the original until released", "\\", suffix = " (hold)"),
+    Shortcut(Id.EDIT_PANEL, AssetDetail, "Opens or closes the Edit panel. Needs the Edit images permission", "e"),
+    FixedShortcut(AssetDetail, "`Esc`", "One step per press: leaves fullscreen, clears the selected face, closes Asset detail"),
+    Shortcut(Id.CROP_TOOL, EditPanel, "Opens or closes the Crop tool", "c"),
+    Shortcut(Id.UNDO, EditPanel, "Undo", "mod z"),
+    Shortcut(Id.REDO, EditPanel, "Redo", "mod shift z", alias = Some("mod y")),
+    FixedShortcut(EditPanel, "`Enter`", "Done: saves them, unless focus is on a button or a link", holds = Set("enter")),
+    FixedShortcut(
+      EditPanel,
+      "`Esc`",
+      "The first that applies: turns off the Level tool, asks about unsaved changes, closes the Crop tool"),
+    Shortcut(Id.CROP_GUIDE, CropTool, "Next crop guide", "o"),
+    Shortcut(Id.CROP_ORIENTATION, CropTool, "Swaps the aspect's orientation", "x"),
+    FixedShortcut(CropTool, "`←` `→` `↑` `↓`", "Moves the crop by 1 pixel, or 10 with `Shift`"),
+    FixedShortcut(
+      Curation,
+      "`←` `↑` / `→` `↓`",
+      "Focuses the previous / next frame",
+      holds = Set("arrowleft", "arrowup", "arrowright", "arrowdown")),
+    Shortcut(Id.KEEP_LEFT, Curation, "Keeps the left frame, or takes that back", "1"),
+    Shortcut(Id.KEEP_RIGHT, Curation, "Keeps the right frame, or takes that back", "2"),
+    Shortcut(Id.RECYCLE_LEFT, Curation, "Recycles the left frame", "shift 1"),
+    Shortcut(Id.RECYCLE_RIGHT, Curation, "Recycles the right frame", "shift 2"),
+    Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
+    Shortcut(Id.RESOLVE, Curation, "Resolves the set: keeps the chosen frames and recycles the rest", "enter"),
+    Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
+    Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused frame's Bundle, except frames chosen to keep", "r"),
+    Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
+    Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),
+    Shortcut(Id.LOUPE_UP, Curation, "Raises the Loupe's level", "+", alias = Some("=")),
+    Shortcut(Id.LOUPE_DOWN, Curation, "Lowers the Loupe's level", "-"),
+    Shortcut(Id.CURATION_UNDO, Curation, "Undoes the last action", "z"),
+    Shortcut(Id.NEXT_SEQUENCE, Curation, "Next open Sequence", "n"),
+    Shortcut(Id.PREVIOUS_SEQUENCE, Curation, "Previous open Sequence", "p"),
+    Shortcut(Id.SEQUENCE_RAIL, Curation, "Shows or hides the Sequence rail", "q"),
+    FixedShortcut(Curation, "`↑` `↓` `Home` `End`", "Moves through its rows", holds = Set("home", "end")),
+    FixedShortcut(Curation, "`Esc`", "Closes Curation")
+  )
+
+  val all: List[Shortcut] = rows.collect { case shortcut: Shortcut => shortcut }
+
+  private val byId: Map[String, Shortcut] = all.map(shortcut => shortcut.id -> shortcut).toMap
+
+  def get(id: String): Option[Shortcut] = byId.get(id)
+
+  /** The screens in the order of the list */
+  val screens: List[ShortcutScreen] = rows.map(_.screen).distinct
+
+  private val MODIFIERS = List("mod", "alt", "shift")
+
+  /** What a press can never be: Esc closes the editor and Tab moves on, and a modifier alone records nothing */
+  private val REFUSED =
+    Set("escape", "tab", "shift", "control", "meta", "alt", "altgraph", "capslock", "os", "fn", "dead", "process", "unidentified")
+
+  private val NAMED_KEY = "[a-z][a-z0-9]{1,23}".r
+
+  /** Whether `keys` are keys in the registry's form: modifiers in their order, each once, then one key */
+  def isValid(keys: String): Boolean =
+    val parts = keys.split(" ", -1).toList
+    val key = parts.last
+    val mods = parts.init
+    mods == MODIFIERS.filter(mods.contains) && mods.distinct == mods && !REFUSED.contains(key) && !MODIFIERS.contains(key) &&
+    (NAMED_KEY.matches(key) || (key.codePointCount(0, key.length) == 1 && !key.isBlank && key == key.toLowerCase))
+
+  private val MODIFIER_LABELS = Map("mod" -> "Ctrl/Cmd", "alt" -> "Alt", "shift" -> "Shift")
+  private val KEY_LABELS = Map(
+    "arrowleft" -> "←",
+    "arrowright" -> "→",
+    "arrowup" -> "↑",
+    "arrowdown" -> "↓",
+    "space" -> "Space",
+    "pageup" -> "Page Up",
+    "pagedown" -> "Page Down")
+
+  /** The keys as people read them, a label to a part. Keep in step with `labelsOf` in `static/js/common/shortcut-keys.js`. */
+  def labelsOf(keys: String): List[String] =
+    keys.split(" ").toList.map(part => MODIFIER_LABELS.get(part).orElse(KEY_LABELS.get(part)).getOrElse(part.capitalize))
+
+  /** "Ctrl/Cmd+Shift+Z" */
+  def text(keys: String): String = labelsOf(keys).mkString("+")
+
+  /** Each key a `kbd`, joined by "+" */
+  def html(keys: String): String = labelsOf(keys).map(label => s"<kbd>${HtmlFormat.escape(label).body}</kbd>").mkString("+")
+
+  /** A text with each key in backticks, as markup with each key a `kbd` */
+  def ticksHtml(text: String): String =
+    text
+      .split("`", -1)
+      .zipWithIndex
+      .map {
+        case (part, i) =>
+          val escaped = HtmlFormat.escape(part).body
+          if i % 2 == 1 then s"<kbd>$escaped</kbd>" else escaped
+      }
+      .mkString
+
+  /** The plain text of [[ticksHtml]] */
+  def ticksText(text: String): String = text.replace("`", "")
+
+/** What came of a change of a shortcut: its new keys, or keys swapped with `other`. `message` says it in the snackbar's words. */
+enum ShortcutChange(val message: String):
+  case Changed(keys: String) extends ShortcutChange(s"Shortcut changed to ${Shortcuts.text(keys)}.")
+  case Reset(keys: String) extends ShortcutChange(s"Shortcut reset to ${Shortcuts.text(keys)}.")
+  case Swapped(other: Shortcut) extends ShortcutChange("Shortcuts swapped.")
+
+/**
+ * Keys pressed for a shortcut that another live shortcut has. `swap` tells whether the two may exchange keys; `html` and `text`
+ * say so in the editor's words.
+ */
+final case class TakenKeys(keys: String, holder: ShortcutRow, swap: Boolean, now: String):
+  private def taken(keysOut: String, whatOut: String): String =
+    s"$keysOut is taken in ${holder.screen.label}: “$whatOut”."
+
+  def html: String =
+    val start = taken(Shortcuts.html(keys), Shortcuts.ticksHtml(holder.what))
+    holder match
+      case _: FixedShortcut => s"$start That shortcut cannot change. Press other keys."
+      case _ if swap => s"$start Swap gives that one ${Shortcuts.html(now)}."
+      case _ => s"$start Press other keys."
+
+  def text: String = taken(Shortcuts.text(keys), Shortcuts.ticksText(holder.what))
+
+/** An account's keys: its changes over the defaults, by a shortcut's ID. A change never leaves two live shortcuts on one key. */
+final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
+  def keysOf(shortcut: Shortcut): String = changes.getOrElse(shortcut.id, shortcut.keys)
+
+  def isChanged(shortcut: Shortcut): Boolean = changes.contains(shortcut.id)
+
+  /** The keys a row answers to: a shortcut's keys, and its alias while it has its default; a fixed one's holds */
+  def liveKeys(row: ShortcutRow): Set[String] = row match
+    case shortcut: Shortcut => Set(keysOf(shortcut)) ++ shortcut.alias.filterNot(_ => isChanged(shortcut))
+    case fixed: FixedShortcut => fixed.holds
+
+  /** The row other than `row`, and other than `ignoring`, that has `keys` where `row` is live */
+  def holderOf(keys: String, row: ShortcutRow, ignoring: Option[ShortcutRow] = None): Option[ShortcutRow] =
+    Shortcuts.rows.find(
+      other => other != row && !ignoring.contains(other) && other.screen.overlaps(row.screen) && liveKeys(other).contains(keys))
+
+  /** Whether no two live shortcuts share a key */
+  def isConsistent: Boolean = Shortcuts.rows.forall(row => liveKeys(row).forall(keys => holderOf(keys, row).isEmpty))
+
+  private[models] def withKeys(updates: (Shortcut, String)*): ShortcutKeys =
+    ShortcutKeys(updates.foldLeft(changes) {
+      case (acc, (shortcut, keys)) => if keys == shortcut.keys then acc - shortcut.id else acc + (shortcut.id -> keys)
+    })
+
+  /** Why `keys` cannot be the shortcut's as they are, if another has them: a swap, or a refusal */
+  def taken(shortcut: Shortcut, keys: String): Option[TakenKeys] =
+    val now = keysOf(shortcut)
+    holderOf(keys, shortcut).map {
+      case other: Shortcut => TakenKeys(keys, other, swap = withKeys(shortcut -> keys, other -> now).isConsistent, now)
+      case fixed => TakenKeys(keys, fixed, swap = false, now)
+    }
+
+  /**
+   * Every key another live shortcut has where `shortcut` is, with what pressing it would come to: what the editor knows before a
+   * press
+   */
+  def takenAround(shortcut: Shortcut): List[TakenKeys] =
+    Shortcuts.rows
+      .filter(other => other != shortcut && other.screen.overlaps(shortcut.screen))
+      .flatMap(liveKeys)
+      .distinct
+      .flatMap(keys => taken(shortcut, keys))
+
+  /** The shortcut given `keys`, swapping with the one that has them where it may; a refusal is `Left`, in words */
+  def change(shortcut: Shortcut, keys: String): Either[String, (ShortcutKeys, ShortcutChange)] =
+    if !Shortcuts.isValid(keys) then Left("These keys cannot be a shortcut.")
+    else if keys == keysOf(shortcut) then Left("That is its shortcut already.")
+    else
+      taken(shortcut, keys) match
+        case Some(TakenKeys(_, other: Shortcut, true, now)) =>
+          Right(withKeys(shortcut -> keys, other -> now) -> ShortcutChange.Swapped(other))
+        case Some(refused) => Left(refused.text)
+        case None =>
+          val outcome = if keys == shortcut.keys then ShortcutChange.Reset(keys) else ShortcutChange.Changed(keys)
+          Right(withKeys(shortcut -> keys) -> outcome)
+
+  /** Each shortcut's live keys, as the key handlers of a page read them: its keys first, which a hint writes, then its alias */
+  def toBrowserJson: ujson.Obj =
+    ujson.Obj.from(
+      Shortcuts.all.map(
+        shortcut => shortcut.id -> ujson.Arr.from(keysOf(shortcut) :: shortcut.alias.filterNot(_ => isChanged(shortcut)).toList)))
+
+  def toJson: String = ujson.write(ujson.Obj.from(changes.toList.sorted.map((id, keys) => id -> ujson.Str(keys))))
+
+object ShortcutKeys:
+  /**
+   * The keys stored for an account. What no longer fits the registry is dropped: an unknown shortcut, keys of another form, a
+   * default, and changes whose keys other shortcuts have by now, as a default added since may: then the changes are taken in the
+   * registry's order, each that keeps the keys apart. The stored order is no help: PostgreSQL's `jsonb` keeps its own.
+   */
+  def parse(json: String): ShortcutKeys =
+    val values = Try(ujson.read(json).obj).toOption
+    val stored = Shortcuts.all.flatMap(
+      shortcut => values.flatMap(_.get(shortcut.id)).flatMap(_.strOpt).filter(Shortcuts.isValid).map(shortcut -> _))
+    val all = ShortcutKeys().withKeys(stored*)
+    if all.isConsistent then all
+    else
+      stored.foldLeft(ShortcutKeys()) {
+        case (acc, change) =>
+          val next = acc.withKeys(change)
+          if next.isConsistent then next else acc
+      }

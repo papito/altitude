@@ -11,6 +11,8 @@
 @import altitude.core.util.ImageMeasurement
 @import altitude.core.util.ReadingFormat
 @import altitude.core.util.Util
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 
 @* A Curation set, as CurationRule sorted it; with none, too few frames were left to compare. Frames are named in
    `data-frame-id` and face strip columns in `data-column-frame-id`, since `data-asset-id` finds the grid's cells beneath. The
@@ -157,7 +159,7 @@
       <span class="file-name" x-text="fileNameOf(@frame)"></span>
       <span class="pinned-label" x-show="@frame === pinnedId"><i class="fas fa-thumbtack" aria-hidden="true"></i> Pinned</span>
       <div class="caption-actions">
-        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin <kbd>Space</kbd></button>
+        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.html(Shortcuts.Id.PIN)</button>
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
           <span x-text="keepLabel(@frame)"></span> <kbd x-text="keepKey(@frame)"></kbd>
         </button>
@@ -293,17 +295,17 @@
           @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
              does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> trash the frame's Bundle, <kbd>H</kbd> Histogram, <kbd>L</kbd> Loupe</small>
+          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, @ShortcutHints.html(Shortcuts.Id.RECYCLE_BUNDLE) trash the frame's Bundle, @ShortcutHints.html(Shortcuts.Id.HISTOGRAM) Histogram, @ShortcutHints.html(Shortcuts.Id.LOUPE) Loupe</small>
           @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
-            <span class="keep-hint" x-show="keepIds.length === 0">Press 1 or 2 to keep a frame</span>
-            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> <kbd>Enter</kbd></button>
+            <span class="keep-hint" x-show="keepIds.length === 0">Press @ShortcutHints.text(Shortcuts.Id.KEEP_LEFT) or @ShortcutHints.text(Shortcuts.Id.KEEP_RIGHT) to keep a frame</span>
+            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> @ShortcutHints.html(Shortcuts.Id.RESOLVE)</button>
           </div>
           <div class="actions">
-            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all <kbd>A</kbd></button>
+            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.html(Shortcuts.Id.KEEP_ALL)</button>
             @* Each moves to the nearest open row of the Sequence rail on its side *@
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous <kbd>P</kbd></button>
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next <kbd>N</kbd></button>
+            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous @ShortcutHints.html(Shortcuts.Id.PREVIOUS_SEQUENCE)</button>
+            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next @ShortcutHints.html(Shortcuts.Id.NEXT_SEQUENCE)</button>
           </div>
         </footer>
       </section>

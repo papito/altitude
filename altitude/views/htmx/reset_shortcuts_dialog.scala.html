@@ -1,0 +1,22 @@
+@import altitude.core.Const
+@import altitude.core.Urls
+
+@* Reset all, a popover anchored to its button, which the reset disables: the focus then returns to the first shortcut's keys.
+   The bare x-data serves Cancel's Alpine handler. *@
+@()
+
+<div id="resetShortcutsDialog"
+     x-data
+     data-app-fragment="modal"
+     data-app-modal-title="@{ Const.UI.RESET_SHORTCUTS_DIALOG_TITLE }"
+     data-app-dialog-return-focus="[data-app-shortcut-keys]"
+     data-app-success-event="SHORTCUTS_CHANGED_EVENT">
+    <div class="dialog-body">
+        <p>Every shortcut will go back to its default.</p>
+    </div>
+    @includes.html.dialog_actions() {<button type="button"
+            class="action-button warning"
+            hx-delete="@Urls.Account.shortcuts()"
+            hx-trigger="click"
+            hx-swap="none">Reset</button>}
+</div>

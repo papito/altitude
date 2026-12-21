@@ -31,6 +31,7 @@ import {
     withSlider,
 } from "./adjust.js"
 import { registerEditKeys } from "../common/edit-keys.js"
+import { Shortcut, shortcutText } from "../common/shortcuts.js"
 import { createCropTool, isCropToolOpen } from "./crop-tool.js"
 import { createEditSession, isNewerEditState } from "./edit-session.js"
 import {
@@ -415,7 +416,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                     "aria-disabled",
                     String(Boolean(refusal) && !open),
                 )
-                buttonEl.title = refusal || "Edit (E)"
+                buttonEl.title =
+                    refusal || `Edit (${shortcutText(Shortcut.editPanel)})`
             })
     }
 

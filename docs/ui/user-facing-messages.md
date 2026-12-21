@@ -891,6 +891,49 @@ Opens from Change password… in Your account.
 
 **Snackbar:** "Your password has been changed."
 
+### Change shortcut
+
+Opens from a shortcut's keys on User Preferences, or from a changed shortcut's Reset when another shortcut has its
+default by then: it opens on the default as pressed.
+
+**Title:** Change shortcut
+
+> {what it does}
+
+> {screen}. Now {keys}.
+
+**Field:** Press the new keys (a placeholder; the field shows the keys pressed)
+
+**Under the field:**
+
+- Before a press: "Any key but Esc and Tab, alone or with Ctrl/Cmd, Alt or Shift."
+- Its keys now: "That is its shortcut already."
+- Keys another shortcut has where this one is live, as a warning: "{keys} is taken in {screen}: “{what it does}”. Swap
+  gives that one {its keys now}."
+- Keys a shortcut that cannot change has, as the field's error: "{keys} is taken in {screen}: “{what it does}”. That
+  shortcut cannot change. Press other keys."
+- Keys whose swap would collide in turn, as the field's error: "{keys} is taken in {screen}: “{what it does}”. Press
+  other keys."
+- Keys that cannot be a shortcut, as the field's error, after Save: "These keys cannot be a shortcut."
+
+**Link, for a changed shortcut:** Reset to {default keys}
+
+**Buttons:** Cancel · Save (Swap, as a warning, where the keys are taken)
+
+**Snackbars:** "Shortcut changed to {keys}." · "Shortcuts swapped." · "Shortcut reset to {keys}."
+
+### Reset all shortcuts
+
+Opens from Reset all on User Preferences.
+
+**Title:** Reset all shortcuts?
+
+> Every shortcut will go back to its default.
+
+**Buttons:** Cancel · Reset (a warning)
+
+**Snackbar:** "All shortcuts reset."
+
 ### New library
 
 Opens from "New library…", the last entry of the nav's Library menu.
@@ -1810,7 +1853,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Fewer than two images are left to compare"
 - "Comparing the first {n} of {total} frames. This Sequence stays queued."
 - "Too close to call"
-- "Press 1 or 2 to keep a frame", while no frame is kept
+- "Press {keep left} or {keep right} to keep a frame", while no frame is kept: the account's keys, 1 and 2 by default
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
   as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Poor faces · Blurry · Too dark · Too bright.
@@ -1985,3 +2028,14 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
   - Use Smallest face or higher. · Must be at least four times the match count · Must be at least the keep
     threshold · Use Minimum cluster frames or higher. · Must be under the bright limit · Must be over the dark limit
     · Use 0 for unlimited history, or at least the Recovery window in days. · Keep the Recovery window within the history retention period.
+
+### User Preferences
+
+**The Keyboard shortcuts tab:**
+
+- The intro ends: "Click a shortcut's keys to change it. One with a lock cannot change."
+- A lock's title: "This shortcut cannot change"
+- A changed shortcut's Reset, its title: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}."; where another
+  shortcut has the default by then, it opens Change shortcut instead. Where another tab gave the default away after the
+  list was read, the error snackbar: "{keys} is taken in {screen}: “{what it does}”."
+- On a focused control: "These are the control's own and cannot change."

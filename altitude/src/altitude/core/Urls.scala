@@ -91,6 +91,13 @@ object Urls:
     val infoDialog: InLibrary = InLibrary("/htmx/account/r/:repoId/dialogs/info")
     val passwordDialog: Fixed = Fixed("/htmx/account/dialogs/password")
     val password: Fixed = Fixed("/htmx/account/password")
+    // The account's keyboard shortcuts: the list of User Preferences, the editor of one (`?shortcut=<id>`, and `keys` to open
+    // it on as pressed), a change, a reset of one, and Reset all with its dialog
+    val shortcuts: Fixed = Fixed("/htmx/account/shortcuts")
+    val shortcutDialog: Fixed = Fixed("/htmx/account/dialogs/shortcut")
+    val changeShortcut: Fixed = Fixed("/htmx/account/shortcuts/change")
+    val resetShortcut: Fixed = Fixed("/htmx/account/shortcuts/reset")
+    val resetShortcutsDialog: Fixed = Fixed("/htmx/account/dialogs/reset-shortcuts")
 
   object Album:
     val tab: InLibrary = InLibrary("/htmx/album/r/:repoId/tab")

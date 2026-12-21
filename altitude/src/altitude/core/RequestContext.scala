@@ -7,6 +7,7 @@ import altitude.core.models.AccountType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
+import altitude.core.models.ShortcutKeys
 import altitude.core.models.User
 
 /**
@@ -51,6 +52,8 @@ object RequestContext:
   // Library ID to the account's Permissions there, from its login token: empty for an Admin, who holds every one by type
   val grants: RequestVariable[Map[String, Permissions]] = new RequestVariable(Map.empty)
   val sessionExpiresAt: RequestVariable[Option[Instant]] = new RequestVariable(None)
+  // The account's keyboard shortcuts, once a template has read them (`ShortcutService.ofRequest`)
+  val shortcutKeys: RequestVariable[Option[ShortcutKeys]] = new RequestVariable(None)
   // The read statements the thread has run, which tests count; reset with the rest of the request context
   val readQueryCount: RequestVariable[Int] = new RequestVariable(0)
 
@@ -106,3 +109,4 @@ object RequestContext:
     grants.value = Map.empty
     sessionExpiresAt.value = None
     readQueryCount.value = 0
+    shortcutKeys.value = None

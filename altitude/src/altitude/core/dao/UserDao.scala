@@ -68,5 +68,17 @@ trait UserDao extends BaseDao[User]:
 
   def recordLogin(id: String): Unit
 
+  /** The account's stored keyboard shortcuts (`ShortcutKeys.toJson`), or nothing for no such account */
+  def getShortcuts(id: String): Option[String]
+
+  /**
+   * [[getShortcuts]], the row locked for the transaction (on PostgreSQL), so that a change of the account's shortcuts in flight
+   * is waited for and read. `FOR NO KEY UPDATE`, which a foreign key check or [[shareLock]] does not wait for.
+   */
+  def lockShortcuts(id: String): Option[String]
+
+  /** Returns how many rows changed */
+  def setShortcuts(id: String, json: String): Int
+
   /** Writes nothing when `repoId` is already the one recorded; whether it wrote */
   def rememberLastActiveRepository(userId: String, repoId: String): Boolean

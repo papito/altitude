@@ -10,22 +10,19 @@
  * panel. An open select picker keeps its Escape, and the filter comboboxes and the date fields'
  * calendars consume theirs before it gets here.
  *
- * Ctrl/Cmd+A is Select all, as the button beside the results' total, and clears the Exclusions when
- * there are any; with everything selected already, and while held, it does nothing more. It is the
- * browser's in a text field, with a dialog, a menu or a panel open over the page, and where the page
- * has nothing to select: no such button (the results of a description, an account with no Batch op, a
- * page with no grid) or no match. The page's listener tells, by cancelling the event that asks for
- * it (`listeners/assets.js`), so this module reads no store that a page may not have.
+ * The other keys are the account's (`common/shortcuts.js`). Select all is the button beside the results'
+ * total, and clears the Exclusions when there are any; with everything selected already, and while held,
+ * it does nothing more. It is the browser's in a text field, with a dialog, a menu or a panel open over
+ * the page, and where the page has nothing to select: no such button (the results of a description, an
+ * account with no Batch op, a page with no grid) or no match. The page's listener tells, by cancelling the
+ * event that asks for it (`listeners/assets.js`), so this module reads no store that a page may not have.
  *
- * In Asset detail, outside text fields and while the Edit panel's warning is closed: the arrows step
- * between assets and Space plays or pauses a Video, except where focus takes them itself (both in the
- * Edit panel, its tools on the stage and the two panels' dividers, the arrows on the player's sliders,
- * Space in the whole player and the Detail panel); `m` Detail panel, `p` Face highlights, `f`
- * fullscreen, `e` Edit panel, `c` Crop tool, and in the Crop tool `o` cycles the guide and `x` swaps
- * the aspect; Ctrl/Cmd+Z Undo, Ctrl/Cmd+Shift+Z or Ctrl+Y Redo; Enter is Done while changes are held,
- * unless on a control. The plain letter keys ignore repeats and any modifier. Holding `\` shows an
- * edited asset's original. The Edit panel's state is read through `common/edit-keys.js`, so this
- * module imports no edit module.
+ * In Asset detail, outside text fields and while the Edit panel's warning is closed: its shortcuts and
+ * the Edit panel's, the Crop tool's while it is open. A focused control keeps the keys it takes itself
+ * (`isTakenByFocus`). Previous and next asset repeat while held, the others ignore repeats; holding Show
+ * original shows an edited asset's original until the key is released. Enter is Done while changes are
+ * held, unless on a control. The Edit panel's state is read through `common/edit-keys.js`, so this module
+ * imports no edit module.
  */
 import { closeOpenContextMenu } from "./alpine/components/context-menu.js"
 import {
@@ -45,6 +42,8 @@ import {
     isModalActiveOrOpening,
     ModalHost,
 } from "./common/modal.js"
+import { keysOf } from "./common/shortcut-keys.js"
+import { pressedShortcut, Shortcut } from "./common/shortcuts.js"
 import { isTextEditingTarget } from "./common/text-editing.js"
 import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
@@ -91,7 +90,7 @@ document.addEventListener("keydown", (event) => {
     }
 
     if (
-        isModifiedKey(event, "a", { repeats: true }) &&
+        pressedShortcut(event, [Shortcut.selectAll]) &&
         !isTextEditingTarget(event.target) &&
         !isSomethingOpen()
     ) {
@@ -115,81 +114,125 @@ document.addEventListener("keydown", (event) => {
         return
     }
 
-    const stepsWithArrows =
-        isPlayerSlider(event.target) ||
-        isDetailDivider(event.target) ||
-        isInEditTools(event.target)
-
-    if (event.key === "ArrowLeft" && !stepsWithArrows) {
-        document.body.dispatchEvent(new CustomEvent(Const.events.showPrevious))
-    } else if (event.key === "ArrowRight" && !stepsWithArrows) {
-        document.body.dispatchEvent(new CustomEvent(Const.events.showNext))
-    } else if (
-        event.key === " " &&
-        !isInPlayer(event.target) &&
-        !isInDetailPanel(event.target) &&
-        !isInEditTools(event.target)
-    ) {
-        // Keeps Space from pressing the focused toolbar control (focus is trapped in the detail);
-        // on an image it does nothing
-        event.preventDefault()
-        if (!event.repeat) {
-            document.body.dispatchEvent(
-                new CustomEvent(Const.events.togglePlayback),
-            )
+    const id = pressedShortcut(event, DETAIL_SHORTCUTS)
+    if (id) {
+        if (!isTakenByFocus(event)) {
+            runDetailShortcut(id, event)
         }
-    } else if (isPlainKey(event, "m")) {
-        event.preventDefault()
-        document.body.dispatchEvent(
-            new CustomEvent(Const.events.toggleDetailPanel),
-        )
-    } else if (isPlainKey(event, "p")) {
-        event.preventDefault()
-        document.body.dispatchEvent(
-            new CustomEvent(Const.events.toggleFaceHighlights),
-        )
-    } else if (isPlainKey(event, "f")) {
-        event.preventDefault()
-        document.body.dispatchEvent(
-            new CustomEvent(Const.events.toggleFullscreen),
-        )
-    } else if (isShowOriginalPress(event)) {
-        event.preventDefault()
-        if (!event.repeat) {
-            announceShowOriginal(true)
-        }
-    } else if (isPlainKey(event, "e")) {
-        event.preventDefault()
-        announce(Const.events.toggleEditPanel)
-    } else if (isPlainKey(event, "c")) {
-        event.preventDefault()
-        announce(Const.events.toggleCropTool)
-    } else if (isModifiedKey(event, "z")) {
-        event.preventDefault()
-        announce(Const.events.undoEdit)
-    } else if (
-        isModifiedKey(event, "z", { shift: true }) ||
-        (isModifiedKey(event, "y") && event.ctrlKey)
-    ) {
-        event.preventDefault()
-        announce(Const.events.redoEdit)
-    } else if (isCropToolOpen() && isPlainKey(event, "o")) {
-        event.preventDefault()
-        announce(Const.events.cycleCropGuide)
-    } else if (isCropToolOpen() && isPlainKey(event, "x")) {
-        event.preventDefault()
-        announce(Const.events.swapCropAspect)
     } else if (
         hasHeldEdit() &&
         event.key === "Enter" &&
         !event.repeat &&
-        !event.target?.closest?.("button, a, summary, [role='button']")
+        !event.target?.closest?.(CONTROL)
     ) {
         // Done, unless a control takes the key
         event.preventDefault()
         announce(Const.events.editDone)
     }
 })
+
+const DETAIL_SHORTCUTS = [
+    Shortcut.previousAsset,
+    Shortcut.nextAsset,
+    Shortcut.play,
+    Shortcut.detailPanel,
+    Shortcut.faceHighlights,
+    Shortcut.fullscreen,
+    Shortcut.showOriginal,
+    Shortcut.editPanel,
+    Shortcut.cropTool,
+    Shortcut.undo,
+    Shortcut.redo,
+    Shortcut.cropGuide,
+    Shortcut.cropOrientation,
+]
+
+// What each shortcut of Asset detail announces; Play or pause, Show original and the steps between assets
+// are `runDetailShortcut`'s own
+const DETAIL_EVENTS = {
+    [Shortcut.detailPanel]: Const.events.toggleDetailPanel,
+    [Shortcut.faceHighlights]: Const.events.toggleFaceHighlights,
+    [Shortcut.fullscreen]: Const.events.toggleFullscreen,
+    [Shortcut.editPanel]: Const.events.toggleEditPanel,
+    [Shortcut.cropTool]: Const.events.toggleCropTool,
+    [Shortcut.undo]: Const.events.undoEdit,
+    [Shortcut.redo]: Const.events.redoEdit,
+    [Shortcut.cropGuide]: Const.events.cycleCropGuide,
+    [Shortcut.cropOrientation]: Const.events.swapCropAspect,
+}
+
+const CONTROL = "button, a, summary, [role='button']"
+
+// The video player's own keys while it has the focus. P is not among them: it shows the Face highlights
+// there too.
+const PLAYER_KEYS = new Set([
+    "space",
+    "k",
+    "j",
+    "l",
+    "arrowup",
+    "arrowdown",
+    "<",
+    ">",
+    "?",
+])
+const ARROWS = new Set(["arrowleft", "arrowright", "arrowup", "arrowdown"])
+
+/**
+ * Whether the focused control takes the press itself: the player its own keys, its sliders, the Detail
+ * panel's divider and the Edit panel's tools the arrows, with Shift too (the crop's step of 10), the Detail
+ * panel and the Edit panel's tools Space, a button or a link Enter. Space on Asset detail's toolbar is still
+ * Play or pause.
+ */
+function isTakenByFocus(event) {
+    const keys = keysOf(event)
+    const target = event.target
+    return (
+        (isInPlayer(target) && PLAYER_KEYS.has(keys)) ||
+        (ARROWS.has(keys?.replace(/^shift /, "")) &&
+            (isPlayerSlider(target) ||
+                isDetailDivider(target) ||
+                isInEditTools(target))) ||
+        (keys === "space" &&
+            (isInDetailPanel(target) || isInEditTools(target))) ||
+        (keys === "enter" && Boolean(target?.closest?.(CONTROL)))
+    )
+}
+
+// The physical key that holds Show original, whose release ends it
+let showOriginalCode = null
+
+function runDetailShortcut(id, event) {
+    if (id === Shortcut.previousAsset || id === Shortcut.nextAsset) {
+        announce(
+            id === Shortcut.previousAsset
+                ? Const.events.showPrevious
+                : Const.events.showNext,
+        )
+        return
+    }
+    if (
+        (id === Shortcut.cropGuide || id === Shortcut.cropOrientation) &&
+        !isCropToolOpen()
+    ) {
+        return
+    }
+
+    // Also keeps a key such as Space from pressing the focused toolbar control (focus is trapped in the detail)
+    event.preventDefault()
+    if (event.repeat) {
+        return
+    }
+    if (id === Shortcut.play) {
+        // On an image it does nothing
+        announce(Const.events.togglePlayback)
+    } else if (id === Shortcut.showOriginal) {
+        showOriginalCode = event.code
+        announceShowOriginal(true)
+    } else {
+        announce(DETAIL_EVENTS[id])
+    }
+}
 
 function announce(eventName) {
     document.body.dispatchEvent(new CustomEvent(eventName))
@@ -198,19 +241,11 @@ function announce(eventName) {
 // The release ends Show original wherever focus is and whatever modifier is held by then, so a key
 // held into a field, or let go after Ctrl was pressed, never sticks
 document.addEventListener("keyup", (event) => {
-    if (event.key === "\\") {
+    if (showOriginalCode !== null && event.code === showOriginalCode) {
+        showOriginalCode = null
         announceShowOriginal(false)
     }
 })
-
-/**
- * The key that types `\` on any layout: Shift, Option or AltGr (reported on Windows as Ctrl+Alt) are
- * allowed, Cmd or a plain Ctrl are not, since those are shortcuts. Repeats are the caller's to swallow.
- */
-function isShowOriginalPress(event) {
-    const altGraph = event.getModifierState?.("AltGraph") ?? false
-    return event.key === "\\" && !event.metaKey && (!event.ctrlKey || altGraph)
-}
 
 function announceShowOriginal(held) {
     document.body.dispatchEvent(
@@ -227,28 +262,6 @@ function isSomethingOpen() {
         isModalActiveOrOpening() ||
         isMapPanelOpen() ||
         document.querySelector(":popover-open:not(.snackbar-stack)") !== null
-    )
-}
-
-/** With `repeats` the repeats of a held key count too */
-function isModifiedKey(event, key, { shift = false, repeats = false } = {}) {
-    return (
-        event.key.toLowerCase() === key &&
-        (repeats || !event.repeat) &&
-        (event.ctrlKey || event.metaKey) &&
-        !event.altKey &&
-        event.shiftKey === shift
-    )
-}
-
-function isPlainKey(event, key) {
-    return (
-        event.key.toLowerCase() === key &&
-        !event.repeat &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey
     )
 }
 

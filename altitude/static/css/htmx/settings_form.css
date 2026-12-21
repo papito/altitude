@@ -1,9 +1,11 @@
-#settingsForm {
+/* The Defaults form and User Preferences' list of shortcuts (pages/preferences.css) share their layout: groups one under
+   another, each a heading, then a row to a field, its label and its control on the group's two tracks */
+:is(#settingsForm, #shortcuts) {
   display: grid;
   row-gap: var(--section-vertical-space);
 }
 
-#settingsForm section {
+.form-group {
   display: grid;
   grid-template-columns: var(--settings-label-width) 1fr;
   gap: var(--control-vertical-space) var(--control-horizontal-space);
@@ -11,39 +13,42 @@
 }
 
 /* A hairline above every group but the first, the gap between groups repeated under it */
-#settingsForm section + section {
+:is(#settingsForm, #shortcuts) > section + section {
   padding-top: var(--section-vertical-space);
   border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
-#settingsForm section h2 {
+.form-group h2 {
   grid-column: 1 / -1;
 }
 
-/* A field's label and its control sit on one row of the section's grid, so the labels line up */
-#settingsForm .setting {
+/* A field's label and its control sit on one row of the group's grid, so the labels line up */
+.form-group > div {
   display: contents;
 }
 
-#settingsForm label {
+.form-group :is(label, .form-label) {
   font-size: var(--font-size-medium);
 }
 
-#settingsForm .control {
+.form-group .control {
   display: grid;
-  grid-template-columns: minmax(0, var(--settings-wide-field-width)) max-content 1fr;
   gap: var(--space-3) var(--space-9);
   align-items: center;
+}
+
+/* The field and its Reset share the first row; the lines after them span the control */
+.form-group .control > :not(input, select, button) {
+  grid-column: 1 / -1;
+}
+
+#settingsForm .control {
+  grid-template-columns: minmax(0, var(--settings-wide-field-width)) max-content 1fr;
 }
 
 /* A number's field, sized apart from a text or URL field */
 #settingsForm .number .control {
   grid-template-columns: minmax(0, var(--settings-field-width)) max-content 1fr;
-}
-
-/* The input and its Reset share the first row; the lines after them span the control */
-#settingsForm .control > :not(input, select, button) {
-  grid-column: 1 / -1;
 }
 
 /* A control focused by the keyboard scrolls clear of the Save bar, which is less than two of these steps tall */

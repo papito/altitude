@@ -901,6 +901,12 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/account/dialogs/password"),
     none(PUT, "/htmx/account/password"),
     none(GET, "/htmx/account/r/:repoId/dialogs/info"),
+    none(GET, "/htmx/account/shortcuts"),
+    none(GET, "/htmx/account/dialogs/shortcut"),
+    none(PUT, "/htmx/account/shortcuts/change"),
+    none(PUT, "/htmx/account/shortcuts/reset"),
+    none(GET, "/htmx/account/dialogs/reset-shortcuts"),
+    none(DELETE, "/htmx/account/shortcuts"),
     // Curation
     none(GET, "/api/curation/r/:repoId/count").needs(Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/curation/r/:repoId/resolve") {

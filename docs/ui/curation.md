@@ -153,11 +153,11 @@ with no cell, and under Curate own alone. A new count that does not follow from 
 ## Keys and focus
 
 - `handleKey` listens on `document` while Curation is the active host, so the keys work on when the focused control
-  leaves with its fragment. A new key goes into its `once` map, which ignores repeats: only the arrows and the Loupe's
-  steps repeat, or a held key would resolve set after set. Update the keyboard hint and `handleKey`'s comment
-  when changing a shortcut.
-- Tell a press by `curationKeyOf`, never by `event.key` or `event.code` alone. It handles the other scripts, AZERTY's
-  shifted digits and Swiss boards' "+".
+  leaves with its fragment. A new key is a shortcut of the registry (`SHORTCUTS.md`), in `CURATION_SHORTCUTS` and its
+  `once` map, which ignores repeats: only the arrows and the Loupe's steps repeat, or a held key would resolve set
+  after set. The hints write the account's keys (`ShortcutHints`, `shortcutText`).
+- Tell a press by `pressedShortcut`, never by `event.key` or `event.code` alone. It handles the other scripts, AZERTY's
+  shifted digits and the symbols that Shift types.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again rather than resolve.
 - Every change of the set calls `keepFocusInside`, since the focused control may have left with the old fragment.

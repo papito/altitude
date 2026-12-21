@@ -173,8 +173,15 @@ there has to come back in the page, or nobody sees it.
 ## Settings screen
 
 The settings pages share `body.settings`, which lays out `main`. Defaults (`settings.scala.html`) is the Settings form;
-User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts, whose tables the template writes as rows of
-text with each key in backticks.
+User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts (`htmx/shortcut_list`): a group to a
+screen, laid out as the Settings form's groups are (`.form-group`, `htmx/settings_form.css`), then the table of keys a
+focused control takes. What the keys are and how they change is in `SHORTCUTS.md`.
+
+- A changeable shortcut's keys are a button that opens Change shortcut (`htmx/change_shortcut_dialog`); a fixed one has
+  a lock. A changed one has a Reset, which opens Change shortcut instead where another shortcut has the default by then.
+- After a change the list is read again by `SHORTCUTS_CHANGED_EVENT` (`registerShortcutListeners`,
+  `js/listeners/account.js`). It is morphed, not replaced: the browser's scroll anchoring follows focused keys that a
+  swap moves, to the bottom of the page.
 
 The form (`htmx/settings_form`) is the page's own and its save's answer, and swaps itself. So nothing is bound to a
 field: Reset is one click listener on the body (`js/settings-page.js`). What a save checks and writes is in **Settings**

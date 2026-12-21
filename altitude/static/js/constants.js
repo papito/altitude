@@ -115,6 +115,9 @@ export const Const = {
         externalFoldersChanged: "EXTERNAL_FOLDERS_CHANGED_EVENT",
         // The account changed its own password; the session carries on with the new token
         passwordChanged: "PASSWORD_CHANGED_EVENT",
+        // The account changed its keyboard shortcuts; `detail.message` says how, `detail.shortcut` names the one changed,
+        // none for Reset all
+        shortcutsChanged: "SHORTCUTS_CHANGED_EVENT",
         // The Dock side changed, by a pick or the viewport's orientation; `detail.side` is the new one
         dockSideChanged: "DOCK_SIDE_CHANGED_EVENT",
         // `detail.theme` is the theme now shown
