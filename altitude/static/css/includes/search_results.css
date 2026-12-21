@@ -349,9 +349,12 @@
   color: var(--theme-neutral-3);
 }
 
-/* A margin, not the folder path row's flex gap: the ellipsis cuts only a block's text */
+/* A margin, not the folder path row's flex gap: the ellipsis cuts only a block's text. The folder glyph's width, so both
+   rows' text starts level */
 #assets .locations > i {
+  width: 1em;
   margin-right: var(--space-2);
+  text-align: center;
 }
 
 /* The eye reaches past the folder, over the gap: the path starts as far from it as from a plain folder */
