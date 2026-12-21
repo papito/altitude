@@ -1085,40 +1085,79 @@ import altitude.core.models.SettingType
     /**
      * Setup:
      *
-     * Two Libraries override Smallest face, with 600 and 700, and the first also overrides Enroll threshold with 16. A save of
-     * the Defaults then lowers Detection box size to 500 and raises Keep threshold to 17, which the Defaults alone allow.
+     * Two Libraries, and cases that each save some Defaults, give the Libraries overrides, and then save Defaults that break a
+     * rule against an override: Detection box size under a Library's Smallest face, Keep threshold over a Library's Enroll
+     * threshold, and on PostgreSQL the system-wide Vector index search width under four times a Library's Match count.
      *
      * Assertions:
      *
-     * The save is refused, each error under the Default that changed, naming a Library, its override and the bound it puts on
-     * that Default. Both Libraries break the box size: its error names the one whose bound, 700 or higher, meets both. A check
-     * without the save gives the same errors. Nothing is written: the rows and the values keep the seeds.
+     * Each save is refused with the errors listed, each under the Default that changed, naming a Library, its override and the
+     * bound it puts on that Default. Where two Libraries break one Default, the error names the one whose bound meets both. A
+     * check without the save gives the same errors. Nothing is written: the rows and the values stay as they were.
      *
      * Edge cases:
      *
-     * The keep threshold is the rule's other side, so its bound is the most it may be, 16 or lower.
+     * The keep threshold is the rule's other side, so its bound is the most it may be, 16 or lower. Where the new Defaults break
+     * the rule too, the Library's error shows when a value that meets its bound meets theirs, and their own error otherwise.
      */
     val first = testContext.repository
     val second = testContext.persistRepository()
-    switchContextRepo(first)
-    testApp.settings.saveOverrides(
-      Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600"), Settings.FACE_QUALITY_ENROLL_THRESHOLD -> Some("16")))
-    switchContextRepo(second)
-    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("700")))
+    val box = Settings.FACE_DETECTION_BOUNDING_BOX_SIZE
+    val smallestFace = Settings.FACE_DETECTION_MIN_FACE_SIZE
+    val keep = Settings.FACE_QUALITY_KEEP_THRESHOLD
+    val searchWidth = Settings.FACE_RECOGNITION_HNSW_EF_SEARCH
+    def libraryError(library: Repository, overridden: String, value: String, bound: String): String =
+      s"“${library.name}” overrides $overridden with $value. Use $bound here, or change that override."
 
-    val values = Map(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "500", Settings.FACE_QUALITY_KEEP_THRESHOLD -> "17")
-    val errors = Map(
-      Settings.FACE_DETECTION_BOUNDING_BOX_SIZE ->
-        s"“${second.name}” overrides Smallest face with 700. Use 700 or higher here, or change that override.",
-      Settings.FACE_QUALITY_KEEP_THRESHOLD ->
-        s"“${first.name}” overrides Enroll threshold with 16. Use 16 or lower here, or change that override."
+    val cases = List(
+      (
+        "two Libraries under one Default, one under another",
+        Map.empty[String, String],
+        Map(
+          first -> Map(smallestFace -> "600", Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "16"),
+          second -> Map(smallestFace -> "700")),
+        Map(box -> "500", keep -> "17"),
+        Map(
+          box -> libraryError(second, "Smallest face", "700", "700 or higher"),
+          keep -> libraryError(first, "Enroll threshold", "16", "16 or lower"))
+      ),
+      (
+        "a Library's bound tighter than the Defaults' own",
+        Map.empty[String, String],
+        Map(first -> Map(smallestFace -> "700")),
+        Map(box -> "30"),
+        Map(box -> libraryError(first, "Smallest face", "700", "700 or higher"))),
+      (
+        "the Defaults' own bound tighter than a Library's",
+        Map.empty[String, String],
+        Map(first -> Map(smallestFace -> "40")),
+        Map(box -> "30", smallestFace -> "60"),
+        Map(box -> "Use Smallest face or higher."))
+    ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(
+      (
+        "the system-wide search width under four times a Library's match count",
+        Map(searchWidth -> "120"),
+        Map(first -> Map(Settings.FACE_RECOGNITION_MATCH_COUNT -> "30")),
+        Map(searchWidth -> "100"),
+        Map(searchWidth -> libraryError(first, "Match count", "30", "120 or higher")))
     )
-    intercept[ValidationException](testApp.settings.save(values)).errors.toMap shouldBe errors
-    testApp.settings.validate(values) shouldBe errors
 
-    storedValues.filter((name, _) => values.contains(name)) shouldBe seeds.filter((name, _) => values.contains(name))
-    testApp.settings.library.faceDetectionBoundingBoxSize shouldBe 1280
-    testApp.settings.library.faceQualityKeepThreshold shouldBe 15.0
+    for ((what, defaults, overrides, values, errors) <- cases) withClue(s"$what: ") {
+      testApp.settings.save(defaults)
+      for ((library, own) <- overrides) {
+        switchContextRepo(library)
+        testApp.settings.saveOverrides(own.map((name, value) => name -> Some(value)))
+      }
+      val before = storedValues
+
+      intercept[ValidationException](testApp.settings.save(values)).errors.toMap shouldBe errors
+      testApp.settings.validate(values) shouldBe errors
+
+      storedValues shouldBe before
+      values.keys.foreach(name => testApp.settings.defaults.value(name) shouldBe before(name))
+      deleteOverrides()
+      testApp.settings.save(seeds)
+    }
   }
 
   test("An override is refused where it breaks a rule of the Library's values, and for a Setting no Library overrides") {
@@ -1133,9 +1172,10 @@ import altitude.core.models.SettingType
      *
      * Each edit is refused with the errors listed, and nothing is written: the Library keeps its one override. A rule is judged
      * on the Library's values, the edits over its overrides over the Defaults, and its error lands as on the Defaults: a box size
-     * under the Library's own smallest face is refused on the box size, a bright limit under the dark limit on the bright limit.
-     * A system-wide Setting and an unknown name are refused under their names. On PostgreSQL, a match count whose four times
-     * exceeds the system-wide search width is refused under the match count, saying the most it may be.
+     * under the Library's own smallest face is refused on the box size, a bright limit under the dark limit on the bright limit,
+     * also beside the dark limit sent at the value it has, which changes nothing. A system-wide Setting and an unknown name are
+     * refused under their names. On PostgreSQL, a match count whose four times exceeds the system-wide search width is refused
+     * under the match count, saying the most it may be.
      *
      * Edge cases:
      *
@@ -1155,6 +1195,10 @@ import altitude.core.models.SettingType
         Map(Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD -> "0.5", box -> "500"),
         Map(box -> "Use Smallest face or higher.")),
       ("a bright limit under the dark limit", Map(bright -> "0.1"), Map(bright -> "Must be over the dark limit")),
+      (
+        "a bright limit under the dark limit, sent at its value",
+        Map(Settings.CURATION_DARK_LUMINANCE -> "0.15", bright -> "0.1"),
+        Map(bright -> "Must be over the dark limit")),
       ("a system-wide Setting", Map(tileUrl -> "https://tiles.example.org/{z}/{x}/{y}.png"), Map(tileUrl -> notLibrary)),
       ("an unknown name", Map("no.such.setting" -> "1"), Map("no.such.setting" -> notLibrary))
     ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(

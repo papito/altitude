@@ -446,8 +446,9 @@ A Library override outlives the test too. Revert it with `saveOverrides(Map(name
 `deleteOverrides()` from `afterEach`: it deletes the overrides of the test's Libraries and reloads the Settings.
 
 A unit test builds the Settings that it hands the code with `TestSettings`: the Defaults, the seeds with its own values
-over them. Code that takes the values of one scope takes its `.server` or `.library`. A new Setting joins
-`TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
+over them. Code that takes the Server settings takes their `.server`, and code that takes a Library's values takes
+`TestSettings.library(...)`, a Library with no override. A new Setting joins `TestSettings.seeds`, which
+`SettingsServiceTests` compares with the seeded rows.
 
 ```scala
 val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> stub.url)).server

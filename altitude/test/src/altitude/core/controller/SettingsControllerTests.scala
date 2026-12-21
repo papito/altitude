@@ -341,7 +341,7 @@ import altitude.core.models.SettingScope
         (typed.text() should include).regex(field(threshold, "0\\.00002"))
         (typed.text() should not).include("E-5")
         storedValue(threshold) shouldBe "0.00002"
-        testApp.settings.defaults.library.searchDescribeMinProbability shouldBe 0.00002
+        testApp.settings.defaults.libraryWith(Map.empty).searchDescribeMinProbability shouldBe 0.00002
 
         val refused = save(host, repoId, ujson.Obj(threshold -> "3e-5"))
         refused.statusCode shouldBe 200

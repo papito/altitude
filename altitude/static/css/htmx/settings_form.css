@@ -86,17 +86,12 @@
   white-space: nowrap;
 }
 
-/* After the label of an overridden Setting. The words keep the text's color: the accent misses 4.5:1 on its own
-   tint */
+/* After the label of an overridden Setting */
 #settingsForm .overridden {
+  --status-color: var(--theme-accent);
   padding: var(--space-1) var(--space-3);
-  border: var(--border-hairline) hsl(from var(--theme-accent) h s l / 0.6);
   border-radius: var(--radius-small);
-  background-color: hsl(from var(--theme-accent) h s l / 0.16);
-  color: var(--theme-neutral-4);
-  font-size: var(--font-size-small);
   font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
 }
 
 /* Right of an overridden Setting's reset button: the Default it reverts to */

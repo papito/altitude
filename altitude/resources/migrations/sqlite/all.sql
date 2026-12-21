@@ -202,6 +202,7 @@ CREATE TABLE setting_override (
   repository_id CHAR(36) NOT NULL,
   name TEXT NOT NULL,
   value TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL,
   PRIMARY KEY (repository_id, name),
   FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE

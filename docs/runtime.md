@@ -144,10 +144,10 @@ as one immutable state, replaced whole by a load or a save.
   box. So a request that saves only some Defaults still sends every Flag.
 - **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved: the
   Defaults, with its overrides over them. It is reported on its `field`, or on its `other` where only that one's value
-  changes and the rule has words for it. Defaults sends every field, so the changed ones are those whose value differs
-  (`SettingsService.changedOf`); Library overrides sends only the edited ones. A Default that would break a rule against
-  a Library's override of the other Setting is refused under that Default, naming the Library with the tightest bound.
-  On Library overrides, a rule between a Library setting and a Server setting is reported on the Library setting, as
+  changes and the rule has words for it. The changed ones are those whose value differs, as Defaults sends every field
+  and Library overrides sends a reverted one even at the value it has. A Default that would break a rule against
+  a Library's override of the other Setting is refused under that Default, naming the Library with the tightest bound,
+  unless the new Defaults break that rule too with a tighter bound: their own error shows then. On Library overrides, a rule between a Library setting and a Server setting is reported on the Library setting, as
   the page shows no Server setting. The External folder history is held so to 0 or at least the recovery window
   (**The Settings**, `docs/external-recovery.md`).
 
@@ -180,7 +180,8 @@ bound to the thread. Reading one where no Library is bound throws (**Thread hand
 3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
    (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
    in a test**, `docs/testing-cookbook.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
-   row or override is only a WARN.
+   row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a Library's
+   stored override invalid, and the start then fails until it is fixed.
 4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.
 
 The forms render whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its

@@ -160,9 +160,6 @@ case class Settings(private val text: Map[String, String], private val defaults:
 
   val server: ServerSettings = ServerSettings(text)
 
-  /** The values of a Library that overrides none of the Defaults */
-  val library: LibrarySettings = libraryWith(Map.empty)
-
   /** The values of a Library that overrides some of the Defaults, with valid text by name */
   def libraryWith(overrides: Map[String, String]): LibrarySettings = LibrarySettings(text ++ overrides)
 

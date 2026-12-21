@@ -11,6 +11,7 @@ import altitude.core.dao.RepositoryDao
 import altitude.core.dao.SettingDao
 import altitude.core.dao.SettingOverrideDao
 import altitude.core.models.Bound
+import altitude.core.models.CrossRule
 import altitude.core.models.LibrarySettings
 import altitude.core.models.ServerSettings
 import altitude.core.models.SettingDef
@@ -141,15 +142,17 @@ class SettingsService(app: Altitude):
     val own = before.overridesOf(repositoryId)
     val (known, refused) = edited.partition((name, _) => isOverridable(name))
     val accepted = trimmed(known.map((name, value) => name -> value.getOrElse(before.defaults.value(name))))
-    val values = merged(before.defaults, own ++ accepted)
+    val previous = merged(before.defaults, own)
+    // Sent is not changed (a field reverted while it follows the Default): a rule's error lands on a value that changes
+    val changed = accepted.filterNot((name, value) => same(name, previous(name), value))
+    val values = previous ++ accepted
     refuse(
       refused.map((name, _) => name -> "Not a Library setting") ++
-        onLibrarySide(Settings.validate(values, app.dataSourceType, accepted.keySet), values))
+        onLibrarySide(Settings.validate(values, app.dataSourceType, changed.keySet), values))
 
-    val previous = merged(before.defaults, own)
-    val (reverted, overriding) = accepted.partition((name, value) => same(name, before.defaults.value(name), value))
-    val removed = reverted.keySet.intersect(own.keySet)
-    val written = overriding.filterNot((name, value) => same(name, previous(name), value))
+    val reverted = accepted.filter((name, value) => same(name, before.defaults.value(name), value)).keySet
+    val removed = reverted.intersect(own.keySet)
+    val written = changed -- reverted
 
     if removed.nonEmpty || written.nonEmpty then
       txManager.withTransaction {
@@ -186,38 +189,48 @@ class SettingsService(app: Altitude):
       ex.errors ++= errors
       throw ex
 
-  // The errors of new Defaults, `merged`: their own, or else a break of a Library's values, under the changed Default
-  private def defaultsErrors(before: State, merged: Map[String, String], changed: Set[String]): Map[String, String] =
-    libraryBreaks(before.overrides, merged, changed) ++ Settings.validate(merged, app.dataSourceType, changed)
-
   /**
-   * Each changed Default that breaks a rule against a Library's override of the rule's other side, under that Default's name. Of
-   * the Libraries it breaks, the one whose bound is tightest is named, so a value that meets it meets them all.
+   * The errors of new Defaults, `merged`: their own, and under a changed Default, a break of a Library's values. Where both hit
+   * one Default by one rule, the Library's shows when a value that meets its bound meets the Defaults' too.
    */
-  private def libraryBreaks(
-      overrides: Map[String, Map[String, String]],
-      defaults: Map[String, String],
-      changed: Set[String]): Map[String, String] =
-    val breaks = for
-      (repositoryId, own) <- overrides.toList
-      values = defaults ++ own
-      rule <- rules
-      (side, overridden) <- List(rule.field -> rule.other, rule.other -> rule.field)
-      if changed.contains(side) && !own.contains(side) && own.contains(overridden)
-      fieldValue <- number(rule.field, values)
-      otherValue <- number(rule.other, values)
-      if !rule.holds(fieldValue, otherValue)
-    yield
-      val bound = if side == rule.field then rule.fieldBound(otherValue) else rule.otherBound(fieldValue)
-      Break(side, repositoryId, overridden, own(overridden), bound)
-
-    breaks.groupBy(_.side).map {
-      (side, all) =>
-        val tightest = all.reduce((a, b) => if a.bound.implies(b.bound) then a else b)
+  private def defaultsErrors(before: State, merged: Map[String, String], changed: Set[String]): Map[String, String] =
+    val own = Settings.validate(merged, app.dataSourceType, changed)
+    val breaks = libraryBreaks(before.overrides, merged, changed).filter {
+      (side, tightest) => !own.contains(side) || brokenBound(tightest.rule, side, merged).exists(tightest.bound.implies)
+    }
+    own ++ breaks.map {
+      (side, tightest) =>
         val library = app.service.repository.getById(tightest.repositoryId).name
         side -> (s"“$library” overrides ${Settings.byName(tightest.overridden).label} with ${tightest.value}. " +
           s"Use ${tightest.bound.words} here, or change that override.")
     }
+
+  /**
+   * Each changed Default that breaks a rule against a Library's override of the rule's other side, by that Default's name. Of the
+   * Libraries it breaks, the one whose bound is tightest, so a value that meets it meets them all.
+   */
+  private def libraryBreaks(
+      overrides: Map[String, Map[String, String]],
+      defaults: Map[String, String],
+      changed: Set[String]): Map[String, Break] =
+    val breaks = for
+      (repositoryId, own) <- overrides.toList
+      rule <- rules
+      (side, overridden) <- List(rule.field -> rule.other, rule.other -> rule.field)
+      if changed.contains(side) && !own.contains(side) && own.contains(overridden)
+      bound <- brokenBound(rule, side, defaults ++ own)
+    yield Break(side, rule, repositoryId, overridden, own(overridden), bound)
+
+    breaks.groupBy(_.side).map((side, all) => side -> all.reduce((a, b) => if a.bound.implies(b.bound) then a else b))
+
+  // What `rule` asks of `side` where `values` break it; nothing where they keep it or a side is invalid, as the rule is then not
+  // judged
+  private def brokenBound(rule: CrossRule, side: String, values: Map[String, String]): Option[Bound] =
+    for
+      fieldValue <- number(rule.field, values)
+      otherValue <- number(rule.other, values)
+      if !rule.holds(fieldValue, otherValue)
+    yield if side == rule.field then rule.fieldBound(otherValue) else rule.otherBound(fieldValue)
 
   // A Server setting is the same in every Library, so a rule it breaks with a Library's value is told on the Library's side
   private def onLibrarySide(errors: Map[String, String], values: Map[String, String]): Map[String, String] =
@@ -231,7 +244,8 @@ class SettingsService(app: Altitude):
     }
 
   private def number(name: String, values: Map[String, String]): Option[Double] =
-    Settings.byName(name).valueType.number(values(name))
+    val valueType = Settings.byName(name).valueType
+    valueType.number(values(name)).filter(_ => valueType.error(values(name)).isEmpty)
 
   private def same(name: String, a: String, b: String): Boolean = Settings.byName(name).valueType.same(a, b)
 
@@ -252,10 +266,11 @@ object SettingsService:
   /** The Defaults and every Library's overrides by repository ID, with the values of each Library that has overrides */
   private case class State(defaults: Settings, overrides: Map[String, Map[String, String]]):
     private val libraries: Map[String, LibrarySettings] = overrides.map((id, own) => id -> defaults.libraryWith(own))
+    private val noOverrides: LibrarySettings = defaults.libraryWith(Map.empty)
 
-    def library(repositoryId: String): LibrarySettings = libraries.getOrElse(repositoryId, defaults.library)
+    def library(repositoryId: String): LibrarySettings = libraries.getOrElse(repositoryId, noOverrides)
 
     def overridesOf(repositoryId: String): Map[String, String] = overrides.getOrElse(repositoryId, Map.empty)
 
-  /** A changed Default `side` that breaks a rule against a Library's override, and the bound the Library puts on it */
-  private case class Break(side: String, repositoryId: String, overridden: String, value: String, bound: Bound)
+  /** A changed Default `side` that breaks `rule` against a Library's override, and the bound the Library puts on it */
+  private case class Break(side: String, rule: CrossRule, repositoryId: String, overridden: String, value: String, bound: Bound)

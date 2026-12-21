@@ -14,20 +14,21 @@
 @(settings: List[SettingDef], values: Map[String, String], defaults: Map[String, String], errors: Map[String, String],
   pending: Map[String, PendingRestart], notes: Map[String, String], overrides: Option[Map[String, String]])
 
+@onOverridesPage = @{ overrides.isDefined }
 @systemWide = {<span class="system-wide">System-wide</span>}
 @isServer(setting: SettingDef) = @{ setting.scope == SettingScope.Server }
 @* A group whose every Setting is system-wide says so once, on its heading *@
 @allServer(group: SettingGroup) = @{ settings.filter(_.group == group).forall(isServer) }
 @overridden(setting: SettingDef) = @{ overrides.exists(_.contains(setting.name)) }
 @saved(setting: SettingDef) = @{ overrides.map(_.getOrElse(setting.name, defaults(setting.name))) }
-@resetLabel = @{ if (overrides.isDefined) "Revert to default" else "Reset" }
+@resetLabel = @{ if (onOverridesPage) "Revert to default" else "Reset" }
 
 <form action="#"
       id="settingsForm"
       data-app-success-event="SETTINGS_SAVED_EVENT"
       hx-target="this"
       hx-swap="outerHTML settle:0"
-      hx-post="@{ if (overrides.isDefined) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
+      hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
       hx-trigger="submit"
       hx-json-enc>
 
@@ -55,7 +56,7 @@
           <label for="field-@{ setting.name }">
             @setting.label
             @if(isServer(setting) && !allServer(group)) { @systemWide }
-            @if(overridden(setting)) { <span class="overridden">Overridden</span> }
+            @if(overridden(setting)) { <span class="status-chip overridden">Overridden</span> }
           </label>
 
           <div class="control">
@@ -98,7 +99,7 @@
               <div class="note">@note</div>
             }
 
-            <div class="help">@setting.help@if(overrides.isEmpty) { Default: @defaults(setting.name)}</div>
+            <div class="help">@setting.help@if(!onOverridesPage) { Default: @defaults(setting.name)}</div>
           </div>
         </div>
       }
