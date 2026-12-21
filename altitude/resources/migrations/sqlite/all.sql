@@ -112,6 +112,8 @@ CREATE TABLE account (
   created_by_account_id CHAR(36) REFERENCES account (id) ON DELETE SET NULL,
   last_login_at DATETIME,
   last_active_repo_id CHAR(36),
+  -- The account's changes to the keyboard shortcuts' defaults: a shortcut's ID to its keys (models/Shortcuts.scala)
+  shortcuts TEXT NOT NULL DEFAULT '{}',
   created_at DATETIME NOT NULL DEFAULT (datetime('now')),
   updated_at DATETIME DEFAULT NULL
 );

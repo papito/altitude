@@ -607,6 +607,8 @@ object Const:
     val SET_PASSWORD_DIALOG_TITLE = "Set password for %s"
     val DELETE_USER_DIALOG_TITLE = "Delete %s"
     val CHANGE_PASSWORD_DIALOG_TITLE = "Change password"
+    val CHANGE_SHORTCUT_DIALOG_TITLE = "Change shortcut"
+    val RESET_SHORTCUTS_DIALOG_TITLE = "Reset all shortcuts?"
     val ACCOUNT_INFO_DIALOG_TITLE = "Your account"
     // An edit and a removal are titled by the Watch folder's name
     val ADD_WATCH_FOLDER_DIALOG_TITLE = "Add Watch folder"

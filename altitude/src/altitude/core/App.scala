@@ -3,6 +3,7 @@ import cask.router.Decorator
 import io.undertow.Undertow
 import io.undertow.UndertowOptions
 import io.undertow.server.handlers.GracefulShutdownHandler
+import java.net.InetSocketAddress
 import java.time.ZoneId
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacv.FFmpegFrameGrabber
@@ -47,6 +48,7 @@ import altitude.core.routes.web.partial.SearchPanelController
 import altitude.core.routes.web.partial.SearchResultsController
 import altitude.core.routes.web.partial.SettingsFormController
 import altitude.core.routes.web.partial.SetupFormController
+import altitude.core.routes.web.partial.ShortcutController
 import altitude.core.routes.web.partial.TrashActionController
 import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
@@ -177,7 +179,9 @@ object App extends cask.Main:
         case NonFatal(e) =>
           val cause = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).toSeq.last
           throw IllegalStateException(s"The HTTP server cannot listen on $host, port $port: ${cause.getMessage}", e)
-      logStart()
+      // The port bound, which differs from `port` when that is 0
+      val boundPort = undertow.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort
+      logStart(boundPort)
 
   /** Stops the HTTP server, if [[main]] has built one, and cask's execution context; whether there was a server to stop */
   private def stopServer(): Boolean =
@@ -187,9 +191,9 @@ object App extends cask.Main:
     executionContext.shutdown()
     built.isDefined
 
-  private def logStart(): Unit =
+  private def logStart(boundPort: Int): Unit =
     // An IPv6 literal is bracketed in a URL
-    val address = s"http://${if host.contains(":") then s"[$host]" else host}:$port"
+    val address = s"http://${if host.contains(":") then s"[$host]" else host}:$boundPort"
     logger.info(s"Altitude is listening on $address (environment: ${Environment.CURRENT})")
     logger.info(s"Data directory: ${altitude.dataPath}")
     logger.info(s"Models directory: ${altitude.models.root}")
@@ -243,6 +247,7 @@ object App extends cask.Main:
     new LibraryActionController,
     new UserActionController,
     new OwnPasswordController,
+    new ShortcutController,
     new AccountInfoController,
     new AlbumActionController,
     new LocationActionController,

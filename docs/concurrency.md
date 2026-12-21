@@ -70,6 +70,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
+| An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |

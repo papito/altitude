@@ -1,7 +1,13 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
+import { keysOf } from "../../common/shortcut-keys.js"
+import {
+    pressedShortcut,
+    Shortcut,
+    shortcutText,
+} from "../../common/shortcuts.js"
 import { attachLoupe } from "../../common/loupe.js"
-import { createRepeatedClickGuard, curationKeyOf } from "./curation-input.js"
+import { createRepeatedClickGuard } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import { stageOf, viewAfterUndo } from "./curation-stage.js"
 import { isOutcomeUnknown } from "./curation-writes.js"
@@ -73,6 +79,26 @@ const CLIPPING_ID_OF = {
 
 // A write running this long shows the header's spinner; a quicker one shows nothing
 const BUSY_SPINNER_DELAY_MS = 1000
+
+// The account's shortcuts that Curation's keys act on (`handleKey`)
+const CURATION_SHORTCUTS = [
+    Shortcut.keepLeft,
+    Shortcut.keepRight,
+    Shortcut.recycleLeft,
+    Shortcut.recycleRight,
+    Shortcut.pin,
+    Shortcut.resolve,
+    Shortcut.keepAll,
+    Shortcut.recycleBundle,
+    Shortcut.histogram,
+    Shortcut.loupe,
+    Shortcut.loupeUp,
+    Shortcut.loupeDown,
+    Shortcut.curationUndo,
+    Shortcut.nextSequence,
+    Shortcut.previousSequence,
+    Shortcut.sequenceRail,
+]
 
 // The Clipping reads a set keeps, newest first: both panes' and the two before, so stepping back and forth
 // reads nothing again, while a long walk with the blink on holds no mask per frame it saw
@@ -903,12 +929,19 @@ export function curation() {
         },
 
         keepKey(frameId) {
-            return frameId === this.rightFrameId ? "2" : "1"
+            return shortcutText(
+                frameId === this.rightFrameId
+                    ? Shortcut.keepRight
+                    : Shortcut.keepLeft,
+            )
         },
 
-        // The key that recycles a frame on the stage is its Keep key with Shift held
         recycleKey(frameId) {
-            return `Shift+${this.keepKey(frameId)}`
+            return shortcutText(
+                frameId === this.rightFrameId
+                    ? Shortcut.recycleRight
+                    : Shortcut.recycleLeft,
+            )
         },
 
         focusFrame(frameId) {
@@ -1976,35 +2009,32 @@ export function curation() {
         },
 
         /**
-         * Bound on the document while Curation is the active host. Arrows move focus through the rail; 1 and
-         * 2 toggle the left and right frame as a Pick (1 is the only frame when one is on the stage), and
-         * Shift+1 or Shift+2 recycles it. Space pins, Enter resolves, A keeps all, R recycles the focused
-         * frame's Bundle, H toggles the strips, Q the rail, N and P move the walk, Z undoes, L shows the
-         * Loupe over the focused frame's center or hides it, and + (or =) and - step its level; Esc is
-         * `global.js`'s. Keys are named by `curationKeyOf`: a letter works on any layout, and Shift held
-         * with any key but the recycle chords does nothing. Only the arrows and the Loupe's steps repeat,
-         * so a held key cannot resolve set after set. While an action runs, the actions and the arrows do
-         * nothing (an arrow still does not scroll the rail); 1, 2, Space, H, Q and the Loupe's keys act on
-         * the set on show, which the action's outcome then replaces or keeps.
+         * Bound on the document while Curation is the active host. The arrows move focus through the frames;
+         * the rest are the account's shortcuts (`common/shortcuts.js`): 1 and 2 toggle the left and right
+         * frame as a Pick (1 is the only frame when one is on the stage), and Shift+1 or Shift+2 recycles it.
+         * Space pins, Enter resolves, A keeps all, R recycles the focused frame's Bundle, H toggles the strips,
+         * Q the rail, N and P move the walk, Z undoes, L shows the Loupe over the focused frame's center or
+         * hides it, and + (or =) and - step its level; Esc is `global.js`'s. Only the arrows and the Loupe's
+         * steps repeat, so a held key cannot resolve set after set. While an action runs, the actions and the
+         * arrows do nothing (an arrow still does not scroll the rail); the keep and recycle keys, Pin, the
+         * Histogram, the rail and the Loupe's keys act on the set on show, which the action's outcome then
+         * replaces or keeps.
          */
         handleKey(event) {
             if (
                 getActiveModalHost() !== ModalHost.curation ||
-                isTextEditingTarget(event.target) ||
-                event.ctrlKey ||
-                event.metaKey ||
-                event.altKey
+                isTextEditingTarget(event.target)
             ) {
                 return
             }
 
-            const key = curationKeyOf(event)
-            if (key === null) {
+            const keys = keysOf(event)
+            if (keys === null) {
                 return
             }
             // A focused control takes its own activation keys
             if (
-                (key === "enter" || key === " ") &&
+                (keys === "enter" || keys === "space") &&
                 event.target.closest?.("button, a")
             ) {
                 return
@@ -2016,54 +2046,60 @@ export function curation() {
             )
             if (
                 railRowEl &&
-                ["arrowup", "arrowdown", "home", "end"].includes(key)
+                ["arrowup", "arrowdown", "home", "end"].includes(keys)
             ) {
                 event.preventDefault()
-                this.moveRailFocus(railRowEl, key)
+                this.moveRailFocus(railRowEl, keys)
                 return
             }
 
-            const repeatable = {
-                arrowleft: () => this.moveFocus(-1),
-                arrowup: () => this.moveFocus(-1),
-                arrowright: () => this.moveFocus(1),
-                arrowdown: () => this.moveFocus(1),
+            const arrows = {
+                arrowleft: -1,
+                arrowup: -1,
+                arrowright: 1,
+                arrowdown: 1,
             }
-            // The Loupe's level is no action, so it steps while one runs too
-            const loupeSteps = {
-                "+": () => loupe?.step(1),
-                "=": () => loupe?.step(1),
-                "-": () => loupe?.step(-1),
-            }
-            const once = {
-                " ": () => this.pinFocused(),
-                1: () => this.leftFrameId && this.togglePick(this.leftFrameId),
-                2: () =>
-                    this.rightFrameId && this.togglePick(this.rightFrameId),
-                "shift+1": () => this.recycleFrame(this.leftFrameId),
-                "shift+2": () => this.recycleFrame(this.rightFrameId),
-                enter: () => this.resolve(),
-                a: () => this.keepAll(),
-                r: () => this.recycleFocusedBundle(),
-                h: () => this.toggleHistogram(),
-                q: () => this.toggleSequenceRail(),
-                n: () => this.moveNext(),
-                p: () => this.movePrevious(),
-                z: () => this.undo(),
-                l: () => this.toggleCenteredLoupe(),
-            }
-
-            if (Object.hasOwn(repeatable, key)) {
+            if (Object.hasOwn(arrows, keys)) {
                 event.preventDefault()
                 if (!isBusy) {
-                    repeatable[key]()
+                    this.moveFocus(arrows[keys])
                 }
-            } else if (Object.hasOwn(loupeSteps, key)) {
+                return
+            }
+
+            // The Loupe's level is no action, so it steps while one runs too
+            const loupeSteps = {
+                [Shortcut.loupeUp]: () => loupe?.step(1),
+                [Shortcut.loupeDown]: () => loupe?.step(-1),
+            }
+            const once = {
+                [Shortcut.pin]: () => this.pinFocused(),
+                [Shortcut.keepLeft]: () =>
+                    this.leftFrameId && this.togglePick(this.leftFrameId),
+                [Shortcut.keepRight]: () =>
+                    this.rightFrameId && this.togglePick(this.rightFrameId),
+                [Shortcut.recycleLeft]: () =>
+                    this.recycleFrame(this.leftFrameId),
+                [Shortcut.recycleRight]: () =>
+                    this.recycleFrame(this.rightFrameId),
+                [Shortcut.resolve]: () => this.resolve(),
+                [Shortcut.keepAll]: () => this.keepAll(),
+                [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
+                [Shortcut.histogram]: () => this.toggleHistogram(),
+                [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),
+                [Shortcut.nextSequence]: () => this.moveNext(),
+                [Shortcut.previousSequence]: () => this.movePrevious(),
+                [Shortcut.curationUndo]: () => this.undo(),
+                [Shortcut.loupe]: () => this.toggleCenteredLoupe(),
+            }
+
+            const id = pressedShortcut(event, CURATION_SHORTCUTS)
+            if (Object.hasOwn(loupeSteps, id)) {
                 event.preventDefault()
-                loupeSteps[key]()
-            } else if (Object.hasOwn(once, key) && !event.repeat) {
+                loupeSteps[id]()
+            } else if (Object.hasOwn(once, id) && !event.repeat) {
                 event.preventDefault()
-                once[key]()
+                once[id]()
             }
         },
 

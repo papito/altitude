@@ -1,0 +1,25 @@
+/* The Change shortcut dialog: what the shortcut does, the field, what the press comes to, then the reset */
+#shortcutDialog .dialog-body {
+  display: grid;
+  row-gap: var(--space-4);
+}
+
+#shortcutDialog p {
+  margin: 0;
+}
+
+#shortcutDialog .shortcut-hint {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#shortcutDialog .shortcut-links {
+  display: flex;
+  gap: var(--space-6);
+}
+
+/* With no message (free keys) the box takes back its row's gap, but stays shown: a live region must be in the
+   accessibility tree before its text changes */
+#shortcutMessage:not(:has(> :not(template))) {
+  margin-top: calc(-1 * var(--space-4));
+}

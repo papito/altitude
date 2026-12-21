@@ -429,12 +429,12 @@ import altitude.core.util.ImportParallelism
      *
      * Assertions:
      *
-     * A number from 1 to 65535 is the port, the variable's text read as a number. Every other value throws, naming the config
+     * A number from 0 to 65535 is the port, the variable's text read as a number. Every other value throws, naming the config
      * key, the value as it was given and the variable to set.
      *
      * Edge cases:
      *
-     * The ends of the range pass. 0, which would have the server pick a port nobody knows, is refused, as is 65536.
+     * The ends of the range pass: 0 asks the system for any free port. -1 and 65536 are refused.
      */
     withRoot {
       root =>
@@ -442,11 +442,11 @@ import altitude.core.util.ImportParallelism
           Altitude.serverPortOf(Altitude.loadConfig(PROD, Map("ALTITUDE_PORT" -> value), root.toString))
 
         portOf("9090") shouldBe 9090
-        portOf("1") shouldBe 1
+        portOf("0") shouldBe 0
         portOf("65535") shouldBe 65535
         Altitude.serverPortOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe 8080
 
-        Seq("eighty-eighty", "", "80.5", "0", "-1", "65536").foreach {
+        Seq("eighty-eighty", "", "80.5", "-1", "65536").foreach {
           value =>
             withClue(s"[$value]: ") {
               val failure = the[IllegalStateException] thrownBy portOf(value)

@@ -15,6 +15,8 @@
 @import altitude.core.models.Person
 @import altitude.core.models.SearchFilters
 @import altitude.core.util.Util
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 
 @* The results fragment, swapped into #content on every search: the controls and the first page of the grid the
    controller renders and passes in. `sort` and `grouping` are the effective ones the server used. `text` is the Search
@@ -155,7 +157,7 @@
                 type="button"
                 class="action-button small"
                 :class="{ invisible: !$store.selectedAssets.canSelectAll }"
-                title="Select everything these results hold (Ctrl+A)"
+                title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
                 @@click="$dispatch(window.Const.events.selectAllRequested)">Select all</button>
       }
     </div>

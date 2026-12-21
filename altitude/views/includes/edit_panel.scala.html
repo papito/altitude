@@ -1,3 +1,5 @@
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 @()
 
 @* The Edit panel, docked opposite the Detail panel. Its state is the `editPanel` Alpine component over the coordinator
@@ -50,8 +52,8 @@
 <aside id="editPanel" aria-label="Edit panel" x-data="editPanel">
     <header class="edit-header">
         <h2>Edit</h2>
-        <button type="button" class="edit-tool" x-on:click="undo()" x-bind:disabled="!canUndo" aria-label="Undo" title="Undo (Ctrl+Z)"><i class="fas fa-undo" aria-hidden="true"></i></button>
-        <button type="button" class="edit-tool" x-on:click="redo()" x-bind:disabled="!canRedo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><i class="fas fa-redo" aria-hidden="true"></i></button>
+        <button type="button" class="edit-tool" x-on:click="undo()" x-bind:disabled="!canUndo" aria-label="Undo" title="Undo (@ShortcutHints.text(Shortcuts.Id.UNDO))"><i class="fas fa-undo" aria-hidden="true"></i></button>
+        <button type="button" class="edit-tool" x-on:click="redo()" x-bind:disabled="!canRedo" aria-label="Redo" title="Redo (@ShortcutHints.text(Shortcuts.Id.REDO))"><i class="fas fa-redo" aria-hidden="true"></i></button>
         <button type="button" class="edit-tool" x-on:click="toggleSplit()" x-bind:aria-pressed="splitOn" x-bind:disabled="!ready || cropToolOpen || levelOn" aria-label="Before/after" title="Before/after"><i class="fas fa-columns" aria-hidden="true"></i></button>
         <button type="button" class="edit-tool" x-on:click="resetAll()" x-bind:disabled="!ready || !anyChanged()" aria-label="Reset all" title="Reset all"><i class="fas fa-eraser" aria-hidden="true"></i></button>
     </header>
@@ -78,7 +80,7 @@
             <section id="editSection-cropRotate" role="tabpanel" aria-labelledby="editTab-cropRotate" x-show="isTab('cropRotate')">
                 @sectionHead("cropRotate", "Crop & rotate")
                 <div class="edit-tools">
-                    <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (C)"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
+                    <button type="button" class="action-button small" x-on:click="toggleCropTool()" x-bind:aria-pressed="cropToolOpen" title="Crop (@ShortcutHints.text(Shortcuts.Id.CROP_TOOL))"><i class="fas fa-crop-alt" aria-hidden="true"></i><span>Crop</span></button>
                     <button type="button" class="action-button small" x-on:click="toggleLevel()" x-bind:aria-pressed="levelOn" title="Draw a line along something level or plumb"><i class="fas fa-ruler-horizontal" aria-hidden="true"></i><span>Level (draw line)</span></button>
                     <button type="button" class="action-button small" x-on:click="autoStraighten()" x-bind:disabled="autoBusy" title="Level the image by its straight lines"><i class="fas fa-magic" aria-hidden="true"></i><span>Auto-level</span></button>
                     <span class="edit-spacer"></span>
@@ -89,7 +91,7 @@
                 </div>
                 <div class="edit-subhead">
                     <span>Aspect</span>
-                    <button type="button" class="edit-tool" x-on:click="swapOrientation()" aria-label="Swap the orientation" title="Swap the orientation (X)"><i class="fas fa-exchange-alt" aria-hidden="true"></i></button>
+                    <button type="button" class="edit-tool" x-on:click="swapOrientation()" aria-label="Swap the orientation" title="Swap the orientation (@ShortcutHints.text(Shortcuts.Id.CROP_ORIENTATION))"><i class="fas fa-exchange-alt" aria-hidden="true"></i></button>
                 </div>
                 <div class="toggle-group edit-aspects" role="group" aria-label="Aspect">
                     <template x-for="aspect in aspects" x-bind:key="aspect">
@@ -143,7 +145,7 @@
         <button type="button" class="action-button small" x-on:click="revert()" x-bind:disabled="!ready || !edited()">Revert to original</button>
     </footer>
     <footer class="panel-keys" aria-label="Keys">
-        <p><span><kbd>E</kbd> Close</span><span><kbd>C</kbd> Crop</span><span><kbd>\</kbd> Original (hold)</span><span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Undo</span></p>
+        <p><span>@ShortcutHints.html(Shortcuts.Id.EDIT_PANEL) Close</span><span>@ShortcutHints.html(Shortcuts.Id.CROP_TOOL) Crop</span><span>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span><span>@ShortcutHints.html(Shortcuts.Id.UNDO) Undo</span></p>
     </footer>
 </aside>
 <dialog id="editLeaveDialog" aria-labelledby="editLeaveTitle" aria-describedby="editLeaveMessage">

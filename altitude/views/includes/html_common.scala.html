@@ -1,5 +1,7 @@
 @import altitude.core.RequestContext
 @import altitude.core.models.Permission
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 @()
 
 @* The snackbar's stacks, each a `popover="manual"` element so it paints in the top layer, above the modal hosts and the
@@ -28,6 +30,9 @@
     <div class="visually-hidden" role="status" data-app-snackbar-announcer="polite"></div>
     <div class="visually-hidden" role="alert" data-app-snackbar-announcer="assertive"></div>
 }
+
+@* The account's keys, by a shortcut's ID, for the page's key handlers (`js/common/shortcuts.js`) *@
+<script type="application/json" id="shortcutKeys">@ShortcutHints.pageJson</script>
 
 <div id="snackbarErrors"
      class="snackbar-stack"
@@ -113,33 +118,33 @@
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Edit"
-                    title="Edit (E)"
+                    title="Edit (@ShortcutHints.text(Shortcuts.Id.EDIT_PANEL))"
                     data-app-edit-panel-toggle><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
             }
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Show original"
-                    title="Show original (hold \)"
+                    title="Show original (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
                     data-app-show-original-toggle
                     hidden><i class="fas fa-clone" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Detail panel"
-                    title="Detail panel (M)"
+                    title="Detail panel (@ShortcutHints.text(Shortcuts.Id.DETAIL_PANEL))"
                     data-app-detail-panel-toggle><i class="fas fa-info-circle" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Face highlights"
-                    title="Face highlights (P)"
+                    title="Face highlights (@ShortcutHints.text(Shortcuts.Id.FACE_HIGHLIGHTS))"
                     data-app-face-highlights-toggle><i class="fas fa-user-tag" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Fullscreen"
-                    title="Fullscreen (F)"
+                    title="Fullscreen (@ShortcutHints.text(Shortcuts.Id.FULLSCREEN))"
                     data-app-fullscreen-toggle><i class="fas fa-expand" aria-hidden="true"></i></button>
             <button type="button"
                     class="close-modal"

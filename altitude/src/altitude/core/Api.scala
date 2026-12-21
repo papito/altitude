@@ -221,6 +221,13 @@ object Api:
       val KEEP_NAME_OF = "keepNameOf"
       val DEST_PERSON_ID = "destPersonId"
 
+    object Shortcut:
+      // The keys a Change shortcut dialog sends; in the dialog's URL, the keys it opens on as pressed
+      val KEYS = "keys"
+      val MESSAGE = "message"
+      // The shortcut a change was of, in its success detail, whose keys take the focus back
+      val SHORTCUT = "shortcut"
+
     object Search:
       val PERSON = "person"
       val QUERY_TEXT = "q"

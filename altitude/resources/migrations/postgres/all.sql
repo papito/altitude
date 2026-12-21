@@ -126,7 +126,9 @@ CREATE TABLE account (
   -- The account that created this one; NULL for the setup Admin, and once the creator is deleted
   created_by_account_id CHAR(36) COLLATE "C" REFERENCES account (id) ON DELETE SET NULL,
   last_login_at TIMESTAMP WITH TIME ZONE,
-  last_active_repo_id CHAR(36) COLLATE "C"
+  last_active_repo_id CHAR(36) COLLATE "C",
+  -- The account's changes to the keyboard shortcuts' defaults: a shortcut's ID to its keys (models/Shortcuts.scala)
+  shortcuts jsonb NOT NULL DEFAULT '{}'
 ) INHERITS (_core);
 
 CREATE TRIGGER account_updated_at BEFORE UPDATE ON account FOR EACH ROW EXECUTE FUNCTION set_updated_at();

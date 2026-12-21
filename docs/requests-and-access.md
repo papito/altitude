@@ -266,7 +266,8 @@ The owner of a Watch folder or an External folder must be an active Admin (**Sta
 | Deactivation | Revoked | | Paused, and still so after a reactivation |
 | Delete | Bumped, then refused as gone | The assets go to the acting Admin; the records stay as they are | Go to the acting Admin |
 
-- **One active Admin is always left.** Every write but a create and the change of one's own password is an Admin's. It
+- **One active Admin is always left.** Every write but a create and the change of one's own password or keyboard
+  shortcuts is an Admin's. It
   locks the active Admins' rows first, its actor must be among them, and it may not deactivate, delete or demote that
   actor. A new write that can take an Admin away needs all three (**Lock order**, `docs/concurrency.md`).
 - **A creator who is no Admin stays within its ceiling** (`withinCeiling`): a User only where it holds Create Users, a

@@ -45,7 +45,7 @@
   }
 
   @for(group <- SettingGroup.values.toList if settings.exists(_.group == group)) {
-    <section>
+    <section class="form-group">
       <h2>@group.label@if(allServer(group)) { @systemWide}</h2>
 
       @for(setting <- settings.filter(_.group == group)) {
