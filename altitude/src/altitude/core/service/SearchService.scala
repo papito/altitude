@@ -251,9 +251,7 @@ class SearchService(val app: Altitude):
       val found = SearchFilterNames(
         folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name), path.last.externalFolderId)),
         people = personIds.flatMap(people.get),
-        locations = locationIds
-          .flatMap(locations.get)
-          .map(location => NamedPath(location.persistedId, location.categoryName.toList :+ location.name))
+        locations = locationIds.flatMap(locations.get).map(_.namedPath)
       )
       logger.debug(
         s"Search filters named: ${found.folder.size} of ${folderId.size} folders, ${found.people.size} of " +

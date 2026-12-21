@@ -2,6 +2,7 @@
 @import altitude.core.util.Util
 @import altitude.core.Urls
 @import altitude.core.models.Asset
+@import altitude.core.models.Location
 @import altitude.core.models.NamedPath
 @import altitude.core.models.UnreadableOriginals
 
@@ -17,7 +18,7 @@
    one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
    the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
    directory available again. *@
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, unreadable: UnreadableOriginals = UnreadableOriginals())
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals())
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
@@ -71,6 +72,8 @@
         </div>
 
         @includes.html.folder_path_row(folderPath, isExternal = asset.isExternal, isUnavailable = unreadable.isFolderUnavailable(asset))
+
+        @includes.html.location_row(locations)
 
         @defining(Util.humanReadableDateTime(asset.originalCreatedAt)) { originalCreatedAt =>
         <div class="originalCreatedAt" title="@{ originalCreatedAt }">

@@ -32,7 +32,7 @@
   <div>
     <select id="field-@locationField" name="@locationField" aria-label="Location">
       @for(location <- locations) {
-        <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.categoryName.map(_ + " › ").getOrElse("") + location.name}</option>
+        <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.namedPath.label}</option>
       }
     </select>
     @if(fieldErrors.contains(locationField)) {<div class="error">@{fieldErrors(locationField)}</div>}
