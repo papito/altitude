@@ -1,11 +1,16 @@
 #!/bin/sh
 # Sets up a fresh worktree: writes application-dev.conf from application-dev.conf.example, with the worktree's dev
-# settings. Overwrites an existing application-dev.conf.
+# settings. Overwrites an existing application-dev.conf. Run it from inside the worktree; any copy of the script works.
 #
 #   sh scripts/worktree.sh
 set -eu
 
-cd "$(dirname "$0")/.."
+if [ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+  echo "worktree.sh: $(pwd) is the main checkout, not a worktree; run it from inside the worktree" >&2
+  exit 1
+fi
+
+cd "$(git rev-parse --show-toplevel)"
 conf=application-dev.conf
 cp application-dev.conf.example "$conf"
 
@@ -22,5 +27,5 @@ set_key() {
 set_key db.engine sqlite
 set_key dev.user developer
 set_key dev.password password
-set_key dev.restart_pipeline true
+set_key dev.restart_pipeline false
 set_key server.port 0

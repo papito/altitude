@@ -94,6 +94,13 @@ of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22d
 
 To enable, copy or rename the file as `application-dev.conf`
 
+A new worktree gets its own `application-dev.conf` from `scripts/worktree.sh`: SQLite, any free port, user
+`developer`. To run it on each `git worktree add`, set the hooks folder once, from the main checkout:
+
+```sh
+git config core.hooksPath "$PWD/scripts/git-hooks"
+```
+
 ### Build & Run
 
 ```sh
