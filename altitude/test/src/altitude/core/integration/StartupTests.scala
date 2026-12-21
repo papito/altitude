@@ -85,7 +85,7 @@ import altitude.core.util.Sha256
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
   }
 
-  test("An instance that was cleaned up starts no scan, of a Watch folder or of an External folder") {
+  test("An instance that has shut down starts no Watch or External folder scans") {
 
     /**
      * Setup:
@@ -105,7 +105,7 @@ import altitude.core.util.Sha256
     Await.result(other.externalFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
   }
 
-  test("A new instance against a migrated database keeps the schema version and starts with the Settings loaded") {
+  test("Starting with a migrated database preserves the schema version and loads Settings") {
 
     /**
      * Setup:
@@ -128,7 +128,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A new instance against a migrated database signs with the stored signing key rather than a new one") {
+  test("Starting with a migrated database uses the stored signing key") {
 
     /**
      * Setup:
@@ -151,7 +151,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A new instance against a fresh database creates the schema and seeds the Settings") {
+  test("Starting with a fresh database creates the schema and seeds Settings") {
 
     /**
      * Setup:
@@ -208,7 +208,7 @@ import altitude.core.util.Sha256
     finally manager.shutdown()
   }
 
-  test("A start against a database holding another application's tables refuses, and leaves them as they were") {
+  test("Startup refuses a database with another application's tables and leaves them unchanged") {
 
     /**
      * Setup:
@@ -242,7 +242,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A fresh database whose schema cannot be stamped with its version is left empty") {
+  test("Startup leaves a fresh database empty if saving its schema version fails") {
 
     /**
      * Setup:
@@ -270,7 +270,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A fresh database whose schema seeds no system row fails its version stamp and is left empty") {
+  test("Startup leaves a fresh database empty if the schema does not seed a system row") {
 
     /**
      * Setup:
@@ -309,7 +309,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Every script an upgrade needs is read before the first runs, so a missing one changes nothing") {
+  test("A missing migration script stops the upgrade before any script runs") {
 
     /**
      * Setup:
@@ -336,7 +336,7 @@ import altitude.core.util.Sha256
     tablesInSchema should not contain "migrated_ahead"
   }
 
-  test("A fresh PostgreSQL database whose schema holds an extension's views gets the schema beside them") {
+  test("A fresh PostgreSQL database can get the Altitude schema alongside extension views") {
 
     /**
      * Setup:
@@ -364,7 +364,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A start whose PostgreSQL search path names no schema that exists refuses, naming the search path") {
+  test("Startup reports the PostgreSQL search path when no schema on it exists") {
 
     /**
      * Setup:
@@ -389,7 +389,7 @@ import altitude.core.util.Sha256
     testApp.service.system.readMetadata.version shouldBe version
   }
 
-  test("A start whose PostgreSQL search path leads past Altitude's schema refuses, naming the schema that holds it") {
+  test("Startup refuses a PostgreSQL search path that bypasses the Altitude schema and names its schema") {
 
     /**
      * Setup:
@@ -425,7 +425,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A saved import.parallelism sizes the import dispatcher of the next instance, not the running one") {
+  test("Saving import.parallelism changes the dispatcher size on the next startup") {
 
     /**
      * Setup:
@@ -452,7 +452,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A failure to read the schema version other than a missing table stops the migration") {
+  test("A schema version read failure stops migration unless the schema table is missing") {
 
     /**
      * Setup:

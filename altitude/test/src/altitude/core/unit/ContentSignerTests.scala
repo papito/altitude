@@ -44,7 +44,7 @@ import altitude.core.service.ContentSigner
     signer.verify(PATH, "1791637200", vector, NOW) shouldBe true
   }
 
-  test("A signature made under another key does not verify") {
+  test("A signature made with a different key fails verification") {
 
     /**
      * Setup:
@@ -61,7 +61,7 @@ import altitude.core.service.ContentSigner
     signer.verify(path, exp, sig, NOW) shouldBe false
   }
 
-  test("A moved expiry, a changed signature and another path do not verify") {
+  test("Changing the expiry, signature, or path prevents verification") {
 
     /**
      * Setup:
@@ -81,7 +81,7 @@ import altitude.core.service.ContentSigner
     signer.verify(OTHER_PATH, exp, sig, NOW) shouldBe false
   }
 
-  test("Only the one spelling of a signature that sign makes verifies") {
+  test("Verification accepts only the canonical signature encoding") {
 
     /**
      * Setup:
@@ -101,7 +101,7 @@ import altitude.core.service.ContentSigner
     signer.verify(path, exp, unusedBitFlipped, NOW) shouldBe false
   }
 
-  test("A malformed expiry or signature does not verify and throws nothing") {
+  test("Malformed expiry values and signatures fail verification without throwing") {
 
     /**
      * Setup:

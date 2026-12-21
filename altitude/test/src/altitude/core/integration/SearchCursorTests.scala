@@ -230,7 +230,7 @@ import altitude.core.util.*
     pages.flatMap(_.records.map(_.persistedId))
   }
 
-  test("A flat search walked by cursor matches the complete order for every sort field and direction") {
+  test("A flat cursor matches the full result order for every sort field and direction") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A file name sort walks names in natural order on both engines, through a cursor") {
+  test("A cursor preserves natural file name order on both engines") {
 
     /**
      * Setup:
@@ -291,7 +291,7 @@ import altitude.core.util.*
     traverseFlat(SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC), rpp = 2) shouldEqual expected.reverse
   }
 
-  test("Frames captured within one second keep their order by the fraction, flat and grouped, through a cursor") {
+  test("A cursor preserves subsecond capture order in flat and grouped results") {
 
     /**
      * Setup:
@@ -327,7 +327,7 @@ import altitude.core.util.*
     page.groups.head.total shouldBe 4
   }
 
-  test("A flat search under the Relevance sort continues by cursor in the order of the unpaged search") {
+  test("A flat Relevance cursor matches the unpaged search order") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A flat cursor continues only the flat search it was issued for") {
+  test("A flat cursor can only continue the search that issued it") {
 
     /**
      * Setup:
@@ -427,7 +427,7 @@ import altitude.core.util.*
     afterInsert.nextCursor.isDefined shouldBe true
   }
 
-  test("A cursor is rejected for a different scope or ordering, and when malformed") {
+  test("Malformed cursors and cursors for a different search or order are refused") {
 
     /**
      * Setup:
@@ -737,7 +737,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Relevance cursor carries the capture time beside the Relevance, and a column sort's cursor does not") {
+  test("A Relevance cursor includes capture time, which a column sort cursor omits") {
 
     /**
      * Setup:
@@ -816,7 +816,7 @@ import altitude.core.util.*
     (frames.map(group => (inSequence(group), group)), assets.filterNot(asset => grouped(asset.id)))
   }
 
-  test("Cursor traversal grouped by Sequence crosses every group into No sequence, for every sort field and direction") {
+  test("Sequence cursors traverse all groups through No sequence for every sort field and direction") {
 
     /**
      * Setup:
@@ -871,7 +871,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Sequence cursor names the first capture and the Sequence, and its groups keep one count across pages") {
+  test("A Sequence cursor carries its first capture time and ID, and its group count stays the same across pages") {
 
     /**
      * Setup:
@@ -936,7 +936,7 @@ import altitude.core.util.*
     intercept[SearchCursorException](continue(first.nextCursor.get, SearchGrouping(GroupBy.Location), sort, rpp = 2))
   }
 
-  test("Recycling the frame that set a Sequence's first capture moves no group, so nothing of it repeats") {
+  test("Recycling a Sequence's earliest frame preserves group order without repeated results") {
 
     /**
      * Setup:
@@ -998,7 +998,7 @@ import altitude.core.util.*
     ids(fifth) shouldEqual List(last.id, staying(1).id, staying(2).id)
   }
 
-  test("Restoring a Sequence's earliest frame moves no group, so none is skipped") {
+  test("Restoring a Sequence's earliest frame preserves group order without skipped results") {
 
     /**
      * Setup:
@@ -1033,7 +1033,7 @@ import altitude.core.util.*
     second.nextCursor shouldBe None
   }
 
-  test("Moving a Sequence's earliest frame out of it moves its group, so the next page repeats what was shown of it") {
+  test("Moving the earliest frame out of a Sequence can reorder its group and repeat results on the next page") {
 
     /**
      * Setup:
@@ -1067,7 +1067,7 @@ import altitude.core.util.*
     ids(second) shouldEqual List(overtaken(1).id, moved(1).id, moved.head.id)
   }
 
-  test("Text of exclusions alone is traversed under the Relevance sort by the tiebreakers") {
+  test("Relevance uses its tiebreakers to page a search containing only exclusions") {
 
     /**
      * Setup:

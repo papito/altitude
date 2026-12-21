@@ -88,7 +88,7 @@ import altitude.core.util.Util
 
   private def logsIn(account: User, password: String): Boolean = users.loginAndSetUser(account.username, password).isDefined
 
-  test("An Admin creates an account with its grants, as its creator, active, with the event recorded") {
+  test("Admin creation records the account's grants, active status, creator and audit event") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.util.Util
     eventsOn(created) should contain(AuditEventType.AccountCreated.dbValue)
   }
 
-  test("A new account keeps to the account rules, each refusal on its field, and nothing is written") {
+  test("Invalid input produces field errors and leaves no account") {
 
     /**
      * Setup:
@@ -168,7 +168,7 @@ import altitude.core.util.Util
     grantsOf(users.create(admin.persistedId, model(), "password 1", atBound)) shouldBe atBound
   }
 
-  test("An email address or a username another account holds is refused on its field, on a create and on an update") {
+  test("A duplicate email address or username produces a field error on create and update") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.util.Util
     users.getById(other.persistedId).username shouldBe other.username
   }
 
-  test("A taken email address that holds the username key's name is refused on the email address") {
+  test("A duplicate email containing a username key still produces an email error") {
 
     /**
      * Setup:
@@ -226,7 +226,7 @@ import altitude.core.util.Util
     refused.errors shouldBe Map(FieldConst.User.EMAIL -> C.Msg.Err.EMAIL_TAKEN)
   }
 
-  test("A creator who is no Admin gives only the Libraries and Permissions it may pass on") {
+  test("A creator without Admin access can grant only the Libraries and Permissions they may pass on") {
 
     /**
      * Setup:
@@ -267,7 +267,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An account is held to its type: an Admin keeps no grant or flag, a Guest no Permission") {
+  test("Admin accounts keep no grants or flags, and Guest accounts keep no Permissions") {
 
     /**
      * Setup:
@@ -302,7 +302,7 @@ import altitude.core.util.Util
     (guest.canCreateLibraries, guest.grantsNewLibraries, guest.newLibraryPermissions) shouldBe (false, true, Permissions.none)
   }
 
-  test("An Admin's update rewrites the importer records of the account's assets in every Library, and nobody else's") {
+  test("An Admin's update rewrites only that account's importer records across Libraries") {
 
     /**
      * Setup:
@@ -348,7 +348,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A type change: to Admin drops the grants, to Guest clears every Permission and keeps the Libraries, from Admin takes the grants given") {
+    "Switching to Guest keeps Library access, Admin removes grants, and User receives the supplied grants") {
 
     /**
      * Setup:
@@ -383,7 +383,7 @@ import altitude.core.util.Util
     eventsOn(user).count(_ == AuditEventType.AccountTypeChanged.dbValue) shouldBe 3
   }
 
-  test("Only an Admin changes an account, and an Admin cannot take the Admin type from its own account") {
+  test("Only an Admin can change an account, and an Admin cannot demote their own account") {
 
     /**
      * Setup:
@@ -422,7 +422,7 @@ import altitude.core.util.Util
     users.getById(admin.persistedId).accountType shouldBe AccountType.Admin
   }
 
-  test("A deactivated account can do nothing until it is reactivated; an Admin cannot deactivate or delete its own account") {
+  test("A deactivated account cannot log in until reactivated, and an Admin cannot deactivate or delete their own account") {
 
     /**
      * Setup:
@@ -462,7 +462,7 @@ import altitude.core.util.Util
     accountRow(admin).map(_.isActive) shouldBe Some(true)
   }
 
-  test("Deleting an account gives its assets in every Library to the Admin, takes its grants and clears it as a creator") {
+  test("Deleting an account transfers its assets to the Admin, removes its grants and clears its creator references") {
 
     /**
      * Setup:
@@ -532,7 +532,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A change of the name, the username or the email address alone rewrites the importer records; every edit bumps the version") {
+    "Changing the name, username or email address rewrites importer records, and every edit increments the account version") {
 
     /**
      * Setup:
@@ -569,7 +569,7 @@ import altitude.core.util.Util
     users.getById(account.persistedId).canCreateLibraries shouldBe true
   }
 
-  test("Two Admins demoting each other at once leave one of them an Admin") {
+  test("When two Admins demote each other concurrently, one remains an Admin") {
 
     /**
      * Setup:
@@ -597,7 +597,7 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction(testApp.DAO.user.lockActiveAdmins()).map(_.persistedId) shouldBe List(admin.persistedId)
   }
 
-  test("Two Admins deleting each other at once leave one of them") {
+  test("When two Admins delete each other concurrently, one account remains") {
 
     /**
      * Setup:
@@ -621,7 +621,7 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction(testApp.DAO.user.lockActiveAdmins()).map(_.persistedId) shouldBe List(admin.persistedId)
   }
 
-  test("An Admin demoting another while that one deletes it leaves one of them an Admin") {
+  test("When one Admin demotes another while the other deletes them, one remains an Admin") {
 
     /**
      * Setup:
@@ -700,7 +700,7 @@ import altitude.core.util.Util
     users.getById(account.persistedId).isActive shouldBe false
   }
 
-  test("A rewrite of an account's importer records finds its assets through the importer index") {
+  test("Updating an account's importer records uses the importer index to find its assets") {
 
     /**
      * Setup:
@@ -723,7 +723,7 @@ import altitude.core.util.Util
     withClue(plan)(plan should include("asset_importer"))
   }
 
-  test("A rename rewriting the importer records and a recycle of the assets at once both commit") {
+  test("An account rename that rewrites importer records can commit concurrently with recycling its assets") {
 
     /**
      * Setup:
@@ -759,7 +759,7 @@ import altitude.core.util.Util
     ownership(assets*).values.map(_._2.name).toSet shouldBe Set(renamed.name)
   }
 
-  test("An edit saved over an account another Admin changed since the form was opened is refused, and changes nothing") {
+  test("An edit is rejected if another Admin changed the account after the form opened") {
 
     /**
      * Setup:
@@ -792,7 +792,7 @@ import altitude.core.util.Util
     users.getById(user.persistedId).name shouldBe "Renamed User"
   }
 
-  test("An edit saved over an account granted a new Library since the form was opened is refused") {
+  test("An edit is rejected if the account received a Library grant after the form opened") {
 
     /**
      * Setup:
@@ -822,7 +822,7 @@ import altitude.core.util.Util
     grantsOf(user).keySet should contain(added.persistedId)
   }
 
-  test("A creator deactivated since its login creates nothing") {
+  test("An account deactivated after login cannot create accounts") {
 
     /**
      * Setup:
@@ -848,7 +848,7 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(query("SELECT id FROM account WHERE username = ?", refused.username)) shouldBe empty
   }
 
-  test("A new-Library grant's Permissions are kept only with its switch on, and only an Admin gives them") {
+  test("Only an Admin can grant Permissions for new Libraries, and those Permissions require the grant to be enabled") {
 
     /**
      * Setup:
@@ -885,7 +885,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "An Admin sets an account's password: the old one fails, the new one logs in, and every session of the account is refused") {
+    "An Admin's password reset enables the new password and invalidates the old password and existing sessions") {
 
     /**
      * Setup:
@@ -912,7 +912,7 @@ import altitude.core.util.Util
     eventsOn(user) should contain(AuditEventType.PasswordSet.dbValue)
   }
 
-  test("An account changes its own password only with its current one, and its tokens minted before are refused") {
+  test("Changing your password requires the current password and invalidates existing tokens") {
 
     /**
      * Setup:
@@ -956,7 +956,7 @@ import altitude.core.util.Util
       TokenCheck.Current(fresh)
   }
 
-  test("The Users page lists every account for an Admin, and for anyone else the accounts it created, in Libraries it sees") {
+  test("Admins see every account, while other creators see accounts they created and grants in Libraries they can access") {
 
     /**
      * Setup:

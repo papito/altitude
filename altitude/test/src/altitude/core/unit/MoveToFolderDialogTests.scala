@@ -125,7 +125,7 @@ import altitude.core.util.BatchOp
   private def canMove(html: String): Boolean =
     !"""<button type="submit"[^>]*>""".r.findFirstIn(html).get.contains(" disabled")
 
-  test("The Move to folder dialog lists the whole tree from the root folder, which is open, and each of its branches closed") {
+  test("The Move to folder dialog opens the root and leaves every branch collapsed") {
 
     /**
      * Setup:
@@ -175,7 +175,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog has one filter box, above its tree, which is empty and no part of what it submits") {
+  test("The Move to folder filter starts empty and is omitted from the submitted form") {
 
     /**
      * Setup:
@@ -216,7 +216,7 @@ import altitude.core.util.BatchOp
     boxesIn(overSearch(count = 0)) shouldBe Nil
   }
 
-  test("The Move to folder dialog marks a Triaged folder as one, in what shows and in words, and no other") {
+  test("The Move to folder dialog marks only Triaged folders with a visible and accessible label") {
 
     /**
      * Setup:
@@ -237,7 +237,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog shows a name that holds markup as text wherever the name appears") {
+  test("The Move to folder dialog displays folder names containing markup as plain text") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.util.BatchOp
     List("<b>", "<s>", "<i>").foreach(page shouldNot include(_))
   }
 
-  test("No ID in the Move to folder dialog repeats, or is one the explorer gives the same folder") {
+  test("The Move to folder dialog uses unique IDs distinct from the explorer's") {
 
     /**
      * Setup:
@@ -294,7 +294,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog opens with no folder chosen, no new one and no error, and cannot move yet") {
+  test("The Move to folder dialog opens without a folder, new folder field, or error and keeps Move disabled") {
 
     /**
      * Setup:
@@ -315,7 +315,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog answered again has the refused new folder first in its parent, chosen, with its name and why") {
+  test("A rejected new folder appears first under its parent with its submitted name and error") {
 
     /**
      * Setup:
@@ -367,7 +367,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog answered again opens the branches down to the new folder, and no other") {
+  test("After a rejected submission, the dialog opens only the branches leading to the new folder") {
 
     /**
      * Setup:
@@ -404,7 +404,7 @@ import altitude.core.util.BatchOp
       }
   }
 
-  test("The Move to folder dialog answered again states the new folder by its path, and can move once it has a name") {
+  test("After a rejected submission, the dialog shows the new folder's path and enables Move once it has a name") {
 
     /**
      * Setup:
@@ -434,7 +434,7 @@ import altitude.core.util.BatchOp
       }
   }
 
-  test("The Move to folder dialog says that the folder a new one was to go in is gone, and has none chosen") {
+  test("The dialog reports a missing parent folder and clears the selection") {
 
     /**
      * Setup:
@@ -469,7 +469,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog holds the row of a new folder for its script to copy, the same one it answers again with") {
+  test("The dialog provides a new-folder row template that matches the row returned after rejection") {
 
     /**
      * Setup:
@@ -503,7 +503,7 @@ import altitude.core.util.BatchOp
   }
 
   test(
-    "The Move to folder dialog asks over a search how many assets to move, for one and for several, and nothing of picked ones") {
+    "The dialog asks how many assets to move for a search and omits the question for picked assets") {
 
     /**
      * Setup:
@@ -538,7 +538,7 @@ import altitude.core.util.BatchOp
     strongIn(overSearch()) shouldBe List("12 assets")
   }
 
-  test("The Move to folder dialog says nothing of the Exclusions, beside a count that is without them") {
+  test("The dialog displays the affected count without a separate Exclusion count") {
 
     /**
      * Setup:
@@ -555,7 +555,7 @@ import altitude.core.util.BatchOp
     plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(s"Move 1 asset? New folder $treeInWords")
   }
 
-  test("The Move to folder dialog over a search with nothing to move says so, and offers no folder and no action") {
+  test("When a search has nothing to move, the dialog explains why and offers no folder or action") {
 
     /**
      * Setup:
@@ -589,7 +589,7 @@ import altitude.core.util.BatchOp
     searchesAgain(ofExternal) shouldBe false
   }
 
-  test("Each form of the Move to folder dialog carries what it moves as hidden fields, to the one route of a move") {
+  test("Each form submits the assets to move as hidden fields to the same route") {
 
     /**
      * Setup:
@@ -635,7 +635,7 @@ import altitude.core.util.BatchOp
     excluding.last._2.split(",").toSet shouldBe excluded
   }
 
-  test("The Move to folder dialog's submit runs once and announces its own event, and it opens on its filter box or an error") {
+  test("The dialog blocks repeat submissions, declares its success event, and chooses where to place focus") {
 
     /**
      * Setup:

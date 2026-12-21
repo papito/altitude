@@ -57,7 +57,7 @@ import altitude.core.util.Sha256
   /** The IDs of the assets of the External folder, each by the path of its file */
   private def idsOf(archive: ExternalFolder): Map[String, String] = originalsOf(archive).map(_.swap)
 
-  test("A Restore brings back whole the assets that the deletion took, with their folders, and its scan catches up") {
+  test("Restore brings back an External folder, its assets and subfolders, then scans for changes") {
 
     /**
      * Setup:
@@ -119,7 +119,7 @@ import altitude.core.util.Sha256
     statusOf(archive) shouldBe ExternalFolderStatus.Available
   }
 
-  test("A Restore brings back the pause, the hold and the path as they were, and ends a pause for an owner who can own none") {
+  test("Restore preserves the path and hold and restores or ends the pause according to the owner's eligibility") {
 
     /**
      * Setup:
@@ -186,7 +186,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Restore is refused where another holds the path or the name, or the window has ended, and then changes nothing") {
+  test("Restore rejects a conflicting path or name or an expired Recovery window and makes no changes") {
 
     /**
      * Setup:
@@ -287,7 +287,7 @@ import altitude.core.util.Sha256
     rowOf(archive).isRemoved shouldBe true
   }
 
-  test("A Restore takes its name from a recycled folder, and a drive that is away or having no asset refuses nothing") {
+  test("Restore can reclaim a recycled folder's name and proceed with a disconnected drive or no assets") {
 
     /**
      * Setup:
@@ -340,7 +340,7 @@ import altitude.core.util.Sha256
     intercept[IllegalOperationException](externalFolders.restore(empty.persistedId)).getMessage shouldBe E.RECOVERY_WINDOW_ENDED
   }
 
-  test("An asset whose content another has taken stays recoverable through a Restore, and comes back once the content is free") {
+  test("An asset whose content is in use stays recoverable after Restore until its content is available") {
 
     /**
      * Setup:
@@ -384,7 +384,7 @@ import altitude.core.util.Sha256
 
   // -- Locks ---------------------------------------------------------------------------------------------------------------------
 
-  test("A Restore and the end of the windows take turns at the deleted External folder's row, whichever is first") {
+  test("Restore and Recovery window expiration serialize on the deleted External folder row") {
 
     /**
      * Setup:
@@ -426,7 +426,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Restore and Purge now of the deleted External folder take turns at the tree, and the second is refused") {
+  test("Restore and Purge now serialize on the folder tree and the second operation is rejected") {
 
     /**
      * Setup:
@@ -469,7 +469,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Restore and an add of an External folder at its path take turns at the paths, and the second is refused") {
+  test("Restore and adding another External folder at the same path serialize, and the second operation is rejected") {
 
     /**
      * Setup:
@@ -503,7 +503,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("The delete of what is left of a deleted External folder leaves it where a Restore has brought it back meanwhile") {
+  test("Final deletion leaves the External folder in place if Restore has already brought it back") {
 
     /**
      * Setup:
@@ -532,7 +532,7 @@ import altitude.core.util.Sha256
     (rowOf(archive).isRemoved, folders.getById(archive.folderId).isRecycled) shouldBe (false, false)
   }
 
-  test("An import of a content that a Restore brings back, whose insert has not committed, refuses the Restore whole") {
+  test("A conflicting Import with an uncommitted insert blocks the entire Restore") {
 
     /**
      * Setup:

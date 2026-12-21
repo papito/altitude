@@ -64,7 +64,7 @@ import altitude.core.util.SearchQuery
 
   private def bounds(query: SearchQuery = searchQuery()): Option[MapBounds] = testApp.service.library.mapBounds(query)
 
-  test("Cells aggregate the plotted points: an asset at its own point, or at its Locations' pins without one") {
+  test("Cells count assets at their own positions and use Location pins for assets without positions") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.SearchQuery
     locationSummary(result.locations) shouldEqual List(("Rome", Some("Italy"), 3), ("Sydney", None, 1))
   }
 
-  test("The representative asset of a cell is its newest capture, then the lowest ID; a cell of one carries its asset") {
+  test("A cell shows the newest asset, with ties broken by lowest ID") {
 
     /**
      * Setup:
@@ -161,7 +161,7 @@ import altitude.core.util.SearchQuery
     summary(cellsOf().cells) shouldEqual List((1, alone.persistedId), (2, lowestUndated))
   }
 
-  test("Cells merge by the zoom's cell size, and the zoom is clamped to 0..20") {
+  test("Cells merge according to zoom, which is limited to 0–20") {
 
     /**
      * Setup:
@@ -271,7 +271,7 @@ import altitude.core.util.SearchQuery
     withClue(gridPlan)(gridPlan should include("asset_geo"))
   }
 
-  test("The Locations of a viewport are counted from their own members, not from every match", Slow) {
+  test("Viewport Location counts use only their own members", Slow) {
 
     /**
      * Setup:
@@ -387,7 +387,7 @@ import altitude.core.util.SearchQuery
     bounds(root).value.count shouldBe 2
   }
 
-  test("The map follows the Search text: cells, Location counts and bounds are those of the assets the names find") {
+  test("Search text limits which assets contribute to map cells, Location counts and bounds") {
 
     /**
      * Setup:

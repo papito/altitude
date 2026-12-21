@@ -103,7 +103,7 @@ import altitude.core.util.CurationRule
   private def bundledFrame(set: CurationSet, id: String): BundledFrame =
     set.bundles.flatMap(_.frames).find(_.frame.asset.id.contains(id)).get
 
-  test("Blurry: the same Person's Face sharpness at a similar size, under the ratio of that Person's best") {
+  test("A frame is Blurry when a Face falls below the sharpness ratio for the same Person at a similar size") {
 
     /**
      * Setup:
@@ -134,7 +134,7 @@ import altitude.core.util.CurationRule
     bundlesOf(assess(sharp, overTwice)) shouldBe empty
   }
 
-  test("Blurry: a Person's best is taken only among the Faces at a similar size to the one compared") {
+  test("The Blurry comparison uses the Person's sharpest Face at a similar size") {
 
     /**
      * Setup:
@@ -157,7 +157,7 @@ import altitude.core.util.CurationRule
     bundledFrame(set, "middle").reasons shouldBe List(FaceSharpness("anna", 40, 100))
   }
 
-  test("Blurry: a similar size is judged at the measurement box, so frames of two resolutions compare by their framing") {
+  test("The Blurry comparison measures Face size in the measurement image so different resolutions can be compared") {
 
     /**
      * Setup:
@@ -187,7 +187,7 @@ import altitude.core.util.CurationRule
       )) shouldBe empty
   }
 
-  test("Blurry: any soft Person is enough, and Face sharpness is never compared across Persons") {
+  test("One soft Face can make a frame Blurry and sharpness comparisons stay within each Person") {
 
     /**
      * Setup:
@@ -213,7 +213,7 @@ import altitude.core.util.CurationRule
       )) shouldBe empty
   }
 
-  test("Blurry: with no shared Person, a frame of a Sequence falls back to the whole frame against the Sequence's sharpest") {
+  test("A Sequence with no comparable Person compares whole-frame sharpness with its sharpest frame") {
 
     /**
      * Setup:
@@ -248,7 +248,7 @@ import altitude.core.util.CurationRule
     bundledFrame(three, "b").reasons shouldBe List(FrameSharpness(49, 200))
   }
 
-  test("Blurry: the whole-frame fallback never applies in a selection or across Sequences") {
+  test("Whole-frame sharpness is used only to compare frames within one Sequence") {
 
     /**
      * Setup:
@@ -263,7 +263,7 @@ import altitude.core.util.CurationRule
     bundlesOf(assess(frame("a", sequence = Burst), frame("b", measuring(sharpness = 1), OtherBurst))) shouldBe empty
   }
 
-  test("Blurry: the fallback is only for a frame with no comparable Person") {
+  test("Whole-frame sharpness is a fallback for frames with no comparable Person") {
 
     /**
      * Setup:
@@ -300,7 +300,7 @@ import altitude.core.util.CurationRule
       )) shouldBe empty
   }
 
-  test("Blurry: two frames measured over a small face and a large one leave no false Blurry") {
+  test("Faces at very different sizes do not trigger a Blurry bundle when whole-frame sharpness is equal") {
 
     /**
      * Setup:
@@ -321,7 +321,7 @@ import altitude.core.util.CurationRule
     bundlesOf(assess(frame("a", faces = List(small)), frame("b", faces = List(large)))) shouldBe empty
   }
 
-  test("Poor faces: a Face's quality at least the gap below the same Person's best, anywhere in the set") {
+  test("A Face triggers Poor faces when its quality falls far enough below the same Person's best in the Curation set") {
 
     /**
      * Setup:
@@ -358,7 +358,7 @@ import altitude.core.util.CurationRule
     bundlesOf(assess(frame("a", faces = List(face("anna"))), frame("b", faces = List(unnamed)))) shouldBe empty
   }
 
-  test("Poor faces: a Person twice in one frame is compared with the other frames, not with itself") {
+  test("The Poor faces rule compares repeated appearances of a Person across frames only") {
 
     /**
      * Setup:
@@ -379,7 +379,7 @@ import altitude.core.util.CurationRule
     bundledFrame(set, "other").reasons shouldBe List(FaceQuality("anna", 16, 22))
   }
 
-  test("Poor faces and Blurry: a frame is judged by its best Face of a Person, against the other frames' best") {
+  test("Poor faces and Blurry compare each frame's best Face of a Person against the best in other frames") {
 
     /**
      * Setup:
@@ -414,7 +414,7 @@ import altitude.core.util.CurationRule
     bundledFrame(bothSoft, "b").reasons shouldBe List(FaceSharpness("anna", 40, 100))
   }
 
-  test("Poor faces: in a Sequence, a Person found in most of its frames and missing from this one") {
+  test("A Sequence frame gets Poor faces when it lacks a Person found in most of the Sequence") {
 
     /**
      * Setup:
@@ -469,7 +469,7 @@ import altitude.core.util.CurationRule
     bundledFrame(mixed, "c").reasons shouldBe List(PersonMissing("anna", 2, 3))
   }
 
-  test("Poor faces: a Person in half of a Sequence's frames, or in one of two, is missing from none") {
+  test("A Person must appear in more than half of a Sequence to count as missing from another frame") {
 
     /**
      * Setup:
@@ -498,7 +498,7 @@ import altitude.core.util.CurationRule
       )) shouldBe empty
   }
 
-  test("Too dark and Too bright: the absolute tests, in and out, anywhere in the set") {
+  test("Absolute exposure limits flag crushed shadows, clipped highlights, and extreme luminance") {
 
     /**
      * Setup:
@@ -535,7 +535,7 @@ import altitude.core.util.CurationRule
     bundlesOf(bundled(measuring(luminance = 0.75))) shouldBe empty
   }
 
-  test("Too dark and Too bright: in a Sequence, the luminance gap to the frame nearest the target, on each side of it") {
+  test("Relative exposure in a Sequence compares each frame's luminance with the frame closest to the target") {
 
     /**
      * Setup:
@@ -575,7 +575,7 @@ import altitude.core.util.CurationRule
     bundlesOf(both) shouldBe List(BundleKind.TooDark -> List("b"), BundleKind.TooBright -> List("c"))
   }
 
-  test("Too dark and Too bright: the luminance gap never applies in a selection or across Sequences") {
+  test("Relative exposure is compared only between frames in the same Sequence") {
 
     /**
      * Setup:
@@ -599,7 +599,7 @@ import altitude.core.util.CurationRule
     bundlesOf(mixed) shouldBe empty
   }
 
-  test("Notices: an absolute problem of every frame is a notice on the set and not a Bundle") {
+  test("An absolute exposure problem shared by every frame produces a set notice") {
 
     /**
      * Setup:
@@ -632,7 +632,7 @@ import altitude.core.util.CurationRule
     bundlesOf(oneInside) shouldBe List(BundleKind.TooBright -> List("a"))
   }
 
-  test("Notices: every frame by different tests is still a notice, naming a test all share when there is one") {
+  test("A set notice reports different exposure failures across frames and uses a shared failure when one exists") {
 
     /**
      * Setup:
@@ -663,7 +663,7 @@ import altitude.core.util.CurationRule
     bundlesOf(both) shouldBe empty
   }
 
-  test("Notices: the relative tests and the other problems still bundle a frame, with no chip for the notice") {
+  test("A set-wide exposure notice still allows Bundles for relative exposure and other problems") {
 
     /**
      * Setup:
@@ -691,7 +691,7 @@ import altitude.core.util.CurationRule
     bundledFrame(soft, "b").chips shouldBe empty
   }
 
-  test("One Bundle per frame: the most serious problem, the others as chips in priority order, and Bundles in that order") {
+  test("Each frame goes in the highest-priority Bundle and lists other problems in priority order") {
 
     /**
      * Setup:
@@ -737,7 +737,7 @@ import altitude.core.util.CurationRule
       CurationProblem(BundleKind.TooBright, List(Exposure(ExposureMeasure.ClippedHighlights, 0.3, 0.05))))
   }
 
-  test("An unmeasured frame is a Contender whatever its Faces, and its Faces still count for the others") {
+  test("An unmeasured frame stays a Contender and its Faces still inform comparisons of other frames") {
 
     /**
      * Setup:
@@ -786,7 +786,7 @@ import altitude.core.util.CurationRule
     dark.soleContender shouldBe None
   }
 
-  test("Too close to call: no Bundle means no suggestion, and a sole Contender is the one suggestion") {
+  test("Curation suggests nothing without a Bundle and suggests the only Contender when there is one") {
 
     /**
      * Setup:
@@ -826,7 +826,7 @@ import altitude.core.util.CurationRule
     CurationRule.assess(Nil, settings) shouldBe CurationSet(Nil, Nil, Nil, Nil)
   }
 
-  test("The frames, the Bundles' frames and the Contenders are in capture order, a frame with no capture time last") {
+  test("Curation lists frames, Bundle members, and Contenders in capture order with undated frames last") {
 
     /**
      * Setup:
@@ -852,7 +852,7 @@ import altitude.core.util.CurationRule
     idsOf(set.contenders) shouldBe List("tied-a", "tied-b", "undated")
   }
 
-  test("Frames with no capture time, or with one capture time, are in import order, and by ID when imported at one moment") {
+  test("Frames with matching or missing capture times sort by import time and then ID") {
 
     /**
      * Setup:
@@ -879,7 +879,7 @@ import altitude.core.util.CurationRule
     idsOf(set.contenders) shouldBe idsOf(set.frames)
   }
 
-  test("The Settings decide every threshold") {
+  test("Settings control every Curation threshold") {
 
     /**
      * Setup:
@@ -921,7 +921,7 @@ import altitude.core.util.CurationRule
         frame("b", measuring(luminance = 0.42), Burst))) shouldBe List(BundleKind.TooDark -> List("b"))
   }
 
-  test("The rail's order, the opening frames and the face strip's rows follow the Contenders and the Bundles") {
+  test("Curation orders the rail by Contenders and Bundles and chooses the opening frames and face rows") {
 
     /**
      * Setup:

@@ -17,7 +17,7 @@ import altitude.core.routes.BaseController
 
   private object controller extends BaseController
 
-  test("A dialog's success detail is ASCII in its header, so text outside Latin-1 reaches the client intact") {
+  test("A dialog's success header encodes text as ASCII so characters outside Latin-1 reach the client intact") {
 
     /**
      * Setup:
@@ -38,7 +38,7 @@ import altitude.core.routes.BaseController
     ujson.read(header)("name").str shouldBe "Zürich 東京"
   }
 
-  test("A JSON route's bad request is a JSON 400 saying why, as a plain-text route's is") {
+  test("JSON and plain-text routes return the same explanation for a 400 response") {
 
     /**
      * Setup:
@@ -62,7 +62,7 @@ import altitude.core.routes.BaseController
     controller.answering(throw fieldErrors).data shouldBe "Required"
   }
 
-  test("A write that gave up on a busy library is a 409 saying so, JSON or plain text") {
+  test("A write that gives up on a busy Library returns a 409 error with an explanation") {
 
     /**
      * Setup:
@@ -80,7 +80,7 @@ import altitude.core.routes.BaseController
     (plain.statusCode, plain.data) shouldBe (409, Const.Msg.Err.LIBRARY_BUSY)
   }
 
-  test("A read past the time limit is a plain-text 503 from any route that answers its refusals in plain text") {
+  test("A read that times out returns a plain-text 503 on routes that use plain-text errors") {
 
     /**
      * Setup:

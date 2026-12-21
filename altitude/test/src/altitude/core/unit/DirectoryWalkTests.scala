@@ -46,7 +46,7 @@ import altitude.core.service.scan.OwnDirectories
 
   private val posixPermissions: Boolean = FileSystems.getDefault.supportedFileAttributeViews.contains("posix")
 
-  test("A path is gone where the walk looked and found nothing, and not for being absent from the files") {
+  test("The directory walk marks only confirmed missing paths as gone") {
 
     /**
      * Setup:
@@ -96,7 +96,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("A file says which volume it is on, where one is mounted in the directory") {
+  test("The directory walk reports the volume that contains each file") {
 
     /**
      * Setup:
@@ -130,7 +130,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("A path at or below a symbolic link is not gone, as the link is not followed") {
+  test("The directory walk leaves paths at or below symbolic links unconfirmed") {
 
     /**
      * Setup:
@@ -159,7 +159,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("Nothing is gone from a directory that could not be listed, or whose entries could not be read") {
+  test("The directory walk marks no files as gone when it cannot list or read their directory") {
 
     /**
      * Setup:
@@ -199,7 +199,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("A directory that the server may not look into is told, and by its look when something came into it") {
+  test("The directory walk identifies unreadable directories and detects changes to them") {
 
     /**
      * Setup:
@@ -253,7 +253,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("What a symbolic link or an empty file stands for is covered, with all that was below it") {
+  test("Symbolic links and empty files cover their paths and all descendants") {
 
     /**
      * Setup:
@@ -279,7 +279,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("Nothing is gone when the directory itself is not there to list, and an empty one is told from one that holds anything") {
+  test("The directory walk distinguishes missing, empty, and nonempty directories") {
 
     /**
      * Setup:
@@ -305,7 +305,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("Nothing is gone from a walk that stopped at a directory of the app's own") {
+  test("The directory walk marks no files as gone under a directory it skips because Altitude owns it") {
 
     /**
      * Setup:
@@ -327,7 +327,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("A path is gone once its file is found under a name of another case, and the file found is told to be like it") {
+  test("A case-only rename marks the original path gone and finds the matching file at its new path") {
 
     /**
      * Setup:
@@ -375,7 +375,7 @@ import altitude.core.service.scan.OwnDirectories
     }
   }
 
-  test("What is gone is told in no time, however many names of a directory read as no text") {
+  test("Missing-path checks stay fast even with thousands of undecodable filenames") {
 
     /**
      * Setup:
@@ -399,7 +399,7 @@ import altitude.core.service.scan.OwnDirectories
     (System.nanoTime - started) / 1000000 should be < 5000L
   }
 
-  test("A path is not gone while a name that reads as no text stands where it may be") {
+  test("An undecodable filename prevents the directory walk from treating a possible match as gone") {
 
     /**
      * Setup:

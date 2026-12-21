@@ -58,7 +58,7 @@ import altitude.core.util.SequenceRule
       withSetting(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY, STRICT_SIGLIP2_SIMILARITY.toString)(f)
     }
 
-  test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
+  test("Frames captured across midnight join a Sequence when the gap is within the limit") {
 
     /**
      * Setup:
@@ -83,7 +83,7 @@ import altitude.core.util.SequenceRule
     nineMinutesLater.sequenceId shouldBe after.sequenceId
   }
 
-  test("A candidate a concurrent sort takes out of triage is not stamped with a Sequence") {
+  test("An asset sorted concurrently is left out of the Sequence") {
 
     /**
      * Setup:
@@ -113,7 +113,7 @@ import altitude.core.util.SequenceRule
   /** A capture time `seconds` after `TAKEN`, as `TestContext.setAssetDates` takes it */
   private def capturedAt(seconds: Int): Option[LocalDateTime] = Some(LocalDateTime.of(2024, 6, 1, 12, 0, 0).plusSeconds(seconds))
 
-  test("An assignment and a recycle of its candidates at once both commit") {
+  test("Assigning a Sequence and recycling its candidates both commit") {
 
     /**
      * Setup:
@@ -153,7 +153,7 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).sequenceId) shouldBe List(sequenceId, sequenceId)
   }
 
-  test("A merge and a recycle of a member outside the frame's window at once both commit") {
+  test("Merging Sequences and recycling a member outside the frame's window both commit") {
 
     /**
      * Setup:
@@ -201,7 +201,7 @@ import altitude.core.util.SequenceRule
     testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE sequence_id = ?", larger)).size shouldBe 6
   }
 
-  test("A completing frame and a rename of its importer at once both commit") {
+  test("Completing a frame and renaming its importer both commit") {
 
     /**
      * Setup:
@@ -247,7 +247,7 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).originalOwner.name) shouldBe List(renamed.name, renamed.name)
   }
 
-  test("A completion PostgreSQL ends as a deadlock's victim runs again and commits once") {
+  test("Import completion retries a PostgreSQL deadlock and commits once") {
 
     /**
      * Setup:
@@ -315,7 +315,7 @@ import altitude.core.util.SequenceRule
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }
 
-  test("The undated candidates are walked backwards through the undated triage index", Slow) {
+  test("Undated candidates are read backward through the undated Triage index", Slow) {
 
     /**
      * Setup:
@@ -400,7 +400,7 @@ import altitude.core.util.SequenceRule
     read(limit = 100).scanned shouldBe 3
   }
 
-  test("The dated read returns only the matches at the frame's size and on its camera, and counts the rows it scanned") {
+  test("A dated candidate lookup matches the frame's size and camera and counts the rows scanned") {
 
     /**
      * Setup:
@@ -446,7 +446,7 @@ import altitude.core.util.SequenceRule
     read(stored(noCamera), _ => true).scanned shouldBe 1
   }
 
-  test("Undated frames of one scene share a Sequence, and a dated frame of it joins neither") {
+  test("Undated frames of the same scene share a Sequence, and dated frames stay separate") {
 
     /**
      * Setup:
@@ -563,7 +563,7 @@ import altitude.core.util.SequenceRule
     List(a1, a2, a3, b1, b2, bridge).map(stored(_).sequenceId).distinct shouldBe List(Some(sequenceA))
   }
 
-  test("A merge of Sequences of one size keeps the one captured first") {
+  test("Merging two Sequences of equal size keeps the earlier one") {
 
     /**
      * Setup:
@@ -588,7 +588,7 @@ import altitude.core.util.SequenceRule
     List(later1, later2, earlier1, earlier2, bridge).map(stored(_).sequenceId).distinct shouldBe List(Some(earlierSequence))
   }
 
-  test("Another camera, another size, a wide gap or a different picture does not pair") {
+  test("Frames do not pair across different cameras, sizes, distant times or dissimilar images") {
 
     /**
      * Setup:
@@ -639,7 +639,7 @@ import altitude.core.util.SequenceRule
     List(first, minuteLater).map(stored(_).sequenceId).distinct shouldBe List(minuteLater.sequenceId)
   }
 
-  test("A frame in another repository does not pair") {
+  test("Frames in another Library do not pair") {
 
     /**
      * Setup:
@@ -660,7 +660,7 @@ import altitude.core.util.SequenceRule
     stored(first).sequenceId shouldBe None
   }
 
-  test("A frame of another account does not pair, dated or undated, and is never scanned") {
+  test("The search skips frames owned by other accounts, dated or undated") {
 
     /**
      * Setup:
@@ -690,7 +690,7 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("A frame whose account is deleted during its import pairs as the Admin's frame it became") {
+  test("A frame pairs under its new Admin owner if its account is deleted during import") {
 
     /**
      * Setup:
@@ -726,7 +726,7 @@ import altitude.core.util.SequenceRule
     stored(completed).ownerUserId shouldBe otherAccount.persistedId
   }
 
-  test("Frames named by Apple's export a second apart share a Sequence, and a frame with EXIF and a camera model joins neither") {
+  test("Apple export names a second apart form a Sequence separate from a frame with EXIF and a camera model") {
 
     /**
      * Setup:
@@ -757,7 +757,7 @@ import altitude.core.util.SequenceRule
     stored(dated).sequenceId shouldBe None
   }
 
-  test("Sorting out of triage clears the sorted frames' Sequence and leaves the frames that stay in it") {
+  test("Sorting frames out of Triage clears their Sequence and preserves the remaining members") {
 
     /**
      * Setup:
@@ -794,7 +794,7 @@ import altitude.core.util.SequenceRule
     stored(frames.head).sequenceId shouldBe None
   }
 
-  test("A frame recycled from triage keeps its Sequence, and a restore brings it back to it") {
+  test("A frame recycled from Triage keeps its Sequence and returns to it on restore") {
 
     /**
      * Setup:
@@ -846,7 +846,7 @@ import altitude.core.util.SequenceRule
     stored(second).sequenceId shouldBe sequenceId
   }
 
-  test("A frame recycled from triage is a candidate, so the next frame of its burst joins it in the trash") {
+  test("A recycled frame from Triage can still receive a matching frame in its Sequence") {
 
     /**
      * Setup:
@@ -876,7 +876,7 @@ import altitude.core.util.SequenceRule
     stored(second).sequenceId shouldBe second.sequenceId
   }
 
-  test("A completion that fails after the assignment leaves the Sequences as they were") {
+  test("A failure after Sequence assignment rolls back its changes") {
 
     /**
      * Setup:
@@ -919,7 +919,7 @@ import altitude.core.util.SequenceRule
     } shouldBe 5
   }
 
-  test("The Settings decide the gap and the likeness, and the hash distance does not where the embedding decides") {
+  test("Settings govern time and similarity thresholds, and an available embedding takes precedence over hash distance") {
 
     /**
      * Setup:
@@ -964,7 +964,7 @@ import altitude.core.util.SequenceRule
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
   }
 
-  test("A burst one Scene model misses is caught by the other") {
+  test("Either Scene model can find a Sequence the other misses") {
 
     /**
      * Setup:
@@ -1004,7 +1004,7 @@ import altitude.core.util.SequenceRule
     List(fifth, sixth).map(stored(_).sequenceId) shouldBe List(None, None)
   }
 
-  test("The candidates are read with their Scene embeddings, and a search result without them") {
+  test("Sequence candidates include their Scene embeddings, and search results omit them") {
 
     /**
      * Setup:

@@ -22,7 +22,7 @@ import altitude.core.dao.sql.tables.AssetRow
 /** The engine dialects, and the one place ScalaSql would otherwise route around them */
 @DoNotDiscover class SqlDialectTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Table operations carry this project's dialect, not the library's own") {
+  test("Table operations use Altitude's SQL dialect") {
 
     /**
      * Setup:
@@ -39,7 +39,7 @@ import altitude.core.dao.sql.tables.AssetRow
     AltitudePostgresDialect.TableOpsConv(AssetRow).getClass shouldBe classOf[TableOps[?]]
   }
 
-  test("SQLite timestamps are the text the schema stores, with no zone conversion") {
+  test("SQLite timestamps use the schema's text format without time zone conversion") {
 
     /**
      * Setup:

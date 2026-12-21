@@ -27,7 +27,7 @@ import altitude.core.routes.decorators
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
 
-  test("Content requires a login and a repository the user can see") {
+  test("Content requires login and access to the Library") {
 
     /**
      * Setup:
@@ -67,7 +67,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An original, a preview and a face of another repository of the user's are 404s, signed or not") {
+  test("Originals, Previews and Face images from another Library return 404 even with a signature") {
 
     /**
      * Setup:
@@ -116,7 +116,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An item ID that is not a UUID is a 400, and one that names nothing stored is a 404, never cached") {
+  test("An invalid item UUID returns 400, and an unknown item returns an uncached 404") {
 
     /**
      * Setup:
@@ -166,7 +166,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A preview, a face and an original are cached for good, never sniffed, and sandboxed") {
+  test("Previews, Face images and originals are cached indefinitely, served without MIME sniffing and sandboxed") {
 
     /**
      * Setup:
@@ -214,7 +214,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An original is offered inline under its own file name; a preview and a face are not") {
+  test("Only an original is served inline under its own filename") {
 
     /**
      * Setup:
@@ -260,7 +260,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL serves a preview, a face and an original without a login, as a logged-in request is served") {
+  test("A signed URL serves Previews, Face images and originals without login, just as a logged-in request does") {
 
     /**
      * Setup:
@@ -316,7 +316,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL with a moved expiry, a changed signature or past its expiry is a 403, never cached") {
+  test("A signed URL with a changed expiry, an invalid signature or an expired timestamp returns an uncached 403") {
 
     /**
      * Setup:
@@ -391,7 +391,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A request with only one of exp and sig is not signed: the login redirect without a cookie, served with one") {
+  test("A request with only exp or sig follows the normal session rules") {
 
     /**
      * Setup:
@@ -429,7 +429,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL for a repository that does not exist is a 404") {
+  test("A signed URL for an unknown Library returns 404") {
 
     /**
      * Setup:
@@ -449,7 +449,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A request with exp and sig is answered by the signature alone, whoever is logged in") {
+  test("A request with exp and sig is authorized solely by the signature") {
 
     /**
      * Setup:
@@ -487,7 +487,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A refused signature is logged with the path as requested, so an encoded line break cannot forge a log line") {
+  test("A rejected signature logs the original request path so encoded line breaks cannot forge log lines") {
 
     /**
      * Setup:
@@ -517,7 +517,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A preview is never gzipped, however the client names gzip among the codings it accepts") {
+  test("Previews are served uncompressed even when the client accepts gzip") {
 
     /**
      * Setup:
@@ -588,7 +588,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("View a file: the whole original, typed as detected, offering byte ranges") {
+  test("The full original is served with its detected media type and support for byte ranges") {
 
     /**
      * Setup:
@@ -619,7 +619,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A byte range of a file is a 206 window of it, uncompressed, and one past the end is a 416") {
+  test("A valid byte range returns an uncompressed 206 and a range past the end returns 416") {
 
     /**
      * Setup:
@@ -682,7 +682,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An External asset's original is served from its directory, in ranges too, and is a 404 once its file is gone") {
+  test("An External asset's original supports byte ranges and returns 404 when its file is gone") {
 
     /**
      * Setup:
@@ -790,7 +790,7 @@ import altitude.core.routes.decorators
     testContext.importExternal(externalFolder, files.map(_._1)*).head.left.toOption.get
   }
 
-  test("An External asset's original is asked for anew each time, by its checksum, and a range only of the content it is of") {
+  test("An External asset's original is revalidated by checksum, and a range request requires the same content") {
 
     /**
      * Setup:
@@ -892,7 +892,7 @@ import altitude.core.routes.decorators
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
-  test("A Preview is kept for good only under the key of the content it is of, and any other key gets the one there is") {
+  test("Only a Preview requested under its current content key is cached indefinitely") {
 
     /**
      * Setup:
@@ -955,7 +955,7 @@ import altitude.core.routes.decorators
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
-  test("The grid, Asset detail and the map name an External asset's images by its content, and the Library's own by their ID") {
+  test("The grid, Asset detail and map identify External asset images by content and Library-managed images by ID") {
 
     /**
      * Setup:
@@ -1023,7 +1023,7 @@ import altitude.core.routes.decorators
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
-  test("An original that is there and that the server may not read is a 404, as one that is gone") {
+  test("An unreadable original returns 404, just like a missing one") {
 
     /**
      * Setup:
@@ -1090,7 +1090,7 @@ import altitude.core.routes.decorators
   private def editedBytes(assetId: String, kind: String): Array[Byte] =
     java.nio.file.Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
 
-  test("An edited Preview and a Display image are served at the asset's revision, and not once it has none") {
+  test("The edited Preview and Display image are served at the current revision while an Edit exists") {
 
     /**
      * Setup:
@@ -1148,7 +1148,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An earlier revision is redirected, never cached, to the asset's revision, a signed URL keeping its signature") {
+  test("An older revision redirects to the current revision without caching and preserves the signature") {
 
     /**
      * Setup:
@@ -1194,7 +1194,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A revision above the asset's, or 0, is a 404, and a revision that is no number, or none for a Display image, a 400") {
+  test("Zero and future revisions return 404, while nonnumeric revisions and a missing Display image revision return 400") {
 
     /**
      * Setup:
@@ -1241,7 +1241,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A Guest is served an edited Preview and a Display image only of an asset Browse shows it") {
+  test("Guests can access edited Previews and Display images only for assets visible in Browse") {
 
     /**
      * Setup:
@@ -1315,7 +1315,7 @@ import altitude.core.routes.decorators
   private def faceUrl(host: String, repoId: String, faceId: String): String =
     contentUrl(host, repoId, Const.DataStore.FACE, faceId)
 
-  test("View a person's cover image") {
+  test("A Person's cover image can be viewed") {
 
     /**
      * Setup:

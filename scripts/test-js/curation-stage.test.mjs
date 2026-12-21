@@ -19,7 +19,7 @@ function reread(view, { gone = [], openingPinnedId = "C1", openingFocusedId = "C
     })
 }
 
-test("A new set opens on its opening frames, and a view that remains is kept", () => {
+test("A new Curation set opens on its initial frames and preserves a view that still applies", () => {
     assert.deepEqual(reread(null), { pinnedId: "C1", focusedId: "C2" })
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "B1" }), {
         pinnedId: "C2",
@@ -27,7 +27,7 @@ test("A new set opens on its opening frames, and a view that remains is kept", (
     })
 })
 
-test("A focused frame gone falls back to its opening frame, or to the other one when that is the pinned frame", () => {
+test("A missing focused frame falls back to its initial frame or the other frame if that one is pinned", () => {
     // C2 pinned, focus on a bundled frame that its Bundle's recycling takes: the opening focused frame is C2
     // itself, so the stage would show C2 alone and Enter would keep it
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "B1" }, { gone: ["B1"] }), {
@@ -40,7 +40,7 @@ test("A focused frame gone falls back to its opening frame, or to the other one 
     })
 })
 
-test("A pinned frame gone falls back to its opening frame, or to the other one when that is the focused frame", () => {
+test("A missing pinned frame falls back to its initial frame or the other frame if that one is focused", () => {
     assert.deepEqual(reread({ pinnedId: "B1", focusedId: "C1" }, { gone: ["B1"] }), {
         pinnedId: "C2",
         focusedId: "C1",
@@ -51,7 +51,7 @@ test("A pinned frame gone falls back to its opening frame, or to the other one w
     })
 })
 
-test("A role left undefined opens as a new set does, and never on the frame the other role holds", () => {
+test("An unset frame role uses its opening frame and avoids the frame in the other role", () => {
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: undefined }), {
         pinnedId: "C2",
         focusedId: "C1",
@@ -62,7 +62,7 @@ test("A role left undefined opens as a new set does, and never on the frame the 
     })
 })
 
-test("A pinned frame focused on purpose stays one frame on the stage, and a one-frame opening has no other frame", () => {
+test("Intentionally focusing a pinned frame or opening a one-frame set shows a single frame", () => {
     assert.deepEqual(reread({ pinnedId: "C2", focusedId: "C2" }), {
         pinnedId: "C2",
         focusedId: "C2",
@@ -80,7 +80,7 @@ test("A pinned frame focused on purpose stays one frame on the stage, and a one-
     )
 })
 
-test("A recycling's Undo gives back the Picks it took, beside the Picks made since, and the stage frame its place", () => {
+test("Undoing a recycle restores the removed Picks and stage position while keeping newer Picks", () => {
     // A and B picked, Shift+1 recycles A by mistake: the read after it dropped A from the Picks, and Z brings it back
     const undoneView = { pinnedId: "A", focusedId: "B", pickIds: ["A", "B"], zoomPersonId: null }
     const current = { pinnedId: "B", focusedId: "C", pickIds: ["B"], zoomPersonId: "anna" }

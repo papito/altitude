@@ -7,7 +7,7 @@ import assert from "node:assert/strict"
 
 import { createRepeatedClickGuard } from "../../altitude/static/js/alpine/components/curation-input.js"
 
-test("A double click's later clicks are dropped only after a first click on a write, wherever they land", () => {
+test("After a write click, later clicks in the same double click are ignored wherever they land", () => {
     const drops = createRepeatedClickGuard()
     const click = (detail, { onWrite = false, onButton = true } = {}) => drops({ detail, onWrite, onButton })
 

@@ -54,7 +54,7 @@ import altitude.core.util.SearchQuery
     (comparable(row("dinov2_embedding")), comparable(row("siglip2_embedding")))
   }
 
-  test("Import duplicate") {
+  test("Importing a duplicate is rejected and removes the staged copy") {
 
     /**
      * Setup:
@@ -98,7 +98,7 @@ import altitude.core.util.SearchQuery
     Files.readAllBytes(stored) should equal(importAsset.bytes)
   }
 
-  test("An imported clip is a Video with its duration, its display size and a Preview") {
+  test("Importing a Video stores its duration, display dimensions and Preview") {
 
     /**
      * Setup:
@@ -129,7 +129,7 @@ import altitude.core.util.SearchQuery
     stagedFiles shouldBe empty
   }
 
-  test("A clip's Date Taken is its container's creation time, as the UTC wall clock") {
+  test("A Video's Date Taken uses its container's creation time as a UTC wall-clock value") {
 
     /**
      * Setup:
@@ -147,7 +147,7 @@ import altitude.core.util.SearchQuery
     testApp.service.asset.getById(imported.persistedId).originalCreatedAt shouldBe imported.originalCreatedAt
   }
 
-  test("An audio file is not a supported media type, and leaves nothing staged") {
+  test("An unsupported audio file leaves nothing in staging") {
 
     /**
      * Setup:
@@ -164,7 +164,7 @@ import altitude.core.util.SearchQuery
     stagedFiles shouldBe empty
   }
 
-  test("Clearing staging empties it") {
+  test("Clearing staging removes all staged files") {
 
     /**
      * Setup:
@@ -186,7 +186,7 @@ import altitude.core.util.SearchQuery
     val dir = testApp.service.staging.dir
     if Files.exists(dir) then Files.list(dir).toList.asScala.toList else Nil
 
-  test("Imported image with extracted metadata should successfully import") {
+  test("Importing an image stores its extracted metadata") {
 
     /**
      * Setup:
@@ -222,7 +222,7 @@ import altitude.core.util.SearchQuery
     asset.publicMetadata.dateTimeOriginal should not be empty
   }
 
-  test("Imported image should have a preview") {
+  test("Importing an image generates a Preview") {
 
     /**
      * Setup:
@@ -246,7 +246,7 @@ import altitude.core.util.SearchQuery
     (image.cols, image.rows, image.channels) shouldBe (box, box, 3)
   }
 
-  test("A portrait image's preview is centered in the box on a transparent border") {
+  test("A portrait image's Preview is centered with transparent padding") {
 
     /**
      * Setup:
@@ -315,7 +315,7 @@ import altitude.core.util.SearchQuery
   }
 
   test(
-    "An import's importer record is the account as stored when its file is inserted; an account gone or deactivated fails it") {
+    "Import records use the account details at insert time and reject deleted or deactivated accounts") {
 
     /**
      * Setup:
@@ -358,7 +358,7 @@ import altitude.core.util.SearchQuery
     } shouldBe empty
   }
 
-  test("A still image is imported with its Image quality and perceptual hash, and a Video with neither") {
+  test("Importing a still image stores its Image quality and perceptual hash, while Videos have neither") {
 
     /**
      * Setup:
@@ -390,7 +390,7 @@ import altitude.core.util.SearchQuery
     storedVideo.perceptualHash shouldBe None
   }
 
-  test("A still image is imported with its Histogram, which its own read alone carries, and a Video with none") {
+  test("Only a dedicated Histogram query reads the stored Histogram, and Videos have none") {
 
     /**
      * Setup:
@@ -427,7 +427,7 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly(testApp.DAO.asset.getHistograms(Set.empty)) shouldBe empty
   }
 
-  test("A still image is imported with the Scene embedding of each model, stored with its completion") {
+  test("Completing a still image import stores a Scene embedding for each model") {
 
     /**
      * Setup:
@@ -458,7 +458,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A still image's Scene embeddings are stored with its completion and read back float32-exact") {
+  test("A still image's Scene embeddings round-trip at float32 precision after import") {
 
     /**
      * Setup:
@@ -487,7 +487,7 @@ import altitude.core.util.SearchQuery
     candidate.perceptualHash shouldBe stored.perceptualHash
   }
 
-  test("A general read of an asset carries no Scene embeddings, and an embedding of the wrong size is refused") {
+  test("General asset reads omit Scene embeddings, and writes reject embeddings of the wrong size") {
 
     /**
      * Setup:
@@ -545,7 +545,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A still image's Faces carry their sharpness and its own sharpness is the whole frame's") {
+  test("Face sharpness is measured per Face, and image sharpness covers the whole frame") {
 
     /**
      * Setup:
@@ -576,7 +576,7 @@ import altitude.core.util.SearchQuery
     all(videoFaces.map(_.sharpness)) shouldBe None
   }
 
-  test("An image whose file cannot be read is not measured as one that cannot be decoded: the stage fails") {
+  test("Measurement fails when it cannot read the image file") {
 
     /**
      * Setup:
@@ -595,7 +595,7 @@ import altitude.core.util.SearchQuery
     an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
   }
 
-  test("An image the measurement cannot decode imports unmeasured") {
+  test("An image that cannot be decoded is imported without measurements") {
 
     /**
      * Setup:

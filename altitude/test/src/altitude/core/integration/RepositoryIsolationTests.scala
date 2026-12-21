@@ -312,7 +312,7 @@ import altitude.core.util.Util
     case dao => dao.query(q)
   }
 
-  test("A scoped DAO's generic reads find nothing of another repository") {
+  test("Generic DAO reads return only rows in the current Library") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A scoped DAO's generic writes change nothing of another repository") {
+  test("Generic DAO writes affect only rows in the current Library") {
 
     /**
      * Setup:
@@ -492,7 +492,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("A service's write by ID of another repository's row, or of an unknown one, is not found") {
+  test("A service write by ID treats unknown IDs and rows from other Libraries as missing") {
 
     /**
      * Setup:
@@ -533,7 +533,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another repository's External folder is neither read, listed, edited, paused, resumed nor scanned") {
+  test("External folder reads, listings, edits, pauses, resumes and scans are scoped to the Library") {
 
     /**
      * Setup:
@@ -622,7 +622,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another repository's album can be neither deleted nor emptied, and its memberships are not read") {
+  test("Albums in another Library cannot be deleted, cleared or read for membership") {
 
     /**
      * Setup:
@@ -648,7 +648,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another repository's Location is not emptied, and its memberships are not read") {
+  test("Locations in another Library cannot be cleared or read for membership") {
 
     /**
      * Setup:
@@ -673,7 +673,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another repository's triaged assets are sorted by neither a selection nor a search") {
+  test("Sorting selected assets or a whole search leaves triaged assets in other Libraries untouched") {
 
     /**
      * Setup:
@@ -724,7 +724,7 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldEqual secondBefore
   }
 
-  test("Another repository's assets excluded from a whole search name nothing in it") {
+  test("Excluding asset IDs from another Library leaves the search unchanged") {
 
     /**
      * Setup:
@@ -755,7 +755,7 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldEqual secondBefore
   }
 
-  test("No operation on a whole search touches another repository, or takes its folder, album or Location as a target") {
+  test("Whole-search operations cannot touch another Library or target its folders, albums or Locations") {
 
     /**
      * Setup:
@@ -806,7 +806,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
 
-  test("Another repository's Triaged folders and Locations never enter Browse") {
+  test("Triaged folders and Locations in another Library stay in Triage") {
 
     /**
      * Setup:
@@ -868,7 +868,7 @@ import altitude.core.util.Util
     testApp.service.location.getAll.filter(_.isTriaged).map(_.persistedId).toSet shouldBe theirLocations
   }
 
-  test("Another repository's folder is neither renamed, moved, moved into nor deleted, and its tree is not read") {
+  test("Another Library's folders cannot be renamed, moved, targeted by a move, deleted or read as a tree") {
 
     /**
      * Setup:
@@ -914,7 +914,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
 
-  test("Another repository's Person is neither read nor changed, and a merge with them is not found") {
+  test("Another Library's Person cannot be read, changed or used in a merge") {
 
     /**
      * Setup:
@@ -989,7 +989,7 @@ import altitude.core.util.Util
     testContext.rowsOf(repos.second) shouldEqual before
   }
 
-  test("Another repository's asset is not refreshed, nor its Edit put to be rendered, and it loses no Face") {
+  test("Another Library's asset cannot be refreshed or queued for rendering and loses no Face") {
 
     /**
      * Setup:
@@ -1294,7 +1294,7 @@ import altitude.core.util.Util
     storedFolderOf(triaged) shouldBe Some(rootFolderId)
   }
 
-  test("A cover that is no Face is refused, and a cover Face deleted by hand leaves its Person with no cover") {
+  test("A cover must reference a Face, and deleting that Face clears the cover") {
 
     /**
      * Setup:

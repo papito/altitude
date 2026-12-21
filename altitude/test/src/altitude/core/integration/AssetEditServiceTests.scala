@@ -40,7 +40,7 @@ import altitude.core.util.Util
     query("SELECT * FROM asset_edit WHERE asset_id = ?", assetId).headOption
   }
 
-  test("A first save stores the Edit as version 1, with its edited size and whether it is edited") {
+  test("The first save stores version 1, the edited dimensions and the edited flag") {
 
     /**
      * Setup:
@@ -80,7 +80,7 @@ import altitude.core.util.Util
     EditRecipe.parse(row("recipe").toString) shouldBe halfCrop
   }
 
-  test("The Edit an asset's detail carries reads its revision and its versions in one snapshot") {
+  test("Asset detail reads the Edit revision and versions from one snapshot") {
 
     /**
      * Setup:
@@ -102,7 +102,7 @@ import altitude.core.util.Util
     (state.editVersion, state.renderedVersion, state.rev) shouldBe (1, Some(1), 1)
   }
 
-  test("Each save replaces the Edit and moves its version on, keeping no earlier Edit") {
+  test("Each save replaces the previous Edit and increments its version") {
 
     /**
      * Setup:
@@ -130,7 +130,7 @@ import altitude.core.util.Util
     rows.head("updated_by_account_id") shouldBe testContext.user.persistedId
   }
 
-  test("A save built on a stale version is a conflict carrying the current state, and writes nothing") {
+  test("Saving with a stale version returns a conflict with the current state and changes nothing") {
 
     /**
      * Setup:
@@ -158,7 +158,7 @@ import altitude.core.util.Util
     storedRow(assetId) shouldBe before
   }
 
-  test("A save equal to the current Edit writes nothing") {
+  test("Saving an unchanged Edit writes nothing") {
 
     /**
      * Setup:
@@ -185,7 +185,7 @@ import altitude.core.util.Util
     storedRow(untouched) shouldBe None
   }
 
-  test("Revert to original saves the identity as the next version, and the Edit before it can be saved again") {
+  test("Revert to original saves an identity Edit as the next version and allows the earlier Edit to be saved again") {
 
     /**
      * Setup:
@@ -246,7 +246,7 @@ import altitude.core.util.Util
     edits.save(still.persistedId, 0, brighter, testContext.user).editVersion shouldBe 1
   }
 
-  test("The edited size is measured in the original turned upright by its EXIF orientation") {
+  test("Edited dimensions use the original after applying its EXIF orientation") {
 
     /**
      * Setup:
@@ -301,7 +301,7 @@ import altitude.core.util.Util
     storedRow(theirs) shouldBe before
   }
 
-  test("Two saves built on the same version take turns, and the second is a conflict") {
+  test("Concurrent saves based on the same version are serialized, and the second returns a conflict") {
 
     /**
      * Setup:
@@ -337,7 +337,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Edit save and an Admin's change of the saving account at once both commit") {
+  test("Saving an Edit and updating its author's account can commit concurrently") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ import altitude.core.util.Util
     editedFiles(kept) shouldBe List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
   }
 
-  test("An image whose original is gone is refused, and one whose metadata cannot be read is taken as upright") {
+  test("An Edit requires the original image and assumes it is upright when its metadata is unreadable") {
 
     /**
      * Setup:

@@ -31,7 +31,7 @@ function grid(...children) {
 
 const nameOf = (el) => el?.name ?? null
 
-test("The cursor is on the last cell, or on the header it was handed to, and never on a spacer", () => {
+test("The cursor belongs to the last cell or its assigned header and never to a spacer", () => {
     assert.equal(nameOf(cursorHolderOf(grid(header("H1"), cell("A"), cell("B", "after-B")))), "B")
     assert.equal(nameOf(cursorHolderOf(grid(cell("A"), header("H2", "after-X")))), "H2")
     // A folded page's spacer carries the cursor of the page it stands for, not a continuation
@@ -39,14 +39,14 @@ test("The cursor is on the last cell, or on the header it was handed to, and nev
     assert.equal(nameOf(cursorHolderOf(grid(cell("A"), cell("B")))), null)
 })
 
-test("A cursor whose cell left goes to the grid's last element: a cell, or the header of a group the next page continues", () => {
+test("Removing the cursor's cell moves it to the final cell or continued group's header", () => {
     assert.equal(nameOf(cursorHeirOf(grid(header("H1"), cell("A")))), "A")
     // The last group's loaded cells all left while it has more beyond the loaded pages: its header stays and the
     // next page lands under it, not under the group before
     assert.equal(nameOf(cursorHeirOf(grid(header("H1"), cell("A"), header("H2")))), "H2")
 })
 
-test("No element takes the cursor when a spacer is last, whose reload brings its own, or when nothing is left", () => {
+test("The cursor is unassigned when a spacer is last or the grid is empty", () => {
     assert.equal(nameOf(cursorHeirOf(grid(header("H1"), spacer("S", "page-1")))), null)
     assert.equal(nameOf(cursorHeirOf(grid())), null)
 })

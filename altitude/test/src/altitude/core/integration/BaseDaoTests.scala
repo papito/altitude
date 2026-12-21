@@ -32,7 +32,7 @@ import altitude.core.util.Util
 /** The reads and writes of `BaseDao` that every DAO shares, on both engines */
 @DoNotDiscover class BaseDaoTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("The streaming read keeps what the mapper returns and counts every row it scanned") {
+  test("A streaming read retains the mapper's results and counts every scanned row") {
 
     /**
      * Setup:
@@ -74,7 +74,7 @@ import altitude.core.util.Util
     none.scanned shouldBe 5
   }
 
-  test("A read by more IDs than a statement takes parameters returns the assets among them", Slow) {
+  test("A read with more IDs than the statement's parameter limit returns the matching assets", Slow) {
 
     /**
      * Setup:
@@ -96,7 +96,7 @@ import altitude.core.util.Util
     testApp.service.asset.queryAll(byQuery).records.map(_.persistedId) shouldBe List(asset.persistedId)
   }
 
-  test("A write by more IDs than a statement takes parameters changes the rows among them", Slow) {
+  test("A write with more IDs than the statement's parameter limit updates the matching rows", Slow) {
 
     /**
      * Setup:
@@ -120,7 +120,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(other.persistedId).fileName shouldBe other.fileName
   }
 
-  test("A NULL bound in a hand-written statement fits a column of any type") {
+  test("A bound NULL works with any column type") {
 
     /**
      * Setup:
@@ -182,7 +182,7 @@ import altitude.core.util.Util
       }
     }
 
-  test("A hand-written statement given fewer or more values than its placeholders fails, as does a batch row of another length") {
+  test("SQL execution rejects mismatched parameter counts in both statements and batch rows") {
 
     /**
      * Setup:
@@ -233,7 +233,7 @@ import altitude.core.util.Util
       .foreach(e => (Option(e.getMessage).getOrElse("") should not).include("secret-"))
   }
 
-  test("A hand-written statement binds its values, NULL included, without asking the driver for their types") {
+  test("Binding SQL parameters, including NULL, does not query the driver for parameter types") {
 
     /**
      * Setup:
@@ -260,7 +260,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A read by query that finds nothing names the query's fields, never their values") {
+  test("A failed lookup reports the query fields and omits their values") {
 
     /**
      * Setup:
@@ -281,7 +281,7 @@ import altitude.core.util.Util
     (error.getMessage should not).include(email)
   }
 
-  test("A unique violation is told apart by the index it breaks, as the failed statement or the driver reports it") {
+  test("The violated index identifies a unique constraint violation on either engine") {
 
     /**
      * Setup:
@@ -310,7 +310,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A unique index on an expression is told apart by its name, which SQLite reports in place of its columns") {
+  test("SQLite identifies a violated expression index by name") {
 
     /**
      * Setup:
@@ -339,7 +339,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A failure that breaks no unique index is no unique violation") {
+  test("An unrelated SQL failure is not classified as a unique constraint violation") {
 
     /**
      * Setup:
@@ -362,7 +362,7 @@ import altitude.core.util.Util
     BaseDao.newDuplicateExceptionOrRethrow(failed) shouldBe failed
   }
 
-  test("Each unique index a violation is told apart by is a unique index of the schema, on the columns it names") {
+  test("Each recognized unique index exists in the schema with the expected columns") {
 
     /**
      * Setup:
@@ -411,7 +411,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An instant in the autumn overlap hour reads back as itself, whatever the JVM's zone") {
+  test("An instant in the repeated autumn hour round-trips in any JVM time zone") {
 
     /**
      * Setup:
@@ -448,7 +448,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The stamps of an account write and of an Edit save hold microseconds at most, as PostgreSQL keeps them") {
+  test("Account updates and Edit saves store timestamps to microsecond precision") {
 
     /**
      * Setup:
@@ -480,7 +480,7 @@ import altitude.core.util.Util
     stamps.foreach(stamp => withClue(s"$stamp: ")("\\.\\d{7}".r.findFirstIn(stamp.toString) shouldBe None))
   }
 
-  test("A flag a hand-written statement binds is a number, which a partial index's predicate on the flag matches") {
+  test("A hand-written statement binds a flag as the number expected by the partial index predicate") {
 
     /**
      * Setup:
@@ -508,7 +508,7 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(dao.manyBySqlQuery(sql, values(isDeleted = true))) shouldBe empty
   }
 
-  test("A stored flag that is neither of SQLite's two numbers fails its read rather than read as false") {
+  test("Reading an invalid SQLite flag fails") {
 
     /**
      * Setup:
@@ -531,7 +531,7 @@ import altitude.core.util.Util
     finally testApp.txManager.withTransaction(update("UPDATE folder SET is_recycled = 0 WHERE id = ?", folder.persistedId))
   }
 
-  test("A flag a hand-written read gets back as NULL, or as no flag of its engine, fails the read rather than read as false") {
+  test("Reading a null or invalid flag from hand-written SQL fails") {
 
     /**
      * Setup:

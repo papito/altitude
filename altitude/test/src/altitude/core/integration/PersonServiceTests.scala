@@ -42,7 +42,7 @@ import altitude.core.util.Util
   // default face count for a person
   val NUM_OF_FACES = 12
 
-  test("A Face's Frame time is stored and read back, and a Face in an image has none") {
+  test("Frame time is stored for Faces in Videos and is absent for Faces in still images") {
 
     /**
      * Setup:
@@ -130,7 +130,7 @@ import altitude.core.util.Util
     updatedPerson.isNamed should be(true)
   }
 
-  test("People are listed in natural order on both engines, the named first") {
+  test("People are listed in natural order on both engines, with named people first") {
 
     /**
      * Setup:
@@ -160,7 +160,7 @@ import altitude.core.util.Util
       TestContext.NATURAL_NAMES.map(byName) :+ unnamed.persistedId
   }
 
-  test("Person becomes valid after adding enough faces") {
+  test("A Person enters the Matched bucket upon reaching the face threshold") {
 
     /**
      * Setup:
@@ -180,7 +180,7 @@ import altitude.core.util.Util
     updatedPerson.isMatched should be(true)
   }
 
-  test("Person has cover face assigned") {
+  test("Importing a photo with one Face makes it the new Person's cover") {
 
     /**
      * Setup:
@@ -202,7 +202,7 @@ import altitude.core.util.Util
     people.head.coverFaceId.get should be(faces.head.persistedId)
   }
 
-  test("Merging people results in correct persistence state") {
+  test("Merging people transfers their Faces and updates the destination's count") {
 
     /**
      * Setup:
@@ -241,7 +241,7 @@ import altitude.core.util.Util
     faces.count(_.personId.get == mergedB.persistedId) should be(NEW_FACES_TOTAL)
   }
 
-  test("A person's top faces are the best detections, best first") {
+  test("A Person's top Faces are ranked by detection score") {
 
     /**
      * Setup:
@@ -263,7 +263,7 @@ import altitude.core.util.Util
     top.map(_.persistedId) should be(all.take(3).map(_.persistedId))
   }
 
-  test("A person's top faces leave out the Faces on an asset in the Trash, marked for purging or not") {
+  test("A Person's top Faces exclude assets in the Trash, including those marked for purging") {
 
     /**
      * Setup:
@@ -290,7 +290,7 @@ import altitude.core.util.Util
     testApp.service.person.getPersonFaces(person.persistedId).map(_.persistedId) shouldBe List(faces(2).persistedId)
   }
 
-  test("A cover is refused for another Person's Face, another repository's Face and a Face on an asset in the Trash") {
+  test("A cover must be a Face that belongs to the Person and is on an asset outside the Trash") {
 
     /**
      * Setup:
@@ -337,7 +337,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Person merge C -> B, B -> A") {
+  test("Successive merges transfer all Faces to the final Person and clear the earlier counts") {
 
     /**
      * Setup:
@@ -387,7 +387,7 @@ import altitude.core.util.Util
 
   }
 
-  test("Merged named person does not cause naming conflicts") {
+  test("A new Person can take the name of a Person who was merged away") {
 
     /**
      * Setup:
@@ -415,7 +415,7 @@ import altitude.core.util.Util
     personC.name.get should be(mergedFromName)
   }
 
-  test("A live person cannot take another live person's name in another case") {
+  test("A live Person cannot take another live Person's name with a different letter case") {
 
     /**
      * Setup:
@@ -436,7 +436,7 @@ import altitude.core.util.Util
     persistedBob.name shouldBe Some("Bob")
   }
 
-  test("A live person cannot take another live person's name in another case of a non-ASCII letter") {
+  test("A live Person cannot take another live Person's name with a different case of a non-ASCII letter") {
 
     /**
      * Setup:
@@ -453,7 +453,7 @@ import altitude.core.util.Util
     intercept[DuplicateException](testApp.service.person.updateName(bob, precomposed("Élodie")))
   }
 
-  test("A live person cannot take another live person's name in another Unicode form") {
+  test("A live Person cannot take another live Person's name in a different Unicode form") {
 
     /**
      * Setup:
@@ -478,7 +478,7 @@ import altitude.core.util.Util
     row("name_key") shouldBe precomposed("zoë")
   }
 
-  test("A live person's name in another case fold is refused to a rename, and a Face moved to it joins them") {
+  test("Case-folded names are reserved for renaming and identify the destination when moving a Face") {
 
     /**
      * Setup:
@@ -515,7 +515,7 @@ import altitude.core.util.Util
     after.numOfFaces shouldBe 2
   }
 
-  test("A person renamed to its own name in another case takes the new name") {
+  test("A Person can change the letter case of their own name") {
 
     /**
      * Setup:
@@ -536,7 +536,7 @@ import altitude.core.util.Util
     row("name_key") shouldBe "tessa"
   }
 
-  test("A merged-away or bad-match person does not hold its name") {
+  test("The names of merged-away and bad-match people are available to others") {
 
     /**
      * Setup:
@@ -564,7 +564,7 @@ import altitude.core.util.Util
     testApp.service.person.updateName(cara, "tessa").name shouldBe Some("tessa")
   }
 
-  test("A live Person of the context repository is found, and a merged-away, bad-match or other repository's one is not") {
+  test("A name lookup finds only live people in the current Library") {
 
     /**
      * Setup:
@@ -605,7 +605,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(carl.persistedId).name shouldBe Some("Carl")
   }
 
-  test("A person cannot be named as an unnamed person is") {
+  test("Names in the reserved format for unnamed people are refused") {
 
     /**
      * Setup:
@@ -639,7 +639,7 @@ import altitude.core.util.Util
     testApp.service.person.updateName(bob, "Unknown Soldier").name shouldBe Some("Unknown Soldier")
   }
 
-  test("A person cannot be named as an unnamed person is in compatibility forms") {
+  test("Compatibility forms of reserved names for unnamed people are refused") {
 
     /**
      * Setup:
@@ -664,7 +664,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A person name is held to 2 to 80 characters once in NFC, to a name key that is not too long, and to no control character") {
+    "Person names must have 2 to 80 characters in NFC, fit the name key limit and contain no control characters") {
 
     /**
      * Setup:
@@ -698,7 +698,7 @@ import altitude.core.util.Util
     testApp.service.person.getFaceById(face.persistedId).personId shouldBe unnamed.id
   }
 
-  test("Adding a named person stores its name in NFC and its name key") {
+  test("Adding a named Person stores their name in NFC along with its name key") {
 
     /**
      * Setup:
@@ -760,7 +760,7 @@ import altitude.core.util.Util
       List(first.persistedId, second.persistedId)
   }
 
-  test("The name key folds case the same whatever the JVM's default locale") {
+  test("Name keys fold case consistently across JVM locales") {
 
     /**
      * Setup:
@@ -776,7 +776,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The live person holding a name is found by it, hidden or not") {
+  test("A name lookup finds a live Person even when they are hidden") {
 
     /**
      * Setup:
@@ -824,7 +824,7 @@ import altitude.core.util.Util
     testApp.service.person.getLiveByNameKey("London").map(_.persistedId) shouldBe Some(london.persistedId)
   }
 
-  test("The live person holding a name is found by it in another case and Unicode form") {
+  test("A name lookup finds a live Person across case and Unicode forms") {
 
     /**
      * Setup:
@@ -841,7 +841,7 @@ import altitude.core.util.Util
     testApp.service.person.getLiveByNameKey(precomposed("élodie")).map(_.persistedId) shouldBe Some(elodie.persistedId)
   }
 
-  test("A person merged away after taking the cover face of one merged into them leaves two merged-away people with one cover") {
+  test("Successive merges can leave two merged-away people with the same cover Face") {
 
     /**
      * Setup:
@@ -873,7 +873,7 @@ import altitude.core.util.Util
     mergedAway.map(_("cover_face_id").toString.trim) shouldBe List(firstCover, firstCover)
   }
 
-  test("A named Person with no cover takes the cover of a Person merged into them, or their best Face when it is in the Trash") {
+  test("A named Person without a cover takes the source's cover or their best remaining Face if it is in the Trash") {
 
     /**
      * Setup:
@@ -948,7 +948,7 @@ import altitude.core.util.Util
     withClue(plan)("person_0[23]".r.findFirstIn(plan).isDefined shouldBe true)
   }
 
-  test("Merging of people in the same asset results in correct face counts") {
+  test("Merging people with Faces on the same asset counts that asset once") {
 
     /**
      * Setup:
@@ -987,7 +987,7 @@ import altitude.core.util.Util
     testApp.service.person.getAssetFaces(importedAsset.persistedId).size should be(2)
   }
 
-  test("Known person keeps the same when merged into Unknown") {
+  test("Merging a named Person into an unnamed one transfers the source name") {
 
     /**
      * Setup:
@@ -1028,7 +1028,7 @@ import altitude.core.util.Util
     resolved.groups.head.alternatives.head.ids.get(SearchSource.Person) shouldBe Some(Set(personA.persistedId))
   }
 
-  test("A named person merged into keeps its own name, name key and flag") {
+  test("Merging into a named Person preserves their name, name key and named flag") {
 
     /**
      * Setup:
@@ -1094,7 +1094,7 @@ import altitude.core.util.Util
     testApp.service.person.merge(dest = sam, source = noName, takeSourceName = true).name shouldBe Some("Sam")
   }
 
-  test("A merge decides the merged name from the stored people, not from the models passed in") {
+  test("A merge chooses the resulting name from the stored records") {
 
     /**
      * Setup:
@@ -1137,7 +1137,7 @@ import altitude.core.util.Util
     rowC("name_key") shouldBe "london"
   }
 
-  test("A merge of a source that is no longer live is refused, and changes nothing") {
+  test("Merging from a Person who is no longer live is refused") {
 
     /**
      * Setup:
@@ -1175,7 +1175,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A merge waits for a concurrent merge of its source, and then is refused") {
+  test("A merge waits for a concurrent merge of its source and is then refused") {
 
     /**
      * Setup:
@@ -1204,7 +1204,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(secondDest.persistedId).name shouldBe secondDest.name
   }
 
-  test("A merge into a Person merged away is refused, and leaves no Face on a Person merged away") {
+  test("Merging into a Person who was merged away is refused and leaves the Faces with their live Person") {
 
     /**
      * Setup:
@@ -1227,7 +1227,7 @@ import altitude.core.util.Util
     facesOfPeopleMergedAway shouldBe Nil
   }
 
-  test("Same person can appear in the same image more than once") {
+  test("The same Person can have multiple Faces on one image") {
 
     /**
      * Setup:
@@ -1248,7 +1248,7 @@ import altitude.core.util.Util
     testApp.service.person.getAssetFaces(importedAsset.persistedId).size should be(2)
   }
 
-  test("Hidden person should not be returned with bulk retrieval") {
+  test("Listing the Matched bucket excludes hidden people") {
 
     /**
      * Setup:
@@ -1296,7 +1296,7 @@ import altitude.core.util.Util
     ids(Set(PeopleBucket.MATCHED)) shouldBe empty
   }
 
-  test("Every bucket together lists everyone but the discarded") {
+  test("The People buckets together list everyone except discarded people") {
 
     /**
      * Setup:
@@ -1369,7 +1369,7 @@ import altitude.core.util.Util
     asset
   }
 
-  test("With triaged items hidden, each listed count is what a search of the repository view finds") {
+  test("With triaged items hidden, each Person's count matches their search results in Browse") {
 
     /**
      * Setup:
@@ -1410,7 +1410,7 @@ import altitude.core.util.Util
     listed.find(_.person.persistedId == person.persistedId).value.person.numOfFaces shouldBe 5
   }
 
-  test("With triaged items shown, each listed count is the whole count") {
+  test("With triaged items shown, each Person's count includes all of their assets") {
 
     /**
      * Setup:
@@ -1448,7 +1448,7 @@ import altitude.core.util.Util
     listedCounts(showTriaged = true) shouldBe Map(person.persistedId -> 2)
   }
 
-  test("The switch moves no Person between buckets and keeps the order") {
+  test("Toggling triaged items preserves People bucket membership and order") {
 
     /**
      * Setup:
@@ -1493,7 +1493,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("After a merge during an import the Person is left off and no count is negative") {
+  test("A merge during an import can hide a Person from Browse without displaying a negative count") {
 
     /**
      * Setup:
@@ -1566,7 +1566,7 @@ import altitude.core.util.Util
     withClue(plan)(plan should include("asset_triage_"))
   }
 
-  test("Hidden person is not returned for an asset") {
+  test("An asset's People list omits hidden people") {
 
     /**
      * Setup:
@@ -1588,7 +1588,7 @@ import altitude.core.util.Util
     people.size should be(0)
   }
 
-  test("Restored asset should restore person face counts") {
+  test("Restoring assets restores their counts for each Person") {
 
     /**
      * Setup:
@@ -1622,7 +1622,7 @@ import altitude.core.util.Util
     person.numOfFaces should be(totalAssets)
   }
 
-  test("Moving triaged asset to a folder does not change person face counts") {
+  test("Moving a triaged asset to a folder preserves its face counts") {
 
     /**
      * Setup:

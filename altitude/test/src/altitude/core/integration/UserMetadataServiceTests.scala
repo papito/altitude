@@ -97,7 +97,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Test/update empty value sets") {
+  test("Fields with no values are omitted, and clearing the last value removes the field") {
 
     /**
      * Setup:
@@ -131,7 +131,7 @@ import altitude.core.util.Util
     storedMetadata.data shouldBe empty
   }
 
-  test("Update metadata values") {
+  test("A metadata update adds or replaces the submitted fields and preserves the others") {
 
     /**
      * Setup:
@@ -175,7 +175,7 @@ import altitude.core.util.Util
     storedMetadata.data(field2.persistedId) shouldNot contain("2")
   }
 
-  test("Delete metadata field") {
+  test("A deleted metadata field cannot be found by ID") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Metadata set on an unknown asset, and a field deleted by an unknown ID, are not found") {
+  test("Setting metadata on an unknown asset or deleting an unknown field returns not found") {
 
     /**
      * Setup:
@@ -228,7 +228,7 @@ import altitude.core.util.Util
     testApp.service.metadata.getFieldById(field.persistedId).persistedId shouldBe field.persistedId
   }
 
-  test("Get all fields for a repo") {
+  test("Users in a Library can list all of its metadata fields") {
 
     /**
      * Setup:
@@ -255,7 +255,7 @@ import altitude.core.util.Util
     testApp.service.metadata.getAllFields.size shouldBe 3
   }
 
-  test("A field name longer than 250 characters once in NFC, or whose name key is too long, is refused") {
+  test("Field names reject more than 250 characters in NFC or an oversized name key") {
 
     /**
      * Setup:
@@ -363,7 +363,7 @@ import altitude.core.util.Util
     addField("\uFF33ummer").name shouldBe "\uFF33ummer"
   }
 
-  test("Not defined user metadata values should not return") {
+  test("User metadata omits fields that have no value") {
 
     /**
      * Setup:
@@ -391,7 +391,7 @@ import altitude.core.util.Util
     storedAsset.userMetadata.data.size shouldBe 1
   }
 
-  test("Delete metadata value") {
+  test("Deleting metadata values by ID preserves the field's other values") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ import altitude.core.util.Util
     storedMetadata.get(field.persistedId).value.size shouldBe 1
   }
 
-  test("A value ID that no field of the asset holds is not found") {
+  test("Deleting a metadata value by an ID absent from the asset returns not found") {
 
     /**
      * Setup:
@@ -449,7 +449,7 @@ import altitude.core.util.Util
     testApp.service.metadata.getMetadata(asset.persistedId).get(field.persistedId).value.map(_.value) shouldBe Set("1")
   }
 
-  test("Metadata IDs should be created and not overwritten") {
+  test("Metadata values get stable IDs on creation") {
 
     /**
      * Setup:
@@ -492,7 +492,7 @@ import altitude.core.util.Util
     storedMetadata.get(field1.persistedId).get.head.id should not be None
   }
 
-  test("Adding empty keyword value should be explicitly not allowed") {
+  test("Blank keyword values are rejected") {
 
     /**
      * Setup:
@@ -524,7 +524,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Boolean values should replace each other with no errors") {
+  test("Each new boolean value replaces the previous one") {
 
     /**
      * Setup:
@@ -571,7 +571,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Updating value by ID should work case-insensitively") {
+  test("Updating only the letter case of a value preserves its ID") {
 
     /**
      * Setup:
@@ -608,7 +608,7 @@ import altitude.core.util.Util
     storedValue.value shouldBe newValue
   }
 
-  test("Updating value by ID with the same value should not raise exceptions") {
+  test("Saving the same value by ID succeeds and leaves it unchanged") {
 
     /**
      * Setup:
@@ -642,7 +642,7 @@ import altitude.core.util.Util
     storedValue.value shouldBe oldValue
   }
 
-  test("Updating value by ID with empty value should raise") {
+  test("Updating a value by ID rejects blank values") {
 
     /**
      * Setup:

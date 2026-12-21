@@ -197,7 +197,7 @@ import altitude.core.util.TriageSubset
   private def todoReadsDuring(block: => Unit): Int =
     debugLinesDuring(classOf[LibraryService], "Triage to-dos of")(block)
 
-  test("Each cell of Triage's results opens its metadata with a TODO row badging its Triage to-dos in their order") {
+  test("Each Triage result starts its metadata with the Triage to-dos in order") {
 
     /**
      * Setup:
@@ -251,7 +251,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A grouped grid of Triage gives each cell of an asset its TODO row, on every page") {
+  test("Every cell in a grouped Triage grid shows its TODO row on every page") {
 
     /**
      * Setup:
@@ -413,7 +413,7 @@ import altitude.core.util.TriageSubset
     row.get
   }
 
-  test("The TODO rows on demand answer each asset asked for with its row as the grid has it, or with an empty placeholder") {
+  test("The on-demand TODO endpoint returns each asset's grid row or an empty placeholder") {
 
     /**
      * Setup:
@@ -478,7 +478,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The TODO rows on demand take at most 500 assets, as a JSON array of UUIDs, and refuse anything else with a 400") {
+  test("The on-demand TODO endpoint accepts a JSON array of up to 500 asset UUIDs and rejects other input with 400") {
 
     /**
      * Setup:
@@ -520,7 +520,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The TODO rows on demand are a member's: a Guest is refused, and a User holding no Permission answered") {
+  test("The on-demand TODO endpoint allows Users without Permissions and rejects Guests") {
 
     /**
      * Setup:
@@ -546,7 +546,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The Triage summary counts the items in triage and those with each Triage to-do, each count opening its Triage subset") {
+  test("The Triage summary counts all items and each Triage to-do, with links to the corresponding subsets") {
 
     /**
      * Setup:
@@ -602,7 +602,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The Triage summary of one item is in the singular") {
+  test("The Triage summary uses singular wording for one item") {
 
     /**
      * Setup:
@@ -662,7 +662,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("An empty triage is one sentence with no link") {
+  test("Empty Triage shows a single sentence without a link") {
 
     /**
      * Setup:
@@ -686,7 +686,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row holds the Triage summary while the results are all of Triage, and the Triage-only notice otherwise") {
+  test("Triage shows the Triage summary for all results and the Triage-only notice for narrowed results") {
 
     /**
      * Setup:
@@ -759,7 +759,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Narrowed results in Triage that find nothing say so under the scope's icon, with the way to Browse when it finds some") {
+  test("Empty narrowed Triage results show the scope icon and link to Browse when Browse has matches") {
 
     /**
      * Setup:
@@ -857,7 +857,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row starts with the button that moves assets out of Triage, for a holder of Organize alone") {
+  test("The Triage toolbar starts with the move out of Triage button only for accounts with Organize") {
 
     /**
      * Setup:
@@ -938,7 +938,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search is refused for a description, and for what a search of Triage refuses") {
+  test("Sorting a whole search rejects Describe and parameters that Triage search rejects") {
 
     /**
      * Setup:
@@ -981,7 +981,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search sorts everything the search matches by then, and says how many in the success detail") {
+  test("Sorting a whole search uses the current matches and reports the count on success") {
 
     /**
      * Setup:
@@ -1036,7 +1036,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search leaves its Exclusions in Triage, and is refused when one is no ID") {
+  test("Sorting a whole search leaves Exclusions in Triage and rejects invalid exclusion IDs") {
 
     /**
      * Setup:
@@ -1086,7 +1086,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Sorting out of Triage takes Organize, as a selection and as a whole search") {
+  test("Sorting picked assets or a whole search out of Triage requires Organize") {
 
     /**
      * Setup:

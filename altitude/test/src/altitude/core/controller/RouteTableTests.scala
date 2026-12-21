@@ -1145,7 +1145,7 @@ import altitude.core.util.Sha256
     )
   }
 
-  test("Every route is in the table, and every ID parameter and ID field a route reads by name is probed") {
+  test("The table covers every route and probes every named ID parameter and field") {
 
     /**
      * Setup:
@@ -1219,7 +1219,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "Every row says who may call its route as the route's decorators declare, and every route that changes a Library is gated") {
+    "The route table agrees with the access decorators, and every Library mutation requires an access gate") {
 
     /**
      * Setup:
@@ -1288,7 +1288,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Every Batch op on a whole search submits to a registered route that takes the op's Permissions") {
+  test("Every whole-search Batch op submits to a registered route with the required Permissions") {
 
     /**
      * Setup:
@@ -1309,7 +1309,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Every route answers 403 exactly the accounts its row refuses") {
+  test("Every route returns 403 for the accounts denied by its table entry") {
 
     /**
      * Setup:
@@ -1377,7 +1377,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An account with no grant in a Library is answered 404 on every route of the Library") {
+  test("An account with no grant in a Library gets 404 from every route for that Library") {
 
     /**
      * Setup:
@@ -1481,7 +1481,7 @@ import altitude.core.util.Sha256
     )
   }
 
-  test("Every route answers another repository's IDs as it answers unknown ones, naming nothing and changing nothing") {
+  test("Every route treats IDs from another Library as unknown and neither discloses nor changes anything") {
 
     /**
      * Setup:
@@ -1563,7 +1563,7 @@ import altitude.core.util.Sha256
     )
   }
 
-  test("Every route answers a Recoverable asset's IDs as unknown ones, showing nothing of it and changing nothing") {
+  test("Every route treats Recoverable asset IDs as unknown and neither discloses nor changes anything") {
 
     /**
      * Setup:

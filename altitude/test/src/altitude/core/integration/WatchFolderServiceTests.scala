@@ -80,7 +80,7 @@ import altitude.core.util.Sha256
     finally Files.delete(inData)
   }
 
-  test("A Watch folder is added for its Library with the account that adds it as its owner") {
+  test("A new Watch folder belongs to its Library and is owned by the account that adds it") {
 
     /**
      * Setup:
@@ -124,7 +124,7 @@ import altitude.core.util.Sha256
       List((None, 0, 0, false), (Some("Scans"), 0, 0, false))
   }
 
-  test("Watch folders are listed in natural order on both engines, the ID breaking a tie") {
+  test("Watch folders are listed in natural order on both engines, with ID breaking ties") {
 
     /**
      * Setup:
@@ -154,7 +154,7 @@ import altitude.core.util.Sha256
     watchFolders.targeting(folder.persistedId).map(_.persistedId) shouldBe expected
   }
 
-  test("A Watch folder's name, path and destination are held to their rules") {
+  test("Watch folder names, paths and destinations are validated") {
 
     /**
      * Setup:
@@ -210,7 +210,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Watch folder's path is refused past a length in bytes, and its name with a control character") {
+  test("Watch folder validation rejects paths over the byte limit and names containing control characters") {
 
     /**
      * Setup:
@@ -254,7 +254,7 @@ import altitude.core.util.Sha256
       (watchFolder.name, dir.toString))
   }
 
-  test("No two Watch folders overlap, in any Library, nor does one overlap the app's data directory") {
+  test("Watch folders cannot overlap one another across Libraries or overlap the data directory") {
 
     /**
      * Setup:
@@ -364,7 +364,7 @@ import altitude.core.util.Sha256
     switchContextRepo(firstLibrary)
   }
 
-  test("No Watch folder overlaps an External folder under a second path that no symbolic link explains") {
+  test("A Watch folder cannot overlap an External folder through another path, even without a symbolic link") {
 
     /**
      * Setup:
@@ -415,7 +415,7 @@ import altitude.core.util.Sha256
     watch(secondPathOf(sibling), name = "Sibling").path shouldBe secondPathOf(sibling).toString
   }
 
-  test("A Watch folder whose path comes to lead into an External folder is unavailable, and none of its files are read") {
+  test("A Watch folder becomes unavailable and skips its files when its path starts resolving into an External folder") {
 
     /**
      * Setup:
@@ -444,7 +444,7 @@ import altitude.core.util.Sha256
     assetOf(file) shouldBe None
   }
 
-  test("A directory of an External folder that never answers holds up neither a scan nor an add of a Watch folder") {
+  test("An unresponsive External folder does not block adding or scanning a Watch folder") {
 
     /**
      * Setup:
@@ -497,7 +497,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "A Watch folder is refused where a symbolic link in the data directory leads: on the store kept there, around it, inside it") {
+    "Watch folders cannot overlap Storage reached through a symbolic link in the data directory") {
 
     /**
      * Setup:
@@ -531,7 +531,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Of two Watch folders added at once on a directory and on one inside it, the second is refused") {
+  test("Concurrent Watch folder additions with overlapping paths allow only the first") {
 
     /**
      * Setup:
@@ -560,7 +560,7 @@ import altitude.core.util.Sha256
     watchFolders.cards().map(_.watchFolder.name) shouldBe List("Outer")
   }
 
-  test("A scan reads a file once two scans in a row find it the same, and catches up on the files present before the first") {
+  test("A scan picks up existing files once two consecutive scans find them unchanged") {
 
     /**
      * Setup:
@@ -616,7 +616,7 @@ import altitude.core.util.Sha256
     assetOf(growing) should not be empty
   }
 
-  test("A file is read only once it has rested: two scans back to back do not read it, a scan past the rest does") {
+  test("A scan only reads a file after its settling period") {
 
     /**
      * Setup:
@@ -660,7 +660,7 @@ import altitude.core.util.Sha256
     assetOf(file) should not be empty
   }
 
-  test("A scan's Import expects the files the scan is about to hand to the pipeline") {
+  test("A scan's Import counts the files it is about to queue") {
 
     /**
      * Setup:
@@ -692,7 +692,7 @@ import altitude.core.util.Sha256
       List((3, Some(3), false))
   }
 
-  test("A handled file is not read again, and a file that changed is a new file") {
+  test("A Watch folder skips handled files until they change") {
 
     /**
      * Setup:
@@ -724,7 +724,7 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
   }
 
-  test("A scan leaves out the files imports ignore and never follows or reads a symbolic link") {
+  test("A scan skips ignored files and never follows or reads symbolic links") {
 
     /**
      * Setup:
@@ -798,7 +798,7 @@ import altitude.core.util.Sha256
     watchFolders.cards().head.destination shouldBe Some("Archive")
   }
 
-  test("A file whose folder has the name of an External folder is refused once, unread, and read once the name is free") {
+  test("A folder name conflict with an External folder is recorded once and retried when the name is free") {
 
     /**
      * Setup:
@@ -853,7 +853,7 @@ import altitude.core.util.Sha256
     tree(dir) shouldBe empty
   }
 
-  test("A file whose folder's name an External folder takes while it is imported waits for the name, with no attempt counted") {
+  test("An External folder name conflict during import defers the file without counting an attempt") {
 
     /**
      * Setup:
@@ -894,7 +894,7 @@ import altitude.core.util.Sha256
     assetOf(file).map(placeOf) shouldBe Some(List("archive"))
   }
 
-  test("A file whose import fails is read by three scans in all and then parked, until an Admin retries the failed files") {
+  test("Three unsuccessful imports suspend retries until an Admin retries the failed files") {
 
     /**
      * Setup:
@@ -942,7 +942,7 @@ import altitude.core.util.Sha256
     watchFolders.cards().map(card => (card.imported, card.failed)) shouldBe List((1, 3))
   }
 
-  test("A file that the app cannot store is imported once it can, however many scans failed, with no attempt counted") {
+  test("Storage failures do not count as attempts, and import resumes when Storage is available") {
 
     /**
      * Setup:
@@ -989,7 +989,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An unsupported file is final until it changes or an Admin retries the failed files") {
+  test("An unsupported file is not retried until it changes or an Admin retries failed files") {
 
     /**
      * Setup:
@@ -1027,7 +1027,7 @@ import altitude.core.util.Sha256
     Files.exists(file) shouldBe true
   }
 
-  test("A file the import queue refuses is recorded failed, is no attempt of the file's, and is read by a later scan") {
+  test("A queue refusal records a failure without counting an attempt, and a later scan retries the file") {
 
     /**
      * Setup:
@@ -1092,7 +1092,7 @@ import altitude.core.util.Sha256
     watchFolders.cards().map(_.isScanning) shouldBe List(false)
   }
 
-  test("A file that settles while the next scan reads the Watch folder's memory is not handed to the pipeline again") {
+  test("A file imported while the next scan loads tracked files is not queued again") {
 
     /**
      * Setup:
@@ -1180,7 +1180,7 @@ import altitude.core.util.Sha256
       meanwhile.map(other => () => asAdmin(repository)(other()))*)
   }
 
-  test("Reading failed files again and forgetting absent ones wait for the Watch folder's row, as a scan's memory write does") {
+  test("Retrying failed files and forgetting missing files wait for the same Watch folder lock as a scan") {
 
     /**
      * Setup:
@@ -1206,7 +1206,7 @@ import altitude.core.util.Sha256
     memory(watchFolder).keySet shouldBe Set("a.png")
   }
 
-  test("A scan and an edit of its Watch folder at once both end, the edit as made") {
+  test("A scan and a concurrent Watch folder edit both finish and preserve the edit") {
 
     /**
      * Setup:
@@ -1244,7 +1244,7 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("changed.png" -> (WatchFileState.Seen, 0), "new.png" -> (WatchFileState.Seen, 0))
   }
 
-  test("A Watch folder removed while its scan walks ends the scan as removed") {
+  test("Removing a Watch folder during a scan stops the scan and prevents imports") {
 
     /**
      * Setup:
@@ -1276,7 +1276,7 @@ import altitude.core.util.Sha256
     importsOf(watchFolder) shouldBe empty
   }
 
-  test("A scan that finds its directory back keeps the reason of the pause its owner's deactivation made meanwhile") {
+  test("A returning Watch folder directory does not clear a concurrent pause due to its owner's deactivation") {
 
     /**
      * Setup:
@@ -1309,7 +1309,7 @@ import altitude.core.util.Sha256
     (stored.isPaused, stored.statusReason) shouldBe (true, Some(Const.WatchFolder.OWNER_DEACTIVATED))
   }
 
-  test("A scan that finds its directory back and the deactivation of its owner at once both commit") {
+  test("A scan finding a returning directory and a concurrent owner deactivation both commit") {
 
     /**
      * Setup:
@@ -1355,7 +1355,7 @@ import altitude.core.util.Sha256
     testApp.service.user.getById(owner.persistedId).isActive shouldBe false
   }
 
-  test("An edit of a paused Watch folder made while it is resumed leaves it resumed") {
+  test("Editing a paused Watch folder during resume leaves it resumed") {
 
     /**
      * Setup:
@@ -1381,7 +1381,7 @@ import altitude.core.util.Sha256
     (stored.name, stored.isPaused) shouldBe ("Edited", false)
   }
 
-  test("A resume that finds the owner gone keeps the owner a concurrent edit made") {
+  test("Resuming a Watch folder with a missing owner keeps an owner set by a concurrent edit") {
 
     /**
      * Setup:
@@ -1416,7 +1416,7 @@ import altitude.core.util.Sha256
     (stored.name, stored.isPaused, stored.accountId) shouldBe ("Edited", false, editor.persistedId)
   }
 
-  test("A resume of a Watch folder removed meanwhile is a not-found error once the removal commits") {
+  test("Resuming a concurrently removed Watch folder returns not found after removal commits") {
 
     /**
      * Setup:
@@ -1443,7 +1443,7 @@ import altitude.core.util.Sha256
     intercept[NotFoundException](watchFolders.getById(watchFolder.persistedId))
   }
 
-  test("A scan pauses no Watch folder for an owner an Admin's edit has replaced meanwhile") {
+  test("A scan does not pause a Watch folder when an Admin's concurrent edit has replaced its former owner") {
 
     /**
      * Setup:
@@ -1475,7 +1475,7 @@ import altitude.core.util.Sha256
     (stored.name, stored.isPaused, stored.statusReason, stored.accountId) shouldBe ("Edited", false, None, admin.persistedId)
   }
 
-  test("A scan pauses no Watch folder for an owner reactivated meanwhile") {
+  test("A scan does not pause a Watch folder whose owner was just reactivated") {
 
     /**
      * Setup:
@@ -1508,7 +1508,7 @@ import altitude.core.util.Sha256
     (stored.isPaused, stored.statusReason, stored.accountId) shouldBe (false, None, owner.persistedId)
   }
 
-  test("A scan whose Watch folder is moved to another directory meanwhile remembers nothing of the old one") {
+  test("A scan cannot save file records from a Watch folder's old directory after a concurrent path change") {
 
     /**
      * Setup:
@@ -1541,7 +1541,7 @@ import altitude.core.util.Sha256
     (stored.path, stored.statusReason) shouldBe (moved.toString, None)
   }
 
-  test("A scan that finds the old directory unavailable says nothing of the one an edit has moved the Watch folder to") {
+  test("A scan finding the old directory unavailable leaves the Watch folder's new directory status alone") {
 
     /**
      * Setup:
@@ -1574,7 +1574,7 @@ import altitude.core.util.Sha256
     (card.watchFolder.path, card.status, card.reason) shouldBe (moved.toString, WatchFolderStatus.Watching, None)
   }
 
-  test("A Watch folder whose directory is unavailable says why, keeps what it remembers, and scans again once it is back") {
+  test("An unavailable Watch folder reports why, retains its file records and resumes scans when its directory returns") {
 
     /**
      * Setup:
@@ -1630,7 +1630,7 @@ import altitude.core.util.Sha256
     } finally Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxr-xr-x"))
   }
 
-  test("A directory of a Watch folder that cannot be read is named on its card, and the rest of the tree is imported") {
+  test("A Watch folder reports an unreadable directory on its card and imports the rest of the tree") {
 
     /**
      * Setup:
@@ -1679,7 +1679,7 @@ import altitude.core.util.Sha256
     assetOf(hidden) shouldBe defined
   }
 
-  test("A file whose path under its Watch folder is too long to remember is skipped and named on the card") {
+  test("A path too long to track is skipped and named on the Watch folder's card") {
 
     /**
      * Setup:
@@ -1714,7 +1714,7 @@ import altitude.core.util.Sha256
     (card.status, card.reason) shouldBe (WatchFolderStatus.Unavailable, Some(reason))
   }
 
-  test("Two files whose names read as one path are one file to a scan, which names the other on the card") {
+  test("A scan treats two names that resolve to the same path as one file and reports the skipped name") {
 
     /**
      * Setup:
@@ -1756,7 +1756,7 @@ import altitude.core.util.Sha256
     scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
   }
 
-  test("A Watch folder whose destination folder is in the Trash is paused, its files untouched, until the folder is back") {
+  test("A Watch folder pauses without touching files while its destination is in the Trash") {
 
     /**
      * Setup:
@@ -1806,7 +1806,7 @@ import altitude.core.util.Sha256
     assetOf(second).map(placeOf) shouldBe Some(List("Other"))
   }
 
-  test("A destination folder recycled during a scan ends the scan, and its file in the pipeline is no attempt of the file's") {
+  test("Recycling the destination stops the scan without counting an attempt for its queued file") {
 
     /**
      * Setup:
@@ -1920,7 +1920,7 @@ import altitude.core.util.Sha256
     asAdmin(secondLibrary)(assetOf(firstFile)) shouldBe None
   }
 
-  test("Scanning starts with a scan of every Watch folder, and each round schedules the next by the Setting's minutes") {
+  test("Scanning starts with every Watch folder and schedules each subsequent round using the configured interval") {
 
     /**
      * Setup:
@@ -1970,7 +1970,7 @@ import altitude.core.util.Sha256
     rounds.map(_._1).toList shouldBe List(10.minutes, 10.minutes, 90.minutes)
   }
 
-  test("Scanning starts with a warning when the JVM reads file names in another encoding than UTF-8") {
+  test("Scanning warns if the JVM reads file names using an encoding other than UTF-8") {
 
     /**
      * Setup:
@@ -2005,7 +2005,7 @@ import altitude.core.util.Sha256
     } finally System.setProperty("sun.jnu.encoding", encoding)
   }
 
-  test("A deactivated or demoted Admin's Watch folders pause, and a deleted Admin's pass to the Admin who deletes it") {
+  test("Deactivating or demoting an Admin pauses their Watch folders, and deletion transfers them to the acting Admin") {
 
     /**
      * Setup:
@@ -2081,7 +2081,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An edit of a Watch folder and another Admin's delete of its owner at once both commit") {
+  test("A Watch folder edit and a concurrent deletion of its owner both commit") {
 
     /**
      * Setup:
@@ -2121,7 +2121,7 @@ import altitude.core.util.Sha256
     (edited.name, edited.accountId) shouldBe ("Edited", admin.persistedId)
   }
 
-  test("An edit of a Watch folder by an Admin being deleted is refused once the delete commits") {
+  test("A Watch folder edit by a concurrently deleted Admin is refused once the deletion commits") {
 
     /**
      * Setup:
@@ -2161,7 +2161,7 @@ import altitude.core.util.Sha256
     (kept.name, kept.accountId) shouldBe (watchFolder.name, admin.persistedId)
   }
 
-  test("A Watch folder added by an Admin who is demoted, deactivated or deleted at that moment is refused") {
+  test("Adding a Watch folder is refused if the Admin is concurrently demoted, deactivated or deleted") {
 
     /**
      * Setup:
@@ -2243,7 +2243,7 @@ import altitude.core.util.Sha256
     (kept.name, kept.accountId) shouldBe (watchFolder.name, admin.persistedId)
   }
 
-  test("A Watch folder given a destination as it is deleted keeps it from the sweep of spent folders") {
+  test("A concurrent Watch folder destination assignment protects that folder from deletion") {
 
     /**
      * Setup:
@@ -2298,7 +2298,7 @@ import altitude.core.util.Sha256
     watchFolders.cards().map(_.watchFolder.destFolderId) shouldBe List(home.id)
   }
 
-  test("An edit of a Watch folder that waits for the folder tree's turn holds no row meanwhile") {
+  test("A Watch folder edit waits for the folder tree lock before locking rows") {
 
     /**
      * Setup:
@@ -2331,7 +2331,7 @@ import altitude.core.util.Sha256
     watchFolders.getById(watchFolder.persistedId).destFolderId shouldBe trips.id
   }
 
-  test("The removal of a Watch folder and a scan recording a file it cannot read at once both commit") {
+  test("Removing a Watch folder and a scan recording an unreadable file both commit") {
 
     /**
      * Setup:
@@ -2378,7 +2378,7 @@ import altitude.core.util.Sha256
     (kept.watchFolderId, kept.failed) shouldBe (None, 1)
   }
 
-  test("An edit makes the editor the owner, a new path forgets the old one's files, and a removal leaves files and Imports") {
+  test("Editing transfers ownership, changing the path clears old file records, and removal preserves files and Imports") {
 
     /**
      * Setup:
@@ -2444,7 +2444,7 @@ import altitude.core.util.Sha256
     (kept.name, kept.path, kept.isPaused) shouldBe ("Theirs", firstDir.toString, false)
   }
 
-  test("A Watch folder that deletes imported files deletes imported and duplicate files and the directories they leave empty") {
+  test("With deletion enabled, a Watch folder removes imported and duplicate files and the directories they leave empty") {
 
     /**
      * Setup:
@@ -2574,7 +2574,7 @@ import altitude.core.util.Sha256
     Files.exists(file) shouldBe false
   }
 
-  test("Nothing is deleted through a symbolic link put in the place of a file or of its directory") {
+  test("Replacing a file or directory with a symbolic link prevents deletion through it") {
 
     /**
      * Setup:
@@ -2618,7 +2618,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "A Watch folder whose directory has come to hold the app's store is unavailable: nothing of the store is read or deleted") {
+    "A Watch folder overlapping the data directory is unavailable and leaves the stored files untouched") {
 
     /**
      * Setup:
@@ -2661,7 +2661,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A file that is the stored file of the asset it duplicates is not deleted, nor remembered as handled") {
+  test("A duplicate of an asset is neither deleted nor tracked if it is the asset's own stored file") {
 
     /**
      * Setup:
@@ -2696,7 +2696,7 @@ import altitude.core.util.Sha256
     } finally FileUtils.deleteDirectory(dir.toFile)
   }
 
-  test("A file that has come to lie in an External folder's directory is not deleted, whatever the scan's path check said") {
+  test("A file moved into an External folder after the scan's path check is kept") {
 
     /**
      * Setup:
@@ -2766,7 +2766,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A paused Watch folder deletes nothing, and reads the file again once it is resumed") {
+  test("A paused Watch folder deletes nothing and checks the file again when resumed") {
 
     /**
      * Setup:
@@ -2803,7 +2803,7 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
   }
 
-  test("Switching the deletion of imported files on reads the imported files again and deletes them as duplicates") {
+  test("Enabling deletion makes the next scan recheck and delete imported files, reimporting them if needed") {
 
     /**
      * Setup:
@@ -2841,7 +2841,7 @@ import altitude.core.util.Sha256
     memory(watchFolder).values.toSet shouldBe Set((WatchFileState.Handled, 0))
   }
 
-  test("The prune forgets the files absent from a Watch folder's directory for the retention period") {
+  test("Pruning forgets files that scans have found absent for the Import history period") {
 
     /**
      * Setup:
@@ -2906,7 +2906,7 @@ import altitude.core.util.Sha256
     memory(watchFolder).keySet shouldBe Set("present.png", "newer.png")
   }
 
-  test("The Watch folders targeting a set of more folders than a statement takes parameters are found", Slow) {
+  test("Watch folder lookups support more destination IDs than the statement parameter limit", Slow) {
 
     /**
      * Setup:

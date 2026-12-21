@@ -22,7 +22,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
 
 @DoNotDiscover class MetadataParserTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Detect asset type PNG") {
+  test("PNG files are detected as images with the image/png media type") {
 
     /**
      * Setup:
@@ -40,7 +40,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     assetType.mime should be("image/png")
   }
 
-  test("Extract metadata") {
+  test("Extracted JPEG metadata includes JFIF and EXIF tag descriptions") {
 
     /**
      * Setup:
@@ -57,7 +57,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     metadata.getFieldValues("Exif IFD0").get("Make") should be(Some("NIKON CORPORATION"))
   }
 
-  test("Extract XMP properties alongside its tag count") {
+  test("Extracted XMP metadata includes properties and the value count") {
 
     /**
      * Setup:
@@ -83,7 +83,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     metadata.getFieldValues("XMP").contains("XMP Value Count") should be(true)
   }
 
-  test("Extract PNG text keys without losing earlier chunks") {
+  test("PNG text extraction retains keys from every chunk") {
 
     /**
      * Setup:
@@ -141,7 +141,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     resolved("gps-zero") should be(None)
   }
 
-  test("A file that cannot be opened fails the extraction, and one that makes no sense has no metadata") {
+  test("A missing file fails extraction, and unrecognized content yields no metadata") {
 
     /**
      * Setup:
@@ -162,7 +162,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
       metadata.extract(staging.stage(bytes)).data should be(empty)
   }
 
-  test("A read that fails in the middle of a file fails the extraction, wherever it is and whatever the reader makes of it") {
+  test("A read failure yields either complete metadata or an extraction error") {
 
     /**
      * Setup:
@@ -220,7 +220,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
     }
   }
 
-  test("A GPS coordinate without a ref has no description and is skipped rather than stored as null") {
+  test("A GPS coordinate with no direction reference is omitted") {
 
     /**
      * Setup:

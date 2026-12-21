@@ -11,7 +11,7 @@ import altitude.core.dao.sqlite.SqliteOverrides
 /** The one DATETIME text format SQLite rows are written in and read from */
 @DoNotDiscover class SqliteOverridesTests extends AnyFunSuite with TestFocus {
 
-  test("The DATETIME formatter writes a fraction only when there is one, and reads both forms back") {
+  test("The DATETIME formatter writes fractional seconds only when present and reads either form") {
 
     /**
      * Setup:
@@ -44,7 +44,7 @@ import altitude.core.dao.sqlite.SqliteOverrides
     }
   }
 
-  test("A time before the year 1 is written so that it sorts before every time there is") {
+  test("Timestamps before year 1 sort before common-era timestamps") {
 
     /**
      * Setup:

@@ -21,7 +21,7 @@ import altitude.core.Environment
     Files.writeString(dir.resolve(name), "content")
   }
 
-  test("clear-db clears what application-dev.conf names, whatever the shell's ALTITUDE_ variables name") {
+  test("clear-db uses the database and Data directory configured in application-dev.conf") {
 
     /**
      * Setup:

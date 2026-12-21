@@ -203,7 +203,7 @@ import altitude.core.util.Util
       update(s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE id = ?", assetId)
     }
 
-  test("The history of an External folder, and the Library's with its deleted ones, is read newest first, as many as asked for") {
+  test("History returns the newest entries up to the limit and includes deleted folders in Library history") {
 
     /**
      * Setup:
@@ -287,7 +287,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](externalFolders.toPurgeNow(PurgeNowTarget.Entry(second.persistedId, removal.persistedId)))
   }
 
-  test("The history is read a page at a time from a cursor, by External folder, kinds and days, each entry once and in order") {
+  test("History pagination filters by External folder, kind and date and returns each entry once in order") {
 
     /**
      * Setup:
@@ -346,7 +346,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The history read through an entry has each entry that the filter keeps down to it, and says whether earlier ones follow") {
+  test("History through a given entry returns matching entries down to it and reports whether older entries remain") {
 
     /**
      * Setup:
@@ -396,7 +396,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The files of an entry say what became of each since, and Purge now of the entry takes those that are recoverable") {
+  test("History records each file's current outcome and supports purging an entry's Recoverable assets") {
 
     /**
      * Setup:
@@ -466,7 +466,7 @@ import altitude.core.util.Util
     afterThePurgeQueue()
   }
 
-  test("The files of an entry are read a page at a time by their paths in byte order, to the last, each once") {
+  test("An entry lists its files in bytewise path order across pages without duplicates") {
 
     /**
      * Setup:
@@ -508,7 +508,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A deletion's entry lists what the deleted External folder remembers while its window runs, and stands for it in Purge now") {
+    "During its Recovery window, a deletion entry lists the files retained by the folder and can be used for Purge now") {
 
     /**
      * Setup:
@@ -575,7 +575,7 @@ import altitude.core.util.Util
     eventually(deletionNow(secondDeletion) shouldBe None)
   }
 
-  test("Each entry says whether its External folder is deleted now, from its deletion on, after its row is gone too") {
+  test("History entries show that their External folder is deleted even after its row is gone") {
 
     /**
      * Setup:
@@ -616,7 +616,7 @@ import altitude.core.util.Util
     inLibrary shouldBe Map(id -> Set(true), other.persistedId -> Set(false))
   }
 
-  test("The history's reads use their indexes, and read no more of the entries or files than they show") {
+  test("History queries use indexes and read only the entries or files they return") {
 
     /**
      * Setup:
@@ -721,7 +721,7 @@ import altitude.core.util.Util
     withClue(throughEntry)(throughEntry should include(downToEntry))
   }
 
-  test("An entry of 100,000 files is read a page at a time to its last page, each page in as many statements", Slow) {
+  test("History paginates an entry with 100,000 files using the same number of statements per page", Slow) {
 
     /**
      * Setup:

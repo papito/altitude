@@ -31,7 +31,7 @@ function typeName(form, name) {
     form.onNameInput()
 }
 
-test("The name proposed is the last part of the path, with no separator and no space around it", () => {
+test("The suggested name uses the final path component without separators or surrounding spaces", () => {
     for (const [path, name] of [
         ["/mnt/nas/Family photos", "Family photos"],
         ["/mnt/nas/Scans/ ", "Scans"],
@@ -44,7 +44,7 @@ test("The name proposed is the last part of the path, with no separator and no s
     }
 })
 
-test("The name follows the path until the person types one, and again once they have emptied it", () => {
+test("The suggested name follows the path until a user enters a name, and resumes when they clear it", () => {
     const form = formOf()
     assert.equal(typePath(form, "/mnt/na"), "na")
     assert.equal(typePath(form, "/mnt/nas"), "nas")
@@ -56,7 +56,7 @@ test("The name follows the path until the person types one, and again once they 
     assert.equal(typePath(form, "/mnt/nas/2020"), "2020")
 })
 
-test("A form that comes back with errors goes on proposing only where the name was its own proposal", () => {
+test("After a validation error, the form resumes suggesting names only if it supplied the previous name", () => {
     assert.equal(
         typePath(formOf({ path: "/mnt/nas", name: "nas" }), "/mnt/b"),
         "b",
@@ -67,7 +67,7 @@ test("A form that comes back with errors goes on proposing only where the name w
     )
 })
 
-test("An edit never changes the name, whatever it is", () => {
+test("Editing the path leaves the existing name unchanged", () => {
     const form = formOf({ path: "/mnt/nas", name: "nas", proposes: false })
     assert.equal(typePath(form, "/mnt/b"), "nas")
     typeName(form, "")

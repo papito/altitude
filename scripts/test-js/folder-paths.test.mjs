@@ -282,7 +282,7 @@ beforeEach(async () => {
     external = []
 })
 
-test("A folder's path is the names from the top level down to its own, and the root has none", () => {
+test("A folder path starts at the top-level folder and ends at the folder itself, and the root has no path", () => {
     assert.deepEqual(
         [...foldersOf(TREE)].map(([id, { path }]) => [id, path]),
         [
@@ -297,7 +297,7 @@ test("A folder's path is the names from the top level down to its own, and the r
 
 for (const [name, move] of Object.entries(MOVES)) {
     for (const tab of ["the folders tab", "another explorer tab"]) {
-        test(`${name}, with ${tab} on show, gives every cell of the moved assets the folder and then its path`, async () => {
+        test(`${name} with ${tab} visible updates every moved asset cell with the folder name and path`, async () => {
             if (tab === "the folders tab") await showFolders()
             // Grouped by Location, A has two cells
             cells = [
@@ -332,7 +332,7 @@ for (const [name, move] of Object.entries(MOVES)) {
     }
 }
 
-test("A move to the top level empties the row and hides it, and one into a top-level folder has no separator", async () => {
+test("Moving to the root hides the folder row, and moving into a top-level folder shows no separator", async () => {
     const [up, down] = (cells = [
         cell("A", "lisbon", "Family", "2024", "Lisbon"),
         cell("B", "root"),
@@ -360,7 +360,7 @@ test("A move to the top level empties the row and hides it, and one into a top-l
     })
 })
 
-test("An External asset dropped with others, which stays where it is, keeps its folder and its path", async () => {
+test("A skipped External asset keeps its folder name and path when dropped with other assets", async () => {
     external = ["X"]
     cells = [cell("A", "root"), cell("X", "2024", "Family", "2024")]
 
@@ -374,7 +374,7 @@ test("An External asset dropped with others, which stays where it is, keeps its 
 })
 
 for (const tab of ["the folders tab", "another explorer tab"]) {
-    test(`With ${tab} on show, the eyes of every cell below an External folder are slashed once it is unavailable, and open again once it is back`, async () => {
+    test(`With ${tab} visible, External asset cells show a slashed eye while their folder is unavailable and restore it when available`, async () => {
         const drive = (status) =>
             treeOf(
                 externalFolder("Drive", status, folder("Harbour")),
@@ -408,7 +408,7 @@ for (const tab of ["the folders tab", "another explorer tab"]) {
     })
 }
 
-test("The icon of the folder that the results are of follows its External folder, also below the top one, and keeps its eye without it", async () => {
+test("A scoped results icon follows its External folder's status for descendants too and keeps its eye if the folder is omitted", async () => {
     for (const folderId of ["drive", "harbour"]) {
         const [title, empty] = [scopeIcon(folderId), scopeIcon(folderId)]
         scopeIcons = [title, empty]
@@ -429,7 +429,7 @@ test("The icon of the folder that the results are of follows its External folder
     }
 })
 
-test("The badge of an External asset whose own file is gone stays slashed whatever its folder does, and its folder's icon does not", async () => {
+test("An External asset's badge stays slashed while its own file is missing, independently of its folder icon", async () => {
     cells = [externalCell({ isGone: true }, "A", "drive", "Drive")]
 
     for (const [status, eyes] of [
@@ -443,7 +443,7 @@ test("The badge of an External asset whose own file is gone stays slashed whatev
     }
 })
 
-test("The tree is read again for the cells with another explorer tab on show, once the folders tab has followed it", async (t) => {
+test("The cells can refresh the tree with another explorer tab open after the folder tab has loaded it", async (t) => {
     const drive = (status) => treeOf(externalFolder("Drive", status))
     // The tests before left a read due by the clock, which ends with their External folder
     refreshFolderCounts("library")
@@ -477,14 +477,14 @@ test("The tree is read again for the cells with another explorer tab on show, on
     assert.equal(asked, askedBefore + 2)
 })
 
-test("The cells of an External folder that the tree leaves out keep their eyes", async () => {
+test("Cells keep their External badges when the tree omits their folder", async () => {
     cells = [externalCell({ isAway: true }, "A", "drive", "Drive")]
     refreshFolderCounts("library")
     await answer(TREE)
     assert.deepEqual(slashed(), [[true, true]])
 })
 
-test("A move that took no asset leaves the cells in their folder", async () => {
+test("A move that affects no assets keeps their folder labels", async () => {
     cells = [cell("A", "trips", "Trips")]
     actions.assetsMoved({
         assetIds: ["A"],
@@ -498,7 +498,7 @@ test("A move that took no asset leaves the cells in their folder", async () => {
     assert.deepEqual(paths(), ["Trips"])
 })
 
-test("A folder renamed or moved changes the cells of the folders below it too, and those of no other", async () => {
+test("Renaming or moving a folder updates cells for its descendants and leaves unrelated cells alone", async () => {
     await showFolders()
     cells = [
         cell("A", "lisbon", "Family", "2024", "Lisbon"),
@@ -525,7 +525,7 @@ test("A folder renamed or moved changes the cells of the folders below it too, a
     ])
 })
 
-test("A name is text, whatever it holds", async () => {
+test("A folder name is rendered as text even when it contains markup", async () => {
     const name = '<b title="x">R&D</b>'
     cells = [cell("A", "trips", "Trips")]
     refreshFolderCounts("library")
@@ -534,7 +534,7 @@ test("A name is text, whatever it holds", async () => {
     assert.deepEqual(paths(), [name])
 })
 
-test("A folder the tree leaves out, and no folder at all, leave the cells as they are", async () => {
+test("Cells stay unchanged when their folder is missing from the tree or they have no folder", async () => {
     cells = [
         cell("A", "lisbon", "Family", "2024", "Lisbon"),
         cell("B", ""),
@@ -545,7 +545,7 @@ test("A folder the tree leaves out, and no folder at all, leave the cells as the
     assert.deepEqual(paths(), ["Family › 2024 › Lisbon", "", "Journeys"])
 })
 
-test("A row that shows its folder's path already is not written to, nor is a hidden one at the top level", async () => {
+test("The folder path stays untouched when already correct or hidden at the root", async () => {
     cells = [
         cell("A", "lisbon", "Family", "2024", "Lisbon"),
         cell("B", "trips", "Trips"),
@@ -577,7 +577,7 @@ test("A row that shows its folder's path already is not written to, nor is a hid
     ])
 })
 
-test("The folder a move made gives its cells their path once a tree lists it, with either tab on show", async () => {
+test("Cells show a newly created destination's path once it appears in the tree, regardless of the active tab", async () => {
     const withPorto = treeOf(family, folder("Trips", folder("Porto")))
     const move = () => {
         cells = [cell("A", "lisbon", "Family", "2024", "Lisbon")]
@@ -627,7 +627,7 @@ for (const [name, older, newer] of [
     ["A count refresh superseded by a later reload", refresh, reload],
     ["A reload superseded by a later one", reload, reload],
 ]) {
-    test(`${name} writes nothing, whichever answers first`, async () => {
+    test(`${name} leaves the paths unchanged regardless of response order`, async () => {
         for (const answersFirst of ["older", "newer"]) {
             const { olderRead, newerRead, done } = await ask(older, newer)
             if (answersFirst === "older") {
@@ -645,7 +645,7 @@ for (const [name, older, newer] of [
     })
 }
 
-test("A reload writes before the answer to a count refresh asked for after it, and nothing after it, failed or not", async (t) => {
+test("A reload updates the paths before a newer count refresh returns, with no further update even if the refresh fails", async (t) => {
     const error = t.mock.method(console, "error", nothing)
 
     const inOrder = await ask(reload, refresh)
@@ -671,7 +671,7 @@ test("A reload writes before the answer to a count refresh asked for after it, a
     assert.equal(error.mock.callCount(), 0)
 })
 
-test("A reload writes when neither count refresh asked for after it does, the first superseded and the second failed", async (t) => {
+test("A reload updates the paths when the first later count refresh is superseded and the second fails", async (t) => {
     t.mock.method(console, "error", nothing)
     await showFolders()
     cells = [cell("A", "trips", "Trips")]
@@ -690,7 +690,7 @@ test("A reload writes when neither count refresh asked for after it does, the fi
     assert.equal(nameOnShow(), "Reloaded")
 })
 
-test("A count refresh that answers before the tab's first render renders the tree, the root alone too", async () => {
+test("A count refresh that finishes before the tab first renders draws the tree even when it contains only the root", async () => {
     // The tab was on show before, and is opened again
     await showFolders(treeOf())
     listEl.children = []

@@ -10,7 +10,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class FolderModelTests extends funsuite.AnyFunSuite {
 
-  test("Equal Folders hash alike, so a hashed set of any size keeps one of them") {
+  test("Equal folders have the same hash and collapse to one entry in a set") {
 
     /**
      * Setup:

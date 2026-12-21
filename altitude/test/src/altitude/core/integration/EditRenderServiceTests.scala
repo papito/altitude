@@ -78,7 +78,7 @@ import altitude.core.service.EditRenderService.Outcome
     val staged = testApp.service.staging.stage(bytes.toArray)
     testApp.service.library.addAsset(AssetWithData(testContext.makeAsset(), staged))
 
-  test("A render of an edited Edit stores both edited images under the next revision, replacing the ones before") {
+  test("Rendering an Edit replaces both edited images at the next revision") {
 
     /**
      * Setup:
@@ -118,7 +118,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render of the identity sets the revision to 0 and deletes the edited images, and no revision is used twice") {
+  test("Rendering an identity Edit clears the revision and removes its images without reusing a prior revision") {
 
     /**
      * Setup:
@@ -150,7 +150,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("The identity's render leaves the edited images a later render stored before its delete") {
+  test("Rendering an identity Edit preserves images already stored by a newer render") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("An Edit saved during a render throws the render away and queues the asset again") {
+  test("Saving an Edit during rendering discards the stale render and queues the asset again") {
 
     /**
      * Setup:
@@ -209,7 +209,7 @@ import altitude.core.service.EditRenderService.Outcome
     editedImages(assetId) shouldBe BOTH
   }
 
-  test("A render's write waits for a save under way, and then stores nothing of the Edit before it") {
+  test("Storing a render waits for a concurrent save and discards the stale Edit's images") {
 
     /**
      * Setup:
@@ -283,7 +283,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render's write and a save take the asset's and the Edit's locks in one order, so neither deadlocks") {
+  test("Render writes and Edit saves acquire the asset and Edit locks in the same order") {
 
     /**
      * Setup:
@@ -310,7 +310,7 @@ import altitude.core.service.EditRenderService.Outcome
     edits.get(assetId).editVersion shouldBe 2
   }
 
-  test("Saves in quick succession are rendered once, at the version they end on") {
+  test("Quick successive saves render once using the latest version") {
 
     /**
      * Setup:
@@ -332,7 +332,7 @@ import altitude.core.service.EditRenderService.Outcome
     lastRev(assetId) shouldBe 1
   }
 
-  test("The startup queues every Edit whose version is not rendered") {
+  test("Startup queues every Edit with an unrendered version") {
 
     /**
      * Setup:
@@ -357,7 +357,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render queue that refuses the first of the Edits a startup queues offers it no other and logs that once") {
+  test("Startup stops offering Edits and logs once when the render queue rejects the first one") {
 
     /**
      * Setup:
@@ -400,7 +400,7 @@ import altitude.core.service.EditRenderService.Outcome
         update(s"UPDATE asset_edit SET rendered_version = edit_version WHERE asset_id IN ($pending)", assetIds*))
   }
 
-  test("The Display image is the edited size up to a 3840 px long edge, and the edited Preview a letterboxed 200 px square") {
+  test("Rendering caps the Display image at 3840 px on its long edge and letterboxes the Preview to 200 px square") {
 
     /**
      * Setup:
@@ -433,7 +433,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render of a purged asset stores nothing, and an original gone or undecodable is recorded rendered as the original") {
+  test("Rendering skips purged assets and resets the render revision for missing or unreadable originals") {
 
     /**
      * Setup:
@@ -473,7 +473,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("Edited images a failed render left behind are replaced by the next render") {
+  test("The next render replaces images left by a failed render") {
 
     /**
      * Setup:
@@ -500,7 +500,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render that fails is tried again after a delay, and stores its images once the cause is gone") {
+  test("A failed render retries after a delay and stores its images once the failure clears") {
 
     /**
      * Setup:
@@ -534,7 +534,7 @@ import altitude.core.service.EditRenderService.Outcome
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("A fatal error in a queued render fails that render alone, and the queue renders on") {
+  test("A fatal error in one queued render leaves the queue running") {
 
     /**
      * Setup:
@@ -577,7 +577,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render service that has stopped queues nothing more") {
+  test("A stopped render service accepts no new work") {
 
     /**
      * Setup:

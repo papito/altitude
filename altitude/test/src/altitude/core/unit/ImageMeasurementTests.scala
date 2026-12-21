@@ -109,7 +109,7 @@ import altitude.core.util.ImageMeasurement
         }
     }
 
-  test("A sharp photo measures sharper, and scores higher, than its blurred copies") {
+  test("A sharp photo measures sharper and scores higher than its blurred copies") {
 
     /**
      * Setup:
@@ -136,7 +136,7 @@ import altitude.core.util.ImageMeasurement
     List(sharp, soft, softer).foreach(_.release())
   }
 
-  test("A strip too thin to keep a pixel across when fitted is measured, with its hash") {
+  test("A narrow image retains a one-pixel short edge and still produces measurements and a hash") {
 
     /**
      * Setup:
@@ -162,7 +162,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A flat white image clips, a flat black one crushes, and a mid-gray does neither") {
+  test("A solid white image clips, a solid black image crushes, and a mid-gray image does neither") {
 
     /**
      * Setup:
@@ -193,7 +193,7 @@ import altitude.core.util.ImageMeasurement
     all(List(white, black, gray).map(_.score)) shouldBe 0
   }
 
-  test("A gray, a BGR and a BGRA image of the same picture measure alike; any other channel count is refused") {
+  test("Grayscale, BGR, and BGRA versions measure alike and unsupported channel counts are rejected") {
 
     /**
      * Setup:
@@ -226,7 +226,7 @@ import altitude.core.util.ImageMeasurement
     List(bgr, gray, bgra).foreach(_.release())
   }
 
-  test("A flat color puts every pixel in one bin of each channel of the Histogram") {
+  test("A solid color puts every pixel in one bin per Histogram channel") {
 
     /**
      * Setup:
@@ -254,7 +254,7 @@ import altitude.core.util.ImageMeasurement
     binsHolding(white).map(_._2) shouldBe List.fill(4)(List(Histogram.BINS - 1))
   }
 
-  test("A photo's Histogram holds every pixel once a channel, whatever the layout and the resolution") {
+  test("The Histogram counts each pixel once per channel across image formats and resolutions") {
 
     /**
      * Setup:
@@ -289,7 +289,7 @@ import altitude.core.util.ImageMeasurement
     List(bgr, gray, bgra, large).foreach(_.release())
   }
 
-  test("A well exposed photo scores above the same photo blown out or crushed") {
+  test("A well-exposed photo scores higher than overexposed or underexposed copies") {
 
     /**
      * Setup:
@@ -314,7 +314,7 @@ import altitude.core.util.ImageMeasurement
     List(image, blown, crushed).foreach(_.release())
   }
 
-  test("An image's sharpness is the whole frame's, whatever faces it has") {
+  test("Image sharpness measures the entire frame regardless of its Faces") {
 
     /**
      * Setup:
@@ -339,7 +339,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("The faces decide the score, unless they are too small to count") {
+  test("Faces large enough to measure determine Image quality") {
 
     /**
      * Setup:
@@ -361,7 +361,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Each face has its own sharpness, unless it is too small to count") {
+  test("Each Face large enough to measure has its own sharpness") {
 
     /**
      * Setup:
@@ -403,7 +403,7 @@ import altitude.core.util.ImageMeasurement
     image.release()
   }
 
-  test("The score follows the formula over the metrics") {
+  test("Image quality matches the formula for its component measurements") {
 
     /**
      * Setup:
@@ -424,7 +424,7 @@ import altitude.core.util.ImageMeasurement
     ImageMeasurement.score(0, ImageMeasurement.TARGET_LUMINANCE, 0, 0) shouldBe 0
   }
 
-  test("The perceptual hash is near for a shifted, brightened copy and far for another photo") {
+  test("Perceptual hashes stay close after a shift and brightening and differ for another photo") {
 
     /**
      * Setup:
@@ -457,7 +457,7 @@ import altitude.core.util.ImageMeasurement
     List(image, shifted, shift, half, other).foreach(_.release())
   }
 
-  test("A larger copy of a photo measures as the photo, so the resolution does not decide the sharpness") {
+  test("Resized copies of a photo have comparable sharpness") {
 
     /**
      * Setup:

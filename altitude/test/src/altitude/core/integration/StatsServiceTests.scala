@@ -46,7 +46,7 @@ import altitude.core.util.Query
   private def importedAsset(sizeBytes: Long, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(testContext.makeAsset(isTriaged = isTriaged).copy(sizeBytes = sizeBytes))
 
-  test("Test totals") {
+  test("Asset counts and byte totals follow changes in each Library") {
 
     /**
      * Setup:
@@ -113,7 +113,7 @@ import altitude.core.util.Query
       stats3.getStatValue(Stats.TOTAL_ASSETS) * TestContext.ASSET_SIZE
   }
 
-  test("Recycle multiple assets") {
+  test("Recycling multiple assets updates Trash counts and byte totals") {
 
     /**
      * Setup:
@@ -150,7 +150,7 @@ import altitude.core.util.Query
       stats.getStatValue(Stats.RECYCLED_ASSETS) * TestContext.ASSET_SIZE
   }
 
-  test("Recycle a folder") {
+  test("Recycling a folder updates the stats for its assets") {
 
     /**
      * Setup:
@@ -185,7 +185,7 @@ import altitude.core.util.Query
       stats.getStatValue(Stats.RECYCLED_ASSETS) * TestContext.ASSET_SIZE
   }
 
-  test("Purging the recycle bin should correctly update the recycle stats (to zero)") {
+  test("Purging the Trash resets its asset and byte totals to zero") {
 
     /**
      * Setup:
@@ -221,7 +221,7 @@ import altitude.core.util.Query
 
   /** Disabled: folders no longer keep asset counts. Kept for reference until they are re-engineered. */
   /*
-  test("Test move recycled asset to new folder") {
+  test("Moving a recycled triaged asset to a new folder restores its Triage stats") {
     var folder1: Folder = testApp.service.folder.add("folder1")
 
     val asset: Asset = testContext.persistAsset(folder = Some(folder1))
@@ -249,7 +249,7 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("Test move recycled asset to original folder") {
+  test("Moving a recycled triaged asset to its original folder restores its Triage stats") {
     var folder1: Folder = testApp.service.folder.add("folder1")
 
     val asset: Asset = testContext.persistAsset(folder = Some(folder1))
@@ -274,7 +274,7 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("Restore recycled asset to original folder") {
+  test("Restoring a recycled triaged asset to its original folder restores its Triage stats") {
     var folder1: Folder = testApp.service.folder.add("folder1")
 
     val asset: Asset = testContext.persistAsset(folder = Some(folder1))
@@ -315,7 +315,7 @@ import altitude.core.util.Query
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 0
   }
 
-  test("A write to a stat that has no row fails") {
+  test("A stats write fails if the row does not exist") {
 
     /**
      * Setup:
@@ -331,7 +331,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A write that would take a stat below zero fails and changes no stat") {
+  test("An update that would make a stat negative leaves all stats unchanged") {
 
     /**
      * Setup:
@@ -457,7 +457,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Reconciling sets every stat to what the assets are and reports the wrong ones") {
+  test("Reconciliation reports incorrect stats and recomputes them from assets") {
 
     /**
      * Setup:
@@ -492,7 +492,7 @@ import altitude.core.util.Query
       Stats.RECYCLED_BYTES -> 7L)
   }
 
-  test("Reconciling correct stats changes and reports nothing") {
+  test("Reconciliation leaves correct stats untouched and reports nothing") {
 
     /**
      * Setup:
@@ -513,7 +513,7 @@ import altitude.core.util.Query
     storedStats shouldBe before
   }
 
-  test("Reconciling a repository with no assets sets every stat to zero") {
+  test("Reconciling an empty Library sets every stat to zero") {
 
     /**
      * Setup:

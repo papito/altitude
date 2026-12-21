@@ -90,7 +90,7 @@ beforeEach(async () => {
     searched = []
 })
 
-test("An empty Library is searched again once the tree counts something in it, in the order and the groups chosen", async () => {
+test("An empty Library search reruns with the same sort and grouping after the tree reports assets", async () => {
     show("view=repository&sort=filename0&groupBy=dateTaken")
     await read({ library: 0 })
     assert.deepEqual(searches(), [])
@@ -101,7 +101,7 @@ test("An empty Library is searched again once the tree counts something in it, i
     ])
 })
 
-test("An empty folder is searched again once it or one below it holds something, not for what came elsewhere", async () => {
+test("An empty folder search reruns only when its subtree gains assets", async () => {
     show("view=repository&folderId=drive")
     await read({ library: 5 })
     assert.deepEqual(searches(), [])
@@ -114,14 +114,14 @@ test("An empty folder is searched again once it or one below it holds something,
     assert.deepEqual(searches(), [])
 })
 
-test("With anything on show nothing is searched, whatever comes", async () => {
+test("A tree update does not rerun a search with visible results", async () => {
     show("view=repository", { isEmpty: false })
     await read({ library: 3 })
     await read({ library: 30 })
     assert.deepEqual(searches(), [])
 })
 
-test("Empty results that the tree cannot speak for are left alone", async () => {
+test("Empty results stay unchanged if the tree cannot determine their scope's count", async () => {
     for (const query of [
         "view=triage",
         "view=triage&folderId=drive",
@@ -136,7 +136,7 @@ test("Empty results that the tree cannot speak for are left alone", async () => 
     }
 })
 
-test("A search that finds nothing all the same is not run again for the same count, and is for the next", async () => {
+test("A search that still finds nothing reruns only when the count changes again", async () => {
     show("view=repository")
     await read({ library: 3 })
     assert.equal(searches().length, 1)
@@ -148,7 +148,7 @@ test("A search that finds nothing all the same is not run again for the same cou
     assert.equal(searches().length, 1)
 })
 
-test("While a search is out none is run, and the next tree runs it if it found nothing", async () => {
+test("A tree update waits for a pending search, and the next update can rerun it if it found nothing", async () => {
     show("view=repository")
     elements.content = {
         classList: { contains: (name) => name === "htmx-request" },
@@ -161,7 +161,7 @@ test("While a search is out none is run, and the next tree runs it if it found n
     assert.equal(searches().length, 1)
 })
 
-test("While a menu of the results is open, or the focus is on something that a search replaces, the search waits for the next tree", async () => {
+test("The search waits for the next tree update while a results menu is open or focus would be replaced", async () => {
     show("view=repository")
     // A control of the results' toolbar, which a search builds again, and the ⚙ View control, which it carries over
     const groupBtn = { closest: () => null }

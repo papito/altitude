@@ -43,7 +43,7 @@ import altitude.core.util.Query.QueryParam
     placeholders(sql) shouldBe 2
   }
 
-  test("An IN parameter of strings binds its set as one value") {
+  test("An IN filter binds a set of strings as one value") {
 
     /**
      * Setup:
@@ -65,7 +65,7 @@ import altitude.core.util.Query.QueryParam
     placeholders(postgres) shouldBe 1
   }
 
-  test("An IN parameter of other values binds every value") {
+  test("An IN filter binds each non-string value separately") {
 
     /**
      * Setup:
@@ -85,7 +85,7 @@ import altitude.core.util.Query.QueryParam
     placeholders(mixed) shouldBe 2
   }
 
-  test("A single-value IN collapses to an equality, as the query model defines it") {
+  test("An IN filter with one value becomes an equality filter") {
 
     /**
      * Setup:
@@ -134,7 +134,7 @@ import altitude.core.util.Query.QueryParam
     thrown.getMessage.contains("not_a_column") shouldBe true
   }
 
-  test("A negated parameter is an error rather than being silently dropped") {
+  test("Filter binding rejects negated parameters") {
 
     /**
      * Setup:

@@ -7,7 +7,7 @@ import altitude.core.{ App, Assets }
 
 @DoNotDiscover class StaticControllerTests extends ControllerTestCore {
 
-  test("The stylesheet bundle is served to anyone and cached for good") {
+  test("The stylesheet bundle is public and cached indefinitely") {
 
     /**
      * Setup:
@@ -31,7 +31,7 @@ import altitude.core.{ App, Assets }
     }
   }
 
-  test("A stylesheet bundle that is not there is not cached") {
+  test("A missing stylesheet bundle is never cached") {
 
     /**
      * Setup:
@@ -91,7 +91,7 @@ import altitude.core.{ App, Assets }
     }
   }
 
-  test("A file missing under /static/ is not given an ETag") {
+  test("Missing static files have no ETag") {
 
     /**
      * Setup:

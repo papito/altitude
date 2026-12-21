@@ -51,7 +51,7 @@ import altitude.core.TempFolder
 
   private def filesIn(dir: Path): List[Path] = Using.resource(Files.list(dir))(_.iterator().asScala.toList)
 
-  test("A start whose port is taken ends the process with status 1 and its reason logged") {
+  test("Startup exits with status 1 and logs the reason when the port is in use") {
 
     /**
      * Setup:
@@ -83,7 +83,7 @@ import altitude.core.TempFolder
     }
   }
 
-  test("A start with a port that is no port number ends the process before anything is opened") {
+  test("An invalid port number stops startup before the database or models open") {
 
     /**
      * Setup:
@@ -112,7 +112,7 @@ import altitude.core.TempFolder
     }
   }
 
-  test("A start with an empty host or an empty Data directory ends the process, naming the variable") {
+  test("Startup exits and names the environment variable when the host or Data directory is empty") {
 
     /**
      * Setup:
@@ -144,7 +144,7 @@ import altitude.core.TempFolder
     }
   }
 
-  test("A start empties the temp folder that is the server's own, and no other") {
+  test("Startup empties only the server's own temporary directory") {
 
     /**
      * Setup:
@@ -176,7 +176,7 @@ import altitude.core.TempFolder
     leftoverAfterStart(own = false) shouldBe true
   }
 
-  test("A start refused for its environment ends the process with the refusal in a log line") {
+  test("An invalid environment stops startup and is reported in the log") {
 
     /**
      * Setup:

@@ -67,7 +67,7 @@ const submit = ({ isByButton = true } = {}) => ({
     submitter: isByButton ? { contains: (el) => el === document } : null,
 })
 
-test("The second click of a double click sends nothing, on a button and on a form's", () => {
+test("A double click sends only one request from a button or form submit button", () => {
     assert.equal(isSent(click(1)), true)
     assert.equal(isSent(click(2)), false)
     assert.equal(isSent(click(3)), false)
@@ -78,7 +78,7 @@ test("The second click of a double click sends nothing, on a button and on a for
     assert.equal(isSent(submit()), false)
 })
 
-test("No press sends anything in the first half second that the dialog is on show, whether a click or a key", () => {
+test("Clicks and keypresses cannot submit during the first half second after the dialog opens", () => {
     for (const press of [click(1), click(0)]) {
         assert.equal(isSent(press, { after: 450 }), false)
         assert.equal(isSent(press, { after: 550 }), true)
@@ -88,12 +88,12 @@ test("No press sends anything in the first half second that the dialog is on sho
     assert.equal(isSent(submit(), { after: 550 }), true)
 })
 
-test("What a dialog sends by itself as it opens is no press, and goes at once", () => {
+test("A dialog's automatic opening request is sent immediately", () => {
     assert.equal(isSent(new Event("load"), { after: 10 }), true)
     assert.equal(isSent(undefined, { after: 10 }), true)
 })
 
-test("Return in a field is somebody's who has seen the dialog, whatever was clicked before it", () => {
+test("Enter in a field can submit after an earlier click", () => {
     document.activeElement = { closest: () => ({}) }
     try {
         // A double click that selected what is in the field, in a form with no button to press
@@ -166,7 +166,7 @@ test("A success is announced with the server's detail and closes the dialog", ()
     })
 })
 
-test("A refusal that answers the form again is no success, and takes the form's place", () => {
+test("A rejected submission replaces the form and shows no success message", () => {
     assert.deepEqual(settle({ retarget: "this" }), {
         told: [],
         closed: 0,
@@ -174,7 +174,7 @@ test("A refusal that answers the form again is no success, and takes the form's 
     })
 })
 
-test("A success that has more to say is announced and takes the form's place, with the dialog open", () => {
+test("A successful response with follow-up content replaces the form and keeps the dialog open", () => {
     assert.deepEqual(settle({ retarget: "this", detail: { kept: 1 } }), {
         told: [["DONE_EVENT", { kept: 1 }]],
         closed: 0,
@@ -182,7 +182,7 @@ test("A success that has more to say is announced and takes the form's place, wi
     })
 })
 
-test("With the dialog closed by then it is announced too, and what it had to say goes into no other dialog", () => {
+test("A success after closing still announces the result without replacing another dialog's content", () => {
     assert.deepEqual(
         settle({
             retarget: "this",
@@ -197,7 +197,7 @@ test("With the dialog closed by then it is announced too, and what it had to say
     )
 })
 
-test("With the dialog closed by then a refusal is told in its own words, whether of a field or in a notice", () => {
+test("A refusal after closing still announces its field error or notice", () => {
     const warned = []
     Alpine.store(Const.state.snackbar, {
         add: (type, message) => warned.push([type, message]),
@@ -229,7 +229,7 @@ test("With the dialog closed by then a refusal is told in its own words, whether
     }
 })
 
-test("A refusal of a dialog that declares a failure event is announced with the failure, and not reported", () => {
+test("A dialog with a failure event announces the server's error without reporting it separately", () => {
     const reported = []
     Alpine.store(Const.state.snackbar, {
         add: (type, message) => reported.push([type, message]),

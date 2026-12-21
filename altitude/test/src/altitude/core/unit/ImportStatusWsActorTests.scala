@@ -105,7 +105,7 @@ object ImportStatusWsActorTests {
   private def changed(repositoryId: String, anImport: Import): Unit =
     system ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
 
-  test("An Import's status goes to every socket of its Library, and to no other Library's") {
+  test("An Import's status goes only to sockets in its Library") {
 
     /**
      * Setup:
@@ -151,7 +151,7 @@ object ImportStatusWsActorTests {
     theirs.taken() shouldBe List(pushed(further), pushed(furthest))
   }
 
-  test("A change to a Library's Watch folders is told to every socket of the Library, at once, and to no other Library's") {
+  test("Watch folder changes are sent immediately and only to sockets in the same Library") {
 
     /**
      * Setup:
@@ -178,7 +178,7 @@ object ImportStatusWsActorTests {
     ujson.read(ImportStatusWsActor.WATCH_FOLDERS_CHANGED) shouldBe ujson.Obj("watchFolders" -> true)
   }
 
-  test("A burst of changes to an Import is pushed as one message an interval, with the Import as it stands then") {
+  test("Bursts of Import updates are coalesced into the latest state per interval") {
 
     /**
      * Setup:
@@ -219,7 +219,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(later))
   }
 
-  test("An Import's close is pushed at once, and nothing of the Import after it") {
+  test("Closing an Import sends its final status immediately and suppresses later updates") {
 
     /**
      * Setup:
@@ -261,7 +261,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(ahead))
   }
 
-  test("An Import that expects more files than it has is pushed in the order of its changes") {
+  test("Import status updates preserve their order when fewer files arrive than expected") {
 
     /**
      * Setup:
@@ -297,7 +297,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(done))
   }
 
-  test("An Import's status message carries its status element with its name escaped") {
+  test("An Import status message escapes the Import name in its status element") {
 
     /**
      * Setup:

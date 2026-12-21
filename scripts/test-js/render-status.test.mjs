@@ -40,7 +40,7 @@ afterEach(() => {
     globalThis.document.querySelectorAll = () => []
 })
 
-test("a render points every cell of the asset at the edited Preview of its revision", () => {
+test("A completed render points every cell for the asset at its revised Preview", () => {
     const images = showing({ src: preview }, { src: `${preview}?v=1` })
     assert.equal(swapGridPreviews({ repoId, assetId, rev: 2 }), 2)
     for (const img of images) {
@@ -50,7 +50,7 @@ test("a render points every cell of the asset at the edited Preview of its revis
     assert.equal(swapGridPreviews({ repoId, assetId, rev: 2 }), 0)
 })
 
-test("an Edit taken back shows the original's Preview again, an External asset's by the key its cell has", () => {
+test("Reverting an Edit restores the original Preview, using the cell's content key for an External asset", () => {
     const [own, external] = showing(
         { src: `${preview}?v=2` },
         { src: `${preview}?v=2`, contentKey: "0f3a5c7e9b1d2f46" },

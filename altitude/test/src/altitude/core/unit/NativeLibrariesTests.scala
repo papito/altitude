@@ -98,7 +98,7 @@ import altitude.core.util.LockFile
       NativeLibraries.SQLITE_JDBC_NAME,
       TransactionManager.NATIVE_DIR_PROPERTY).map(name => name -> Option(properties.getProperty(name))).toMap
 
-  test("A platform jar's libraries are unpacked once into a folder of its build, and a second start rewrites nothing") {
+  test("A platform jar unpacks libraries into its build directory once and reuses them on later starts") {
 
     /**
      * Setup:
@@ -150,7 +150,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A library cut short and a temporary file a killed unpack left are replaced, the whole libraries kept") {
+  test("Unpacking replaces truncated libraries and stale temporary files and keeps intact libraries") {
 
     /**
      * Setup:
@@ -185,7 +185,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A second process starting while the lock is held waits for it, then unpacks") {
+  test("A second process waits for the lock before unpacking") {
 
     /**
      * Setup:
@@ -243,7 +243,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A folder of another build untouched for 30 days is pruned, and one touched since is kept") {
+  test("Unused build directories are pruned after 30 days") {
 
     /**
      * Setup:
@@ -289,7 +289,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("With the properties set, as in the image, nothing is changed and nothing is written") {
+  test("Explicitly configured native library paths skip unpacking and leave properties intact") {
 
     /**
      * Setup:
@@ -332,7 +332,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A macOS jar's JNA library is unpacked with the others, and JNA is told to unpack nothing itself") {
+  test("A macOS jar unpacks JNA with the other libraries and disables JNA's own unpacking") {
 
     /**
      * Setup:
@@ -371,7 +371,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("Outside a platform jar nothing is changed and nothing is written") {
+  test("Starting outside a platform jar leaves native library paths and cache files alone") {
 
     /**
      * Setup:
@@ -401,7 +401,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("The folder the start unpacked into is touched while the instance runs, more often than another start prunes") {
+  test("A running instance refreshes its library directory often enough to prevent pruning") {
 
     /**
      * Setup:
@@ -437,7 +437,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A user cache that cannot be written fails, naming the folder") {
+  test("An unwritable user cache fails with the directory name") {
 
     /**
      * Setup:

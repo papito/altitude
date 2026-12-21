@@ -87,7 +87,7 @@ import altitude.core.util.OnnxEnvironment
       })
       .toMap
 
-  test("Started without the telemetry variable, the launcher runs the application in a second JVM that has it") {
+  test("The launcher starts a child JVM with telemetry configured when the variable is absent") {
 
     /**
      * Setup:
@@ -115,7 +115,7 @@ import altitude.core.util.OnnxEnvironment
     } finally started.close()
   }
 
-  test("Started with the telemetry variable, the launcher runs the application in its own JVM") {
+  test("The launcher runs the application in its own JVM when the telemetry variable is set") {
 
     /**
      * Setup:
@@ -164,7 +164,7 @@ import altitude.core.util.OnnxEnvironment
     }
   }
 
-  test("A SIGTERM to the launcher is passed on, and the launcher ends only once the second JVM's stop has finished") {
+  test("The launcher forwards SIGTERM and waits for the child JVM's shutdown work") {
 
     /**
      * Setup:
@@ -213,7 +213,7 @@ import altitude.core.util.OnnxEnvironment
     }
   }
 
-  test("Started from its jar, the launcher starts the second JVM from the jar too, and refuses another platform's jar") {
+  test("A packaged launcher starts the child JVM from its own jar and rejects jars for other platforms") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.OnnxEnvironment
     } finally FileUtils.deleteDirectory(folder.toFile)
   }
 
-  test("An agent, a debugger's or JMX port or a flight recording among the JVM options is met with how to skip the second JVM") {
+  test("Agent, debugger, JMX, and flight recording options produce instructions for skipping the child JVM") {
 
     /**
      * Setup:
@@ -294,7 +294,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.relaunchHint(java.util.List.of()) shouldBe null
   }
 
-  test("The launcher's contracts with the application are the application's own") {
+  test("The launcher uses the same manifest key, telemetry setting, and Java minimum as the application") {
 
     /**
      * Setup:
@@ -321,7 +321,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.JAVA_FLOOR shouldBe major - 44
   }
 
-  test("The Java version is read in both of its forms") {
+  test("The launcher reads both Java version formats") {
 
     /**
      * Setup:
@@ -343,7 +343,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.javaMajor("unknown") shouldBe 0
   }
 
-  test("The machine's platform is named as the native jars are") {
+  test("The launcher uses the same platform names as the native jars") {
 
     /**
      * Setup:
@@ -372,7 +372,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.platformOf("FreeBSD", "amd64") shouldBe null
   }
 
-  test("A start on an older Java or another platform is refused with what to do instead") {
+  test("An unsupported Java version or platform produces startup instructions") {
 
     /**
      * Setup:

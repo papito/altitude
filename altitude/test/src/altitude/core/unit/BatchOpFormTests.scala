@@ -46,7 +46,7 @@ import altitude.core.util.Sha256
 
   private def ids(count: Int): String = (1 to count).map(n => s"id-$n").mkString(",")
 
-  test("A whole search is read from a form's fields, its filters in one order whatever the form's") {
+  test("A Batch op form reads its search filters in a fixed order, regardless of field order") {
 
     /**
      * Setup:
@@ -115,7 +115,7 @@ import altitude.core.util.Sha256
       WholeSearch(filters = List(fields.VIEW -> Const.Search.View.DEFAULT), exceptIds = Set.empty, scope = browse().value)
   }
 
-  test("A whole search reads every parameter of a search but the layout") {
+  test("A Batch op form reads every search parameter except the layout") {
 
     /**
      * Setup:
@@ -133,7 +133,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A whole search's view is the form's, which must name one whatever the op") {
+  test("Every Batch op form for a whole search requires a view") {
 
     /**
      * Setup:
@@ -166,7 +166,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A whole search is refused beside picked assets, whatever the op and whatever they are") {
+  test("A Batch op form rejects picked assets combined with a whole search") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Picked assets stand in place of a whole search by their field alone, and are refused beside anything of one") {
+  test("Batch ops that support picked assets require their IDs without any whole-search fields") {
 
     /**
      * Setup:
@@ -265,7 +265,7 @@ import altitude.core.util.Sha256
     whole(ofBrowse, Api.Field.TARGET_ID -> picked).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
-  test("A whole search is refused in a view its op does not act in") {
+  test("A Batch op form rejects a view the operation does not support") {
 
     /**
      * Setup:
@@ -304,7 +304,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("The triage filter narrows a whole search of Browse and of the Trash, and is dropped in Triage") {
+  test("The triage filter narrows whole searches in Browse and Trash and is ignored in Triage") {
 
     /**
      * Setup:
@@ -342,7 +342,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A whole search's Exclusions are the IDs of one field, which its query alone leaves out") {
+  test("A whole-search form passes Exclusion IDs to the query while leaving its filters and scope intact") {
 
     /**
      * Setup:
@@ -383,7 +383,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A whole search is refused for a people or a Locations parameter that names no ID") {
+  test("A whole-search form rejects People and Locations parameters without IDs") {
 
     /**
      * Setup:
@@ -410,7 +410,7 @@ import altitude.core.util.Sha256
     whole(ofBrowse, fields.LOCATION_ID -> "lisbon,").query.locationIds shouldBe Set("lisbon")
   }
 
-  test("A whole search is refused for a field that is no text and for what its results refuse") {
+  test("A whole-search form rejects non-text values and invalid searches") {
 
     /**
      * Setup:
@@ -446,7 +446,7 @@ import altitude.core.util.Sha256
     whole(ofBrowse, "unknown" -> ujson.Arr(1)) shouldBe whole(ofBrowse)
   }
 
-  test("What holds a purge of a whole search to its count is read from its form as the dialog wrote it, and is never optional") {
+  test("A whole-search purge requires both confirmation fields and preserves the recycle time to the microsecond") {
 
     /**
      * Setup:

@@ -104,7 +104,7 @@ import altitude.core.service.scan.ScanResult
     }
   }
 
-  test("A directory is watched from its first scan on for as long as the External folder is scanned and the directory is there") {
+  test("Watching starts at the first scan and persists while the External folder is scanned and its path is available") {
 
     /**
      * Setup:
@@ -188,7 +188,7 @@ import altitude.core.service.scan.ScanResult
     watched shouldBe empty
   }
 
-  test("A change in the directory has its new files imported with nobody asking, and one during a scan starts another after it") {
+  test("File changes trigger imports automatically, and a change during a scan triggers a follow-up scan") {
 
     /**
      * Setup:
@@ -239,7 +239,7 @@ import altitude.core.service.scan.ScanResult
     service.stop()
   }
 
-  test("An Admin is told where the directory cannot be watched, and its scans go on") {
+  test("An unwatched directory is reported to the Admin and remains eligible for scans") {
 
     /**
      * Setup:
@@ -275,7 +275,7 @@ import altitude.core.service.scan.ScanResult
     service.stop()
   }
 
-  test("A file that is read again and again keeps its changes from starting the next scan soon, and a new one does not") {
+  test("Repeatedly read files trigger a longer rescan delay than new files") {
 
     /**
      * Setup:

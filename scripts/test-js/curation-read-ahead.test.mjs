@@ -43,7 +43,7 @@ function setUp() {
 // Lets the promise callbacks queued so far run
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 
-test("A set read ahead is taken once, with the loads of its opening frames", async () => {
+test("A prefetched set and its initial frame loads are reused once", async () => {
     const { readAhead, reads } = setUp()
     const started = readAhead.start("a")
     assert.equal(readAhead.holds("a"), true)
@@ -57,7 +57,7 @@ test("A set read ahead is taken once, with the loads of its opening frames", asy
     assert.equal(reads.length, 1)
 })
 
-test("A set taken from the read-ahead keeps its opening loads running when the next set is read ahead", async () => {
+test("A reused set keeps loading its opening frames when the next set is prefetched", async () => {
     const { readAhead, reads } = setUp()
     const first = readAhead.start("a")
     reads[0].resolve("<set a>")
@@ -72,7 +72,7 @@ test("A set taken from the read-ahead keeps its opening loads running when the n
     assert.equal(images[0].src, "original of <set a>")
 })
 
-test("A move that overtakes a read still on its way waits for it rather than read the set again", async () => {
+test("Moving to a set while it is being prefetched waits for the original request", async () => {
     const { readAhead, reads } = setUp()
     const started = readAhead.start("a").catch(() => {})
     const taking = readAhead.take("a")
@@ -86,7 +86,7 @@ test("A move that overtakes a read still on its way waits for it rather than rea
     assert.equal(reads.length, 1)
 })
 
-test("A move overtaken while it waits for a read still on its way gives up at once, as its own read would", async () => {
+test("A superseded move stops waiting for the prefetched set immediately", async () => {
     const { readAhead, reads } = setUp()
     const started = readAhead.start("a").catch(() => {})
     const move = new AbortController()
@@ -102,7 +102,7 @@ test("A move overtaken while it waits for a read still on its way gives up at on
     assert.equal(readAhead.holds("a"), false)
 })
 
-test("A Sequence read ahead with too few frames left is taken as such, not read again", async () => {
+test("A prefetched Sequence with too few frames does not trigger a second request", async () => {
     const { readAhead, reads } = setUp()
     const started = readAhead.start("a")
     reads[0].resolve(null)
@@ -112,7 +112,7 @@ test("A Sequence read ahead with too few frames left is taken as such, not read 
     assert.equal(reads.length, 1)
 })
 
-test("A set read ahead longer ago than its lifetime is not taken, and its loads stop", async () => {
+test("An expired prefetched set is discarded and its frame loads stop", async () => {
     const { readAhead, reads, loads, advance } = setUp()
     const started = readAhead.start("a")
     reads[0].resolve("<set a>")
@@ -124,7 +124,7 @@ test("A set read ahead longer ago than its lifetime is not taken, and its loads 
     assert.equal(loads[0].src, "")
 })
 
-test("Another row's set, a failed read and a forgotten one are not taken", async () => {
+test("A set from another row, a failed prefetch or a cleared prefetch is never reused", async () => {
     const { readAhead, reads, loads } = setUp()
     const first = readAhead.start("a")
     reads[0].resolve("<set a>")
@@ -149,7 +149,7 @@ test("Another row's set, a failed read and a forgotten one are not taken", async
     assert.equal(await readAhead.take("c"), null)
 })
 
-test("Forgetting every set stops the loads of the one read ahead", async () => {
+test("Clearing all prefetched sets cancels their frame loads", async () => {
     const { readAhead, reads, loads } = setUp()
     const started = readAhead.start("a")
     reads[0].resolve("<set a>")

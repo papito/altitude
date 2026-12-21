@@ -190,7 +190,7 @@ beforeEach(() => {
 
 // requestBatchOpDialog passes the op through as a value, so one op stands for all; each op's own request is checked
 // through its event
-test("The dialog of an op is asked for with the op and the search on show, and nothing that is not set", () => {
+test("A Batch op dialog request includes the operation and the set parameters of the displayed search", () => {
     show("view=triage&q=harbor+%26+dusk&sort=filename0")
 
     requestBatchOpDialog({ op: batchOps.sort })
@@ -203,7 +203,7 @@ test("The dialog of an op is asked for with the op and the search on show, and n
     })
 })
 
-test("The Exclusions go along as one text, and only while there are any", () => {
+test("Exclusions are sent as a single string when present", () => {
     selection().selectAll()
     selection().toggleExclusion("B")
     selection().toggleExclusion("A")
@@ -216,7 +216,7 @@ test("The Exclusions go along as one text, and only while there are any", () => 
     assert.equal("exceptIds" in dialogAsked(), false)
 })
 
-test("A target is named apart from the search's own folder, album and Location", () => {
+test("The target is separate from the search's folder, album and Location filters", () => {
     show("view=repository&folderId=trips&albumId=best&locationId=lisbon")
 
     requestBatchOpDialog({ op: batchOps.move, targetId: "summer" })
@@ -231,7 +231,7 @@ test("A target is named apart from the search's own folder, album and Location",
     })
 })
 
-test("No parameter of the search takes the op's, the target's or the Exclusions' name, and one that did would not count", () => {
+test("Search parameters cannot override the operation, target or Exclusions", () => {
     for (const name of ["op", "targetId", "exceptIds"]) {
         assert.equal(name in createSearchParamsStore().snapshot(), false)
     }
@@ -255,7 +255,7 @@ test("No parameter of the search takes the op's, the target's or the Exclusions'
     assert.deepEqual(dialogAsked(), { view: "repository", op: "recycle" })
 })
 
-test("The dialog on picked assets is asked for with their IDs as one text, and nothing of the search", () => {
+test("A picked-assets dialog request sends the IDs as one string and omits search parameters", () => {
     show("view=trashbin&folderId=trips&triaged=true&sort=filename0")
     pick("B", "A")
 
@@ -268,7 +268,7 @@ for (const [event, op] of [
     [events.batchAssetsPurged, "purge"],
     [events.batchAssetsRestored, "restore"],
 ]) {
-    test(`A ${op} asks for its dialog on picked assets, on one alone too, on everything after Select all, and never on the search with none picked`, () => {
+    test(`A ${op} requests a dialog for one or more picked assets or for Select all, and skips an empty selection`, () => {
         show("view=trashbin&folderId=trips")
         const search = { view: "trashbin", folderId: "trips" }
 
@@ -323,7 +323,7 @@ const starts = [
 for (const { event, results = {}, action, op } of starts) {
     const query = { view: "repository", ...results }
 
-    test(`${event} acts on picked assets at once, and after Select all asks for the dialog of ${op} alone`, () => {
+    test(`${event} runs immediately on picked assets and requests only the ${op} dialog after Select all`, () => {
         show(new URLSearchParams(query).toString())
 
         pick("A", "B")
@@ -369,7 +369,7 @@ const choices = [
 ]
 
 for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
-    test(`${event} opens the dialog of picked assets, and after Select all the one over the search but the Exclusions, with no target`, () => {
+    test(`${event} opens a dialog for picked assets or, after Select all, for search matches minus Exclusions and with no preset target`, () => {
         for (const ids of [["A"], ["A", "B"]]) {
             asked = []
             pick(...ids)
@@ -396,7 +396,7 @@ for (const { event, op, picked, listsTriaged, saysView = false } of choices) {
         assert.deepEqual(done, [])
     })
 
-    test(`${event} on picked assets asks for the triaged rows ${listsTriaged ? "in Triage and while triaged items are shown" : "nowhere"}, and ${saysView ? "says" : "does not say"} the view`, () => {
+    test(`${event} on picked assets ${listsTriaged ? "includes triaged rows when visible" : "omits triaged rows"} and ${saysView ? "includes" : "omits"} the view`, () => {
         const valuesAsked = () => {
             asked = []
             app.dispatch(event)
@@ -449,7 +449,7 @@ for (const { event, detail, action, asks } of [
         asks: { op: "addToLocation", targetId: "lisbon" },
     },
 ]) {
-    test(`${event} of an asset of the Selection is the Selection's, and of any other that asset's alone, an excluded one's too`, () => {
+    test(`${event} applies to the Selection from a selected asset and only to that asset otherwise, including an excluded asset`, () => {
         const drop = (assetId) => app.dispatch(event, { ...detail, assetId })
 
         pick("A", "B")
@@ -506,7 +506,7 @@ const taking = [
 ]
 
 for (const [op, by, start] of taking) {
-    test(`${by} on External assets alone says that they stay in their External folders, and asks for nothing`, async () => {
+    test(`${by} on External assets alone reports that they stay in place and sends no request`, async () => {
         // The words of the op's dialog for `count` External assets it cannot take
         const stayOf = (count) => {
             const verb = op === "move to Trash" ? "moved to Trash" : "moved"
@@ -559,7 +559,7 @@ for (const [op, by, start] of taking) {
     })
 }
 
-test("Every other Batch op takes External assets as any", () => {
+test("Other Batch ops treat External assets like any other assets", () => {
     grid = { X: EXTERNAL }
     pick("X")
     app.dispatch(events.batchAssetsPurged)
@@ -567,7 +567,7 @@ test("Every other Batch op takes External assets as any", () => {
     assert.deepEqual(said, [])
 })
 
-test("A removal is from the album or the Location of the results on show, whatever was searched for since", () => {
+test("Removal uses the album or Location of the displayed results even after a newer search starts", () => {
     show("view=repository&albumId=best")
     searchParams().merge({ locationId: "porto" })
     assert.equal(searchParams().shownAlbumId(), "best")
@@ -598,7 +598,7 @@ function pressSort(clicks = 1) {
     button.request({ detail: clicks })
 }
 
-test("Triage's button sorts picked assets at once, and asks for the sort's dialog with none picked and after Select all", async () => {
+test("The Triage button sorts picked assets immediately and opens a dialog for an empty selection or Select all", async () => {
     show("view=triage&folderId=trips")
     const search = { op: "sort", view: "triage", folderId: "trips" }
 
@@ -626,7 +626,7 @@ test("Triage's button sorts picked assets at once, and asks for the sort's dialo
     await turn()
 })
 
-test("Triage's button does nothing more while a sort of picked assets is out, whatever is selected by then", async () => {
+test("The Triage button ignores further clicks while a sort is pending even if the selection changes", async () => {
     show("view=triage")
     pick("A")
     pressSort()
@@ -644,7 +644,7 @@ test("Triage's button does nothing more while a sort of picked assets is out, wh
     assert.deepEqual(dialogAsked(), { op: "sort", view: "triage" })
 })
 
-test("The later clicks of a double click on Triage's button and the repeats of a held key are dropped", async () => {
+test("The Triage button ignores subsequent double-clicks and key repeats", async () => {
     show("view=triage")
     selection().selectAll()
     pressSort(1)
@@ -666,7 +666,7 @@ test("The later clicks of a double click on Triage's button and the repeats of a
     assert.deepEqual(cancelled, [true])
 })
 
-test("The actions on picked assets say what was done, with a number only where the server counts", async () => {
+test("Picked-asset actions report the outcome and include a count when the server supplies one", async () => {
     elements = {
         "albumName-best": { textContent: "Best" },
         "locationName-lisbon": { textContent: "Lisbon" },
@@ -819,7 +819,7 @@ test("The actions on picked assets say what was done, with a number only where t
     ])
 })
 
-test("What follows a move says the number the server answers, with a warning where nothing moved", () => {
+test("Move reports the server's count and warns when nothing moved", () => {
     const { assetsMoved } = createAssetActions({
         context,
         ...noting(
@@ -862,7 +862,7 @@ test("What follows a move says the number the server answers, with a warning whe
     }
 })
 
-test("An add that added nothing says why: the album holds the assets already, or the dialog has just created it, empty", () => {
+test("An add with no additions explains whether the album already held the assets or was just created empty", () => {
     const nothing = () => {}
     const { reportAddedToAlbum } = createAssetActions({
         context,

@@ -116,7 +116,7 @@ import altitude.core.service.scan.ScanRounds
     }
   }
 
-  test("A directory that a scan has walked is watched from then on, and its changes start a scan of its External folder") {
+  test("A successful scan starts watching the directory and later changes trigger another scan") {
 
     /**
      * Setup:
@@ -166,7 +166,7 @@ import altitude.core.service.scan.ScanRounds
     server.watchers.stop()
   }
 
-  test("A watch ends with what it was begun for, and what it told before starts no scan any more") {
+  test("Unfollowing an External folder stops its watch and prevents further scans from its events") {
 
     /**
      * Setup:
@@ -204,7 +204,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("A directory is watched anew where a scan finds another than is watched, or a watch that may have missed one") {
+  test("A scan replaces a watch when the directory changes or the watch may have missed events") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("Where a directory cannot be watched, that is told with why, its scans go on, and it is tried again after an hour") {
+  test("Scans continue when a directory cannot be watched, with a reason reported and a retry after an hour") {
 
     /**
      * Setup:
@@ -315,7 +315,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("A directory that takes long to register is told of as not watched until it is") {
+  test("A directory is reported as unwatched until slow watch registration finishes") {
 
     /**
      * Setup:
@@ -345,7 +345,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("A watch that begins as it is about to be told of as slow is one that works") {
+  test("A watch that finishes registering at the reporting deadline is marked active") {
 
     /**
      * Setup:
@@ -377,7 +377,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("A directory that a watch does not see into has another begun once a scan could list it, and none before") {
+  test("A scan replaces a partial watch once it can list the previously unreadable directory") {
 
     /**
      * Setup:
@@ -427,7 +427,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("Where volumes are mounted in the directory, a watch that may lose them is begun anew once an hour, and no other is") {
+  test("Watches that can miss mounted volumes are restarted hourly") {
 
     /**
      * Setup:
@@ -460,7 +460,7 @@ import altitude.core.service.scan.ScanRounds
     }
   }
 
-  test("A directory that the system has no watch left for costs the others of the External folder nothing, and is told of") {
+  test("Running out of watches is reported and leaves the rest of the External folder watched") {
 
     /**
      * Setup:
@@ -528,7 +528,7 @@ import altitude.core.service.scan.ScanRounds
   }
 
   test(
-    "One External folder after another is registered, and a watch that is to be replaced watches until it is the other's turn") {
+    "External folders register in order and each existing watch stays active until its turn") {
 
     /**
      * Setup:
@@ -597,7 +597,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("The log calls an External folder by the name it has now") {
+  test("The log uses the External folder's current name") {
 
     /**
      * Setup:
@@ -623,7 +623,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test("A watch that does not end is waited for by nobody, and none is begun beside it") {
+  test("A watch that fails to stop does not block other work or start a replacement") {
 
     /**
      * Setup:
@@ -687,7 +687,7 @@ import altitude.core.service.scan.ScanRounds
     watches.foreach(_.letGo())
   }
 
-  test("A watch that takes a moment to end is waited for by the one that is to take its place") {
+  test("A replacement watch waits for the existing watch to stop") {
 
     /**
      * Setup:

@@ -63,7 +63,7 @@ import altitude.core.util.Util
     .filter(line => line.level.isGreaterOrEqual(Level.INFO) && line.message.contains("Removal hold"))
     .map(line => s"${line.level} ${if (line.message.contains("no longer")) "ended" else "begun"}")
 
-  test("An asset whose file is gone is removed by the second scan that finds it so, or by an Admin, and kept whole") {
+  test("A missing file's asset becomes recoverable after two confirming scans or Admin removal") {
 
     /**
      * Setup:
@@ -169,7 +169,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe onDisk
   }
 
-  test("Every Recoverable asset has where its file was kept beside it, and no other asset has, whatever removed it") {
+  test("Each Recoverable asset retains its original path regardless of removal cause, and live assets have no recovery path") {
 
     /**
      * Setup:
@@ -211,7 +211,7 @@ import altitude.core.util.Util
     heldTo(ids(numbered(1 to 6)))
   }
 
-  test("A file that one scan missed before a stop, a pause or an outage is gone for the second scan after it, not the first") {
+  test("The first scan after restart, resume or outage does not confirm a previously missed file is gone") {
 
     /**
      * Setup:
@@ -275,7 +275,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The covers move off the Faces of a removed asset once its removal has committed, which stands if they cannot") {
+  test("After removal commits, cover reassignment can fail without reversing the removal") {
 
     /**
      * Setup:
@@ -320,7 +320,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A removal gives each Person whose cover goes their best Face left, or none, and a live asset keeps its covers") {
+  test("Removal gives affected People their best remaining Face or no cover and preserves live assets' covers") {
 
     /**
      * Setup:
@@ -365,7 +365,7 @@ import altitude.core.util.Util
     coversMovedOf(many, single, alone) shouldBe moved
   }
 
-  test("A removal waits for the delete of an album or a Location of its assets, and then keeps the memberships left") {
+  test("Removal waits for album or Location deletion and saves only the memberships that remain") {
 
     /**
      * Setup:
@@ -395,7 +395,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Up to half of the files, and fewer than the limit, are removed unasked, and one more is held") {
+  test("A Removal hold applies above half the files or at the removal limit") {
 
     /**
      * Setup:
@@ -438,7 +438,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("A volume that goes and comes back takes no asset along, whatever is left at its mount point and however long") {
+  test("Disconnecting and reconnecting a volume preserves its assets regardless of the mount point contents or elapsed time") {
 
     /**
      * Setup:
@@ -500,7 +500,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A volume mounted in the directory that goes takes no asset along, however few are on it") {
+  test("Losing a volume mounted inside the directory preserves its assets regardless of count") {
 
     /**
      * Setup:
@@ -542,7 +542,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("A real volume that is unmounted and mounted again takes no asset along, at the path or in the directory") {
+  test("Unmounting and remounting a real volume preserves assets at the External folder path or within it") {
 
     /**
      * Setup:
@@ -607,7 +607,7 @@ import altitude.core.util.Util
     } finally if (isMounted) unmount()
   }
 
-  test("The files of a directory that the server may no longer list are left as they are, however long") {
+  test("An unlistable directory leaves its assets intact regardless of elapsed time") {
 
     /**
      * Setup:
@@ -643,7 +643,7 @@ import altitude.core.util.Util
     before.removed(beside.persistedId).toSet.subsetOf(originalsOf(archive).toSet) shouldBe true
   }
 
-  test("No asset is removed while a file is there that may be its own, and an Admin is asked of one that cannot be read") {
+  test("A possible original prevents removal, and an unreadable one requires Admin approval") {
 
     /**
      * Setup:
@@ -692,7 +692,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The directory is walked again before a removal, so a file that is back by then, at any path, keeps its asset") {
+  test("The directory is checked again before removal, and a file found at any path keeps its asset") {
 
     /**
      * Setup:
@@ -740,7 +740,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Removal hold keeps every asset until none of its files is gone, while the scans go on indexing and following files") {
+  test("A Removal hold preserves assets until every missing file returns, while scanning continues to index and follow files") {
 
     /**
      * Setup:
@@ -799,7 +799,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin removes what a Removal hold holds as they were shown it, or nothing") {
+  test("Approval rechecks the displayed Removal hold and affects only files the Admin saw") {
 
     /**
      * Setup:
@@ -868,7 +868,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin's removal is refused while the directory is unavailable, the External folder is paused, or a scan runs") {
+  test("Admin removal is refused while the directory is unavailable, the External folder is paused or a scan is active") {
 
     /**
      * Setup:
@@ -918,7 +918,7 @@ import altitude.core.util.Util
     originalsOf(archive) should have size 3
   }
 
-  test("Originals that another drive has other files for are held, and are as they were once the right drive is back") {
+  test("A replacement drive's files trigger a hold, and the original drive's return preserves its assets") {
 
     /**
      * Setup:
@@ -990,7 +990,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An edit of the path has the files that are gone looked for anew in the other directory, and ends no Removal hold") {
+  test("Editing the path checks the new directory for missing files and keeps the Removal hold") {
 
     /**
      * Setup:
@@ -1051,7 +1051,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A file that the pipeline has from an earlier scan holds up no removal once it was read, and is not taken for a place") {
+  test("A file already read by the pipeline neither blocks removal nor serves as a possible original location") {
 
     /**
      * Setup:
@@ -1109,7 +1109,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A file that could not be described by a scan that a stop cut off removes nothing") {
+  test("Stopping a scan before it can describe a file prevents removal") {
 
     /**
      * Setup:
@@ -1144,7 +1144,7 @@ import altitude.core.util.Util
     liveAssets should not contain asset.persistedId
   }
 
-  test("A removal and a recycle or a purge of other assets of the same people take turns, whichever is first") {
+  test("Removal serializes in either order with recycling or purging other assets of the same People") {
 
     /**
      * Setup:
@@ -1184,7 +1184,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("A removal and a Removal hold wait for an edit of the path that is under way, and then do nothing for the old directory") {
+  test("Removal and Removal hold decisions wait for a path edit and leave the old directory alone") {
 
     /**
      * Setup:
@@ -1243,7 +1243,7 @@ import altitude.core.util.Util
     originalsOf(archive) shouldBe before
   }
 
-  test("The directory is as it was through all that becomes of its files, but for what the user does to it") {
+  test("Scanning and removing assets leave the External directory's files untouched") {
 
     /**
      * Setup:

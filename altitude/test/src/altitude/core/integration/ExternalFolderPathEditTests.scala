@@ -66,7 +66,7 @@ import altitude.core.util.Sha256
   private def retag(file: Path): Unit =
     Files.write(file, IntegrationTestUtil.pngWithTextChunk(Files.readAllBytes(file), "Comment", "retagged")): Unit
 
-  test("A directory that was moved elsewhere keeps every asset as it is, also where each file of a copy has another time") {
+  test("Moving or copying a directory preserves its assets even when the copy has different file timestamps") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A wrong path that lacks a single file removes nothing and refreshes nothing, and the right one has all as it was") {
+  test("A wrong path missing one file leaves assets untouched, and correcting the path preserves them") {
 
     /**
      * Setup:
@@ -170,7 +170,7 @@ import altitude.core.util.Sha256
     losesUnasked(archive, dir, "4.png") shouldBe true
   }
 
-  test("An Admin's acceptance of what the new directory has changed and the deactivation of its owner at once both commit") {
+  test("Approving the differences at a new path can commit concurrently with deactivating its owner") {
 
     /**
      * Setup:
@@ -213,7 +213,7 @@ import altitude.core.util.Sha256
     (now.heldUpTo, now.isPathUnproven, now.isPaused, now.statusReason) shouldBe (None, false, true, Some(C.OWNER_DEACTIVATED))
   }
 
-  test("An Admin's decision on what the new directory lacks settles that it is the right one") {
+  test("An Admin can confirm a new path by approving its missing files") {
 
     /**
      * Setup:
@@ -260,7 +260,7 @@ import altitude.core.util.Sha256
       }
   }
 
-  test("That a path is not proven outlasts a restart, an edit of the name and a second edit, and no other edit raises it") {
+  test("A path remains unproven through restart, rename and a second path edit, and unrelated edits do not mark it unproven") {
 
     /**
      * Setup:
@@ -297,7 +297,7 @@ import altitude.core.util.Sha256
     (statusOf(archive), originalsOf(archive)) shouldBe (ExternalFolderStatus.OnHold, before)
   }
 
-  test("A new path is proven only by finding every original, and where there is none every file") {
+  test("A new path is proven only after finding every original, or every tracked file when there are no originals") {
 
     /**
      * Setup:
@@ -348,7 +348,7 @@ import altitude.core.util.Sha256
     externalFolders.removalHold(second.persistedId).map(hold => (hold.assets, hold.otherFiles)) shouldBe Some((0, 1))
   }
 
-  test("A file that is in the pipeline as the path is edited is not imported from the old directory") {
+  test("An import in progress cannot index the old directory after a path edit") {
 
     /**
      * Setup:

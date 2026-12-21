@@ -37,7 +37,7 @@ import altitude.core.service.FaceRecognitionService
 
 @DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Recognize a person") {
+  test("A recognized Face joins the existing Person") {
 
     /**
      * Setup:
@@ -73,7 +73,7 @@ import altitude.core.service.FaceRecognitionService
     peopleOfSecond.head.numOfFaces should be(2)
   }
 
-  test("A Library's cosine distance threshold decides whom the faces it imports go to, and no other Library's") {
+  test("Each Library's cosine distance threshold applies only to Faces imported into that Library") {
 
     /**
      * Setup:
@@ -108,7 +108,7 @@ import altitude.core.service.FaceRecognitionService
     }
   }
 
-  test("Only enrolled Faces of people who are not a bad match are match candidates, for either tier of query") {
+  test("Either query tier matches only enrolled Faces whose People are not bad matches") {
 
     /**
      * Setup:
@@ -139,7 +139,7 @@ import altitude.core.service.FaceRecognitionService
       .persistedId shouldBe enrolled.persistedId
   }
 
-  test("A Face of a Person merged away is not a match candidate") {
+  test("A Face belonging to a merged Person is excluded from matching") {
 
     /**
      * Setup:
@@ -163,7 +163,7 @@ import altitude.core.service.FaceRecognitionService
     recognized.persistedId should not be mergedAway.persistedId
   }
 
-  test("A Face recognized while its Person is merged away goes to the Person they were merged into") {
+  test("A Face matched during a merge joins the destination Person") {
 
     /**
      * Setup:
@@ -195,7 +195,7 @@ import altitude.core.service.FaceRecognitionService
     facesOfPeopleMergedAway shouldBe empty
   }
 
-  test("An import storing two people's Faces and a recycle of an asset both are on both finish") {
+  test("Importing Faces and recycling an asset shared by both People can complete concurrently") {
 
     /**
      * Setup:
@@ -236,7 +236,7 @@ import altitude.core.service.FaceRecognitionService
     List(a, b, c).map(person => testApp.service.person.getById(person.persistedId).numOfFaces) shouldBe List(1, 1, 2)
   }
 
-  test("A recognition that searches again gives its locks back and takes them again in ID order") {
+  test("Retrying face recognition releases its locks and reacquires them in ID order") {
 
     /**
      * Setup:
@@ -278,7 +278,7 @@ import altitude.core.service.FaceRecognitionService
     facesOfPeopleMergedAway shouldBe empty
   }
 
-  test("A match-only detection joins a Person, and is no candidate for the asset's next detection") {
+  test("A match-only detection joins a Person and is excluded from subsequent matches") {
 
     /**
      * Setup:
@@ -305,7 +305,7 @@ import altitude.core.service.FaceRecognitionService
     owners(second._1.checksum) should not be p.persistedId
   }
 
-  test("With one Face voting, a detection goes to the nearer of a stored Face and the asset's own earlier one") {
+  test("With one vote, a detection chooses whichever is closer, the stored Face or an earlier Face on the same asset") {
 
     /**
      * Setup:
@@ -343,7 +343,7 @@ import altitude.core.service.FaceRecognitionService
     }
   }
 
-  test("A Face's sharpness is stored, and a Face without one reads back without one") {
+  test("Face sharpness round-trips through storage and stays absent when unmeasured") {
 
     /**
      * Setup:
@@ -365,7 +365,7 @@ import altitude.core.service.FaceRecognitionService
     faces(unmeasured.persistedId) shouldBe None
   }
 
-  test("A Face of another repository is not a match candidate") {
+  test("A Face from another Library is excluded from matching") {
 
     /**
      * Setup:
@@ -389,7 +389,7 @@ import altitude.core.service.FaceRecognitionService
     recognized.persistedId should not be elsewhere.persistedId
   }
 
-  test("A Face's vector reads back as stored, and not from another repository") {
+  test("A Face's embedding round-trips in its own Library and is unavailable in another") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ import altitude.core.service.FaceRecognitionService
   }
 
   test(
-    "The nearest Faces of other people come closest first, leaving out the Face's Person, bad matches, match-only Faces and those past the threshold") {
+    "Nearest Faces exclude the same Person, bad matches, match-only Faces and Faces past the threshold") {
 
     /**
      * Setup:
@@ -465,7 +465,7 @@ import altitude.core.service.FaceRecognitionService
     nearest(limit = 1) shouldBe List(faceA.persistedId)
   }
 
-  test("A Face of another repository is not among the nearest Faces of other people") {
+  test("The nearest Faces query excludes Faces from other Libraries") {
 
     /**
      * Setup:
@@ -530,7 +530,7 @@ import altitude.core.service.FaceRecognitionService
     withClue(othersPlan)(othersPlan should include("Index Scan using face_03"))
   }
 
-  test("With no candidate, an enrolled Face starts a Person and a match-only Face is nobody's") {
+  test("With no candidate, an enrolled Face creates a Person and a match-only Face is discarded") {
 
     /**
      * Setup:
@@ -580,7 +580,7 @@ import altitude.core.service.FaceRecognitionService
       .persistedId shouldBe personNearby.persistedId
   }
 
-  test("A match-only face of nobody leaves neither a Person nor a Face behind") {
+  test("An unmatched match-only detection stores neither a Person nor a Face") {
 
     /**
      * Setup:
@@ -599,7 +599,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("One person in a clip gives one enrolled Face, with a Frame time inside the clip") {
+  test("A Video with one Person yields one enrolled Face with a Frame time within the Video") {
 
     /**
      * Setup:
@@ -619,7 +619,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).size should be(1)
   }
 
-  test("Two people one after the other in a clip give two Faces of two people") {
+  test("A Video with two People appearing in succession yields two Faces for two People") {
 
     /**
      * Setup:
@@ -642,7 +642,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).map(_.persistedId).distinct.size should be(2)
   }
 
-  test("The same person in a second clip, and in a photo, is one Person") {
+  test("The same Person is recognized across two Videos and a photo") {
 
     /**
      * Setup:
@@ -685,7 +685,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A person seen in only one Sampled frame still joins a known person, as a match-only Face") {
+  test("A Person visible in one Sampled frame can still join a known Person as a match-only Face") {
 
     /**
      * Setup:
@@ -709,7 +709,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPersonById(person.persistedId).numOfFaces should be(2)
   }
 
-  test("A clip of only a blurred face starts no Person") {
+  test("A Video showing only a blurred Face creates no Person") {
 
     /**
      * Setup:
@@ -770,7 +770,7 @@ import altitude.core.service.FaceRecognitionService
     testContext.faceFiles shouldBe empty
   }
 
-  test("Faces whose transaction fails after they were stored leave no files behind") {
+  test("A transaction that fails after storing Faces leaves no Face files") {
 
     /**
      * Setup:

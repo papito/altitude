@@ -68,7 +68,7 @@ import altitude.core.models.Repository
     carried
   }
 
-  test("Folder options are the folders whose name has the typed text, each by its path, in path order") {
+  test("Folder options match the typed text against folder names and list the full paths in order") {
 
     /**
      * Setup:
@@ -135,7 +135,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("People options are the searchable people, each with their cover, name and number of assets, by name") {
+  test("Person options list searchable people by name with their covers and asset counts") {
 
     /**
      * Setup:
@@ -203,7 +203,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("A People option shows the number of assets a search of the Person finds: sorted, with the triaged, or triaged alone") {
+  test("Each Person option shows the asset count for the selected search scope") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("Location options are the Locations, each with its Category as a prefix, by name") {
+  test("Location options are sorted by name and show their Categories as prefixes") {
 
     /**
      * Setup:
@@ -321,7 +321,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("Folder and Location options are those that hold an asset Search in covers: Library, Triage or All") {
+  test("Folder and Location options contain assets in the selected search scope") {
 
     /**
      * Setup:
@@ -437,7 +437,7 @@ import altitude.core.models.Repository
   }
 
   test(
-    "A Guest's Folder and Locations fields offer those with a sorted asset, and a destination field the folders to put one in") {
+    "Guest search options require a sorted asset, and a destination field offers eligible folders") {
 
     /**
      * Setup:
@@ -492,7 +492,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("Options stop at 50, the first by name or by path") {
+  test("Options are limited to the first 50 by name or path") {
 
     /**
      * Setup:
@@ -534,7 +534,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("Options are the Library's own, and a name is shown as text") {
+  test("Options are limited to the current Library and display names as text") {
 
     /**
      * Setup:
@@ -592,7 +592,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("The panel's form is filled in from a search's parameters, with the names behind its IDs") {
+  test("The panel fills the form from the search parameters and resolves IDs to names") {
 
     /**
      * Setup:
@@ -707,7 +707,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("The panel opens with the assets its search covers, Library, Triage or All, by the view and the triage filter") {
+  test("The panel uses the view and triage filter to set Search in to Library, Triage or All") {
 
     /**
      * Setup:
@@ -780,7 +780,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("The panel drops an ID that names nothing in the Library, and keeps a person a search can be scoped to") {
+  test("The panel drops unknown IDs and keeps a Person the search can use") {
 
     /**
      * Setup:
@@ -853,7 +853,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("The panel refuses the parameters a search refuses") {
+  test("The panel rejects the same invalid parameters as search") {
 
     /**
      * Setup:
@@ -887,7 +887,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test("The panel takes a description beside its filters, and what a Describe search takes none of is ignored") {
+  test("The panel accepts a description alongside filters and ignores filters that Describe does not support") {
 
     /**
      * Setup:

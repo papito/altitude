@@ -79,7 +79,7 @@ import altitude.core.util.Util
         .body)
   }
 
-  test("Each reason of a Removal hold has words that fit one file and several, gone or with another picture") {
+  test("The dialog explains each Removal hold reason with wording for one or several files") {
 
     /**
      * Setup:
@@ -114,7 +114,7 @@ import altitude.core.util.Util
       (dialog(List(HoldReason.Unknown), count._1, count._2) should not).include("threshold")
   }
 
-  test("Where changes are not noticed as they happen the dialog says where, and why") {
+  test("The dialog identifies External folders that rely on periodic scans and explains why") {
 
     /**
      * Setup:
@@ -143,7 +143,7 @@ import altitude.core.util.Util
     for ((problem, text) <- words) withClue(s"$problem: ")(dialog(problem = Some(problem)) should include(text))
   }
 
-  test("Of the files that are gone the dialog promises nothing that the next scans may not do") {
+  test("The dialog distinguishes missing recoverable files from files on Removal hold") {
 
     /**
      * Setup:
@@ -212,7 +212,7 @@ import altitude.core.util.Util
   /** What a reader sees, where a path or a name in bold may come before a colon */
   private def read(html: String): String = plain(html).replace(" :", ":")
 
-  test("Each kind of entry of the history says what changed, who did it and why, and a reason it has no words for as stored") {
+  test("External folder history explains each change, its actor, and its reason, including unrecognized reason codes") {
 
     /**
      * Setup:
@@ -379,7 +379,7 @@ import altitude.core.util.Util
   private def fileIn(markup: String, path: String): String =
     read(markup.split("<li").find(_.contains(s"""<span class="path">$path</span>""")).getOrElse(fail(s"No $path in $markup")))
 
-  test("Each file of an entry says what became of it since and why, and a Recoverable asset's offers Purge now") {
+  test("History lists each file's current outcome and reason and offers Purge now for Recoverable assets") {
 
     /**
      * Setup:
@@ -498,7 +498,7 @@ import altitude.core.util.Util
       include("""href="/r/library/asset/holder"""")
   }
 
-  test("The Library's history names each entry's External folder, and offers a deleted one back while it can be restored") {
+  test("Library history names the External folder and offers Restore while a deleted folder is recoverable") {
 
     /**
      * Setup:

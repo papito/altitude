@@ -636,7 +636,7 @@ beforeEach(async () => {
     said = []
 })
 
-test("With nothing changed the answer opens the dialog, also over a page of the grid that landed and a search that failed", async () => {
+test("The requested dialog opens after a grid page load or failed search when the selection is unchanged", async () => {
     selection().selectAll()
     selection().toggleExclusion("X")
     recycle()
@@ -673,7 +673,7 @@ for (const [what, change, exceptIds] of [
         undefined,
     ],
 ]) {
-    test(`While the dialog is on its way ${what}: it is asked for again, and only the one of what is selected opens`, async () => {
+    test(`Only the current selection's dialog opens when ${what} during loading`, async () => {
         selection().selectAll()
         selection().toggleExclusion("X")
         recycle()
@@ -694,7 +694,7 @@ for (const [what, change, exceptIds] of [
     })
 }
 
-test("A dialog asked for again is held to the same: each change asks once more, and a move keeps its folder", async () => {
+test("Each further selection change requests the dialog again and preserves the move destination", async () => {
     selection().selectAll()
     app.dispatch(events.assetMoved, { folderId: "summer", assetId: "C" })
     selection().toggleExclusion("A")
@@ -729,7 +729,7 @@ for (const [what, change] of [
         },
     ],
 ]) {
-    test(`While the dialog is on its way ${what}: nothing opens, and nothing is asked for again`, async () => {
+    test(`The pending dialog is discarded without a retry when ${what}`, async () => {
         selection().selectAll()
         recycle()
         change()
@@ -755,7 +755,7 @@ for (const [what, change] of [
     ["everything is selected", () => selection().selectAll()],
     ["other results land", () => land("view=triage&folderId=trips")],
 ]) {
-    test(`While the sort's dialog, asked for with nothing selected, is on its way ${what}: nothing opens`, async () => {
+    test(`The sort dialog for an empty selection is discarded when ${what} during loading`, async () => {
         sortAll()
         change()
 
@@ -765,7 +765,7 @@ for (const [what, change] of [
     })
 }
 
-test("The sort's dialog, asked for with nothing selected, is asked for again once its own results land anew, so it counts those", async () => {
+test("The sort dialog for an empty selection is requested again when its results reload", async () => {
     sortAll()
     land("view=triage")
 
@@ -776,7 +776,7 @@ test("The sort's dialog, asked for with nothing selected, is asked for again onc
     assert.equal(opened[0].asked.op, "sort")
 })
 
-test("Of two ops asked for the last one's dialog opens, and the first is not asked for again whatever changed", async () => {
+test("Only the latest operation's dialog opens, and the older one is never requested again", async () => {
     selection().selectAll()
     recycle()
     const [first] = out
@@ -802,7 +802,7 @@ const pickedRequests = [
 ]
 
 for (const event of pickedRequests) {
-    test(`${event} on picked assets opens no dialog once none is picked, or everything is selected, by the time it lands`, async () => {
+    test(`${event} opens no picked-assets dialog if the selection becomes empty or Select all is used before it loads`, async () => {
         for (const change of [
             () => selection().selectAll(),
             () => selection().reset(),
@@ -820,7 +820,7 @@ for (const event of pickedRequests) {
         }
     })
 
-    test(`${event} on picked assets is asked for again when others are picked, and its form holds the picked ones`, async () => {
+    test(`${event} requests a new dialog when the picked assets change and fills its form with the current picks`, async () => {
         selection().select("A")
         app.dispatch(event)
         selection().select("B")
@@ -841,7 +841,7 @@ for (const [what, change] of [
     ["the same results land again", () => land("view=repository")],
     ["an excluded asset leaves", () => selection().forget(["X"])],
 ]) {
-    test(`Under the open dialog ${what}: it closes and says why, before anything can be pressed`, async () => {
+    test(`The open dialog closes with an explanation when ${what}, before submission is possible`, async () => {
         selection().selectAll()
         selection().toggleExclusion("X")
         recycle()
@@ -862,7 +862,7 @@ for (const [what, change] of [
     })
 }
 
-test("A press that reaches the dialog while the browser still draws it, once it has closed, sends nothing", async () => {
+test("Clicking a closed dialog before the browser finishes hiding it sends no request", async () => {
     selection().selectAll()
     recycle()
     await answer()
@@ -881,7 +881,7 @@ test("A press that reaches the dialog while the browser still draws it, once it 
     assert.deepEqual(out, [])
 })
 
-test("The sort's dialog, open with nothing selected, closes as its own results land anew", async () => {
+test("The sort dialog for an empty selection closes when its results reload", async () => {
     sortAll()
     await answer()
     assert.equal(isOpen(), true)
@@ -891,7 +891,7 @@ test("The sort's dialog, open with nothing selected, closes as its own results l
     assert.equal(isOpen(), false)
 })
 
-test("The dialog of picked assets closes once those it names are no longer the picked ones", async () => {
+test("A picked-assets dialog closes when the picked assets change", async () => {
     for (const event of pickedRequests) {
         said = []
         selection().select("A")
@@ -908,7 +908,7 @@ test("The dialog of picked assets closes once those it names are no longer the p
     }
 })
 
-test("A page of the grid landing, and a search going out, leave the open dialog be", async () => {
+test("Loading another grid page or starting another search leaves the dialog open", async () => {
     selection().selectAll()
     recycle()
     await answer()
@@ -921,7 +921,7 @@ test("A page of the grid landing, and a search going out, leave the open dialog 
     assert.deepEqual(said, [])
 })
 
-test("A dialog asked for from anywhere else stays open whatever lands under it", async () => {
+test("A dialog opened outside the results stays open when results change", async () => {
     selection().selectAll()
     htmx.ajax("GET", "/htmx/people/dialogs/confirm", {
         target: "#modalContent",
@@ -954,7 +954,7 @@ function pressPageHeld() {
     document.querySelector = () => null
 }
 
-test("A dialog the page holds opens over a request still out and stays, whatever that one was asked for", async () => {
+test("A dialog already on the page can open while another dialog request is pending and stays open when it returns", async () => {
     at("view=trashbin")
     for (const change of [() => {}, () => selection().reset()]) {
         selection().select("A")
@@ -977,7 +977,7 @@ test("A dialog the page holds opens over a request still out and stays, whatever
     }
 })
 
-test("A dialog is marked busy while what it submitted is out, and no longer once that is refused or lost", async () => {
+test("The dialog is busy while its submission is pending and clears that state on rejection or failure", async () => {
     const formEl = await openWhole(batchOps.recycle)
     for (const ends of [
         (request) => answer(request, { status: 403 }),
@@ -1057,7 +1057,7 @@ const reports = [
     },
 ]
 
-test("Every Batch op the shared dialog confirms, so any but the two adds, is reported by the one listener", () => {
+test("One listener reports every operation confirmed by the shared dialog", () => {
     const { addToAlbum, addToLocation, ...confirmed } = batchOps
     assert.deepEqual(
         new Set(reports.map(({ op }) => op)),
@@ -1076,7 +1076,7 @@ const confirmations = reports.flatMap((report) =>
 for (const { op, ask, name, one, many, none, left } of confirmations) {
     const target = name ? ` (${name})` : ""
 
-    test(`The server's numbers of ${op}${target} by ${ask.event} are reported once in its words, and none taken is no success`, async () => {
+    test(`${op}${target} via ${ask.event} reports the server count once and omits success when no assets changed`, async () => {
         targetName = name
         // A move's answer names its folder, but the root folder
         const named = op === batchOps.move && name ? { name } : {}
@@ -1116,7 +1116,7 @@ for (const { op, ask, name, one, many, none, left } of confirmations) {
 for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
     const { op, event } = ask
 
-    test(`After ${op} by ${event} the Selection is gone, its search runs again and every count reloads, reading no TODO row, also where none was taken`, async () => {
+    test(`${op} via ${event} clears the Selection, reruns the search and refreshes all counts without reading TODO rows, even when no assets changed`, async () => {
         const query = "view=triage&folderId=trips&sort=filename0"
         for (const taken of [1231, 0]) {
             at(query)
@@ -1135,7 +1135,7 @@ for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
     })
 }
 
-test("After an op the results on show are searched for again, not a later search that failed", async () => {
+test("After an operation, the displayed search runs again even if a newer search failed", async () => {
     const query = "view=repository&folderId=trips&triaged=true"
     at(query)
     // A folder another account has deleted, say: asked for again, it would fail again and leave the old results
@@ -1149,7 +1149,7 @@ test("After an op the results on show are searched for again, not a later search
     assert.equal(searchParams().folderId, "trips")
 })
 
-test("An op's answer clears the Selection it took and searches again, its dialog open or closed meanwhile", async () => {
+test("An operation clears its Selection and reruns the search whether its dialog is open or closed", async () => {
     for (const meanwhile of [
         () => {},
         () => closeModal(),
@@ -1174,7 +1174,7 @@ test("An op's answer clears the Selection it took and searches again, its dialog
     }
 })
 
-test("An op's late answer keeps what was selected since on other results, with their grid, and reads their TODO rows again", async () => {
+test("A late operation response preserves the newer grid and selection and reloads their TODO rows", async () => {
     for (const select of [
         () => selection().select("A"),
         () => selection().selectAll(),
@@ -1199,7 +1199,7 @@ test("An op's late answer keeps what was selected since on other results, with t
     }
 })
 
-test("An op's late answer searches again on other results where nothing is selected, and behind a search that is out", async () => {
+test("A late operation response refreshes newer results with no selection even while another search is pending", async () => {
     await openWhole(batchOps.recycle)
     const request = submit()
     closeModal()
@@ -1224,7 +1224,7 @@ test("An op's late answer searches again on other results where nothing is selec
     assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
 })
 
-test("The dialog a move's folder is chosen in, over the results on show, opens for what is selected by then and closes once that changes", async () => {
+test("The Move to folder dialog opens for the current selection and closes if it changes", async () => {
     const ask = () => app.dispatch(events.batchMoveToFolderRequested)
     selection().selectAll()
     ask()
@@ -1268,7 +1268,7 @@ test("The dialog a move's folder is chosen in, over the results on show, opens f
     assert.deepEqual(out, [])
 })
 
-test("The dialog a move's folder is chosen in has its action disabled until one is, and says where the assets go by its path", async () => {
+test("The Move to folder dialog enables its action after selection and shows the destination path", async () => {
     for (const select of [
         () => selection().select("A"),
         () => selection().selectAll(),
@@ -1297,7 +1297,7 @@ test("The dialog a move's folder is chosen in has its action disabled until one 
     }
 })
 
-test("Enter in the filter box of the dialog a move's folder is chosen in does not submit, also with a folder chosen", async () => {
+test("Enter in the Move to folder filter never submits, even when a folder is selected", async () => {
     const formEl = await openWhole(batchOps.move, {
         event: events.batchMoveToFolderRequested,
     })
@@ -1309,7 +1309,7 @@ test("Enter in the filter box of the dialog a move's folder is chosen in does no
     assert.equal(pressed.defaultPrevented, true)
 })
 
-test("Enter on a name of the dialog a move's folder is chosen in chooses it, and submits only on the one chosen, and a held key does neither", async () => {
+test("Enter selects a folder or submits the already selected folder, and key repeat does neither", async () => {
     for (const select of [
         () => selection().select("A"),
         () => selection().selectAll(),
@@ -1359,7 +1359,7 @@ test("Enter on a name of the dialog a move's folder is chosen in chooses it, and
     }
 })
 
-test("The dialog a move's folder is chosen in has its action enabled for a new folder once that has a name, which is sent while its row is the choice", async () => {
+test("Naming a new folder enables Move, and the selected new folder row supplies the submitted name", async () => {
     for (const select of [
         () => selection().select("A"),
         () => selection().selectAll(),
@@ -1417,7 +1417,7 @@ async function inEitherForm(check) {
     }
 }
 
-test("The dialog a move's folder is chosen in lists the Recent destinations its tree has, the latest first, by their paths there, and nothing where it has none", async () => {
+test("The Move to folder dialog shows Recent destinations still in the tree, newest first with their paths", async () => {
     for (const folderId of ["kyoto", "gone", "root", "summer"]) {
         recordRecentDestination("library", folderId)
     }
@@ -1450,7 +1450,7 @@ test("The dialog a move's folder is chosen in lists the Recent destinations its 
     assert.equal(readRecentDestinations("library").length, 4)
 })
 
-test("A Recent destination is one choice with the names of the tree: where the assets go, and what a new folder's row is not sent beside", async () => {
+test("A Recent destination is a single choice and submits its folder without a new folder name", async () => {
     recordRecentDestination("library", "kyoto")
     treeHas = [["root", "trips", "kyoto"]]
 
@@ -1480,7 +1480,7 @@ test("A Recent destination is one choice with the names of the tree: where the a
     })
 })
 
-test("The up key in the filter box goes to the latest Recent destination and chooses nothing: Enter on it then does, and submits only on the one chosen", async () => {
+test("Up from the filter focuses the latest Recent destination, then Enter selects or submits it", async () => {
     const pressUp = ({ fields }) => {
         const pressed = new Event("keydown", { cancelable: true })
         pressed.key = "ArrowUp"
@@ -1517,7 +1517,7 @@ test("The up key in the filter box goes to the latest Recent destination and cho
     })
 })
 
-test("What is typed in the filter box of the dialog a move's folder is chosen in is no choice: none is made by it, and the one made is not said again", async () => {
+test("Typing a filter leaves the selected folder and its announcement alone", async () => {
     recordRecentDestination("library", "kyoto")
     treeHas = [["root", "trips", "kyoto"]]
 
@@ -1545,7 +1545,7 @@ test("What is typed in the filter box of the dialog a move's folder is chosen in
     })
 })
 
-test("Once a move by its dialog is refused its action is enabled as the choice has it by then, not as htmx leaves it", async () => {
+test("A rejected move restores the action state for the current folder choice", async () => {
     selection().selectAll()
     app.dispatch(events.batchMoveToFolderRequested)
     await answer()
@@ -1585,7 +1585,7 @@ const toSummer = (taken, duplicates = 0) => ({
     header: { taken, duplicates, name: "Summer" },
 })
 
-test("A move of picked assets by its dialog sends nothing to carry it out until the dialog is submitted, and a refusal leaves them picked", async () => {
+test("Moving picked assets waits for confirmation, and a rejection leaves them picked", async () => {
     const formEl = await openMoveOfPicked()
     assert.deepEqual(out, [])
     assert.deepEqual(done, [])
@@ -1600,7 +1600,7 @@ test("A move of picked assets by its dialog sends nothing to carry it out until 
     assert.deepEqual(done, [])
 })
 
-test("The answer of a move of picked assets by its dialog says the server's number once and unpicks those alone, whatever was picked since, and searches for nothing", async () => {
+test("A move of picked assets reports its count once and deselects only those picks without rerunning the search", async () => {
     for (const {
         taken = 2,
         meanwhile = () => {},
@@ -1660,7 +1660,7 @@ test("The answer of a move of picked assets by its dialog says the server's numb
     }
 })
 
-test("The cells of a move of picked assets by its dialog leave the results of a folder that is not on the path its tree gave", async () => {
+test("A move removes affected cells from folder results outside the destination's path", async () => {
     for (const [folderId, left] of [
         ["winter", ["C"]],
         ["trips", ["A", "B", "C"]],
@@ -1673,7 +1673,7 @@ test("The cells of a move of picked assets by its dialog leave the results of a 
     }
 })
 
-test("A move of picked assets by its dialog leaves the External ones picked and in the grid, as their cells say, and follows up the others alone", async () => {
+test("A move keeps skipped External assets picked and visible and updates only the other assets", async () => {
     external = ["X", "folded"]
     grid = ["A", "X", "C"]
     at("view=repository&folderId=winter")
@@ -1699,7 +1699,7 @@ test("A move of picked assets by its dialog leaves the External ones picked and 
     )
 })
 
-test("A move over a search by its dialog, answered late, keeps what was selected since on other results, with their grid", async () => {
+test("A late move response preserves the newer search results and their selection", async () => {
     await openWhole(batchOps.move, {
         event: events.batchMoveToFolderRequested,
     })
@@ -1753,7 +1753,7 @@ for (const [form, openMove] of [
         return submit()
     }
 
-    test(`A folder added with a move of ${form} is announced once, in its parent and after the counts reload, and one that was there never`, async () => {
+    test(`A move of ${form} announces a newly created folder once in its parent after refreshing counts`, async () => {
         for (const adopted of [false, true]) {
             await answer(await submitToNewLisbon(), toNewLisbon(adopted))
 
@@ -1775,7 +1775,7 @@ for (const [form, openMove] of [
         assert.ok(done.length > 0)
     })
 
-    test(`A Triaged folder adopted with a move of ${form} is said after the move, under another explorer tab too, and a folder added is not`, async () => {
+    test(`A move of ${form} reports an adopted Triaged folder even on another explorer tab`, async () => {
         const moved = ["success", '2 assets moved to folder "Lisbon"']
         for (const [adopted, expected] of [
             [false, [moved]],
@@ -1790,7 +1790,7 @@ for (const [form, openMove] of [
         }
     })
 
-    test(`A folder added with a move of ${form} is announced also where its dialog has closed and other results landed, whose picks stay`, async () => {
+    test(`A move of ${form} announces a new folder after the dialog closes and preserves the newer results' selection`, async () => {
         const request = await submitToNewLisbon()
         closeModal()
         at("view=repository&folderId=winter")
@@ -1802,7 +1802,7 @@ for (const [form, openMove] of [
         assert.deepEqual(searches(), [])
     })
 
-    test(`A folder added or adopted with a move of ${form} is a Recent destination, not its parent, and none where nothing moved`, async () => {
+    test(`A move of ${form} records the new or adopted folder as a Recent destination only if assets moved`, async () => {
         for (const adopted of [false, true]) {
             globalThis.localStorage = keepingStorage()
             for (const [taken, expected] of [
@@ -1820,7 +1820,7 @@ for (const [form, openMove] of [
     })
 }
 
-test("Of everything done to a whole search a move alone makes a Recent destination, its folder, by either of its dialogs, where it took any asset", async () => {
+test("Only a move that affects search results records a Recent destination, from either dialog", async () => {
     for (const ask of asks) {
         globalThis.localStorage = keepingStorage()
         const destinations = ask.op === batchOps.move ? ["summer"] : []
@@ -1862,7 +1862,7 @@ const movesByDialog = {
     },
 }
 
-test("The folders moved to by any of the dialogs are their Library's Recent destinations, the last one first, the root folder as any other", async () => {
+test("Move dialogs record Recent destinations by Library, newest first, including the root folder", async () => {
     const [byDrop, bySearch, byPicked] = Object.values(movesByDialog)
     for (const [open, path, expected] of [
         [byPicked, ["root", "trips"], ["trips"]],
@@ -1891,7 +1891,7 @@ test("The folders moved to by any of the dialogs are their Library's Recent dest
 })
 
 for (const [way, open] of Object.entries(movesByDialog)) {
-    test(`A move by ${way} makes a Recent destination once it is done: not as its folder is chosen, nor where it is refused, and also where its dialog has closed`, async () => {
+    test(`A successful move via ${way} records its destination even if the dialog closed before the response`, async () => {
         await open("root", "summer")
         await answer(submit(), { status: 409 })
         assert.equal(isOpen(), true)
@@ -1904,7 +1904,7 @@ for (const [way, open] of Object.entries(movesByDialog)) {
         assert.deepEqual(readRecentDestinations("library"), ["summer"])
     })
 
-    test(`What follows a move by ${way} goes on where the browser keeps no Recent destination`, async () => {
+    test(`Move follow-up via ${way} still runs when the browser cannot store Recent destinations`, async () => {
         await open("root", "summer")
         globalThis.localStorage = refusingStorage()
         done = []
@@ -1917,7 +1917,7 @@ for (const [way, open] of Object.entries(movesByDialog)) {
     })
 }
 
-test("The cells of a move of picked assets to a folder added with it stay in the results of that folder, which can be one adopted, and of those above it", async () => {
+test("Moving picked assets into a new or adopted folder keeps their cells in that folder's results and its ancestors' results", async () => {
     for (const [folderId, left] of [
         ["lisbon", ["A", "B", "C"]],
         ["trips", ["A", "B", "C"]],
@@ -1931,7 +1931,7 @@ test("The cells of a move of picked assets to a folder added with it stay in the
     }
 })
 
-test("A folder announced as added has every branch of the explorer down to it expanded, and no other", async () => {
+test("Announcing a new folder expands only its path in the explorer", async () => {
     // With no list of them on the page nothing is fetched, so the tree stays the one given here, every branch collapsed
     const parents = {
         root: null,
@@ -1961,7 +1961,7 @@ test("A folder announced as added has every branch of the explorer down to it ex
     assert.deepEqual(Object.keys(parents).filter(isOnShow), ["trips", "summer"])
 })
 
-test("What follows a folder announced as added waits for the latest reload of the tree, where another supersedes its own", async () => {
+test("Follow-up for a new folder waits for the latest tree reload", async () => {
     explorer = { rootFolderList: element() }
     app.dispatch(events.folderAdded, {
         parentId: "trips",
@@ -1982,7 +1982,7 @@ test("What follows a folder announced as added waits for the latest reload of th
     ])
 })
 
-test("The Triaged folders an add adopted are said together, in one message", async () => {
+test("A single message lists all Triaged folders adopted by an add", async () => {
     for (const [adoptedNames, expected] of [
         [[], []],
         [["Trips"], ["“Trips” is now available in Browse."]],
@@ -2035,7 +2035,7 @@ async function openOnPicked(event) {
 }
 
 for (const { op, event, two, one, none } of onPicked) {
-    test(`A ${op} of picked assets sends nothing to carry it out until its dialog is submitted, and a refusal leaves them picked`, async () => {
+    test(`A ${op} of picked assets waits for confirmation, and a rejection leaves them picked`, async () => {
         at("view=trashbin")
         selection().select("A")
         selection().select("B")
@@ -2057,7 +2057,7 @@ for (const { op, event, two, one, none } of onPicked) {
         assert.deepEqual(done, [])
     })
 
-    test(`A ${op}'s answer takes those its dialog named off the grid and the Selection, whatever was picked since, and searches for nothing`, async () => {
+    test(`A ${op} removes the assets named in its dialog from the grid and Selection without rerunning the search`, async () => {
         for (const { meanwhile, picked, isAll = false } of [
             { meanwhile: () => {}, picked: [] },
             {
@@ -2105,7 +2105,7 @@ for (const { op, event, two, one, none } of onPicked) {
         }
     })
 
-    test(`A ${op} whose dialog left an asset out sends the others alone, and its answer takes every picked one off the grid and the Selection`, async () => {
+    test(`A ${op} submits only the assets included by its dialog and removes all original picks from the grid and Selection`, async () => {
         leftTrash = ["A"]
         const formEl = await openOnPicked(event)
         const field = () => formEl.fields['input[name="assetIds"]'].value
@@ -2124,7 +2124,7 @@ for (const { op, event, two, one, none } of onPicked) {
         assert.deepEqual(searches(), [])
     })
 
-    test(`A ${op} of picked assets that took one of them, or none, says the server's number, and every picked one leaves all the same`, async () => {
+    test(`A ${op} shows the server's count and removes every original pick even when at most one asset was affected`, async () => {
         for (const [taken, message] of [
             [1, ["success", one]],
             [0, ["warning", none]],
@@ -2139,7 +2139,7 @@ for (const { op, event, two, one, none } of onPicked) {
         }
     })
 
-    test(`A ${op} with none of the picked assets in the Trash any more searches for its results again once its dialog closes, and not before`, async () => {
+    test(`A ${op} with no picked assets still in Trash reruns the search only after its dialog closes`, async () => {
         leftTrash = ["A", "B"]
         // A later search that failed is not the one on show
         await openOnPicked(event)
@@ -2163,7 +2163,7 @@ for (const { op, event, two, one, none } of onPicked) {
 
 const STAYED = "1 skipped because identical assets already exist"
 
-test("A restore of picked assets that left some in the Trash unpicks them and searches again, since the answer does not say which stayed", async () => {
+test("A partial restore clears the picked assets and reruns the search when the response does not identify which stayed in Trash", async () => {
     for (const [taken, message] of [
         [1, `Asset restored; ${STAYED}`],
         [0, STAYED],
@@ -2187,7 +2187,7 @@ test("A restore of picked assets that left some in the Trash unpicks them and se
     }
 })
 
-test("That restore's late answer keeps what was selected since, on the same results too, with the grid, and reloads the counts alone", async () => {
+test("A late restore preserves the current grid and newer picks, even in the same results, and refreshes only the counts", async () => {
     for (const select of [
         () => selection().select("C"),
         () => selection().selectAll(),
@@ -2212,7 +2212,7 @@ test("That restore's late answer keeps what was selected since, on the same resu
     }
 })
 
-test("That search does not follow where other results landed or are on their way, and after no dialog that has something to purge", async () => {
+test("The search refresh is skipped after a newer search starts or lands, and when the purge dialog has eligible assets", async () => {
     leftTrash = ["A", "B"]
     for (const meanwhile of [
         () => land("view=trashbin&folderId=trips"),
@@ -2240,7 +2240,7 @@ test("That search does not follow where other results landed or are on their way
     }
 })
 
-test("Any op over results that hold nothing for it any more searches for them again once its dialog closes", async () => {
+test("An operation with no remaining eligible results reruns the search after its dialog closes", async () => {
     findsNone = true
     for (const { event, detail } of asks) {
         at("view=repository")
@@ -2258,7 +2258,7 @@ test("Any op over results that hold nothing for it any more searches for them ag
     assert.deepEqual(said, [])
 })
 
-test("Where External assets are all the results hold, the dialog of a move and of a recycle leaves the Selection and the results be", async () => {
+test("Move and recycle dialogs leave results and selection alone when there are only External assets", async () => {
     findsNone = true
     findsExternal = true
     for (const { op, event, detail } of asks) {
@@ -2278,7 +2278,7 @@ test("Where External assets are all the results hold, the dialog of a move and o
     }
 })
 
-test("Where the Exclusions are all the results hold, a dialog of nothing leaves them and the results be", async () => {
+test("A dialog for a search with every result excluded leaves the exclusions and results alone", async () => {
     findsNone = true
     for (const [total, searchesAfter] of [
         [{ count: 2, isCapped: false }, []],
@@ -2303,7 +2303,7 @@ test("Where the Exclusions are all the results hold, a dialog of nothing leaves 
     }
 })
 
-test("Once the recycle bin is purged nothing is selected, since the results have left the page with it", () => {
+test("Purging Trash clears the selection and removes its results from the page", () => {
     at("view=trashbin")
     for (const select of [
         () => selection().selectAll(),
@@ -2340,7 +2340,7 @@ for (const { event, count, reloads, added } of [
     /** What the open dialog says it adds, for its answer */
     const detail = () => JSON.parse(opened.at(-1).dataset.appSuccessDetail)
 
-    test(`An add by ${event} over a search reports the server's number, ends the all state it was made in, and leaves what was selected since`, async () => {
+    test(`An add via ${event} reports the count and clears the original Select all state while preserving newer selections`, async () => {
         at("view=repository&folderId=trips")
         selection().selectAll()
         const whole = await openAdd()
@@ -2371,7 +2371,7 @@ for (const { event, count, reloads, added } of [
         assert.deepEqual(selection().toArray(), ["A"])
     })
 
-    test(`An add by ${event} of picked assets names and unpicks those alone, and changes nothing after Select all`, async () => {
+    test(`An add via ${event} reports and clears its original picks and preserves a newer Select all state`, async () => {
         selection().select("A")
         selection().select("B")
         const request = await openAdd()
@@ -2394,7 +2394,7 @@ for (const { event, count, reloads, added } of [
     })
 }
 
-test("Every op's dialog is asked for through the one check, whatever asks", async () => {
+test("Every request for an operation dialog uses the same check", async () => {
     at("view=repository&albumId=best&locationId=lisbon")
     const ops = new Set()
     for (const { op, event, detail } of asks) {

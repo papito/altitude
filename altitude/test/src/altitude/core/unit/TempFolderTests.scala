@@ -27,7 +27,7 @@ import altitude.core.TempFolder
   private def entriesOf(dir: Path): List[String] =
     Using.resource(Files.list(dir))(_.iterator().asScala.map(_.getFileName.toString).toList.sorted)
 
-  test("A temp folder that is the server's own is made and emptied at the start") {
+  test("Startup creates and empties the server's own temporary directory") {
 
     /**
      * Setup:
@@ -74,7 +74,7 @@ import altitude.core.TempFolder
     }
   }
 
-  test("A temp folder that is not the server's own is left as it is, and a file system's root is never emptied") {
+  test("Startup leaves other temporary directories and file system roots alone") {
 
     /**
      * Setup:

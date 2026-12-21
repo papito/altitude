@@ -140,7 +140,7 @@ import altitude.core.util.Util
     (now.isPaused, now.statusReason, now.accountId)
   }
 
-  test("An External folder is added as a top-level folder of its name, owned by the account that adds it") {
+  test("Adding an External folder creates a named top-level folder owned by its creator") {
 
     /**
      * Setup:
@@ -175,7 +175,7 @@ import altitude.core.util.Util
     externalFolders.all().map(_.id) shouldBe List(added.id)
   }
 
-  test("An External folder's name and path are held to their rules, on an add and on an edit") {
+  test("Adding or editing an External folder validates its name and path") {
 
     /**
      * Setup:
@@ -223,7 +223,7 @@ import altitude.core.util.Util
     tree shouldBe Set(("Archive", false, false, true))
   }
 
-  test("A name that a live top-level folder holds is refused, and the folder is neither adopted nor changed") {
+  test("A conflicting live top-level folder name is rejected and the existing folder is left intact") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.util.Util
     tree shouldBe before + (("Lisbon", false, false, true))
   }
 
-  test("A name that a deleted folder holds is free: the folder moves aside in the Trash and is not restored") {
+  test("Adding an External folder can reclaim a deleted folder's name without restoring it") {
 
     /**
      * Setup:
@@ -301,7 +301,7 @@ import altitude.core.util.Util
     (restored.name, restored.isRecycled, restored.externalFolderId) shouldBe ("Archive", false, None)
   }
 
-  test("No two External folders of a Library overlap, and two Libraries may show the same directory") {
+  test("External folders cannot overlap within a Library, while different Libraries can use the same directory") {
 
     /**
      * Setup:
@@ -350,7 +350,7 @@ import altitude.core.util.Util
     switchContextRepo(firstLibrary)
   }
 
-  test("An External folder overlaps neither a Watch folder of any Library nor the app's data directory") {
+  test("An External folder cannot overlap any Library's Watch folder or the Data directory") {
 
     /**
      * Setup:
@@ -403,7 +403,7 @@ import altitude.core.util.Util
     switchContextRepo(firstLibrary)
   }
 
-  test("An External folder and a Watch folder overlap no directory the app empties or writes into outside its data directory") {
+  test("External folders and Watch folders cannot overlap other directories the app writes to or clears") {
 
     /**
      * Setup:
@@ -447,7 +447,7 @@ import altitude.core.util.Util
     FaceDetectionService.debugDir(off) shouldBe None
   }
 
-  test("An External folder overlaps neither a Watch folder nor another of its Library under a second path no link explains") {
+  test("External folders cannot overlap a Watch folder or a folder in the same Library through an alternate path") {
 
     /**
      * Setup:
@@ -483,7 +483,7 @@ import altitude.core.util.Util
     edit(archive, "Archive", secondPathOf(shown)).path shouldBe secondPathOf(shown).toString
   }
 
-  test("A directory of a Watch folder that never answers holds up neither an add nor an edit of an External folder") {
+  test("An unresponsive Watch folder directory does not block adding or editing an External folder") {
 
     /**
      * Setup:
@@ -533,7 +533,7 @@ import altitude.core.util.Util
     } finally release.countDown()
   }
 
-  test("Of an External folder and a Watch folder added at once on overlapping directories, the second is refused") {
+  test("Concurrently adding an External folder and a Watch folder with overlapping paths rejects the second") {
 
     /**
      * Setup:
@@ -573,7 +573,7 @@ import altitude.core.util.Util
     tree shouldBe Set(("Shown", false, false, true))
   }
 
-  test("Of an External folder and a folder of its name added at once, the second is refused") {
+  test("Concurrently adding an External folder and a regular folder with the same name rejects the second") {
 
     /**
      * Setup:
@@ -609,7 +609,7 @@ import altitude.core.util.Util
     tree shouldBe Set(("Trips", false, false, false), ("Archive", false, false, true))
   }
 
-  test("An edit renames the top folder, moves the path, clears the reason and makes the editor the owner") {
+  test("Editing updates the name, path and owner and clears the status reason") {
 
     /**
      * Setup:
@@ -653,7 +653,7 @@ import altitude.core.util.Util
     (stillPaused.accountId, stillPaused.isPaused, stillPaused.statusReason) shouldBe (admin.persistedId, true, None)
   }
 
-  test("An edit by an account that is no active Admin is refused and changes nothing") {
+  test("Editing an External folder requires an active Admin and leaves it unchanged on refusal") {
 
     /**
      * Setup:
@@ -683,7 +683,7 @@ import altitude.core.util.Util
     topOf(archive).name shouldBe "Archive"
   }
 
-  test("An External folder added by an Admin who is demoted, deactivated or deleted at that moment is refused") {
+  test("Adding an External folder fails if its Admin is concurrently demoted, deactivated or deleted") {
 
     /**
      * Setup:
@@ -716,7 +716,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An External folder is available, on hold, unavailable or paused, and the last of them that it is, is what it says") {
+  test("External folder status reflects its latest available, on hold, unavailable or paused state") {
 
     /**
      * Setup:
@@ -787,7 +787,7 @@ import altitude.core.util.Util
     ofHeld shouldBe ExternalFolderStatus.OnHold
   }
 
-  test("A resume that finds the owner gone keeps the owner a concurrent edit made") {
+  test("Resuming a folder with a missing owner preserves the owner assigned by a concurrent edit") {
 
     /**
      * Setup:
@@ -816,7 +816,7 @@ import altitude.core.util.Util
     (now.isPaused, now.accountId) shouldBe (false, editor.persistedId)
   }
 
-  test("An edit of an External folder that waits for the folder tree's turn holds no row meanwhile") {
+  test("Editing an External folder waits for the folder tree before locking the folder row") {
 
     /**
      * Setup:
@@ -848,7 +848,7 @@ import altitude.core.util.Util
     topOf(archive).name shouldBe "Edited"
   }
 
-  test("An edit of an External folder by an Admin being demoted is refused once the demotion commits") {
+  test("An External folder edit is rejected once the editing Admin's demotion commits") {
 
     /**
      * Setup:
@@ -881,7 +881,7 @@ import altitude.core.util.Util
     ownership(theirs) shouldBe (true, Some(Const.ScannedDirectory.OWNER_DEMOTED), editor.persistedId)
   }
 
-  test("A deactivated or demoted Admin's External folders pause, a deleted Admin's pass on, and an Admin's pause has no reason") {
+  test("Demotion or deactivation pauses External folders, deletion transfers them, and manual pauses have no reason") {
 
     /**
      * Setup:
@@ -948,7 +948,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](externalFolders.getById(unknown))
   }
 
-  test("An edit of an External folder and the demotion of its owner at once leave it the editor's, whichever is first") {
+  test("An edit and demotion of the External folder's current owner leave it owned by the editor in either order") {
 
     /**
      * Setup:
@@ -973,7 +973,7 @@ import altitude.core.util.Util
       testApp.service.user.getById(owner.persistedId).accountType shouldBe AccountType.User
   }
 
-  test("An edit of an External folder and another Admin's delete of its owner at once both commit") {
+  test("Editing an External folder can commit concurrently with deleting its owner") {
 
     /**
      * Setup:
@@ -1006,7 +1006,7 @@ import altitude.core.util.Util
     topOf(archive).name shouldBe "Edited"
   }
 
-  test("An account's demotion and its delete write its assets, then its Watch folders, its External folders and its Imports") {
+  test("Demoting or deleting an account writes assets, Watch folders, External folders and Imports in that order") {
 
     /**
      * Setup:
@@ -1052,7 +1052,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A folder of an External folder takes no write of a folder: no add in it, rename, move or delete") {
+  test("Folder operations cannot add, rename, move or delete a subfolder in an External folder") {
 
     /**
      * Setup:
@@ -1103,7 +1103,7 @@ import altitude.core.util.Util
     )
   }
 
-  test("Nothing is put into a folder of an External folder: no asset, no import and no Watch folder's files") {
+  test("Moves, Imports and Watch folders cannot put assets inside External folders") {
 
     /**
      * Setup:
@@ -1151,7 +1151,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The name of an External folder is taken at the top level, for a new folder, a rename and a move alike") {
+  test("An External folder reserves its top-level name against folder creation, rename and move") {
 
     /**
      * Setup:
@@ -1191,7 +1191,7 @@ import altitude.core.util.Util
     folders.add("Lisbon").externalFolderId shouldBe None
   }
 
-  test("The top folder of an External folder gives its name up in the Trash to every writer, and none brings it back") {
+  test("A deleted External folder releases its name for other folder operations without being restored") {
 
     /**
      * Setup:
@@ -1254,7 +1254,7 @@ import altitude.core.util.Util
     (restored.name, restored.isRecycled) shouldBe ("Archive", false)
   }
 
-  test("A path ensured for an External folder is in it all the way, and one of the Library's own never enters it") {
+  test("Resolving a folder path stays inside its External folder or entirely outside all External folders") {
 
     /**
      * Setup:
@@ -1311,7 +1311,7 @@ import altitude.core.util.Util
     (aside.name, aside.isRecycled, aside.externalFolderId) shouldBe ("Astray", true, None)
   }
 
-  test("An imported file whose folder has the name of an External folder fails, saying so, and nothing goes into that folder") {
+  test("Importing a file under an External folder's name fails with a clear reason and leaves that folder unchanged") {
 
     /**
      * Setup:
@@ -1349,7 +1349,7 @@ import altitude.core.util.Util
     (beach.name, beach.externalFolderId, sand.isTriaged) shouldBe ("Beach", None, false)
   }
 
-  test("A file whose folder has the name of an External folder fails as it arrives, before anything of it is read") {
+  test("An incoming file under an External folder's name is rejected before it is read") {
 
     /**
      * Setup:
@@ -1397,7 +1397,7 @@ import altitude.core.util.Util
     failed(intoRoot, "Archive/sea.jpg") shouldBe None
   }
 
-  test("A restore puts nothing into an External folder") {
+  test("Restore cannot put assets into an External folder") {
 
     /**
      * Setup:
@@ -1429,7 +1429,7 @@ import altitude.core.util.Util
     topOf(archive).name shouldBe "Archive"
   }
 
-  test("A list of folders to put something in has no folder of an External folder, and every other list has them") {
+  test("Destination lists omit External folders and their subfolders, while other lists include them") {
 
     /**
      * Setup:
@@ -1469,7 +1469,7 @@ import altitude.core.util.Util
     search.folderOptions("", CountedAssets.Sorted).map(_.id) shouldBe List(top, year, lisbon).map(_.persistedId)
   }
 
-  test("A Library's delete takes its External folders and their folders with it, and leaves another Library's") {
+  test("Deleting a Library removes its External folders and subfolders and preserves those of other Libraries") {
 
     /**
      * Setup:

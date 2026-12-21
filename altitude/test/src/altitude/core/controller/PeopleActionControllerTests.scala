@@ -76,7 +76,7 @@ import altitude.core.models.Person
       .findFirstMatchIn(html)
       .map(_.group(1).toInt)
 
-  test("The assignable people are the live people who are not a bad match, named first, Hidden marked") {
+  test("Assignable people are active people who are not bad matches, with named people first and Hidden people marked") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("With a Face, the assignable people open with the Suggested group of the people nearest it, each listed once") {
+  test("With a Face selected, the Suggested group lists the nearest people once each") {
 
     /**
      * Setup:
@@ -247,7 +247,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A Person's count on the People list is what a search finds, with triaged items hidden or shown") {
+  test("A Person's count on the People list follows the current triage filter") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A People list the triage switch emptied says so, and a list with no one to show does not") {
+  test("The People list explains when the triage filter hides all entries") {
 
     /**
      * Setup:
@@ -377,7 +377,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A triaged parameter that is not a boolean is a 400 on the People list") {
+  test("A non-boolean triaged parameter returns 400 on the People list") {
 
     /**
      * Setup:
@@ -403,7 +403,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A Person's rename pencil on the People list is anchored by an ID that carries the pane") {
+  test("The People list's rename button ID identifies its pane") {
 
     /**
      * Setup:
@@ -559,7 +559,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("Saving a new name in the rename dialog returns an empty success") {
+  test("Saving a new name in the rename dialog succeeds with an empty response") {
 
     /**
      * Setup:
@@ -644,7 +644,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A name another Person holds offers the merge in the rename dialog, and says when the holder is hidden") {
+  test("A duplicate Person name offers to merge and indicates if the existing Person is Hidden") {
 
     /**
      * Setup:
@@ -696,7 +696,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A change of case alone saves in the rename dialog") {
+  test("The rename dialog saves changes to letter case alone") {
 
     /**
      * Setup:
@@ -728,7 +728,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The rename dialog and its save are 404s for an unknown Person and for another repository's") {
+  test("The rename dialog and save return 404 for unknown people and people in another Library") {
 
     /**
      * Setup:
@@ -766,7 +766,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The rename dialog and its save are 404s for a merged-away Person and for a bad match") {
+  test("The rename dialog and save return 404 for merged people and bad matches") {
 
     /**
      * Setup:
@@ -802,7 +802,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The merge modal keeps the requested direction when asked, and otherwise merges the person with fewer faces") {
+  test("The merge modal honors an explicit direction and otherwise merges the Person with fewer Faces") {
 
     /**
      * Setup:
@@ -836,7 +836,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The merge modal lets a drop of two named people pick the name, and says the name a nameless person takes") {
+  test("Dropping one named Person onto another offers a choice of name, and an unnamed Person takes the existing name") {
 
     /**
      * Setup:
@@ -890,7 +890,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The merge modal returns focus to the rename pencil of the pane it is asked with") {
+  test("The merge modal returns focus to the rename button in the requested pane") {
 
     /**
      * Setup:
@@ -970,7 +970,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("Merging two named people keeps the name the form chose, and refuses an ID of neither") {
+  test("Merging two named people keeps the chosen name and rejects an ID belonging to neither Person") {
 
     /**
      * Setup:
@@ -1024,7 +1024,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The merge modal and the merge are 404s for a merged-away Person and for a bad match") {
+  test("The merge modal and submission return 404 for merged people and bad matches") {
 
     /**
      * Setup:
@@ -1095,7 +1095,7 @@ import altitude.core.models.Person
       params: Map[String, String] = Map.empty): requests.Response =
     method(s"$host/htmx/people/r/$repoId/$path", params = params, cookies = testContext.cookies, check = false)
 
-  test("Every People route that reads a Person by ID is a 404 for an unknown ID and for another repository's") {
+  test("Every People route that takes a Person ID returns 404 for unknown people and people in another Library") {
 
     /**
      * Setup:
@@ -1160,7 +1160,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A cover image that is another Person's Face, or a Face on an asset in the Trash, is a 400, and the cover stays") {
+  test("Using another Person's Face or a Face in Trash as a cover returns 400 and keeps the current cover") {
 
     /**
      * Setup:
@@ -1209,7 +1209,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The choose-cover modal offers the Person's Faces, but none on an asset in the Trash") {
+  test("The cover picker offers the Person's Faces outside Trash") {
 
     /**
      * Setup:

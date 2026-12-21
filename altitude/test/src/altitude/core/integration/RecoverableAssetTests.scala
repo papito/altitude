@@ -216,7 +216,7 @@ import altitude.core.util.SortDirection
     ById("a restore of it")(held => library.restoreRecycledAssets(Set(held.id)))
   )
 
-  test("No read shows a Recoverable asset: no list, count or search, and no read by its ID or its Face's") {
+  test("Reads by ID, lists, counts and searches exclude Recoverable assets and their Faces") {
 
     /**
      * Setup:
@@ -296,7 +296,7 @@ import altitude.core.util.SortDirection
     }
   }
 
-  test("The Delete dialog counts the live assets alone, and a Recoverable asset's work, the albums its removal kept") {
+  test("External folder deletion counts live assets, and purge confirmation counts retained details of Recoverable assets") {
 
     /**
      * Setup:
@@ -340,7 +340,7 @@ import altitude.core.util.SortDirection
     workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 0, atLocations = 1, edited = 1, people = 1)
   }
 
-  test("A start queues no Recoverable asset for the purge, and queues an asset left marked for purging that is none") {
+  test("Startup requeues pending purges and skips Recoverable assets") {
 
     /**
      * Setup:
@@ -441,7 +441,7 @@ import altitude.core.util.SortDirection
     coversMovedOf(everyone.map(people.getById)*) shouldBe kept
   }
 
-  test("A purge's delete deletes no row that it cannot lock as one to purge: a Recoverable asset's, a live one's, or one gone") {
+  test("Purge refuses Recoverable, live and already deleted assets and leaves their rows alone") {
 
     /**
      * Setup:
@@ -478,7 +478,7 @@ import altitude.core.util.SortDirection
     liveAssets should contain(live.persistedId)
   }
 
-  test("A write that names a Recoverable asset or its Face refuses it as unknown, and any other leaves it out unchanged") {
+  test("Writes reject a Recoverable asset or its Face by ID and skip them in broader operations") {
 
     /**
      * Setup:
@@ -592,7 +592,7 @@ import altitude.core.util.SortDirection
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("An account write writes a Recoverable asset as any of the account's: a rename its importer record, a delete its owner") {
+  test("Renaming or deleting an importer updates Recoverable and live assets alike") {
 
     /**
      * Setup:
@@ -624,7 +624,7 @@ import altitude.core.util.SortDirection
     recoverable shouldBe Set(theirs.head)
   }
 
-  test("A merge of people takes a Recoverable asset's Face with the rest, so that it comes back with the Person it went to") {
+  test("A Recoverable asset's Face follows a Person through a merge and returns with that Person") {
 
     /**
      * Setup:

@@ -119,7 +119,7 @@ object ImportControllerTests {
 
   private val CONNECTED = ImportStatusWsActor.CONNECTED
 
-  test("A Library's import status WebSocket opens for an account holding Import there and refuses an anonymous handshake") {
+  test("A Library's import status WebSocket requires a signed-in account with Import in that Library") {
 
     /**
      * Setup:
@@ -154,7 +154,7 @@ object ImportControllerTests {
     }
   }
 
-  test("An import status handshake's log lines carry its account's ID, and the socket's own lines no request's") {
+  test("Import status handshake logs include the account ID, and later WebSocket logs omit the request ID") {
 
     /**
      * Setup:
@@ -218,7 +218,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A Library's import status WebSocket refuses an account that does not hold Import there") {
+  test("A Library's import status WebSocket rejects accounts without Import in that Library") {
 
     /**
      * Setup:
@@ -305,7 +305,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page connects to its Library's import status WebSocket naming no account") {
+  test("The Import page connects to its Library's import status WebSocket without sending an account ID") {
 
     /**
      * Setup:
@@ -327,7 +327,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page renders the upload sections, and their sorting options for a holder of Organize alone") {
+  test("The Import page shows upload sections and offers sorting options only to accounts with Organize") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page's destination folder fields are offered every folder, but a Triaged one and an External folder's") {
+  test("The Import page's destination fields exclude Triaged folders and External folders and their descendants") {
 
     /**
      * Setup:
@@ -434,7 +434,7 @@ object ImportControllerTests {
   private def closeImport(host: String, repoId: String, importId: String): requests.Response =
     requests.post(s"$host/import/r/$repoId/imports/$importId/close", cookies = testContext.cookies, check = false)
 
-  test("An upload opens an Import, sends its files one request each and closes it") {
+  test("An upload opens an Import, sends one request per file and closes it") {
 
     /**
      * Setup:
@@ -474,7 +474,7 @@ object ImportControllerTests {
     }
   }
 
-  test("Opening an Import takes the number of files the upload is about to send, a whole number from 0") {
+  test("Opening an Import requires a nonnegative integer file count") {
 
     /**
      * Setup:
@@ -517,7 +517,7 @@ object ImportControllerTests {
     }
   }
 
-  test("Opening an Import with a destination takes Organize as well as Import, and an upload takes files from its opener alone") {
+  test("Opening an Import with a destination requires Organize and Import, and only the uploader can send files to it") {
 
     /**
      * Setup:
@@ -597,7 +597,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file sent to an upload whose destination was recycled is answered as failed, and nothing of it is staged or imported") {
+  test("Uploading a file after its destination is recycled records a failure without staging or importing it") {
 
     /**
      * Setup:
@@ -642,7 +642,7 @@ object ImportControllerTests {
   }
 
   test(
-    "An uploaded folder of an External folder's name is failed file by file, the Import history saying why, and stays out of it") {
+    "Uploading a folder named after an External folder fails each file and records why in Import history") {
 
     /**
      * Setup:
@@ -743,7 +743,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file whose path holds a NUL is answered and recorded as failed, and an Import's name is stored clean") {
+  test("A NUL in a file path returns and records a failure, and the Import name is sanitized") {
 
     /**
      * Setup:
@@ -779,7 +779,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file the page could not send is recorded failed, and a closed or unknown Import takes no file") {
+  test("The server records files the page could not send as failed and rejects files for closed or unknown Imports") {
 
     /**
      * Setup:
@@ -840,7 +840,7 @@ object ImportControllerTests {
 
   private def occurrences(text: String, part: String): Int = text.sliding(part.length).count(_ == part)
 
-  test("The Import history lists the Library's Imports with who delivered each, where it went and its counts") {
+  test("Import history shows each Import's source, destination and counts") {
 
     /**
      * Setup:
@@ -934,7 +934,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import history tells an External folder's scan by its name, its owner and a glyph of its own") {
+  test("Import history identifies an External folder scan by its name, owner and icon") {
 
     /**
      * Setup:
@@ -991,7 +991,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import history shows a number of Imports at a time and offers the earlier ones") {
+  test("Import history pages through Imports and offers a link to earlier ones") {
 
     /**
      * Setup:
@@ -1026,7 +1026,7 @@ object ImportControllerTests {
     }
   }
 
-  test("An Import's files are listed by outcome a number at a time, an imported one linking to its asset") {
+  test("An Import's files are paginated by outcome, and imported files link to their assets") {
 
     /**
      * Setup:
@@ -1139,7 +1139,7 @@ object ImportControllerTests {
     }
   }
 
-  test("An upload's progress is pushed to every import status socket of its Library, and to no other Library's") {
+  test("Upload progress reaches every import status socket for the same Library") {
 
     /**
      * Setup:

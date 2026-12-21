@@ -37,7 +37,7 @@ import altitude.core.service.GeocoderService
       {"place_id": 2, "display_name": "Paris, Texas, United States", "lat": "33.6617962", "lon": "-95.5555130"}
     ]"""
 
-  test("A disabled geocoder refuses every search and says so") {
+  test("A disabled geocoder rejects searches with an explanation") {
 
     /**
      * Setup:
@@ -55,7 +55,7 @@ import altitude.core.service.GeocoderService
     stub.lastQuery shouldBe None
   }
 
-  test("A search asks for JSON with a small limit, identifies itself, and maps the places") {
+  test("The geocoder sends a trimmed JSON search with a result limit and User-Agent and maps results in order") {
 
     /**
      * Setup:
@@ -81,7 +81,7 @@ import altitude.core.service.GeocoderService
     stub.lastUserAgent.value should startWith("Altitude")
   }
 
-  test("A blank query asks nothing of the geocoder") {
+  test("A blank query sends no geocoder request") {
 
     /**
      * Setup:
@@ -117,7 +117,7 @@ import altitude.core.service.GeocoderService
     stub.lastQuery.value should include("q=Rue+de+l%27%C3%89glise+%26+co")
   }
 
-  test("An upstream failure or a body that is not a place list is a GeocoderException") {
+  test("Geocoding throws GeocoderException on an upstream failure or an invalid response body") {
 
     /**
      * Setup:

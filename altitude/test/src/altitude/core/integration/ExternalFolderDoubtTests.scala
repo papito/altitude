@@ -56,7 +56,7 @@ import altitude.core.util.Sha256
 
   private def assetsAt(archive: ExternalFolder, paths: Seq[String]): List[Asset] = paths.map(assetAt(archive, _)).toList
 
-  test("A directory that is renamed, and whose files a program tags before the next scan, keeps every asset") {
+  test("Renaming a directory and retagging its files before the next scan preserves every asset") {
 
     /**
      * Setup:
@@ -98,7 +98,7 @@ import altitude.core.util.Sha256
     workOf(trip.head.persistedId) - "edit" shouldBe work - "edit"
   }
 
-  test("A file that is moved, and that one scan then misses at its new path, or finds as another, keeps its asset") {
+  test("A moved file keeps its asset if one scan misses it or misidentifies it at its new path") {
 
     /**
      * Setup:
@@ -138,7 +138,7 @@ import altitude.core.util.Sha256
     List(renamed, copied, over).map(asset => originalsOf(archive)(asset.persistedId)) shouldBe List("one.png", "two.png", "4.png")
   }
 
-  test("A file that went, and that may have been another one until a moment ago, is looked for anew") {
+  test("A missing asset's content is checked again if it may have been at another path on the last scan") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.util.Sha256
     List(overwritten, moved).map(isLive) shouldBe List(false, true)
   }
 
-  test("A file that was in a closed directory until a moment ago, or went there as another took its name, keeps its asset") {
+  test("A file entering an inaccessible directory keeps its asset even if another file takes its name") {
 
     /**
      * Setup:
@@ -236,7 +236,7 @@ import altitude.core.util.Sha256
     three.map(isLive) shouldBe List(false, true, true)
   }
 
-  test("A clock that is set back costs no asset whose file is in a closed directory") {
+  test("Setting the clock back preserves an asset whose file is in an inaccessible directory") {
 
     /**
      * Setup:
@@ -272,7 +272,7 @@ import altitude.core.util.Sha256
     three.map(asset => originalsOf(archive)(asset.persistedId)) shouldBe numbered(1 to 3, in = "private/")
   }
 
-  test("An asset whose content is in the file of another that could not be read has it once the server may read that") {
+  test("An asset takes its content from another file once that file becomes readable") {
 
     /**
      * Setup:
@@ -305,7 +305,7 @@ import altitude.core.util.Sha256
     two.map(isLive) shouldBe List(true, false)
   }
 
-  test("An asset whose content is in a closed directory by the file of another keeps it, though its own file goes later") {
+  test("An inaccessible directory protects both its asset and a missing asset whose content may be inside") {
 
     /**
      * Setup:
@@ -341,7 +341,7 @@ import altitude.core.util.Sha256
     two.map(isLive) shouldBe List(true, false)
   }
 
-  test("What an Admin accepts of a Removal hold is what they were shown, whatever changed since and whatever the clock said") {
+  test("Accepting a Removal hold applies only to the file versions shown to the Admin") {
 
     /**
      * Setup:
@@ -395,7 +395,7 @@ import altitude.core.util.Sha256
     (statusOf(edited), stored(edited).isPathUnproven) shouldBe (ExternalFolderStatus.OnHold, true)
   }
 
-  test("Files that are overwritten with one picture keep their assets, and an Admin is told how many stay as they were") {
+  test("Overwriting files with one picture preserves their assets and reports how many remain unchanged") {
 
     /**
      * Setup:
@@ -460,7 +460,7 @@ import altitude.core.util.Sha256
     isLive(two) shouldBe false
   }
 
-  test("A volume in the directory that another takes the place of keeps its assets as they were, however few they are") {
+  test("Replacing a volume inside the directory preserves its assets regardless of their count") {
 
     /**
      * Setup:
@@ -502,7 +502,7 @@ import altitude.core.util.Sha256
     three.map(asset => originalsOf(archive)(asset.persistedId)) shouldBe card
   }
 
-  test("An asset of a volume that another took the place of stays as it was, whatever is moved out of that one or into it") {
+  test("Moving files in or out of a replacement volume leaves the original volume's assets intact") {
 
     /**
      * Setup:
@@ -541,7 +541,7 @@ import altitude.core.util.Sha256
     three.map(asset => originalsOf(archive)(asset.persistedId)) shouldBe card
   }
 
-  test("A real volume that is swapped for another with the same file names keeps its assets as they were") {
+  test("Swapping mounted volumes with the same file names preserves the original assets") {
 
     /**
      * Setup:
@@ -604,7 +604,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A real volume that is mounted over the files of the directory itself holds them, and the Admin is told of it") {
+  test("A volume mounted over the directory's files triggers a hold and informs the Admin") {
 
     /**
      * Setup:
@@ -656,7 +656,7 @@ import altitude.core.util.Sha256
     withClue(Files.readString(output))(process.exitValue shouldBe 0)
   }
 
-  test("A directory that is moved to another disk a few files at a time is held once a day's removals are many") {
+  test("Moving files to another disk in batches triggers a hold when removals accumulate within a day") {
 
     /**
      * Setup:
@@ -730,7 +730,7 @@ import altitude.core.util.Sha256
     (statusOf(fourth), originalsOf(fourth).size) shouldBe (ExternalFolderStatus.Available, 4)
   }
 
-  test("Files that are moved into a directory that the server may not list keep their assets") {
+  test("Moving files into an unlistable directory preserves their assets") {
 
     /**
      * Setup:
@@ -799,7 +799,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Admin's removal takes no asset whose file is back under a name that was there before, and says which files stay") {
+  test("Approving removals preserves assets that returned under old names and reports which files remain") {
 
     /**
      * Setup:
@@ -837,7 +837,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Admin's removal finds an asset whose content is back in a copy that was gone with its file") {
+  test("Approving removals finds an asset whose content returned in a previously missing copy") {
 
     /**
      * Setup:
@@ -872,7 +872,7 @@ import altitude.core.util.Sha256
     isLive(asset) shouldBe true
   }
 
-  test("An Admin's removal takes what is gone, where one more file is held of which it cannot be told") {
+  test("Approving removals removes only confirmed missing files and holds a file whose status is uncertain") {
 
     /**
      * Setup:
@@ -920,7 +920,7 @@ import altitude.core.util.Sha256
     (originalsOf(second).size, statusOf(second)) shouldBe (4, ExternalFolderStatus.Available)
   }
 
-  test("A scan's note says which originals are behind a link or empty now, and their assets stay") {
+  test("A scan reports empty originals or originals behind symbolic links and preserves their assets") {
 
     /**
      * Setup:
@@ -960,7 +960,7 @@ import altitude.core.util.Sha256
     (stored(archive).scanNote, originalsOf(archive)) shouldBe (None, before)
   }
 
-  test("Originals that cannot be read any more hold up no refresh of another, and leave a new path to be proven") {
+  test("Unreadable originals allow other refreshes to continue and leave a new path unproven") {
 
     /**
      * Setup:

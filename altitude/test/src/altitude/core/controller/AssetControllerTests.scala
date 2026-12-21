@@ -10,7 +10,7 @@ import altitude.core.models.Asset
 
 @DoNotDiscover class AssetControllerTests extends ControllerTestCore {
 
-  test("Restoring assets reports the restored ones and the ones whose content is live again") {
+  test("Restore reports which assets returned and which already have live duplicates") {
 
     /**
      * Setup:
@@ -58,7 +58,7 @@ import altitude.core.models.Asset
     }
   }
 
-  test("Moving assets out of the trash reports the restored ones and the ones whose content is live again") {
+  test("Moving assets out of Trash reports which assets returned and which already have live duplicates") {
 
     /**
      * Setup:
@@ -116,7 +116,7 @@ import altitude.core.models.Asset
     }
   }
 
-  test("Sorting a selection via the PUT endpoint takes its triaged assets out of Triage and answers how many") {
+  test("The PUT endpoint sorts picked assets out of Triage and reports how many were sorted") {
 
     /**
      * Setup:
@@ -219,7 +219,7 @@ import altitude.core.models.Asset
     (testApp.service.asset.getById(foreign.persistedId): Asset).isRecycled.shouldBe(false)
   }
 
-  test("Assets are not moved into an External folder: a JSON refusal in its words, and nothing changes") {
+  test("Moving assets into an External folder returns a JSON error and changes nothing") {
 
     /**
      * Setup:
@@ -259,7 +259,7 @@ import altitude.core.models.Asset
     }
   }
 
-  test("A move and a recycle of a selection leave its External assets and name them, and answer how many assets they took") {
+  test("Move and recycle skip External assets and report which were skipped and how many were affected") {
 
     /**
      * Setup:
@@ -325,7 +325,7 @@ import altitude.core.models.Asset
     }
   }
 
-  test("Restoring another repository's asset, or one that does not exist, is a JSON 404 that restores nothing") {
+  test("Restoring an unknown asset or an asset in another Library returns JSON 404 and restores nothing") {
 
     /**
      * Setup:

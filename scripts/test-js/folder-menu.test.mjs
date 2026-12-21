@@ -142,7 +142,7 @@ beforeEach(() => {
 // With no External folder in the tree nothing is waiting to read it again, which would keep the run going
 after(() => render({ trips: 0 }))
 
-test("A menu asks whether an action is disabled each time it opens, not as it is built or closes", () => {
+test("The menu checks whether actions are disabled each time it opens", () => {
     const answers = [true, false, true]
     let questions = 0
     const [, panelEl] = buildContextMenuCtrl({
@@ -173,7 +173,7 @@ test("A menu asks whether an action is disabled each time it opens, not as it is
     assert.equal(questions, 3)
 })
 
-test("A folder is empty at a count of 0 and not at 1, and follows a count patched into its row, as the number on show does", async () => {
+test("The folder's empty state and displayed count follow count updates on its row", async () => {
     await render({ trips: 1, lisbon: 0 })
     const rowEl = elementOf("folder-trips")
     assert.equal(Folder.find("trips").isEmpty(), false)
@@ -194,7 +194,7 @@ test("A folder is empty at a count of 0 and not at 1, and follows a count patche
     assert.equal(elementOf("folder-trips"), rowEl)
 })
 
-test("A count refresh keeps the rows whose counts alone changed, and builds them again for a changed status of an External folder", async () => {
+test("A count refresh updates counts in place and rebuilds rows when an External folder's status changes", async () => {
     await render({ trips: 3, status: "available" })
     const rowEl = elementOf("folder-trips")
 
@@ -207,7 +207,7 @@ test("A count refresh keeps the rows whose counts alone changed, and builds them
     assert.equal(countOf("trips"), "(2)")
 })
 
-test("Results that found something in a folder counted empty refresh the counts once, and no others ask", async () => {
+test("A search that finds assets in a folder counted as empty triggers one count refresh", async () => {
     await render({ trips: 1, lisbon: 0 })
     assert.equal(asked, 1)
 
@@ -228,7 +228,7 @@ test("Results that found something in a folder counted empty refresh the counts 
     assert.equal(asked, 2)
 })
 
-test("Results in a folder that a refresh still counts empty ask once each, with no loop", async () => {
+test("Each result load requests at most one refresh when its folder still counts as empty", async () => {
     await render({ trips: 0 })
     await recountIfEmpty("library", "trips")
     assert.equal(asked, 2)
@@ -237,7 +237,7 @@ test("Results in a folder that a refresh still counts empty ask once each, with 
     assert.equal(asked, 3)
 })
 
-test("Results that land while the tree is loading wait for its counts", async () => {
+test("Search results that arrive while the tree loads wait for its counts", async () => {
     await render({ trips: 0 })
     tree = treeOf({ trips: 3 })
     const reload = reloadFolderTree("library")
@@ -247,7 +247,7 @@ test("Results that land while the tree is loading wait for its counts", async ()
     assert.equal(countOf("trips"), "(3)")
 })
 
-test("Search here is all a Guest's menu has, disabled while the folder and those below it hold no assets", async () => {
+test("A Guest's only folder action is Search here, which is disabled for an empty subtree", async () => {
     await render({ trips: 1, lisbon: 0 })
     const panelEl = elementOf("menu-lisbon")
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })
@@ -265,7 +265,7 @@ test("Search here is all a Guest's menu has, disabled while the folder and those
     assert.equal(elementOf("menu-lisbon"), panelEl)
 })
 
-test("The root folder's menu offers neither Search here nor Delete, an Admin's alone the External folder history, and an account without Organize has none there", async () => {
+test("The root menu omits Search here and Delete, offers history only to Admins and is unavailable without Organize", async () => {
     await render({ trips: 0 }, organize)
     assert.deepEqual(openMenuOf("root"), { "Add folder": true })
 
@@ -289,7 +289,7 @@ test("The root folder's menu offers neither Search here nor Delete, an Admin's a
     assert.equal(historyEl.getAttribute("hx-vals"), "{}")
 })
 
-test("With Organize and without Recycle, Delete is always there, and disabled while the folder is not empty", async () => {
+test("With Organize and without Recycle, Delete is offered but disabled for nonempty folders", async () => {
     const menuWith = ({ isEmpty }) => ({
         "Search here": !isEmpty,
         "Add folder": true,
@@ -308,7 +308,7 @@ test("With Organize and without Recycle, Delete is always there, and disabled wh
     assert.deepEqual(openMenuOf("trips"), menuWith({ isEmpty: true }))
 })
 
-test("With Recycle, Delete is never disabled, and without Organize it is not there", async () => {
+test("Delete is enabled with Recycle and hidden without Organize", async () => {
     await render({ trips: 1, lisbon: 0 }, organize, recycle)
     assert.equal(openMenuOf("trips").Delete, true)
     assert.equal(openMenuOf("lisbon").Delete, true)
@@ -342,7 +342,7 @@ const wordsOf = (folderId) => [
         .join(""),
 ]
 
-test("Every row of an External folder has the eye on its glyph, slashed while the directory is unavailable, and no other row has one", async () => {
+test("Only External folder rows show the eye icon, which is slashed when the directory is unavailable", async () => {
     for (const status of STATUSES) {
         await render({ trips: 2, lisbon: 1, status })
         for (const folderId of ["trips", "lisbon"]) {
@@ -368,7 +368,7 @@ test("Every row of an External folder has the eye on its glyph, slashed while th
     }
 })
 
-test("The top row alone says what the External folder is doing, each state in words of its own, and its name stays the name", async () => {
+test("Only the External folder's root row shows its status, and the folder name stays unchanged", async () => {
     const said = []
     for (const status of STATUSES) {
         await render({ trips: 2, lisbon: 1, status })
@@ -393,7 +393,7 @@ test("The top row alone says what the External folder is doing, each state in wo
     assert.deepEqual(wordsOf("trips"), [undefined, ""])
 })
 
-test("The rows of an External folder are neither dragged nor dropped on, whoever sees them, and the others are both", async () => {
+test("External folder rows cannot be dragged or accept drops, regardless of Permissions", async () => {
     await renderForAdmin({ trips: 2, lisbon: 1, status: "available" })
     for (const folderId of ["trips", "lisbon"]) {
         assert.equal(isDragged(folderId), false)
@@ -408,7 +408,7 @@ test("The rows of an External folder are neither dragged nor dropped on, whoever
     }
 })
 
-test("An Admin's menu of an External folder scans, opens, reads the history of and deletes it, and those below it are only searched in", async () => {
+test("Admins can scan, open, view history and delete an External folder, and can only search its descendants", async () => {
     for (const status of STATUSES) {
         await renderForAdmin({ trips: 2, lisbon: 1, status })
         assert.deepEqual(openMenuOf("trips"), {
@@ -444,7 +444,7 @@ test("An Admin's menu of an External folder scans, opens, reads the history of a
     }
 })
 
-test("Anybody else's menu of an External folder has Search here alone, whatever Permissions they hold", async () => {
+test("Other accounts can only use Search here on an External folder, regardless of Permissions", async () => {
     await render({ trips: 2, status: "on_hold" }, organize, recycle)
     assert.deepEqual(openMenuOf("trips"), { "Search here": true })
     assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
@@ -455,7 +455,7 @@ test("Anybody else's menu of an External folder has Search here alone, whatever 
     assert.equal(elementOf("menu-root"), null)
 })
 
-test("Add External folder alone stands beside Add folder for an Admin, and for nobody else", async () => {
+test("Only Admins see Add External folder beside Add folder", async () => {
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(
         actionsHostEl.children.map((el) => el.id),
@@ -476,7 +476,7 @@ test("Add External folder alone stands beside Add folder for an Admin, and for n
     )
 })
 
-test("Scan now asks the server for a scan and tells the page what it answered", async () => {
+test("Scan now requests a scan and informs the page of the response", async () => {
     document.querySelector = () => null
     await renderForAdmin({ trips: 2, status: "available" })
     const told = []
@@ -502,7 +502,7 @@ test("Scan now asks the server for a scan and tells the page what it answered", 
     assert.deepEqual(told, [{ message: "Scanning Trips" }])
 })
 
-test("A read that nobody asked for leaves the rows of an open menu alone, and the next one builds them", async () => {
+test("A background refresh leaves the rows in place while a menu is open and rebuilds them on the next refresh", async () => {
     await render({ trips: 2, status: "available" })
     const rowEl = elementOf("folder-trips")
     tree = treeOf({ trips: 2, status: "paused" })

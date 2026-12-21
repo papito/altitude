@@ -20,7 +20,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class LoginControllerTests extends ControllerTestCore {
 
-  test("A login's session cookie is Secure, as the server's config says by default") {
+  test("The login session cookie is Secure by default") {
 
     /**
      * Setup:
@@ -63,7 +63,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login whose body is no form is a bare 400, and a form still logs in") {
+  test("Login returns a bare 400 for a non-form body and accepts a valid form") {
 
     /**
      * Setup:
@@ -134,7 +134,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login whose body is larger than a form's is refused, unread when it declares its length and cut off when chunked") {
+  test("Login rejects oversized forms without reading a declared body and cuts off oversized chunked bodies") {
 
     /**
      * Setup:
@@ -194,7 +194,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Invalid login") {
+  test("Login rejects invalid credentials") {
 
     /**
      * Setup:
@@ -231,7 +231,7 @@ import altitude.core.util.Util
     response.headers("location")
   }
 
-  test("A login lands in the last active Library") {
+  test("Login opens the last active Library") {
 
     /**
      * Setup:
@@ -251,7 +251,7 @@ import altitude.core.util.Util
     withServer(App)(host => loginLocation(host) shouldBe Seq(s"/r/${b.persistedId}"))
   }
 
-  test("A login without a last active Library lands in the first it can see by name and records it") {
+  test("Login without a last active Library opens and records the first accessible Library by name") {
 
     /**
      * Setup:
@@ -302,7 +302,7 @@ import altitude.core.util.Util
       testApp.DAO.user.updateByBySql("UPDATE account SET is_active = ? WHERE id = ?", List(active, account.persistedId))
     }
 
-  test("A login by username, in any case, opens the account's Library") {
+  test("Logging in with a username opens the account's Library regardless of case") {
 
     /**
      * Setup:
@@ -323,7 +323,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account's login is refused with the 401 of a wrong password") {
+  test("Login returns the same 401 for a deactivated account and for a wrong password") {
 
     /**
      * Setup:
@@ -356,7 +356,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The login page is the app's, and a failed login says so and keeps the login typed, never the password") {
+  test("A failed login shows an error and preserves the entered login name while clearing the password") {
 
     /**
      * Setup:
@@ -397,7 +397,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login returns to the page it was asked from, whatever its query holds") {
+  test("Login returns to the original page and preserves its query string") {
 
     /**
      * Setup:
@@ -451,7 +451,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A change to an account reaches its session at the next request, which replaces the cookie") {
+  test("After an account changes, the next request refreshes its session cookie") {
 
     /**
      * Setup:
@@ -515,7 +515,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account's session, and a revoked one, is refused at its next request") {
+  test("Deactivated accounts and revoked sessions are rejected on the next request") {
 
     /**
      * Setup:
@@ -549,7 +549,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Bearer token opens its Library while current, and is refused once stale") {
+  test("A current Bearer token opens its Library and a stale token is rejected") {
 
     /**
      * Setup:
@@ -576,7 +576,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A refused session cookie is cleared by the answer that refuses it") {
+  test("Rejecting a session cookie clears it in the response") {
 
     /**
      * Setup:
@@ -629,7 +629,7 @@ import altitude.core.util.Util
       .find(_.getName == SessionController.AUTH_COOKIE_NAME)
       .map(cookie => (cookie.getValue.stripPrefix("\"").stripSuffix("\""), cookie.getMaxAge))
 
-  test("An htmx request with no valid session is a 401 that sends the page it came from to the login") {
+  test("An htmx request without a valid session returns 401 and redirects the browser to login") {
 
     /**
      * Setup:
@@ -676,7 +676,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A session refused for a revoked token keeps its cookie; one of a deactivated account has it cleared") {
+  test("Rejecting a revoked token preserves the session cookie, while deactivation clears it") {
 
     /**
      * Setup:

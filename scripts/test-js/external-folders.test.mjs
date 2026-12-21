@@ -156,7 +156,7 @@ afterEach(async () => {
     await readInExplorer()
 })
 
-test("A change that no asset left by reads the tree again, and leaves the results alone", async () => {
+test("An External folder change without removed assets reloads the tree and leaves the results alone", async () => {
     await view("archive", external("archive"))
     await change({ message: "Archive paused", assetsLeft: false })
     assert.equal(reads, 1)
@@ -164,7 +164,7 @@ test("A change that no asset left by reads the tree again, and leaves the result
     assert.deepEqual(done, [])
 })
 
-test("Where assets left, the search on show runs again in the folder it is of, with every count", async () => {
+test("Removed External assets trigger a refresh of the current folder results and all counts", async () => {
     await view("archive", external("archive"))
     await change({ message: "2 assets removed", assetsLeft: true })
     assert.deepEqual(
@@ -177,7 +177,7 @@ test("Where assets left, the search on show runs again in the folder it is of, w
     assert.deepEqual(done, [{ assetIds: NONE }])
 })
 
-test("Where assets came back, the search on show runs again with every count", async () => {
+test("Returned External assets trigger a refresh of the displayed search and all counts", async () => {
     await view("trips", external("archive"), own)
     await change({ message: "Archive restored", assetsCame: true })
     assert.deepEqual(
@@ -187,7 +187,7 @@ test("Where assets came back, the search on show runs again with every count", a
     assert.deepEqual(done, [{ assetIds: NONE }])
 })
 
-test("Where assets came back while some are selected, the results stay with the Selection, and the counts are read", async () => {
+test("Returned External assets refresh counts without disturbing the grid and Selection when assets are selected", async () => {
     await view("trips", external("archive"), own)
     const selection = Alpine.store(Const.state.selectedAssets)
     selection.select("picked")
@@ -203,7 +203,7 @@ test("Where assets came back while some are selected, the results stay with the 
     assert.deepEqual(selection.toArray(), [])
 })
 
-test("A viewed folder that went with the change is dropped from the search, which goes on with its other filters", async () => {
+test("A removed External folder is dropped from the displayed search while its other filters stay in place", async () => {
     // A folder of the External folder's that a removal left empty, then the External folder itself
     await view("2019", external("archive", external("2019")))
     folders = [external("archive")]
@@ -225,14 +225,14 @@ test("A viewed folder that went with the change is dropped from the search, whic
     )
 })
 
-test("A folder of the Library's own stays in the search, whatever the tree lists of it", async () => {
+test("A Library-managed folder stays in the search even when absent from the tree", async () => {
     await view("trips", external("archive"), own)
     folders = []
     await change({ assetsLeft: true })
     assert.equal(searches[0].get("folderId"), "trips")
 })
 
-test("A read that nobody asked for is not sent while the one that follows a change is out, and does not overtake it", async () => {
+test("Background tree polling neither starts during nor supersedes the reload after a change", async () => {
     await view("archive", external("archive"))
     holds = true
     folders = []
@@ -253,7 +253,7 @@ test("A read that nobody asked for is not sent while the one that follows a chan
     await next
 })
 
-test("What follows a change goes by the latest tree, also where another read was asked for before its own was answered", async () => {
+test("Follow-up after a change uses the latest tree even when another request supersedes its reload", async () => {
     await view("archive", external("archive"))
     holds = true
     folders = []
@@ -274,7 +274,7 @@ test("What follows a change goes by the latest tree, also where another read was
     )
 })
 
-test("A read that nobody asked for leaves the page where it is once the session has ended, and is the last", async (t) => {
+test("When the session ends, background tree polling stops and leaves the current page in place", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] })
     await view("archive", {
         ...external("archive"),
@@ -300,7 +300,7 @@ test("A read that nobody asked for leaves the page where it is once the session 
     assert.deepEqual(sentTo, ["/login?redirect=%2Fr%2Flibrary%3Fview%3Dtriage"])
 })
 
-test("A read that somebody asked for and that failed, after it overtook one that nobody asked for, leaves the tree followed", async (t) => {
+test("A failed manual reload that supersedes polling still leaves the tree under observation", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] })
     const available = {
         ...external("archive"),

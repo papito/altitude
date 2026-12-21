@@ -75,7 +75,7 @@ import altitude.core.util.Util
     asset
   }
 
-  test("A cell names its media type, and a Video's cell wears a play badge and shows its duration") {
+  test("Each result cell shows its media type, and Videos also show a play badge and duration") {
 
     /**
      * Setup:
@@ -196,7 +196,7 @@ import altitude.core.util.Util
         .map(found => if (found.group(1) == null) Eye.Open else Eye.Slashed)
     }
 
-  test("The cell of an External asset says that it is one, on a page scrolled to as on the first, and no other cell does") {
+  test("The first and subsequent result pages mark only External assets with an External badge") {
 
     /**
      * Setup:
@@ -229,7 +229,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The cell of an External asset has its badge and its folder's icon in all results, slashed where its original is away") {
+  test("External assets show a badge and folder icon throughout the results, with a slash when the original is unavailable") {
 
     /**
      * Setup:
@@ -325,7 +325,7 @@ import altitude.core.util.Util
     icon.findAllMatchIn(aboveCells).map(found => (found.group(1).trim, found.after.toString.startsWith(label))).toList
   }
 
-  test("The title of an External folder's results has its icon, as does its filter chip, slashed while it is unavailable") {
+  test("The results title and filter chip show the External folder icon with a slash while the folder is unavailable") {
 
     /**
      * Setup:
@@ -395,7 +395,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Which originals of a page's External assets are away is read in one statement, and in none with no External asset") {
+  test("Each page checks original availability in one query if it contains External assets") {
 
     /**
      * Setup:
@@ -448,7 +448,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A cell has its folder's path, the folders above apart from the folder's own name") {
+  test("A result cell shows its folder name separately from the parent path") {
 
     /**
      * Setup:
@@ -495,7 +495,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Triage shows a Triaged folder's path and the Trash a deleted one's") {
+  test("Triage shows paths for Triaged folders and Trash shows paths for deleted folders") {
 
     /**
      * Setup:
@@ -538,7 +538,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Each cell of an asset has its folder path, on a page scrolled to as on the first, read once for the page") {
+  test("Each page loads folder paths once and shows the path in every asset cell") {
 
     /**
      * Setup:
@@ -661,7 +661,7 @@ import altitude.core.util.Util
 
   private val sequenceOption = """data-app-search-group-by="sequence""""
 
-  test("Group by Sequence heads a group with its first capture and offers Curate from two frames") {
+  test("Grouping by Sequence shows the first capture time and offers Curate for two or more frames") {
 
     /**
      * Setup:
@@ -733,7 +733,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A Sequence whose frames fall under two in the search has no Curate, and one at two has it though the Sequence is larger") {
+    "Curate is offered for a Sequence only when the search matches at least two of its frames") {
 
     /**
      * Setup:
@@ -769,7 +769,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Under Curate own, a Sequence's Curate counts the frames the account owns alone") {
+  test("With Curate own, the Curate action counts only the account's own frames in the Sequence") {
 
     /**
      * Setup:
@@ -831,7 +831,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Group menu offers Sequence in Triage alone, and a Sequence grouping elsewhere is no grouping") {
+  test("Sequence grouping is offered in Triage and ignored elsewhere") {
 
     /**
      * Setup:
@@ -912,7 +912,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Location page marks only its last cell for continuation, though that asset has a cell under an earlier Location") {
+  test("A Location page puts the cursor on its last cell even when that asset also appears under another Location") {
 
     /**
      * Setup:
@@ -1167,7 +1167,7 @@ import altitude.core.util.Util
     () => run("DELETE FROM asset WHERE repository_id = ? AND id LIKE 'seeded-%'", repositoryId)
   }
 
-  test("A first page's total stops at the cap its search counts to, and says so, on the flat grid as on the others") {
+  test("The first page displays the capped search total and indicates the cap in every grid layout") {
 
     /**
      * Setup:
@@ -1403,7 +1403,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An ungrouped page is bounded: rpp out of range is a plain-text 400 error") {
+  test("An ungrouped request with an out-of-range page size returns a plain-text 400") {
 
     /**
      * Setup:
@@ -1451,7 +1451,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Text is sorted by Relevance unless the request says otherwise, and Relevance needs text") {
+  test("Text searches sort by Relevance by default, and Relevance requires text") {
 
     /**
      * Setup:
@@ -1530,7 +1530,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Results carry their Search text and offer the Relevance sort only with it") {
+  test("Results preserve Search text and offer Relevance only when text is present") {
 
     /**
      * Setup:
@@ -1577,7 +1577,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Sort menu offers the last update in both directions, and a page sorted by it continues by its cursor") {
+  test("The Sort menu offers Date Updated in both directions and supports cursor pagination") {
 
     /**
      * Setup:
@@ -1629,7 +1629,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Results carry the request they answer, and a continuation of them none") {
+  test("The first page carries its search request and continuation pages omit it") {
 
     /**
      * Setup:
@@ -1731,7 +1731,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The repository view leaves triaged assets out unless asked, and the triage view refuses triaged=false") {
+  test("Browse excludes triaged assets unless requested, and Triage rejects triaged=false") {
 
     /**
      * Setup:
@@ -1881,7 +1881,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "An ungrouped page carries the cursor of the next until the last page; the first page carries the total and whether it is capped") {
+    "Ungrouped pages carry a cursor until the last page, and the first page reports the total and whether it is capped") {
 
     /**
      * Setup:
@@ -1942,7 +1942,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A first page's thumbnail carries its URL in src and data-src, a continuation's in data-src alone") {
+  test("First-page thumbnails have src and data-src URLs, while subsequent pages use data-src alone") {
 
     /**
      * Setup:
@@ -1975,7 +1975,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An edited asset's thumbnail names its edited Preview by revision, and an unedited one's names none") {
+  test("An edited asset's thumbnail URL includes the Preview revision, while an unedited asset's URL omits it") {
 
     /**
      * Setup:
@@ -2058,7 +2058,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Results open with a title block for their scope, and with the toolbar's total without one") {
+  test("Scoped results show a title block, and unscoped results show the total in the toolbar") {
 
     /**
      * Setup:
@@ -2135,7 +2135,7 @@ import altitude.core.util.Util
   private val selectAll = """<button id="selectAll""""
 
   test(
-    "Select all follows the total where the account holds a Batch op it can be for in the view, and never over a description") {
+    "Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
 
     /**
      * Setup:
@@ -2255,7 +2255,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "Browse and Trash results that find nothing on the grid say so, Browse offering its hidden triaged items when they match") {
+    "Browse and Trash show empty grid results, and Browse links to matching triaged items when hidden") {
 
     /**
      * Setup:
@@ -2503,7 +2503,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A search scoped to an unknown or another repository's Person, folder, album or Location is a 404") {
+  test("A search scoped to an unknown Person, folder, album or Location or one in another Library returns 404") {
 
     /**
      * Setup:
@@ -2546,7 +2546,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A search in a folder that is no longer in the Library says so, and names the parameter for the page to drop") {
+  test("Searching a folder that has left the Library reports the problem and names the parameter to remove") {
 
     /**
      * Setup:
@@ -2609,7 +2609,7 @@ import altitude.core.util.Util
 
   private val mapLayout = Map(Api.Field.Search.LAYOUT -> Const.Search.Layout.MAP)
 
-  test("Several people match the assets of all of them, or of any of them with peopleMatch=any") {
+  test("Multiple people filters require all people by default and any of them with peopleMatch=any") {
 
     /**
      * Setup:
@@ -2690,7 +2690,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A continuation of a filtered search names no filter: only a first page has the title") {
+  test("Only the first page of a filtered search shows the filter title") {
 
     /**
      * Setup:
@@ -2945,7 +2945,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An import time shows in the server's zone, on the day a Date Imported search finds it, in the grid and Detail panel") {
+  test("The grid and Detail panel show Date Imported in the server time zone, matching the day used in search") {
 
     /**
      * Setup:
@@ -2981,7 +2981,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An advanced search's malformed parameters, and its filters in the trash, are plain-text 400s") {
+  test("Malformed Advanced search parameters and filters used in Trash return plain-text 400") {
 
     /**
      * Setup:
@@ -3085,7 +3085,7 @@ import altitude.core.util.Util
   /** The control of a filtered search's title that opens the advanced search panel */
   private val editFilters = "data-app-edit-filters"
 
-  test("A filtered search is titled Search results over a chip per filter, in the order of the panel's fields") {
+  test("A filtered search shows the Search results title and one chip per filter in form order") {
 
     /**
      * Setup:
@@ -3170,7 +3170,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A filtered search's chip reads a date range as its days, an open end as from or until") {
+  test("Date range chips show both dates and use from or until for an open end") {
 
     /**
      * Setup:
@@ -3205,7 +3205,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Only a filtered search is titled by its filters; any other keeps the title of its one scope") {
+  test("Filtered searches show a filter-based title, and other results use their scope's title") {
 
     /**
      * Setup:
@@ -3277,7 +3277,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("In a filtered search an ID that names nothing in the repository has no chip and matches nothing") {
+  test("An unknown ID in a filtered search matches no assets and has no filter chip") {
 
     /**
      * Setup:
@@ -3338,7 +3338,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description's first page shows the still images most like it, most alike first, with their total") {
+  test("The first page of a Describe search ranks still images by similarity and shows their total") {
 
     /**
      * Setup:
@@ -3412,7 +3412,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description in the Triage view shows the triaged images most like it, and says when Triage has none") {
+  test("Describe in Triage ranks triaged images by similarity and shows a notice when none match") {
 
     /**
      * Setup:
@@ -3505,7 +3505,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description that nothing in the repository looks like answers the results with no cell") {
+  test("A Describe search with no matching images returns an empty grid") {
 
     /**
      * Setup:
@@ -3632,7 +3632,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description's pages continue by cursor to the last, each the grid alone") {
+  test("Describe continuation pages contain only the grid and paginate by cursor") {
 
     /**
      * Setup:
@@ -3679,7 +3679,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description's weaker matches open under a group header with their count, on the page that holds their first") {
+  test("Describe shows a header and count for weaker matches on the page where they begin") {
 
     /**
      * Setup:
@@ -3733,7 +3733,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A sorted or grouped description shows its matches in two parts, the weaker ones under their header") {
+  test("Sorting or grouping a Describe search keeps weaker matches in a separate group with its own header") {
 
     /**
      * Setup:
@@ -3828,7 +3828,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A cursor continues its own search alone: a description's, the same filters' without it, or the two together") {
+  test("A cursor can continue only the search that created it, including its description and filters") {
 
     /**
      * Setup:
@@ -3893,7 +3893,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description within filters shows the images most like it among the ones the filters match, titled by the filters") {
+  test("Describe ranks images within the filtered matches and titles results by their filters") {
 
     /**
      * Setup:
@@ -3997,7 +3997,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A description that is blank, too long or beside what it does not take is refused with a 400 saying why") {
+  test("Blank or oversized descriptions and incompatible filters return 400 with an explanation") {
 
     /**
      * Setup:

@@ -205,7 +205,7 @@ import altitude.core.util.Sha256
     Files.createDirectories(directory)
     Files.write(partOf(spec), bytes): Unit
 
-  test("Missing files are downloaded and verified, and a second ensure sends no request") {
+  test("Missing model files are downloaded and verified only once") {
 
     /**
      * Setup:
@@ -238,7 +238,7 @@ import altitude.core.util.Sha256
     server.requests.size shouldBe 2
   }
 
-  test("The downloader's client speaks HTTP/1.1") {
+  test("The downloader uses HTTP/1.1") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.Sha256
     server.requestsOf("/model.onnx").map(_.upgrade) shouldEqual List(None)
   }
 
-  test("The HTTP client is built only for a download, once, and shut down after it") {
+  test("Downloads create a single HTTP client on demand and close it when finished") {
 
     /**
      * Setup:
@@ -318,7 +318,7 @@ import altitude.core.util.Sha256
     server.requestsOf("/model.onnx").size shouldBe 1
   }
 
-  test("A hash mismatch fails at once and leaves neither the file nor its .part") {
+  test("A hash mismatch fails immediately and leaves no final or partial file") {
 
     /**
      * Setup:
@@ -345,7 +345,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A short body that ends cleanly fails at once on its size") {
+  test("A truncated body that ends cleanly fails the size check immediately") {
 
     /**
      * Setup:
@@ -376,7 +376,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A body longer than the pin fails without writing past it") {
+  test("A response body exceeding the pinned size fails without writing past the limit") {
 
     /**
      * Setup:
@@ -409,7 +409,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A declared length that is not the pin fails before the body is read") {
+  test("A declared length that differs from the pinned size fails before reading the body") {
 
     /**
      * Setup:
@@ -449,7 +449,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A .part longer than the pin is dropped and the file downloaded from zero") {
+  test("An oversized partial file is dropped and downloaded again from the start") {
 
     /**
      * Setup:
@@ -472,7 +472,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A .part left by an interrupted start is resumed with a Range request") {
+  test("A partial file from an interrupted download is resumed with a Range request") {
 
     /**
      * Setup:
@@ -505,7 +505,7 @@ import altitude.core.util.Sha256
     server.requestsOf("/whole.tsv") shouldBe empty
   }
 
-  test("A 200 answer to a Range request restarts the file from zero") {
+  test("A 200 response to a Range request restarts the download from the beginning") {
 
     /**
      * Setup:
@@ -529,7 +529,7 @@ import altitude.core.util.Sha256
     server.requestsOf("/model.onnx").map(_.range) shouldEqual List(Some("bytes=100000-"))
   }
 
-  test("A redirect to another host is followed, the Range request with it") {
+  test("A redirect to another host preserves the Range request") {
 
     /**
      * Setup:
@@ -556,7 +556,7 @@ import altitude.core.util.Sha256
     cdn.requestsOf("/blob/model.onnx").map(_.range) shouldEqual List(Some("bytes=60000-"))
   }
 
-  test("A redirected failure names the pinned URL and the host that answered, not its signed path") {
+  test("A failure after a redirect reports the original URL and responding host while omitting the signed path") {
 
     /**
      * Setup:
@@ -581,7 +581,7 @@ import altitude.core.util.Sha256
     (message should not).include("secret")
   }
 
-  test("An I/O error mid-file is retried after 2 seconds and resumes where it stopped") {
+  test("An I/O error during download triggers a two-second delay and resumes at the last offset") {
 
     /**
      * Setup:
@@ -608,7 +608,7 @@ import altitude.core.util.Sha256
     slept.asScala.toList shouldEqual List(2.seconds)
   }
 
-  test("A body that stops arriving mid-file is closed after the stall timeout, retried and resumed") {
+  test("A stalled body is closed after the timeout and the download resumes on retry") {
 
     /**
      * Setup:
@@ -641,7 +641,7 @@ import altitude.core.util.Sha256
     watchdogs.size shouldBe 1
   }
 
-  test("A 503 is retried 2, 4 and 8 seconds apart, then served") {
+  test("A 503 response produces retry delays of 2, 4, and 8 seconds before the successful download") {
 
     /**
      * Setup:
@@ -664,7 +664,7 @@ import altitude.core.util.Sha256
     slept.asScala.toList shouldEqual List(2.seconds, 4.seconds, 8.seconds)
   }
 
-  test("A 429 is retried after its Retry-After, capped at a minute, then served") {
+  test("A 429 response retries after Retry-After, up to one minute") {
 
     /**
      * Setup:
@@ -699,7 +699,7 @@ import altitude.core.util.Sha256
     waits(2) should ((be > 28.seconds).and(be <= 30.seconds))
   }
 
-  test("A 408 is retried after 2 seconds, then served") {
+  test("A 408 response retries after two seconds") {
 
     /**
      * Setup:
@@ -722,7 +722,7 @@ import altitude.core.util.Sha256
     slept.asScala.toList shouldEqual List(2.seconds)
   }
 
-  test("A failed download names the files missing, their URLs and the directory to put them in") {
+  test("A failed download reports the missing files, their URLs, and the destination directory") {
 
     /**
      * Setup:
@@ -761,7 +761,7 @@ import altitude.core.util.Sha256
     slept shouldBe empty
   }
 
-  test("A file still failing after the third retry fails the ensure") {
+  test("The download fails when the third retry still fails") {
 
     /**
      * Setup:
@@ -786,7 +786,7 @@ import altitude.core.util.Sha256
     Files.exists(fileOf(spec)) shouldBe false
   }
 
-  test("A refused connection names its root cause and the host, and keeps it as the cause") {
+  test("A refused connection reports the host and root cause and preserves the exception chain") {
 
     /**
      * Setup:
@@ -818,7 +818,7 @@ import altitude.core.util.Sha256
     slept.asScala.toList shouldEqual List(2.seconds, 4.seconds, 8.seconds)
   }
 
-  test("A directory that cannot be made fails naming the files and the directory") {
+  test("A directory creation failure reports the files and destination directory") {
 
     /**
      * Setup:
@@ -844,7 +844,7 @@ import altitude.core.util.Sha256
     server.requests shouldBe empty
   }
 
-  test("Two threads ensuring the same files at once download each file once") {
+  test("Concurrent requests for the same model files download each file once") {
 
     /**
      * Setup:
@@ -889,7 +889,7 @@ import altitude.core.util.Sha256
     Sha256.hex(fileOf(specs(1))) shouldEqual Sha256.hex(second)
   }
 
-  test("Too little free space for the bytes missing fails before any request") {
+  test("The downloader checks for sufficient free space before making a request") {
 
     /**
      * Setup:
@@ -923,7 +923,7 @@ import altitude.core.util.Sha256
     specs.foreach(spec => Files.exists(fileOf(spec)) shouldBe true)
   }
 
-  test("Each model file is pinned to its release asset or its Hugging Face revision, with a size and a SHA-256") {
+  test("Each model file is pinned to a release asset or Hugging Face revision by size and SHA-256") {
 
     /**
      * Setup:
@@ -966,7 +966,7 @@ import altitude.core.util.Sha256
    */
   private def abs(posix: String): String = Path.of("").toAbsolutePath.getRoot.resolve(posix.stripPrefix("/")).toString
 
-  test("The set lives in models.dir, else in the per-user cache, in a directory named by its tag") {
+  test("Model files use a tag-specific directory under models.dir or the per-user cache") {
 
     /**
      * Setup:
@@ -998,7 +998,7 @@ import altitude.core.util.Sha256
     models.path(ModelFile.Dinov2) shouldEqual Path.of(abs("/srv/models/v1/dinov2_vitb14.onnx"))
   }
 
-  test("A models.dir under ~ is under the home, and no absolute home fails asking for models.dir") {
+  test("models.dir expands ~ against an absolute home path and requires explicit configuration when that path is missing") {
 
     /**
      * Setup:

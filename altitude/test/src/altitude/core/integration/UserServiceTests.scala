@@ -38,7 +38,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class UserServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("An account reads back as added, its email address and username stored beside their name keys") {
+  test("Account reads preserve the email address and username stored alongside their name keys") {
 
     /**
      * Setup:
@@ -77,7 +77,7 @@ import altitude.core.util.Util
     keys("username_key") shouldBe NameKey.of(model.username)
   }
 
-  test("Remembering a Library writes the account only when it is not the one recorded") {
+  test("Remembering the active Library writes the account only if that Library changed") {
 
     /**
      * Setup:
@@ -165,7 +165,7 @@ import altitude.core.util.Util
     } shouldBe 1
   }
 
-  test("A failed account insert names its statement, never the password hash it bound, in its exception or its log") {
+  test("Account insert errors and logs include the statement and omit the bound password hash") {
 
     /**
      * Setup:
@@ -212,7 +212,7 @@ import altitude.core.util.Util
     lines.foreach(_.message should not include hash)
   }
 
-  test("A username keeps to the rule: 3 to 32 ASCII letters, digits, dots, underscores and hyphens") {
+  test("Usernames allow 3 to 32 ASCII letters, digits, dots, underscores and hyphens") {
 
     /**
      * Setup:
@@ -251,7 +251,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Two transactions adding one username at once leave one account") {
+  test("Two concurrent inserts with the same username leave one account") {
 
     /**
      * Setup:
@@ -279,7 +279,7 @@ import altitude.core.util.Util
     } shouldBe List(username)
   }
 
-  test("A login by username finds the account whatever the case it is typed in; a login without an \"@\" is no email") {
+  test("Username login ignores letter case, and only logins containing an @ are treated as email addresses") {
 
     /**
      * Setup:
@@ -307,7 +307,7 @@ import altitude.core.util.Util
       Some(second.persistedId)
   }
 
-  test("An account's name and email address keep to their rules") {
+  test("Account names and email addresses are validated") {
 
     /**
      * Setup:
@@ -333,7 +333,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account is refused at login as a wrong password is") {
+  test("A deactivated account and a wrong password receive the same login refusal") {
 
     /**
      * Setup:
@@ -357,7 +357,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt shouldBe None
   }
 
-  test("A login records the last login time and its event with the client IP; a failed one records its own event") {
+  test("A successful login stores its time, and both outcomes record an event with the client IP") {
 
     /**
      * Setup:
@@ -399,7 +399,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt shouldBe loggedInAt
   }
 
-  test("An account's addition and last login read back as the instants they happened at") {
+  test("Account creation and last-login timestamps round-trip as the same instants") {
 
     /**
      * Setup:
@@ -437,7 +437,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login with a control character fails as a wrong password does, and its event keeps the login printable and short") {
+  test("A login with control characters fails like a wrong password and records a short, printable login") {
 
     /**
      * Setup:
@@ -474,7 +474,7 @@ import altitude.core.util.Util
       .str shouldBe s"${user.username}\\u0000"
   }
 
-  test("The dev user's claims are built from the database on every request, and a failed dev login is not retried at once") {
+  test("Dev login reads claims from the database on every request and delays retrying a failed login") {
 
     /**
      * Setup:
@@ -580,7 +580,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt should not be None
   }
 
-  test("A login whose password changes while it waits to record it fails") {
+  test("Login fails if the password changes while the request waits to record it") {
 
     /**
      * Setup:
@@ -613,7 +613,7 @@ import altitude.core.util.Util
           List("actor", "target").exists(
             column => Option(row(column)).exists(json => ujson.read(json.toString)("id").str == account.persistedId)))
 
-  test("Remembering the Library recorded already does not wait for the SQLite write connection") {
+  test("Remembering the current Library again does not wait for SQLite's write connection") {
 
     /**
      * Setup:

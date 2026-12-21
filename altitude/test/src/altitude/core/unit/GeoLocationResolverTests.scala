@@ -22,7 +22,7 @@ import altitude.core.util.GeoLocationResolver
     actual._2 shouldBe longitude +- 1e-4
   }
 
-  test("DMS descriptions resolve to decimal degrees and the ref decides the hemisphere") {
+  test("DMS coordinates convert to decimal degrees and the reference determines the hemisphere") {
 
     /**
      * Setup:
@@ -47,7 +47,7 @@ import altitude.core.util.GeoLocationResolver
     expect(resolved(sydney*), 33.857, 151.2152)
   }
 
-  test("A phone video's ISO 6709 location resolves in each of its forms, below EXIF GPS") {
+  test("Phone videos support each ISO 6709 location format and prefer EXIF GPS when present") {
 
     /**
      * Setup:
@@ -88,7 +88,7 @@ import altitude.core.util.GeoLocationResolver
     expect((point.latitude, point.longitude), 33.857, 151.2152)
   }
 
-  test("An MP4's decimal coordinates resolve when nothing else places it") {
+  test("MP4 decimal coordinates supply the location when other sources are absent") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.GeoLocationResolver
     expect(resolvedWith("QuickTime Metadata", Map("ISO 6709" -> "somewhere")), 48.8566, 2.3522)
   }
 
-  test("The ref restores the sign a sub-degree description loses") {
+  test("The hemisphere reference restores the sign for coordinates below one degree") {
 
     /**
      * Setup:
@@ -144,7 +144,7 @@ import altitude.core.util.GeoLocationResolver
     expect(resolved(london*), 51.5007, 0.1276)
   }
 
-  test("Descriptions written under another formatting locale still parse") {
+  test("Coordinates parse regardless of the formatting locale") {
 
     /**
      * Setup:
@@ -158,7 +158,7 @@ import altitude.core.util.GeoLocationResolver
     expect(resolved("GPS Latitude" -> "33° 51' 25,2\"", "GPS Longitude" -> "151°12'54,72\""), 33.857, 151.2152)
   }
 
-  test("Missing, partial, garbage, out-of-range and null-island coordinates resolve to None") {
+  test("Missing, incomplete, malformed, out-of-range, and Null Island coordinates are rejected") {
 
     /**
      * Setup:

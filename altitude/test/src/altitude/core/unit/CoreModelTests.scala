@@ -27,7 +27,7 @@ import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Image quality, the perceptual hash and the Sequence travel through JSON, and are absent when unset") {
+  test("JSON preserves Image quality, perceptual hash, and Sequence and omits them when unset") {
 
     /**
      * Setup:
@@ -76,7 +76,7 @@ import altitude.core.service.scan.ExternalReturns
     rereadUnmeasured.sequenceId should be(None)
   }
 
-  test("Scene embeddings travel through JSON as float arrays, and are absent when unset") {
+  test("JSON stores Scene embeddings as float arrays and omits them when unset") {
 
     /**
      * Setup:
@@ -114,7 +114,7 @@ import altitude.core.service.scan.ExternalReturns
     def channel(offset: Int): IArray[Float] = IArray.tabulate(Histogram.BINS)(bin => (bin + offset) / scale)
     Histogram(luminance = channel(0), red = channel(1), green = channel(2), blue = channel(3))
 
-  test("A Histogram travels through its bytes and through JSON, is absent when unset, and refuses another length") {
+  test("A Histogram round-trips through bytes and JSON, is omitted when unset, and rejects invalid byte lengths") {
 
     /**
      * Setup:
@@ -153,7 +153,7 @@ import altitude.core.service.scan.ExternalReturns
     intercept[IllegalArgumentException](Histogram.fromBytes(bytes.dropRight(1)))
   }
 
-  test("A Histogram's relative bytes put its channels on one scale, the tallest bin of the four at the top") {
+  test("A Histogram scales every channel relative to the tallest bin") {
 
     /**
      * Setup:
@@ -175,7 +175,7 @@ import altitude.core.service.scan.ExternalReturns
     List(1, 2, 3).map(channel => relative(channel * Histogram.BINS - 1)) should be(List(243, 247, 251))
   }
 
-  test("Video duration and Face Frame time, quality and enrollment travel through JSON, and the times are absent when unset") {
+  test("JSON preserves video duration and a Face's Frame time, quality, and enrollment and omits unset times") {
 
     /**
      * Setup:
@@ -223,7 +223,7 @@ import altitude.core.service.scan.ExternalReturns
     (face.toJson: Face).isEnrolled should be(false)
   }
 
-  test("The device model comes from EXIF, or from a phone video's QuickTime keys when EXIF has none") {
+  test("The device model comes from EXIF or, for a phone video, from QuickTime metadata") {
 
     /**
      * Setup:
@@ -241,7 +241,7 @@ import altitude.core.service.scan.ExternalReturns
     Asset.getPublicMetadata(ExtractedMetadata()).deviceModel should be(None)
   }
 
-  test("Faces with the same ID are equal and hash alike") {
+  test("Faces with the same ID are equal and have the same hash") {
 
     /**
      * Setup:
@@ -270,7 +270,7 @@ import altitude.core.service.scan.ExternalReturns
     (face.copy(id = Some("2")) == face) should be(false)
   }
 
-  test("Metadata values that differ only in letter case are equal and hash alike") {
+  test("Metadata values that differ only in letter case are equal and have the same hash") {
 
     /**
      * Setup:
@@ -289,7 +289,7 @@ import altitude.core.service.scan.ExternalReturns
     (UserMetadataValue(value = "Lake") == value) should be(false)
   }
 
-  test("A reason of the External folder history is the case of its enum, with each field by its name in snake case") {
+  test("External folder history reasons serialize as enum names with snake_case fields") {
 
     /**
      * Setup:

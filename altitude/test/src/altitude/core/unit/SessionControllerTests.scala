@@ -15,7 +15,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class SessionControllerTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("isValidRedirectUrl should allow valid relative URLs") {
+  test("Redirect validation accepts valid root-relative URLs") {
 
     /**
      * Setup:
@@ -32,7 +32,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("/some/path?query=value") shouldBe true
   }
 
-  test("isValidRedirectUrl should reject protocol-relative URLs") {
+  test("Redirect validation rejects protocol-relative URLs") {
 
     /**
      * Setup:
@@ -47,7 +47,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("//evil.com/path") shouldBe false
   }
 
-  test("isValidRedirectUrl should reject absolute URLs") {
+  test("Redirect validation rejects absolute URLs") {
 
     /**
      * Setup:
@@ -64,7 +64,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("javascript://alert(1)") shouldBe false
   }
 
-  test("isValidRedirectUrl should reject URLs with backslashes") {
+  test("Redirect validation rejects URLs with backslashes") {
 
     /**
      * Setup:
@@ -79,7 +79,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("\\evil.com") shouldBe false
   }
 
-  test("isValidRedirectUrl should reject URLs with control characters") {
+  test("Redirect validation rejects URLs with control characters") {
 
     /**
      * Setup:
@@ -102,7 +102,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("/%09/evil.com") shouldBe true
   }
 
-  test("isValidRedirectUrl should reject empty URLs") {
+  test("Redirect validation rejects empty URLs") {
 
     /**
      * Setup:
@@ -116,7 +116,7 @@ import altitude.core.util.Util
     SessionController.isValidRedirectUrl("") shouldBe false
   }
 
-  test("isValidRedirectUrl should reject URLs that don't start with /") {
+  test("Redirect validation requires a leading slash") {
 
     /**
      * Setup:
@@ -176,7 +176,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login is logged and audited printable: control characters escaped, cut to a length") {
+  test("Login logs and audit entries escape control characters and truncate long values") {
 
     /**
      * Setup:

@@ -56,7 +56,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A digest fed in pieces hashes as the whole") {
+  test("Hashing data in chunks gives the same digest as hashing all bytes at once") {
 
     /**
      * Setup:

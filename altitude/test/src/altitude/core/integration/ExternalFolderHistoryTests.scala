@@ -166,7 +166,7 @@ import altitude.core.util.Util
             text("reason").map(ExternalHistoryReason(_, params)))
       }
 
-  test("An entry of the External folder history is stored as written, with every file of it") {
+  test("External folder history stores each entry with all its files") {
 
     /**
      * Setup:
@@ -205,7 +205,7 @@ import altitude.core.util.Util
     storedFiles(entry.persistedId) shouldBe files.map(told).sortBy(_._2)
   }
 
-  test("An entry of every kind is stored as written, a deletion's with how many assets it took and with no file") {
+  test("External folder history stores every entry kind, including the deletion's asset count and empty file list") {
 
     /**
      * Setup:
@@ -243,7 +243,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("No row of the External folder history is written again: an update is refused, and a delete takes the files") {
+  test("History rows cannot be updated, and deleting an entry removes its files") {
 
     /**
      * Setup:
@@ -286,7 +286,7 @@ import altitude.core.util.Util
     storedFiles(entry.persistedId) shouldBe empty
   }
 
-  test("A scan's removal, a Removal hold and an Admin's removal of what it holds are each one entry, with what and whom it took") {
+  test("History records each scan removal, Removal hold and Admin removal with its files and actor") {
 
     /**
      * Setup:
@@ -359,7 +359,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An edit of the path is an entry, and so is its proof by a scan, which an Admin's decision on its hold says in its own") {
+  test("History records path changes and their confirmation, whether confirmed by scanning or by an Admin") {
 
     /**
      * Setup:
@@ -420,7 +420,7 @@ import altitude.core.util.Util
     namedIn(archive).map(_._2) shouldBe (List.fill(3)(second) ::: List.fill(3)(third) ::: List.fill(2)(fourth)).map(_.toString)
   }
 
-  test("A pause, a resume and a turn of the directory's availability are entries once each way, by whom they were made") {
+  test("History records each pause, resume and change in directory availability once with its actor") {
 
     /**
      * Setup:
@@ -463,7 +463,7 @@ import altitude.core.util.Util
     saidOf(theirs) shouldBe List(Said(Kind.Paused, admin.id, deactivated), Said(Kind.Paused, reason = deactivated))
   }
 
-  test("A deletion, a Restore, Purge now and the end of the windows are entries, with what each took or brought back") {
+  test("History records deletion, Restore, Purge now and Recovery window expiry with their affected assets") {
 
     /**
      * Setup:
@@ -513,7 +513,7 @@ import altitude.core.util.Util
     saidOf(other).filter(_.kind == Kind.WindowEnded) shouldBe List(Said(Kind.WindowEnded, files = gone))
   }
 
-  test("The returns of a scan are one entry, with each file that brought an asset back and each that did not, with why") {
+  test("A scan records one history entry for returning files, with the outcome and reason for each") {
 
     /**
      * Setup:
@@ -564,7 +564,7 @@ import altitude.core.util.Util
     )
   }
 
-  test("The pause of an owner's External folders in every Library is recorded by the account write, in one statement") {
+  test("An account update records pauses across all of its External folders in one statement") {
 
     /**
      * Setup:
@@ -598,7 +598,7 @@ import altitude.core.util.Util
     saidOf(others) shouldBe Nil
   }
 
-  test("A change whose entry cannot be written is not made, and an entry is not kept of a change that rolls back") {
+  test("A failed history write rolls back its change, and a rolled-back change leaves no history entry") {
 
     /**
      * Setup:
@@ -663,7 +663,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An entry of more files than one statement takes is stored whole, in a few statements", Slow) {
+  test("An entry that exceeds the SQL parameter limit stores all its files in batches", Slow) {
 
     /**
      * Setup:
@@ -689,7 +689,7 @@ import altitude.core.util.Util
     } shouldBe "50001"
   }
 
-  test("The prune deletes the entries older than the Setting with their files, in every Library, in one statement for each") {
+  test("Pruning removes old entries and their files with one statement per Library") {
 
     /**
      * Setup:
@@ -730,7 +730,7 @@ import altitude.core.util.Util
     kept shouldBe Map("10 days" -> Some(2), "89 days" -> None, "91 days" -> None, "400 days" -> None, "theirs" -> None)
   }
 
-  test("An entry is not pruned while an asset of it is a Recoverable asset, and is once it has come back or been purged now") {
+  test("Pruning keeps old entries while any of their assets are recoverable") {
 
     /**
      * Setup:
@@ -803,7 +803,7 @@ import altitude.core.util.Util
     afterThePurgeQueue()
   }
 
-  test("A prune that fails in one Library is logged, and the other Libraries are pruned all the same") {
+  test("A pruning failure is logged and leaves pruning in other Libraries unaffected") {
 
     /**
      * Setup:

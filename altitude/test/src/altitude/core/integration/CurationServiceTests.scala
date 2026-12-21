@@ -74,7 +74,7 @@ import altitude.core.service.FaceDetectionService
   /** Writes one asset's row directly, for a state no service leaves it in */
   private def write(sql: String, id: String): Unit = testApp.txManager.withTransaction(update(sql, id))
 
-  test("The queue holds the repository's Sequences, the oldest first capture first") {
+  test("The Library's Curation queue orders Sequences by earliest capture time") {
 
     /**
      * Setup:
@@ -96,7 +96,7 @@ import altitude.core.service.FaceDetectionService
       List((3, capturedAt(0)), (2, capturedAt(180)))
   }
 
-  test("Sequences with one first capture are in the order of their IDs") {
+  test("Sequences with the same first capture time are ordered by ID") {
 
     /**
      * Setup:
@@ -114,7 +114,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(List(canon, nikon).sorted*)
   }
 
-  test("A queued Sequence's cover is its earliest frame by capture time, out of the trash") {
+  test("A queued Sequence uses its earliest frame outside Trash as its cover") {
 
     /**
      * Setup:
@@ -137,7 +137,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.coverId) shouldBe List(middle.persistedId)
   }
 
-  test("An undated Sequence's cover is its first frame imported") {
+  test("An undated Sequence uses its first imported frame as its cover") {
 
     /**
      * Setup:
@@ -153,7 +153,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.coverId) shouldBe List(undated.head.persistedId)
   }
 
-  test("A Sequence leaves the queue under two frames out of the trash, and a restore brings it back") {
+  test("A Sequence leaves the queue below two live frames and returns when a frame is restored") {
 
     /**
      * Setup:
@@ -202,7 +202,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceOf(other), sequenceOf(longer))
   }
 
-  test("A frame whose import did not complete is in no set") {
+  test("An incomplete import is excluded from Curation sets") {
 
     /**
      * Setup:
@@ -224,7 +224,7 @@ import altitude.core.service.FaceDetectionService
     frameIds(curation.selectionSet(ids(other :: frames))) shouldBe frames.init.map(_.persistedId)
   }
 
-  test("Another repository's Sequence and frames are left out") {
+  test("Curation excludes Sequences and frames from other Libraries") {
 
     /**
      * Setup:
@@ -249,7 +249,7 @@ import altitude.core.service.FaceDetectionService
     frameIds(curation.selectionSet(ids(local ++ foreign))) shouldBe local.map(_.persistedId)
   }
 
-  test("A Sequence's set holds its frames out of the trash, in capture order") {
+  test("A Sequence's Curation set lists its live frames in capture order") {
 
     /**
      * Setup:
@@ -281,7 +281,7 @@ import altitude.core.service.FaceDetectionService
   }
 
   test(
-    "An undated Sequence is in the queue after the dated ones, its frames in import order, and its set resolves and reopens as any other") {
+    "Undated Sequences follow dated ones, list frames in import order and support Resolve and Reopen") {
 
     /**
      * Setup:
@@ -327,7 +327,7 @@ import altitude.core.service.FaceDetectionService
     frameIds(curation.sequenceSet(sequenceId)) shouldBe undated.map(_.persistedId)
   }
 
-  test("A set's frames carry their Histograms, a frame not measured has none, and another repository reads none") {
+  test("Curation reads stored Histograms for measured frames in the current Library") {
 
     /**
      * Setup:
@@ -371,7 +371,7 @@ import altitude.core.service.FaceDetectionService
     frames.map(stored)
   }
 
-  test("A Sequence over the window reads its first frames in capture order, and says how many it holds back") {
+  test("A large Sequence lists its earliest frames and counts the remaining frames") {
 
     /**
      * Setup:
@@ -407,7 +407,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(MAX_FRAMES)
   }
 
-  test("Resolving a window recycles only its frames and clears nothing") {
+  test("Resolving part of a large Sequence recycles only its unpicked frames and keeps the Sequence") {
 
     /**
      * Setup:
@@ -451,7 +451,7 @@ import altitude.core.service.FaceDetectionService
     left.heldBack shouldBe 0
   }
 
-  test("A selection keeps its still images in the repository and out of the trash") {
+  test("A selection includes only live still images from the current Library") {
 
     /**
      * Setup:
@@ -476,7 +476,7 @@ import altitude.core.service.FaceDetectionService
     curation.selectionSet(Set.empty) shouldBe None
   }
 
-  test("A selection may hold part of a Sequence and frames with none") {
+  test("A selection can contain part of a Sequence and frames without a Sequence") {
 
     /**
      * Setup:
@@ -497,7 +497,7 @@ import altitude.core.service.FaceDetectionService
       lone.persistedId -> None)
   }
 
-  test("The Faces of hidden and bad-match people are left out") {
+  test("Curation omits Faces from hidden people and bad matches") {
 
     /**
      * Setup:
@@ -565,7 +565,7 @@ import altitude.core.service.FaceDetectionService
     held(curation.sequenceSet(sequenceOf(frames))) shouldBe List(false, true, true, false)
   }
 
-  test("A Curation write that cannot have the database within its limit gives up and saves nothing") {
+  test("A Curation write times out without saving when it cannot acquire the database lock") {
 
     /**
      * Setup:
@@ -617,7 +617,7 @@ import altitude.core.service.FaceDetectionService
     bounded.resolve(Set(frames.head.persistedId), ids(frames.tail), Some(sequenceId)).recycled shouldBe ids(frames.tail)
   }
 
-  test("A set is sorted by the Settings as they are when it is read") {
+  test("A Curation set uses the current Settings for sorting") {
 
     /**
      * Setup:
@@ -645,7 +645,7 @@ import altitude.core.service.FaceDetectionService
   }
 
   test(
-    "The queue, its count, a Sequence's window and its count, and a resolve's locking read go through the Sequence index",
+    "The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index",
     Slow) {
 
     /**
@@ -682,7 +682,7 @@ import altitude.core.service.FaceDetectionService
     withClue(plans.head)(libraryReadsOf(plans.head, "asset_sequence") should be >= 2)
   }
 
-  test("A resolve recycles the others, clears the Picks' Sequence and counts the stats") {
+  test("Resolve recycles unpicked frames, clears the Picks' Sequence and updates Library statistics") {
 
     /**
      * Setup:
@@ -714,7 +714,7 @@ import altitude.core.service.FaceDetectionService
     curation.sequenceSet(sequenceId) shouldBe None
   }
 
-  test("A resolve that fails changes nothing") {
+  test("A failed Resolve changes nothing") {
 
     /**
      * Setup:
@@ -745,7 +745,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceId)
   }
 
-  test("A selection of part of a Sequence leaves its Picks in it and the Sequence in the queue") {
+  test("Resolving part of a Sequence keeps its Picks in the queued Sequence") {
 
     /**
      * Setup:
@@ -768,7 +768,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(3)
   }
 
-  test("A frame already in the trash does not keep a set from holding its Sequence") {
+  test("Resolving every live frame clears the Sequence even when other frames are already in Trash") {
 
     /**
      * Setup:
@@ -795,7 +795,7 @@ import altitude.core.service.FaceDetectionService
     stored(frames.last).isRecycled shouldBe true
   }
 
-  test("A selection of one whole Sequence and part of another decides each alone") {
+  test("Resolving a selection processes each included Sequence independently") {
 
     /**
      * Setup:
@@ -829,7 +829,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("Keep all clears a whole Sequence, and on part of one changes nothing") {
+  test("Keep all clears a complete Sequence and leaves a partial Sequence intact") {
 
     /**
      * Setup:
@@ -862,7 +862,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceOf(part))
   }
 
-  test("A Sequence's resolve leaves a frame sorted out of triage meanwhile, and a selection's recycles it") {
+  test("Resolving a Sequence leaves newly sorted frames in place, while resolving a selection can recycle them") {
 
     /**
      * Setup:
@@ -899,7 +899,7 @@ import altitude.core.service.FaceDetectionService
     selected.tail.map(stored(_).isRecycled) shouldBe List(true, true)
   }
 
-  test("A Sequence's resolve leaves the frames another resolve kept meanwhile, and follows a merge of its Sequence") {
+  test("Resolving a Sequence preserves frames already kept by another Resolve and follows Sequence merges") {
 
     /**
      * Setup:
@@ -932,7 +932,7 @@ import altitude.core.service.FaceDetectionService
     merged.tail.map(stored(_).isRecycled) shouldBe List(true, true)
   }
 
-  test("A resolve whose Pick a grid recycle takes meanwhile is refused and recycles nothing") {
+  test("Resolve fails without recycling any frames if its Pick has already been moved to Trash") {
 
     /**
      * Setup:
@@ -980,7 +980,7 @@ import altitude.core.service.FaceDetectionService
     (frames, completing, complete)
   }
 
-  test("A resolve and a recycle of frames of its set at once both commit") {
+  test("Resolving a Curation set and recycling its frames concurrently both commit") {
 
     /**
      * Setup:
@@ -1012,7 +1012,7 @@ import altitude.core.service.FaceDetectionService
     stored(pick).sequenceId shouldBe None
   }
 
-  test("A reopen and a move of its frames at once both commit") {
+  test("Reopening a Curation set and moving its frames concurrently both commit") {
 
     /**
      * Setup:
@@ -1049,7 +1049,7 @@ import altitude.core.service.FaceDetectionService
       List((false, true, None), (false, true, None))
   }
 
-  test("A frame of the burst completing before a resolve commits is seen by it") {
+  test("Resolve sees a frame that finishes importing before Resolve commits") {
 
     /**
      * Setup:
@@ -1077,7 +1077,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("A frame of the burst completing after a resolve commits joins what it left") {
+  test("A frame imported after Resolve joins the former Sequence and brings the Pick back") {
 
     /**
      * Setup:
@@ -1105,7 +1105,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("A resolve with no Picks, overlapping lists or a Pick that is not live, or a reopen by no outcome's Undo, is refused") {
+  test("Resolve rejects invalid Picks or overlapping lists, and Reopen rejects invalid Undo tokens") {
 
     /**
      * Setup:
@@ -1162,7 +1162,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("A reopen brings back the frames and the Sequences a resolve cleared") {
+  test("Reopening restores recycled frames and re-creates the cleared Sequences") {
 
     /**
      * Setup:
@@ -1206,7 +1206,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(3, 2)
   }
 
-  test("A reopen reports a frame whose content was imported again, and leaves it in the trash") {
+  test("Reopening reports a reimported frame and leaves its previous copy in Trash") {
 
     /**
      * Setup:
@@ -1236,7 +1236,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(3)
   }
 
-  test("A reopen that fails changes nothing") {
+  test("A failed Reopen changes nothing") {
 
     /**
      * Setup:
@@ -1260,7 +1260,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold()
   }
 
-  test("A Pick sorted before a reopen stays sorted") {
+  test("Reopening leaves an already sorted Pick in place") {
 
     /**
      * Setup:
@@ -1290,7 +1290,7 @@ import altitude.core.service.FaceDetectionService
     curation.queue().map(_.members) shouldBe List(2)
   }
 
-  test("A reopen leaves a Pick that a later frame of its burst paired with in the Sequence they formed") {
+  test("Reopening leaves a Pick in the new Sequence it formed with a later frame") {
 
     /**
      * Setup:
@@ -1316,7 +1316,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceId, later.sequenceId.get)
   }
 
-  test("A reopen puts a Pick back only in a Sequence it would not be alone in") {
+  test("Reopening returns a Pick to its Sequence only if it would have another frame") {
 
     /**
      * Setup:
@@ -1339,7 +1339,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold()
   }
 
-  test("A reopen puts the recycled frames back in the albums and Locations they left, a Curation recycling's as well") {
+  test("Reopening restores recycled frames to their former albums and Locations, including frames recycled by Curation") {
 
     /**
      * Setup:
@@ -1386,7 +1386,7 @@ import altitude.core.service.FaceDetectionService
     testApp.service.album.getMemberships(Set(pick)) shouldBe empty
   }
 
-  test("A recycle stamps its frames with one moment, which a restore and a move out of the trash clear") {
+  test("Recycling timestamps all frames together, and restoring or moving them out of Trash clears the timestamp") {
 
     /**
      * Setup:
@@ -1417,7 +1417,7 @@ import altitude.core.service.FaceDetectionService
     testApp.service.library.recycleAssets(Set(third)).recycledAt shouldBe None
   }
 
-  test("An Undo replayed after its frames were restored and recycled again restores nothing and puts nothing back") {
+  test("Replaying Undo after another recycle restores no frames or memberships") {
 
     /**
      * Setup:
@@ -1456,7 +1456,7 @@ import altitude.core.service.FaceDetectionService
     stored(frames.head).sequenceId shouldBe Some(sequenceId)
   }
 
-  test("A later frame of the burst near a recycled frame brings a Pick back into its Sequence") {
+  test("A later frame that matches a recycled frame brings the Pick back into the Sequence") {
 
     /**
      * Setup:

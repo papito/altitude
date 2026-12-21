@@ -53,7 +53,7 @@ import altitude.core.util.ImageMeasurement
 
   private def rowOf(faceId: String): String = s"""data-face-id="$faceId""""
 
-  test("Changing a Face's person answers the People section with the Face under the new person and the result message") {
+  test("Reassigning a Face refreshes the People section with the new Person and a result message") {
 
     /**
      * Setup:
@@ -93,7 +93,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Changing a Face to a name creates the person, and a source left with no Face is reported deleted") {
+  test("Reassigning a Face to a new name creates a Person and reports deletion of an empty source") {
 
     /**
      * Setup:
@@ -128,7 +128,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Removing a Face answers the People section without it, and a second removal is not found") {
+  test("Removing a Face refreshes the People section without it, and removing it again returns 404") {
 
     /**
      * Setup:
@@ -207,7 +207,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A change request names one target, a person by ID or a name of a valid length, and another person") {
+  test("Reassigning a Face requires one target, either a different Person by ID or a valid new name") {
 
     /**
      * Setup:
@@ -248,7 +248,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Naming a Face's Person answers the People section with the new name and the result message") {
+  test("Naming a Face's Person refreshes the People section with the new name and a result message") {
 
     /**
      * Setup:
@@ -292,7 +292,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Merging a Face's Person answers the People section under the destination, its root carrying both people") {
+  test("Merging a Face's Person refreshes the People section under the destination and identifies both people in its root") {
 
     /**
      * Setup:
@@ -341,7 +341,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A name request names the Face's Person by ID and a free name of a valid length, or is refused") {
+  test("Naming a Face's Person requires the Person's ID and an unused name of valid length") {
 
     /**
      * Setup:
@@ -396,7 +396,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A merge request names the Face's Person and a live named Person of this Library, or is refused") {
+  test("Merging a Face's Person requires that Person and an active named Person in the same Library") {
 
     /**
      * Setup:
@@ -472,7 +472,7 @@ import altitude.core.util.ImageMeasurement
   private def detailPanel(host: String, repoId: String, assetId: String): requests.Response =
     requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/$assetId", cookies = testContext.cookies, check = false)
 
-  test("The Detail panel lists the asset's Faces without bad matches, Hidden marked, with its details and its links") {
+  test("The Detail panel lists the asset's Faces with details and links, marks Hidden people and omits bad matches") {
 
     /**
      * Setup:
@@ -573,7 +573,7 @@ import altitude.core.util.ImageMeasurement
   }
 
   test(
-    "The Detail panel of an asset in the trash is read-only, an asset with no Faces says so, and an unknown asset is not found") {
+    "The Detail panel is read-only in Trash, reports no Faces when empty and returns 404 for unknown assets") {
 
     /**
      * Setup:
@@ -659,7 +659,7 @@ import altitude.core.util.ImageMeasurement
   private def htmlUnescaped(value: String): String =
     value.replace("&quot;", "\"").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-  test("The asset detail carries the asset's Edit and whether the account may edit it, as JSON and in the fragment") {
+  test("Asset detail exposes the Edit and whether the account can edit it in JSON and HTML") {
 
     /**
      * Setup:
@@ -752,7 +752,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("The asset detail says that an External asset's original is unavailable while it is, and what cannot be done meanwhile") {
+  test("Asset detail explains when an External original is unavailable and which actions are disabled") {
 
     /**
      * Setup:
@@ -841,7 +841,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A change request whose body is not JSON, not a JSON object or not sent as JSON is a bad request") {
+  test("A Face reassignment returns 400 unless the request body is a JSON object sent as JSON") {
 
     /**
      * Setup:

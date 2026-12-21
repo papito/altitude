@@ -66,7 +66,7 @@ import altitude.core.service.scan.RealPaths
     (System.nanoTime - started).nanos
   }
 
-  test("Each directory is asked anew for its real path, off the caller's thread, and a missing one is as it is written") {
+  test("Real paths are resolved anew off the caller's thread, with the written path used when a directory is missing") {
 
     /**
      * Setup:
@@ -99,7 +99,7 @@ import altitude.core.service.scan.RealPaths
     realPaths.of(Nil) shouldBe empty
   }
 
-  test("Directories that hang are asked once however many ask, and hold each of them for one limit together, and only once") {
+  test("Concurrent callers share one lookup and one timeout for each stalled path") {
 
     /**
      * Setup:
@@ -148,7 +148,7 @@ import altitude.core.service.scan.RealPaths
     } finally hung.foreach(disk.answer)
   }
 
-  test("A directory that hangs is taken to be at the path it last was at, until it answers again") {
+  test("A stalled directory lookup uses the last known real path until the directory responds again") {
 
     /**
      * Setup:

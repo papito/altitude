@@ -51,7 +51,7 @@ import altitude.core.util.Sha256
   private def readsOfMemory(archive: ExternalFolder): Int =
     LoggedLine.tracedDuring(scan(archive)).count(_.message.contains("SELECT * FROM external_file"))
 
-  test("What a scan, a Removal hold and a removal judge the files by is read of every asset, and no asset is read whole") {
+  test("Scanning, a Removal hold and removal read only the asset fields they need to evaluate files") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.util.Sha256
     statusOf(archive) shouldBe ExternalFolderStatus.Available
   }
 
-  test("The import threads are free between two files that the scans read") {
+  test("Scanning frees the import threads between file reads") {
 
     /**
      * Setup:
@@ -140,7 +140,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An original that was given up has no later scan look at every file again, until a file is there that may be it") {
+  test("Scans stop rechecking all files for a missing original until a possible match appears") {
 
     /**
      * Setup:
@@ -176,7 +176,7 @@ import altitude.core.util.Sha256
     assets.originalOf(asset).map(Sha256.hex) shouldBe Some(asset.checksum)
   }
 
-  test("A removal and a deletion write the rows of their assets once, and run as many statements for many assets as for few") {
+  test("Removal and deletion write each affected asset row once and use a fixed number of statements") {
 
     /**
      * Setup:
@@ -248,7 +248,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Restore writes the rows of its assets once, and runs as many statements for many assets as for few") {
+  test("Restore writes each affected asset row once and uses a fixed number of statements") {
 
     /**
      * Setup:

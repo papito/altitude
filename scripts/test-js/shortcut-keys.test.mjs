@@ -24,7 +24,7 @@ const press = (key, code, modifiers = {}) => ({
 })
 const keys = (key, code, modifiers) => keysOf(press(key, code, modifiers))
 
-test("A letter is the letter it types, and on another script's layout the letter of its place", () => {
+test("Letter shortcuts use the typed letter, or the key position on a layout using another script", () => {
     assert.equal(keys("a", "KeyA"), "a")
     assert.equal(keys("A", "KeyA"), "a") // Caps Lock
     // AZERTY types A where QWERTY has Q: the letter typed wins
@@ -44,7 +44,7 @@ test("A letter is the letter it types, and on another script's layout the letter
     assert.equal(keys("é", "KeyE"), "é")
 })
 
-test("Modifiers come first in one order, Ctrl and Cmd are one, and a modifier alone is nothing", () => {
+test("Modifiers follow a fixed order, Ctrl and Cmd are equivalent, and a modifier alone matches nothing", () => {
     assert.equal(keys("z", "KeyZ", { ctrlKey: true }), "mod z")
     assert.equal(keys("z", "KeyZ", { metaKey: true, shiftKey: true }), "mod shift z") // a Mac's Cmd+Shift+Z
     assert.equal(keys("Z", "KeyZ", { ctrlKey: true, shiftKey: true }), "mod shift z")
@@ -57,7 +57,7 @@ test("Modifiers come first in one order, Ctrl and Cmd are one, and a modifier al
     assert.deepEqual(heldModifiersOf(press("Shift", "ShiftLeft", { shiftKey: true, metaKey: true })), ["mod", "shift"])
 })
 
-test("Alt reads a letter by its place, and AltGr types a character", () => {
+test("Alt uses a letter key's position, while AltGr uses the character it types", () => {
     assert.equal(keys("π", "KeyP", { altKey: true }), "alt p") // a Mac's Option+P
     assert.equal(keys("®", "KeyR", { altKey: true }), "alt r")
     assert.equal(keys("Dead", "KeyE", { altKey: true }), "alt e") // Option+E starts an accent
@@ -66,7 +66,7 @@ test("Alt reads a letter by its place, and AltGr types a character", () => {
     assert.equal(keys("\\", "Minus", { ctrlKey: true, altKey: true, altGraph: true }), "\\")
 })
 
-test("A digit with Shift is its place, AZERTY's shifted digit is the digit, and a symbol Shift types is the symbol", () => {
+test("Shift uses the key position for digits, the typed digit on AZERTY and the typed symbol for punctuation", () => {
     assert.equal(keys("!", "Digit1", { shiftKey: true }), "shift 1")
     assert.equal(keys("\"", "Digit2", { shiftKey: true }), "shift 2") // UK
     assert.equal(keys("+", "Digit1", { shiftKey: true }), "shift 1") // Swiss
@@ -79,7 +79,7 @@ test("A digit with Shift is its place, AZERTY's shifted digit is the digit, and 
     assert.equal(keys("+", "NumpadAdd"), "+")
 })
 
-test("Other keys are their names, lowercased", () => {
+test("Other keys use their lowercase names", () => {
     assert.equal(keys(" ", "Space"), "space")
     assert.equal(keys("Enter", "Enter"), "enter")
     assert.equal(keys("ArrowRight", "ArrowRight"), "arrowright")
@@ -88,7 +88,7 @@ test("Other keys are their names, lowercased", () => {
     assert.equal(keys("Escape", "Escape"), "escape")
 })
 
-test("Keys are written as people read them", () => {
+test("Shortcut labels use readable key names", () => {
     assert.equal(keysText("mod shift z"), "Ctrl/Cmd+Shift+Z")
     assert.equal(keysText("alt arrowleft"), "Alt+←")
     assert.equal(keysText("space"), "Space")
@@ -97,7 +97,7 @@ test("Keys are written as people read them", () => {
     assert.equal(keysText(""), "")
 })
 
-test("A press is the shortcut whose keys it is, else the one whose symbol it types with no Ctrl or Cmd", () => {
+test("A keypress first matches its keys, then its typed symbol if Ctrl and Cmd are absent", () => {
     const bindings = {
         "show-original": ["\\"],
         "loupe-up": ["+", "="],

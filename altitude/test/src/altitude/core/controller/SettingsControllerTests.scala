@@ -93,7 +93,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A User and a Guest are refused with 403, without a redirect") {
+  test("Settings Defaults returns 403 without a redirect for Users and Guests") {
 
     /**
      * Setup:
@@ -138,7 +138,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("Every account opens its User Preferences page, with the keyboard shortcuts") {
+  test("Every account can open its User Preferences page and see its keyboard shortcuts") {
 
     /**
      * Setup:
@@ -166,7 +166,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("Without a login the page redirects to the login page, as any page does") {
+  test("User Preferences redirects to the login page without a session") {
 
     /**
      * Setup:
@@ -226,7 +226,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A save writes the values, re-renders the form and announces its success event") {
+  test("A successful save writes the settings, re-renders the form and emits the success event") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A flag or a number sent as JSON true or a number is saved as its text; another JSON type is refused") {
+  test("Settings save JSON booleans and numbers as text and reject other JSON types") {
 
     /**
      * Setup:
@@ -353,7 +353,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A Restart setting saved with another value carries a notice naming the saved and the running value") {
+  test("Changing a Restart setting shows both the saved and running values") {
 
     /**
      * Setup:
@@ -377,7 +377,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("The import parallelism field says what is running and why, on the page and in a save's answer") {
+  test("The import parallelism field explains the running value on the page and after a save") {
 
     /**
      * Setup:
@@ -431,7 +431,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("An Admin opens Library overrides: this engine's Library settings at the Library's values, under its name") {
+  test("Library overrides shows an Admin the Library's name and current settings for its database engine") {
 
     /**
      * Setup:
@@ -483,7 +483,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A save on Library overrides writes the path's Library alone, and the Default's value removes the override") {
+  test("Saving Library overrides affects only the requested Library and removes overrides that match the defaults") {
 
     /**
      * Setup:
@@ -560,7 +560,7 @@ import altitude.core.models.SettingScope
     }
   }
 
-  test("A Setting sent as null on Library overrides follows the Default as it is at the save") {
+  test("Saving a null Library override uses the current default") {
 
     /**
      * Setup:

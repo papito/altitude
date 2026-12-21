@@ -84,7 +84,7 @@ import altitude.core.service.scan.Relocation
     after.values.map(file => file.relPath -> (file.assetId, file.state)).toMap
   }
 
-  test("An asset goes with its original to the path where the content is found") {
+  test("An asset follows its original to the path where its content is found") {
 
     /**
      * Setup:
@@ -119,7 +119,7 @@ import altitude.core.service.scan.Relocation
       Set((Some(indexedAt), Some(goneAt)))
   }
 
-  test("Nothing moves while every original is there, whatever else has its content") {
+  test("An asset stays at its original path while its original remains there") {
 
     /**
      * Setup:
@@ -139,7 +139,7 @@ import altitude.core.service.scan.Relocation
         older("copy-b.png", "B"))) shouldBe Nil
   }
 
-  test("An asset goes with its picture that was renamed for another to take its name, but not with a copy a program left") {
+  test("An asset follows a renamed original when its old path is reused and stays put when a copy was made") {
 
     /**
      * Setup:
@@ -160,7 +160,7 @@ import altitude.core.service.scan.Relocation
     relocated(List(changed("a.png", "A", to = Some("N"), isSamePicture = true), fresh("a.png_original", "A"))) shouldBe Nil
   }
 
-  test("An asset whose file was overwritten by a copy of another asset's goes to any file that has its content") {
+  test("An asset whose original was overwritten with another asset's content moves to a file with its own content") {
 
     /**
      * Setup:
@@ -179,7 +179,7 @@ import altitude.core.service.scan.Relocation
     relocated(List(overwritten), copied = Set("K")) shouldBe Nil
   }
 
-  test("What is known of a rewritten original goes with its asset, and an asset whose refresh was cut off is refreshed there") {
+  test("A rewritten original keeps its recorded state when it moves and resumes an interrupted Refresh there") {
 
     /**
      * Setup:
@@ -206,7 +206,7 @@ import altitude.core.service.scan.Relocation
       List(("b.png", Changed, Some("A"), None, since))
   }
 
-  test("Of several files with the content, the one whose path is most like the old one is it") {
+  test("When several files have the same content, the asset follows the path most like the old one") {
 
     /**
      * Setup:
@@ -242,7 +242,7 @@ import altitude.core.service.scan.Relocation
     )
   }
 
-  test("A copy that was there before becomes the original only once the first is surely gone") {
+  test("A preexisting copy becomes the original only after the old original is confirmed missing") {
 
     /**
      * Setup:
@@ -262,7 +262,7 @@ import altitude.core.service.scan.Relocation
       Map("new.png" -> (Some("asset A"), Indexed))
   }
 
-  test("Files that change names with each other take their assets along") {
+  test("Assets follow their originals when the files exchange names") {
 
     /**
      * Setup:
@@ -294,7 +294,7 @@ import altitude.core.service.scan.Relocation
     relocations.flatMap(_.files).flatMap(_.newChecksum) shouldBe Nil
   }
 
-  test("An original that another was moved over is gone from the place that the other left") {
+  test("An overwritten original is recorded as missing at the former path of the file that replaced it") {
 
     /**
      * Setup:
@@ -323,7 +323,7 @@ import altitude.core.service.scan.Relocation
       Map("b.png" -> (Some("asset A"), Indexed), "c.png" -> (Some("asset B"), Indexed))
   }
 
-  test("An asset whose place another took has what is now at the other's, where a new file is there") {
+  test("A new file at the vacated path is treated as the displaced asset's rewritten original if its content is missing") {
 
     /**
      * Setup:
@@ -351,7 +351,7 @@ import altitude.core.service.scan.Relocation
   }
 
   test(
-    "An original that was rewritten stays at its path though a copy of what it was lies over another one's file since before") {
+    "A rewritten original stays at its path when an older copy can account for a different missing original") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.service.scan.Relocation
       List(("c.png", Some("B"), true, stale.changedAt))
   }
 
-  test("An original that changed and then went is found by what it had last") {
+  test("A rewritten original that later disappears is matched by its last known content or attributes") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ import altitude.core.service.scan.Relocation
       Set((Some("A"), Some("X")), (Some("B"), Some("Y")))
   }
 
-  test("What an asset was made from stays on its volume, where the file that is its original now is on another") {
+  test("An asset retains its original volume when its replacement on another volume has different content") {
 
     /**
      * Setup:
@@ -449,7 +449,7 @@ import altitude.core.service.scan.Relocation
     volumes(List(onCard(gone("card/a.png", "A")), fresh("a.png", "A"))) shouldBe Set(("asset A", "a.png", None))
   }
 
-  test("A file renamed in case alone is the same one though it was rewritten, unless there are two") {
+  test("A case-only rename keeps the same file identity after a rewrite unless there are two candidates") {
 
     /**
      * Setup:
@@ -481,7 +481,7 @@ import altitude.core.service.scan.Relocation
     )
   }
 
-  test("A whole tree that is renamed is as many relocations, each of its own") {
+  test("Renaming a directory tree relocates every original individually") {
 
     /**
      * Setup:

@@ -45,7 +45,7 @@ beforeEach(() => {
     })
 })
 
-test("A tree with no External folder is never read again, and one that has lost its last is not either", () => {
+test("Tree polling stops when there are no External folders, including after the last one disappears", () => {
     follower.follow(treeOf())
     pass(10 * LATER)
     assert.equal(reads, 0)
@@ -56,7 +56,7 @@ test("A tree with no External folder is never read again, and one that has lost 
     assert.equal(reads, 1)
 })
 
-test("One with an External folder is read once a minute, and every 5 seconds while one of them scans", () => {
+test("A tree with External folders refreshes every minute, or every five seconds during a scan", () => {
     follower.follow(treeOf("available", "unavailable"))
     pass(LATER - 1000)
     assert.equal(reads, 0)
@@ -76,7 +76,7 @@ test("One with an External folder is read once a minute, and every 5 seconds whi
     assert.equal(reads, 6)
 })
 
-test("After an action it is read every 5 seconds for 2 minutes, as the scans that follow go on, and then once a minute", () => {
+test("After an action, the tree refreshes every five seconds for two minutes and then every minute", () => {
     follower.follow(treeOf("available"))
     follower.expectChanges()
     follower.follow(treeOf("available"))
@@ -88,13 +88,13 @@ test("After an action it is read every 5 seconds for 2 minutes, as the scans tha
     assert.equal(reads, 25)
 })
 
-test("A change that a read finds has it read soon again", () => {
+test("Detecting a tree change schedules an earlier refresh", () => {
     follower.follow(treeOf("paused"), { hasChanged: true })
     pass(SOON)
     assert.equal(reads, 1)
 })
 
-test("A hidden page asks for nothing, and once it is on show it catches up at once", () => {
+test("A hidden page stops polling and refreshes immediately when visible again", () => {
     follower.follow(treeOf("scanning"))
     document.hidden = true
     pass(10 * LATER)
@@ -109,7 +109,7 @@ test("A hidden page asks for nothing, and once it is on show it catches up at on
     assert.equal(reads, 1)
 })
 
-test("A read that failed is tried again a minute later", () => {
+test("A failed refresh is retried after a minute", () => {
     follower.follow(treeOf("scanning"))
     follower.retry()
     pass(LATER - 1000)
@@ -118,7 +118,7 @@ test("A read that failed is tried again a minute later", () => {
     assert.equal(reads, 1)
 })
 
-test("A read that failed is tried again only while a tree with an External folder is followed", () => {
+test("A failed refresh is retried only while following a tree with an External folder", () => {
     // Before any tree was read, after one with none, and after it was told to stop
     follower.retry()
     follower.follow(treeOf())
@@ -130,7 +130,7 @@ test("A read that failed is tried again only while a tree with an External folde
     assert.equal(reads, 0)
 })
 
-test("Once it was told to stop it reads nothing, on show again or not, until a tree is read another way", () => {
+test("Stopping polling prevents future refreshes, including on visibility changes, until another request loads the tree", () => {
     follower.follow(treeOf("scanning"))
     follower.stop()
     pass(10 * LATER)

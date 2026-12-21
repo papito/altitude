@@ -73,7 +73,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A User and a Guest are refused the dialog and the create, which creates nothing") {
+  test("Users and Guests cannot open the New library dialog or create a Library") {
 
     /**
      * Setup:
@@ -100,7 +100,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Without a login the create is a 401 and creates nothing") {
+  test("Creating a Library without a session returns 401 and creates nothing") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Create adds a Library the Admin can see and sends the browser to its Import page, which records it") {
+  test("Creating a Library gives the Admin access and opens its Import page, which records it as active") {
 
     /**
      * Setup:
@@ -156,7 +156,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A User with the Create Libraries flag creates a Library and opens it, holding every Permission there") {
+  test("A User with Create Libraries can create and open a Library with every Permission") {
 
     /**
      * Setup:
@@ -185,7 +185,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A creator whose Create Libraries flag is taken away after its login is refused the create with a 403") {
+  test("Revoking Create Libraries after login prevents Library creation with a 403") {
 
     /**
      * Setup:
@@ -216,7 +216,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A creator already holding as many grants as an account may re-renders the form with the bound, and creates nothing") {
+  test("A creator at the Library grant limit sees the limit in the form and cannot create another Library") {
 
     /**
      * Setup:
@@ -244,7 +244,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A name the Library name rule refuses re-renders the form with its error and the typed name") {
+  test("An invalid Library name re-renders the form with the submitted name and its error") {
 
     /**
      * Setup:
@@ -275,7 +275,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A name another Library holds re-renders the form with the duplicate error and the typed name") {
+  test("A duplicate Library name re-renders the form with the submitted name and its error") {
 
     /**
      * Setup:

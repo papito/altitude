@@ -66,7 +66,7 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.asReadOnly(countAssets) shouldBe before + 1
   }
 
-  test("A transaction that cannot roll back fails with its own failure, and the next one runs") {
+  test("A failed rollback preserves the transaction's original error and allows the next transaction to run") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.withTransaction(countAssets)
   }
 
-  test("A thread started inside a transaction is outside of it") {
+  test("A thread started inside a transaction does not inherit it") {
 
     /**
      * Setup:
@@ -154,7 +154,7 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.afterCommit(throw IllegalStateException("A failing action outside a transaction"))
   }
 
-  test("An after-rollback action runs once the outermost transaction has failed, whichever part of it did, and never otherwise") {
+  test("An after-rollback action runs only when the outer transaction fails, even if the failure occurs in a nested part") {
 
     /**
      * Setup:
@@ -217,7 +217,7 @@ import altitude.core.transactions.TransactionManager
     ran.toList.drop(2) shouldBe List("run 1, connection false", "run 2, connection false")
   }
 
-  test("A write that a deadlock ends runs again in a transaction of its own, up to its attempts, and a joined one never does") {
+  test("A top-level write retries deadlocks up to its attempt limit, and a nested write propagates the deadlock") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.transactions.TransactionManager
     size shouldBe before + 1
   }
 
-  test("A SQLite write transaction holds the write lock from its start, even when it has only read") {
+  test("A SQLite write transaction holds the write lock from the start, even before its first write") {
 
     /**
      * Setup:
@@ -325,7 +325,7 @@ import altitude.core.transactions.TransactionManager
     (result, waited)
   }
 
-  test("A SQLite writer waits for the write connection past HikariCP's 30 seconds", Slow) {
+  test("A SQLite writer can wait longer than HikariCP's 30-second timeout for the write connection", Slow) {
 
     /**
      * Setup:
@@ -384,7 +384,7 @@ import altitude.core.transactions.TransactionManager
   }
 
   // Slow keeps it out of CI, where it is flaky: on SQLite the write gives up about 3.5 s in, against a bound of 3.9 s
-  test("A write within a limit gives up once its waits together pass the limit, saving nothing", Slow) {
+  test("A write abandons changes when its cumulative waits exceed the time limit", Slow) {
 
     /**
      * Setup:
@@ -459,7 +459,7 @@ import altitude.core.transactions.TransactionManager
     size shouldBe before
   }
 
-  test("A write within a limit waits for a pooled connection no longer than its limit") {
+  test("A write waits for a pooled connection only up to its time limit") {
 
     /**
      * Setup:
@@ -636,7 +636,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("sqlite-vector loads from the folder altitude.native.dir names, and from the classpath when it names none") {
+  test("sqlite-vector loads from altitude.native.dir when set and falls back to the classpath when unset") {
 
     /**
      * Setup:
@@ -711,7 +711,7 @@ import altitude.core.transactions.TransactionManager
     inside.getMessage should include(TransactionManager.NATIVE_DIR_PROPERTY)
     inside.getMessage should include(NativeLibraries.BUILD)
   }
-  test("A PostgreSQL read transaction plans without JIT and with custom plans, and a statement past its time limit is refused") {
+  test("PostgreSQL reads use custom plans without JIT and enforce the statement timeout") {
 
     /**
      * Setup:
@@ -738,7 +738,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A PostgreSQL read transaction takes the largest read statement timeout the Setting allows") {
+  test("A PostgreSQL read accepts the largest configured statement timeout") {
 
     /**
      * Setup:
@@ -757,7 +757,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A PostgreSQL vector search keeps its limit of candidates, up to pgvector's cap, and scans on until the limit is met") {
+  test("A PostgreSQL vector search scans until it meets its candidate limit, up to pgvector's cap") {
 
     /**
      * Setup:
@@ -810,7 +810,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A vector search is a read transaction that a search nested in it joins") {
+  test("A nested search joins the vector search's read transaction") {
 
     /**
      * Setup:

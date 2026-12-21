@@ -350,7 +350,7 @@ import altitude.core.util.Util
 
   private def pathOf(asked: Asked): String = externalFolders.getIncludingDeleted(asked.externalFolderId).path
 
-  test("Every route of the External folders is an Admin's, and tells nobody else of a folder, its history or its files") {
+  test("Only Admins can use External folder routes or see their folders, history and files") {
 
     /**
      * Setup:
@@ -406,7 +406,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A deleted External folder is answered by the routes of its history alone, within its window, and as purged once it is gone") {
+    "Only history routes serve a deleted External folder during recovery and report it as purged once it is gone") {
 
     /**
      * Setup:
@@ -503,7 +503,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin naming another Library's External folder, deleted or not, or an entry of its history, is answered a 404") {
+  test("Admin requests for another Library's External folders or history entries return 404, including deleted folders") {
 
     /**
      * Setup:
@@ -540,7 +540,7 @@ import altitude.core.util.Util
     externalFolders.all() shouldBe empty
   }
 
-  test("An Admin adds and edits an External folder through the form, either starts a scan, and a refusal is under its field") {
+  test("Adding or editing an External folder starts a scan, and invalid fields show their errors") {
 
     /**
      * Setup:
@@ -627,7 +627,7 @@ import altitude.core.util.Util
   private def nameOf(externalFolder: ExternalFolder): String =
     testApp.service.folder.getById(externalFolder.folderId).name
 
-  test("An Admin pauses, resumes, scans and retries an External folder, each answered in words") {
+  test("Pausing, resuming, scanning and retrying an External folder each show a result message") {
 
     /**
      * Setup:
@@ -685,7 +685,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The dialog of an External folder says how it is, what its last scan found, and what an Admin can do") {
+  test("The External folder dialog shows its status, the last scan's findings and the Admin's available actions") {
 
     /**
      * Setup:
@@ -772,7 +772,7 @@ import altitude.core.util.Util
     testContext.addTestFace(person, asset, TestContext.unitVector(asset.persistedId.hashCode)): Unit
   }
 
-  test("An Admin removes the assets on a Removal hold, told until when they can come back, as they were shown them") {
+  test("An Admin can remove the assets shown on a Removal hold and see when their Recovery window ends") {
 
     /**
      * Setup:
@@ -869,7 +869,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The words of a Removal hold fit one file, and a decision is refused while it cannot be made") {
+  test("A Removal hold uses singular wording for one file and rejects decisions while they are unavailable") {
 
     /**
      * Setup:
@@ -953,7 +953,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The dialog says by which rule so many lost files are on hold, and counts what that rule counts") {
+  test("The Removal hold dialog identifies the triggered rule and reports the count it uses") {
 
     /**
      * Setup:
@@ -1012,7 +1012,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A file that is copied into the directory of an External folder shows in the folder tree with nobody asking") {
+  test("A file copied into an External folder appears in the folder tree without a manual scan") {
 
     /**
      * Setup:
@@ -1057,7 +1057,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Once a part of a hold is decided, the dialog says of a rest that no rule would hold that it waits for the Admin") {
+  test("After a partial hold decision, the remaining files still show as awaiting the Admin even below the threshold") {
 
     /**
      * Setup:
@@ -1100,7 +1100,7 @@ import altitude.core.util.Util
     limit(50)
   }
 
-  test("An Admin who accepts changed files is told of the people on the assets that are made anew, and of no other's") {
+  test("Accepting changed files reports the people on recreated assets only") {
 
     /**
      * Setup:
@@ -1135,7 +1135,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The delete of an External folder says what leaves the Library and that the files stay, and then it is gone") {
+  test("Deleting an External folder explains which assets leave the Library and confirms that the files stay on disk") {
 
     /**
      * Setup:
@@ -1251,7 +1251,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "The External folder dialog has no history but a History, which opens it on its side, with an entry's files 50 at a time") {
+    "The External folder dialog links to its own History, where entry files are listed 50 at a time") {
 
     /**
      * Setup:
@@ -1323,7 +1323,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin purges now what an entry of the history keeps recoverable, once asked about how many and told until when") {
+  test("Purge now asks for confirmation with the recoverable asset count and deadline before purging") {
 
     /**
      * Setup:
@@ -1477,7 +1477,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "The History dialog of the root folder lists every External folder's entries with no toggle, and a deleted one's Restore") {
+    "History opened from the root lists all External folders without a scope toggle and offers Restore for deleted folders") {
 
     /**
      * Setup:
@@ -1553,7 +1553,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("History opens on its External folder's side, is read by kinds, days and a cursor, 500 at a time; a bad read is a 400") {
+  test("External folder history supports folder scope, kind and date filters, pages of 500 and a 400 for invalid requests") {
 
     /**
      * Setup:
@@ -1657,7 +1657,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin restores a deleted External folder, told what comes back, and then which assets have the contents of the rest") {
+  test("Restoring an External folder reports which assets return and which existing assets have the same content as the rest") {
 
     /**
      * Setup:
@@ -1769,7 +1769,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A refused Restore says why under its Restore, which keeps the focus, and Purge now of a deleted one comes back to History") {
+    "A rejected Restore shows the error below its focused button, and Purge now returns to History for a deleted folder") {
 
     /**
      * Setup:

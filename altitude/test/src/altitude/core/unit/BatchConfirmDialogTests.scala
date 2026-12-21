@@ -120,7 +120,7 @@ import altitude.core.util.BatchOp
       htmx.html.batch_confirm_dialog(op, count, assets, exceptIds, targets.get(op), picked, external).body
     }
 
-  test("The confirmation dialog words every Batch op but the two adds, for one asset, for several and for none") {
+  test("Confirmation wording handles zero, one, and many assets for each Batch op that requires confirmation") {
 
     /**
      * Setup:
@@ -160,7 +160,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation sets off how many assets it takes and what its folder, album or Location is called") {
+  test("The confirmation emphasizes the asset count and target folder, album, or Location name") {
 
     /**
      * Setup:
@@ -203,7 +203,7 @@ import altitude.core.util.BatchOp
   }
 
   test(
-    "A move's or a recycle's confirmation names the Exclusions it ignores, and no other op's does, beside a count without them") {
+    "Move and Move to Trash confirmations show Exclusions separately from the affected asset count") {
 
     /**
      * Setup:
@@ -233,7 +233,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation of a move or a recycle that leaves External assets says how many it ignores, or why it takes none") {
+  test("Move and Move to Trash confirmations explain how many External assets are skipped or why none can be affected") {
 
     /**
      * Setup:
@@ -283,7 +283,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation's form carries its search, its Exclusions and a move's folder as hidden fields, to its op's route") {
+  test("The confirmation submits the search, Exclusions, and move destination as hidden fields") {
 
     /**
      * Setup:
@@ -321,7 +321,7 @@ import altitude.core.util.BatchOp
     BatchOp.Move.submitUrl("library-1") shouldBe "/htmx/batch/r/library-1/move"
   }
 
-  test("The confirmation of a purge or a restore of picked assets is that of a search's, carrying their IDs in place of one") {
+  test("Purge and Restore confirmations use the same wording for picked assets and submit their IDs in place of a search") {
 
     /**
      * Setup:
@@ -345,7 +345,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation of a purge or a restore of picked assets asks about those still in the Trash, or says none of them is") {
+  test("Purge and Restore confirmations count only picked assets still in the Trash") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.util.BatchOp
     searchesAgain(dialog(BatchOp.Purge, count = 12, picked = Some(14))) shouldBe false
   }
 
-  test("The confirmation's submit runs once and announces one event that names its op, and opening it cannot press its action") {
+  test("The confirmation blocks duplicate submissions, emits the Batch op on success, and opens without focusing its action") {
 
     /**
      * Setup:
@@ -409,7 +409,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The confirmation's success detail says what its folder, album or Location is called, and a move's which folder it is") {
+  test("Success details include the target name and, for a move, the destination folder ID") {
 
     /**
      * Setup:
@@ -453,7 +453,7 @@ import altitude.core.util.BatchOp
       Some(ujson.Obj("op" -> "move", "targetId" -> library.rootFolderId))
   }
 
-  test("An op that names a target has no dialog without one") {
+  test("A Batch op that requires a target has no confirmation dialog when the target is missing") {
 
     /**
      * Setup:

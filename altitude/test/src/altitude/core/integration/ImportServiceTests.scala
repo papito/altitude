@@ -94,7 +94,7 @@ import altitude.core.util.Util
   /** The Import file as stored now, among the files of its Import */
   private def stored(file: ImportFile): ImportFile = testContext.importFiles(file.importId).find(_.id == file.id).get
 
-  test("An Import opened with the number of files to expect keeps it") {
+  test("An Import retains the expected file count supplied when it opens") {
 
     /**
      * Setup:
@@ -134,7 +134,7 @@ import altitude.core.util.Util
     testContext.imports.size shouldBe 4
   }
 
-  test("An opened Import is in progress, with the account that delivers it, its name and its destination") {
+  test("A new Import is in progress and records its importer, name and destination") {
 
     /**
      * Setup:
@@ -239,7 +239,7 @@ import altitude.core.util.Util
     counters(opened) shouldBe (2, 0, 0, 0, 0)
   }
 
-  test("Settling a file gives it its outcome and moves it from pending to that outcome in the Import's counters") {
+  test("Settling a file records its outcome and moves it from the pending count to the outcome count") {
 
     /**
      * Setup:
@@ -290,7 +290,7 @@ import altitude.core.util.Util
     intercept[IllegalArgumentException](imports.settle(failed.persistedId, ImportOutcome.Pending))
   }
 
-  test("A file the pipeline dropped is settled by the cause it was dropped for") {
+  test("An Import file dropped by the pipeline records the reason it was dropped") {
 
     /**
      * Setup:
@@ -380,7 +380,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](imports.close("no-such-import"))
   }
 
-  test("Two files of one Import settling at once are both counted, and the second closes the Import") {
+  test("Concurrently settling two files counts both and closes the Import when the second finishes") {
 
     /**
      * Setup:
@@ -410,7 +410,7 @@ import altitude.core.util.Util
     stored(two).outcome shouldBe ImportOutcome.Failed
   }
 
-  test("The Import history lists the Imports in progress first, then the newest first, as many as it is asked for") {
+  test("Import history lists active Imports first, then the newest remaining Imports, up to the requested limit") {
 
     /**
      * Setup:
@@ -448,7 +448,7 @@ import altitude.core.util.Util
     top(10) shouldBe (List(secondOpen.id, firstOpen.id, secondClosed.id, firstClosed.id), 4)
   }
 
-  test("The Import history's statements read its indexes, with no sort of the whole history") {
+  test("Import history uses indexes and avoids sorting the entire history") {
 
     /**
      * Setup:
@@ -501,7 +501,7 @@ import altitude.core.util.Util
     withClue(closed)(closed should include("import_01"))
   }
 
-  test("The Import history names who delivered each Import, where its files went and whether a restart interrupted it") {
+  test("Import history shows who delivered each Import, its destination and whether a restart interrupted it") {
 
     /**
      * Setup:
@@ -565,7 +565,7 @@ import altitude.core.util.Util
     top.total shouldBe 3
   }
 
-  test("The Import history says the same path of a folder before and after it is deleted for good") {
+  test("Import history preserves the destination path after its folder is permanently deleted") {
 
     /**
      * Setup:
@@ -607,7 +607,7 @@ import altitude.core.util.Util
     shown shouldBe renamed
   }
 
-  test("The Import history reads the paths of its Imports' folders in one statement") {
+  test("Import history reads its destination paths in one statement") {
 
     /**
      * Setup:
@@ -641,7 +641,7 @@ import altitude.core.util.Util
       List("Trips", "Trips › Lisbon", "Work", "Top level", "Trips").map(Some(_))
   }
 
-  test("An Import's files are read from the first in path order, a number at a time, all of them or those of one outcome") {
+  test("Import files paginate in path order and can be filtered by outcome") {
 
     /**
      * Setup:
@@ -682,7 +682,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](imports.filesShown(theirs.persistedId, None, 3))
   }
 
-  test("A change to an Import is told once it has committed, with the Import as committed, and never when it rolls back") {
+  test("Import changes are announced only after commit, with the committed state") {
 
     /**
      * Setup:
@@ -730,7 +730,7 @@ import altitude.core.util.Util
     counts.drop(1).distinct shouldBe List((0, 0, 1, false))
   }
 
-  test("An Import file keeps its path and outcome when its asset is purged, and points at no asset after") {
+  test("Purging an asset clears its Import file's asset reference and preserves the path and outcome") {
 
     /**
      * Setup:
@@ -841,7 +841,7 @@ import altitude.core.util.Util
     query("SELECT count(*) AS n FROM import_file WHERE import_id = ?", anImport.persistedId).head("n").toString.toInt
   }
 
-  test("The prune deletes the closed Imports older than the Import history Setting, with their Import files") {
+  test("Pruning deletes closed Imports older than the Import history Setting and removes their files") {
 
     /**
      * Setup:
@@ -884,7 +884,7 @@ import altitude.core.util.Util
     fileRows(theirs) shouldBe 0
   }
 
-  test("The prune follows the Import history Setting as saved, and keeps every Import when it is 0") {
+  test("Pruning uses the current Import history Setting and keeps every Import when it is zero") {
 
     /**
      * Setup:
@@ -913,7 +913,7 @@ import altitude.core.util.Util
     stored(recentFile).outcome shouldBe ImportOutcome.Imported
   }
 
-  test("A startup fails what a restart interrupted, then prunes the Import history") {
+  test("Startup fails work interrupted by the restart before pruning Import history") {
 
     /**
      * Setup:
@@ -951,7 +951,7 @@ import altitude.core.util.Util
     stored(recentFile).outcome shouldBe ImportOutcome.Imported
   }
 
-  test("A prune that fails at startup does not stop the startup") {
+  test("A pruning failure does not prevent startup") {
 
     /**
      * Setup:
@@ -1004,7 +1004,7 @@ import altitude.core.util.Util
     counters(opened) shouldBe (1, 0, 0, 0, 0)
   }
 
-  test("Another repository's Import and Import files are neither read nor changed, and its asset settles no file") {
+  test("Imports and files from another Library cannot be read or changed, and their assets cannot settle local files") {
 
     /**
      * Setup:
@@ -1046,7 +1046,7 @@ import altitude.core.util.Util
   private def stagedImage(): Path =
     testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
 
-  test("An Import is not opened into a folder in the Trash") {
+  test("An Import cannot open with a destination in Trash") {
 
     /**
      * Setup:
@@ -1066,7 +1066,7 @@ import altitude.core.util.Util
     testContext.imports.size shouldBe 0
   }
 
-  test("A closed Import into a folder deleted for good keeps the path the folder had last, and lets go of it") {
+  test("Permanently deleting the destination of a closed Import clears its reference and retains the last known path") {
 
     /**
      * Setup:
@@ -1094,7 +1094,7 @@ import altitude.core.util.Util
     destinationOf(intoTrips) shouldBe (None, Some("Trips"))
   }
 
-  test("An Import in progress keeps its destination in the Trash, so its files fail and none goes to Triage") {
+  test("An active Import keeps its destination in Trash, fails its files and sends none to Triage") {
 
     /**
      * Setup:
@@ -1130,7 +1130,7 @@ import altitude.core.util.Util
     for (anImport <- List(upload, closed)) destinationOf(anImport) shouldBe (None, Some("Trips › Lisbon"))
   }
 
-  test("The sweep of spent folders leaves an Import into Triage or into a live folder as it is") {
+  test("Folder cleanup leaves Imports into Triage or live folders untouched") {
 
     /**
      * Setup:
@@ -1157,7 +1157,7 @@ import altitude.core.util.Util
     destinationOf(intoTrips) shouldBe (trips.id, None)
   }
 
-  test("Releasing folders stores each one's path on the closed Imports into it alone") {
+  test("Releasing deleted folders stores each path only on closed Imports to that folder") {
 
     /**
      * Setup:
@@ -1197,7 +1197,7 @@ import altitude.core.util.Util
     destinationOf(intoHome) shouldBe (home.id, None)
   }
 
-  test("The database refuses an Import both a folder and the path of one deleted for good") {
+  test("The database rejects an Import with both a live folder reference and a stored deleted-folder path") {
 
     /**
      * Setup:
@@ -1220,7 +1220,7 @@ import altitude.core.util.Util
     destinationOf(intoTrips) shouldBe (None, Some("Trips"))
   }
 
-  test("A sweep of spent folders that fails deletes no folder, and every Import keeps its destination") {
+  test("A failed folder cleanup leaves all folders and Import destinations intact") {
 
     /**
      * Setup:
@@ -1313,7 +1313,7 @@ import altitude.core.util.Util
   private def whileHoldingRow(anImport: Import)(writers: (() => Unit)*): Unit =
     whileHolding(query("SELECT id FROM import WHERE id = ? FOR UPDATE", anImport.persistedId): Unit)(writers*)
 
-  test("A file failed on arrival and the delete of the account that uploads it at once both commit") {
+  test("Recording a file failure on arrival and deleting the uploader's account can commit concurrently") {
 
     /**
      * Setup:
@@ -1349,7 +1349,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(asset.persistedId).ownerUserId shouldBe admin.persistedId
   }
 
-  test("An account's delete and a sweep of spent folders or a prune that writes its Imports at once both commit") {
+  test("Deleting an account can commit concurrently with folder cleanup or pruning that updates its Imports") {
 
     /**
      * Setup:
@@ -1406,7 +1406,7 @@ import altitude.core.util.Util
     left.intersect(List(sweptOf, prunedOf).map(_.persistedId)) shouldBe empty
   }
 
-  test("A Watch folder's removal and a sweep of spent folders or a prune that writes its Imports at once both commit") {
+  test("Removing a Watch folder can commit concurrently with folder cleanup or pruning that updates its Imports") {
 
     /**
      * Setup:
@@ -1450,7 +1450,7 @@ import altitude.core.util.Util
     for (watchFolder <- List(swept, pruned)) intercept[NotFoundException](watchFolders.getById(watchFolder.persistedId))
   }
 
-  test("The delete of a removed External folder and a prune that writes its Imports at once both commit") {
+  test("Finalizing a deleted External folder can commit concurrently with pruning that updates its Imports") {
 
     /**
      * Setup:
@@ -1492,7 +1492,7 @@ import altitude.core.util.Util
     } finally Files.delete(directory)
   }
 
-  test("A sweep of spent folders and a prune that reach the same closed Imports at once both commit") {
+  test("Folder cleanup and pruning can commit concurrently when they reach the same closed Imports") {
 
     /**
      * Setup:
@@ -1531,7 +1531,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An account's delete and the removal of a Watch folder of theirs at once both commit") {
+  test("Deleting an account and removing its Watch folder can commit concurrently") {
 
     /**
      * Setup:
@@ -1567,7 +1567,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](testApp.service.user.getById(owner.persistedId))
   }
 
-  test("An Import of a Watch folder whose removal is under way waits for it and is not opened") {
+  test("Opening an Import waits for concurrent Watch folder removal and fails after removal") {
 
     /**
      * Setup:
@@ -1602,7 +1602,7 @@ import altitude.core.util.Util
     testContext.imports.map(_.id).toSet shouldBe Set(low.id, high.id)
   }
 
-  test("An Import opened into a folder as it is deleted keeps it from the sweep of spent folders, which deletes the others") {
+  test("Opening an Import into a concurrently deleted folder preserves that folder during cleanup") {
 
     /**
      * Setup:
@@ -1646,7 +1646,7 @@ import altitude.core.util.Util
     testContext.imports.map(_.destFolderId) shouldBe List(trips.id)
   }
 
-  test("An upload's Import with a destination takes Organize as well as Import") {
+  test("An upload with a destination folder requires Organize as well as Import") {
 
     /**
      * Setup:
@@ -1684,7 +1684,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An upload into a folder takes no more files once its account holds Organize no longer, and can still be closed") {
+  test("An upload to a folder stops accepting files if the account loses Organize and can still be closed") {
 
     /**
      * Setup:
@@ -1725,7 +1725,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An upload's file whose path holds a NUL is recorded failed under its path made printable, and its name is shown clean") {
+  test("Upload failures escape NUL in recorded file paths and sanitize the upload name") {
 
     /**
      * Setup:
@@ -1769,7 +1769,7 @@ import altitude.core.util.Util
     )
   }
 
-  test("An upload's name and paths are logged with their control characters escaped, so none starts a log line") {
+  test("Upload logs escape control characters in names and paths to keep each entry on one line") {
 
     /**
      * Setup:
@@ -1845,7 +1845,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(stored(topFile).assetId.get).folderId shouldBe clients.persistedId
   }
 
-  test("An uploaded image measured once the Scene embedder is closed fails as interrupted, and nothing of it is kept") {
+  test("Measuring an upload after the Scene embedder closes records an interruption and leaves no imported image") {
 
     /**
      * Setup:
@@ -1877,7 +1877,7 @@ import altitude.core.util.Util
     counters(again) shouldBe (0, 1, 0, 0, 0)
   }
 
-  test("An uploaded file the import queue refuses is recorded failed") {
+  test("A file rejected by the import queue is recorded as failed") {
 
     /**
      * Setup:
@@ -1901,7 +1901,7 @@ import altitude.core.util.Util
     Files.exists(staged) shouldBe false
   }
 
-  test("An uploaded file that fails before it is offered to the import queue is recorded failed") {
+  test("An uploaded file is recorded as failed if it fails before reaching the import queue") {
 
     /**
      * Setup:
@@ -1927,7 +1927,7 @@ import altitude.core.util.Util
     Files.exists(unreadable) shouldBe false
   }
 
-  test("An upload refuses a path with an ignored name, a \"..\" or an empty name, and an empty file") {
+  test("An upload rejects ignored names, parent directory segments, empty path segments and empty files") {
 
     /**
      * Setup:
@@ -1982,7 +1982,7 @@ import altitude.core.util.Util
     testContext.importFiles(opened.persistedId).map(_.relPath).toSet shouldBe fine.toSet
   }
 
-  test("An upload to an Import that takes no more files, or that is not the repository's, stores nothing") {
+  test("Uploading to an Import that is closed to files or belongs to another Library stores nothing") {
 
     /**
      * Setup:
@@ -2005,7 +2005,7 @@ import altitude.core.util.Util
     testContext.importFiles(opened.persistedId) shouldBe empty
   }
 
-  test("An upload's Import takes files from, and is closed by, the account that opened it alone") {
+  test("Only the account that opened an Import can upload files to it or close it") {
 
     /**
      * Setup:
@@ -2050,7 +2050,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "A file sent to an upload whose destination is in the Trash is recorded failed at once, and is neither staged nor queued") {
+    "Uploading to a destination in Trash immediately fails the file without staging or queuing it") {
 
     /**
      * Setup:
@@ -2099,7 +2099,7 @@ import altitude.core.util.Util
     testContext.importFiles(opened.persistedId).size shouldBe 2
   }
 
-  test("A file the page could not send is recorded failed") {
+  test("Uploads record files the page could not send as failed") {
 
     /**
      * Setup:
@@ -2133,7 +2133,7 @@ import altitude.core.util.Util
     testContext.importFiles(opened.persistedId).size shouldBe 2
   }
 
-  test("A duplicate of a copy whose import is not complete is failed, saying the copy is not in the Library") {
+  test("A second copy of a file still being imported fails because the first is absent from the Library") {
 
     /**
      * Setup:

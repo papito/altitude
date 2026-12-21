@@ -50,7 +50,7 @@ import altitude.core.models.SettingType
     super.afterEach()
   }
 
-  test("The seeds load: every Setting has a row whose value is its default, and the snapshot carries the seeds") {
+  test("Loading the defaults seeds every Setting row and the snapshot") {
 
     /**
      * Setup:
@@ -116,7 +116,7 @@ import altitude.core.models.SettingType
     server.externalFolderHistoryDays shouldBe 90
   }
 
-  test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
+  test("The Watch folder scan interval is a Live setting in Operations, measured in whole minutes from 2 to 360") {
 
     /**
      * Setup:
@@ -158,7 +158,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("The External folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
+  test("The External folder scan interval is a Live setting in Operations, measured in whole minutes from 2 to 360") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("The External folder removal limit is a Live setting of the Operations section, in whole files from 1") {
+  test("The External folder removal limit is a Live setting in Operations and accepts whole numbers of files from 1") {
 
     /**
      * Setup:
@@ -233,7 +233,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("The External folder recovery window is a Live setting of the Operations section, in whole days from 30 to 365") {
+  test("The External folder Recovery window is a Live setting in Operations and accepts 30 to 365 whole days") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.models.SettingType
     testApp.settings.server.externalFolderRecoveryDays shouldBe 90
   }
 
-  test("The External folder history Setting is a Live setting of the Operations section, in whole days from 0") {
+  test("The External folder history retention period is a Live setting in Operations, with zero keeping history forever") {
 
     /**
      * Setup:
@@ -366,7 +366,7 @@ import altitude.core.models.SettingType
     (testApp.settings.server.externalFolderHistoryDays, testApp.settings.server.externalFolderRecoveryDays) shouldBe (0, 365)
   }
 
-  test("The Import history Setting is a Live setting of the Operations section, in whole days from 0") {
+  test("The Import history retention period is a Live setting in Operations, with zero keeping history forever") {
 
     /**
      * Setup:
@@ -399,7 +399,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("A save replaces the snapshot and the rows, and a value not submitted keeps its current value") {
+  test("Saving Settings updates the snapshot and rows and preserves omitted values") {
 
     /**
      * Setup:
@@ -440,7 +440,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.faceDetectionMinFaceSize shouldBe 60
   }
 
-  test("An invalid set writes nothing and names every failing field") {
+  test("Invalid settings are reported together and nothing is saved") {
 
     /**
      * Setup:
@@ -491,7 +491,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.faceDetectionMinFaceSize shouldBe 50
   }
 
-  test("The bounding box is at least the smallest face") {
+  test("The bounding box must be at least as large as the minimum face size") {
 
     /**
      * Setup:
@@ -510,7 +510,7 @@ import altitude.core.models.SettingType
       Map(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "200", Settings.FACE_DETECTION_MIN_FACE_SIZE -> "200")) shouldBe empty
   }
 
-  test("The hash distance and the Sequence gap are capped, and an uncapped whole number takes any large value") {
+  test("Hash distance and Sequence gap have caps, while uncapped whole-number Settings accept large values") {
 
     /**
      * Setup:
@@ -536,7 +536,7 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(Settings.IMPORT_HISTORY_DAYS -> "3650")) shouldBe empty
   }
 
-  test("The Sequence Settings open the Triage section, Live on both engines, in the order of the screen") {
+  test("Sequence Settings are Live on both engines and appear first in the Triage section") {
 
     /**
      * Setup:
@@ -564,7 +564,7 @@ import altitude.core.models.SettingType
     testApp.settings.applicable.map(_.name) should contain allElementsOf sequence
   }
 
-  test("A similarity threshold is a cosine, inclusive of -1 and 1") {
+  test("A cosine similarity threshold accepts values from -1 through 1") {
 
     /**
      * Setup:
@@ -592,7 +592,7 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("The Curation thresholds are Live settings of the Triage section, and a test that flags at a value takes no 0") {
+  test("Curation thresholds are Live settings in Triage and reject zero where it would flag every frame") {
 
     /**
      * Setup:
@@ -663,7 +663,7 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(Settings.CURATION_FACE_QUALITY_GAP -> "30")) shouldBe empty
   }
 
-  test("The dark limit is under the bright limit") {
+  test("The dark limit must be lower than the bright limit") {
 
     /**
      * Setup:
@@ -689,7 +689,7 @@ import altitude.core.models.SettingType
   }
 
   test(
-    "The Describe Settings are Live settings of the Search section: a probability, a limit to 10,000 and a ratio from 0 to 1") {
+    "The Describe Settings are Live in Search and validate the probability, result limit and ratio") {
 
     /**
      * Setup:
@@ -768,7 +768,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("A decimal Setting is written in plain notation: 0.00009 is stored and read as typed, never with an exponent") {
+  test("Decimal Settings preserve values such as 0.00009 without using exponents") {
 
     /**
      * Setup:
@@ -815,7 +815,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.searchDescribeMinProbability shouldBe 0.000012
   }
 
-  test("The vector index keeps at least four times the match count, a rule of PostgreSQL alone") {
+  test("PostgreSQL requires the vector index width to be at least four times the match count") {
 
     /**
      * Setup:
@@ -845,7 +845,7 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("The enroll threshold is at least the keep threshold") {
+  test("The enroll threshold must be at least the keep threshold") {
 
     /**
      * Setup:
@@ -883,7 +883,7 @@ import altitude.core.models.SettingType
       Map(Settings.VIDEO_FACES_MAX_SAMPLED_FRAMES -> "2", Settings.VIDEO_FACES_MIN_CLUSTER_FRAMES -> "2")) shouldBe empty
   }
 
-  test("A saved Restart setting reports its saved and running values until the next start; a Live setting never does") {
+  test("Only Restart settings show both saved and running values until restart") {
 
     /**
      * Setup:
@@ -913,7 +913,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
   }
 
-  test("The PostgreSQL-only Settings are the two the plan names") {
+  test("Only vector search width and read statement timeout are exclusive to PostgreSQL") {
 
     /**
      * Setup:
@@ -930,7 +930,7 @@ import altitude.core.models.SettingType
     Settings.all.filter(_.engine.isDefined).foreach(_.engine shouldBe Some(Const.DbEngineName.POSTGRES))
   }
 
-  test("The read statement timeout is at most 2,147,483 seconds, the most PostgreSQL's limit holds in milliseconds") {
+  test("The read statement timeout caps seconds at the largest value PostgreSQL can represent in milliseconds") {
 
     /**
      * Setup:
@@ -953,7 +953,7 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("A submitted value is trimmed, and a number spelled differently is not a change") {
+  test("Saving trims submitted values and treats equivalent numeric forms as unchanged") {
 
     /**
      * Setup:
@@ -1002,7 +1002,7 @@ import altitude.core.models.SettingType
     storedValues(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "60"
   }
 
-  test("A load fails on an invalid stored value and warns about a row the registry does not know") {
+  test("Loading Settings fails on invalid stored values and warns about unknown rows") {
 
     /**
      * Setup:
@@ -1035,7 +1035,7 @@ import altitude.core.models.SettingType
       }
   }
 
-  test("An override holds in its Library alone, and one saved at the Default's value is deleted, so the Default reaches it") {
+  test("A Library override applies only there, and saving the default value removes the override") {
 
     /**
      * Setup:
@@ -1080,7 +1080,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.85
   }
 
-  test("A save of the Defaults that breaks a Library's override is refused under the changed Default, naming the Library") {
+  test("A Default change that invalidates a Library override is refused with the Library's name") {
 
     /**
      * Setup:
@@ -1160,7 +1160,7 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("An override is refused where it breaks a rule of the Library's values, and for a Setting no Library overrides") {
+  test("Saving an override is refused if it violates a Library rule or targets a system-wide Setting") {
 
     /**
      * Setup:
@@ -1216,7 +1216,7 @@ import altitude.core.models.SettingType
     overrideRows(testContext.repository) shouldBe Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600")
   }
 
-  test("A load warns of and ignores an override of a system-wide or unknown Setting, and fails on invalid Library values") {
+  test("Loading Settings warns and skips system-wide or unknown overrides and fails on invalid Library values") {
 
     /**
      * Setup:

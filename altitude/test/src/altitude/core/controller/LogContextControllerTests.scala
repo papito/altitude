@@ -125,7 +125,7 @@ import altitude.core.routes.web.SessionController
     } finally MDC.clear()
   }
 
-  test("A request with no session, or with one that is refused, carries no user") {
+  test("Requests with missing or rejected sessions have no user in their logs") {
 
     /**
      * Setup:
@@ -170,7 +170,7 @@ import altitude.core.routes.web.SessionController
     }
   }
 
-  test("Requests in a row on one thread never carry an earlier request's user or request ID") {
+  test("Requests on a reused thread never inherit a previous request's user or request ID") {
 
     /**
      * Setup:

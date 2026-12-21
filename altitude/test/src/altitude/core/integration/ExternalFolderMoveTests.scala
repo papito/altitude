@@ -47,7 +47,7 @@ import altitude.core.util.Sha256
     result
   }
 
-  test("An asset goes with its file that is renamed, moved, or in a directory that is, and keeps all that is made of it") {
+  test("An asset follows a renamed or moved file or directory and keeps its Library metadata") {
 
     /**
      * Setup:
@@ -134,7 +134,7 @@ import altitude.core.util.Sha256
     assetAt(archive, "Animals/dog.png").id shouldBe before("Pets/dog.png").id
   }
 
-  test("A whole tree renamed at once is neither a removal nor an Import, however many files it has") {
+  test("Renaming a directory tree in one operation creates no removals or Imports, regardless of size") {
 
     /**
      * Setup:
@@ -173,7 +173,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A file or a directory renamed in case or accents alone keeps its asset, and its folder takes the name on the disk") {
+  test("Changing only the case or accents in a path preserves the asset and updates its folder name from disk") {
 
     /**
      * Setup:
@@ -234,7 +234,7 @@ import altitude.core.util.Sha256
     placeOf(dog) shouldBe List("Archive", "Pets")
   }
 
-  test("Of two files of one content that are moved at once, the original takes the asset and the copy stays a copy") {
+  test("When identical files move together, the original retains its asset and the copy stays a duplicate") {
 
     /**
      * Setup:
@@ -267,7 +267,7 @@ import altitude.core.util.Sha256
     allAssets.map(_.id) shouldBe List(asset.id)
   }
 
-  test("An asset goes to an older copy of its file only once the file is surely gone") {
+  test("An asset switches to an older duplicate only once its original is confirmed missing") {
 
     /**
      * Setup:
@@ -311,7 +311,7 @@ import altitude.core.util.Sha256
     workOf(asset.persistedId) shouldBe work
   }
 
-  test("Files that swap names swap assets, and one that is moved over another leaves that one's asset as one that is gone") {
+  test("Swapping file names swaps the asset paths, and overwriting a file leaves its asset marked missing") {
 
     /**
      * Setup:
@@ -353,7 +353,7 @@ import altitude.core.util.Sha256
     originalsOf(archive).keySet shouldBe originals.keySet - under.persistedId
   }
 
-  test("A file that is at its new place only by a later scan takes its asset along all the same") {
+  test("An asset follows a moved file discovered on a later scan") {
 
     /**
      * Setup:
@@ -387,7 +387,7 @@ import altitude.core.util.Sha256
     assetAt(archive, "new.png").id should not be asset.id
   }
 
-  test("A scan that moves and renames an asset and a rename of the account that owns it at once both commit") {
+  test("An asset move and rename can commit concurrently with renaming its owner") {
 
     /**
      * Setup:
@@ -427,7 +427,7 @@ import altitude.core.util.Sha256
     (moved.folderId, moved.fileName, moved.originalOwner.name) shouldBe (beside.folderId, "3.png", renamed.name)
   }
 
-  test("A renamed tree that a stop cut off is read on where it was, and no file of it twice") {
+  test("Scanning resumes a renamed tree after shutdown without reading any file twice") {
 
     /**
      * Setup:
@@ -468,7 +468,7 @@ import altitude.core.util.Sha256
     liveIds shouldBe before.keySet
   }
 
-  test("A move that no folder can follow keeps the asset where it is, and holds up no other") {
+  test("A move to a path without an available Library folder leaves the asset in place and allows other moves") {
 
     /**
      * Setup:
@@ -502,7 +502,7 @@ import altitude.core.util.Sha256
     assets.getById(a.persistedId).isRecycled shouldBe false
   }
 
-  test("A file that changed, or was only touched, before it was moved is its asset's still") {
+  test("A file remains associated with its asset when modified or touched before moving") {
 
     /**
      * Setup:

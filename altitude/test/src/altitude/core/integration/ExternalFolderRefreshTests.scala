@@ -181,7 +181,7 @@ import altitude.core.util.Sha256
       state.renderedVersion shouldBe Some(state.editVersion)
     }
 
-  test("A file rewritten with other metadata is the same asset, with every Face and all that a user gave it") {
+  test("Refreshing after a metadata-only rewrite preserves the asset, Faces and Library metadata") {
 
     /**
      * Setup:
@@ -283,7 +283,7 @@ import altitude.core.util.Sha256
     LoggedLine.during(refreshed(dir, archive)).filter(_.message.contains("efresh")) shouldBe empty
   }
 
-  test("A file rewritten with another picture has its asset be what an import of the file makes, and its people settled") {
+  test("Refreshing a different picture rebuilds imported attributes and reassigns Faces") {
 
     /**
      * Setup:
@@ -358,7 +358,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A person who is in the picture still has the new Face, though they were in no other") {
+  test("A Person still present in a changed picture keeps their identity after Face detection") {
 
     /**
      * Setup:
@@ -400,7 +400,7 @@ import altitude.core.util.Sha256
     jpeg.take(2) ++ Array(0xff, 0xe1, length >> 8, length & 0xff).map(_.toByte) ++ segment ++ jpeg.drop(2)
   }
 
-  test("A picture that its metadata alone turns is another picture, and its Faces are where they are on it now") {
+  test("Changing orientation in metadata triggers a refresh with Faces at their new positions") {
 
     /**
      * Setup:
@@ -438,7 +438,7 @@ import altitude.core.util.Sha256
     preview(asset) should not be shown
   }
 
-  test("A Video's Faces are detected again whatever was rewritten of it") {
+  test("Refreshing a rewritten Video runs Face detection again") {
 
     /**
      * Setup:
@@ -469,7 +469,7 @@ import altitude.core.util.Sha256
     (personOf(after).name, after.personId) shouldBe (Some("Ben"), before.personId)
   }
 
-  test("An Edit stays with its asset whatever its file becomes, with the size it has on the picture there is") {
+  test("Refreshing preserves the saved Edit and recalculates its size for the new image") {
 
     /**
      * Setup:
@@ -512,7 +512,7 @@ import altitude.core.util.Sha256
     edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
   }
 
-  test("A file that becomes no picture leaves its asset as it was, and the External folder says so until it is one again") {
+  test("An unsupported replacement leaves the asset intact and is reported until the file becomes supported") {
 
     /**
      * Setup:
@@ -588,7 +588,7 @@ import altitude.core.util.Sha256
     measured
   }
 
-  test("A refresh that is cut off leaves the asset as it was, or has the next scan refresh it whatever the file is by then") {
+  test("An interrupted refresh preserves the asset and allows a later scan to read the current file") {
 
     /**
      * Setup:
@@ -656,7 +656,7 @@ import altitude.core.util.Sha256
     stateNow._1("checksum") shouldBe Some(Sha256.hex(damon))
   }
 
-  test("A refresh that fails on the last of its writes has written nothing") {
+  test("A failure on the last refresh write rolls back the entire refresh") {
 
     /**
      * Setup:
@@ -705,7 +705,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "An asset whose file becomes a copy of another asset's stays as it was, or goes with its own content where that is there") {
+    "An original replaced with a duplicate preserves its asset or follows its own content if available elsewhere") {
 
     /**
      * Setup:
@@ -764,7 +764,7 @@ import altitude.core.util.Sha256
     (now(a).checksum, originalsOf(archive)(a.persistedId)) shouldBe (own.checksum, "a.png")
   }
 
-  test("A new content that two files have is the asset's that was there, and a picture that was renamed keeps its asset") {
+  test("When refreshed files have the same content, one asset gets the picture and renamed files keep their assets") {
 
     /**
      * Setup:
@@ -816,7 +816,7 @@ import altitude.core.util.Sha256
     now(tagged).checksum shouldBe Sha256.hex(dir.resolve("tagged.png"))
   }
 
-  test("A whole library that a program has written tags into is refreshed unasked, and another one at its paths is held") {
+  test("A bulk metadata rewrite refreshes automatically, while replacing the pictures triggers a hold") {
 
     /**
      * Setup:
@@ -870,7 +870,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Admin who takes the files as they are is told how many assets stay as they were, as copies of others") {
+  test("Accepting changed files reports how many assets stay unchanged because their files are duplicates") {
 
     /**
      * Setup:
@@ -909,7 +909,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Edit is never rendered from a file that its asset is not refreshed to, whichever of the two comes first") {
+  test("An Edit renders only after the asset has been refreshed to match its current original") {
 
     /**
      * Setup:
@@ -966,7 +966,7 @@ import altitude.core.util.Sha256
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("An Edit that is to be rendered while its original is away waits for it, and the asset shows what it did until then") {
+  test("Rendering waits for an unavailable original while the asset retains the last rendered result") {
 
     /**
      * Setup:
@@ -1033,7 +1033,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A file name with a line break starts no line of the log, whatever becomes of the file") {
+  test("A line break in a file name cannot start a new log line") {
 
     /**
      * Setup:
@@ -1076,7 +1076,7 @@ import altitude.core.util.Sha256
       named.exists(_.message.contains(said)) shouldBe true
   }
 
-  test("An asset whose refresh is under way is not offered again by the next scan") {
+  test("Scanning skips an asset whose refresh is already in progress") {
 
     /**
      * Setup:
@@ -1104,7 +1104,7 @@ import altitude.core.util.Sha256
     now(asset).checksum shouldBe Sha256.hex(dir.resolve("photo.png"))
   }
 
-  test("A refresh is begun by no scan of a paused External folder, and one that is under way as it is paused changes nothing") {
+  test("Pausing an External folder prevents refreshes from starting or committing") {
 
     /**
      * Setup:
@@ -1140,7 +1140,7 @@ import altitude.core.util.Sha256
     now(asset).checksum shouldBe Sha256.hex(damon)
   }
 
-  test("A refresh that is under way as the path is edited changes nothing, and the asset is told by the new directory's file") {
+  test("Editing the path cancels a refresh from the old directory and uses the file at the new path") {
 
     /**
      * Setup:
@@ -1173,7 +1173,7 @@ import altitude.core.util.Sha256
     stored(archive).isPathUnproven shouldBe false
   }
 
-  test("A refresh that is under way as its External folder is removed writes nothing, and no file of the asset is left") {
+  test("Deleting an External folder cancels an in-progress refresh and leaves no stored asset files") {
 
     /**
      * Setup:
@@ -1212,7 +1212,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A refresh takes turns with an Edit's save, a Face's correction, a recycle and the removal of the External folder") {
+  test("Refresh serializes with Edit saves, Face corrections, recycling and External folder removal") {
 
     /**
      * Setup:

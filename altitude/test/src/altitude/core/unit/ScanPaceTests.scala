@@ -49,7 +49,7 @@ import altitude.core.service.scan.ScanPace
   private def every(step: FiniteDuration, until: FiniteDuration): Seq[FiniteDuration] =
     Iterator.iterate(Duration.Zero: FiniteDuration)(_ + step).takeWhile(_ <= until).toSeq
 
-  test("A change starts a scan once nothing has changed for 2 seconds, one for all that changed until then") {
+  test("Changes accumulate into one scan after two seconds without a new change") {
 
     /**
      * Setup:
@@ -72,7 +72,7 @@ import altitude.core.service.scan.ScanPace
     scansOf(Seq(0.seconds, 3.seconds)) shouldBe List(2.seconds, 12.seconds)
   }
 
-  test("A directory that is written to without end starts scans ever less often, and after a calm as soon as any") {
+  test("Repeated changes increase the scan interval and a quiet period resets it") {
 
     /**
      * Setup:
@@ -107,7 +107,7 @@ import altitude.core.service.scan.ScanPace
     calmed.last shouldBe 25.minutes + 2.seconds
   }
 
-  test("The longer a scan takes the less often changes start one, so that scans take a tenth of the time at most") {
+  test("Scan pacing limits scans triggered by changes to one tenth of elapsed time") {
 
     /**
      * Setup:
@@ -133,7 +133,7 @@ import altitude.core.service.scan.ScanPace
     scans.take(3) shouldBe List(2.seconds, 30.minutes + 2.seconds, 1.hour + 2.seconds)
   }
 
-  test("A scan that took long, once, keeps the changes from starting one only until another has shown that it does not") {
+  test("A short scan restores faster pacing after a slow scan") {
 
     /**
      * Setup:

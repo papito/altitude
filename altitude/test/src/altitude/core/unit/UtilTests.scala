@@ -12,7 +12,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class UtilTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("A stored moment is shown in the server's zone, on the day a Date Imported range finds it") {
+  test("A stored instant displays on the same local day used by Date Imported ranges") {
 
     /**
      * Setup:
@@ -30,7 +30,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A calendar day reads as weekday, month, day and year, with no zero padding") {
+  test("A calendar day displays the weekday, month, day, and year without zero padding") {
 
     /**
      * Setup:
@@ -46,7 +46,7 @@ import altitude.core.util.Util
     Util.humanReadableDate(LocalDate.parse("2024-12-25")) shouldEqual "Wednesday, December 25, 2024"
   }
 
-  test("A number of minutes reads as minutes under an hour, and as hours with the minutes left from an hour on") {
+  test("Durations under an hour show only minutes and longer durations show hours and remaining minutes") {
 
     /**
      * Setup:
@@ -67,7 +67,7 @@ import altitude.core.util.Util
     Util.minutesText(360) shouldEqual "6 h"
   }
 
-  test("A duration reads as minutes and seconds, with hours only from an hour on") {
+  test("Durations show minutes and seconds and add hours when the duration reaches an hour") {
 
     /**
      * Setup:
@@ -91,7 +91,7 @@ import altitude.core.util.Util
     Util.humanReadableDuration(2 * 3_600_000 + 5 * 60_000 + 7_000) shouldEqual "2:05:07"
   }
 
-  test("A date group's match count reads as a parenthesized item count, singular for one") {
+  test("A Date Group shows its item count in parentheses and uses the singular for one item") {
 
     /**
      * Setup:
@@ -108,7 +108,7 @@ import altitude.core.util.Util
     Util.humanReadableItemCount(342) shouldEqual "(342 items)"
   }
 
-  test("A count reads with what it counts, in the singular for one alone, and its thousands grouped") {
+  test("Counts use thousands separators and the singular label for exactly one") {
 
     /**
      * Setup:

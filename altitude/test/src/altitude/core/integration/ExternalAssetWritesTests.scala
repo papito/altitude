@@ -67,7 +67,7 @@ import altitude.core.util.SearchQuery
   private def movedInto(folder: Folder, moved: Set[String], external: Set[String]): MoveResult =
     MoveResult(folder, moved, RestoreResult(Set.empty, duplicates = Set.empty), external)
 
-  test("A move takes the Library's own assets, leaves the External ones in their folder and names them") {
+  test("Moving a selection moves stored assets and reports External assets left in place") {
 
     /**
      * Setup:
@@ -110,7 +110,7 @@ import altitude.core.util.SearchQuery
     library.moveAssetsToFolder(ids(worked, sorted), trips.persistedId) shouldBe movedInto(trips, ids(sorted), ids(worked))
   }
 
-  test("A recycle takes the Library's own assets, leaves the External ones as they are and names them") {
+  test("Recycling a selection recycles stored assets and reports External assets left in place") {
 
     /**
      * Setup:
@@ -150,7 +150,7 @@ import altitude.core.util.SearchQuery
     rows shouldBe settled
   }
 
-  test("A move and a recycle of a whole search leave its External assets, and their confirmation counts what they take") {
+  test("Moving or recycling a whole search leaves External assets in place and counts only affected assets in the confirmation") {
 
     /**
      * Setup:
@@ -190,7 +190,7 @@ import altitude.core.util.SearchQuery
     rows shouldBe settled
   }
 
-  test("A move of External assets alone to a new folder adds no folder, and adopts and restores none") {
+  test("Moving only External assets to a new folder leaves the folder tree unchanged") {
 
     /**
      * Setup:
@@ -231,7 +231,7 @@ import altitude.core.util.SearchQuery
     stored(mine).folderId shouldBe added.row.persistedId
   }
 
-  test("An External asset is not renamed, and an asset of the Library's own is") {
+  test("Renaming works for stored assets and is refused for External assets") {
 
     /**
      * Setup:
@@ -254,7 +254,7 @@ import altitude.core.util.SearchQuery
     assets.rename(mine.persistedId, "beach.png").fileName shouldBe "beach.png"
   }
 
-  test("What the Library itself holds of an External asset is changed as any asset's is, and its file stays as it was") {
+  test("Updating Library metadata on an External asset leaves its original unchanged") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.util.SearchQuery
     external.map(stored).map(asset => (asset.folderId, asset.fileName)) shouldBe places
   }
 
-  test("No road puts an External asset in Triage or in a Sequence") {
+  test("No operation puts an External asset in Triage or a Sequence") {
 
     /**
      * Setup:
@@ -393,7 +393,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("No road leaves an External asset in the Trash: one is recycled only as it is marked for purging") {
+  test("Recycling an External asset requires marking it for purge in the same operation") {
 
     /**
      * Setup:
@@ -441,7 +441,7 @@ import altitude.core.util.SearchQuery
     external.tail.map(stored) shouldBe asImported.tail
   }
 
-  test("The schema refuses an External asset that is in Triage, in a Sequence, or in the Trash and not marked for purging") {
+  test("The schema rejects External assets in Triage, in a Sequence or in Trash without a purge mark") {
 
     /**
      * Setup:

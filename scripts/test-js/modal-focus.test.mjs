@@ -87,7 +87,7 @@ test("A closing dialog gives the focus back to the control that opened it", asyn
     assert.equal(focused, opener)
 })
 
-test("Where the page built the control again while the dialog was open, the focus goes to the one of its ID that is there now", async () => {
+test("Focus returns to the replacement control with the same ID when the opener is rebuilt", async () => {
     const opener = control("folderMenuCtrl-trips")
     elements[opener.id] = opener
 
@@ -97,7 +97,7 @@ test("Where the page built the control again while the dialog was open, the focu
     assert.equal(focused, again)
 })
 
-test("A control with no ID that has left the page is given nothing, and the control that is gone takes no focus", async () => {
+test("A removed opener without an ID receives no focus", async () => {
     const opener = control("")
 
     await openFrom(opener)
@@ -116,7 +116,7 @@ test("A control with no ID that has left the page is given nothing, and the cont
     assert.equal(focused, null)
 })
 
-test("A dialog a script opens over a popover dialog with the focus in it gives the focus back to the popover's opener", async () => {
+test("A scripted dialog opened over a focused popover returns focus to the popover's opener", async () => {
     const opener = control("personName")
     const field = control("field-name")
     let popoverOpen = false

@@ -15,7 +15,7 @@ import altitude.core.models.MimedPreviewData
 
 @DoNotDiscover class FileStoreServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("The file store takes a file of staging alone, and leaves any other where it is") {
+  test("The file store accepts staged files and leaves files from other locations untouched") {
 
     /**
      * Setup:

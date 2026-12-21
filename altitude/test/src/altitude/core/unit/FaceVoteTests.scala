@@ -34,7 +34,7 @@ import altitude.core.service.FaceRecognitionService.vote
 
   private val recognition = Recognition(matchCount = 5, distanceThreshold = 0.55)
 
-  test("Most votes win, a tie goes to the owner of the nearest candidate, and no candidate is no owner") {
+  test("The most votes win, the nearest candidate breaks ties, and no candidates leave the detection unassigned") {
 
     /**
      * Setup:
@@ -50,7 +50,7 @@ import altitude.core.service.FaceRecognitionService.vote
     vote(List.empty[(String, Double)]) shouldBe None
   }
 
-  test("A detection votes with the stored Faces and the asset's enrolled detections before it, nearest first") {
+  test("Face voting considers stored Faces and earlier enrolled detections, nearest first") {
 
     /**
      * Setup:
@@ -75,7 +75,7 @@ import altitude.core.service.FaceRecognitionService.vote
     assign(detections, matches, recognition, oneFacePerPerson = false).last shouldBe Some(Owner.Started(0))
   }
 
-  test("A match-only detection joins a match or nobody, and votes for no detection after it") {
+  test("A match-only detection can join a matched Person and never votes on later detections") {
 
     /**
      * Setup:
@@ -93,7 +93,7 @@ import altitude.core.service.FaceRecognitionService.vote
       List(Some(Owner.Known("P")), None, Some(Owner.Started(0)))
   }
 
-  test("On a Video, a later detection of a Person already given one is nobody's, and each new Person is numbered") {
+  test("A Video drops duplicate detections of an assigned Person and numbers newly identified People") {
 
     /**
      * Setup:

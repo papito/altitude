@@ -11,7 +11,7 @@ import altitude.core.util.Query
 
 @DoNotDiscover class AssetQueryTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("The triage view holds the triaged assets that are not recycled") {
+  test("Triage contains triaged assets outside Trash") {
 
     /**
      * Setup:
@@ -34,7 +34,7 @@ import altitude.core.util.Query
     viewAssetIds(Const.Search.View.TRIAGE) shouldBe Set(triaged.persistedId)
   }
 
-  test("The trash view holds the recycled assets not yet marked for purging") {
+  test("Trash contains recycled assets that are still awaiting purge") {
 
     /**
      * Setup:
@@ -59,7 +59,7 @@ import altitude.core.util.Query
     viewAssetIds(Const.Search.View.TRASHBIN) shouldBe Set(recycled.persistedId)
   }
 
-  test("The repository view leaves triaged assets out unless asked, and the trash tells them apart") {
+  test("Browse includes triaged assets only on request, and Trash can filter by Triage status") {
 
     /**
      * Setup:

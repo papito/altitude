@@ -97,7 +97,7 @@ import altitude.core.LogSettings
     event
   }
 
-  test("Each logging variable takes its accepted values in either case, trimmed") {
+  test("Logging variables accept supported values regardless of case and surrounding whitespace") {
 
     /**
      * Setup:
@@ -130,7 +130,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("An unset or empty logging variable is its default, and the system property wins over the environment") {
+  test("Empty or unset logging variables use defaults and the system property takes precedence") {
 
     /**
      * Setup:
@@ -176,7 +176,7 @@ import altitude.core.LogSettings
     LEVEL.resolve(none, Map(FORMAT.variable -> "DEBUG")) shouldBe Right("INFO")
   }
 
-  test("An unknown value of a logging variable answers logback the default and fails the start") {
+  test("An unknown logging value gives Logback the default and stops startup") {
 
     /**
      * Setup:
@@ -232,7 +232,7 @@ import altitude.core.LogSettings
       LEVEL.valueOrDefault(none, Map(LEVEL.variable -> level.toLowerCase)) shouldBe level
   }
 
-  test("The prod configuration logs a line of text with an ISO date and zone, and neither colours nor caller data") {
+  test("Production text logs include an ISO timestamp with a time zone and omit colors and caller details") {
 
     /**
      * Setup:
@@ -279,7 +279,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("ALTITUDE_LOG_FORMAT=json logs one JSON object a line") {
+  test("ALTITUDE_LOG_FORMAT=json writes one JSON object per line") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("ALTITUDE_LOG_LEVEL sets the root's level") {
+  test("ALTITUDE_LOG_LEVEL sets the root logger's level") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("With an unknown format or level the prod configuration logs by the defaults") {
+  test("The production logger uses defaults for an unknown format or level") {
 
     /**
      * Setup:
@@ -380,7 +380,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("The dev configuration keeps its own levels and request lines, whatever the logging variables say") {
+  test("Development logging keeps its own levels and request logging regardless of the logging variables") {
 
     /**
      * Setup:
@@ -408,7 +408,7 @@ import altitude.core.LogSettings
     }
   }
 
-  test("A test run is configured by logback-test.xml") {
+  test("Tests load their logging configuration from logback-test.xml") {
 
     /**
      * Setup:

@@ -18,7 +18,7 @@ import altitude.core.models.Permissions
 
   /*
   FIXME: This does not pass within the context of other tests (but will pass on its own) - what state is being shared across tests that is causing this to fail?
-  test("New installation goes to setup page") {
+  test("A new installation redirects to the Setup page") {
     uninitializeInstance()
 
     withServer(App) { host =>
@@ -30,7 +30,7 @@ import altitude.core.models.Permissions
   }
    */
 
-  test("Unauthenticated initialized install is not allowed to access protected route") {
+  test("A protected route requires login after setup") {
 
     /**
      * Setup:
@@ -52,7 +52,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An asset's page is the main page, with or without the Detail panel in its URL") {
+  test("An asset URL opens the main page with or without the Detail panel parameter") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The main page holds the element a Batch op's confirmation is asked for through, in every view") {
+  test("The main page includes the Batch op confirmation host in every view") {
 
     /**
      * Setup:
@@ -120,7 +120,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Move to menus of the two copies of the Batch ops open each its own panel, and no ID is twice on their page") {
+  test("Each Move to menu opens its own panel, and the page has unique IDs") {
 
     /**
      * Setup:
@@ -200,7 +200,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An asset's page sends a client that has not logged in to the login page and back") {
+  test("An asset page redirects anonymous visitors to login and returns them to the asset afterward") {
 
     /**
      * Setup:
@@ -264,7 +264,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The nav marks the entry of the page shown, and a nav reload marks the entry it is asked for") {
+  test("The nav marks the current page, and a nav reload marks the requested entry") {
 
     /**
      * Setup:
@@ -303,7 +303,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Each page's browser tab title names its Library: alone on the main page, after the page's name elsewhere") {
+  test("The browser tab shows the Library name alone on the main page and after the page name elsewhere") {
 
     /**
      * Setup:
@@ -342,7 +342,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Library that does not exist or is another user's is a plain-text Library not found, and JSON for an API request") {
+  test("An unknown or inaccessible Library returns Library not found as plain text or as JSON for an API request") {
 
     /**
      * Setup:
@@ -374,7 +374,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Library ID padded with a space is a Library not found, though the Library is the user's") {
+  test("A Library ID with a trailing space returns Library not found even for an accessible Library") {
 
     /**
      * Setup:
@@ -409,7 +409,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An Admin opens every Library; a User and a Guest only one they hold a grant in") {
+  test("Admins can open any Library, and Users and Guests need a grant in the Library they open") {
 
     /**
      * Setup:
@@ -465,7 +465,7 @@ import altitude.core.models.Permissions
       .toList
 
   test(
-    "The nav's Browse links the current Library's main page, and its Library menu lists the account's Libraries and offers an Admin New library") {
+    "Browse links to the current Library, and the Library menu lists accessible Libraries and offers New library to Admins") {
 
     /**
      * Setup:
@@ -549,7 +549,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A nav reload renders the Library menu's host empty, for the page's built one to take its place, after the Browse link") {
+  test("A nav reload leaves the Library menu host empty after the Browse link so the page can reinsert the menu") {
 
     /**
      * Setup:
@@ -584,7 +584,7 @@ import altitude.core.models.Permissions
   private def landing(host: String): Seq[String] =
     requests.get(s"$host/", cookies = testContext.cookies, maxRedirects = 0, check = false).headers("location")
 
-  test("`/` opens the last active Library, and after a page load of another, that one, with the same login") {
+  test("The root route opens the last active Library and follows changes made in the same session") {
 
     /**
      * Setup:
@@ -610,7 +610,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("`/` falls back to the first Library by name when the last active one is another user's or gone, and records it") {
+  test("The root route falls back to and records the first accessible Library by name when the last active one is unavailable") {
 
     /**
      * Setup:
@@ -641,7 +641,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A login and `/` of a user who can see no Library end in a plain not found, not a server error") {
+  test("Login and the root route return a plain-text 404 when the user cannot access any Library") {
 
     /**
      * Setup:
@@ -670,7 +670,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Each full page of a Library records it as the last active one; a reload, a partial and an API call write nothing") {
+  test("Only full Library page loads record the last active Library") {
 
     /**
      * Setup:
@@ -721,7 +721,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A full page of a Library answers though recording it as the last active one fails") {
+  test("A full Library page still loads when recording it as the last active Library fails") {
 
     /**
      * Setup:

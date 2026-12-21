@@ -101,7 +101,7 @@ import altitude.core.util.Sha256
     eventually(testContext.isExternalFolderWorking(archive.persistedId, service) shouldBe false)
   }
 
-  test("The daily job purges a Recoverable asset whose window has ended, and none while its file may be there unseen") {
+  test("The daily job purges an expired Recoverable asset only after ruling out its unseen original") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A start purges what has ended once its scans have walked, and nothing while the drive is away") {
+  test("Startup purges expired Recoverable assets after scanning and leaves them intact while the drive is away") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.util.Sha256
     purged(gone)
   }
 
-  test("A change of the window's Setting moves the end of every Recoverable asset, those removed before it too") {
+  test("Changing the Recovery window Setting updates expiration for existing Recoverable assets") {
 
     /**
      * Setup:
@@ -358,7 +358,7 @@ import altitude.core.util.Sha256
     purged(gone)
   }
 
-  test("A deleted External folder's Recoverable assets are purged by the clock, however many, and then the folder is deleted") {
+  test("Expiration purges all Recoverable assets of a deleted External folder and then removes the folder") {
 
     /**
      * Setup:
@@ -398,7 +398,7 @@ import altitude.core.util.Sha256
     statements.distinct should have size 1
   }
 
-  test("The daily job moves the covers off the Faces of a Recoverable asset where its removal left them") {
+  test("The daily purge reassigns covers left on Faces of Recoverable assets") {
 
     /**
      * Setup:
@@ -451,7 +451,7 @@ import altitude.core.util.Sha256
     RecoveryWindow.of(testApp.settings.server).endOf(removedAt)
   }
 
-  test("Purge now purges at once a Recoverable asset, a set of them, or a deleted External folder's, before their windows end") {
+  test("Purge now immediately removes a Recoverable asset, a set of assets or those of a deleted External folder") {
 
     /**
      * Setup:
@@ -514,7 +514,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Purge now and its confirmation are refused once what they name came back or was purged, and change nothing then") {
+  test("Purge now and its confirmation reject assets that have already returned or been purged") {
 
     /**
      * Setup:
@@ -626,7 +626,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("The confirmation of Purge now counts what goes with the assets, and Purge now takes the very assets it counted or none") {
+  test("Purge now confirms what will be removed and proceeds only for the exact assets it counted") {
 
     /**
      * Setup:
@@ -717,7 +717,7 @@ import altitude.core.util.Sha256
     query("SELECT unnest(pg_blocking_pids(?::int)) AS pid", backend).map(_("pid").toString)
   }
 
-  test("A return and the end of its window take turns, whichever is first, and the asset either comes back or is purged") {
+  test("An asset return and its expiration serialize so the asset either returns or is purged") {
 
     /**
      * Setup:
@@ -819,7 +819,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A return and Purge now of its asset take turns, whichever is first, and the asset either comes back or is purged") {
+  test("An asset return and Purge now serialize so the asset either returns or is purged") {
 
     /**
      * Setup:
@@ -882,7 +882,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A failure or a stop as the windows end leaves the assets recoverable, or marked for purging for the next start") {
+  test("An interruption at expiration leaves assets recoverable or marked for purge on startup") {
 
     /**
      * Setup:

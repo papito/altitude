@@ -9,7 +9,7 @@ import altitude.core.DataScrubber
 
 @DoNotDiscover class DataScrubberTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Test data scrubbing in bulk") {
+  test("Bulk scrubbing trims both fields and lowercases only the configured field") {
 
     /**
      * Setup:

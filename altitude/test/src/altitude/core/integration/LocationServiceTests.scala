@@ -44,7 +44,7 @@ import altitude.core.util.SearchQuery
   /** A triaged asset in no folder, with no file */
   private def triagedAsset(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
 
-  test("Names are trimmed and cannot be empty, for Locations and categories") {
+  test("Location and Category names are trimmed and cannot be empty") {
 
     /**
      * Setup:
@@ -83,7 +83,7 @@ import altitude.core.util.SearchQuery
     category.longitude shouldEqual None
   }
 
-  test("A Location and a category are stored with their triaged flag, off unless they carry it") {
+  test("Locations and Categories store the triaged flag and default to false") {
 
     /**
      * Setup:
@@ -157,7 +157,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A Location added in Browse under the name of a Triaged Location is that Location, with its own pin and Category") {
+  test("Adding a Location in Browse adopts a Triaged Location with the same name and preserves its pin and Category") {
 
     /**
      * Setup:
@@ -200,7 +200,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](addLocation("Rome")).message shouldBe None
   }
 
-  test("A Category added in Browse under the name of a Triaged Category is that Category, its Locations left triaged") {
+  test("Adding a Category in Browse adopts a Triaged Category with the same name and leaves its Locations triaged") {
 
     /**
      * Setup:
@@ -233,7 +233,7 @@ import altitude.core.util.SearchQuery
     locations.addOrAdoptCategory("Portugal").adopted shouldBe false
   }
 
-  test("A name held by a Triaged Location or Category is a duplicate in Triage, and in Browse for the other kind, saying so") {
+  test("Triage reports duplicate triaged names, and Browse reports them when the entity types differ") {
 
     /**
      * Setup:
@@ -280,7 +280,7 @@ import altitude.core.util.SearchQuery
     isTriaged(rome) shouldBe true
   }
 
-  test("Entering Browse clears the triaged flag of the Locations and of their Categories, writing only flagged ones") {
+  test("Entering Browse clears the triaged flag on Locations and Categories and updates only flagged rows") {
 
     /**
      * Setup:
@@ -332,7 +332,7 @@ import altitude.core.util.SearchQuery
     isTriaged(foreign) shouldBe true
   }
 
-  test("A Location added in Browse into a triaged Category takes the Category into Browse") {
+  test("Adding a Location in Browse to a Triaged Category brings the Category into Browse") {
 
     /**
      * Setup:
@@ -361,7 +361,7 @@ import altitude.core.util.SearchQuery
     triaged shouldBe Set("Spain", "Rome")
   }
 
-  test("A Location of Browse moved into a triaged Category takes the Category into Browse") {
+  test("Moving a Browse Location into a Triaged Category brings the Category into Browse") {
 
     /**
      * Setup:
@@ -436,7 +436,7 @@ import altitude.core.util.SearchQuery
     locations.getAssetIds(rome.persistedId) shouldBe Set(inTriage.persistedId, sorted.persistedId)
   }
 
-  test("A Triaged Location moved into a triaged Category while it enters Browse takes the Category with it") {
+  test("Moving a Location into a Triaged Category as the Location enters Browse brings the Category into Browse too") {
 
     /**
      * Setup:
@@ -474,7 +474,7 @@ import altitude.core.util.SearchQuery
     (locations.getById(madrid.persistedId): Location).categoryId shouldBe Some(spain.persistedId)
   }
 
-  test("An asset added to a Triaged Location while it is sorted takes the Location into Browse") {
+  test("Adding an asset to a Triaged Location as the asset is sorted brings the Location into Browse") {
 
     /**
      * Setup:
@@ -527,7 +527,7 @@ import altitude.core.util.SearchQuery
   private def lockRow(location: Location): Unit =
     query("SELECT id FROM location WHERE id = ? FOR UPDATE", location.persistedId): Unit
 
-  test("A Category deleted while its Triaged Location enters Browse does not deadlock with the entry") {
+  test("Deleting a Category and bringing one of its Triaged Locations into Browse do not deadlock") {
 
     /**
      * Setup:
@@ -561,7 +561,7 @@ import altitude.core.util.SearchQuery
     (entered.categoryId, entered.isTriaged) shouldBe (None, false)
   }
 
-  test("A Category deleted while two of its Triaged Locations enter Browse does not deadlock with the entry") {
+  test("Deleting a Category and bringing two of its Triaged Locations into Browse do not deadlock") {
 
     /**
      * Setup:
@@ -623,7 +623,7 @@ import altitude.core.util.SearchQuery
   }
 
   test(
-    "A Location or category name with a control character, longer than 250 characters in NFC, or of too long a name key, is refused") {
+    "Location and Category names reject control characters, more than 250 characters in NFC or an oversized name key") {
 
     /**
      * Setup:
@@ -655,7 +655,7 @@ import altitude.core.util.SearchQuery
     listedNames shouldEqual List("Existing")
   }
 
-  test("An asset's Locations are read in path order with their category names, and an asset in none has none") {
+  test("An asset's Locations are listed in path order with Category names, and an unassigned asset has none") {
 
     /**
      * Setup:
@@ -688,7 +688,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getLocationsOfAsset(inNone.persistedId) shouldBe Nil
   }
 
-  test("Locations and categories are listed in natural order on both engines, a renamed one by its new name") {
+  test("Locations and Categories appear in natural order on both engines, using their current names") {
 
     /**
      * Setup:
@@ -713,7 +713,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getAll.map(_.name) shouldEqual names
   }
 
-  test("Categories and Locations share one case-insensitive name pool per repository") {
+  test("Categories and Locations share one case-insensitive name pool per Library") {
 
     /**
      * Setup:
@@ -749,7 +749,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.location.getById(location.persistedId): Location).name shouldEqual "PARIS"
   }
 
-  test("Location and category names that differ only by case fold, canonical form or compatibility form are duplicates") {
+  test("Location and Category names that differ only by case fold, canonical form or compatibility form are duplicates") {
 
     /**
      * Setup:
@@ -819,7 +819,7 @@ import altitude.core.util.SearchQuery
     addLocation("\uFF33ummer").name shouldBe "\uFF33ummer"
   }
 
-  test("A Location needs a pin in range") {
+  test("A Location requires a pin with valid coordinates") {
 
     /**
      * Setup:
@@ -865,7 +865,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A Location can be added under a category, and only under a category") {
+  test("A Location can only have a Category as its parent") {
 
     /**
      * Setup:
@@ -899,7 +899,7 @@ import altitude.core.util.SearchQuery
     categoryNames(sibling.persistedId) shouldEqual None
   }
 
-  test("Move a Location to a category and back to the top level") {
+  test("A Location can move into a Category and back to the top level") {
 
     /**
      * Setup:
@@ -945,7 +945,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Rename a Location and a category") {
+  test("A Location and a Category can each be renamed") {
 
     /**
      * Setup:
@@ -970,7 +970,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Deleting a category moves its Locations to the top level") {
+  test("Deleting a Category moves its Locations to the top level") {
 
     /**
      * Setup:
@@ -1090,7 +1090,7 @@ import altitude.core.util.SearchQuery
     asset.isRecycled shouldBe false
   }
 
-  test("A whole search is added to a Location, taking a Triaged one into Browse, and removed from it, and no other asset is") {
+  test("Adding and removing a whole search changes only matching memberships and brings the Location into Browse") {
 
     /**
      * Setup:
@@ -1125,7 +1125,7 @@ import altitude.core.util.SearchQuery
     locations.getAssetIds(rome.persistedId) shouldBe search.left
   }
 
-  test("Location memberships over a whole search wait for the tree's turn, holding no row, and read their matches after it") {
+  test("Location membership changes for a whole search wait for the folder tree lock before reading matches or locking rows") {
 
     /**
      * Setup:
@@ -1157,7 +1157,7 @@ import altitude.core.util.SearchQuery
     locations.getAssetIds(emptied.persistedId) shouldBe Set.empty
   }
 
-  test("Recycled and unknown assets are not added, and a category holds no assets") {
+  test("Location membership skips recycled and unknown assets, and Categories cannot hold assets") {
 
     /**
      * Setup:
@@ -1190,7 +1190,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getAssetIds(category.persistedId) shouldEqual Set()
   }
 
-  test("Two adds of one asset to a Location at once both succeed, the second counting only what it added") {
+  test("Concurrent additions to a Location each count only the memberships they create") {
 
     /**
      * Setup:
@@ -1222,7 +1222,7 @@ import altitude.core.util.SearchQuery
     locationCounts(location.persistedId) shouldEqual 2
   }
 
-  test("Two adds of the same assets to a Location at once, read in opposite orders, both succeed") {
+  test("Concurrent additions to a Location succeed even when the same assets are read in opposite orders") {
 
     /**
      * Setup:
@@ -1265,7 +1265,7 @@ import altitude.core.util.SearchQuery
     locationCounts(target.persistedId) shouldEqual 2
   }
 
-  test("An add racing a recycle of the asset leaves it out of the Location") {
+  test("An asset stays out of a Location when adding it races with recycling it") {
 
     /**
      * Setup:
@@ -1296,7 +1296,7 @@ import altitude.core.util.SearchQuery
     locationCounts(location.persistedId) shouldEqual 0
   }
 
-  test("A removal from a Location holds the assets it names, so a recycle of one waits for it") {
+  test("Recycling an asset waits for its removal from a Location to commit") {
 
     /**
      * Setup:
@@ -1349,7 +1349,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getAssetIds(location.persistedId) shouldEqual Set(atRoot.persistedId)
   }
 
-  test("Deleting an asset row removes its Location memberships through the schema") {
+  test("Deleting an asset row cascades to its Location memberships") {
 
     /**
      * Setup:
@@ -1372,7 +1372,7 @@ import altitude.core.util.SearchQuery
     locationCounts(location.persistedId) shouldEqual 1
   }
 
-  test("Locations are listed by path, a category before its Locations, with counts and category names") {
+  test("Locations and Categories are listed by path with counts and Category names, parents first") {
 
     /**
      * Setup:
@@ -1420,7 +1420,7 @@ import altitude.core.util.SearchQuery
     counts(italy.persistedId) shouldEqual 0
   }
 
-  test("The Location list leaves out the Triaged Locations and the triaged Categories unless it is asked for them") {
+  test("The Location list includes triaged Locations and Categories only when requested") {
 
     /**
      * Setup:
@@ -1466,7 +1466,7 @@ import altitude.core.util.SearchQuery
     listedNames shouldBe everyRow
   }
 
-  test("Locations are scoped to the repository and foreign IDs change nothing") {
+  test("Location operations see only the current Library and reject IDs from other Libraries") {
 
     /**
      * Setup:

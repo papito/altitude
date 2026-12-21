@@ -42,12 +42,12 @@ function marked(text, ...names) {
     })
 }
 
-test("Nothing typed, or blanks alone, is no filter", () => {
+test("Empty input and whitespace alone leave the folder list unfiltered", () => {
     assert.equal(filterTree("", []), null)
     assert.equal(filterTree("  \t　", ["paris"]), null)
 })
 
-test("A folder matches by its own name alone, in any case or Unicode form, and an accent tells names apart", () => {
+test("Folder filtering matches each folder's own name across case and Unicode forms and distinguishes accents", () => {
     const matchesOf = (text) => [...filterTree(text, []).matches.keys()]
     assert.deepEqual(matchesOf("TRIP"), ["trips", "day", "road"])
     assert.deepEqual(matchesOf(" Road "), ["road"])
@@ -65,7 +65,7 @@ test("A folder matches by its own name alone, in any case or Unicode form, and a
     assert.deepEqual(marked("album", "Ａlbum 1"), ["Ａlbum"])
 })
 
-test("With no match the root folder alone is on show, and nothing is opened", () => {
+test("With no matches, only the root folder is visible and nothing expands", () => {
     const { matches, shown, opened, whole } = filterTree("zzz", [])
     assert.equal(matches.size, 0)
     assert.deepEqual(shown, new Set(["root"]))
@@ -73,7 +73,7 @@ test("With no match the root folder alone is on show, and nothing is opened", ()
     assert.deepEqual(whole, new Set())
 })
 
-test("A kept folder is on show with those above it, opened, and is no match", () => {
+test("A deliberately kept folder and its expanded ancestors stay visible without counting as matches", () => {
     const { matches, shown, opened } = filterTree("road", ["paris", "family"])
     assert.deepEqual([...matches.keys()], ["road"])
     assert.deepEqual(
@@ -83,7 +83,7 @@ test("A kept folder is on show with those above it, opened, and is no match", ()
     assert.deepEqual(opened, new Set(["root", "trips", "y2020", "work"]))
 })
 
-test("A match opens to all it holds, at any depth, also where the filter opened it down to a match inside it", () => {
+test("A matching folder shows all descendants, even when a descendant also matched", () => {
     const { shown, opened, whole } = filterTree("trip", [])
     // Opened by the filter, Trips shows 2019 alone, down to Day trip
     assert.deepEqual(
@@ -107,7 +107,7 @@ test("A match opens to all it holds, at any depth, also where the filter opened 
     )
 })
 
-test("A kept folder opens to all it holds, as a match does, but for the root folder, which holds everything", () => {
+test("A kept folder shows its descendants unless it is the root folder", () => {
     assert.deepEqual(
         filterTree("road", ["y2020"]).whole,
         new Set(["y2020", "paris", "road", "photos"]),
@@ -118,7 +118,7 @@ test("A kept folder opens to all it holds, as a match does, but for the root fol
     assert.deepEqual(whole, new Set(["road", "photos"]))
 })
 
-test("No branch on show opens onto nothing, whatever is typed and kept", () => {
+test("Visible branches never expand into an empty list regardless of the filter or kept folder", () => {
     const holds = (id, ids) =>
         TREE.some((each) => each.parentId === id && ids.has(each.id))
     for (const text of ["trip", "road", "2", "office", "zzz"]) {
@@ -132,7 +132,7 @@ test("No branch on show opens onto nothing, whatever is typed and kept", () => {
     }
 })
 
-test("The root folder is never a match: its / is no name, and a folder's own can hold one", () => {
+test("The root's slash never matches the filter, but a slash in a folder's name can", () => {
     assert.equal(filterTree("/", []).matches.size, 0)
 
     const filter = createFolderFilter([
@@ -145,7 +145,7 @@ test("The root folder is never a match: its / is no name, and a folder's own can
     assert.deepEqual(whole, new Set(["band", "live"]))
 })
 
-test("The marked part is the first that matched, placed in the name as written", () => {
+test("Highlighting marks the first match in the original name", () => {
     assert.deepEqual(marked("an", "Banana", "AN an"), ["an", "AN"])
     assert.deepEqual(
         createFolderFilter([
@@ -159,7 +159,7 @@ test("The marked part is the first that matched, placed in the name as written",
     assert.deepEqual(marked("ab", "  ab "), ["ab"])
 })
 
-test("A character is marked whole where what is typed is a part of it, or of what it folds to", () => {
+test("Highlighting covers the entire source character when the match is part of it or its folded form", () => {
     assert.deepEqual(marked("weis", "Weiß"), ["Weiß"])
     assert.deepEqual(marked("ss", "Weißsee"), ["ß"])
     assert.deepEqual(marked("sse", "Weißsee"), ["ßse"])
@@ -174,7 +174,7 @@ test("A character is marked whole where what is typed is a part of it, or of wha
     assert.deepEqual(marked("가", "aㄱㅏb"), ["ㄱㅏ"])
 })
 
-test("A name is folded once, and not again as the text changes", (t) => {
+test("The folded name is reused as the filter text changes", (t) => {
     const filter = createFolderFilter(TREE)
     const normalize = t.mock.method(String.prototype, "normalize")
     partialMatchKey("zzz")

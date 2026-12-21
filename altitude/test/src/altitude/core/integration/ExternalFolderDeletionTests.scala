@@ -97,7 +97,7 @@ import altitude.core.util.Util
    */
   private def keeping(asset: Asset): () => Unit = refuse("DELETE", "asset", asset.persistedId)
 
-  test("A deleted External folder is gone from the Library at once, its assets kept whole, and its directory is as it was") {
+  test("Deleting an External folder hides it immediately, keeps its assets recoverable and leaves its directory intact") {
 
     /**
      * Setup:
@@ -214,7 +214,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deleted External folder's folders are in no tree, list, picker or count of folders, nor in what the Trash shows") {
+  test("Deleting an External folder excludes its folders from all trees, lists, pickers and counts, including Trash") {
 
     /**
      * Setup:
@@ -268,7 +268,7 @@ import altitude.core.util.Util
     (folders.getById(root).numOfChildren, folders.getTree().numOfAssets) shouldBe (1, 1)
   }
 
-  test("A deleted External folder is finished only once its Recovery window has ended or it was purged now, with assets or none") {
+  test("A deleted External folder is finalized when its Recovery window ends or Purge now runs, even if it has no assets") {
 
     /**
      * Setup:
@@ -310,7 +310,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("Nothing is done with an External folder that was deleted and is in its Recovery window, and its name and path are free") {
+  test("A deleted External folder stays untouched during its Recovery window and releases its name and path") {
 
     /**
      * Setup:
@@ -368,7 +368,7 @@ import altitude.core.util.Util
     watch()
   }
 
-  test("A Watch folder at a deleted External folder's directory is told until when that can be restored, or that it is purged") {
+  test("A Watch folder at a deleted External folder's path reports its Restore deadline or purge status") {
 
     /**
      * Setup:
@@ -429,7 +429,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An asset that cannot be purged has its removed External folder wait, which holds up no other, until a later start") {
+  test("A failed asset purge defers finalizing its deleted External folder until a later start and leaves other purges running") {
 
     /**
      * Setup:
@@ -468,7 +468,7 @@ import altitude.core.util.Util
     isGone(first)
   }
 
-  test("A deletion that a stop cut off after its Purge now, at any point, is finished by the next start") {
+  test("Startup finishes a deleted External folder's Purge now if shutdown interrupted it") {
 
     /**
      * Setup:
@@ -513,7 +513,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("A scan that is under way as its External folder is deleted ends there, at whatever step, and leaves no live asset") {
+  test("Deleting an External folder stops an in-progress scan at any stage and leaves no live assets") {
 
     /**
      * Setup:
@@ -606,7 +606,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("A completion and the deletion of its External folder take turns, whichever is first, and no live asset is left") {
+  test("Import completion and External folder deletion serialize in either order and leave no live asset") {
 
     /**
      * Setup:
@@ -648,7 +648,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An edit, a pause and a resume that come while the External folder is being deleted find it gone") {
+  test("Editing, pausing or resuming an External folder during deletion returns not found") {
 
     /**
      * Setup:
@@ -720,7 +720,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deletion, and the delete of what is left after it, take turns with the delete of the owner's account") {
+  test("Initial and final External folder deletion serialize with deletion of the owner's account") {
 
     /**
      * Setup:
@@ -759,7 +759,7 @@ import altitude.core.util.Util
       }
   }
 
-  test("The delete of what is left of a deleted External folder waits for the tree's turn, with no row of it locked yet") {
+  test("Finalizing a deleted External folder waits for the folder tree before locking its rows") {
 
     /**
      * Setup:
@@ -929,7 +929,7 @@ import altitude.core.util.Util
     } finally if (isLocked) for (one <- Using.resource(Files.list(tempRoot))(_.iterator.asScala.toList)) setWritable(one, true)
   }
 
-  test("Every file of the directory is as it was through the whole life of an External folder, but for what the user does") {
+  test("An External folder leaves the directory's files untouched throughout its lifecycle") {
 
     /**
      * Setup:
@@ -952,7 +952,7 @@ import altitude.core.util.Util
     throughItsLife(isLocked = false)
   }
 
-  test("An External folder goes through its whole life on a directory that the server cannot write to") {
+  test("An External folder works throughout its lifecycle on a read-only directory") {
 
     /**
      * Setup:

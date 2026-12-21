@@ -19,7 +19,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class SystemServiceTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
-  test("Initialize system") {
+  test("Setup creates a Library and an Admin and marks the system initialized") {
 
     /**
      * Setup:
@@ -86,7 +86,7 @@ import altitude.core.util.Util
     testApp.isInitialized shouldBe true
   }
 
-  test("Of two setups at once, one sets the instance up and the other is refused") {
+  test("Of two concurrent setup requests, one initializes the system and the other is refused") {
 
     /**
      * Setup:
@@ -111,7 +111,7 @@ import altitude.core.util.Util
     testApp.isInitialized shouldBe true
   }
 
-  test("A setup whose transaction fails leaves the instance not set up") {
+  test("A failed setup transaction leaves the system uninitialized") {
 
     /**
      * Setup:
@@ -165,7 +165,7 @@ import altitude.core.util.Util
   private def storedSigningKey: Option[Array[Byte]] =
     testApp.txManager.asReadOnly(testApp.DAO.systemMetadata.getSigningKey).map(Base64.getDecoder.decode)
 
-  test("A database without a signing key gets one created and stored") {
+  test("The first key request creates and stores a signing key if the database has none") {
 
     /**
      * Setup:

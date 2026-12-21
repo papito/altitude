@@ -38,7 +38,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
       if received.size + length > accepted then throw failure
       received.write(bytes, offset, length)
 
-  test("A window of a file is written whole") {
+  test("Streaming writes the complete requested file range") {
 
     /**
      * Setup:
@@ -59,7 +59,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     }
   }
 
-  test("A client that goes away mid-stream ends the response without an error") {
+  test("Streaming ends without error when a client disconnects") {
 
     /**
      * Setup:
@@ -94,7 +94,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     }
   }
 
-  test("A file that cannot be read is still an error") {
+  test("Streaming propagates file read errors") {
 
     /**
      * Setup:
@@ -111,7 +111,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     }
   }
 
-  test("A file name is offered inline as quoted ASCII and as RFC 5987 UTF-8, never with a raw control character") {
+  test("The inline filename header includes quoted ASCII and RFC 5987 UTF-8 without raw control characters") {
 
     /**
      * Setup:
@@ -144,7 +144,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     RangeStreaming.contentDisposition("a\uD83Db") shouldBe disposition("a_b", "a%3Fb")
   }
 
-  test("What is streamed is the file as it was opened, whatever is at its path by then, and is closed after") {
+  test("Streaming reads the originally opened file after path replacement and closes it afterward") {
 
     /**
      * Setup:

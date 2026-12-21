@@ -74,7 +74,7 @@ import altitude.core.service.FaceDetectionService
     html.substring(start).split("curation-no-set").head
   }
 
-  test("The shell holds the host of a set's fragment") {
+  test("The Curation shell contains the host for the Curation set fragment") {
 
     /**
      * Setup:
@@ -113,7 +113,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The queue's fragment lists the Sequences in order, each with its cover, its frame count and its date") {
+  test("The queue fragment lists Sequences in order with their covers, frame counts and dates") {
 
     /**
      * Setup:
@@ -189,7 +189,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence's fragment holds its Bundles with their reasons, and its sole Contender marked") {
+  test("A Sequence fragment shows each Bundle's reasons and marks the sole Contender") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence the measurements cannot separate is Too close to call, and a problem of every frame is a notice") {
+  test("Curation labels indistinguishable frames Too close to call and reports problems shared by every frame") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A notice says when each frame is past only one of its readings, and every reason reads its numbers apart") {
+  test("Curation explains when different thresholds flag the frames and shows each measurement separately") {
 
     /**
      * Setup:
@@ -340,7 +340,7 @@ import altitude.core.service.FaceDetectionService
   }
 
   test(
-    "A set's Bundles show their frames with no toggle, its rail marks a frame in an album, and its face strip has a column per frame") {
+    "A Curation set shows Bundle frames without a toggle, marks album membership and gives each frame a face strip column") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Triage's results alone hold the button that opens Curation on the queue") {
+  test("The full Triage results show the button that opens the Curation queue") {
 
     /**
      * Setup:
@@ -462,7 +462,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The batch ops' Curate is in both copies of Triage's non-trash template alone, from two images, and carries the cap") {
+  test("Both copies of the Batch ops offer Curate only in Triage outside Trash, require two images and include the cap") {
 
     /**
      * Setup:
@@ -514,7 +514,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence with fewer than two frames left is no content") {
+  test("A Sequence with fewer than two frames returns no content") {
 
     /**
      * Setup:
@@ -546,7 +546,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence over the window says how many frames it shows, and of how many") {
+  test("A Sequence over the display limit shows the displayed and total frame counts") {
 
     /**
      * Setup:
@@ -586,7 +586,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence ID that is not a UUID is a plain-text 400") {
+  test("An invalid Sequence UUID returns a plain-text 400") {
 
     /**
      * Setup:
@@ -613,7 +613,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection's body that is no JSON object is a plain-text 400") {
+  test("A selection request whose body is not a JSON object returns a plain-text 400") {
 
     /**
      * Setup:
@@ -646,7 +646,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection's fragment holds the frames left of the IDs in the body") {
+  test("The selection fragment shows the eligible frames named in the request") {
 
     /**
      * Setup:
@@ -678,7 +678,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A frame's rail item carries its Histogram and its exposure fractions, and an unmeasured frame's neither") {
+  test("A measured frame's rail item includes its Histogram and exposure fractions") {
 
     /**
      * Setup:
@@ -725,7 +725,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection with fewer than two frames left is a fragment saying so") {
+  test("A selection with fewer than two eligible frames returns a fragment explaining why") {
 
     /**
      * Setup:
@@ -805,7 +805,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A set reads only the context repository's frames") {
+  test("A Curation set reads only the current Library's frames") {
 
     /**
      * Setup:
@@ -840,7 +840,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Every route answers a repository the user cannot see with a 404") {
+  test("Every route returns 404 for an inaccessible Library") {
 
     /**
      * Setup:

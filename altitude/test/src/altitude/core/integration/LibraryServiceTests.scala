@@ -58,7 +58,7 @@ import altitude.core.util.Util
     (stats.getStatValue(Stats.TRIAGE_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (2, 0)
   }
 
-  test("Sorting takes the selected assets out of Triage and their Sequence, and counts them sorted") {
+  test("Sorting removes selected assets from Triage and their Sequences and counts them as sorted") {
 
     /**
      * Setup:
@@ -99,7 +99,7 @@ import altitude.core.util.Util
   private def triagedLocations: Set[String] = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
 
   test(
-    "Sorting takes the folders and the Locations of the sorted assets into Browse, with the folders above and the Categories") {
+    "Sorting brings the assets' folders, parent folders, Locations and Categories into Browse") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.util.Util
     triagedLocations shouldBe Set.empty
   }
 
-  test("A move of a sorted asset into a Triaged folder takes the folder and those above it into Browse") {
+  test("Moving a sorted asset into a Triaged folder brings that folder and its parent folders into Browse") {
 
     /**
      * Setup:
@@ -197,7 +197,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(sorted.persistedId).folderId shouldBe year.persistedId
   }
 
-  test("A sort skips an asset in the Trash, a sorted asset and an ID that is no asset of the Library") {
+  test("Sorting skips assets in the Trash, already sorted assets and unknown IDs") {
 
     /**
      * Setup:
@@ -251,7 +251,7 @@ import altitude.core.util.Util
     sortedAndRecycled shouldBe (2, 0, 1)
   }
 
-  test("A move of a whole search takes every asset it matches as it runs, and no other, into the folder") {
+  test("Moving a whole search moves only the assets matching at execution time") {
 
     /**
      * Setup:
@@ -278,7 +278,7 @@ import altitude.core.util.Util
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
   }
 
-  test("A move of the whole of Browse or Triage leaves in the Trash an asset recycled while it runs") {
+  test("Moving all of Browse or Triage leaves concurrently recycled assets in the Trash") {
 
     /**
      * Setup:
@@ -331,7 +331,7 @@ import altitude.core.util.Util
     )
   }
 
-  test("A move to a new folder makes the folder under the one named and moves the assets into it") {
+  test("Moving assets to a new folder creates it under the chosen parent") {
 
     /**
      * Setup:
@@ -374,7 +374,7 @@ import altitude.core.util.Util
     storedStats shouldBe statsBefore
   }
 
-  test("A move to a new folder whose name or parent is refused moves nothing and makes no folder") {
+  test("An invalid new folder name or parent prevents both folder creation and the move") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A move to a new folder that fails leaves no folder, and one it adopted or restored as it was") {
+  test("A failed move rolls back folder creation, adoption or restoration") {
 
     /**
      * Setup:
@@ -452,7 +452,7 @@ import altitude.core.util.Util
     finally allowMoving()
   }
 
-  test("A move to a new folder made in Triage makes a Triaged folder, unless a sorted asset is moved into it") {
+  test("A new destination in Triage stays triaged unless the move includes a sorted asset") {
 
     /**
      * Setup:
@@ -504,7 +504,7 @@ import altitude.core.util.Util
     stillTriaged(first, second) shouldBe Set(first.persistedId, second.persistedId)
   }
 
-  test("A move to a new folder made in Browse adopts a Triaged folder of the name, and makes no Triaged folder") {
+  test("A move to a new folder in Browse adopts an existing Triaged folder with the same name") {
 
     /**
      * Setup:
@@ -559,7 +559,7 @@ import altitude.core.util.Util
     stillTriaged(held, asset) shouldBe Set(held.persistedId, asset.persistedId)
   }
 
-  test("A move to a new folder of a deleted folder's name restores that folder, its own assets staying in the Trash") {
+  test("A move to a new folder with a recycled folder's name restores the folder and leaves its former assets in the Trash") {
 
     /**
      * Setup:
@@ -599,7 +599,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Picked assets moved to a new folder leave one recycled since in the Trash, and the folder is made all the same") {
+  test("Moving selected assets to a new folder creates the folder even when a recycled asset is skipped") {
 
     /**
      * Setup:
@@ -634,7 +634,7 @@ import altitude.core.util.Util
     storedStats shouldBe statsBefore
   }
 
-  test("A move of a whole search to a new folder takes every asset it matches as it runs, and no other, into the folder") {
+  test("Moving a whole search to a new folder moves only the assets matching at execution time") {
 
     /**
      * Setup:
@@ -674,7 +674,7 @@ import altitude.core.util.Util
     (counts("new"), counts("empty")) shouldBe (search.matches.size, 0)
   }
 
-  test("A move of the whole of Browse to a new folder leaves in the Trash an asset recycled while it runs") {
+  test("Moving all of Browse to a new folder leaves concurrently recycled assets in the Trash") {
 
     /**
      * Setup:
@@ -704,7 +704,7 @@ import altitude.core.util.Util
     inTheTrash(Set(recycled.persistedId, other.persistedId)) shouldBe Set(recycled.persistedId)
   }
 
-  test("A move to a new folder waits for the tree's turn, holding no row, and reads its assets after it") {
+  test("Moving assets to a new folder waits for the folder tree lock before reading assets or locking rows") {
 
     /**
      * Setup:
@@ -736,7 +736,7 @@ import altitude.core.util.Util
     testApp.service.folder.getTree().children.map(_.name) shouldBe List("matching", "picked")
   }
 
-  test("Of two moves at once to a new folder of one name the second is refused and moves nothing") {
+  test("Of two concurrent moves to a new folder with the same name, only the first succeeds") {
 
     /**
      * Setup:
@@ -860,7 +860,7 @@ import altitude.core.util.Util
   private def sortTriage(narrowedTo: SearchQuery = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)): Int =
     testApp.service.library.sortMatching(narrowedTo, description = None)
 
-  test("Sorting a whole search takes every asset in Triage out of it, past the cap of a search's total") {
+  test("Sorting a whole Triage search includes assets beyond the search total cap") {
 
     /**
      * Setup:
@@ -1042,7 +1042,7 @@ import altitude.core.util.Util
     stillTriaged(all*) shouldBe Set(beach, alsoBeach).map(_.persistedId)
   }
 
-  test("Sorting a search narrowed by a Triage subset sorts the triaged assets of the subset") {
+  test("Sorting a search narrowed by a Triage subset sorts the assets in that subset") {
 
     /**
      * Setup:
@@ -1110,7 +1110,7 @@ import altitude.core.util.Util
     stillTriaged(excludedFrame, excludedInFolder) shouldBe Set(excludedInFolder.persistedId)
   }
 
-  test("A sort of a whole search is refused outside the Triage view") {
+  test("Sorting a whole search is refused outside Triage") {
 
     /**
      * Setup:
@@ -1140,7 +1140,7 @@ import altitude.core.util.Util
     testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
   }
 
-  test("A sort of a whole Describe search is refused") {
+  test("Sorting a whole Describe search is refused") {
 
     /**
      * Setup:
@@ -1171,7 +1171,7 @@ import altitude.core.util.Util
     stillTriaged(asset) shouldBe Set(asset.persistedId)
   }
 
-  test("An asset imported between a search's count and its sort is sorted too") {
+  test("Sorting includes assets imported after the search was counted") {
 
     /**
      * Setup:
@@ -1195,7 +1195,7 @@ import altitude.core.util.Util
     testApp.service.library.count(wholeOfTriage) shouldBe 0
   }
 
-  test("A sort of a whole search during a restore waits for the tree's turn and sorts what the restore brought back") {
+  test("Sorting a whole search waits for a concurrent restore and includes the restored assets") {
 
     /**
      * Setup:

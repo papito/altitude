@@ -20,7 +20,7 @@ import altitude.core.util.Query
 import altitude.core.util.Util
 
 @DoNotDiscover class AssetServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
-  test("A Video's duration is stored and read back, and an image has none") {
+  test("Videos retain their duration through storage, and images have none") {
 
     /**
      * Setup:
@@ -43,7 +43,7 @@ import altitude.core.util.Util
     queried(image.persistedId) shouldBe None
   }
 
-  test("Completing an asset that is not in the Library is a not-found error, not a silent no-op") {
+  test("Completing an asset missing from the Library raises a not-found error") {
 
     /**
      * Setup:
@@ -69,7 +69,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "Image quality, the perceptual hash and the Sequence are stored on completion and read back, and an unmeasured asset has none") {
+    "Completing a measured asset stores its Image quality, perceptual hash and Sequence") {
 
     /**
      * Setup:
@@ -131,7 +131,7 @@ import altitude.core.util.Util
     recycledOnly.map(_.persistedId) shouldBe List(recycled.persistedId)
   }
 
-  test("The assets in a set of folders are found by ID, recycled ones included, in the context repository alone") {
+  test("Looking up assets by folder ID includes recycled assets and stays within the current Library") {
 
     /**
      * Setup:
@@ -169,7 +169,7 @@ import altitude.core.util.Util
     testApp.service.asset.getIdsInFolders(Set.empty) shouldBe Set.empty
   }
 
-  test("A change to an asset stamps when it was last updated, and the app's own bookkeeping on its row does not") {
+  test("User changes advance an asset's Date Updated while internal bookkeeping leaves it intact") {
 
     /**
      * Setup:

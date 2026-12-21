@@ -45,7 +45,7 @@ import altitude.core.util.SortKey
     Random.shuffle(expected).sortBy(SortKey.of) shouldBe expected
   }
 
-  test("Numbers of any length compare by value, and the order stays total") {
+  test("Numbers of any length compare by value and preserve a total order") {
 
     /**
      * Setup:
@@ -94,7 +94,7 @@ import altitude.core.util.SortKey
     Random.shuffle(expected).sortBy(SortKey.of) shouldBe expected
   }
 
-  test("The order is total and transitive across numbers, punctuation, accents, other scripts and digits of other kinds") {
+  test("Natural ordering is total and transitive across punctuation, accents, scripts, and digit forms") {
 
     /**
      * Setup:
@@ -145,7 +145,7 @@ import altitude.core.util.SortKey
     }
   }
 
-  test("Names order by their sort key, one order for a list sorted in memory and one sorted by a database") {
+  test("In-memory and database sorts produce the same name order using sort keys") {
 
     /**
      * Setup:
@@ -172,7 +172,7 @@ import altitude.core.util.SortKey
       .map(_._2) shouldBe names
   }
 
-  test("Letters sort with their base letters and any script's digits as numbers, as ICU's root collation has them") {
+  test("ICU root collation groups accents with base letters and compares digits from every script as numbers") {
 
     /**
      * Setup:

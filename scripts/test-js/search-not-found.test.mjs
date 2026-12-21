@@ -75,7 +75,7 @@ beforeEach(() => {
     reads = 0
 })
 
-test("A search in a folder that is gone says so, and runs again without the folder, with its other filters, and the tree is read", async () => {
+test("A missing folder triggers a notice, reloads the tree and retries the search with its other filters", async () => {
     const query = "view=repository&folderId=gone&takenFrom=2019-01-01"
     searchParams().seedFromLocation(`?${query}`)
 
@@ -93,7 +93,7 @@ test("A search in a folder that is gone says so, and runs again without the fold
     assert.equal(reads, 1)
 })
 
-test("Where a newer search no longer names the folder, nothing is said or searched: that search is the one to show", async () => {
+test("A missing-folder response is ignored when a newer search no longer uses that folder", async () => {
     searchParams().seedFromLocation("?view=repository&folderId=trips")
 
     const answered = goneAnswer("view=repository&folderId=gone")
@@ -102,7 +102,7 @@ test("Where a newer search no longer names the folder, nothing is said or search
     assert.deepEqual([said, searches.length], [[], 0])
 })
 
-test("Any other failure of a search is not one of a folder that is gone, and is left to be reported", () => {
+test("Other search failures are left for normal error reporting", () => {
     const query = "view=repository&folderId=gone"
     searchParams().seedFromLocation(`?${query}`)
 

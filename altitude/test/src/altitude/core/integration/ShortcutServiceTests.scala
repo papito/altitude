@@ -21,7 +21,7 @@ import altitude.core.models.Shortcuts.Id
   private def accountId = testContext.users.head.persistedId
   private def keysNow(id: String) = shortcuts.keysOf(accountId).keysOf(Shortcuts.get(id).get)
 
-  test("An account starts with every default, and no two defaults share a key where both are live") {
+  test("Default shortcuts use the registry format and share no key where both are active") {
 
     /**
      * Setup:
@@ -39,7 +39,7 @@ import altitude.core.models.Shortcuts.Id
     Shortcuts.all.map(_.id).distinct.size shouldBe Shortcuts.all.size
   }
 
-  test("A change to keys no live shortcut has is stored for that account alone") {
+  test("Unassigned keys can be saved for a single account") {
 
     /**
      * Setup:
@@ -64,7 +64,7 @@ import altitude.core.models.Shortcuts.Id
     shortcuts.keysOf(other.persistedId).keysOf(Shortcuts.get(Id.DETAIL_PANEL).get) shouldBe "m"
   }
 
-  test("Keys a fixed shortcut has where the shortcut is live are refused, and nothing is written") {
+  test("A shortcut change is refused if its keys conflict with a fixed shortcut in the same context") {
 
     /**
      * Setup:
@@ -87,7 +87,7 @@ import altitude.core.models.Shortcuts.Id
     keysNow(Id.HISTOGRAM) shouldBe "h"
   }
 
-  test("Keys another shortcut has where this one is live are swapped; the same keys on another screen are free") {
+  test("Assigning conflicting keys swaps shortcuts in the same context and allows reuse elsewhere") {
 
     /**
      * Setup:
@@ -117,7 +117,7 @@ import altitude.core.models.Shortcuts.Id
     keysNow(Id.FACE_HIGHLIGHTS) shouldBe "o"
   }
 
-  test("An alias is live beside its default alone, and keys of the registry's form are required") {
+  test("An alias is active only with its default shortcut, and shortcut keys must use the registry's format") {
 
     /**
      * Setup:
@@ -146,7 +146,7 @@ import altitude.core.models.Shortcuts.Id
     intercept[NotFoundException](shortcuts.change(accountId, "no-such-shortcut", "d"))
   }
 
-  test("A reset gives a shortcut its default back, unless another shortcut has it by then; Reset all clears every change") {
+  test("Reset restores a shortcut's default unless it is in use, and Reset all clears every change") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.models.Shortcuts.Id
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
   }
 
-  test("Stored keys that no longer fit the registry are dropped as they are read") {
+  test("Reading shortcuts drops stored keys that no longer fit the registry") {
 
     /**
      * Setup:
@@ -210,7 +210,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("Two changes of one account at once are both kept") {
+  test("Two concurrent shortcut changes for the same account are both saved") {
 
     /**
      * Setup:

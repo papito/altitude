@@ -248,7 +248,7 @@ const failures = {
     },
 }
 
-test("A change whose read fails is reported, the list stays, and the top is put back as the list has it", async (t) => {
+test("A failed history request reports an error, keeps the list and restores its filters", async (t) => {
     // A read that got no answer is logged too
     t.mock.method(console, "error", () => {})
     const changes = {
@@ -285,7 +285,7 @@ test("A change whose read fails is reported, the list stays, and the top is put 
     }
 })
 
-test("A read that a newer change superseded says nothing; the newer one's failure puts back both changes", async (t) => {
+test("A superseded request fails silently, and failure of the latest request restores the displayed list's filters", async (t) => {
     t.mock.method(console, "error", () => {})
     const dialog = dialogOf()
     const before = dialog.top()
@@ -304,7 +304,7 @@ test("A read that a newer change superseded says nothing; the newer one's failur
     assert.deepEqual(dialog.top(), before)
 })
 
-test("A read that comes back takes the list's place, and the top stays as it was changed", async () => {
+test("A successful history request replaces the list and keeps the updated filters", async () => {
     const dialog = dialogOf()
     dialog.scroller.scrollTop = 300
 

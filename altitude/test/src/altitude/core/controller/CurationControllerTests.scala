@@ -57,7 +57,7 @@ import altitude.core.models.Restoration
   private def countOf(host: String, repoId: String): Int =
     getJson(host, repoId, "count")("count").num.toInt
 
-  test("The queue's rows hold the Sequence IDs in order, and the count says how many") {
+  test("The queue lists Sequence IDs in order and reports their count") {
 
     /**
      * Setup:
@@ -105,7 +105,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Resolve answers with the Sequences it cleared and its Undo, which reopen takes back") {
+  test("Resolve reports cleared Sequences and includes Undo data so Reopen can reverse it") {
 
     /**
      * Setup:
@@ -160,7 +160,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Keep all clears nothing on part of a Sequence, and answers so") {
+  test("Keep all reports no cleared Sequences when applied to only part of a Sequence") {
 
     /**
      * Setup:
@@ -228,7 +228,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Recycle answers the frames it recycled and an Undo that puts them back in their albums") {
+  test("Recycle reports the recycled frames and returns Undo data that restores their album memberships") {
 
     /**
      * Setup:
@@ -268,7 +268,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("A refused outcome is a JSON 400 that changes nothing") {
+  test("An invalid outcome returns a JSON 400 and changes nothing") {
 
     /**
      * Setup:
@@ -334,7 +334,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("An ID that is not a UUID, or a body that is no JSON object, is a JSON 400 that changes nothing") {
+  test("An invalid UUID or a non-object JSON body returns a JSON 400 and changes nothing") {
 
     /**
      * Setup:
@@ -402,7 +402,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Reopening an ID that is no asset is a JSON 404 that changes nothing") {
+  test("Reopening an unknown asset returns a JSON 404 and changes nothing") {
 
     /**
      * Setup:
@@ -434,7 +434,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Every route answers a repository the user cannot see with a JSON 404") {
+  test("Every route returns a JSON 404 for an inaccessible Library") {
 
     /**
      * Setup:
@@ -486,7 +486,7 @@ import altitude.core.models.Restoration
     foreign.map(stored(_).sequenceId) shouldBe List.fill(2)(Some(sequenceId))
   }
 
-  test("Every route answers a client with no session with a JSON 401") {
+  test("Every route returns a JSON 401 without a session") {
 
     /**
      * Setup:

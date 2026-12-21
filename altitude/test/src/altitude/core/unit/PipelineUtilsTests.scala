@@ -37,7 +37,7 @@ import altitude.core.util.Sha256
   private val account =
     User(id = Some("account"), email = "jane@example.com", username = "jane", name = "Jane", accountType = AccountType.User)
 
-  test("A pipeline stage's work runs with the context's Permissions, not the thread's") {
+  test("A pipeline stage runs with the Permissions from its supplied context") {
 
     /**
      * Setup:
@@ -59,7 +59,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A pipeline stage's work runs with the context's grants, not the thread's") {
+  test("A pipeline stage runs with the grants from its supplied context") {
 
     /**
      * Setup:
@@ -85,7 +85,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("What a decoder cannot make of an External folder's file stands only where the file reads as it did, twice over") {
+  test("An External file is classified as undecodable only after two failed attempts on unchanged content") {
 
     /**
      * Setup:
@@ -155,7 +155,7 @@ import altitude.core.util.Sha256
     } finally Files.delete(file)
   }
 
-  test("A pooled thread started under a request's context does not work under it") {
+  test("A pooled worker does not inherit the request context of the thread that started it") {
 
     /**
      * Setup:

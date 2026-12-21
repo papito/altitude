@@ -81,7 +81,7 @@ import altitude.core.util.NetPool
     }
   }
 
-  test("Nothing is made before the first borrow, and at most size elements after it") {
+  test("The pool creates elements on demand up to its capacity") {
 
     /**
      * Setup:
@@ -107,7 +107,7 @@ import altitude.core.util.NetPool
     factory.created.get shouldEqual 2
   }
 
-  test("A free element is handed back before another is made") {
+  test("The pool reuses an available element before creating another") {
 
     /**
      * Setup:
@@ -140,7 +140,7 @@ import altitude.core.util.NetPool
     next.giveBack()
   }
 
-  test("The element goes back when use throws") {
+  test("The pool returns an element even when its borrower throws") {
 
     /**
      * Setup:
@@ -200,7 +200,7 @@ import altitude.core.util.NetPool
     third.giveBack()
   }
 
-  test("A factory that throws loses no capacity") {
+  test("A failed element creation leaves the pool's capacity intact") {
 
     /**
      * Setup:
@@ -224,7 +224,7 @@ import altitude.core.util.NetPool
     attempts.get shouldEqual 2
   }
 
-  test("A borrower interrupted while waiting gives back nothing it did not take") {
+  test("An interrupted borrower leaves the pool unchanged if it never acquired an element") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.NetPool
     next.giveBack()
   }
 
-  test("Under contention no element is shared and no more than size are made") {
+  test("Under contention the pool gives each borrower a separate element and respects the capacity") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.util.NetPool
     factory.created.get should be <= 2
   }
 
-  test("A size under one is refused") {
+  test("The pool rejects a capacity below one") {
 
     /**
      * Setup:

@@ -61,7 +61,7 @@ import altitude.core.util.ImportParallelism
     appender.list.asScala.toSeq.filter(_.getLevel == Level.WARN).map(_.getFormattedMessage)
   }
 
-  test("Prod reads the config file ALTITUDE_CONFIG names") {
+  test("Production reads the config file specified by ALTITUDE_CONFIG") {
 
     /**
      * Setup:
@@ -95,7 +95,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A config file ALTITUDE_CONFIG names that does not exist fails the start") {
+  test("Startup fails when ALTITUDE_CONFIG specifies a missing file") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("With no ALTITUDE_CONFIG, prod reads application.conf in the jar's folder, and the defaults when there is none") {
+  test("Without ALTITUDE_CONFIG, production reads application.conf next to the jar or falls back to defaults") {
 
     /**
      * Setup:
@@ -163,7 +163,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("Dev reads application-dev.conf in its root, whatever ALTITUDE_CONFIG says") {
+  test("Development reads application-dev.conf from its root regardless of ALTITUDE_CONFIG") {
 
     /**
      * Setup:
@@ -192,7 +192,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A variable wins over a key of the config file, and a key of the file over reference.conf") {
+  test("Environment variables override the config file, which overrides reference.conf") {
 
     /**
      * Setup:
@@ -229,7 +229,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("Each variable of the configuration sets its key") {
+  test("Each configuration variable sets its corresponding key") {
 
     /**
      * Setup:
@@ -295,7 +295,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A variable that is not set leaves the file's key as the file has it") {
+  test("An unset environment variable preserves the config file value") {
 
     /**
      * Setup:
@@ -336,7 +336,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A config file that cannot be parsed fails the start") {
+  test("An invalid config file stops startup") {
 
     /**
      * Setup:
@@ -356,7 +356,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("An absolute fs.data.dir is the Data directory as it is, and a relative one is under the jar's folder") {
+  test("Relative Data directory paths resolve beside the jar and absolute paths are used as given") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("PostgreSQL with an empty password fails the start, naming ALTITUDE_DB_POSTGRES_PASSWORD") {
+  test("An empty PostgreSQL password stops startup and names ALTITUDE_DB_POSTGRES_PASSWORD") {
 
     /**
      * Setup:
@@ -419,7 +419,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A server port that is no port number fails the start, naming ALTITUDE_PORT") {
+  test("An invalid server port stops startup and names ALTITUDE_PORT") {
 
     /**
      * Setup:
@@ -458,7 +458,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("An empty host or Data directory fails the start, naming its variable") {
+  test("An empty host or Data directory stops startup and names the environment variable") {
 
     /**
      * Setup:
@@ -504,7 +504,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("SQLite on a network share, a host folder shared into a container or a FUSE mount is warned about") {
+  test("SQLite warns about network shares, host directories mounted into containers, and FUSE mounts") {
 
     /**
      * Setup:

@@ -48,7 +48,7 @@ import altitude.core.util.Query
     check = false
   )
 
-  test("A Setup submission larger than a form is refused, on a new installation and after") {
+  test("Setup rejects oversized forms before and after installation") {
 
     /**
      * Setup:
@@ -95,7 +95,7 @@ import altitude.core.util.Query
     withServer(App)(refusals)
   }
 
-  test("Setup is refused once the database says the instance is set up, though the server's flag does not yet") {
+  test("Setup is rejected once the database records completion, even before the server flag updates") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.util.Query
     testApp.service.repository.getAll.size shouldBe libraries
   }
 
-  test("Setup refuses a Library name the Library name rule refuses, under the field") {
+  test("Setup shows an invalid Library name's error beneath its field") {
 
     /**
      * Setup:
@@ -154,7 +154,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup refuses an Admin name the name rule refuses, under the field") {
+  test("Setup shows an invalid Admin name's error beneath its field") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup stores the first Library's name normalized") {
+  test("Setup normalizes the first Library's name before storing it") {
 
     /**
      * Setup:
@@ -202,7 +202,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup takes the Admin's username under the username rule, and the Admin logs in with it") {
+  test("Setup validates the Admin's username and the Admin can use it to log in") {
 
     /**
      * Setup:

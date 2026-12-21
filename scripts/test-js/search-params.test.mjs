@@ -31,7 +31,7 @@ beforeEach(() => {
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
-test("a reload keeps the description with the filters beside it", () => {
+test("Reloading keeps the description and its filters", () => {
     const url =
         "view=repository&folderId=trips&personId=ann%2Cbob&locationId=lisbon&peopleMatch=any" +
         "&takenFrom=2024-06-01&takenTo=2024-06-30&importedFrom=2025-01-08&q=beach" +
@@ -40,14 +40,14 @@ test("a reload keeps the description with the filters beside it", () => {
     assert.equal(serializeSearchParams(seedSearchParams(`?${url}`)), url)
 })
 
-test("a description is kept without the white space around it, its line breaks as written", () => {
+test("A description is trimmed without changing internal line breaks", () => {
     assert.equal(
         seedSearchParams("?describe=%20%20a+cactus%0Ain+a+pot%20%0A").describe,
         "a cactus\nin a pot",
     )
 })
 
-test("a description the server would refuse is no description", () => {
+test("Invalid descriptions are omitted", () => {
     assert.equal(seedSearchParams("?describe=").describe, null)
     assert.equal(seedSearchParams("?describe=+%0A+").describe, null)
     assert.equal(
@@ -60,7 +60,7 @@ test("a description the server would refuse is no description", () => {
     )
 })
 
-test("a described search is sent with its sort and its grouping, and without the map layout, which the store keeps", () => {
+test("Describe sends sort and grouping while keeping the map layout in the store", () => {
     const params = seedSearchParams(
         "?describe=a+cactus&q=beach&sort=relevance&groupBy=dateTaken&groupDirection=asc&layout=map",
     )
@@ -79,7 +79,7 @@ test("a described search is sent with its sort and its grouping, and without the
     assert.equal(params.layout, "map")
 })
 
-test("the layout comes back when the description goes, and a column sort and the grouping stay", () => {
+test("Removing the description restores the layout and preserves the column sort and grouping", () => {
     const described = seedSearchParams(
         "?describe=a+cactus&folderId=trips&sort=filename0&groupBy=location&layout=map",
     )
@@ -97,7 +97,7 @@ test("the layout comes back when the description goes, and a column sort and the
     )
 })
 
-test("a description searches Browse or Triage by its filters alone: no trash, no album, subset or map area", () => {
+test("Describe searches Browse or Triage and omits album, subset and map area scopes", () => {
     assert.equal(
         seedSearchParams("?view=trashbin&describe=a+cactus").view,
         "repository",
@@ -118,7 +118,7 @@ test("a description searches Browse or Triage by its filters alone: no trash, no
     })
 })
 
-test("the triage filter and the page size stay beside a description", () => {
+test("Describe keeps the triage filter and page size", () => {
     const params = applySearchParamChanges(
         seedSearchParams("?describe=a+cactus"),
         { triaged: "true", rpp: 100 },
@@ -132,7 +132,7 @@ test("the triage filter and the page size stay beside a description", () => {
     })
 })
 
-test("a place, a view or new quick search text clears the description with the panel's other filters", () => {
+test("Changing the scope, view or quick search text clears the description and the other panel filters", () => {
     const described = () =>
         seedSearchParams(
             "?describe=a+cactus&q=beach&takenFrom=2024-06-01&personId=ann,bob&peopleMatch=any",
@@ -158,7 +158,7 @@ test("a place, a view or new quick search text clears the description with the p
     }
 })
 
-test("a sort, a grouping or a layout chosen meanwhile leaves the description in force, and the first two are sent", () => {
+test("Changing sort, grouping or layout keeps the description and sends the new sort and grouping", () => {
     const next = applySearchParamChanges(
         seedSearchParams("?describe=a+cactus"),
         { sort: "filename0", groupBy: "dateTaken", layout: "map" },
@@ -173,7 +173,7 @@ test("a sort, a grouping or a layout chosen meanwhile leaves the description in 
     })
 })
 
-test("a new or a changed description takes the Similarity sort, which goes with the description", () => {
+test("Adding or changing a description selects Similarity sort, which is cleared with the description", () => {
     const browsing = seedSearchParams("?sort=filename0&groupBy=location")
     const described = applySearchFilters(browsing, { describe: "a cactus" })
     assert.equal(described.sort, "similarity")
@@ -203,7 +203,7 @@ test("a new or a changed description takes the Similarity sort, which goes with 
     )
 })
 
-test("a search from the panel sets the description with the other filters, and one left out is none", () => {
+test("The panel sets the description alongside its filters and clears it when omitted", () => {
     const browsing = seedSearchParams("?albumId=best&sort=filename0")
     const described = applySearchFilters(browsing, {
         describe: "  woman in a park ",
@@ -248,7 +248,7 @@ test("the filter button counts a description as one filter", () => {
     assert.equal(countSearchFilters(seedSearchParams("")), 0)
 })
 
-test("a continuation of a described search carries the description, the filters, its sort and its cursor", () => {
+test("A Describe continuation keeps the description, filters, sort and cursor", () => {
     const params = seedSearchParams(
         "?describe=a+cactus&folderId=trips&sort=filename0&groupBy=dateTaken&layout=map",
     )
@@ -271,7 +271,7 @@ test("a continuation of a described search carries the description, the filters,
     })
 })
 
-test("the store seeds, replaces and clears a description, and says where the results are laid out", () => {
+test("The store initializes, replaces and clears the description and exposes the results layout", () => {
     const store = createSearchParamsStore()
     store.seedFromLocation("?describe=a+cactus&layout=map&sort=filename0")
 
@@ -312,7 +312,7 @@ function showing(query) {
     return store
 }
 
-test("what acts on everything the results count asks without the map area on the map, and with it on the grid", () => {
+test("Whole-search actions include the map area for grid results and omit it for map results", () => {
     const store = showing(
         "view=triage&folderId=trips&bbox=1,2,3,4&layout=map&sort=filename0&groupBy=sequence",
     )
@@ -348,7 +348,7 @@ test("what acts on everything the results count asks without the map area on the
     assert.deepEqual(store.shownParams(), sent(store.toQueryString()))
 })
 
-test("the parameters of the search on show are texts, with the view always among them and nothing that is not set", () => {
+test("Displayed search parameters are strings, always include the view and omit unset values", () => {
     // The view is sent though it is the default; every other default is left to the server
     assert.deepEqual(showing("").shownParams(), { view: "repository" })
 
@@ -371,7 +371,7 @@ test("the parameters of the search on show are texts, with the view always among
     assert.equal(store.shownParams().peopleMatch, "any")
 })
 
-test("the search on show is the one whose results are, through a newer one in flight, failed or not asked for", () => {
+test("The displayed search stays current while a newer request is pending, fails or is never sent", () => {
     // No results yet, so none is on show
     const loading = createSearchParamsStore()
     loading.seedFromLocation("?view=triage&folderId=trips")
@@ -400,7 +400,7 @@ test("the search on show is the one whose results are, through a newer one in fl
     assert.equal("op" in store.shownParams(), false)
 })
 
-test("a search that failed gives way to the one whose results are on show, whole, and any other search stays as it is", () => {
+test("A failed search restores all parameters of the displayed search and leaves unrelated searches alone", () => {
     const url =
         "view=repository&folderId=trips&personId=ann%2Cbob&peopleMatch=any&takenFrom=2024-06-01&q=beach" +
         "&triaged=true&sort=filename0&groupBy=dateTaken&groupDirection=asc&rpp=100"
@@ -430,7 +430,7 @@ test("a search that failed gives way to the one whose results are on show, whole
     assert.equal(described.layout, "map")
 })
 
-test("the results on show are all of a folder or of the Library in Browse where nothing else narrows them", () => {
+test("An unfiltered Browse search covers the entire scoped folder or Library", () => {
     for (const query of [
         "view=repository",
         "view=repository&folderId=trips",
@@ -467,7 +467,7 @@ test("the results on show are all of a folder or of the Library in Browse where 
     assert.equal(createSearchParamsStore().showsWholeFolder(), false)
 })
 
-test("each Triage subset opens from Triage, survives a reload and goes with the way back; an unknown one is none", () => {
+test("A valid Triage subset opens from Triage, survives reload and clears on return, and unknown subsets are ignored", () => {
     const triage = seedSearchParams("?view=triage")
     const subsets = ["noFolder", "noLocation", "unknownPeople", "noDateTaken"]
 

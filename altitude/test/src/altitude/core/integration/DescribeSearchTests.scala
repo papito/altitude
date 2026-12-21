@@ -246,7 +246,7 @@ object DescribeSearchTests {
       sort: Option[SearchSort] = None): List[SearchResult] =
     continued(cursor => describe(description, filters, cursor, pageSize, sort = sort))(_.nextCursor)
 
-  test("A description ranks the still images that look most like it first") {
+  test("Describe search ranks still images by how closely they match the description") {
 
     /**
      * Setup:
@@ -287,7 +287,7 @@ object DescribeSearchTests {
     ids(describe("a cactus")).head shouldBe cactus.persistedId
   }
 
-  test("A row stands at the cosine distance of its Scene embedding from the description's") {
+  test("Each row uses the cosine distance between the image and description embeddings") {
 
     /**
      * Setup:
@@ -317,7 +317,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search reads the repository outside the trash, and triage only when asked") {
+  test("Describe search skips Trash and includes triaged assets only on request") {
 
     /**
      * Setup:
@@ -352,7 +352,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search of the Triage view ranks the triaged assets alone, within its filters and page by page") {
+  test("Describe search in Triage ranks and paginates only matching triaged assets") {
 
     /**
      * Setup:
@@ -399,7 +399,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search never finds another repository's assets, a Video or an image with no Scene embedding") {
+  test("Describe search excludes assets from other Libraries, Videos and images without a Scene embedding") {
 
     /**
      * Setup:
@@ -477,7 +477,7 @@ object DescribeSearchTests {
     page(embeddingOf(description), minCosine = -1).rows should have size 4
   }
 
-  test("A description's weaker matches begin where a photo looks under a fraction as much like it as the best match") {
+  test("The weaker matches begin when similarity falls below a fraction of the best match's similarity") {
 
     /**
      * Setup:
@@ -535,7 +535,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The page that holds the first weaker match of a description names it, wherever the pages end") {
+  test("Describe search marks the first weaker match on whichever page contains it") {
 
     /**
      * Setup:
@@ -565,7 +565,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A sorted Describe search shows the matches above the line in the sort's order, then the weaker ones in it") {
+  test("Describe search applies the selected sort separately to stronger and weaker matches") {
 
     /**
      * Setup:
@@ -633,7 +633,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A grouped Describe search groups each of its two parts, and under the similarity sort a group is most alike first") {
+  test("Describe search groups stronger and weaker matches separately and sorts each group by similarity") {
 
     /**
      * Setup:
@@ -703,7 +703,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search grouped by Location or by Sequence groups each of its parts, most alike first within a group") {
+  test("Describe search groups stronger and weaker matches separately by Location or Sequence, ranked within each group") {
 
     /**
      * Setup:
@@ -757,7 +757,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The pages of a description concatenate to its ranked list, with no repeat and no gap") {
+  test("Describe search pagination preserves rank without gaps or duplicates") {
 
     /**
      * Setup:
@@ -804,7 +804,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A cursor that carries no distance is refused") {
+  test("Describe search rejects a cursor without a distance") {
 
     /**
      * Setup:
@@ -823,7 +823,7 @@ object DescribeSearchTests {
     intercept[SearchCursorException](describe("a cactus", cursor = Some(forged))).getMessage shouldBe "Malformed cursor"
   }
 
-  test("A description finds nothing while the Describe model is off") {
+  test("Describe search returns no results while the Describe model is disabled") {
 
     /**
      * Setup:
@@ -844,7 +844,7 @@ object DescribeSearchTests {
     } finally embedder.turnOn()
   }
 
-  test("A description is narrowed by each Search filter, alone and together, and keeps its own order") {
+  test("Describe search applies each Search filter alone and in combination while preserving rank") {
 
     /**
      * Setup:
@@ -960,7 +960,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A description within filters never finds a recycled asset, another repository's, a Video or an image with no embedding") {
+  test("Filtered Describe search excludes recycled assets, other Libraries' assets, Videos and images without embeddings") {
 
     /**
      * Setup:
@@ -1012,7 +1012,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The Describe match threshold and the result limit hold within filters: the nearest of the assets they match") {
+  test("Filtered Describe search applies the similarity threshold and result limit to the assets the filters match") {
 
     /**
      * Setup:
@@ -1070,7 +1070,7 @@ object DescribeSearchTests {
     three.total shouldBe Some(3)
   }
 
-  test("The pages of a description within filters concatenate to its ranked list, and a cursor continues that search alone") {
+  test("Filtered Describe search paginates in ranked order and binds its cursor to that search") {
 
     /**
      * Setup:
@@ -1150,7 +1150,7 @@ object DescribeSearchTests {
   def describeIndexScans: Long =
     query("SELECT pg_stat_get_xact_numscans('asset_describe'::regclass) AS n").head("n").asInstanceOf[Number].longValue
 
-  test("A PostgreSQL Describe search finds its limit of rows past the candidates the vector index keeps") {
+  test("PostgreSQL Describe search reaches its result limit even when the vector index starts with fewer candidates") {
 
     /**
      * Setup:
@@ -1203,7 +1203,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description within filters ranks few matching assets exactly, and many through the vector index") {
+  test("Filtered PostgreSQL Describe search ranks small result sets exactly and uses the vector index for large sets") {
 
     /**
      * Setup:
@@ -1287,7 +1287,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description with no filter ranks a view of few embedded assets exactly") {
+  test("PostgreSQL Describe search ranks a small unfiltered set of embedded assets exactly") {
 
     /**
      * Setup:
@@ -1353,7 +1353,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description's exact ranking plans no vector index, and its index ranking plans it with the filters") {
+  test("The exact PostgreSQL Describe search plan skips the vector index, and the indexed plan applies the filters") {
 
     /**
      * Setup:
@@ -1429,7 +1429,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL Describe search of a small Library finds its rows among a large instance's", Slow) {
+  test("PostgreSQL Describe search fills its result limit for a small Library in a large instance", Slow) {
 
     /**
      * Setup:

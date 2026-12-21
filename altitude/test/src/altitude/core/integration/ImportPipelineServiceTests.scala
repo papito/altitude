@@ -194,7 +194,7 @@ import altitude.core.util.Query
     importedCount() shouldBe batchSize
   }
 
-  test("An offer to a shut-down import queue fails, and the upload's staged file is deleted") {
+  test("A stopped import queue rejects new offers and deletes the staged upload") {
 
     /**
      * Setup:
@@ -215,7 +215,7 @@ import altitude.core.util.Query
     Files.exists(upload.path) shouldBe false
   }
 
-  test("With the restart on, a queue whose stream fails restarts it and imports what is offered after") {
+  test("With restart enabled, a failed import stream restarts and processes later offers") {
 
     /**
      * Setup:
@@ -238,7 +238,7 @@ import altitude.core.util.Query
     pipeline.shutdown()
   }
 
-  test("With the restart off, a queue whose stream fails stays down and refuses what is offered after") {
+  test("With restart disabled, a failed import stream stays down and rejects later offers") {
 
     /**
      * Setup:
@@ -260,7 +260,7 @@ import altitude.core.util.Query
     pipeline.shutdown()
   }
 
-  test("Shutdown during a restart's backoff returns at once") {
+  test("Shutdown returns immediately during the restart delay") {
 
     /**
      * Setup:
@@ -284,7 +284,7 @@ import altitude.core.util.Query
     (System.nanoTime() - started).nanos should be < 5.seconds
   }
 
-  test("More offers at once than a queue holds wait their turn, and every one is processed") {
+  test("Concurrent offers beyond queue capacity wait and are all processed") {
 
     /**
      * Setup:
@@ -323,7 +323,7 @@ import altitude.core.util.Query
     intercept[QueueRefusedException](Await.result(pipeline.offer("late"), 10.seconds))
   }
 
-  test("Elements offered together come out before one offered after them, while the first of them waits for room") {
+  test("Later offers cannot overtake earlier ones waiting for room in the queue") {
 
     /**
      * Setup:
@@ -352,7 +352,7 @@ import altitude.core.util.Query
     pipeline.shutdown()
   }
 
-  test("A stage does its work on the import dispatcher, in the context of the asset's repository") {
+  test("The stage runs on the import dispatcher in the asset's Library context") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.util.Query
     repositoryId shouldBe otherRepository.persistedId
   }
 
-  test("An image that cannot be decoded is dropped, and the asset behind it is imported") {
+  test("The stage drops an undecodable image and imports the following asset") {
 
     /**
      * Setup:
@@ -415,7 +415,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A queued image that cannot be decoded is dropped, and the queue imports the asset behind it") {
+  test("The queue drops an undecodable image and imports the following asset") {
 
     /**
      * Setup:
@@ -438,7 +438,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("An asset whose file cannot be stored is dropped, and the stream goes on importing") {
+  test("An asset storage failure drops that asset and lets later imports proceed") {
 
     /**
      * Setup:
@@ -476,7 +476,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Pipeline should complete on duplicate asset errors") {
+  test("The pipeline continues after a duplicate asset error") {
 
     /**
      * Setup:
@@ -519,7 +519,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Pipeline should complete on a video no frame of which decodes, and go on importing") {
+  test("The pipeline skips a Video with no decodable frame and continues importing") {
 
     /**
      * Setup:
@@ -562,7 +562,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Pipeline stores the coordinates a photo carries") {
+  test("The pipeline stores a photo's coordinates") {
 
     /**
      * Setup:
@@ -590,7 +590,7 @@ import altitude.core.util.Query
     persisted.extractedMetadata.getFieldValues("GPS").get("GPS Latitude Ref") shouldBe Some("N")
   }
 
-  test("A dropped import leaves no row, face or file behind, and the person it started is gone") {
+  test("A dropped import leaves no asset row, Face, file or newly created Person") {
 
     /**
      * Setup:
@@ -615,7 +615,7 @@ import altitude.core.util.Query
     Files.exists(photo._1.path) shouldBe false
   }
 
-  test("A dropped import gives back the face it added to a known person, hidden or not") {
+  test("A dropped import removes the Face it added to an existing Person, including a Hidden person") {
 
     /**
      * Setup:
@@ -643,7 +643,7 @@ import altitude.core.util.Query
     testContext.faceFiles should contain theSameElementsAs filesOfFirstFace
   }
 
-  test("A file dropped for a reason that has passed imports when it is uploaded again") {
+  test("Reuploading a failed file succeeds after its failure clears") {
 
     /**
      * Setup:
@@ -668,7 +668,7 @@ import altitude.core.util.Query
     testApp.service.asset.getById(asset.persistedId).isPipelineProcessed shouldBe true
   }
 
-  test("A dropped duplicate leaves the asset it duplicates untouched") {
+  test("A dropped duplicate leaves the existing asset untouched") {
 
     /**
      * Setup:
@@ -693,7 +693,7 @@ import altitude.core.util.Query
     testContext.faceFiles should contain theSameElementsAs filesOfOriginal
   }
 
-  test("More photos of one person than the import has threads, imported at once, are one Person", Slow) {
+  test("Concurrently importing more photos of one Person than there are import threads still creates only one Person", Slow) {
 
     /**
      * Setup:
@@ -723,7 +723,7 @@ import altitude.core.util.Query
     person.numOfFaces shouldBe count
   }
 
-  test("An image imports with the dimensions its header gives") {
+  test("Image import uses dimensions from the file header") {
 
     /**
      * Setup:
@@ -744,7 +744,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("An image whose header reads but whose data does not decode is dropped as undecodable") {
+  test("An image with a readable header but undecodable data is dropped as undecodable") {
 
     /**
      * Setup:
@@ -774,7 +774,7 @@ import altitude.core.util.Query
     ByteBuffer.wrap(bytes, idat + 4 + length, 4).putInt(crc.getValue.toInt)
     bytes
 
-  test("A still GIF imports with its dimensions and a preview, and no duration") {
+  test("Importing a still GIF stores its dimensions and Preview and leaves duration absent") {
 
     /**
      * Setup:
@@ -795,7 +795,7 @@ import altitude.core.util.Query
     (preview.cols, preview.rows, preview.channels) shouldBe (box, box, 3)
   }
 
-  test("An animated GIF imports with its playing time as its duration and a preview, and no face is looked for in it") {
+  test("Importing an animated GIF stores its duration and Preview and skips Face detection") {
 
     /**
      * Setup:
@@ -830,7 +830,7 @@ import altitude.core.util.Query
     testApp.service.person.getAll.map(_.numOfFaces) shouldBe List(1)
   }
 
-  test("A GIF's transparency carries into its preview") {
+  test("A GIF's Preview preserves its transparency") {
 
     /**
      * Setup:
@@ -872,7 +872,7 @@ import altitude.core.util.Query
   private def copyOf(existing: Asset): AssetWithData =
     testContext.makeAssetWithData(Some(testContext.makeAsset().copy(checksum = existing.checksum)))
 
-  test("The files of an Import are settled by what the pipeline made of them, and the Import's counters agree with the Library") {
+  test("Import file outcomes reflect pipeline results and the Import's counters agree with the Library") {
 
     /**
      * Setup:
@@ -922,7 +922,7 @@ import altitude.core.util.Query
     importedCount() shouldBe 2
   }
 
-  test("A duplicate's Import file names where the asset already in the Library is") {
+  test("A duplicate Import file identifies the existing asset's location in the Library") {
 
     /**
      * Setup:
@@ -955,7 +955,7 @@ import altitude.core.util.Query
     testApp.service.imports.getById(opened.persistedId).duplicate shouldBe 3
   }
 
-  test("A file that fails in a stage after its asset is persisted is settled failed, and leaves no asset") {
+  test("A stage failure after an asset is persisted records a failed Import file and removes the asset") {
 
     /**
      * Setup:
@@ -983,7 +983,7 @@ import altitude.core.util.Query
     rowCount("asset") shouldBe 0
   }
 
-  test("A file whose Import file cannot be settled is not imported") {
+  test("A file cannot be imported if its outcome cannot be recorded") {
 
     /**
      * Setup:
@@ -1024,7 +1024,7 @@ import altitude.core.util.Query
   private def stat(dimension: String): Long = testApp.service.stats.getStats.getStatValue(dimension)
 
   test(
-    "A kept tree lands under the destination, in the folders that exist, live or recycled, and new ones where an asset lands") {
+    "Preserving an upload's folder tree reuses or restores existing folders and creates missing folders for imported assets") {
 
     /**
      * Setup:
@@ -1102,7 +1102,7 @@ import altitude.core.util.Query
     staged.copy(asset = staged.asset.copy(extractedMetadata = metadata))
   }
 
-  test("The files of an upload that skips Triage land in its destination itself, sorted, with no Sequence") {
+  test("An upload that skips Triage imports directly into its chosen folder without creating Sequences") {
 
     /**
      * Setup:
@@ -1146,7 +1146,7 @@ import altitude.core.util.Query
     testApp.service.imports.getById(skipping.persistedId).imported shouldBe 2
   }
 
-  test("A file sorted on arrival takes the Triaged folders it lands in and under into Browse") {
+  test("Importing straight into Browse promotes the destination and its Triaged ancestors") {
 
     /**
      * Setup:
@@ -1189,7 +1189,7 @@ import altitude.core.util.Query
     folders.getAll.filter(_.isTriaged).map(_.name).toSet shouldBe Set("Notes", "Docs")
   }
 
-  test("An upload whose destination is recycled meanwhile fails its remaining files") {
+  test("Recycling an upload's destination causes the remaining files to fail") {
 
     /**
      * Setup:
@@ -1233,7 +1233,7 @@ import altitude.core.util.Query
     folders.getById(clients.persistedId).isRecycled shouldBe true
   }
 
-  test("A file below a folder name the folder rule refuses fails with that reason, and no folder of its path is created") {
+  test("An invalid folder name fails the file with the validation reason and leaves its path uncreated") {
 
     /**
      * Setup:
@@ -1261,7 +1261,7 @@ import altitude.core.util.Query
     folderNames shouldBe Set("Clients")
   }
 
-  test("A file below a folder whose name holds control characters lands in a folder of the name with them replaced") {
+  test("Importing under a folder name with control characters replaces those characters in the resulting name") {
 
     /**
      * Setup:
@@ -1286,7 +1286,7 @@ import altitude.core.util.Query
     placeOf(assetOf(tabbedFile)) shouldBe List("Clients", "Tab\uFFFDbed")
   }
 
-  test("A file below a folder that cannot be created because its name is taken fails with that reason, and is no duplicate") {
+  test("A taken folder name records an Import file failure with the name conflict") {
 
     /**
      * Setup:
@@ -1316,7 +1316,7 @@ import altitude.core.util.Query
     rowCount("asset") shouldBe 0
   }
 
-  test("The completion of a file whose importer was deleted, and the delete of the Admin who has its asset now, both commit") {
+  test("Import completion can commit while deleting the Admin who inherited the asset from its deleted importer") {
 
     /**
      * Setup:
@@ -1356,7 +1356,7 @@ import altitude.core.util.Query
     testApp.service.folder.getPath(completed.folderId).map(_.name).takeRight(2) shouldBe List("Trips", "Wedding")
   }
 
-  test("A file sorted into a folder and a delete of the folder take turns, so nothing live is left under a deleted folder") {
+  test("Completing an import into a folder and deleting that folder serialize and leave no live asset in the deleted folder") {
 
     /**
      * Setup:
@@ -1412,7 +1412,7 @@ import altitude.core.util.Query
     under(archive) shouldBe empty
   }
 
-  test("A second copy of a file whose import fails is failed too, saying its copy is not in the Library, and is no duplicate") {
+  test("A second copy of a failed Import file also fails because the first copy is absent from the Library") {
 
     /**
      * Setup:

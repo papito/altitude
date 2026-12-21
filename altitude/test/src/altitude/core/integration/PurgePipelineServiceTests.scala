@@ -42,7 +42,7 @@ import altitude.core.util.Query
   /** Has the database refuse to change the Person's cover, as a failing statement would, until the returned cleanup runs */
   private def refuseMovingCover(personId: String): () => Unit = refuse("UPDATE OF cover_face_id", "person", personId)
 
-  test("Purging assets should remove asset data from DB and file store") {
+  test("Purging assets deletes their database rows, Previews and original files") {
 
     /**
      * Setup:
@@ -79,7 +79,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Purging assets should remove face data from DB and file store") {
+  test("Purging assets deletes their face records and images") {
 
     /**
      * Setup:
@@ -144,7 +144,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Purging assets twice should be a NO-OP") {
+  test("Purging the same assets twice changes nothing on the second pass") {
 
     /**
      * Setup:
@@ -214,7 +214,7 @@ import altitude.core.util.Query
         catch { case _: NotFoundException => false }
     }
 
-  test("Purging an asset that holds a Person's cover gives them their best Face left, and the old cover's files go") {
+  test("Purging a Person's cover selects their best remaining Face and deletes the old cover's files") {
 
     /**
      * Setup:
@@ -260,7 +260,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A purge deletes an unnamed Person it leaves with no Face, and keeps a named one with their name") {
+  test("Purging a Person's last Face deletes an unnamed Person and preserves a named one") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.util.Query
     testApp.service.person.getById(elsewhere.persistedId).coverFaceId shouldBe Some(kept.persistedId)
   }
 
-  test("A purge of an asset while a merge gives one of its Faces away finishes, and so does the merge") {
+  test("A purge and a concurrent merge involving one of its Faces both commit") {
 
     /**
      * Setup:
@@ -342,7 +342,7 @@ import altitude.core.util.Query
       List(true)
   }
 
-  test("A Face recognized while a purge deletes its Person goes to a live Person") {
+  test("A Face recognized during a purge is assigned to a live Person") {
 
     /**
      * Setup:
@@ -373,7 +373,7 @@ import altitude.core.util.Query
     testApp.service.person.getLiveInRepository(owner.head).persistedId shouldBe owner.head
   }
 
-  test("A purge of several assets that hold a Person's best Faces repicks their cover onto none of them") {
+  test("When purging several assets, a new cover is chosen from assets outside the purge") {
 
     /**
      * Setup:
@@ -405,7 +405,7 @@ import altitude.core.util.Query
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Purging assets should only delete face data for the purged assets") {
+  test("Purging assets deletes face data only for the purged assets") {
 
     /**
      * Setup:
@@ -442,7 +442,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A purge's delete, a rename of the asset's importer and a recycle of their other asset at once all commit") {
+  test("A purge, a rename of its asset's importer and a recycle of their other asset all commit") {
 
     /**
      * Setup:
@@ -487,7 +487,7 @@ import altitude.core.util.Query
     (kept.isRecycled, kept.originalOwner.name) shouldBe (true, renamed.name)
   }
 
-  test("Purging the recycle bin should not affect other assets") {
+  test("Purging the Trash leaves assets outside the Trash alone") {
 
     /**
      * Setup:
@@ -535,7 +535,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A recycle bin larger than the purge queue buffers is emptied completely", Slow) {
+  test("A Trash larger than the purge queue buffers is emptied completely", Slow) {
 
     /**
      * Setup:
@@ -563,7 +563,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A purge queue that refuses the first of many assets, as at a stop, offers it no other and logs that once") {
+  test("Purging stops offering assets after the first queue refusal and logs the refusal once") {
 
     /**
      * Setup:
@@ -631,7 +631,7 @@ import altitude.core.util.Query
     left.map(_.persistedId) shouldBe List(refused.persistedId)
   }
 
-  test("An asset whose covers cannot be moved off its Faces stays whole and purge-pending, and is purged once queued again") {
+  test("An asset whose cover updates fail stays marked for purging and is purged on retry") {
 
     /**
      * Setup:

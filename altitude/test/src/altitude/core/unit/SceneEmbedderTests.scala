@@ -137,7 +137,7 @@ import altitude.core.util.OnnxSceneEmbedder
 
   private def sha256(bytes: Array[Byte]): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-  test("Each Scene model's embedding of a photo has its dimensions and unit norm, and is the same on a second pass") {
+  test("Each Scene model returns a repeatable unit embedding with the expected dimensions") {
 
     /**
      * Setup:
@@ -161,7 +161,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally image.release()
   }
 
-  test("DINOv2's input is the center square of the image with its short side fitted, the ends of the long side left out") {
+  test("DINOv2 scales the shorter side to fit and reads the image's center square") {
 
     /**
      * Setup:
@@ -205,7 +205,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(landscape, portrait, small).foreach(_.release())
   }
 
-  test("DINOv2 crops an image longer than 16:1 before it resizes, and fits one at 16:1 whole as before") {
+  test("DINOv2 crops images wider or taller than 16:1 before resizing and keeps images at 16:1 whole") {
 
     /**
      * Setup:
@@ -239,7 +239,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(atLimit, strip, portrait).foreach(_.release())
   }
 
-  test("SigLIP 2's input is the whole image squashed to its square, the edges of the frame kept") {
+  test("SigLIP 2 resizes the whole image to a square and keeps its edges") {
 
     /**
      * Setup:
@@ -317,7 +317,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(image, shifted, flipped, crop, other).foreach(_.release())
   }
 
-  test("A gray and a BGRA decode of a picture embed as the BGR one does") {
+  test("Grayscale, BGRA, and BGR versions of the same image produce equivalent embeddings") {
 
     /**
      * Setup:
@@ -343,7 +343,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(bgr, bgra, gray, grayAsBgr).foreach(_.release())
   }
 
-  test("An image of an unsupported channel count gives no embedding rather than an error") {
+  test("An unsupported channel count returns no Scene embedding without throwing") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally image.release()
   }
 
-  test("Closing waits for the images being embedded, and a closed embedder refuses") {
+  test("Closing the embedder waits for active images and rejects later requests") {
 
     /**
      * Setup:

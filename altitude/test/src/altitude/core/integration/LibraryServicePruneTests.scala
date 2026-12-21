@@ -14,7 +14,7 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
 @DoNotDiscover class LibraryServicePruneTests(override val testApp: Altitude) extends IntegrationTestCore {
-  test("Prune should remove all assets in undefined state") {
+  test("Pruning removes all assets left in an undefined state") {
 
     /**
      * Setup:
@@ -60,7 +60,7 @@ import altitude.core.util.Util
     searchDocumentCount shouldBe 0
   }
 
-  test("Discarding an import leaves the unfinished import of another repository alone") {
+  test("Discarding an Import leaves unfinished Imports in other Libraries alone") {
 
     /**
      * Setup:
@@ -87,7 +87,7 @@ import altitude.core.util.Util
     Files.exists(testApp.service.fileStore.assetFile(secondAsset.persistedId)) shouldBe true
   }
 
-  test("Pruning discards an import cut off before it completed: its rows, files and the face counts it added") {
+  test("Pruning an interrupted Import removes its rows and files and reverses its face counts") {
 
     /**
      * Setup:
@@ -131,7 +131,7 @@ import altitude.core.util.Util
     storedStats shouldBe statsBefore
   }
 
-  test("Discarding a cut-off import whose Face is an existing Person's cover gives them their best Face left") {
+  test("Discarding an interrupted Import replaces a Person's lost cover with their best remaining Face") {
 
     /**
      * Setup:
@@ -168,7 +168,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](testApp.service.fileStore.getDisplayFaceById(cover.persistedId))
   }
 
-  test("A discard, a rename of the importer and a recycle of an asset sharing a Person with it at once all commit") {
+  test("Discarding an Import, renaming its importer and recycling an asset that shares a Person all commit") {
 
     /**
      * Setup:

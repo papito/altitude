@@ -11,7 +11,7 @@ import altitude.core.util.Util
 /** How a Curation reason writes a reading beside what it is compared with */
 @DoNotDiscover class ReadingFormatTests extends AnyFunSuite {
 
-  test("A reading takes the fewest decimals that tell it from its limit, and a limit reads as set") {
+  test("A reading uses just enough decimal places to distinguish it from the limit, which is shown as configured") {
 
     /**
      * Setup:
@@ -36,7 +36,7 @@ import altitude.core.util.Util
     ReadingFormat.percentPair(0.004, 0.05) shouldBe ("0.4%", "5%")
   }
 
-  test("Two measurements read apart, never both as 0, from the least decimals asked") {
+  test("Distinct measurements gain decimal places as needed to stay distinct and keep nonzero values visible") {
 
     /**
      * Setup:
@@ -56,7 +56,7 @@ import altitude.core.util.Util
     ReadingFormat.pair(1.00001, 1.00002) shouldBe ("1.000", "1.000")
   }
 
-  test("The JVM's locale changes no decimal point and no thousands separator") {
+  test("Decimal and thousands separators are independent of the JVM locale") {
 
     /**
      * Setup:

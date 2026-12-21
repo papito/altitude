@@ -97,7 +97,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Both schemas declare the same tables with the same columns, but where an engine has one of its own") {
+  test("The schemas declare the same tables and columns apart from engine-specific definitions") {
 
     /**
      * Setup:
@@ -128,7 +128,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("The names the filter and update paths resolve are the names the rendered SQL uses") {
+  test("Filter and update paths resolve to the column names rendered in SQL") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("The asset row covers every column its model is built from") {
+  test("The asset row includes every column needed to build an asset") {
 
     /**
      * Setup:
@@ -205,7 +205,7 @@ import altitude.core.dao.sql.tables._
     modelColumns.diff(selected) shouldBe Set()
   }
 
-  test("The asset's column list keeps, leaves out or nulls the two bulky metadata columns, and nothing else") {
+  test("Only the two bulky metadata columns can be omitted or replaced with NULL in the asset column list") {
 
     /**
      * Setup:
@@ -257,7 +257,7 @@ import altitude.core.dao.sql.tables._
     sql.contains("asset0.original_created_at") shouldBe true
   }
 
-  test("Each column is nullable on both engines or on neither, as its row class types it") {
+  test("Column nullability matches across both engines and their row types") {
 
     /**
      * Setup:
@@ -301,7 +301,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Both schemas name the same indexes on the same tables, but where an engine's index has no twin") {
+  test("The schemas declare the same indexes apart from engine-specific indexes") {
 
     /**
      * Setup:
@@ -329,7 +329,7 @@ import altitude.core.dao.sql.tables._
     postgres.keySet.intersect(sqlite.keySet).foreach(name => withClue(s"$name: ")(postgres(name) shouldBe sqlite(name)))
   }
 
-  test("Every column that references an account leads an index, so an account delete seeks its rows") {
+  test("Every account foreign key leads an index so account deletion can find referencing rows") {
 
     /**
      * Setup:
@@ -359,7 +359,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Every PostgreSQL text column an index holds or a list orders by is COLLATE \"C\"") {
+  test("PostgreSQL text columns used for indexing or sorting use COLLATE \"C\"") {
 
     /**
      * Setup:
@@ -425,7 +425,7 @@ import altitude.core.dao.sql.tables._
     } withClue(s"$engine $table.${column.name}: ")(column.declaration should startWith(s"${column.name.toUpperCase} $binary "))
   }
 
-  test("The scoped tables a test compares repositories by are every table that carries repository_id") {
+  test("The test's scoped table list includes every table with a repository_id column") {
 
     /**
      * Setup:

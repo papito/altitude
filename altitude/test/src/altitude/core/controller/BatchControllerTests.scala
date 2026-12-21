@@ -242,7 +242,7 @@ import altitude.core.util.TriageSubset
     )
   }
 
-  test("The dialog states how many assets its search matches without the Exclusions, and hands the search on to its submit") {
+  test("The dialog counts search matches after applying Exclusions and passes the search to the submission") {
 
     /**
      * Setup:
@@ -323,7 +323,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move's dialog names its folder, and the root folder not by the name it is stored under") {
+  test("The move dialog shows the destination folder's display name, including the root folder") {
 
     /**
      * Setup:
@@ -356,7 +356,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of a move that names no folder is the one its folder is chosen in, stating what its search matches") {
+  test("A move without a destination opens the folder picker and shows the number of search matches") {
 
     /**
      * Setup:
@@ -437,7 +437,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog a move's folder is chosen in lists the Triaged folders where its search reaches triaged assets") {
+  test("The move dialog offers Triaged folders when the search includes triaged assets") {
 
     /**
      * Setup:
@@ -486,7 +486,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of a move and of a recycle says what it takes and how many External assets it ignores, as its submit does") {
+  test("Move and recycle dialogs and responses state how many assets they affect and how many External assets they skip") {
 
     /**
      * Setup:
@@ -575,7 +575,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move of picked assets leaves the External ones and says how many, and makes no folder for them alone") {
+  test("Moving picked assets reports skipped External assets and creates no folder for them alone") {
 
     /**
      * Setup:
@@ -617,7 +617,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog hands on Search text as typed, and nothing of how the results are laid out") {
+  test("The dialog preserves Search text as typed and omits layout settings") {
 
     /**
      * Setup:
@@ -667,7 +667,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Each filter of a search goes through the dialog's hidden fields into its submit, under the request's name") {
+  test("The dialog passes each search filter through a hidden field with its original request parameter name") {
 
     /**
      * Setup:
@@ -770,7 +770,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The sort's dialog counts what is live in Triage alone") {
+  test("The sort dialog counts only live assets in Triage") {
 
     /**
      * Setup:
@@ -802,7 +802,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog and the submits refuse an op in a view it does not act in") {
+  test("The dialog and submission routes reject operations unavailable in the current view") {
 
     /**
      * Setup:
@@ -864,7 +864,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog and every submit refuse picked assets beside a search, and change nothing") {
+  test("The dialog and submission routes reject requests that combine picked assets with a search") {
 
     /**
      * Setup:
@@ -909,7 +909,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog refuses a request it cannot act on in plain text, and counts nothing for it") {
+  test("The dialog returns a plain-text error for an invalid request and counts no assets") {
 
     /**
      * Setup:
@@ -1024,7 +1024,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of an add is the one its target is picked in, stating what its search matches without the Exclusions") {
+  test("The add dialog offers a target picker and shows the search count after Exclusions") {
 
     /**
      * Setup:
@@ -1117,7 +1117,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of an add shows the target its request names as the one chosen") {
+  test("The add dialog preselects the target named in the request") {
 
     /**
      * Setup:
@@ -1177,7 +1177,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of an add to an album opens on the name of a new one when there is no album") {
+  test("The Add to album dialog opens on the new album name field when there are no albums") {
 
     /**
      * Setup:
@@ -1216,7 +1216,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog refuses an op whose Permissions the account holds none of, in the words of the op's submit route") {
+  test("The dialog and submission route return the same error when the account lacks the required Permissions") {
 
     /**
      * Setup:
@@ -1265,7 +1265,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a move moves all a search matches by then but the Exclusions, and says how many and where to") {
+  test("Submitting a move uses the latest search results, skips Exclusions and reports the count and destination") {
 
     /**
      * Setup:
@@ -1314,7 +1314,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a move of picked assets moves those out of the Trash alone, and says how many and where to") {
+  test("Submitting a move of picked assets moves only those outside Trash and reports the count and destination") {
 
     /**
      * Setup:
@@ -1390,7 +1390,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a move with a folder's name makes the folder where it says and moves the assets there, from either form") {
+  test("Either move form can create a folder under the requested parent and move assets into it") {
 
     /**
      * Setup:
@@ -1457,7 +1457,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move made in Browse to a new folder of a Triaged folder's name moves the assets to that one, and says it was adopted") {
+  test("Moving assets in Browse to a new folder named after a Triaged folder adopts that folder and reports the adoption") {
 
     /**
      * Setup:
@@ -1497,7 +1497,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A new folder's name that is refused answers the move's dialog again as it was sent, and nothing is made or moved") {
+  test("An invalid new folder name re-renders the move dialog with the submitted values and changes nothing") {
 
     /**
      * Setup:
@@ -1581,7 +1581,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A folder a new one cannot be made in answers the move's dialog again, saying so, and nothing is made or moved") {
+  test("An invalid parent folder re-renders the move dialog with an error and changes nothing") {
 
     /**
      * Setup:
@@ -1642,7 +1642,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The move's dialog answered again over a search states how many assets it matches by then, which the next submit takes") {
+  test("A re-rendered move dialog updates the search count, and the next submission uses the updated results") {
 
     /**
      * Setup:
@@ -1687,7 +1687,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move that finds nothing to move makes its new folder all the same") {
+  test("A move still creates its new folder when there are no assets to move") {
 
     /**
      * Setup:
@@ -1721,7 +1721,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move to a new folder is refused in plain text for anything but its name and the folder it is made in") {
+  test("A move to a new folder accepts only a name and a parent folder and rejects other inputs with a plain-text error") {
 
     /**
      * Setup:
@@ -1779,7 +1779,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a recycle, a restore and a purge each take what their search matches but the Exclusions, and say how many") {
+  test("Recycle, restore and purge apply to search matches after Exclusions and report how many assets they affect") {
 
     /**
      * Setup:
@@ -1824,7 +1824,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The dialog of a purge of picked assets asks about those of them in the Trash now, and hands on those IDs alone") {
+  test("The purge dialog asks about picked assets currently in Trash and passes only their IDs for submission") {
 
     /**
      * Setup:
@@ -1911,7 +1911,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a purge of picked assets takes those of them in the Trash and nothing else, and says how many") {
+  test("Submitting a purge of picked assets removes only those in Trash and reports the count") {
 
     /**
      * Setup:
@@ -1967,7 +1967,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A purge of picked assets takes none its dialog left out, also one that is back in the Trash by its submit") {
+  test("Purge skips assets omitted by its dialog even if they return to Trash before submission") {
 
     /**
      * Setup:
@@ -2001,7 +2001,7 @@ import altitude.core.util.TriageSubset
   }
 
   test(
-    "The dialog of a restore of picked assets asks about those of them in the Trash now, and its submit restores those alone") {
+    "The restore dialog confirms and restores only the picked assets currently in Trash") {
 
     /**
      * Setup:
@@ -2079,7 +2079,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A move, a purge or a restore with picked assets is never read as one of a search, and no other op takes them here") {
+  test("Move, purge and restore distinguish picked assets from a search, and the other operations reject picked assets here") {
 
     /**
      * Setup:
@@ -2159,7 +2159,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Submitting a removal takes what its search matches but the Exclusions out of the album or Location the search names") {
+  test("Submitting a removal takes search matches out of the named album or Location while skipping Exclusions") {
 
     /**
      * Setup:
@@ -2203,7 +2203,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A refused submit is plain text and changes nothing") {
+  test("A rejected submission returns plain text and changes nothing") {
 
     /**
      * Setup:

@@ -39,7 +39,7 @@ import altitude.core.service.scan.ScanResult
     List(files.indexed, files.changed, files.unread, files.inLibrary, files.unsupported, files.failed, files.gone)
   }
 
-  test("The files of an External folder are counted by what became of each, and those that failed are read again when asked") {
+  test("An External folder counts its files by outcome and can retry failed files on request") {
 
     /**
      * Setup:
@@ -99,7 +99,7 @@ import altitude.core.service.scan.ScanResult
     memory(archive)("2.png") shouldBe (State.Changed, C.MAX_ATTEMPTS)
   }
 
-  test("An Admin is told what is on a Removal hold, why, and what people have made of it") {
+  test("Removal hold details show an Admin the files, the reason and their assets' Library metadata") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.service.scan.ScanResult
     }
   }
 
-  test("An Admin is told why a hold is as the scans have judged it, and what is not known after a restart is not claimed") {
+  test("Removal hold details report the scan's known reasons without inferring details lost on restart") {
 
     /**
      * Setup:
@@ -205,7 +205,7 @@ import altitude.core.service.scan.ScanResult
     }
   }
 
-  test("The originals of assets that cannot be read are told in one statement, and in none where no asset is an External one") {
+  test("Unavailable originals are found in one statement, with no query when there are no External assets") {
 
     /**
      * Setup:
@@ -275,7 +275,7 @@ import altitude.core.service.scan.ScanResult
     told() shouldBe UnreadableOriginals()
   }
 
-  test("A scan that was asked for is followed by those that a new file and one that is gone wait for") {
+  test("A requested scan is followed by the scans needed to import a new file and remove a missing one") {
 
     /**
      * Setup:
@@ -350,7 +350,7 @@ import altitude.core.service.scan.ScanResult
     stored(archive).lastScanAt shouldBe lastScan
   }
 
-  test("A scan that is asked for while another runs starts as soon as that one has ended, once for all who asked") {
+  test("Requests during an active scan are combined into one scan that starts when it finishes") {
 
     /**
      * Setup:
@@ -422,7 +422,7 @@ import altitude.core.service.scan.ScanResult
     stored(archive).lastScanAt shouldBe lastScan
   }
 
-  test("What people have made of the changed files' assets is told of those alone that are made anew") {
+  test("Changed file details show Library metadata only for assets whose content will be rebuilt") {
 
     /**
      * Setup:

@@ -27,7 +27,7 @@ import altitude.core.models.Folder
     response.text() should include("""class="error"""")
   }
 
-  test("Albums tab and dialogs render") {
+  test("The Albums tab and its dialogs render") {
 
     /**
      * Setup:
@@ -127,7 +127,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Renaming and deleting an album") {
+  test("An album can be renamed and deleted") {
 
     /**
      * Setup:
@@ -178,7 +178,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An album name the service refuses once in NFC replaces the dialog form in place, with the error") {
+  test("An album name that fails validation after NFC normalization re-renders the form with its error") {
 
     /**
      * Setup:
@@ -370,7 +370,7 @@ import altitude.core.models.Folder
   private val search = Api.Field.Search
   private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
 
-  test("Everything a search matches but its Exclusions is added to an album, or to a new album the dialog creates") {
+  test("Search results can be added to an existing or new album while skipping the Exclusions") {
 
     /**
      * Setup:
@@ -439,7 +439,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A refused add of a whole search answers its form with the search, the Exclusions, the count and the target kept") {
+  test("A rejected attempt to add search results preserves the search, Exclusions, count and target in the form") {
 
     /**
      * Setup:
@@ -517,7 +517,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An add whose body names both picked assets and a search, neither, or a search that is malformed adds nothing") {
+  test("Adding assets to an album requires either picked assets or a valid search") {
 
     /**
      * Setup:
@@ -641,7 +641,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Every album route that takes an album ID is a 404 for an unknown ID and for another repository's") {
+  test("Every album route that takes an ID returns 404 for unknown albums and albums in another Library") {
 
     /**
      * Setup:

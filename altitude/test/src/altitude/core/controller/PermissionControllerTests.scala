@@ -28,7 +28,7 @@ import altitude.core.models.Permissions
       cookies = testContext.cookies,
       check = false)
 
-  test("An asset the account's Permissions do not reach is a 403, in JSON on the API and in plain text elsewhere") {
+  test("Accessing an asset without the required Permissions returns 403 as JSON for API requests and plain text elsewhere") {
 
     /**
      * Setup:
@@ -79,7 +79,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Guest is refused Triage and the Trash wherever a route takes the view") {
+  test("Routes that take a view deny Guests access to Triage and Trash") {
 
     /**
      * Setup:
@@ -165,7 +165,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A page renders the controls of the Permissions the account holds, and no other") {
+  test("The page renders only the controls allowed by the account's Permissions") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The folder, album and Location tabs say why there is nothing to add to an account without Organize") {
+  test("The folder, album and Location tabs explain why an account without Organize cannot add anything") {
 
     /**
      * Setup:
@@ -364,7 +364,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Guest is answered a triaged or a recycled asset by its ID as an unknown one") {
+  test("A Guest requesting a triaged or recycled asset by ID gets the same response as for an unknown asset") {
 
     /**
      * Setup:

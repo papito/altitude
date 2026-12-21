@@ -25,7 +25,7 @@ function quadOf(recipe) {
     return outline(width, height, recipe)
 }
 
-test("A fitted crop re-fits inside the image as Straighten changes, and goes back to none at 0", () => {
+test("A fitted crop stays inside the image as Straighten changes and resets at zero", () => {
     const straightened = adjust.withSlider(defaults(), "straighten", 5, UPRIGHT)
     assert.equal(straightened.straighten, 5)
     assert.notEqual(straightened.crop, null)
@@ -44,7 +44,7 @@ test("A fitted crop re-fits inside the image as Straighten changes, and goes bac
     assert.ok(isIdentity(back))
 })
 
-test("A crop set by hand shrinks around its center only as much as Straighten needs", () => {
+test("A manual crop shrinks around its center only as much as Straighten requires", () => {
     const set = adjust.withCrop(
         defaults(),
         { x: 0.3, y: 0.3, w: 0.4, h: 0.4 },
@@ -75,7 +75,7 @@ test("A crop set by hand shrinks around its center only as much as Straighten ne
     assert.ok(Math.abs(shrunk.crop.x + shrunk.crop.w / 2 - 0.25) < 0.001)
 })
 
-test("A slider's drag works from its start, so a crop it shrank grows back as the drag returns", () => {
+test("Reversing a slider drag restores crop size because each step uses the initial crop", () => {
     const start = adjust.withCrop(
         defaults(),
         { x: 0.05, y: 0.05, w: 0.5, h: 0.5 },
@@ -91,7 +91,7 @@ test("A slider's drag works from its start, so a crop it shrank grows back as th
     assert.ok(stepped.crop.w < start.crop.w)
 })
 
-test("Without keeping the crop inside, Straighten leaves a set crop alone and a fitted one whole", () => {
+test("With crop constraints off, Straighten preserves a manual crop and keeps a fitted crop at full size", () => {
     const loose = adjust.withKeepInside(defaults(), false, UPRIGHT)
     const turned = adjust.withSlider(loose, "straighten", 10, UPRIGHT)
     assert.equal(turned.crop, null)
@@ -101,7 +101,7 @@ test("Without keeping the crop inside, Straighten leaves a set crop alone and a 
     assert.ok(validRect(back.crop, quadOf(back)))
 })
 
-test("An aspect lock re-fits a fitted crop to its ratio, and a set crop takes it about its center", () => {
+test("Locking an aspect ratio refits a fitted crop and resizes a manual crop around its center", () => {
     const square = adjust.withAspect(defaults(), "1:1", UPRIGHT)
     const size = editedSize(UPRIGHT.width, UPRIGHT.height, square)
     assert.equal(size.width, size.height)
@@ -119,7 +119,7 @@ test("An aspect lock re-fits a fitted crop to its ratio, and a set crop takes it
     assert.ok(Math.abs(wide.crop.y + wide.crop.h / 2 - 0.4) < 0.001)
 })
 
-test("Swapping the lock's orientation turns its ratio portrait, and Free swaps a set crop's sides", () => {
+test("Swapping orientation makes a locked ratio portrait and swaps a free crop's sides", () => {
     const landscape = adjust.withAspect(defaults(), "3:2", UPRIGHT)
     const portrait = adjust.swappedOrientation(landscape, UPRIGHT)
     assert.equal(portrait.portrait, true)
@@ -140,7 +140,7 @@ test("Swapping the lock's orientation turns its ratio portrait, and Free swaps a
     )
 })
 
-test("A quarter turn carries the crop into the turned frame, and four come back", () => {
+test("A quarter turn rotates the crop with the image, and four turns restore it", () => {
     let edit = adjust.withCrop(
         {
             ...defaults(),
@@ -161,7 +161,7 @@ test("A quarter turn carries the crop into the turned frame, and four come back"
     assert.deepEqual(edit.crop, { x: 0.1, y: 0.2, w: 0.3, h: 0.4 })
 })
 
-test("With one flip on, a turn to the right steps the stored turn back, as the mirror reverses it", () => {
+test("With one flip applied, a right turn decreases the stored rotation", () => {
     const flippedEdit = adjust.flipped(defaults(), "h", UPRIGHT)
     assert.equal(flippedEdit.flipH, true)
     assert.equal(adjust.rotated(flippedEdit, 1, UPRIGHT).rotate, 270)
@@ -169,7 +169,7 @@ test("With one flip on, a turn to the right steps the stored turn back, as the m
     assert.equal(adjust.rotated(both, 1, UPRIGHT).rotate, 90)
 })
 
-test("A flip mirrors the crop and changes the sign of Straighten", () => {
+test("A flip mirrors the crop and reverses the sign of Straighten", () => {
     const edit = adjust.withCrop(
         {
             ...defaults(),
@@ -187,7 +187,7 @@ test("A flip mirrors the crop and changes the sign of Straighten", () => {
     assert.equal(v.straighten, -2)
 })
 
-test("A section's reset leaves the other sections and keeping the crop inside as they are", () => {
+test("Resetting one section preserves the other sections and the crop constraint", () => {
     const edit = normalize({
         ...defaults(),
         exposure: 1,
@@ -221,7 +221,7 @@ test("A section's reset leaves the other sections and keeping the crop inside as
     assert.equal(all.keepInside, false)
 })
 
-test("The Level tool levels the line drawn or makes it plumb, whichever is nearer, and ignores a click", () => {
+test("The Level tool aligns a drawn line to the nearest horizontal or vertical axis and ignores a click", () => {
     // A line drawn 3° clockwise of level is turned back by 3°
     const dx = 100
     const dy = Math.tan((3 * Math.PI) / 180) * 100
@@ -238,7 +238,7 @@ test("The Level tool levels the line drawn or makes it plumb, whichever is neare
     assert.equal(adjust.levelStraighten(0, 3, 4), null)
 })
 
-test("A drag around the crop's center turns Straighten by the pointer's angle, within its range", () => {
+test("Dragging around the crop center adjusts Straighten by the pointer's angle within its allowed range", () => {
     const center = { x: 0, y: 0 }
     assert.ok(
         Math.abs(
@@ -270,7 +270,7 @@ test("A drag around the crop's center turns Straighten by the pointer's angle, w
     assert.ok(wrapped < 0 && wrapped > -2)
 })
 
-test("The curve takes a point in x order, refuses one too near another or past its most, and keeps its ends' x", () => {
+test("The curve inserts points in x order, enforces spacing and count limits and fixes both endpoints' x-coordinates", () => {
     const identity = [
         [0, 0],
         [1, 1],
@@ -302,7 +302,7 @@ test("The curve takes a point in x order, refuses one too near another or past i
     assert.deepEqual(rounded[1], [0.123, 0.654])
 })
 
-test("An inner point is removed, an end never, and a drag well past the box removes", () => {
+test("Only inner curve points can be removed, including by dragging them far outside the box", () => {
     const curve = [
         [0, 0],
         [0.5, 0.6],
@@ -318,7 +318,7 @@ test("An inner point is removed, an end never, and a drag well past the box remo
     assert.equal(adjust.isOffCurveBox(0.5, 1.05), false)
 })
 
-test("An aspect chip reads its ratio by the lock's orientation", () => {
+test("An aspect ratio chip shows the ratio in the selected orientation", () => {
     assert.equal(adjust.aspectLabel("3:2", false), "3:2")
     assert.equal(adjust.aspectLabel("3:2", true), "2:3")
     assert.equal(adjust.aspectLabel("original", true), "Original")

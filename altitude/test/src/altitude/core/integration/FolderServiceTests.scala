@@ -89,7 +89,7 @@ import altitude.core.util.SearchQuery
   /** The names of the context repository's folders in the Trash */
   private def recycled: Set[String] = testApp.service.folder.getAll.filter(_.isRecycled).map(_.name).toSet
 
-  test("New folders should be free of user-entered space characters") {
+  test("Creating a folder trims surrounding whitespace from its name") {
 
     /**
      * Setup:
@@ -107,7 +107,7 @@ import altitude.core.util.SearchQuery
     folder2.name shouldEqual "Folder one"
   }
 
-  test("A folder is stored with its triaged flag, off unless the folder carries it") {
+  test("A folder's triaged flag is stored and defaults to false") {
 
     /**
      * Setup:
@@ -173,7 +173,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A folder added in Browse under the name of a Triaged folder is that folder, in Browse with the folders above it") {
+  test("Adding a folder in Browse with a Triaged folder's name adopts that folder and its ancestors") {
 
     /**
      * Setup:
@@ -213,7 +213,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](folders.addOrAdopt("Beach", year.id)).message shouldBe None
   }
 
-  test("A name a live folder holds is a duplicate in Triage, and in Browse unless the holder is a Triaged folder") {
+  test("A live sibling's name is taken, except that Browse can adopt an existing Triaged folder") {
 
     /**
      * Setup:
@@ -245,7 +245,7 @@ import altitude.core.util.SearchQuery
     folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Drafts", "New", "Work")
   }
 
-  test("A deleted folder added again by name keeps its triaged flag in Triage and enters Browse when added in Browse") {
+  test("Adding a deleted folder by name retains its triaged flag in Triage or adopts it in Browse") {
 
     /**
      * Setup:
@@ -304,7 +304,7 @@ import altitude.core.util.SearchQuery
       case (place, duplicate: DuplicateException) => place -> duplicate.message.getOrElse("taken")
     }
 
-  test("Several names added at once are as many folders of one parent, each a Triaged folder when they are added in Triage") {
+  test("Adding several names creates sibling folders, all Triaged folders when added in Triage") {
 
     /**
      * Setup:
@@ -347,7 +347,7 @@ import altitude.core.util.SearchQuery
     folders.getById(drafts.persistedId).isTriaged shouldBe true
   }
 
-  test("Of several names added at once one that is refused adds none, and each refused one says why at its place") {
+  test("Any invalid name rejects the entire folder batch and returns an error at each invalid name's position") {
 
     /**
      * Setup:
@@ -397,7 +397,7 @@ import altitude.core.util.SearchQuery
     testContext.rowsOf(testContext.repository) shouldBe before
   }
 
-  test("Names added at once restore the deleted folders and, in Browse, adopt the Triaged folders that hold them") {
+  test("Adding several names restores matching deleted folders and adopts matching Triaged folders in Browse") {
 
     /**
      * Setup:
@@ -448,7 +448,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A deleted folder and a Triaged folder named beside a refused name are neither restored nor adopted") {
+  test("An invalid name prevents restoring or adopting the other folders in the batch") {
 
     /**
      * Setup:
@@ -476,7 +476,7 @@ import altitude.core.util.SearchQuery
     triaged shouldBe Set("Drafts", "Beach", "Hills")
   }
 
-  test("Several names are added neither under a folder in the Trash nor under one that does not exist") {
+  test("Adding several folders fails if their parent is missing or in Trash") {
 
     /**
      * Setup:
@@ -507,7 +507,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Of two adds at once of several names that share one, the second is refused as a whole") {
+  test("Concurrent folder batches sharing a name reject the entire second batch") {
 
     /**
      * Setup:
@@ -534,7 +534,7 @@ import altitude.core.util.SearchQuery
     childrenOf(trips.persistedId).map(_.name) shouldBe List("Oslo", "Rome")
   }
 
-  test("A check of the names to add is answered while an add holds the folder tree") {
+  test("Validating folder names can finish while an add holds the folder tree lock") {
 
     /**
      * Setup:
@@ -578,7 +578,7 @@ import altitude.core.util.SearchQuery
     check shouldBe Map(1 -> "taken", 2 -> "taken")
   }
 
-  test("A folder renamed or moved onto the name of a Triaged folder is refused, and the refusal says so") {
+  test("Renaming or moving a folder into a Triaged folder's name fails with the corresponding name error") {
 
     /**
      * Setup:
@@ -617,7 +617,7 @@ import altitude.core.util.SearchQuery
     folders.getById(drafts.persistedId).isTriaged shouldBe true
   }
 
-  test("Entering Browse clears the triaged flag of the folders and of every folder above them, writing only flagged ones") {
+  test("Bringing folders into Browse clears the triaged flag on those folders and their ancestors, writing only flagged rows") {
 
     /**
      * Setup:
@@ -665,7 +665,7 @@ import altitude.core.util.SearchQuery
     folders.getById(foreign.persistedId).isTriaged shouldBe true
   }
 
-  test("Entering Browse ends on a cycle stored in the tree") {
+  test("Bringing a folder into Browse terminates even if the stored tree has a cycle") {
 
     /**
      * Setup:
@@ -690,7 +690,7 @@ import altitude.core.util.SearchQuery
     } finally parentOfAlpha(alpha.parentId)
   }
 
-  test("A folder added in Browse under a Triaged folder takes it and every folder above it into Browse") {
+  test("Adding a Browse folder under a Triaged folder brings that parent and its ancestors into Browse") {
 
     /**
      * Setup:
@@ -723,7 +723,7 @@ import altitude.core.util.SearchQuery
     folders.getById(testContext.repository.rootFolderId).isTriaged shouldBe false
   }
 
-  test("A folder of Browse moved under a Triaged folder takes it and the folders above it into Browse") {
+  test("Moving a Browse folder under a Triaged folder brings that parent and its ancestors into Browse") {
 
     /**
      * Setup:
@@ -768,7 +768,7 @@ import altitude.core.util.SearchQuery
     folders.getById(secondLoose.persistedId).isTriaged shouldBe false
   }
 
-  test("Ensuring a path takes the folder it ends at and every folder above it into Browse") {
+  test("Ensuring a path brings its final folder and ancestors into Browse") {
 
     /**
      * Setup:
@@ -814,7 +814,7 @@ import altitude.core.util.SearchQuery
     triaged shouldBe Set("Notes", "Dunes")
   }
 
-  test("Deleting a folder should also recycle all children") {
+  test("Deleting a folder also recycles its descendants") {
 
     /**
      * Setup:
@@ -843,7 +843,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Deleting a non-existing folder should fail with a NOT FOUND") {
+  test("Deleting a missing folder returns not found") {
 
     /**
      * Setup:
@@ -859,7 +859,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Deleting the root folder should fail") {
+  test("Deleting the root folder is refused") {
 
     /**
      * Setup:
@@ -875,7 +875,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Can traverse the folder hierarchy") {
+  test("The folder hierarchy can be traversed in both directions") {
 
     /**
      * Setup:
@@ -934,7 +934,7 @@ import altitude.core.util.SearchQuery
     (allChildrenOf1Ids should contain).allOf(folder1_1.persistedId, folder1_1_1.persistedId, folder1_1_1_1.persistedId)
   }
 
-  test("Illegal folder move actions should throw") {
+  test("Invalid folder moves are rejected") {
 
     /**
      * Setup:
@@ -967,7 +967,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Moving into a folder that does not exist should throw") {
+  test("Moving into a missing folder is refused") {
 
     /**
      * Setup:
@@ -985,7 +985,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Sibling folder names that differ only by case fold, canonical form or compatibility form are duplicates") {
+  test("Sibling folder names with equivalent case-folded, canonical or compatibility forms are duplicates") {
 
     /**
      * Setup:
@@ -1048,7 +1048,7 @@ import altitude.core.util.SearchQuery
     testApp.service.folder.add("\uFF33ummer").name shouldBe "\uFF33ummer"
   }
 
-  test("A folder name with a control character, longer than 250 characters once in NFC, or of too long a name key, is refused") {
+  test("Folder names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
 
     /**
      * Setup:
@@ -1086,7 +1086,7 @@ import altitude.core.util.SearchQuery
     testApp.service.folder.add(emoji).name shouldBe emoji
   }
 
-  test("Illegal folder rename actions should throw") {
+  test("Invalid folder renames are rejected") {
 
     /**
      * Setup:
@@ -1111,7 +1111,7 @@ import altitude.core.util.SearchQuery
 
   private def rootFolderId: String = RequestContext.getRepository.rootFolderId
 
-  test("Folder tree is assembled from the root with children sorted by name") {
+  test("The folder tree starts at the root and lists children by name") {
 
     /**
      * Setup:
@@ -1139,7 +1139,7 @@ import altitude.core.util.SearchQuery
     assetCounts(tree).keySet shouldNot contain(deleted.persistedId)
   }
 
-  test("The folder tree leaves out the Triaged folders, each with the folders below it, unless it is asked for them") {
+  test("The folder tree excludes Triaged folders and their descendants unless requested") {
 
     /**
      * Setup:
@@ -1203,7 +1203,7 @@ import altitude.core.util.SearchQuery
     asset
   }
 
-  test("A Triaged folder's assets count in the folders above it only in a tree asked for the triaged folders") {
+  test("A Triaged folder's assets count toward its ancestors only when the tree includes Triaged folders") {
 
     /**
      * Setup:
@@ -1236,7 +1236,7 @@ import altitude.core.util.SearchQuery
       Map(rootFolderId -> 4, work.persistedId -> 3, drafts.persistedId -> 2, trips.persistedId -> 1)
   }
 
-  test("Folder counts leave the triaged assets out unless the tree is asked for them, and never count a recycled asset") {
+  test("Folder counts include triaged assets only when requested and always exclude recycled assets") {
 
     /**
      * Setup:
@@ -1316,7 +1316,7 @@ import altitude.core.util.SearchQuery
     counts(rootFolderId) shouldEqual 8
   }
 
-  test("Recycling and restoring an asset updates folder counts") {
+  test("Recycling and restoring an asset update folder counts") {
 
     /**
      * Setup:
@@ -1443,7 +1443,7 @@ import altitude.core.util.SearchQuery
     counts(rootFolderId) shouldEqual 1
   }
 
-  test("Assets not yet through the pipeline do not count toward any folder") {
+  test("Incomplete imports do not contribute to folder counts") {
 
     /**
      * Setup:
@@ -1472,7 +1472,7 @@ import altitude.core.util.SearchQuery
     counts(rootFolderId) shouldEqual 0
   }
 
-  test("Folder counts are read from a capture-day index alone", Slow) {
+  test("Folder counts use only the capture-day index", Slow) {
 
     /**
      * Setup:
@@ -1530,7 +1530,7 @@ import altitude.core.util.SearchQuery
     treeCounts(firstRepo.rootFolderId) shouldEqual 1
   }
 
-  test("A folder's ancestors come root first") {
+  test("A folder's ancestors are listed from the root down") {
 
     /**
      * Setup:
@@ -1550,7 +1550,7 @@ import altitude.core.util.SearchQuery
     ancestors.map(_.persistedId) shouldEqual List(top.persistedId, middle.persistedId, lower.persistedId)
   }
 
-  test("A folder's path is its ancestors and then the folder itself") {
+  test("A folder path lists its ancestors followed by the folder itself") {
 
     /**
      * Setup:
@@ -1623,7 +1623,7 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly(StatementCall.during(folders.getPaths(Set.empty) shouldBe Map())).count(_.isRun) shouldBe 0
   }
 
-  test("A read of the folders past PostgreSQL's time limit is a query timeout") {
+  test("A folder query exceeding PostgreSQL's time limit times out") {
 
     /**
      * Setup:
@@ -1701,7 +1701,7 @@ import altitude.core.util.SearchQuery
     folders.ensurePath(clients.persistedId, Nil).persistedId shouldBe clients.persistedId
   }
 
-  test("Ensuring a path refuses a name the folder rule refuses, and a parent that is no folder of the repository") {
+  test("Ensuring a path rejects an invalid folder name or a parent outside the Library") {
 
     /**
      * Setup:
@@ -1730,7 +1730,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Two transactions ensuring one missing folder at once end up with one folder") {
+  test("Concurrent transactions ensuring the same missing folder create only one folder") {
 
     /**
      * Setup:
@@ -1759,7 +1759,7 @@ import altitude.core.util.SearchQuery
     childrenOf(clients.persistedId).map(_.name) shouldBe List("Wedding")
   }
 
-  test("A folder renamed or moved into a name while a path through that name is ensured is the folder the path finds") {
+  test("Ensuring a path reuses a folder concurrently renamed or moved to a name on that path") {
 
     /**
      * Setup:
@@ -1792,7 +1792,7 @@ import altitude.core.util.SearchQuery
     childrenOf(clients.persistedId).map(_.name) shouldBe List("Party", "Portraits")
   }
 
-  test("Two opposite moves of sibling folders at once leave no cycle: the second is refused") {
+  test("Concurrent opposite moves of sibling folders reject the second move and prevent a cycle") {
 
     /**
      * Setup:
@@ -1822,7 +1822,7 @@ import altitude.core.util.SearchQuery
     folders.getById(beta.persistedId).parentId shouldBe testContext.repository.rootFolderId
   }
 
-  test("The recursive folder reads end on a cycle stored in the tree") {
+  test("Recursive folder reads terminate even when the stored tree has a cycle") {
 
     /**
      * Setup:
@@ -1852,7 +1852,7 @@ import altitude.core.util.SearchQuery
     } finally parentOfAlpha(alpha.parentId)
   }
 
-  test("A folder is neither added nor moved under a folder in the Trash") {
+  test("A folder cannot be added or moved under a folder in Trash") {
 
     /**
      * Setup:
@@ -1875,7 +1875,7 @@ import altitude.core.util.SearchQuery
     folders.getAll.map(_.name) shouldNot contain("Summer")
   }
 
-  test("The root's folders all the way down are every other folder, each once") {
+  test("Traversing from the root returns every descendant exactly once") {
 
     /**
      * Setup:
@@ -1901,7 +1901,7 @@ import altitude.core.util.SearchQuery
       f.folder2_1).map(_.persistedId).sorted
   }
 
-  test("A folder added under the name of a deleted sibling is that sibling, restored") {
+  test("Adding a folder with a deleted sibling's name restores that sibling") {
 
     /**
      * Setup:
@@ -1933,7 +1933,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](folders.add("Trips"))
   }
 
-  test("A folder renamed or moved to the name of a deleted sibling takes it, and the sibling keeps its name in the Trash") {
+  test("A rename or move can reuse a deleted sibling's name while the sibling retains that name in Trash") {
 
     /**
      * Setup:
@@ -1976,7 +1976,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](folders.rename(elsewhere.persistedId, "Trips"))
   }
 
-  test("A folder that gave its name away comes back from the Trash under it when free, and numbered when not") {
+  test("Restoring a folder reuses its former name when available and adds a number if it is taken") {
 
     /**
      * Setup:
@@ -2030,7 +2030,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](folders.add("TRIPS (2)"))
   }
 
-  test("Two restores at once of assets in a folder that gave its name away number it once") {
+  test("Concurrent restores into a folder whose name was reused append a number only once") {
 
     /**
      * Setup:
@@ -2065,7 +2065,7 @@ import altitude.core.util.SearchQuery
     assets.foreach(asset => testApp.service.asset.getById(asset.persistedId).isRecycled shouldBe false)
   }
 
-  test("A restore under a folder deleted at the same time brings that folder back too") {
+  test("Restoring an asset while its folder is being deleted restores the folder too") {
 
     /**
      * Setup:
@@ -2099,7 +2099,7 @@ import altitude.core.util.SearchQuery
     testApp.service.asset.getById(asset.persistedId).isRecycled shouldBe false
   }
 
-  test("A folder in the Trash is neither renamed nor moved") {
+  test("A folder in Trash cannot be renamed or moved") {
 
     /**
      * Setup:
@@ -2125,7 +2125,7 @@ import altitude.core.util.SearchQuery
     folders.add("Summer").persistedId shouldBe summer.persistedId
   }
 
-  test("A folder added or moved under a folder deleted at the same time is refused") {
+  test("Adding or moving a folder under a concurrently deleted parent is refused") {
 
     /**
      * Setup:
@@ -2159,7 +2159,7 @@ import altitude.core.util.SearchQuery
     folders.getAll.filter(_.parentId == trips.persistedId) shouldBe Nil
   }
 
-  test("A folder renamed while a move or a delete changes it is renamed as the change left it") {
+  test("A concurrent rename follows a folder move and is refused after deletion") {
 
     /**
      * Setup:
@@ -2200,7 +2200,7 @@ import altitude.core.util.SearchQuery
     (inTrash.isRecycled, inTrash.name) shouldBe (true, "Final")
   }
 
-  test("A folder that gave its name away comes back numbered even when its name's key is near its limit") {
+  test("Restoring a folder whose name was reused adds a number even if its name key is near the length limit") {
 
     /**
      * Setup:
@@ -2226,7 +2226,7 @@ import altitude.core.util.SearchQuery
     folders.getById(trips.persistedId).name shouldBe longKeyName(60) + "x" * 16 + " (2)"
   }
 
-  test("A deleted folder is deleted for good once its assets are purged") {
+  test("Purging a deleted folder's assets allows permanent deletion of the folder") {
 
     /**
      * Setup:
@@ -2256,7 +2256,7 @@ import altitude.core.util.SearchQuery
     folders.deleteSpent() shouldBe 0
   }
 
-  test("A folder that was empty when it was deleted is deleted for good") {
+  test("An empty deleted folder can be removed permanently") {
 
     /**
      * Setup:
@@ -2276,7 +2276,7 @@ import altitude.core.util.SearchQuery
     intercept[NotFoundException](folders.getById(trips.persistedId))
   }
 
-  test("A deleted folder tree whose assets are purged is deleted for good in one sweep") {
+  test("A deleted subtree is removed permanently in one sweep after its assets are purged") {
 
     /**
      * Setup:
@@ -2301,7 +2301,7 @@ import altitude.core.util.SearchQuery
     folders.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
   }
 
-  test("A deleted folder is kept while an asset is in it, marked for purging included, and so are the folders above it") {
+  test("A deleted folder and its ancestors are retained while it contains any asset, including one marked for purge") {
 
     /**
      * Setup:
@@ -2343,7 +2343,7 @@ import altitude.core.util.SearchQuery
     folders.deleteSpent() shouldBe 0
   }
 
-  test("A deleted folder a Watch folder imports into is kept, with the folders above it, until the Watch folder is removed") {
+  test("A Watch folder's destination and ancestors stay in Trash until the Watch folder is removed") {
 
     /**
      * Setup:
@@ -2375,7 +2375,7 @@ import altitude.core.util.SearchQuery
     } finally Files.delete(directory)
   }
 
-  test("The sweep of spent folders keeps the top folder of an External folder, and deletes an empty one below it") {
+  test("Cleanup keeps the External folder's top-level folder and removes an empty descendant") {
 
     /**
      * Setup:
@@ -2404,7 +2404,7 @@ import altitude.core.util.SearchQuery
     } finally Files.delete(directory)
   }
 
-  test("The sweep of spent folders leaves every live folder, an empty one and the root included") {
+  test("Cleanup retains all live folders, including empty folders and the root") {
 
     /**
      * Setup:
@@ -2431,7 +2431,7 @@ import altitude.core.util.SearchQuery
     live.map(_._1) shouldBe Set(FieldConst.Folder.Name.ROOT, "Trips", "Lisbon", "Porto", "Notes")
   }
 
-  test("The name of a folder deleted for good makes a new folder when it is added again, a Triaged one in Triage") {
+  test("A permanently deleted name can be reused to create a new folder, including a Triaged folder in Triage") {
 
     /**
      * Setup:
@@ -2459,7 +2459,7 @@ import altitude.core.util.SearchQuery
     triaged shouldBe Set("Work")
   }
 
-  test("The sweep of one Library's spent folders leaves another's") {
+  test("Cleanup of spent folders is scoped to a single Library") {
 
     /**
      * Setup:
@@ -2492,7 +2492,7 @@ import altitude.core.util.SearchQuery
     folders.getAll.map(_.persistedId) shouldBe List(second.rootFolderId)
   }
 
-  test("The sweep of every Library's spent folders goes on past a Library whose sweep fails, and does not throw") {
+  test("Cleanup across Libraries continues without throwing if one Library's cleanup fails") {
 
     /**
      * Setup:
@@ -2545,7 +2545,7 @@ import altitude.core.util.SearchQuery
     left shouldBe List(Set(), Set(), Set())
   }
 
-  test("A sweep of spent folders runs as many statements for a wide or a deep tree as for one folder") {
+  test("Cleanup uses the same number of statements for a wide or deep tree as for one folder") {
 
     /**
      * Setup:
@@ -2578,7 +2578,7 @@ import altitude.core.util.SearchQuery
     sweeps.flatten.count(_.method == "executeBatch") shouldBe 0
   }
 
-  test("The tables that refer to a folder are the five the sweep of spent folders asks") {
+  test("Cleanup checks all five tables that reference folders") {
 
     /**
      * Setup:
@@ -2614,7 +2614,7 @@ import altitude.core.util.SearchQuery
       "import_watch_folder.dest_folder_id")
   }
 
-  test("The sweep of spent folders waits for a restore under way, and keeps the folder it brought back") {
+  test("Cleanup waits for a concurrent restore and retains the restored folder") {
 
     /**
      * Setup:

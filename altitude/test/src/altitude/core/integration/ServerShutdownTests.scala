@@ -130,7 +130,7 @@ import altitude.core.ServerShutdown
     finally stoppable.discard()
   }
 
-  test("A stop refuses new requests, lets the one under way finish, then cleans the instance up and stops the server") {
+  test("Shutdown refuses new requests, lets the current one finish, cleans up and stops the server") {
 
     /**
      * Setup:
@@ -176,7 +176,7 @@ import altitude.core.ServerShutdown
     }
   }
 
-  test("A request still held after its grace does not hang the stop") {
+  test("A request that outlasts its grace period does not block shutdown") {
 
     /**
      * Setup:
@@ -208,7 +208,7 @@ import altitude.core.ServerShutdown
     }
   }
 
-  test("A stop that comes before there is a server cleans the instance up") {
+  test("Shutdown cleans up the instance even before a server has started") {
 
     /**
      * Setup:
@@ -251,7 +251,7 @@ import altitude.core.ServerShutdown
     }
   }
 
-  test("A cleanup that dies of an error still stops the server, and the stop does not wait its phase out") {
+  test("Cleanup failure still stops the server without waiting for the cleanup deadline") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.ServerShutdown
     afterFailedServerStop should be < 15.seconds
   }
 
-  test("The stop's phases are given the time their tasks need") {
+  test("Each shutdown phase gets the time its tasks need") {
 
     /**
      * Setup:

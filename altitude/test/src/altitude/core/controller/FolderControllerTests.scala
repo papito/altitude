@@ -13,7 +13,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class FolderControllerTests extends ControllerTestCore {
 
-  test("Folder tree JSON carries recursive asset counts, of the triaged assets too only with triaged=true") {
+  test("Folder tree JSON includes recursive asset counts and counts triaged assets only with triaged=true") {
 
     /**
      * Setup:
@@ -74,7 +74,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The folder tree lists the Triaged folders only when asked with triaged=true, and every folder says whether it is one") {
+  test("The folder tree lists Triaged folders only with triaged=true and marks each folder's triaged status") {
 
     /**
      * Setup:
@@ -132,7 +132,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The folder tree names the External folder of each folder of one, with its status on the top one, and no path or reason") {
+  test("The folder tree marks External folder descendants and shows root status without exposing paths or reasons") {
 
     /**
      * Setup:

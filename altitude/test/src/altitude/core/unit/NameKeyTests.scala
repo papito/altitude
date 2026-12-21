@@ -11,7 +11,7 @@ import altitude.core.util.NameKey
 
 @DoNotDiscover class NameKeyTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("A name's key folds case in any script, canonical forms and compatibility forms") {
+  test("A name key folds case across scripts and unifies canonical and compatibility forms") {
 
     /**
      * Setup:
@@ -63,7 +63,7 @@ import altitude.core.util.NameKey
     } finally Locale.setDefault(defaultLocale)
   }
 
-  test("Folding a key again gives the same key, for every code point") {
+  test("Folding a name key again gives the same result for every code point") {
 
     /**
      * Setup:

@@ -20,7 +20,7 @@ import altitude.core.util.Util
   extends IntegrationTestCore
   with SearchPlans
   with WholeSearches {
-  test("Recycle multiple assets") {
+  test("Recycling a selection updates the stats for those assets only") {
 
     /**
      * Setup:
@@ -54,7 +54,7 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.SORTED_BYTES) shouldBe otherAssets.map(_.sizeBytes).sum
   }
 
-  test("Rename asset and attempt to rename a recycled asset") {
+  test("Renaming succeeds before an asset enters the Trash and is refused afterward") {
 
     /**
      * Setup:
@@ -83,7 +83,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Recycle asset") {
+  test("Recycling an asset puts it in its own Library's Trash") {
 
     /**
      * Setup:
@@ -142,7 +142,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 0
   }
 
-  test("A recycle of a whole search puts every asset it matches as it runs, and no other, in the Trash") {
+  test("Recycling a whole search puts only the assets matching at execution time in the Trash") {
 
     /**
      * Setup:
@@ -166,7 +166,7 @@ import altitude.core.util.Util
     inTheTrash(search.matches ++ search.left) shouldBe search.matches
   }
 
-  test("A recycle of a whole search waits for the tree's turn, holding no row, and reads its matches after it") {
+  test("Recycling a whole search waits for the folder tree lock before reading matches or locking rows") {
 
     /**
      * Setup:
@@ -189,7 +189,7 @@ import altitude.core.util.Util
     inTheTrash(all) shouldBe all
   }
 
-  test("A recycle waits for the delete of an album or a Location of its asset, and then keeps the memberships left") {
+  test("Recycling waits for an album or Location to be deleted and keeps the remaining memberships") {
 
     /**
      * Setup:
@@ -212,7 +212,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {
+  test("Purging a whole search of the Trash deletes only assets counted for confirmation") {
 
     /**
      * Setup:
@@ -250,7 +250,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A purge of a whole search that would take other assets than were counted deletes nothing") {
+  test("Purging a whole search deletes nothing if the assets differ from those counted for confirmation") {
 
     /**
      * Setup:
@@ -319,7 +319,7 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
-  test("A purge of a whole search is refused over a recycle that had stamped its asset but not committed as it was counted") {
+  test("Purging a whole search is refused if its count missed a recycle that had yet to commit") {
 
     /**
      * Setup:
@@ -358,7 +358,7 @@ import altitude.core.util.Util
     inTheTrash(Set(slow, other)) shouldBe Set(slow, other)
   }
 
-  test("A purge of picked assets takes those of them in the Trash, answers how many, and names them beforehand as it acts") {
+  test("A selection purge previews and counts only the selected assets it takes from the Trash") {
 
     /**
      * Setup:
@@ -468,7 +468,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A folder holding more assets than a statement takes parameters is deleted", Slow) {
+  test("A folder can be deleted even if its asset count exceeds the statement parameter limit", Slow) {
 
     /**
      * Setup:
@@ -502,7 +502,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Trash larger than a statement's parameter limit is emptied", Slow) {
+  test("The Trash can be emptied even if its asset count exceeds the statement parameter limit", Slow) {
 
     /**
      * Setup:
@@ -566,7 +566,7 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("A move held to the assets out of the Trash moves those alone, and leaves a recycled one as it was") {
+  test("A move restricted to assets outside the Trash leaves recycled assets in the Trash") {
 
     /**
      * Setup:
@@ -617,7 +617,7 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
   }
 
-  test("Moving an asset recycled from triage into a folder takes it out of the recycled stats, back into the triage ones") {
+  test("Moving a recycled triaged asset into a folder counts it in Triage again") {
 
     /**
      * Setup:
@@ -674,7 +674,7 @@ import altitude.core.util.Util
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Recycling and moving assets whose import has not finished changes no stat and no row") {
+  test("Recycling and moving assets whose imports are unfinished leave rows and stats unchanged") {
 
     /**
      * Setup:
@@ -700,7 +700,7 @@ import altitude.core.util.Util
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Recycling, moving and restoring another repository's assets changes neither repository") {
+  test("Recycling, moving and restoring assets from another Library leave both Libraries unchanged") {
 
     /**
      * Setup:

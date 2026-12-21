@@ -40,7 +40,7 @@ object FailingDebugApp extends cask.Main:
 
 @DoNotDiscover class ErrorAnswerControllerTests extends ControllerTestCore {
 
-  test("Outside dev, an error is answered without its stack trace or its message") {
+  test("Outside development, an error response omits the stack trace and exception message") {
 
     /**
      * Setup:

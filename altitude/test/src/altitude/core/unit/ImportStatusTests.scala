@@ -52,7 +52,7 @@ import altitude.core.models.ImportSource
       .trim
       .replaceAll("\\s+", " ")
 
-  test("An Import in progress that expects more files than it has shows the files to come as remaining") {
+  test("An open Import counts expected files that have not arrived as remaining") {
 
     /**
      * Setup:
@@ -88,7 +88,7 @@ import altitude.core.models.ImportSource
     title(unknowing) shouldBe "6 files"
   }
 
-  test("An Import in progress that has more files than it expected goes by the files it has") {
+  test("An open Import uses the actual file count when it exceeds the expected count") {
 
     /**
      * Setup:
@@ -114,7 +114,7 @@ import altitude.core.models.ImportSource
     chips(settled) shouldBe List("imported" -> "8 imported")
   }
 
-  test("An Import that takes no more files shows what was recorded, whatever it expected") {
+  test("A closed Import reports the recorded files regardless of the expected count") {
 
     /**
      * Setup:

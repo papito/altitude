@@ -49,7 +49,7 @@ import altitude.core.service.scan.ScanRounds
   private def scanRounds(interval: () => FiniteDuration = () => 10.minutes, scanAll: () => Unit = () => ()): ScanRounds =
     ScanRounds("Test folder", "a.setting", interval, scanAll)
 
-  test("The interval is read as each round is scheduled, and a round that throws is followed by the next") {
+  test("Each round reads its interval when scheduled and a failure still allows the next round to run") {
 
     /**
      * Setup:
@@ -81,7 +81,7 @@ import altitude.core.service.scan.ScanRounds
     waiting.rounds.map(_.delay).toList shouldBe List(10.minutes, 90.minutes)
   }
 
-  test("A round put off on an actor system runs once its delay has passed") {
+  test("A round scheduled on the actor system runs once its delay passes") {
 
     /**
      * Setup:
@@ -126,7 +126,7 @@ import altitude.core.service.scan.ScanRounds
     } finally system.terminate()
   }
 
-  test("One scan of an ID runs at a time, and its ID is free again however the scan ends") {
+  test("Only one scan per ID runs at a time and its ID is released on every outcome") {
 
     /**
      * Setup:
@@ -163,7 +163,7 @@ import altitude.core.service.scan.ScanRounds
     rounds.scan("first")(Future.successful(3)).get.value shouldBe Some(Success(3))
   }
 
-  test("What waits for the scan of an ID is done once that has ended, once, and at once where none runs") {
+  test("A callback runs once after an active scan or immediately when its ID has no active scan") {
 
     /**
      * Setup:
@@ -220,7 +220,7 @@ import altitude.core.service.scan.ScanRounds
     done should have size 3
   }
 
-  test("Two features' rounds run side by side, and one is stopped without the other") {
+  test("Two scan schedules run independently and can be stopped separately") {
 
     /**
      * Setup:

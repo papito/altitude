@@ -24,7 +24,7 @@ import altitude.core.models.Folder
     response.text() should include("""class="error"""")
   }
 
-  test("All Location dialogs render the appropriate kinds, values, and map configuration") {
+  test("Location dialogs render their action types, field values and map settings") {
 
     /**
      * Setup:
@@ -93,7 +93,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Add Location validates decimals, optional fields and duplicate names with form replacement") {
+  test("Add Location saves valid inputs and re-renders the form for invalid fields or duplicate names") {
 
     /**
      * Setup:
@@ -178,7 +178,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Category add, rename, move, dialog membership and delete persist their changes") {
+  test("Category and Location changes persist, and invalid submissions re-render their dialogs") {
 
     /**
      * Setup:
@@ -259,7 +259,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("The add Location and add Category dialogs carry the view they were opened in, Browse's for any view but Triage") {
+  test("The Add Location and Add Category dialogs carry Triage as their view when opened there and Browse elsewhere") {
 
     /**
      * Setup:
@@ -314,7 +314,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A Location and a Category added from Triage's dialogs are triaged, and those added from any other view are not") {
+  test("Locations and Categories created from the Triage dialogs are triaged") {
 
     /**
      * Setup:
@@ -374,7 +374,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Adding in Browse the name of a Triaged Location or Category succeeds, saying it was adopted") {
+  test("Adding a Triaged Location or Category's name in Browse adopts it and reports the adoption") {
 
     /**
      * Setup:
@@ -467,7 +467,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("The Location dialogs offer the triaged Categories and Locations when opened in Triage or with the triaged items shown") {
+  test("The Location dialogs include Triaged Categories and Locations when triaged items are visible") {
 
     /**
      * Setup:
@@ -605,7 +605,7 @@ import altitude.core.models.Folder
   private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
   private val ofTriage: (String, ujson.Value) = search.VIEW -> Const.Search.View.TRIAGE
 
-  test("Everything a search matches but its Exclusions is added to the Location its body names as the target") {
+  test("Adding search results to the requested Location skips the Exclusions") {
 
     /**
      * Setup:
@@ -666,7 +666,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A refused add of a whole search to a Location answers its form with the search, the Exclusions and the count kept") {
+  test("A rejected attempt to add search results to a Location preserves the search, Exclusions and count in the form") {
 
     /**
      * Setup:
@@ -738,7 +738,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An add to a Location whose body names both picked assets and a search, neither, or a malformed search adds nothing") {
+  test("Adding assets to a Location requires either picked assets or a valid search") {
 
     /**
      * Setup:
@@ -821,7 +821,7 @@ import altitude.core.models.Folder
   private def successDetail(response: requests.Response): ujson.Value =
     ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
 
-  test("Missing or malformed action IDs are 400s, and foreign Location dialogs and mutations are 404s") {
+  test("Missing or malformed action IDs return 400, and another Library's Location IDs return 404 for dialogs and mutations") {
 
     /**
      * Setup:

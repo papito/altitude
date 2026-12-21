@@ -58,7 +58,7 @@ import altitude.core.util.SearchQuery
   }
 
   test(
-    "An album name with a control character, longer than 250 characters once in NFC, or whose name key is too long, is refused") {
+    "Album names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
 
     /**
      * Setup:
@@ -90,7 +90,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll.map(_.name) shouldEqual List("Existing")
   }
 
-  test("Album names are unique per repository, ignoring case") {
+  test("Album names are unique within a Library, ignoring case") {
 
     /**
      * Setup:
@@ -121,7 +121,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.album.getById(album.persistedId): Album).name shouldEqual "TRIP"
   }
 
-  test("Album names that differ only by case fold, canonical form or compatibility form are duplicates") {
+  test("Album names with equivalent case-folded, canonical or compatibility forms are duplicates") {
 
     /**
      * Setup:
@@ -216,7 +216,7 @@ import altitude.core.util.SearchQuery
     counts(empty.persistedId) shouldEqual 0
   }
 
-  test("Albums are listed in natural order on both engines, a renamed one by its new name") {
+  test("Both engines list albums in natural order, using the new name after a rename") {
 
     /**
      * Setup:
@@ -236,7 +236,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll.map(_.name) shouldEqual TestContext.NATURAL_NAMES
   }
 
-  test("An asset's albums are read by name, and an asset in none has none") {
+  test("An asset's albums are listed by name, with an empty list when it belongs to none") {
 
     /**
      * Setup:
@@ -269,7 +269,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAlbumsOfAsset(inNone.persistedId) shouldBe Nil
   }
 
-  test("Rename an album") {
+  test("Renaming an album updates its name") {
 
     /**
      * Setup:
@@ -316,7 +316,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(other.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("A new album is created with the selection in one step, and a duplicate name creates and adds nothing") {
+  test("Creating an album with a Selection adds its assets atomically, and a duplicate name leaves everything unchanged") {
 
     /**
      * Setup:
@@ -349,7 +349,7 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 2
   }
 
-  test("A whole search is added to an album and to a new one, and removed from an album, and no other asset is") {
+  test("Adding or removing a whole search affects only its matching assets in existing or new albums") {
 
     /**
      * Setup:
@@ -387,7 +387,7 @@ import altitude.core.util.SearchQuery
     albums.getAssetIds(album.persistedId) shouldBe search.left
   }
 
-  test("An add of a whole search to a new album that fails leaves no album") {
+  test("A failed attempt to add a whole search to a new album leaves no album") {
 
     /**
      * Setup:
@@ -408,7 +408,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll shouldBe Nil
   }
 
-  test("Album memberships over a whole search wait for the tree's turn, holding no row, and read their matches after it") {
+  test("Album changes for a whole search wait for the folder tree lock before reading matches or locking assets") {
 
     /**
      * Setup:
@@ -464,7 +464,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("Two adds of one asset to an album at once both succeed, the second counting only what it added") {
+  test("Concurrent additions of the same asset to an album succeed, and the second adds nothing") {
 
     /**
      * Setup:
@@ -495,7 +495,7 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 2
   }
 
-  test("Two adds of the same assets to an album at once, read in opposite orders, both succeed") {
+  test("Concurrent additions of the same assets to an album succeed even when the assets are read in opposite orders") {
 
     /**
      * Setup:
@@ -538,7 +538,7 @@ import altitude.core.util.SearchQuery
     albumCounts(target.persistedId) shouldEqual 2
   }
 
-  test("An add racing a recycle of the asset leaves it out of the album") {
+  test("An asset stays out of the album when adding it races with recycling it") {
 
     /**
      * Setup:
@@ -570,7 +570,7 @@ import altitude.core.util.SearchQuery
     searchAlbum(album) shouldEqual Set()
   }
 
-  test("A removal from an album holds the assets it names, so a recycle of one waits for it") {
+  test("Removing an asset from an album locks the asset until recycling can proceed") {
 
     /**
      * Setup:
@@ -645,7 +645,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(atRoot.persistedId)
   }
 
-  test("Deleting an asset row removes its album memberships through the schema") {
+  test("Deleting an asset row cascades to its album memberships") {
 
     /**
      * Setup:
@@ -696,7 +696,7 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 1
   }
 
-  test("Another repository's album is not found by ID, and nothing is added to it") {
+  test("An album from another Library is not found by ID and cannot receive assets") {
 
     /**
      * Setup:

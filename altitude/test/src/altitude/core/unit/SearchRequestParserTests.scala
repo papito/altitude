@@ -55,7 +55,7 @@ object SearchRequestParserTests {
 
   private def ids(count: Int): String = (1 to count).map(n => s"id-$n").mkString(",")
 
-  test("A person or Location parameter names one ID or several, separated by commas") {
+  test("People and Location parameters accept one ID or a comma-separated list") {
 
     /**
      * Setup:
@@ -92,7 +92,7 @@ object SearchRequestParserTests {
     browse(fields.PERSON_ID -> "bob,alice,bob").value.personIds shouldBe List("bob", "alice")
   }
 
-  test("Empty segments of a person or Location parameter name nothing") {
+  test("Empty People and Location parameter segments are ignored") {
 
     /**
      * Setup:
@@ -118,7 +118,7 @@ object SearchRequestParserTests {
     browse(fields.PERSON_ID -> s"${ids(10)},").value.personIds should have size 10
   }
 
-  test("An album or a Triage subset with the filters an advanced search combines is refused") {
+  test("Advanced search rejects an album or Triage subset combined with other filters") {
 
     /**
      * Setup:
@@ -156,7 +156,7 @@ object SearchRequestParserTests {
     for (filter <- single; scope <- scopes) withClue(s"$filter with $scope: ")(browse(filter, scope).isRight shouldBe true)
   }
 
-  test("More than 10 IDs in one parameter are refused") {
+  test("A search parameter accepts at most 10 IDs") {
 
     /**
      * Setup:
@@ -180,7 +180,7 @@ object SearchRequestParserTests {
     browse(fields.LOCATION_ID -> ids(11)).left.value should include("10 Locations")
   }
 
-  test("Several people match all of them unless the request says any") {
+  test("Multiple People match all by default and can be set to match any") {
 
     /**
      * Setup:
@@ -207,7 +207,7 @@ object SearchRequestParserTests {
     }
   }
 
-  test("The four dates are ISO days that make the Date Taken and the Date Imported range") {
+  test("Four ISO date parameters define the Date Taken and Date Imported ranges") {
 
     /**
      * Setup:
@@ -245,7 +245,7 @@ object SearchRequestParserTests {
     none.importedRange shouldBe None
   }
 
-  test("A malformed date and a range whose start is after its end are refused") {
+  test("Search parsing rejects malformed dates and ranges that end before they start") {
 
     /**
      * Setup:
@@ -275,7 +275,7 @@ object SearchRequestParserTests {
     imported should include(fields.IMPORTED_TO)
   }
 
-  test("A date range or several IDs with the trash view are refused, as Search text is") {
+  test("Trash searches reject date ranges, multiple IDs, and Search text") {
 
     /**
      * Setup:
@@ -337,7 +337,7 @@ object SearchRequestParserTests {
     withTriaged.importedRange shouldBe defined
   }
 
-  test("A description is read into the scope beside the Search filters, each read as it is without one") {
+  test("A description is added to the search scope while normal filter parsing still applies") {
 
     /**
      * Setup:
@@ -403,7 +403,7 @@ object SearchRequestParserTests {
     browse(fields.QUERY_TEXT -> "beach").value.description shouldBe None
   }
 
-  test("A blank description and one longer than 300 characters are refused") {
+  test("Search parsing rejects blank descriptions and descriptions longer than 300 characters") {
 
     /**
      * Setup:
@@ -425,7 +425,7 @@ object SearchRequestParserTests {
     (browse(fields.DESCRIBE -> (" " + "a" * 300 + " ")).value.description.value should have).length(300)
   }
 
-  test("A description takes no album, subset, map area or map layout, and does not search the trash") {
+  test("Describe searches reject albums, Triage subsets, map areas, map layouts, and the Trash view") {
 
     /**
      * Setup:
@@ -470,7 +470,7 @@ object SearchRequestParserTests {
       "A description does not search the trash"
   }
 
-  test("A description searches the Triage view, among the triaged assets and beside the filters that view takes") {
+  test("A Describe search in Triage applies its filters to triaged assets only") {
 
     /**
      * Setup:
@@ -516,7 +516,7 @@ object SearchRequestParserTests {
       "The triage view holds only triaged assets"
   }
 
-  test("A filter beside a description is refused as it is without one") {
+  test("Describe searches reject the same invalid filter values as other searches") {
 
     /**
      * Setup:

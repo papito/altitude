@@ -17,7 +17,7 @@ import altitude.core.util.ImageUtil.matFromBytes
 
 @DoNotDiscover class FaceDetectionTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Face is detected in an image (1)") {
+  test("The detector finds one Face in the first fixture image") {
 
     /**
      * Setup:
@@ -31,7 +31,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     detectedIn("people/meme-ben.jpg") should be(1)
   }
 
-  test("A small face image, little more than the face, is detected") {
+  test("The detector finds a Face in a small image cropped close to it") {
 
     /**
      * Setup:
@@ -52,7 +52,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     }
   }
 
-  test("A large portrait is detected") {
+  test("The detector finds a Face in a large portrait") {
 
     /**
      * Setup:
@@ -124,7 +124,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     faces.head._1.isEnrolled should be(false)
   }
 
-  test("A heavily blurred face is detected but not kept") {
+  test("A heavily blurred Face is detected and discarded") {
 
     /**
      * Setup:

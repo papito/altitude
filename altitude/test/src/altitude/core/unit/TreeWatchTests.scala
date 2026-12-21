@@ -116,7 +116,7 @@ import altitude.core.service.scan.TreeWatch
     case (thread, stack) if stack.exists(_.getClassName.matches(".*(WatchService|inotify).*")) => thread
   }.toSet
 
-  test("What is made, rewritten, renamed, moved or deleted is told, at any depth and in a directory that came since") {
+  test("The watch reports creation, rewrites, renames, moves, and deletion at any depth, including new directories") {
 
     /**
      * Setup:
@@ -163,7 +163,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  test("What a scan does in the directory is no change, nor is what it goes past, and the watch changes nothing there") {
+  test("Scans produce no watch events and neither scanning nor watching modifies the directory") {
 
     /**
      * Setup:
@@ -229,7 +229,7 @@ import altitude.core.service.scan.TreeWatch
   }
 
   test(
-    "A file that the server may not read is watched as any, as none is opened, and so is the rest where a directory is closed") {
+    "The watch reports changes to unreadable files and still watches paths outside unreadable directories") {
 
     /**
      * Setup:
@@ -265,7 +265,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  test("A directory that comes closed, as while another user copies it there, is one that the watch says it does not see into") {
+  test("The watch reports a newly added directory it cannot read") {
 
     /**
      * Setup:
@@ -330,7 +330,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  test("That something changed in a directory is told by what did, and not by the directory itself where the system says both") {
+  test("The watch reports which entries changed and suppresses duplicate directory events") {
 
     /**
      * Setup:
@@ -365,7 +365,7 @@ import altitude.core.service.scan.TreeWatch
   }
 
   test(
-    "A watch ends as it is closed, or as its directory goes, and leaves no thread behind; a directory that is not there fails") {
+    "Closing a watch or deleting its directory stops its thread and watching a missing directory fails immediately") {
 
     /**
      * Setup:

@@ -29,7 +29,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     testApp.service.asset.getById(persisted.persistedId)
   }
 
-  test("Capture timestamp is stored and read back as the camera's wall-clock time") {
+  test("The capture timestamp round-trips as the camera's wall-clock time") {
 
     /**
      * Setup:
@@ -48,7 +48,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     asset.originalCreatedAt shouldEqual Some(LocalDateTime.of(2024, 3, 10, 23, 59, 59))
   }
 
-  test("Capture timestamp inside the server's DST gap is preserved, not shifted") {
+  test("The capture timestamp is preserved even in the server's DST gap") {
 
     /**
      * Setup:
@@ -95,7 +95,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     }
   }
 
-  test("Missing capture dates stay null and public metadata cannot supply one") {
+  test("A missing capture date stays null even when public metadata supplies a date") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     locked.map(_.longitude) shouldBe List(Some(151.2152), None)
   }
 
-  test("The import result carries the resolved capture time and its persisted provenance") {
+  test("The import result includes the resolved capture time and its stored source") {
 
     /**
      * Setup:
@@ -267,7 +267,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     }
   }
 
-  test("A PNG creation-time chunk is resolved and persisted through the real import") {
+  test("Importing a PNG stores the creation time from its metadata chunk") {
 
     /**
      * Setup:

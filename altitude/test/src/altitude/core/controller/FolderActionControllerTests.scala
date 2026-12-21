@@ -119,7 +119,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog of picked assets lists the tree, the Triaged folders where triaged assets are in scope") {
+  test("The Move to folder dialog includes Triaged folders when the picked assets' scope includes triaged items") {
 
     /**
      * Setup:
@@ -229,7 +229,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A folder name the service refuses once in NFC replaces the dialog form in place, with the error") {
+  test("A folder name that fails validation after NFC normalization re-renders the form with its error") {
 
     /**
      * Setup:
@@ -278,7 +278,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The add folder dialog carries the view it was opened in as a hidden field, Browse's for any view but Triage") {
+  test("The Add folder dialog submits Triage as its view when opened there and Browse elsewhere") {
 
     /**
      * Setup:
@@ -331,7 +331,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The names of the Add folder form that are filled are added together, and no more than it has fields for") {
+  test("The Add folder form adds the filled names together up to the field limit") {
 
     /**
      * Setup:
@@ -377,7 +377,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("Of the names of an Add folder form one that is refused adds none, and each refused one has its reason at its own field") {
+  test("An invalid name prevents all folders from being added, and each invalid field shows its own error") {
 
     /**
      * Setup:
@@ -434,7 +434,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A refused Add folder form that was sent with the additional fields comes back with them, and one without them does not") {
+  test("A rejected Add folder form preserves whether the additional fields were expanded") {
 
     /**
      * Setup:
@@ -504,7 +504,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("An additional name that is no text is refused at its field, as the first name is") {
+  test("A non-text name is rejected at its field whether it is the first or an additional name") {
 
     /**
      * Setup:
@@ -538,7 +538,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("An Add folder form refused by its own bounds is answered while another transaction writes") {
+  test("The Add folder form can reject inputs outside its bounds while another transaction is writing") {
 
     /**
      * Setup:
@@ -578,7 +578,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("An add of several names says which Triaged folders it adopted") {
+  test("Adding several folder names reports which Triaged folders were adopted") {
 
     /**
      * Setup:
@@ -612,7 +612,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A folder added from Triage's dialog is a Triaged folder, and one added from any other view is not") {
+  test("Only folders added from the Triage dialog are triaged") {
 
     /**
      * Setup:
@@ -664,7 +664,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("Adding in Browse the name of a Triaged folder succeeds, saying the folder was adopted") {
+  test("Adding a Triaged folder's name in Browse adopts that folder and reports the adoption") {
 
     /**
      * Setup:
@@ -847,7 +847,7 @@ import altitude.core.util.BatchOp
     (otherRepo, folder)
   }
 
-  test("Every folder route that takes a folder ID is a 404 for an unknown ID and for another repository's") {
+  test("Every folder route that takes an ID returns 404 for an unknown folder or a folder in another Library") {
 
     /**
      * Setup:
@@ -918,7 +918,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A folder is not added under another repository's folder, nor under one that does not exist") {
+  test("Adding a folder requires an existing parent in the same Library") {
 
     /**
      * Setup:
@@ -960,7 +960,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("An add of a folder whose request names no parent, or is no JSON, is refused and adds nothing") {
+  test("A folder request without a parent or a JSON body is rejected and adds nothing") {
 
     /**
      * Setup:
@@ -1001,7 +1001,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The explorer's routes refuse a write of an External folder's folder as a 409 in its words, and its name in the form") {
+  test("Explorer routes return 409 for writes to External folders, with the reason and submitted name in the form") {
 
     /**
      * Setup:
@@ -1076,7 +1076,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A folder added under a folder in the Trash answers the add form saying so") {
+  test("Adding a folder under a folder in Trash re-renders the form with an error") {
 
     /**
      * Setup:

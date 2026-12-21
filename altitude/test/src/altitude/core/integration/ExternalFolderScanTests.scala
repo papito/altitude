@@ -55,7 +55,7 @@ import altitude.core.util.Sha256
   extends IntegrationTestCore
   with ExternalDirectories {
 
-  test("A scan reads a file once two scans find it the same, and makes it an asset in the folder of its directory") {
+  test("A scan imports a file after two unchanged observations into a Library folder matching its directory") {
 
     /**
      * Setup:
@@ -116,7 +116,7 @@ import altitude.core.util.Sha256
   }
 
   // Slow keeps it out of CI, where it is flaky: the third scan must start within a second of the first, or the file has rested
-  test("A file is read only once it has rested, counted from when a scan first found it as it is", Slow) {
+  test("A scan measures the settling time from when it first saw the current file version", Slow) {
 
     /**
      * Setup:
@@ -151,7 +151,7 @@ import altitude.core.util.Sha256
     assetOf(file) should not be empty
   }
 
-  test("A scan's Import expects the files the scan is about to hand to the pipeline, and the folder says it is being scanned") {
+  test("A scan's Import records the expected file count and marks the folder as scanning") {
 
     /**
      * Setup:
@@ -194,7 +194,7 @@ import altitude.core.util.Sha256
     statusOf(archive) shouldBe ExternalFolderStatus.Available
   }
 
-  test("What becomes of each file is remembered: a duplicate and a file no import takes are not read again") {
+  test("Scanning records each file's outcome and avoids rereading duplicate or unsupported content") {
 
     /**
      * Setup:
@@ -244,7 +244,7 @@ import altitude.core.util.Sha256
     memory(archive)("torn.png") shouldBe (State.Indexed, 0)
   }
 
-  test("A file whose import fails is read by three scans in all and then parked") {
+  test("A file with repeated Import failures is tried on three scans and then set aside") {
 
     /**
      * Setup:
@@ -272,7 +272,7 @@ import altitude.core.util.Sha256
     allAssets shouldBe empty
   }
 
-  test("A file that the app's store cannot take is imported once it can, however many scans failed, with no attempt counted") {
+  test("A Storage failure does not count as a file attempt, and Import resumes once Storage can accept the file") {
 
     /**
      * Setup:
@@ -303,7 +303,7 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe Map("a.png" -> (State.Indexed, 0))
   }
 
-  test("A directory that cannot be reached for a moment as a file is read costs the file an attempt, and not its import") {
+  test("A temporary directory outage during a file read consumes an attempt without completing the Import") {
 
     /**
      * Setup:
@@ -338,7 +338,7 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe Map("a.png" -> (State.Indexed, 0))
   }
 
-  test("A good file that is read wrong for a while is an attempt, not a file that no import takes") {
+  test("A transient read error consumes an attempt without marking a supported file unsupported") {
 
     /**
      * Setup:
@@ -381,7 +381,7 @@ import altitude.core.util.Sha256
     scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
   }
 
-  test("A file is of an unsupported type only on a second look, as a good one read wrong once while it is described is not") {
+  test("A scan marks a file unsupported only after a second look rules out a transient read problem") {
 
     /**
      * Setup:
@@ -444,7 +444,7 @@ import altitude.core.util.Sha256
     described.asScala.toList.groupMapReduce(identity)(_ => 1)(_ + _) shouldBe Map("blank.png" -> 3, "untyped.png" -> 3)
   }
 
-  test("A file that was read in another directory than the walk found it in is not taken for the one that was found") {
+  test("A file read from a different directory is not accepted as the file found during the scan") {
 
     /**
      * Setup:
@@ -497,7 +497,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("What is no fault of a file's counts no attempt: a pause, a change under the import, and the server's stop") {
+  test("Pausing, changing the file during Import or stopping the server does not consume a file attempt") {
 
     /**
      * Setup:
@@ -544,7 +544,7 @@ import altitude.core.util.Sha256
     List(first, second).map(assetOf(_).get.externalFolderId) shouldBe List(archive.id, archive.id)
   }
 
-  test("A duplicate is looked at again by each scan, and is imported once no asset out of the Trash has its content") {
+  test("Scans reconsider a duplicate and import it once no live asset contains its content") {
 
     /**
      * Setup:
@@ -584,7 +584,7 @@ import altitude.core.util.Sha256
     assets.getById(kept.persistedId).isRecycled shouldBe true
   }
 
-  test("A file in the pipeline is not handed to it again by the next scan") {
+  test("The next scan does not queue a file already in the pipeline") {
 
     /**
      * Setup:
@@ -620,7 +620,7 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe Map("a.png" -> (State.Indexed, 0))
   }
 
-  test("A file the import queue refuses is recorded failed, is no attempt of the file's, and ends the scan") {
+  test("An import queue rejection records a failure and ends the scan without consuming a file attempt") {
 
     /**
      * Setup:
@@ -653,7 +653,7 @@ import altitude.core.util.Sha256
     scanAndSettle(archive) shouldBe ScanResult.Scanned(2)
   }
 
-  test("A scan cut off by a stop finds its files again at the next start, and a stopped service starts none") {
+  test("Startup rescans files after an interrupted scan, and a stopped service starts no scans") {
 
     /**
      * Setup:
@@ -693,7 +693,7 @@ import altitude.core.util.Sha256
     memory(archive).values.toSet shouldBe Set((State.Indexed, 0))
   }
 
-  test("A file that is gone is forgotten by the second scan that finds it so, and only where the walk could tell") {
+  test("The second confirming scan forgets missing files only in directories it could inspect") {
 
     /**
      * Setup:
@@ -776,7 +776,7 @@ import altitude.core.util.Sha256
     memory(archive)("gone.txt") shouldBe (State.Seen, 0)
   }
 
-  test("An External folder whose directory is unavailable says why, keeps what it remembers, and is available once it is back") {
+  test("An unavailable External folder reports why, preserves tracked files and becomes available when its directory returns") {
 
     /**
      * Setup:
@@ -845,7 +845,7 @@ import altitude.core.util.Sha256
     (statusOf(second), memory(second)) shouldBe (ExternalFolderStatus.OnHold, Map("b.txt" -> (State.Final, 0)))
   }
 
-  test("Files are not forgotten while most that the External folder had are gone at once, whatever is found instead") {
+  test("Scans preserve tracked files when most are missing at once, regardless of replacements") {
 
     /**
      * Setup:
@@ -896,7 +896,7 @@ import altitude.core.util.Sha256
     externalFolders.removalHold(archive.persistedId).map(hold => (hold.assets, hold.otherFiles)) shouldBe Some((0, 10))
   }
 
-  test("As many files as a volume may have are not forgotten when they are gone at once, though more are left") {
+  test("Losing a volume's worth of files at once preserves their records even when most files remain") {
 
     /**
      * Setup:
@@ -925,7 +925,7 @@ import altitude.core.util.Sha256
     memory(archive).keySet.count(_.startsWith("drive/")) shouldBe 50
   }
 
-  test("A directory that goes away under a scan takes no file along: none is an attempt, and none is forgotten") {
+  test("Losing a directory mid-scan neither forgets files nor consumes attempts") {
 
     /**
      * Setup:
@@ -957,7 +957,7 @@ import altitude.core.util.Sha256
     scanAndSettle(archive) shouldBe ScanResult.Scanned(3)
   }
 
-  test("A file that is there and cannot be read fails in the scan's Import and counts as an attempt") {
+  test("An unreadable file is recorded as a failed Import file and consumes an attempt") {
 
     /**
      * Setup:
@@ -984,7 +984,7 @@ import altitude.core.util.Sha256
     memory(archive)("a.png") shouldBe (State.Indexed, 0)
   }
 
-  test("A file whose name on the disk is no text fails once for good, and a second whose name reads the same is noted") {
+  test("A file name that cannot be decoded fails permanently, and another name that decodes identically is also reported") {
 
     /**
      * Setup:
@@ -1019,7 +1019,7 @@ import altitude.core.util.Sha256
     importsOf(archive) should have size 1
   }
 
-  test("An External folder whose directory comes to overlap another is unavailable, in words of its own") {
+  test("An External folder becomes unavailable with a specific reason if its directory overlaps another") {
 
     /**
      * Setup:
@@ -1075,7 +1075,7 @@ import altitude.core.util.Sha256
     memory(archive) shouldBe remembered
   }
 
-  test("A scan pauses an External folder whose owner is no active Admin, and a paused or removed one is not scanned") {
+  test("Scanning pauses a folder whose owner is no longer an active Admin and skips paused or removed folders") {
 
     /**
      * Setup:
@@ -1130,7 +1130,7 @@ import altitude.core.util.Sha256
     stored(theirs).accountId shouldBe admin.persistedId
   }
 
-  test("A scan whose External folder is moved to another directory meanwhile remembers nothing of the old one") {
+  test("A scan discards findings from the old directory if the folder's path changes") {
 
     /**
      * Setup:
@@ -1176,7 +1176,7 @@ import altitude.core.util.Sha256
     (stored(archive).path, stored(archive).lastScanAt) shouldBe (moved.toString, None)
   }
 
-  test("A scan whose External folder is removed meanwhile remembers nothing") {
+  test("A scan discards its findings if the External folder is removed") {
 
     /**
      * Setup:
@@ -1208,7 +1208,7 @@ import altitude.core.util.Sha256
       externalFolder.persistedId,
       relPath) should have size 1
 
-  test("A scan that finds originals rewritten or back and the removal of its External folder at once both commit") {
+  test("A scan that finds rewritten or returned originals can commit concurrently with External folder removal") {
 
     /**
      * Setup:
@@ -1251,7 +1251,7 @@ import altitude.core.util.Sha256
     removedWhileHeld(second, "usb/2.png")
   }
 
-  test("A scan that finds its directory back or notes a file and the deactivation of its owner at once both commit") {
+  test("A scan that finds a returned directory or observes a file can commit concurrently with deactivating its owner") {
 
     /**
      * Setup:
@@ -1300,7 +1300,7 @@ import altitude.core.util.Sha256
     deactivatedWhileHeld(noted, second)
   }
 
-  test("A scan that finds the old directory unavailable says nothing of the one an edit has moved the External folder to") {
+  test("A scan of an unavailable old path leaves the new path's status alone") {
 
     /**
      * Setup:
@@ -1334,7 +1334,7 @@ import altitude.core.util.Sha256
     statusOf(archive) shouldBe ExternalFolderStatus.Available
   }
 
-  test("Scanning starts with a scan of every Library's External folders, and each round schedules the next by the Setting") {
+  test("Startup scans External folders in every Library, and each round schedules the next using the current Setting") {
 
     /**
      * Setup:
@@ -1394,7 +1394,7 @@ import altitude.core.util.Sha256
     rounds.map(_._1).toList shouldBe List(10.minutes, 10.minutes, 90.minutes)
   }
 
-  test("No scan writes to the directory, whatever it finds in it") {
+  test("Scans leave the directory untouched regardless of what they find") {
 
     /**
      * Setup:

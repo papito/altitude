@@ -42,7 +42,7 @@ import altitude.core.models.Shortcuts.Id
 
   private def keysOfAccount: ShortcutKeys = App.altitude.service.shortcuts.keysOf(testContext.users.head.persistedId)
 
-  test("A Guest changes its own shortcut, and its pages write the new keys where they wrote the old") {
+  test("A Guest can change their keyboard shortcut and see the new keys on their pages") {
 
     /**
      * Setup:
@@ -77,7 +77,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("User Preferences lists a section to a screen, with locks on the fixed shortcuts and the focused controls' table") {
+  test("User Preferences shows one section per screen, marks fixed shortcuts as locked and lists focused controls") {
 
     /**
      * Setup:
@@ -110,7 +110,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("The editor says what the shortcut does and what each taken key would come to") {
+  test("The shortcut editor explains the selected shortcut and what happens when a key is already in use") {
 
     /**
      * Setup:
@@ -149,7 +149,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("A refused change answers the editor again on the keys pressed, and writes nothing") {
+  test("A rejected shortcut change re-renders the editor with the pressed keys and saves nothing") {
 
     /**
      * Setup:
@@ -178,7 +178,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("A swap, a reset, a reset of a default taken meanwhile, and Reset all say what they did") {
+  test("Shortcut actions report the result of swaps, resets, resets to defaults now in use and Reset all") {
 
     /**
      * Setup:
@@ -219,7 +219,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("The list alone, which the page reads again after a change") {
+  test("The shortcut list endpoint returns the list the page reloads after a change") {
 
     /**
      * Setup:

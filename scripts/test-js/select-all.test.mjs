@@ -104,7 +104,7 @@ beforeEach(() => {
 })
 
 for (const modifier of ["ctrlKey", "metaKey"]) {
-    test(`${modifier} and A selects everything the results hold, and the browser does not get the key`, () => {
+    test(`${modifier}+A selects all search results and prevents the browser shortcut`, () => {
         selection().select("A")
 
         assert.equal(press({ [modifier]: true }), true)
@@ -114,12 +114,12 @@ for (const modifier of ["ctrlKey", "metaKey"]) {
     })
 }
 
-test("With Caps Lock on it is the same key", () => {
+test("Caps Lock does not change the Select all shortcut", () => {
     assert.equal(press({ key: "A", ctrlKey: true }), true)
     assert.equal(selection().isAll, true)
 })
 
-test("With Exclusions the key clears them", () => {
+test("The Select all shortcut clears Exclusions", () => {
     selection().selectAll()
     selection().toggleExclusion("A")
 
@@ -129,7 +129,7 @@ test("With Exclusions the key clears them", () => {
     assert.equal(selection().excludedCount, 0)
 })
 
-test("Once everything is selected the key does nothing, and the browser still does not get it", () => {
+test("The shortcut still prevents the browser action when everything is already selected", () => {
     selection().selectAll()
     selection().selectAll = () => assert.fail("selected again")
 
@@ -137,7 +137,7 @@ test("Once everything is selected the key does nothing, and the browser still do
     assert.equal(selection().isAll, true)
 })
 
-test("The repeats of a held key select nothing, and the browser does not get them either", () => {
+test("Holding the shortcut neither changes the Selection again nor triggers the browser action", () => {
     assert.equal(press({ ctrlKey: true, repeat: true }), true)
     assert.equal(selection().isEmpty, true)
 })
@@ -178,7 +178,7 @@ for (const [what, open] of [
     })
 }
 
-test("A message on show and the map with its panel closed leave the key to the page", () => {
+test("A message or the map with its panel closed lets the page handle Select all", () => {
     popovers = ["snackbar-stack"]
     elements.mapPanel = { hidden: true }
 
@@ -201,7 +201,7 @@ for (const [what, without] of [
     })
 }
 
-test("On a page where nothing listens for it the browser keeps the key", () => {
+test("The browser handles Select all when the page has no listener", () => {
     const { body } = document
     document.body = new EventTarget()
 
@@ -226,7 +226,7 @@ for (const [what, ask] of [
     ["the key", () => press({ ctrlKey: true })],
     ["the button", click],
 ]) {
-    test(`A screen reader is told what ${what} selected, once, and nothing where it selected nothing`, () => {
+    test(`A screen reader announces a nonempty selection made with ${what} once`, () => {
         ask()
         assert.deepEqual(announced, ["All 1234 selected"])
 

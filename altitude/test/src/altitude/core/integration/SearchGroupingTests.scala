@@ -146,7 +146,7 @@ import altitude.core.util.*
     asset
   }
 
-  test("The No date group follows native ordering and every filter bounds its count") {
+  test("The No date group follows native ordering and its count respects every filter") {
 
     /**
      * Setup:
@@ -215,7 +215,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Pages are grouped by capture day with full-day totals and continued by cursor to the end") {
+  test("Groups show full capture-day totals as cursor pagination proceeds") {
 
     /**
      * Setup:
@@ -286,7 +286,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Text, metadata, folder, album and person filters bound both the assets and every count") {
+  test("Text, metadata, folder, album and person filters limit results and group counts") {
 
     /**
      * Setup:
@@ -353,7 +353,7 @@ import altitude.core.util.*
     byPerson.total shouldBe Some(1)
   }
 
-  test("Root folder scope, view and repository isolation bound the counts") {
+  test("Group counts respect root folder scope, view and Library isolation") {
 
     /**
      * Setup:
@@ -420,7 +420,7 @@ import altitude.core.util.*
     result.assets.length shouldBe 4
   }
 
-  test("Location groups are in path order, hold an asset under each of its Locations, and end with No location") {
+  test("Location groups follow path order, list an asset under each of its Locations and end with No location") {
 
     /**
      * Setup:
@@ -545,7 +545,7 @@ import altitude.core.util.*
       List((Some("Rome"), Some("Italy"), 3, List(a3, a4)), (None, None, 2, List(a5, a6)))
   }
 
-  test("Sequence groups are in the order of their first capture, whatever its frames, with No sequence last") {
+  test("Sequence groups follow their earliest capture time, with No sequence last") {
 
     /**
      * Setup:
@@ -635,7 +635,7 @@ import altitude.core.util.*
     none.total shouldBe Some(0)
   }
 
-  test("A search showing some of a Sequence's frames counts its group by those, and orders it by all of them") {
+  test("A Sequence group counts only matching frames and is ordered by the Sequence's earliest capture") {
 
     /**
      * Setup:
@@ -686,7 +686,7 @@ import altitude.core.util.*
       Some(Set(f1.persistedId, f2.persistedId, f3.persistedId))
   }
 
-  test("Under the Relevance sort a Sequence group reads best match first and is ordered as under any other sort") {
+  test("Relevance orders the matches within each Sequence and leaves the Sequence group order unchanged") {
 
     /**
      * Setup:
@@ -789,7 +789,7 @@ import altitude.core.util.*
     plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 3))
   }
 
-  test("Under the Relevance sort every group reads best match first, then newest capture, and continues by cursor") {
+  test("Relevance orders each group by best match and then newest capture time, including across pages") {
 
     /**
      * Setup:
@@ -849,7 +849,7 @@ import altitude.core.util.*
     locationPages.map(_.continuesGroup) shouldEqual List(false, true, true, false)
   }
 
-  test("Every filter bounds the Location groups and their counts, and the Location filter scopes a search") {
+  test("Location groups and their counts respect every search filter") {
 
     /**
      * Setup:
@@ -897,7 +897,7 @@ import altitude.core.util.*
     count(flat()) shouldBe 2
   }
 
-  test("The bounding-box filter plots an asset at its own point, or at its Locations' pins without one") {
+  test("A map area matches an asset at its own position or, if it has none, at its Locations' pins") {
 
     /**
      * Setup:

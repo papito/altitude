@@ -82,7 +82,7 @@ import altitude.core.util.DaemonThreads
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis)))(f)
 
-  test("A listing has every file, also where no scan looks, and none that only a link leads to") {
+  test("A listing includes files ignored by scans and skips files reached only through symbolic links") {
 
     /**
      * Setup:
@@ -123,7 +123,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A file may be a listed one by its size with its name, but for case and accents, or with its time, to two seconds") {
+  test("A listing matches potential files by size and an equivalent name or a timestamp within two seconds") {
 
     /**
      * Setup:
@@ -156,7 +156,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("What the server may not read is passed over, and of a file like one remembered that is not there it cannot be told") {
+  test("A listing skips unreadable files and treats possible matches as uncertain") {
 
     /**
      * Setup:
@@ -212,7 +212,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A directory has no listing if it, or one in it, has no file left of those it had, as another volume may be at its path") {
+  test("A listing requires original files to remain in each directory with remembered files") {
 
     /**
      * Setup:
@@ -278,7 +278,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A directory that changes while it is listed is listed once more, and has no listing if it changes again") {
+  test("A listing retries once when the directory changes during the walk") {
 
     /**
      * Setup:
@@ -332,7 +332,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A directory that is missing, is a file, fails, or has no file that a scan reads has no listing, and says why") {
+  test("A listing reports why a missing, invalid, inaccessible, or effectively empty directory cannot be listed") {
 
     /**
      * Setup:
@@ -362,7 +362,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A walk that gets no further is waited for once, and the directory is walked again once it ends") {
+  test("A stalled walk times out once and can be retried after it ends") {
 
     /**
      * Setup:
@@ -412,7 +412,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A walk that takes long is waited for as long as it gets on") {
+  test("A slow walk can finish as long as it continues making progress") {
 
     /**
      * Setup:
@@ -435,7 +435,7 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  test("A walk that dies, or that has no thread to run on, does not answer, and the directory is walked anew when next asked") {
+  test("A failed or unscheduled walk returns promptly and the next request starts a new walk") {
 
     /**
      * Setup:
@@ -473,7 +473,7 @@ import altitude.core.util.DaemonThreads
   }
 
   // Slow keeps it out of CI, where it is flaky: the call that answers must end within the 50 ms limit
-  test("The calls that nobody waits for any more are told as hanging until they answer", Slow) {
+  test("A walk is reported as hanging after a caller times out and until the walk finishes", Slow) {
 
     /**
      * Setup:

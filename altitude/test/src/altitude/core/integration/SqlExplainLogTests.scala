@@ -134,7 +134,7 @@ import altitude.core.transactions.TransactionManager
     (logged should not).include("Execution Time:")
   }
 
-  test("A statement that cannot be explained is logged with the error, and its transaction goes on") {
+  test("A statement that cannot be explained logs the error and leaves the transaction running") {
 
     /**
      * Setup:
@@ -226,7 +226,7 @@ import altitude.core.transactions.TransactionManager
     (logged should not).include("explain_b")
   }
 
-  test("Statements that are not prepared DML are not explained") {
+  test("SQL explain logs only prepared DML statements") {
 
     /**
      * Setup:
@@ -302,7 +302,7 @@ import altitude.core.transactions.TransactionManager
     entryCount should be > 0
   }
 
-  test("Only a manager with an explainer wraps its connections, and a wrapped statement fails with its own exception") {
+  test("Only an explain-enabled manager wraps connections, and wrapped statements preserve their exceptions") {
 
     /**
      * Setup:

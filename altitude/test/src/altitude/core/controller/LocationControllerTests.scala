@@ -61,7 +61,7 @@ import altitude.core.App
     }
   }
 
-  test("The Location list lists the triaged rows only when asked with triaged=true, and every row says whether it is one") {
+  test("The Location list includes triaged rows only with triaged=true and marks each row's triaged status") {
 
     /**
      * Setup:
@@ -169,7 +169,7 @@ import altitude.core.App
     }
   }
 
-  test("Invalid membership payloads and category targets are JSON 400s; foreign Locations are 404s") {
+  test("Invalid membership payloads and Category targets return JSON 400, and Locations in another Library return 404") {
 
     /**
      * Setup:

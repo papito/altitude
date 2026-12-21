@@ -156,7 +156,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A file that an External folder shows by another path is not deleted, whether the External folder has scanned it or not") {
+  test("A Watch folder keeps files accessible through an External folder's other path, even before that folder scans") {
 
     /**
      * Setup:
@@ -202,7 +202,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "A file is taken for one of an External folder's by its size with its name or its modified time, as another protocol tells") {
+    "Across protocols, matching size and either matching name or modification time prevent deletion") {
 
     /**
      * Setup:
@@ -239,7 +239,7 @@ import altitude.core.util.Sha256
       List(State.Handled, State.Handled, State.Final, State.Final, State.Final)
   }
 
-  test("A file that an External folder comes to show while the Watch folder's files are imported is not deleted") {
+  test("A Watch folder keeps files that become accessible through an External folder during import") {
 
     /**
      * Setup:
@@ -276,7 +276,7 @@ import altitude.core.util.Sha256
   }
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("While an External folder cannot be listed, imported files wait, and go or stay once it can be", Slow) {
+  test("Imported files stay while an External folder cannot be listed and are checked again once it is available", Slow) {
 
     /**
      * Setup:
@@ -354,7 +354,7 @@ import altitude.core.util.Sha256
       }
   }
 
-  test("A directory of an External folder that the server may not read stops no deletion, unless files of it are remembered") {
+  test("Inaccessible External folder directories delay deletion when they have remembered files") {
 
     /**
      * Setup:
@@ -409,7 +409,7 @@ import altitude.core.util.Sha256
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
   test(
-    "A directory in an External folder that has none of the files it had may be a volume that is away, however it looks",
+    "An empty External folder subdirectory can indicate a missing volume and delay deletion",
     Slow) {
 
     /**
@@ -470,7 +470,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A file like one that an External folder remembers and has no longer where it was waits until that one is forgotten") {
+  test("Imported copies of missing External files stay until the External folder forgets the originals") {
 
     /**
      * Setup:
@@ -516,7 +516,7 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  test("The files of a directory that an External folder was led away from by mistake are kept until an Admin has decided") {
+  test("Files from an External folder's previous directory are kept until an Admin reviews the mistaken path change") {
 
     /**
      * Setup:
@@ -565,7 +565,7 @@ import altitude.core.util.Sha256
     kept(files.tail*)
   }
 
-  test("Where an External folder was removed a Watch folder deletes again, and only what the Library keeps") {
+  test("Removing an External folder allows deletion once the Library holds its own originals") {
 
     /**
      * Setup:
@@ -633,7 +633,7 @@ import altitude.core.util.Sha256
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
   test(
-    "A deleted External folder whose directory cannot be listed holds up deletions as a live one does, until its rows are gone",
+    "An unlistable deleted External folder delays deletions until its records are gone",
     Slow) {
 
     /**
@@ -713,7 +713,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Files deleted from an External folder, or moved in it, hold up no deletion unless a directory of it has none left") {
+  test("Deleted or moved External files delay deletion only if their former directory has none of its known files left") {
 
     /**
      * Setup:
@@ -761,7 +761,7 @@ import altitude.core.util.Sha256
   }
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("A path that shows another volume than the External folder's own tells nothing of the files on that one", Slow) {
+  test("A replacement volume at an External folder's path cannot authorize deletion of files from its original volume", Slow) {
 
     /**
      * Setup:
@@ -872,7 +872,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A directory that goes away while it is listed, or changes all the time, has not said what it has") {
+  test("A directory that disappears or changes during listing cannot authorize deletion") {
 
     /**
      * Setup:
@@ -912,7 +912,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An External folder that is added, or moved to another directory, while another one is listed is listed too") {
+  test("External folders added or redirected during a listing are listed too") {
 
     /**
      * Setup:
@@ -958,7 +958,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A directory is listed again once its listing is old, so one that is mounted there later is seen") {
+  test("An expired listing is refreshed to discover volumes mounted since the previous listing") {
 
     /**
      * Setup:
@@ -996,7 +996,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A listing that has got old while another directory was listed is made anew before a file is judged by it") {
+  test("A listing that expires while another directory is listed is refreshed before file deletion is checked") {
 
     /**
      * Setup:
@@ -1034,7 +1034,7 @@ import altitude.core.util.Sha256
     files.verdictOn(file, since = Instant.now()) shouldBe Verdict.Shown(link)
   }
 
-  test("A directory that another External folder comes to show is listed anew, with what that one remembers too") {
+  test("A directory newly shared by another External folder is relisted and checked against both folders' remembered files") {
 
     /**
      * Setup:
@@ -1063,7 +1063,7 @@ import altitude.core.util.Sha256
     files.verdictOn(file, since) shouldBe Verdict.Unknown(first, Const.ExternalFolder.FILES_LOST)
   }
 
-  test("A file is found in an External folder's directory where a scan of it does not look") {
+  test("Files in an External folder are kept even if its scan skips them") {
 
     /**
      * Setup:
@@ -1088,7 +1088,7 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("a.png" -> (State.Final, 0))
   }
 
-  test("Beside an External folder that has none of its files, a Watch folder deletes them and the directories they leave empty") {
+  test("A Watch folder deletes imported files and their empty directories when External folders hold none of those files") {
 
     /**
      * Setup:
@@ -1121,7 +1121,7 @@ import altitude.core.util.Sha256
     (contentsOf(shown), contentsOf(other)) shouldBe before
   }
 
-  test("Beside an External folder a file is imported after the usual rest, and deleted once a mount shows what is so new") {
+  test("A settled file is imported and kept until a fresh listing rules out an External copy") {
 
     /**
      * Setup:
@@ -1176,7 +1176,7 @@ import altitude.core.util.Sha256
       }
   }
 
-  test("Without an External folder a file is deleted as its import settles, by the second scan, and no directory is listed") {
+  test("Without an External folder, the second scan's import deletes the file as soon as it settles") {
 
     /**
      * Setup:
@@ -1227,7 +1227,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "An import never waits for an External folder, though files are kept for it, and scans meanwhile add nothing to the wait") {
+    "External folder listings delay deletion without delaying imports, and scans do not extend the wait") {
 
     /**
      * Setup:
@@ -1281,7 +1281,7 @@ import altitude.core.util.Sha256
     listed.get shouldBe 1
   }
 
-  test("One listing of an External folder serves the files of every Watch folder, and one that fails is asked first") {
+  test("One listing serves every Watch folder, and a failed External folder listing is retried first") {
 
     /**
      * Setup:
@@ -1327,7 +1327,7 @@ import altitude.core.util.Sha256
     dirs.map(tree(_)) shouldBe List.fill(4)(Set("more.png"))
   }
 
-  test("A symbolic link in an External folder's directory keeps a file of its name, as a share may show the link as a file") {
+  test("An External folder's symbolic link protects a file of the same name across protocols") {
 
     /**
      * Setup:
@@ -1356,7 +1356,7 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe true
   }
 
-  test("The External folders are looked at again before each deletion: one added, moved to another directory or gone") {
+  test("Deletion rechecks whether External folders were added, redirected or removed") {
 
     /**
      * Setup:
@@ -1399,7 +1399,7 @@ import altitude.core.util.Sha256
       Map("1.png" -> State.Handled, "2.png" -> State.Final, "3.png" -> State.Final, "4.png" -> State.Handled)
   }
 
-  test("An External folder whose directory hangs holds up no import, and imported files wait until it answers") {
+  test("An unresponsive External folder delays deletion while imports continue") {
 
     /**
      * Setup:
@@ -1452,7 +1452,7 @@ import altitude.core.util.Sha256
     service.cards().map(_.isKeeping) shouldBe List(false)
   }
 
-  test("A Watch folder that is paused, told to delete no more or stopped while the External folders are listed deletes nothing") {
+  test("Pausing, disabling deletion or stopping a Watch folder during a listing prevents deletion") {
 
     /**
      * Setup:

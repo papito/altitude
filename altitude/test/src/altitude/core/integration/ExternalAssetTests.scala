@@ -122,7 +122,7 @@ import altitude.core.util.Util
 
   private def allAssets: List[Asset] = assets.queryAll(new Query()).records
 
-  test("A file of an External folder becomes an asset where it is, in a folder named as its directory is") {
+  test("An External folder indexes a file in place under a Library folder matching its directory") {
 
     /**
      * Setup:
@@ -197,7 +197,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("No import writes to an External folder's directory: one that succeeds, fails, is a duplicate or is of no kind it takes") {
+  test("Successful, failed, duplicate and unsupported Imports leave External folder files untouched") {
 
     /**
      * Setup:
@@ -267,7 +267,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("What runs on an External asset after its import reads its original and leaves it as it was") {
+  test("Operations after import read an External asset's original without modifying it") {
 
     /**
      * Setup:
@@ -306,7 +306,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("One asset holds a content, whether the Library keeps its original or an External folder does") {
+  test("The same file content can belong to only one asset across stored and External originals") {
 
     /**
      * Setup:
@@ -357,7 +357,7 @@ import altitude.core.util.Util
     (assets.getById(kept.persistedId).isRecycled, assets.getById(kept.persistedId).externalFolderId) shouldBe (true, None)
   }
 
-  test("A file that changes or goes while it is imported fails, and nothing of it is kept") {
+  test("Import fails without retaining an asset if its file changes or disappears") {
 
     /**
      * Setup:
@@ -403,7 +403,7 @@ import altitude.core.util.Util
     imported(archive, "2026/same.png").checksum shouldBe Sha256.hex(same)
   }
 
-  test("A file is linked to its asset only while the External folder remembers it as it was read") {
+  test("An imported asset links to its file only if the External folder still records the version it read") {
 
     /**
      * Setup:
@@ -441,7 +441,7 @@ import altitude.core.util.Util
     allAssets.map(_.id) shouldBe List(other.id)
   }
 
-  test("A file whose External folder is paused, removed or its owner's no longer fails, and is imported once that is over") {
+  test("Import fails for a paused or removed External folder or ineligible owner and succeeds after resume") {
 
     /**
      * Setup:
@@ -507,7 +507,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A completion waits for the demotion of its External folder's owner under way, and a demotion for it") {
+  test("Import completion and demotion of the External folder's owner wait for each other") {
 
     /**
      * Setup:
@@ -551,7 +551,7 @@ import altitude.core.util.Util
     testApp.service.externalFolder.getById(archive.persistedId).isPaused shouldBe true
   }
 
-  test("The Import of an External folder's scan goes into its own top folder, and no Import is opened for one that is closed") {
+  test("An active External folder opens its scan's Import into its top-level folder") {
 
     /**
      * Setup:
@@ -602,7 +602,7 @@ import altitude.core.util.Util
     testContext.imports.map(_.id) shouldBe List(opened.id)
   }
 
-  test("An External asset's original is the file its External folder remembers, where it really is, or none") {
+  test("An External asset serves its original only at the recorded file's real location") {
 
     /**
      * Setup:
@@ -676,7 +676,7 @@ import altitude.core.util.Util
     original shouldBe Some(moved.resolve("Trips/tram.png"))
   }
 
-  test("An original is opened as the file it was found to be, not through a link that comes in its way meanwhile") {
+  test("Opening an original refuses a symbolic link substituted after the file was found") {
 
     /**
      * Setup:
@@ -735,7 +735,7 @@ import altitude.core.util.Util
   }
 
   test(
-    "Whether an External asset has an original to read is told by the disk as it is now, and soon where that does not answer") {
+    "Reading an External original checks its current availability on disk with a time limit") {
 
     /**
      * Setup:
@@ -816,7 +816,7 @@ import altitude.core.util.Util
     externalFolders.hasOriginal(tram) shouldBe false
   }
 
-  test("An External asset whose original cannot be read is edited no more until it can be, and the Edit it has waits") {
+  test("An unavailable External original blocks new edits and defers rendering the saved Edit") {
 
     /**
      * Setup:
@@ -853,7 +853,7 @@ import altitude.core.util.Util
     testApp.service.editRender.render(tram.persistedId) should matchPattern { case _: Outcome.Rendered => }
   }
 
-  test("A Watch folder takes an External asset's original for what it is, and does not delete it under another path") {
+  test("A Watch folder recognizes an External original and leaves it intact even through an alternate path") {
 
     /**
      * Setup:
@@ -986,7 +986,7 @@ import altitude.core.util.Util
     Files.readAllBytes(assets.originalOf(kept).get).toSeq shouldBe bytes
   }
 
-  test("The schema keeps an External folder while it has an asset, and its files go with their asset and with it") {
+  test("The schema protects External folders with assets and removes file records when their asset or folder is deleted") {
 
     /**
      * Setup:

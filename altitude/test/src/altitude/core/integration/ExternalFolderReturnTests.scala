@@ -142,7 +142,7 @@ import altitude.core.util.Sha256
     )
 
   test(
-    "A file is a Recoverable asset's by the content it was made from, or by its name and picture, in its External folder alone") {
+    "A Recoverable asset matches by content or by name and picture within its own External folder") {
 
     /**
      * Setup:
@@ -196,7 +196,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "The Recoverable assets of an External folder are read once for all the files of a scan, and not at all where it has none") {
+    "A scan reads Recoverable assets once for the whole External folder and skips the query if there are none") {
 
     /**
      * Setup:
@@ -250,7 +250,7 @@ import altitude.core.util.Sha256
     looksOf(withNone, noneDir, files) shouldBe (List(None, None, None), List(false))
   }
 
-  test("A still image comes back whole by its content, at its path or another, or by its name and picture once retagged") {
+  test("A still image returns with its metadata by content at any path or by name and picture after retagging") {
 
     /**
      * Setup:
@@ -318,7 +318,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Recoverable asset stays one where another asset has a content it would have, or a file is not surely its own") {
+  test("A Recoverable asset stays recoverable when its content is taken or its original is ambiguous") {
 
     /**
      * Setup:
@@ -459,7 +459,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Video comes back by its content with its Face, and by its name and picture with its Face detected anew") {
+  test("A Video returned by content keeps its Face, and a return by name and picture reruns Face detection") {
 
     /**
      * Setup:
@@ -507,7 +507,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A return leaves out an album deleted meanwhile, and a cover that somebody changed meanwhile") {
+  test("A returning asset omits deleted albums and does not overwrite covers changed since removal") {
 
     /**
      * Setup:
@@ -557,7 +557,7 @@ import altitude.core.util.Sha256
     (keptOf(id), coversMovedOf(left, changed)) shouldBe (Kept(isRecoverable = false, None, Set()), Set())
   }
 
-  test("An Edit that was to be rendered as its asset was removed is rendered once the asset comes back, with no other scan") {
+  test("Returning an asset queues its pending Edit render without waiting for another scan") {
 
     /**
      * Setup:
@@ -605,7 +605,7 @@ import altitude.core.util.Sha256
   private def heldPlace(assetId: String): Unit =
     query("SELECT asset_id FROM recoverable_asset WHERE asset_id = ? FOR UPDATE", assetId) should have size 1
 
-  test("A return and a delete or a rename of its asset's owner take turns, whichever is first, and the asset comes back theirs") {
+  test("Returning an asset serializes with deleting or renaming its owner and uses the resulting account") {
 
     /**
      * Setup:
@@ -665,7 +665,7 @@ import altitude.core.util.Sha256
   }
 
   test(
-    "A return and a delete of an album or a Location it was in take turns, whichever is first, and the membership goes with it") {
+    "An asset return and deletion of an associated album or Location serialize without leaving a stale membership") {
 
     /**
      * Setup:
@@ -726,7 +726,7 @@ import altitude.core.util.Sha256
       }
   }
 
-  test("A return and an import of its content whose insert has not committed take turns, and the content is the first one's") {
+  test("An asset return and Import of the same content serialize, with the first write claiming the content") {
 
     /**
      * Setup:

@@ -133,7 +133,7 @@ import altitude.core.service.scan.Losses.Decision
     case other => fail(s"$other")
   }
 
-  test("The assets of files that are gone are removed up to half of those there were, and below the limit") {
+  test("Automatic removal allows up to half the remembered assets as long as the removal limit is not reached") {
 
     /**
      * Setup:
@@ -154,7 +154,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(originals()).decision shouldBe Decision.Wait
   }
 
-  test("Files that came since are not among those there were, whatever their number") {
+  test("Later arrivals do not count toward the baseline for removal") {
 
     /**
      * Setup:
@@ -173,7 +173,7 @@ import altitude.core.service.scan.Losses.Decision
     removed(losses(three ::: more(aMonthAgo)).decision) should have size 3
   }
 
-  test("The files that are no asset's count with the others, and the originals by themselves too") {
+  test("Removal limits count files without assets and apply separately to asset originals") {
 
     /**
      * Setup:
@@ -196,7 +196,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(originals(10).without(6) ::: texts).decision shouldBe Decision.Hold(sinceAWhile)
   }
 
-  test("A file is taken for gone only once it has been for a while, and then not while more are going") {
+  test("Missing files need time to settle before removal, and newly missing files count toward the limit") {
 
     /**
      * Setup:
@@ -216,7 +216,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(going(30)).decision shouldBe Decision.Wait
   }
 
-  test("A file that may be the one that is gone keeps its asset, until a day has passed") {
+  test("A possible match for a missing original delays removal while the scan waits for certainty") {
 
     /**
      * Setup:
@@ -273,7 +273,7 @@ import altitude.core.service.scan.Losses.Decision
     removed(losses(originals() ::: List(text, other("new.png", size, Parked))).decision) shouldBe Set("text.png")
   }
 
-  test("What may be on a volume that is away is held, however little it is") {
+  test("Files that may be on an absent volume stay on hold regardless of count") {
 
     /**
      * Setup:
@@ -304,7 +304,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(originals().without(1), mounts = Set("Photos")).decision shouldBe Decision.Hold(sinceAWhile)
   }
 
-  test("Originals with another content are held like files that are gone, until an Admin takes them as they are") {
+  test("Replaced originals count toward Removal hold until an Admin accepts their new content") {
 
     /**
      * Setup:
@@ -342,7 +342,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(rest(30).without(20, since = sinceADay) ::: changed(30, to = None)).decision shouldBe Decision.Hold(sinceADay)
   }
 
-  test("Originals that are the same pictures with other metadata hold nothing, however many, and are refreshed at once") {
+  test("Metadata-only changes refresh immediately regardless of how many files changed") {
 
     /**
      * Setup:
@@ -376,7 +376,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(samePicture(originals()) ::: others.without(60), heldUpTo = Some(sinceAWhile)).toRefresh should have size 100
   }
 
-  test("An asset is refreshed only from a file that was read and can be, and not while it may be held or have moved") {
+  test("Refresh requires a readable file that the scan can resolve without an outstanding hold") {
 
     /**
      * Setup:
@@ -426,7 +426,7 @@ import altitude.core.service.scan.Losses.Decision
     refreshed(rest :+ one() :+ unread.copy(createdAt = Some(aMonthAgo))) shouldBe it_
   }
 
-  test("Where an edit has led to a directory that may be the wrong one, whatever is lost is for an Admin to decide on") {
+  test("Removal after an unverified path change requires Admin approval") {
 
     /**
      * Setup:
@@ -480,7 +480,7 @@ import altitude.core.service.scan.Losses.Decision
     edited(List(notes, other("gone.txt", size = 8L, Final)).without(1)).isWhole shouldBe false
   }
 
-  test("An original that was overwritten by a copy of another asset's keeps its asset as it was") {
+  test("An original overwritten with another asset's content keeps its existing asset") {
 
     /**
      * Setup:
@@ -514,7 +514,7 @@ import altitude.core.service.scan.Losses.Decision
     losses(copies(1).map(_.copy(volume = Some("usb"))) ::: rest(1), taken = taken).toAccept shouldBe Nil
   }
 
-  test("The files of another volume at the place of one that is away are held, however few they are") {
+  test("A different volume mounted at the same path puts missing files on hold regardless of count") {
 
     /**
      * Setup:
@@ -547,7 +547,7 @@ import altitude.core.service.scan.Losses.Decision
     now_(edited.map(_.copy(isSamePicture = Some(true)))).toRefresh should have size 3
   }
 
-  test("What the scans of a day removed unasked counts with what is gone now") {
+  test("Automatic removals in the past day count toward the current limit") {
 
     /**
      * Setup:
@@ -585,7 +585,7 @@ import altitude.core.service.scan.Losses.Decision
       Removals(assets = 10, files = 11, lostSince = Some(sinceAWhile))
   }
 
-  test("A file that may have been another one until a moment ago is missed from then on") {
+  test("A recent possible match delays removal of a missing file") {
 
     /**
      * Setup:
@@ -612,7 +612,7 @@ import altitude.core.service.scan.Losses.Decision
     maybeSeen(now, since = sinceADay, more = restless).decision shouldBe Decision.Hold(sinceADay)
   }
 
-  test("A file that may have been moved to where the server cannot look is not removed unasked") {
+  test("Possible moves into unreadable directories prevent automatic removal") {
 
     /**
      * Setup:
@@ -655,7 +655,7 @@ import altitude.core.service.scan.Losses.Decision
       .whyKept(original(1).copy(goneAt = Some(sinceADay))) shouldBe None
   }
 
-  test("A Removal hold lasts while a file that it holds is gone, and holds what goes meanwhile") {
+  test("A Removal hold stays active while a held file is missing and includes any newly missing files") {
 
     /**
      * Setup:
@@ -687,7 +687,7 @@ import altitude.core.service.scan.Losses.Decision
     removed(over.decision) shouldBe Set("original 91")
   }
 
-  test("A held file stays though an Admin asks, where the walk cannot tell of it or a file may be it, and says why") {
+  test("Admin approval leaves a held file in place when its status is still uncertain and reports why") {
 
     /**
      * Setup:
@@ -726,7 +726,7 @@ import altitude.core.service.scan.Losses.Decision
     kept(List(found_)) shouldBe List(C.KEPT_FOUND.format("double.png"))
   }
 
-  test("A file that is no asset's is forgotten once it is somewhere else in the directory, and counts for nothing") {
+  test("Moved files without assets are forgotten at their old paths and do not count as removals") {
 
     /**
      * Setup:
@@ -751,7 +751,7 @@ import altitude.core.service.scan.Losses.Decision
     removed(all.decision) shouldBe Set("Old/80.txt")
   }
 
-  test("Why files are on hold is told by the rules that the scans hold them by, and that none of these holds any more") {
+  test("A Removal hold reports every applicable reason for the scan's decision") {
 
     /**
      * Setup:
@@ -842,7 +842,7 @@ import altitude.core.service.scan.Losses.Decision
       List(HoldReason.PathUnproven, away, HoldReason.AtLimit(0))
   }
 
-  test("A hold for a drive that is mounted over the files, or for files that may be more yet, says so") {
+  test("Removal hold reasons identify an overlaid volume and additional files with uncertain status") {
 
     /**
      * Setup:
@@ -880,7 +880,7 @@ import altitude.core.service.scan.Losses.Decision
       .reasonsToHold(upTo = sinceADay) shouldBe Nil
   }
 
-  test("The window of a Recoverable asset stays open while what is remembered says that its file may be there unseen") {
+  test("A Recoverable asset's window stays open while its file may be present but unseen") {
 
     /**
      * Setup:

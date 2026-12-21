@@ -111,7 +111,7 @@ import altitude.core.util.Util
   private def eventually[T](f: => T): T =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
-  test("The Import page shows the Library's Watch folders: an Admin's cards with their actions, an Import holder's without") {
+  test("The Import page shows Watch folder cards with actions for Admins and without actions for accounts with Import alone") {
 
     /**
      * Setup:
@@ -193,7 +193,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Watch folder's card says that its path overlaps another directory, and names that one to nobody") {
+  test("A Watch folder's card reports a path overlap without naming the other directory") {
 
     /**
      * Setup:
@@ -257,7 +257,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A card says that imported files are kept while an External folder cannot say whether it has them, and not which one") {
+  test("A Watch folder card explains that files are kept when an External folder cannot confirm it has them, without naming it") {
 
     /**
      * Setup:
@@ -299,7 +299,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A card names to an Admin alone the deleted External folder that holds up its deletions, and says until when to all") {
+  test("A Watch folder card shows the deletion hold deadline to everyone and names the deleted External folder only to Admins") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Every write of a Watch folder, and each of its dialogs, is an Admin's") {
+  test("Watch folder changes and dialogs require an Admin") {
 
     /**
      * Setup:
@@ -404,7 +404,7 @@ import altitude.core.util.Util
     (stored.id, stored.name, stored.path, stored.isPaused) shouldBe (watchFolder.id, "Phone sync", watchFolder.path, false)
   }
 
-  test("An Admin adds and edits a Watch folder through the dialog, and a refused field comes back under its field") {
+  test("An Admin can add and edit a Watch folder through the dialog, where invalid fields show their errors") {
 
     /**
      * Setup:
@@ -527,7 +527,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The notice of what is deleted names the number of files a scan would find in the folder now") {
+  test("The deletion notice counts the files a scan would currently find in the folder") {
 
     /**
      * Setup:
@@ -638,7 +638,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin naming another Library's Watch folder is answered as for one that does not exist") {
+  test("Requests for a Watch folder in another Library get the same response as for an unknown folder") {
 
     /**
      * Setup:

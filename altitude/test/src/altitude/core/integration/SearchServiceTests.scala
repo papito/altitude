@@ -45,7 +45,7 @@ import altitude.core.util.*
   with SearchPlans
   with TextSearchPaths {
 
-  test("Index and search by term") {
+  test("Search terms find matching indexed assets") {
 
     /**
      * Setup:
@@ -115,7 +115,7 @@ import altitude.core.util.*
     results.total shouldBe Some(2)
   }
 
-  test("Searching with root folder ID includes triaged assets") {
+  test("Searching by the root folder ID includes triaged assets") {
 
     /**
      * Setup:
@@ -137,7 +137,7 @@ import altitude.core.util.*
     results.total shouldBe Some(3)
   }
 
-  test("People matched all are the assets every one of them appears in; matched any, those any of them does") {
+  test("Matching all people requires every selected Person, while matching any requires at least one") {
 
     /**
      * Setup:
@@ -191,7 +191,7 @@ import altitude.core.util.*
     matching(PeopleMatch.Any, alice, dave) shouldBe List(both, aliceOnly, allThree).sorted
   }
 
-  test("A Date Taken range holds whole capture days, both ends included or either left open, and never an undated asset") {
+  test("A Date Taken range includes whole endpoint days, allows open ends and excludes undated assets") {
 
     /**
      * Setup:
@@ -236,7 +236,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Date Imported range holds whole days of the server's zone, both ends included or either left open") {
+  test("A Date Imported range includes whole endpoint days in the server time zone and allows open ends") {
 
     /**
      * Setup:
@@ -279,7 +279,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Date Imported range that ends on the last day of year 9999 is open at its end") {
+  test("The last day of year 9999 acts as an open Date Imported endpoint") {
 
     /**
      * Setup:
@@ -307,7 +307,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The people match and each date range narrow a search with text, a folder subtree and a grouping") {
+  test("People and date range filters narrow grouped searches with text and a folder subtree") {
 
     /**
      * Setup:
@@ -438,7 +438,7 @@ import altitude.core.util.*
     withClue("browse: ")(subsetMatches(browsingView, TriageSubset.UnknownPeople) shouldBe Set(sortedWithUnknown.persistedId))
   }
 
-  test("The No Location subset matches the assets no Location points at, whatever their own position, in Triage and Browse") {
+  test("The No Location subset finds assets outside all Locations, regardless of their position, in Triage and Browse") {
 
     /**
      * Setup:
@@ -622,7 +622,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The Triage summary of an empty triage counts nothing for every Triage to-do") {
+  test("The Triage summary shows zero for every Triage to-do when Triage is empty") {
 
     /**
      * Setup:
@@ -640,7 +640,7 @@ import altitude.core.util.*
     summary.todos shouldBe TriageSubset.values.toList.map(_ -> 0)
   }
 
-  test("The TODO rows read each asset's Triage to-dos in their order, in one statement, for the assets in triage alone") {
+  test("One statement reads the ordered Triage to-dos for each triaged asset") {
 
     /**
      * Setup:
@@ -724,7 +724,7 @@ import altitude.core.util.*
     asset
   }
 
-  test("Pagination") {
+  test("Cursor pagination returns each asset once and includes the total on the first page only") {
 
     /**
      * Setup:
@@ -770,7 +770,7 @@ import altitude.core.util.*
     intercept[IllegalArgumentException](search(new SearchQuery()))
   }
 
-  test("An image of more than 2^31 pixels is stored with its whole area and sorts by it, paged through a cursor") {
+  test("Cursor pagination by area preserves the full area of images larger than 2^31 pixels") {
 
     /**
      * Setup:
@@ -811,7 +811,7 @@ import altitude.core.util.*
     pages.last.nextCursor shouldBe None
   }
 
-  test("A total counts up to its cap and reads one past it when there are more; an exact count does not stop") {
+  test("A capped total reads one extra match to detect overflow, while an exact count reads all matches") {
 
     /**
      * Setup:
@@ -843,7 +843,7 @@ import altitude.core.util.*
     count(new SearchQuery(params = view, totalCap = 2)) shouldBe 4
   }
 
-  test("A search leaves given assets out of its count and of the IDs it reads alike, within its other filters") {
+  test("A search applies asset exclusions to its count and result IDs along with other filters") {
 
     /**
      * Setup:
@@ -915,7 +915,7 @@ import altitude.core.util.*
     matching(new SearchQuery(exceptIds = amongManyUnknownIds(Set(leftOut)))) shouldBe Set(kept)
   }
 
-  test("A search without a total has none on its first page, and pages as one with a total does") {
+  test("A search can omit the total and return the same pages of results") {
 
     /**
      * Setup:
@@ -951,7 +951,7 @@ import altitude.core.util.*
     groupedUncounted.nextCursor shouldBe groupedCounted.nextCursor
   }
 
-  test("Create assets and search by metadata") {
+  test("Search finds assets by their metadata values") {
 
     /**
      * Setup:
@@ -1025,7 +1025,7 @@ import altitude.core.util.*
     testApp.service.metadata.getMetadata(zero.persistedId)(field.persistedId).map(_.value) shouldBe Set("0")
   }
 
-  test("Search by wrong field type") {
+  test("A metadata filter with the wrong field type finds no assets") {
 
     /**
      * Setup:
@@ -1082,7 +1082,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Updating and removing metadata values updates search index") {
+  test("Updating and removing metadata values updates the search index") {
 
     /**
      * Setup:
@@ -1143,7 +1143,7 @@ import altitude.core.util.*
     results.isEmpty shouldBe true
   }
 
-  test("Dangling assets should not be searchable") {
+  test("Dangling assets are excluded from search") {
 
     /**
      * Setup:
@@ -1170,7 +1170,7 @@ import altitude.core.util.*
     search(assetSearchQuery).total shouldBe Some(0)
   }
 
-  test("An imported asset has a Search document of its file name words") {
+  test("Import creates a Search document from the words in an asset's file name") {
 
     /**
      * Setup:
@@ -1187,7 +1187,7 @@ import altitude.core.util.*
     search(new SearchQuery(rpp = PAGE_SIZE, text = Some("beach"))).total shouldBe Some(1)
   }
 
-  test("A Search document holds both readings of a value with a camelCase hump, with and without it") {
+  test("A Search document stores camelCase values as both whole words and split words") {
 
     /**
      * Setup:
@@ -1203,7 +1203,7 @@ import altitude.core.util.*
     documentBody(asset) shouldBe Some("img 1234 beach sunset final jpg img 1234 beachsunset final jpg")
   }
 
-  test("Search text: a word with a camelCase hump is found by the word in one case, a prefix of it, and its parts") {
+  test("Search finds a camelCase word by its whole form, a prefix or its parts") {
 
     /**
      * Setup:
@@ -1222,7 +1222,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Search text: a word typed with a camelCase hump finds the word written in one case") {
+  test("A camelCase search term matches a word written in a single case") {
 
     /**
      * Setup:
@@ -1313,7 +1313,7 @@ import altitude.core.util.*
     parameterFields(asset) shouldBe List()
   }
 
-  test("An imported or reindexed asset has metadata parameters for its faceted values only, and is found by all of them") {
+  test("Imported and reindexed assets store metadata parameters only for faceted values and match all those filters") {
 
     /**
      * Setup:
@@ -1509,7 +1509,7 @@ import altitude.core.util.*
   }
 
   test(
-    "A count within a Date Taken range seeks the capture-day index, and within a Date Imported range the import-time index",
+    "Date Taken counts use the capture-day index and Date Imported counts use the import-time index",
     Slow) {
 
     /**
@@ -1629,7 +1629,7 @@ import altitude.core.util.*
     plans.foreach(plan => withClue(plan)(orderedRead.r.findFirstIn(plan).isDefined shouldBe true))
   }
 
-  test("People matched all are read through the index that leads with the person and carries the asset", Slow) {
+  test("A search matching all selected people uses the index on person and asset", Slow) {
 
     /**
      * Setup:
@@ -1717,7 +1717,7 @@ import altitude.core.util.*
     withClue(groupedPlan)(groupedPlan should include("asset_triage_date_taken"))
   }
 
-  test("The Triage summary reads the triaged assets from the index of the triaged assets by capture day alone", Slow) {
+  test("The Triage summary uses only the index of triaged assets by capture day", Slow) {
 
     /**
      * Setup:
@@ -1744,7 +1744,7 @@ import altitude.core.util.*
     withClue(plan)(plan should include(indexAlone))
   }
 
-  test("The TODO rows read the assets asked for by their ID and each one's Faces by the asset, never a pass over triage", Slow) {
+  test("TODO rows look up requested assets by ID and their Faces by asset", Slow) {
 
     /**
      * Setup:
@@ -1776,7 +1776,7 @@ import altitude.core.util.*
     facesReadByAsset(plan)
   }
 
-  test("The Triage summary and the Unknown people subset test each asset by its own Faces, never every Unknown person's", Slow) {
+  test("The Triage summary and Unknown people subset limit face lookups to each asset's own Faces", Slow) {
 
     /**
      * Setup:
@@ -1804,7 +1804,7 @@ import altitude.core.util.*
     facesReadByAsset(subsetPlan)
   }
 
-  test("Over a large triage, the Triage summary and the Unknown people subset read the people of their own Library alone", Slow) {
+  test("For a large Triage, the summary and Unknown people subset read only people in the current Library", Slow) {
 
     /**
      * Setup:
@@ -1830,7 +1830,7 @@ import altitude.core.util.*
     plans.foreach(peopleReadByKeyOrLibrary)
   }
 
-  test("An asset's faces, Search document and metadata parameters are found by the index that leads with the asset") {
+  test("Asset-leading indexes locate an asset's Faces, Search document and metadata parameters") {
 
     /**
      * Setup:
@@ -1864,7 +1864,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The people a Search text resolves against are read through a partial index of the live people") {
+  test("Search text resolves people through a partial index of live people") {
 
     /**
      * Setup:
@@ -1884,7 +1884,7 @@ import altitude.core.util.*
     withClue(plan)("person_0[13]".r.findFirstIn(plan).isDefined shouldBe true)
   }
 
-  test("The live copy of a content is looked up through the index of the live assets", Slow) {
+  test("The live-asset index locates live copies of the same content", Slow) {
 
     /**
      * Setup:
@@ -1934,7 +1934,7 @@ import altitude.core.util.*
     withClue(plan)(plan should include("Anti Join"))
   }
 
-  test("Text with a positive group that has no hit matches nothing, and an exclusion alone is matched over the library") {
+  test("An unmatched positive group returns nothing, while exclusions alone apply across the Library") {
 
     /**
      * Setup:
@@ -1981,7 +1981,7 @@ import altitude.core.util.*
       (plan should include).regex(if (isPostgres) "asset_pkey|asset_id_repository_id_key" else "sqlite_autoindex_asset_[12]"))
   }
 
-  test("The name sources of a Search text are read from their indexes alone", Slow) {
+  test("Search text reads name sources only through their indexes", Slow) {
 
     /**
      * Setup:
@@ -2081,7 +2081,7 @@ import altitude.core.util.*
     found("unset") shouldBe Set()
   }
 
-  test("Search text: a term of several words is those words in sequence, the last one a prefix") {
+  test("A multiword search term matches consecutive words with a prefix match on the last word") {
 
     /**
      * Setup:
@@ -2102,7 +2102,7 @@ import altitude.core.util.*
     found("IM_1234") shouldBe Set()
   }
 
-  test("Search text: a phrase is whole consecutive words") {
+  test("A search phrase matches whole consecutive words") {
 
     /**
      * Setup:
@@ -2127,7 +2127,7 @@ import altitude.core.util.*
     found("\"golden retriever") shouldBe Set(f.dog)
   }
 
-  test("Search text: OR makes alternatives and binds tighter than AND") {
+  test("OR introduces alternatives and binds more tightly than AND") {
 
     /**
      * Setup:
@@ -2150,7 +2150,7 @@ import altitude.core.util.*
     found("gate or bridge") shouldBe Set()
   }
 
-  test("Search text: a leading minus excludes") {
+  test("A leading minus excludes matching results") {
 
     /**
      * Setup:
@@ -2175,7 +2175,7 @@ import altitude.core.util.*
     found("-golden OR gate") shouldBe Set(f.beach, f.lake)
   }
 
-  test("Search text: a sigma at a word's end matches in either form, typed in either case") {
+  test("Either final sigma form matches regardless of letter case") {
 
     /**
      * Setup:
@@ -2204,7 +2204,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Search text: a letter with two lower-case forms matches in either") {
+  test("Search matches either lowercase form of a letter") {
 
     /**
      * Setup:
@@ -2226,7 +2226,7 @@ import altitude.core.util.*
     List("φως", "ΦΩΣ", "ϕως").foreach(typed => withClue(s"$typed: ")(found(typed) shouldBe Set(inFolder)))
   }
 
-  test("Search text: nothing typed is query syntax, and text without a word is no text") {
+  test("Search treats query syntax as plain text and ignores input without words") {
 
     /**
      * Setup:
@@ -2246,7 +2246,7 @@ import altitude.core.util.*
     found("- !!! OR") shouldBe Set(f.beach, f.lake, f.dog)
   }
 
-  test("Search names: a named, visible person finds the assets with a Face of theirs") {
+  test("A named, visible Person's name finds the assets with their Faces") {
 
     /**
      * Setup:
@@ -2282,7 +2282,7 @@ import altitude.core.util.*
     found(PersonService.UNKNOWN_NAME_PREFIX) shouldBe Set()
   }
 
-  test("Search names: renaming, hiding and merging people shows in the next search") {
+  test("The next search reflects changes from renaming, hiding and merging people") {
 
     /**
      * Setup:
@@ -2321,7 +2321,7 @@ import altitude.core.util.*
     personHits("alicia") shouldBe Set(alice.persistedId)
   }
 
-  test("Search names: a Location finds its assets, a Category those of its Locations") {
+  test("A Location name finds its assets, and a Category name finds assets from its Locations") {
 
     /**
      * Setup:
@@ -2352,7 +2352,7 @@ import altitude.core.util.*
     found("rome OR paris") shouldBe Set(inRome.persistedId, inParis.persistedId)
   }
 
-  test("Search names: renaming, moving, deleting and refilling Locations shows in the next search") {
+  test("The next search reflects renamed, moved, deleted and refilled Locations") {
 
     /**
      * Setup:
@@ -2399,7 +2399,7 @@ import altitude.core.util.*
     found("roma") shouldBe Set()
   }
 
-  test("Search names: a folder finds the assets in it and in every folder below it, the root none") {
+  test("A folder name finds assets in its subtree, and the root folder contributes no name") {
 
     /**
      * Setup:
@@ -2434,7 +2434,7 @@ import altitude.core.util.*
     found(FieldConst.Folder.Name.ROOT) shouldBe Set()
   }
 
-  test("Search names: renaming, moving and deleting folders, and moving assets, shows in the next search") {
+  test("The next search reflects renamed, moved and deleted folders as well as moved assets") {
 
     /**
      * Setup:
@@ -2479,7 +2479,7 @@ import altitude.core.util.*
     found("archive") shouldBe Set(other)
   }
 
-  test("Search names: an album finds its assets, and its changes show in the next search") {
+  test("Album name searches reflect membership changes, renames and deletions") {
 
     /**
      * Setup:
@@ -2512,7 +2512,7 @@ import altitude.core.util.*
     found("winter") shouldBe Set()
   }
 
-  test("Search names: a phrase, and a term of several words, match within one name") {
+  test("Phrases and multiword terms match within a single name") {
 
     /**
      * Setup:
@@ -2548,7 +2548,7 @@ import altitude.core.util.*
     found("\"mary an\"") shouldBe Set()
   }
 
-  test("Search names: a name with a camelCase hump is found by the word in one case and by the part after the hump") {
+  test("A camelCase name matches its whole word and its second part") {
 
     /**
      * Setup:
@@ -2593,7 +2593,7 @@ import altitude.core.util.*
     found("LeBlanc") shouldBe Set(byOneCaseName.persistedId)
   }
 
-  test("Search names: a phrase matches within one reading of a name with a camelCase hump") {
+  test("A phrase matches within one tokenization of a camelCase name") {
 
     /**
      * Setup:
@@ -2618,7 +2618,7 @@ import altitude.core.util.*
     found("\"airport laguardia\"") shouldBe Set()
   }
 
-  test("Search names: terms combine across sources, and an exclusion holds in every source") {
+  test("Terms can match across sources, and an exclusion applies to every source") {
 
     /**
      * Setup:
@@ -2695,7 +2695,7 @@ import altitude.core.util.*
       List(elsewhere)
   }
 
-  test("Search names: counts and grouped pages follow the names, resolved afresh for every page") {
+  test("Search resolves names again for each count and grouped page") {
 
     /**
      * Setup:
@@ -2733,7 +2733,7 @@ import altitude.core.util.*
     page(firstPage.nextCursor).assets.map(_.persistedId) shouldBe List(second)
   }
 
-  test("Relevance: an asset ranks by the best source the term matched it in") {
+  test("Relevance ranks an asset by the best source in which the term matches") {
 
     /**
      * Setup:
@@ -2781,7 +2781,7 @@ import altitude.core.util.*
       List(byPerson, byEverySource, byLocation, byCategory, byFolder, byAlbum, byDocument).map(_.persistedId)
   }
 
-  test("Relevance: terms add up, alternatives count as the best of them, and an exclusion counts for nothing") {
+  test("Relevance adds term scores, uses the best alternative and excludes negative terms from scoring") {
 
     /**
      * Setup:
@@ -2820,7 +2820,7 @@ import altitude.core.util.*
     ranked("-two") shouldBe List(fileOnly, aliceAndFile, aliceInRome).map(_.persistedId)
   }
 
-  test("Relevance: equal matches read newest capture first, the undated ones last, then by ID, page after page") {
+  test("Relevance breaks ties across pages by newest capture, with undated assets last, then by ID") {
 
     /**
      * Setup:
@@ -3032,7 +3032,7 @@ import altitude.core.util.*
       RequestContext.getRepository.persistedId)
   }
 
-  test("Advanced search options: the names that have the typed text, by path or by name, people with their cover and count") {
+  test("Advanced search options match typed text by path or name and include covers and counts for people") {
 
     /**
      * Setup:
@@ -3128,7 +3128,7 @@ import altitude.core.util.*
     people("", CountedAssets.All).map(_._1).toSet shouldBe searchable - alto.persistedId
   }
 
-  test("Advanced search options are the folders and Locations a search of the picked assets finds something in") {
+  test("Advanced search offers folders and Locations that contain selected assets") {
 
     /**
      * Setup:
@@ -3229,7 +3229,7 @@ import altitude.core.util.*
     resolved("kyoto") shouldBe Map(SearchSource.Location -> Set(kyoto.persistedId))
   }
 
-  test("A destination's options are every folder, an empty one too, but the Triaged folders and those in the Trash") {
+  test("Destination options include empty folders and exclude Triaged folders and folders in the Trash") {
 
     /**
      * Setup:
@@ -3262,7 +3262,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The options' limit is on what is offered, and they ask whether names hold an asset as many at a time as they offer") {
+  test("Options are capped, and membership checks run in batches of the same size") {
 
     /**
      * Setup:
@@ -3306,7 +3306,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Advanced search options and filter names read the names they use, and a Search text every name source") {
+  test("Advanced search options and filter names read only relevant name sources, while Search text reads them all") {
 
     /**
      * Setup:
@@ -3377,7 +3377,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Advanced search filter names: the names behind a search's IDs, in the order given, less those that name nothing") {
+  test("Advanced search resolves filter IDs in order and skips missing names") {
 
     /**
      * Setup:

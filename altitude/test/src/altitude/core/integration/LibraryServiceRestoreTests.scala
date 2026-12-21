@@ -36,7 +36,7 @@ import altitude.core.util.SearchQuery
     List(parent, folder).map(f => testApp.service.folder.getById(f.persistedId).isRecycled) shouldBe List(false, false)
   }
 
-  test("A restore brings a Triaged folder back triaged, and a folder that entered Browse back a folder of Browse") {
+  test("Restoring a folder preserves whether it was triaged or had entered Browse") {
 
     /**
      * Setup:
@@ -75,7 +75,7 @@ import altitude.core.util.SearchQuery
     (inDrafts.folderId, inDrafts.isTriaged, inDrafts.isRecycled) shouldBe (drafts.persistedId, false, false)
   }
 
-  test("A move into a folder in the Trash is refused and moves nothing") {
+  test("Moving assets into a folder in the Trash is refused") {
 
     /**
      * Setup:
@@ -105,7 +105,7 @@ import altitude.core.util.SearchQuery
     testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe true
   }
 
-  test("Restore an asset that was imported again") {
+  test("A recycled asset stays in the Trash if a live copy already exists") {
 
     /**
      * Setup:
@@ -138,7 +138,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.asset.getById(persistedAsset.persistedId): Asset).isRecycled shouldBe true
   }
 
-  test("The trash holds every recycled copy of the same content, and only one of them comes back") {
+  test("The Trash keeps all copies of the same content, and only one can be restored") {
 
     /**
      * Setup:
@@ -172,7 +172,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](testApp.service.library.addAsset(thirdCopy))
   }
 
-  test("Restore skips an asset whose content is live again and restores the rest") {
+  test("Restore skips assets with live copies and restores the rest") {
 
     /**
      * Setup:
@@ -207,7 +207,7 @@ import altitude.core.util.SearchQuery
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 2
   }
 
-  test("A move out of the trash skips an asset whose content is live again, or comes back in the same move") {
+  test("Moving assets out of the Trash skips copies of content already live or restored by the same move") {
 
     /**
      * Setup:
@@ -271,7 +271,7 @@ import altitude.core.util.SearchQuery
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 3
   }
 
-  test("A restore and the moves of a whole search of the Trash leave a duplicate there and count it") {
+  test("Restoring or moving a whole search out of the Trash leaves and counts duplicates there") {
 
     /**
      * Setup:
@@ -311,7 +311,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Every way out of the Trash puts an asset back in the albums and Locations it was in, those still there") {
+  test("Restoring or moving an asset out of the Trash reinstates its surviving album and Location memberships") {
 
     /**
      * Setup:
@@ -434,7 +434,7 @@ import altitude.core.util.SearchQuery
     )
   }
 
-  test("Every way out of the Trash gives a Person back the cover that the way in moved off, unless it was changed meanwhile") {
+  test("Restoring or moving an asset out of the Trash reinstates its former cover unless that cover changed") {
 
     /**
      * Setup:
@@ -481,7 +481,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A restore and the move of the covers off its asset's Faces take turns, in either order, and the cover ends on the asset") {
+  test("A restore racing with a pending Trash cover update leaves the cover on the restored asset in either order") {
 
     /**
      * Setup:
@@ -517,7 +517,7 @@ import altitude.core.util.SearchQuery
   }
 
   test(
-    "A way out of the Trash waits for the delete of an album or a Location of its asset, and then puts it back in those left") {
+    "Restoring or moving an asset out of the Trash waits for album or Location deletion and restores surviving memberships") {
 
     /**
      * Setup:
@@ -557,7 +557,7 @@ import altitude.core.util.SearchQuery
 
   private def isRecycled(asset: Asset): Boolean = (testApp.service.asset.getById(asset.persistedId): Asset).isRecycled
 
-  test("Two moves out of the trash of copies of one content take turns, and the second leaves its copy") {
+  test("Concurrent moves of identical copies out of the Trash serialize, and the second copy stays there") {
 
     /**
      * Setup:
@@ -584,7 +584,7 @@ import altitude.core.util.SearchQuery
     isRecycled(second) shouldBe true
   }
 
-  test("A restore and a move out of the trash of copies of one content take turns, in either order") {
+  test("A restore and a move out of the Trash for copies of the same content serialize in either order") {
 
     /**
      * Setup:
@@ -617,7 +617,7 @@ import altitude.core.util.SearchQuery
     isRecycled(movedFirst) shouldBe false
   }
 
-  test("A move out of the Trash and a rename of the account whose assets it moves at once both commit") {
+  test("Moving assets out of the Trash and renaming their owner both commit") {
 
     /**
      * Setup:
@@ -657,7 +657,7 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(ids.toSet)) shouldBe empty
   }
 
-  test("A copy imported while a move or a restore takes its content out of the trash refuses that operation") {
+  test("A concurrent import of the same content prevents a move or restore out of the Trash") {
 
     /**
      * Setup:
@@ -740,7 +740,7 @@ import altitude.core.util.SearchQuery
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Restoring an asset into a recycled folder should restore the full ancestor chain") {
+  test("Restoring an asset into a recycled folder restores all its parent folders") {
 
     /**
      * Setup:
@@ -773,7 +773,7 @@ import altitude.core.util.SearchQuery
     restoredAsset.isRecycled shouldBe false
   }
 
-  test("A restore runs as many statements for many assets as for few, and brings each of their folders back once") {
+  test("Restore uses a fixed number of statements and restores each folder once") {
 
     /**
      * Setup:
@@ -822,7 +822,7 @@ import altitude.core.util.SearchQuery
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
   }
 
-  test("A restore brings a triage-origin asset back to triage and a sorted one back sorted, each counted where it came from") {
+  test("Restoring assets returns them to Triage or Browse and updates the corresponding counts") {
 
     /**
      * Setup:

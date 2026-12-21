@@ -43,7 +43,7 @@ import altitude.core.util.SearchQuery
       java.time.Instant.now.plusSeconds(60)
     )
 
-  test("Recycling a sorted asset takes Recycle, and a triaged one a Curate Permission") {
+  test("Recycling a sorted asset requires Recycle, while a triaged asset requires a Curate Permission") {
 
     /**
      * Setup:
@@ -86,7 +86,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe ids(sorted, triaged, othersTriaged)
   }
 
-  test("Restoring an asset takes what recycling it would") {
+  test("Restoring an asset requires the same Permission as recycling it") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe empty
   }
 
-  test("One asset the account may not recycle or restore refuses the operation on the whole search, writing nothing") {
+  test("A forbidden asset blocks recycling or restoring a whole search and leaves all assets unchanged") {
 
     /**
      * Setup:
@@ -167,7 +167,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe ids(triaged)
   }
 
-  test("Another Library's asset is not found by a recycle or a restore, whatever the account holds") {
+  test("Recycling or restoring an asset from another Library treats it as unknown, regardless of Permissions") {
 
     /**
      * Setup:
@@ -195,7 +195,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe ids(foreignRecycled)
   }
 
-  test("Deleting a folder that holds assets takes Recycle") {
+  test("Deleting a folder that contains assets requires Recycle") {
 
     /**
      * Setup:
@@ -227,7 +227,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe ids(asset)
   }
 
-  test("Curate own resolves and reopens a Curation set only of the account's own frames") {
+  test("Curate own allows resolving and reopening a Curation set only for the account's own frames") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.util.SearchQuery
     recycledIds shouldBe ids(drop)
   }
 
-  test("Reopening a Curation set checks every triaged Pick of the Library, one in the trash included") {
+  test("Reopening a Curation set checks Permissions for every triaged Pick, including Picks in Trash") {
 
     /**
      * Setup:
@@ -287,7 +287,7 @@ import altitude.core.util.SearchQuery
       testApp.service.curation.reopen(undoOf(Set.empty, Map(others.persistedId -> sequenceId))))
   }
 
-  test("Curate own is shown only its own frames in Curation") {
+  test("Accounts with Curate own see only their own frames in Curation") {
 
     /**
      * Setup:
@@ -335,7 +335,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Under Curate own, a Sequence holding another account's frames leaves the queue once the account's own are resolved") {
+  test("Under Curate own, a Sequence leaves the queue once the account has resolved its own frames") {
 
     /**
      * Setup:
@@ -373,7 +373,7 @@ import altitude.core.util.SearchQuery
     finally switchContextUser(me)
   }
 
-  test("Curation answers a foreign or unknown ID as not found, even beside one the account may not curate") {
+  test("Curation returns not found for a foreign or unknown ID even if the request also contains a forbidden ID") {
 
     /**
      * Setup:

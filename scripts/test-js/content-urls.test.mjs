@@ -17,7 +17,7 @@ import {
 const repo = "5009277e-6c3d-4103-8b19-c41ddb8f22ad"
 const asset = "323689d6-9cc2-46f8-8e44-c518bf96129c"
 
-test("a Preview is the edited one by its revision above 0, and the original's at 0 or with none", () => {
+test("A positive revision uses the edited Preview, while zero or no revision uses the original Preview", () => {
     assert.equal(
         previewUrl(repo, asset, 3),
         `/content/r/${repo}/preview/${asset}?v=3`,
@@ -33,7 +33,7 @@ test("a Preview is the edited one by its revision above 0, and the original's at
     )
 })
 
-test("the Display image is named by its revision, the original by nothing", () => {
+test("A Display image URL carries its revision, while the original URL omits it", () => {
     assert.equal(
         displayUrl(repo, asset, 2),
         `/content/r/${repo}/display/${asset}?v=2`,
@@ -41,7 +41,7 @@ test("the Display image is named by its revision, the original by nothing", () =
     assert.equal(originalUrl(repo, asset), `/content/r/${repo}/file/${asset}`)
 })
 
-test("an External asset's original and unedited Preview carry the key of their content, an edited image its revision alone", () => {
+test("External originals and unedited Previews use the content key, and edited images use only the revision", () => {
     const key = "0f3a5c7e9b1d2f46"
     assert.equal(
         previewUrl(repo, asset, 0, key),
@@ -82,7 +82,7 @@ function cellImage({ src, dataSrc }) {
     }
 }
 
-test("a shown image is repointed in both its src and data-src", () => {
+test("A visible image updates both src and data-src", () => {
     const old = previewUrl(repo, asset)
     const img = cellImage({ src: old, dataSrc: old })
     assert.equal(repointImage(img, previewUrl(repo, asset, 1)), true)
@@ -90,7 +90,7 @@ test("a shown image is repointed in both its src and data-src", () => {
     assert.equal(img.getAttribute("src"), previewUrl(repo, asset, 1))
 })
 
-test("a released image keeps its placeholder and is repointed in data-src alone, which the lazy loader reads", () => {
+test("A released image keeps its placeholder and updates only the data-src used by the lazy loader", () => {
     const placeholder = "data:image/gif;base64,R0lGOD"
     const img = cellImage({
         src: placeholder,
@@ -101,14 +101,14 @@ test("a released image keeps its placeholder and is repointed in data-src alone,
     assert.equal(img.getAttribute("src"), placeholder)
 })
 
-test("an image not loaded yet (no src) is repointed in data-src alone, and one already pointed is left alone", () => {
+test("An unloaded image updates only data-src, and an image already pointing to the right URL stays unchanged", () => {
     const img = cellImage({ src: null, dataSrc: previewUrl(repo, asset) })
     assert.equal(repointImage(img, previewUrl(repo, asset, 1)), true)
     assert.equal(img.getAttribute("src"), null)
     assert.equal(repointImage(img, previewUrl(repo, asset, 1)), false)
 })
 
-test("an original is gone where the server has none at its URL, asked for one byte and not from the cache", async (t) => {
+test("A fresh single-byte request checks whether the original still exists at its URL", async (t) => {
     const url = originalUrl(repo, asset)
     const answers = [206, 200, 404, 403, 500]
     const found = []
