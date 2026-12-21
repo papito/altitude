@@ -423,8 +423,8 @@ withServer(App) {
   User every Permission in the first Library when it has no grant there. A test that wants fewer grants them first, or
   uses `loginAs(accountType, permissions)`, which makes the account and its Library.
 - The server has an instance of its own, `App.altitude`, with its own snapshot of the Settings. Change one with
-  `App.altitude.settings.save(Map(name -> value))`: a save through `testApp` does not reach it. Nothing needs putting
-  back.
+  `App.altitude.settings.save(Map(name -> value))`, or override one in the context's Library with `saveOverrides`: a
+  save through `testApp` does not reach it. Nothing needs putting back.
 - A request expected to fail passes `check = false`, or `requests` throws on a status of 400 and up. A redirect is
   checked with `maxRedirects = 0`, an htmx header with `response.headers.get("hx-redirect")`.
 - `Markup` reads rendered HTML: the text a reader sees (`plain`), the hidden fields, a select's options.
@@ -442,16 +442,21 @@ withSetting(Settings.FACE_RECOGNITION_HNSW_EF_SEARCH, "150") {
 }
 ```
 
-A unit test builds the Settings that it hands the code with `TestSettings`, the seeds with its own values over them. A
-new Setting joins `TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
+A Library override outlives the test too. Revert it with `saveOverrides(Map(name -> None))`, or call
+`deleteOverrides()` from `afterEach`: it deletes the overrides of the test's Libraries and reloads the Settings.
 
-A new Setting stops the PostgreSQL bundle as it starts: its database keeps the rows of the run before, and the instance
-loads the Settings before `TestDatabase.reset` seeds them anew, so it finds the row missing. Insert the row into that
-database once (`INSERT INTO setting … ON CONFLICT DO NOTHING`, port 5433), or recreate it; the bundle then reseeds it.
+A unit test builds the Settings that it hands the code with `TestSettings`: the Defaults, the seeds with its own values
+over them. Code that takes the values of one scope takes its `.server` or `.library`. A new Setting joins
+`TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
 
 ```scala
-val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> stub.url))
+val settings = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> stub.url)).server
 ```
+
+A new Setting, or a new table that the Settings load reads, stops the PostgreSQL bundle as it starts: its database
+keeps the schema and the rows of the run before, and the instance loads the Settings before `TestDatabase.reset`
+rebuilds it. Add the row (`INSERT INTO setting … ON CONFLICT DO NOTHING`) or the table to that database once (port
+5433), or empty it (`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`); the bundle then rebuilds it.
 
 ## Time
 

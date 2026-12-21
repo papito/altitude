@@ -43,10 +43,9 @@ import altitude.core.models.SettingType
     }
 
   // Every test leaves the seeds behind, and no override of its Libraries, since the other suites read the Settings. A test may
-  // have changed a row behind the service's back, so the rows are read first, and the seeds saved over what is really there.
+  // have changed a row behind the service's back, so the seeds are saved over the rows as `deleteOverrides` reloads them.
   override def afterEach(): Unit = {
     deleteOverrides()
-    testApp.settings.load()
     testApp.settings.save(seeds)
     super.afterEach()
   }
@@ -1059,7 +1058,7 @@ import altitude.core.models.SettingType
     val other = testContext.persistRepository()
     switchContextRepo(library)
 
-    val overridden = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> "0.72"))).map(_.message)
+    val overridden = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> Some("0.72")))).map(_.message)
     overridden should contain(s"Library [${library.persistedId}] setting [$name] overridden: [${seeds(name)}] → [0.72]")
     testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.72
     testApp.settings.overrides shouldBe Map(name -> "0.72")
@@ -1072,7 +1071,7 @@ import altitude.core.models.SettingType
     testApp.settings.overrides shouldBe empty
 
     switchContextRepo(library)
-    val returned = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> "0.800"))).map(_.message)
+    val returned = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> Some("0.800")))).map(_.message)
     returned should contain(s"Library [${library.persistedId}] setting [$name] returned to the Default")
     overrideRows(library) shouldBe empty
     testApp.settings.overrides shouldBe empty
@@ -1103,9 +1102,9 @@ import altitude.core.models.SettingType
     val second = testContext.persistRepository()
     switchContextRepo(first)
     testApp.settings.saveOverrides(
-      Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600", Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "16"))
+      Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600"), Settings.FACE_QUALITY_ENROLL_THRESHOLD -> Some("16")))
     switchContextRepo(second)
-    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "700"))
+    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("700")))
 
     val values = Map(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "500", Settings.FACE_QUALITY_KEEP_THRESHOLD -> "17")
     val errors = Map(
@@ -1147,7 +1146,7 @@ import altitude.core.models.SettingType
     val tileUrl = Settings.MAP_TILE_URL
     val matchCount = Settings.FACE_RECOGNITION_MATCH_COUNT
     val notLibrary = "Not a Library setting"
-    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600"))
+    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600")))
 
     val cases = List(
       ("a box size under the Library's smallest face", Map(box -> "500"), Map(box -> "Use Smallest face or higher.")),
@@ -1165,7 +1164,8 @@ import altitude.core.models.SettingType
         Map(matchCount -> "Vector index search width is 100 for every Library. Use 25 or lower."))
     )
     for ((what, edited, errors) <- cases) withClue(s"$what: ") {
-      intercept[ValidationException](testApp.settings.saveOverrides(edited)).errors.toMap shouldBe errors
+      val overrides = edited.map((name, value) => name -> Some(value))
+      intercept[ValidationException](testApp.settings.saveOverrides(overrides)).errors.toMap shouldBe errors
     }
 
     testApp.settings.overrides shouldBe Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600")

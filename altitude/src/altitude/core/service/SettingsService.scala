@@ -42,7 +42,8 @@ class SettingsService(app: Altitude):
   /** The Settings this database engine has; the others are neither shown nor saved, and their rules are not judged */
   val applicable: List[SettingDef] = Settings.all.filter(_.engine.forall(_ == app.dataSourceType))
 
-  private val overridable: Set[String] = applicable.filter(_.scope == SettingScope.Library).map(_.name).toSet
+  /** The Settings a Library may override: this engine's Library settings */
+  val overridable: List[SettingDef] = applicable.filter(_.scope == SettingScope.Library)
 
   private val rules = Settings.crossRules.filter(rule => applicable.exists(_.name == rule.field))
 
@@ -87,7 +88,7 @@ class SettingsService(app: Altitude):
 
     val overrides = storedOverrides.flatMap {
       (repositoryId, stored) =>
-        val (kept, ignored) = stored.partition((name, _) => overridable.contains(name))
+        val (kept, ignored) = stored.partition((name, _) => isOverridable(name))
         ignored.keys.foreach {
           name => logger.warn(s"Ignoring a stored override in Library [$repositoryId] that names no Library setting: $name")
         }
@@ -130,15 +131,16 @@ class SettingsService(app: Altitude):
   }
 
   /**
-   * Saves the context Library's overrides of the `edited` Settings, judged on its values as the Defaults are on theirs. A value
-   * that is the Default's deletes the override, so a later change of the Default reaches the Library again. On any failing field
-   * nothing is written, and the [[ValidationException]] names every one.
+   * Saves the context Library's overrides of the `edited` Settings, judged on its values as the Defaults are on theirs. None
+   * deletes the override, and so does the Default's value: the Library follows the Default, whatever it is at the save and after.
+   * On any failing field nothing is written, and the [[ValidationException]] names every one.
    */
-  def saveOverrides(edited: Map[String, String]): Unit = synchronized {
+  def saveOverrides(edited: Map[String, Option[String]]): Unit = synchronized {
     val repositoryId = RequestContext.getRepository.persistedId
     val before = loaded
     val own = before.overridesOf(repositoryId)
-    val (accepted, refused) = trimmed(edited).partition((name, _) => overridable.contains(name))
+    val (known, refused) = edited.partition((name, _) => isOverridable(name))
+    val accepted = trimmed(known.map((name, value) => name -> value.getOrElse(before.defaults.value(name))))
     val values = merged(before.defaults, own ++ accepted)
     refuse(
       refused.map((name, _) => name -> "Not a Library setting") ++
@@ -233,11 +235,13 @@ class SettingsService(app: Altitude):
 
   private def same(name: String, a: String, b: String): Boolean = Settings.byName(name).valueType.same(a, b)
 
+  private def isOverridable(name: String): Boolean = overridable.exists(_.name == name)
+
   // Whitespace around a submitted value is never meant
   private def trimmed(values: Map[String, String]): Map[String, String] = values.map((name, value) => name -> value.trim)
 
-  // Those of `values` that change the Defaults, as the Settings screen sends every field: what the Admin typed. A name the
-  // registry does not know is one, for the validation to refuse
+  // Those of `values` that change the Defaults, as Defaults sends every field: what the Admin typed. A name the registry does
+  // not know is one, for the validation to refuse
   private def changedOf(defaults: Settings, values: Map[String, String]): Map[String, String] =
     values.filter((name, value) => Settings.byName.get(name).forall(!_.valueType.same(defaults.value(name), value)))
 

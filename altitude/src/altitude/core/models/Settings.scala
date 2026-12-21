@@ -703,9 +703,9 @@ object Settings:
 
   /**
    * Why each of `values` is invalid, by name. A cross-field rule is judged only when both fields pass their own rules and its
-   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `changed` are the names
-   * whose values a save or a check changes, the rest being the values kept, as the Settings screen sends every field; a rule
-   * broken by a change of its `other` alone is reported there.
+   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `changed` names the values
+   * that a save or a check changes, the others being kept as they are; a rule broken by a change of its `other` alone is reported
+   * there.
    */
   def validate(values: Map[String, String], engine: String, changed: Set[String] = Set.empty): Map[String, String] =
     val own: Map[String, String] = values.flatMap {

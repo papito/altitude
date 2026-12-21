@@ -2,8 +2,10 @@ package altitude.core.routes.web
 
 import cask.model.Response
 import org.slf4j.Logger
+import play.twirl.api.Html
 
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
@@ -11,7 +13,10 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.partial.SettingsFormController
 
-/** The settings pages: Defaults, the Settings of the whole server, and User Preferences, every account's own */
+/**
+ * The settings pages: Defaults, the Settings of the whole server; Library overrides, the current Library's own values of some of
+ * them; and User Preferences, every account's own
+ */
 class SettingsController(using logger: Logger) extends BaseController:
 
   @requireLogin()
@@ -19,12 +24,22 @@ class SettingsController(using logger: Logger) extends BaseController:
   @rememberRepository()
   @cask.get(Urls.Page.defaults.path)
   def defaults(repoId: String): Response[String] =
-    htmlResponse(html.settings(stats = App.altitude.service.stats.getStats, form = SettingsFormController.form()))
+    settingsPage("Defaults", Const.NavEntry.DEFAULTS, SettingsFormController.form())
+
+  @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.libraryOverrides.path)
+  def libraryOverrides(repoId: String): Response[String] =
+    settingsPage("Library overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
 
   @requireLogin()
   @rememberRepository()
   @cask.get(Urls.Page.preferences.path)
   def preferences(repoId: String): Response[String] =
     htmlResponse(html.preferences(App.altitude.service.stats.getStats))
+
+  private def settingsPage(title: String, current: String, form: Html): Response[String] =
+    htmlResponse(html.settings(App.altitude.service.stats.getStats, title, current, form))
 
   initialize()

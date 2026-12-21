@@ -90,7 +90,7 @@ import altitude.core.service.FaceRecognitionService
     val overriding = testContext.repository
     val other = testContext.persistRepository()
     switchContextRepo(overriding)
-    testApp.settings.saveOverrides(Map(cosine -> "0.01"))
+    testApp.settings.saveOverrides(Map(cosine -> Some("0.01")))
 
     def personOf(photo: String): String = {
       val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(photo))
@@ -104,7 +104,7 @@ import altitude.core.service.FaceRecognitionService
       }
     } finally {
       switchContextRepo(overriding)
-      testApp.settings.saveOverrides(Map(cosine -> testApp.settings.defaults.value(cosine)))
+      testApp.settings.saveOverrides(Map(cosine -> None))
     }
   }
 

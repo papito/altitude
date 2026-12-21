@@ -613,9 +613,12 @@ abstract class IntegrationTestCore
     finally testApp.settings.save(Map(name -> testApp.settings.defaults.default(name)))
   }
 
-  /** Deletes the overrides of the test's Libraries from the database, where a later load of the Settings would read them */
-  def deleteOverrides(): Unit = testApp.txManager.withTransaction {
-    testContext.repositories.foreach(repo => update("DELETE FROM setting_override WHERE repository_id = ?", repo.persistedId))
+  /** Deletes the overrides of the test's Libraries from the database, then reloads the Settings from it */
+  def deleteOverrides(): Unit = {
+    testApp.txManager.withTransaction {
+      testContext.repositories.foreach(repo => update("DELETE FROM setting_override WHERE repository_id = ?", repo.persistedId))
+    }
+    testApp.settings.load()
   }
 
   /**
