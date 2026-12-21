@@ -4,7 +4,7 @@
  * "arrowleft", "space", "+". It reads no DOM, so it is tested under Node (`scripts/test-js/shortcut-keys.test.mjs`).
  */
 
-// A press of one of these alone records nothing; Esc and Tab are the Change shortcut dialog's own
+// A press of one of these alone records nothing; the Change shortcut dialog handles Esc, Tab, Enter and Backspace itself
 const MODIFIER_KEYS = new Set([
     "Shift",
     "Control",

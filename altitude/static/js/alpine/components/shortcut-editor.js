@@ -7,9 +7,9 @@ import {
 /**
  * The Change shortcut dialog's field (`htmx/change_shortcut_dialog`): it records a press, which the keys taken
  * where the shortcut is live, each a template of the dialog with its words, turn into a swap or a refusal.
- * Esc closes the dialog and Tab moves on, so the field takes neither; Enter is a key like any other, so the
- * form is sent by its button alone. A modifier alone shows while it is held, and the repeats of a held key
- * are dropped.
+ * Esc closes the dialog and Tab moves on, so the field takes neither. Enter saves, so no shortcut can be
+ * given it here, and Backspace clears the press for another. A modifier alone shows while it is held, and the
+ * repeats of a held key are dropped.
  */
 export function shortcutEditor() {
     return {
@@ -70,10 +70,21 @@ export function shortcutEditor() {
             if (event.key === "Escape" || event.key === "Tab") {
                 return
             }
-            // Keeps the press from the page's own shortcuts and Enter from sending the form
+            // Keeps the press from the page's own shortcuts and Enter from sending keys the dialog refuses
             event.preventDefault()
             event.stopPropagation()
             if (event.repeat) {
+                return
+            }
+            if (event.key === "Backspace") {
+                this.pressed = null
+                this.held = []
+                return
+            }
+            if (event.key === "Enter") {
+                if (this.usable) {
+                    event.target.form.requestSubmit()
+                }
                 return
             }
             const keys = keysOf(event)

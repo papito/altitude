@@ -189,8 +189,8 @@ first half second that the dialog is on show, but for Return in a field. The rep
 for them. The Edit panel's warning is no fragment, and asks `isStrayPress` for its Discard.
 
 A field that records a press, as Change shortcut's does (`js/alpine/components/shortcut-editor.js`), takes every key
-but Esc and Tab, with `preventDefault` and `stopPropagation`. Return there is a key to record, never a submit, and the
-page's own shortcuts never see the press.
+but Esc and Tab, with `preventDefault` and `stopPropagation`, so the page's own shortcuts never see the press. Return
+there saves, while Save is enabled, and Backspace clears the press: neither can be recorded.
 
 ## Explorer action dialogs
 
