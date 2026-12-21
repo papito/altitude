@@ -1,9 +1,11 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.NominatimStub
 import altitude.test.TestFocus
 import altitude.test.TestSettings
+import ch.qos.logback.classic.Level
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -13,6 +15,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.ValidationException
 import altitude.core.models.GeocoderResult
+import altitude.core.models.Repository
 import altitude.core.models.SceneModel
 import altitude.core.models.SettingGroup
 import altitude.core.models.SettingKind
@@ -21,7 +24,7 @@ import altitude.core.models.SettingType
 
 /**
  * The Settings: the seeded `setting` rows, the typed snapshot a save replaces, validation that writes nothing when any field
- * fails, and the Restart settings whose saved value waits for the next start.
+ * fails, the Restart settings whose saved value waits for the next start, and each Library's overrides of the Defaults.
  */
 @DoNotDiscover class SettingsServiceTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
@@ -32,10 +35,17 @@ import altitude.core.models.SettingType
       query("SELECT name, value FROM setting").map(rec => rec("name").toString -> rec("value").toString).toMap
     }
 
-  // Every test leaves the seeds behind, since the other suites read the snapshot. A test may have changed a row behind the
-  // snapshot's back, so the rows are read first, and the seeds saved over what is really there.
+  private def overrideRows(library: Repository): Map[String, String] =
+    testApp.txManager.asReadOnly {
+      query("SELECT name, value FROM setting_override WHERE repository_id = ?", library.persistedId)
+        .map(rec => rec("name").toString -> rec("value").toString)
+        .toMap
+    }
+
+  // Every test leaves the seeds behind, and no override of its Libraries, since the other suites read the Settings. A test may
+  // have changed a row behind the service's back, so the seeds are saved over the rows as `deleteOverrides` reloads them.
   override def afterEach(): Unit = {
-    testApp.settings.load()
+    deleteOverrides()
     testApp.settings.save(seeds)
     super.afterEach()
   }
@@ -50,7 +60,8 @@ import altitude.core.models.SettingType
      * Assertions:
      *
      * There is one row for each Setting of the registry and no other. Each row's value is its default, and each default is the
-     * seed of `all.sql`. The snapshot carries the same defaults, and its typed accessors read the seeded values.
+     * seed of `all.sql`. The snapshot carries the same defaults, and the typed values of the Server settings and of a Library
+     * with no overrides read the seeded values.
      */
     val rows = testApp.txManager.asReadOnly {
       query("SELECT name, value, default_value FROM setting")
@@ -58,51 +69,51 @@ import altitude.core.models.SettingType
     rows.map(_("name").toString).toSet shouldBe Settings.all.map(_.name).toSet
     rows.foreach(rec => rec("value").toString shouldBe rec("default_value").toString)
     rows.foreach(rec => rec("default_value").toString shouldBe seeds(rec("name").toString))
-    Settings.all.foreach(d => testApp.settings.current.default(d.name) shouldBe seeds(d.name))
+    Settings.all.foreach(d => testApp.settings.defaults.default(d.name) shouldBe seeds(d.name))
 
-    val current = testApp.settings.current
-    current.faceYunetConfidenceThreshold shouldBe 0.85
-    current.faceYunetNmsThreshold shouldBe 0.3
-    current.faceDetectionBoundingBoxSize shouldBe 1280
-    current.faceDetectionMinFaceSize shouldBe 50
-    current.faceRecognitionCosineDistanceThreshold shouldBe 0.55
-    current.faceRecognitionMatchCount shouldBe 5
-    current.faceRecognitionHnswEfSearch shouldBe 100
-    current.faceQualityEnrollThreshold shouldBe 18.0
-    current.faceQualityKeepThreshold shouldBe 15.0
-    current.videoFacesSampleIntervalMs shouldBe 1000
-    current.videoFacesMaxSampledFrames shouldBe 120
-    current.videoFacesMinClusterFrames shouldBe 2
-    current.videoPreviewMinLuminance shouldBe 40
-    current.sequenceMaxGapMs shouldBe 60000
-    current.sequenceDinov2MinSimilarity shouldBe 0.8
-    current.sequenceSiglip2MinSimilarity shouldBe 0.9
-    current.sequenceMinSimilarity(SceneModel.Dinov2) shouldBe 0.8
-    current.sequenceMinSimilarity(SceneModel.Siglip2) shouldBe 0.9
-    current.sequenceMaxHashDistance shouldBe 10
-    current.curationBlurRatio shouldBe 0.5
-    current.curationFaceQualityGap shouldBe 2.0
-    current.curationClippedFraction shouldBe 0.05
-    current.curationCrushedFraction shouldBe 0.05
-    current.curationDarkLuminance shouldBe 0.15
-    current.curationBrightLuminance shouldBe 0.75
-    current.curationLuminanceGap shouldBe 0.1
-    current.searchDescribeMinProbability shouldBe 0.00009
-    current.searchDescribeMaxResults shouldBe 1000
-    current.searchDescribeWeakerMatchRatio shouldBe 0.75
-    current.mapTileUrl shouldBe "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-    current.mapTileAttribution shouldBe "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
-    current.mapGeocoderEnabled shouldBe false
-    current.mapGeocoderUrl shouldBe "https://nominatim.openstreetmap.org/search"
-    current.dbPostgresReadStatementTimeout shouldBe 30
-    current.pipelineShutdownTimeout shouldBe 30
-    current.importParallelism shouldBe 0
-    current.importHistoryDays shouldBe 90
-    current.watchFolderScanInterval shouldBe 10
-    current.externalFolderScanInterval shouldBe 10
-    current.externalFolderRemovalLimit shouldBe 50
-    current.externalFolderRecoveryDays shouldBe 30
-    current.externalFolderHistoryDays shouldBe 90
+    val (library, server) = (testApp.settings.library, testApp.settings.server)
+    library.faceYunetConfidenceThreshold shouldBe 0.85
+    library.faceYunetNmsThreshold shouldBe 0.3
+    library.faceDetectionBoundingBoxSize shouldBe 1280
+    library.faceDetectionMinFaceSize shouldBe 50
+    library.faceRecognitionCosineDistanceThreshold shouldBe 0.55
+    library.faceRecognitionMatchCount shouldBe 5
+    server.faceRecognitionHnswEfSearch shouldBe 100
+    library.faceQualityEnrollThreshold shouldBe 18.0
+    library.faceQualityKeepThreshold shouldBe 15.0
+    library.videoFacesSampleIntervalMs shouldBe 1000
+    library.videoFacesMaxSampledFrames shouldBe 120
+    library.videoFacesMinClusterFrames shouldBe 2
+    library.videoPreviewMinLuminance shouldBe 40
+    library.sequenceMaxGapMs shouldBe 60000
+    library.sequenceDinov2MinSimilarity shouldBe 0.8
+    library.sequenceSiglip2MinSimilarity shouldBe 0.9
+    library.sequenceMinSimilarity(SceneModel.Dinov2) shouldBe 0.8
+    library.sequenceMinSimilarity(SceneModel.Siglip2) shouldBe 0.9
+    library.sequenceMaxHashDistance shouldBe 10
+    library.curationBlurRatio shouldBe 0.5
+    library.curationFaceQualityGap shouldBe 2.0
+    library.curationClippedFraction shouldBe 0.05
+    library.curationCrushedFraction shouldBe 0.05
+    library.curationDarkLuminance shouldBe 0.15
+    library.curationBrightLuminance shouldBe 0.75
+    library.curationLuminanceGap shouldBe 0.1
+    library.searchDescribeMinProbability shouldBe 0.00009
+    library.searchDescribeMaxResults shouldBe 1000
+    library.searchDescribeWeakerMatchRatio shouldBe 0.75
+    server.mapTileUrl shouldBe "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    server.mapTileAttribution shouldBe "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+    server.mapGeocoderEnabled shouldBe false
+    server.mapGeocoderUrl shouldBe "https://nominatim.openstreetmap.org/search"
+    server.dbPostgresReadStatementTimeout shouldBe 30
+    server.pipelineShutdownTimeout shouldBe 30
+    server.importParallelism shouldBe 0
+    server.importHistoryDays shouldBe 90
+    server.watchFolderScanInterval shouldBe 10
+    server.externalFolderScanInterval shouldBe 10
+    server.externalFolderRemovalLimit shouldBe 50
+    server.externalFolderRecoveryDays shouldBe 30
+    server.externalFolderHistoryDays shouldBe 90
   }
 
   test("The Watch folder scan interval is a Live setting of the Operations section, in whole minutes from 2 to 360") {
@@ -128,8 +139,8 @@ import altitude.core.models.SettingType
     definition.kind shouldBe SettingKind.Live
     definition.engine shouldBe None
     definition.label shouldBe "Watch folder scan interval (min)"
-    testApp.settings.current.default(name) shouldBe "10"
-    testApp.settings.current.watchFolderScanInterval shouldBe 10
+    testApp.settings.defaults.default(name) shouldBe "10"
+    testApp.settings.server.watchFolderScanInterval shouldBe 10
 
     testApp.settings.validate(Map(name -> "2")) shouldBe empty
     testApp.settings.validate(Map(name -> "360")) shouldBe empty
@@ -143,7 +154,7 @@ import altitude.core.models.SettingType
     (definition.help should not).include("rests")
 
     testApp.settings.save(Map(name -> "15"))
-    testApp.settings.current.watchFolderScanInterval shouldBe 15
+    testApp.settings.server.watchFolderScanInterval shouldBe 15
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -170,7 +181,7 @@ import altitude.core.models.SettingType
     definition.kind shouldBe SettingKind.Live
     definition.engine shouldBe None
     definition.label shouldBe "External folder scan interval (min)"
-    testApp.settings.current.default(name) shouldBe "10"
+    testApp.settings.defaults.default(name) shouldBe "10"
 
     testApp.settings.validate(Map(name -> "2")) shouldBe empty
     testApp.settings.validate(Map(name -> "360")) shouldBe empty
@@ -182,8 +193,8 @@ import altitude.core.models.SettingType
     definition.help should include("never writes")
 
     testApp.settings.save(Map(name -> "15"))
-    testApp.settings.current.externalFolderScanInterval shouldBe 15
-    testApp.settings.current.watchFolderScanInterval shouldBe 10
+    testApp.settings.server.externalFolderScanInterval shouldBe 15
+    testApp.settings.server.watchFolderScanInterval shouldBe 10
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -209,7 +220,7 @@ import altitude.core.models.SettingType
     definition.kind shouldBe SettingKind.Live
     definition.engine shouldBe None
     definition.label shouldBe "External folder removal limit (files)"
-    testApp.settings.current.default(name) shouldBe "50"
+    testApp.settings.defaults.default(name) shouldBe "50"
 
     testApp.settings.validate(Map(name -> "1")) shouldBe empty
     testApp.settings.validate(Map(name -> "100000")) shouldBe empty
@@ -218,7 +229,7 @@ import altitude.core.models.SettingType
     definition.help should include("on a Removal hold until an Admin removes the assets or the files are back")
 
     testApp.settings.save(Map(name -> "200"))
-    testApp.settings.current.externalFolderRemovalLimit shouldBe 200
+    testApp.settings.server.externalFolderRemovalLimit shouldBe 200
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -246,7 +257,7 @@ import altitude.core.models.SettingType
     definition.kind shouldBe SettingKind.Live
     definition.engine shouldBe None
     definition.label shouldBe "External folder recovery window (days)"
-    testApp.settings.current.default(name) shouldBe "30"
+    testApp.settings.defaults.default(name) shouldBe "30"
     val order = Settings.all.map(_.name)
     order(order.indexOf(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT) + 1) shouldBe name
 
@@ -258,12 +269,12 @@ import altitude.core.models.SettingType
     definition.help should include("A change applies to every Recoverable asset")
 
     testApp.settings.save(Map(name -> "90"))
-    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+    testApp.settings.server.externalFolderRecoveryDays shouldBe 90
     testApp.settings.pendingRestart shouldBe empty
 
     intercept[ValidationException](testApp.settings.save(Map(name -> "29")))
     storedValues(name) shouldBe "90"
-    testApp.settings.current.externalFolderRecoveryDays shouldBe 90
+    testApp.settings.server.externalFolderRecoveryDays shouldBe 90
   }
 
   test("The External folder history Setting is a Live setting of the Operations section, in whole days from 0") {
@@ -292,7 +303,7 @@ import altitude.core.models.SettingType
     definition.kind shouldBe SettingKind.Live
     definition.engine shouldBe None
     definition.label shouldBe "External folder history (days)"
-    testApp.settings.current.default(name) shouldBe "90"
+    testApp.settings.defaults.default(name) shouldBe "90"
     val order = Settings.all.map(_.name)
     order(order.indexOf(Settings.EXTERNAL_FOLDER_RECOVERY_DAYS) + 1) shouldBe name
 
@@ -307,7 +318,7 @@ import altitude.core.models.SettingType
     definition.help should include("the names of the files and who acted")
 
     testApp.settings.save(Map(name -> "400"))
-    testApp.settings.current.externalFolderHistoryDays shouldBe 400
+    testApp.settings.server.externalFolderHistoryDays shouldBe 400
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -352,7 +363,7 @@ import altitude.core.models.SettingType
 
     testApp.settings.save(Map(history -> "0"))
     testApp.settings.save(Map(window -> "365"))
-    (testApp.settings.current.externalFolderHistoryDays, testApp.settings.current.externalFolderRecoveryDays) shouldBe (0, 365)
+    (testApp.settings.server.externalFolderHistoryDays, testApp.settings.server.externalFolderRecoveryDays) shouldBe (0, 365)
   }
 
   test("The Import history Setting is a Live setting of the Operations section, in whole days from 0") {
@@ -384,7 +395,7 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "1.5")) shouldBe Map(name -> "Must be a whole number")
 
     testApp.settings.save(Map(name -> "30"))
-    testApp.settings.current.importHistoryDays shouldBe 30
+    testApp.settings.server.importHistoryDays shouldBe 30
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -411,12 +422,12 @@ import altitude.core.models.SettingType
         Settings.MAP_GEOCODER_ENABLED -> "true",
         Settings.MAP_TILE_ATTRIBUTION -> ""))
 
-    val current = testApp.settings.current
-    current.faceDetectionMinFaceSize shouldBe 60
-    current.mapGeocoderEnabled shouldBe true
-    current.mapTileAttribution shouldBe ""
+    val (library, server) = (testApp.settings.library, testApp.settings.server)
+    library.faceDetectionMinFaceSize shouldBe 60
+    server.mapGeocoderEnabled shouldBe true
+    server.mapTileAttribution shouldBe ""
     // Not submitted, so unchanged
-    current.faceDetectionBoundingBoxSize shouldBe 1280
+    library.faceDetectionBoundingBoxSize shouldBe 1280
 
     val stored = storedValues
     stored(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "60"
@@ -426,7 +437,7 @@ import altitude.core.models.SettingType
 
     // A reload reads the saved values back
     testApp.settings.load()
-    testApp.settings.current.faceDetectionMinFaceSize shouldBe 60
+    testApp.settings.library.faceDetectionMinFaceSize shouldBe 60
   }
 
   test("An invalid set writes nothing and names every failing field") {
@@ -477,7 +488,7 @@ import altitude.core.models.SettingType
     testApp.settings.validate(values) shouldBe ex.errors.toMap
 
     storedValues shouldBe before
-    testApp.settings.current.faceDetectionMinFaceSize shouldBe 50
+    testApp.settings.library.faceDetectionMinFaceSize shouldBe 50
   }
 
   test("The bounding box is at least the smallest face") {
@@ -722,9 +733,9 @@ import altitude.core.models.SettingType
     Settings.byName(ratio).help shouldBe
       "A photo that looks less than this fraction as much like a description as the best match does is a weaker match, " +
       "shown after the others under its own header. Higher puts more photos under it; 0 shows no such header."
-    testApp.settings.current.default(threshold) shouldBe "0.00009"
-    testApp.settings.current.default(limit) shouldBe "1000"
-    testApp.settings.current.default(ratio) shouldBe "0.75"
+    testApp.settings.defaults.default(threshold) shouldBe "0.00009"
+    testApp.settings.defaults.default(limit) shouldBe "1000"
+    testApp.settings.defaults.default(ratio) shouldBe "0.75"
 
     testApp.settings.validate(Map(threshold -> "0.5")) shouldBe empty
     testApp.settings.validate(Map(threshold -> "0.999999")) shouldBe empty
@@ -751,9 +762,9 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(ratio -> "1.1")) shouldBe Map(ratio -> "Must be at most 1")
 
     testApp.settings.save(Map(threshold -> "0.002", limit -> "250", ratio -> "0.65"))
-    testApp.settings.current.searchDescribeMinProbability shouldBe 0.002
-    testApp.settings.current.searchDescribeMaxResults shouldBe 250
-    testApp.settings.current.searchDescribeWeakerMatchRatio shouldBe 0.65
+    testApp.settings.library.searchDescribeMinProbability shouldBe 0.002
+    testApp.settings.library.searchDescribeMaxResults shouldBe 250
+    testApp.settings.library.searchDescribeWeakerMatchRatio shouldBe 0.65
     testApp.settings.pendingRestart shouldBe empty
   }
 
@@ -777,9 +788,9 @@ import altitude.core.models.SettingType
      */
     val threshold = Settings.SEARCH_DESCRIBE_MIN_PROBABILITY
     storedValues(threshold) shouldBe "0.00009"
-    testApp.settings.current.value(threshold) shouldBe "0.00009"
-    testApp.settings.current.default(threshold) shouldBe "0.00009"
-    testApp.settings.current.searchDescribeMinProbability shouldBe 0.00009
+    testApp.settings.defaults.value(threshold) shouldBe "0.00009"
+    testApp.settings.defaults.default(threshold) shouldBe "0.00009"
+    testApp.settings.library.searchDescribeMinProbability shouldBe 0.00009
 
     val refused =
       List("9e-5", "9.0E-5", "9E-5", "1e-1", "0x1p-3", "0.5d", "0.5f").map(_ -> "Must be a plain decimal, with no exponent") ++
@@ -800,8 +811,8 @@ import altitude.core.models.SettingType
     testApp.settings.save(Map(threshold -> "0.000012"))
     storedValues(threshold) shouldBe "0.000012"
     testApp.settings.load()
-    testApp.settings.current.value(threshold) shouldBe "0.000012"
-    testApp.settings.current.searchDescribeMinProbability shouldBe 0.000012
+    testApp.settings.defaults.value(threshold) shouldBe "0.000012"
+    testApp.settings.library.searchDescribeMinProbability shouldBe 0.000012
   }
 
   test("The vector index keeps at least four times the match count, a rule of PostgreSQL alone") {
@@ -829,7 +840,7 @@ import altitude.core.models.SettingType
       case _ =>
         testApp.settings.validate(tooNarrow) shouldBe empty
         testApp.settings.save(manyCandidates)
-        testApp.settings.current.faceRecognitionMatchCount shouldBe 30
+        testApp.settings.library.faceRecognitionMatchCount shouldBe 30
         testApp.settings.applicable.map(_.name) should not contain Settings.FACE_RECOGNITION_HNSW_EF_SEARCH
     }
   }
@@ -895,8 +906,8 @@ import altitude.core.models.SettingType
     pending.head.saved shouldBe "3"
     pending.head.running shouldBe "0"
     // The running value is the one loaded at startup
-    testApp.settings.atStartup.importParallelism shouldBe 0
-    testApp.settings.current.importParallelism shouldBe 3
+    testApp.settings.atStartup.server.importParallelism shouldBe 0
+    testApp.settings.server.importParallelism shouldBe 3
 
     testApp.settings.save(Map(Settings.IMPORT_PARALLELISM -> "0"))
     testApp.settings.pendingRestart shouldBe empty
@@ -969,7 +980,7 @@ import altitude.core.models.SettingType
     testApp.settings.pendingRestart shouldBe empty
     // The changed one is stored trimmed
     stored(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "60"
-    testApp.settings.current.faceDetectionMinFaceSize shouldBe 60
+    testApp.settings.library.faceDetectionMinFaceSize shouldBe 60
   }
 
   test("A save that changes nothing writes nothing") {
@@ -1011,7 +1022,7 @@ import altitude.core.models.SettingType
       testApp.settings.load()
     }
     // The snapshot is the one before the failed load
-    testApp.settings.current.faceDetectionMinFaceSize shouldBe 50
+    testApp.settings.library.faceDetectionMinFaceSize shouldBe 50
 
     testApp.txManager.withTransaction {
       update("UPDATE setting SET value = ? WHERE name = ?", "50", Settings.FACE_DETECTION_MIN_FACE_SIZE)
@@ -1022,6 +1033,225 @@ import altitude.core.models.SettingType
       testApp.txManager.withTransaction {
         update("DELETE FROM setting WHERE name = ?", "no.such.setting")
       }
+  }
+
+  test("An override holds in its Library alone, and one saved at the Default's value is deleted, so the Default reaches it") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries. The first overrides Sequence DINOv2 similarity with 0.72, then saves it at the Default's value, and then the
+     * Default changes to 0.85.
+     *
+     * Assertions:
+     *
+     * The override holds in the first Library: in its values, in its overrides and in its row, and after a reload, which reads
+     * the row back. The other Library keeps the Default. Each change is logged. Saved at the Default's value the row is deleted,
+     * and the Default's change reaches the first Library.
+     *
+     * Edge cases:
+     *
+     * The Default's value spelled differently, 0.800 for 0.80, is the Default's value.
+     */
+    val name = Settings.SEQUENCE_DINOV2_MIN_SIMILARITY
+    val library = testContext.repository
+    val other = testContext.persistRepository()
+    switchContextRepo(library)
+
+    val overridden = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> Some("0.72")))).map(_.message)
+    overridden should contain(s"Library [${library.persistedId}] setting [$name] overridden: [${seeds(name)}] → [0.72]")
+    testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.72
+    testApp.settings.overrides shouldBe Map(name -> "0.72")
+    overrideRows(library) shouldBe Map(name -> "0.72")
+    testApp.settings.load()
+    testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.72
+
+    switchContextRepo(other)
+    testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.8
+    testApp.settings.overrides shouldBe empty
+
+    switchContextRepo(library)
+    val returned = LoggedLine.during(testApp.settings.saveOverrides(Map(name -> Some("0.800")))).map(_.message)
+    returned should contain(s"Library [${library.persistedId}] setting [$name] returned to the Default")
+    overrideRows(library) shouldBe empty
+    testApp.settings.overrides shouldBe empty
+
+    testApp.settings.save(Map(name -> "0.85"))
+    testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.85
+  }
+
+  test("A save of the Defaults that breaks a Library's override is refused under the changed Default, naming the Library") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries, and cases that each save some Defaults, give the Libraries overrides, and then save Defaults that break a
+     * rule against an override: Detection box size under a Library's Smallest face, Keep threshold over a Library's Enroll
+     * threshold, and on PostgreSQL the system-wide Vector index search width under four times a Library's Match count.
+     *
+     * Assertions:
+     *
+     * Each save is refused with the errors listed, each under the Default that changed, naming a Library, its override and the
+     * bound it puts on that Default. Where two Libraries break one Default, the error names the one whose bound meets both. A
+     * check without the save gives the same errors. Nothing is written: the rows and the values stay as they were.
+     *
+     * Edge cases:
+     *
+     * The keep threshold is the rule's other side, so its bound is the most it may be, 16 or lower. Where the new Defaults break
+     * the rule too, the Library's error shows when a value that meets its bound meets theirs, and their own error otherwise.
+     */
+    val first = testContext.repository
+    val second = testContext.persistRepository()
+    val box = Settings.FACE_DETECTION_BOUNDING_BOX_SIZE
+    val smallestFace = Settings.FACE_DETECTION_MIN_FACE_SIZE
+    val keep = Settings.FACE_QUALITY_KEEP_THRESHOLD
+    val searchWidth = Settings.FACE_RECOGNITION_HNSW_EF_SEARCH
+    def libraryError(library: Repository, overridden: String, value: String, bound: String): String =
+      s"“${library.name}” overrides $overridden with $value. Use $bound here, or change that override."
+
+    val cases = List(
+      (
+        "two Libraries under one Default, one under another",
+        Map.empty[String, String],
+        Map(
+          first -> Map(smallestFace -> "600", Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "16"),
+          second -> Map(smallestFace -> "700")),
+        Map(box -> "500", keep -> "17"),
+        Map(
+          box -> libraryError(second, "Smallest face", "700", "700 or higher"),
+          keep -> libraryError(first, "Enroll threshold", "16", "16 or lower"))
+      ),
+      (
+        "a Library's bound tighter than the Defaults' own",
+        Map.empty[String, String],
+        Map(first -> Map(smallestFace -> "700")),
+        Map(box -> "30"),
+        Map(box -> libraryError(first, "Smallest face", "700", "700 or higher"))),
+      (
+        "the Defaults' own bound tighter than a Library's",
+        Map.empty[String, String],
+        Map(first -> Map(smallestFace -> "40")),
+        Map(box -> "30", smallestFace -> "60"),
+        Map(box -> "Use Smallest face or higher."))
+    ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(
+      (
+        "the system-wide search width under four times a Library's match count",
+        Map(searchWidth -> "120"),
+        Map(first -> Map(Settings.FACE_RECOGNITION_MATCH_COUNT -> "30")),
+        Map(searchWidth -> "100"),
+        Map(searchWidth -> libraryError(first, "Match count", "30", "120 or higher")))
+    )
+
+    for ((what, defaults, overrides, values, errors) <- cases) withClue(s"$what: ") {
+      testApp.settings.save(defaults)
+      for ((library, own) <- overrides) {
+        switchContextRepo(library)
+        testApp.settings.saveOverrides(own.map((name, value) => name -> Some(value)))
+      }
+      val before = storedValues
+
+      intercept[ValidationException](testApp.settings.save(values)).errors.toMap shouldBe errors
+      testApp.settings.validate(values) shouldBe errors
+
+      storedValues shouldBe before
+      values.keys.foreach(name => testApp.settings.defaults.value(name) shouldBe before(name))
+      deleteOverrides()
+      testApp.settings.save(seeds)
+    }
+  }
+
+  test("An override is refused where it breaks a rule of the Library's values, and for a Setting no Library overrides") {
+
+    /**
+     * Setup:
+     *
+     * A Library that overrides Smallest face with 600, then edits that each break a rule of its values or name a Setting that no
+     * Library overrides.
+     *
+     * Assertions:
+     *
+     * Each edit is refused with the errors listed, and nothing is written: the Library keeps its one override. A rule is judged
+     * on the Library's values, the edits over its overrides over the Defaults, and its error lands as on the Defaults: a box size
+     * under the Library's own smallest face is refused on the box size, a bright limit under the dark limit on the bright limit,
+     * also beside the dark limit sent at the value it has, which changes nothing. A system-wide Setting and an unknown name are
+     * refused under their names. On PostgreSQL, a match count whose four times exceeds the system-wide search width is refused
+     * under the match count, saying the most it may be.
+     *
+     * Edge cases:
+     *
+     * A valid edit beside a refused one is not written either.
+     */
+    val box = Settings.FACE_DETECTION_BOUNDING_BOX_SIZE
+    val bright = Settings.CURATION_BRIGHT_LUMINANCE
+    val tileUrl = Settings.MAP_TILE_URL
+    val matchCount = Settings.FACE_RECOGNITION_MATCH_COUNT
+    val notLibrary = "Not a Library setting"
+    testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600")))
+
+    val cases = List(
+      ("a box size under the Library's smallest face", Map(box -> "500"), Map(box -> "Use Smallest face or higher.")),
+      (
+        "a valid edit beside a refused one",
+        Map(Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD -> "0.5", box -> "500"),
+        Map(box -> "Use Smallest face or higher.")),
+      ("a bright limit under the dark limit", Map(bright -> "0.1"), Map(bright -> "Must be over the dark limit")),
+      (
+        "a bright limit under the dark limit, sent at its value",
+        Map(Settings.CURATION_DARK_LUMINANCE -> "0.15", bright -> "0.1"),
+        Map(bright -> "Must be over the dark limit")),
+      ("a system-wide Setting", Map(tileUrl -> "https://tiles.example.org/{z}/{x}/{y}.png"), Map(tileUrl -> notLibrary)),
+      ("an unknown name", Map("no.such.setting" -> "1"), Map("no.such.setting" -> notLibrary))
+    ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(
+      (
+        "a match count over a quarter of the search width",
+        Map(matchCount -> "30"),
+        Map(matchCount -> "Vector index search width is 100 for every Library. Use 25 or lower."))
+    )
+    for ((what, edited, errors) <- cases) withClue(s"$what: ") {
+      val overrides = edited.map((name, value) => name -> Some(value))
+      intercept[ValidationException](testApp.settings.saveOverrides(overrides)).errors.toMap shouldBe errors
+    }
+
+    testApp.settings.overrides shouldBe Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600")
+    overrideRows(testContext.repository) shouldBe Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> "600")
+  }
+
+  test("A load warns of and ignores an override of a system-wide or unknown Setting, and fails on invalid Library values") {
+
+    /**
+     * Setup:
+     *
+     * Override rows written behind the service's back for a Library: one of Cosine distance threshold, one of the system-wide
+     * Tile URL and one of a name the registry does not know. Then one of Detection box size under the Smallest face.
+     *
+     * Assertions:
+     *
+     * The load warns of the system-wide row and the unknown one, each by name, and ignores them: the Library overrides only the
+     * cosine distance, and reads it. With the box size under the smallest face the load fails, and the values stay those loaded
+     * before.
+     */
+    val cosine = Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD
+    def insert(name: String, value: String): Unit = testApp.txManager.withTransaction {
+      update(
+        "INSERT INTO setting_override (repository_id, name, value) VALUES (?, ?, ?)",
+        testContext.repository.persistedId,
+        name,
+        value)
+    }
+    insert(cosine, "0.5")
+    insert(Settings.MAP_TILE_URL, "https://tiles.example.org/{z}/{x}/{y}.png")
+    insert("no.such.setting", "1")
+
+    val warnings = LoggedLine.during(testApp.settings.load()).filter(_.level == Level.WARN).map(_.message)
+    warnings should have size 2
+    warnings.filter(_.contains(Settings.MAP_TILE_URL)) should have size 1
+    warnings.filter(_.contains("no.such.setting")) should have size 1
+    testApp.settings.overrides shouldBe Map(cosine -> "0.5")
+    testApp.settings.library.faceRecognitionCosineDistanceThreshold shouldBe 0.5
+
+    insert(Settings.FACE_DETECTION_BOUNDING_BOX_SIZE, "10")
+    intercept[IllegalStateException](testApp.settings.load())
+    testApp.settings.library.faceDetectionBoundingBoxSize shouldBe 1280
   }
 
   test("The upper bound of a threshold is inclusive, and a URL needs a host") {

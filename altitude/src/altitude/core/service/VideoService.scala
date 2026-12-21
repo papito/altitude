@@ -14,7 +14,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import altitude.core.VideoException
-import altitude.core.models.Settings
+import altitude.core.models.LibrarySettings
 import altitude.core.models.VideoInfo
 
 object VideoService:
@@ -51,7 +51,7 @@ object VideoService:
  * Decodes Videos through FFmpeg (javacv): probes size and duration and reads Sampled frames as upright OpenCV images. A grabber
  * is opened per call, so nothing is shared across threads.
  */
-class VideoService(settings: () => Settings):
+class VideoService(settings: () => LibrarySettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   // The org.opencv API is used on the frames, whose natives the bytedeco loader links; see FaceDetectionService
@@ -79,7 +79,7 @@ class VideoService(settings: () => Settings):
   /** [[VideoService.sampleTimes]] with the spacing from Settings */
   def sampleTimes(durationMs: Long): Seq[Long] = sampleTimes(durationMs, settings())
 
-  private def sampleTimes(durationMs: Long, settings: Settings): Seq[Long] =
+  private def sampleTimes(durationMs: Long, settings: LibrarySettings): Seq[Long] =
     VideoService.sampleTimes(durationMs, settings.videoFacesSampleIntervalMs, settings.videoFacesMaxSampledFrames)
 
   /**

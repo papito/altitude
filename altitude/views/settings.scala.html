@@ -1,14 +1,14 @@
-@import altitude.core.Const
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
-@(stats: Stats, form: Html)
+@* Defaults and Library overrides, each around its form; `current` is its `Const.NavEntry` key *@
+@(stats: Stats, title: String, current: String, form: Html)
 
 <!DOCTYPE html>
 
 <html lang="en">
   <head>
-    @includes.html.page_title(Some("Defaults"))
+    @includes.html.page_title(Some(title))
 
     @includes.html.header_common()
     <script src="/static/js/lib/json-enc.js" defer></script>
@@ -16,7 +16,7 @@
 
   <body class="settings">
     <nav>
-      @includes.html.nav(stats = stats, current = Const.NavEntry.DEFAULTS)
+      @includes.html.nav(stats = stats, current = current)
     </nav>
 
     <main>

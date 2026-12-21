@@ -21,7 +21,7 @@ import altitude.core.models.MapCells
 import altitude.core.models.NamedPath
 import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
-import altitude.core.models.Settings
+import altitude.core.models.SettingType
 import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
@@ -540,7 +540,7 @@ class SearchService(val app: Altitude):
    * a cosine), the result limit and the weaker matches ratio. None when the embedder embeds nothing.
    */
   private def rankingBy(description: String): Option[DescribeRanking] =
-    val settings = app.settings.current
+    val settings = app.settings.library
     app.describeEmbedder
       .embed(description)
       .map(
@@ -558,7 +558,7 @@ class SearchService(val app: Altitude):
       total: Option[Int],
       weaker: Option[WeakerMatches],
       started: Long): Unit =
-    val settings = app.settings.current
+    val settings = app.settings.library
     logger.debug(
       s"Describe search [${Util.printable(description, Const.Search.MAX_DESCRIPTION_LENGTH)}]" +
         query.grouping.fold("")(grouping => s" grouped by ${grouping.by}") +
@@ -566,7 +566,7 @@ class SearchService(val app: Altitude):
         s": $assets assets" +
         total.map(total => s" of $total").getOrElse(", total not counted") +
         weaker.map(weaker => s", the ${weaker.count} weaker matches from place ${weaker.index} of the page").getOrElse("") +
-        s" at a probability of ${settings.value(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY)} or more, " +
+        s" at a probability of ${SettingType.plain(settings.searchDescribeMinProbability)} or more, " +
         s"limit ${settings.searchDescribeMaxResults}, in ${System.currentTimeMillis - started}ms")
 
   /**

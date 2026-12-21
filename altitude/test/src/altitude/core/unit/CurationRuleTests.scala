@@ -19,13 +19,14 @@ import altitude.core.models.CurationSet
 import altitude.core.models.ExposureMeasure
 import altitude.core.models.Face
 import altitude.core.models.ImageQuality
+import altitude.core.models.LibrarySettings
 import altitude.core.models.Settings
 import altitude.core.util.CurationRule
 
 /** The pure rule that sorts the frames of a Curation set into Bundles, notices and Contenders, on hand-built frames */
 @DoNotDiscover class CurationRuleTests extends AnyFunSuite {
 
-  private val settings: Settings = TestSettings()
+  private val settings: LibrarySettings = TestSettings.library()
   private val takenAt = LocalDateTime.of(2024, 6, 1, 12, 0, 0)
 
   /** Metrics that trip nothing: on the luminance target, with nothing clipped or crushed */
@@ -890,7 +891,7 @@ import altitude.core.util.CurationRule
      * Each set gains the Bundle its Setting governs, and carries the Setting's value as a limit where the reason names one.
      */
     def under(key: String, value: String)(frames: CurationFrame*): CurationSet =
-      CurationRule.assess(frames.toList, TestSettings(Map(key -> value)))
+      CurationRule.assess(frames.toList, TestSettings.library(Map(key -> value)))
 
     bundlesOf(
       under(Settings.CURATION_BLUR_RATIO, "0.9")(

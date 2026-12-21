@@ -101,7 +101,7 @@ import altitude.core.util.ImageUtil.matFromBytes
      * Its face is enrolled, its quality at or above the enroll threshold.
      */
     val face = testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/affleck.jpg").bytes).head._1
-    face.quality should be >= testApp.settings.current.faceQualityEnrollThreshold
+    face.quality should be >= testApp.settings.library.faceQualityEnrollThreshold
     face.isEnrolled should be(true)
   }
 

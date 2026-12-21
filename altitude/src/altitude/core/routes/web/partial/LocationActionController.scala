@@ -266,7 +266,7 @@ class LocationActionController(using logger: Logger) extends BaseController:
       json: ujson.Obj = ujson.Obj(),
       fromTriage: Boolean = false,
       showTriaged: Boolean = false): Html =
-    val settings = App.altitude.settings.current
+    val settings = App.altitude.settings.server
     htmx.html.add_location_dialog(
       Const.UI.ADD_LOCATION_DIALOG_TITLE,
       categories(showTriaged),

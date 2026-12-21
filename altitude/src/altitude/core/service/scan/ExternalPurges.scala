@@ -67,7 +67,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
    * folder is logged, and the others are still looked at.
    */
   def endWindows(): Int =
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     val now = Util.utcNow.toLocalDateTime
     val purged = externalFolders().map {
       externalFolder =>
@@ -108,7 +108,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
    * so, for the assets of a page of it.
    */
   def heldOpen(externalFolderId: String, assetIds: Set[String]): Map[String, Option[WindowOpen]] =
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     val now = Util.utcNow.toLocalDateTime
     txManager.asReadOnly {
       val dao = app.DAO.externalFolder
@@ -215,7 +215,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
   def toPurgeNow(target: PurgeNowTarget): ToPurgeNow =
     txManager.asReadOnly {
       val removedAt = recoverableOf(resolved(target))
-      val window = RecoveryWindow.of(app.settings.current)
+      val window = RecoveryWindow.of(app.settings.server)
       ToPurgeNow(
         work = app.DAO.asset.getWork(removedAt.keySet),
         until = removedAt.values.reduceOption((one, other) => if one.isAfter(other) then one else other).map(window.endOf),

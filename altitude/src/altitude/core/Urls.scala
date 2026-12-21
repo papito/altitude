@@ -55,6 +55,7 @@ object Urls:
     val imports: InLibrary = InLibrary("/pipeline/r/:repoId")
     val users: InLibrary = InLibrary("/users/r/:repoId")
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
+    val libraryOverrides: InLibrary = InLibrary("/settings/library/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
@@ -197,6 +198,7 @@ object Urls:
 
   object Settings:
     val save: InLibrary = InLibrary("/htmx/settings/r/:repoId")
+    val saveOverrides: InLibrary = InLibrary("/htmx/settings/r/:repoId/library")
 
   object Setup:
     val submit: Fixed = Fixed("/htmx/setup")

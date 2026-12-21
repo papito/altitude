@@ -335,7 +335,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   def showDeleteDialog(repoId: String, externalFolderId: String)(using request: Request): Response[String] =
     answering {
       val stored = externalFolders.getById(uuid(externalFolderId))
-      val window = RecoveryWindow.of(App.altitude.settings.current)
+      val window = RecoveryWindow.of(App.altitude.settings.server)
       val work = externalFolders.workOf(stored.persistedId)
       htmlResponse(htmx.html.delete_external_folder_dialog(stored, nameOf(stored), work, window))
     }
@@ -645,7 +645,7 @@ class ExternalFolderController(using logger: Logger) extends BaseController:
   private def formOf(stored: ExternalFolder, name: String, path: String): Form =
     Form(stored.id, Some(stored.folderId), name, path)
 
-  private def scanInterval: Int = App.altitude.settings.current.externalFolderScanInterval
+  private def scanInterval: Int = App.altitude.settings.server.externalFolderScanInterval
 
   private def rendered(form: Form, errors: Map[String, String] = Map.empty): Html =
     htmx.html.external_folder_form(form, scanInterval, errors)

@@ -30,9 +30,9 @@ import altitude.core.util.Util
 @DoNotDiscover class RepositoryIsolationTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
   /**
-   * A row of another repository as a scoped DAO reaches it: `key` selects it alone (by ID, or by a dimension only that repository
-   * has, for the stats, which have no ID), `update` is a harmless change of one column, and `counter` a numeric column for
-   * `increment`, where the table has one
+   * A row of another repository as a scoped DAO reaches it: `key` selects it alone (by ID, or, for the stats and the overrides,
+   * which have no ID, by a dimension or a Setting only that repository has), `update` is a harmless change of one column, and
+   * `counter` a numeric column for `increment`, where the table has one
    */
   private case class ScopedRow(
       table: String,
@@ -48,13 +48,19 @@ import altitude.core.util.Util
   private case class TwoRepositories(first: Repository, second: Repository, rows: List[ScopedRow])
 
   private val isolationDimension = "isolation_test"
+  private val isolationSetting = Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD
+
+  override def afterEach(): Unit = {
+    deleteOverrides()
+    super.afterEach()
+  }
 
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
    * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, and a stat of its own. The
-   * context is the first repository again when it returns.
+   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, and an
+   * override of a Setting. The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -78,6 +84,7 @@ import altitude.core.util.Util
     recoverableAsset(second, externalFolder, album, location, person, face)
     val entry = historyEntry(externalFolder)
     testApp.txManager.withTransaction(testApp.DAO.stats.add(Stat(isolationDimension, 0)))
+    testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(isolationSetting -> "0.5")))
     // Imported, as an Edit reads the original's orientation
     val edited = testContext.persistAsset(repository = Some(second))
     testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
@@ -160,7 +167,12 @@ import altitude.core.util.Util
         "asset_edit",
         testApp.DAO.assetEdit,
         FieldConst.AssetEdit.ASSET_ID -> edited.persistedId,
-        FieldConst.AssetEdit.LAST_REV -> 5)
+        FieldConst.AssetEdit.LAST_REV -> 5),
+      ScopedRow(
+        "setting_override",
+        testApp.DAO.settingOverride,
+        FieldConst.Setting.NAME -> isolationSetting,
+        FieldConst.VALUE -> "0.4")
     )
 
     TwoRepositories(first, second, rows)
@@ -305,13 +317,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two repositories, the second holding a row of every scoped table, its stat of a dimension only it has.
+     * Two repositories, the second holding a row of every scoped table, its stat of a dimension and its override of a Setting
+     * that only it has.
      *
      * Assertions:
      *
      * From the first repository, each DAO's `getById`, `getByIds`, `getOneByQuery` and `query`, given the second repository's ID
-     * (or the stat's dimension, or the Edit's asset), find nothing: the reads by one row are `NotFoundException`, the reads of
-     * many are empty. From the second repository the same reads find each row.
+     * (or the stat's dimension, the Edit's asset or the overridden Setting), find nothing: the reads by one row are
+     * `NotFoundException`, the reads of many are empty. From the second repository the same reads find each row.
      */
     val repos = twoRepositories()
 
@@ -357,9 +370,9 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, each DAO's `updateById`, `updateByQuery`, `increment` (where the table has a counter),
-     * `deleteById` and `deleteByQuery`, given the second repository's ID (or the stat's dimension, or the Edit's asset), change
-     * no row and report 0. Read again, every row of every scoped table of the second repository is as it was: the same values,
-     * counters and memberships.
+     * `deleteById` and `deleteByQuery`, given the second repository's ID (or the stat's dimension, the Edit's asset or the
+     * overridden Setting), change no row and report 0. Read again, every row of every scoped table of the second repository is as
+     * it was: the same values, counters and memberships.
      */
     val repos = twoRepositories()
     val before = testContext.rowsOf(repos.second)
@@ -1024,7 +1037,8 @@ import altitude.core.util.Util
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
    * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
    * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), and a saved Edit of the asset. Its IDs by table.
+   * an entry of its history with a file ([[historyEntry]]), a saved Edit of the asset, and an override of a Setting. Its IDs by
+   * table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1048,6 +1062,7 @@ import altitude.core.util.Util
     testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), testContext.user)
     // Rendered now, so the render the save queued finds nothing to write while the tests compare the rows
     testApp.service.editRender.render(asset.persistedId)
+    testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(Settings.FACE_RECOGNITION_MATCH_COUNT -> "3")))
 
     Map(
       "asset" -> asset.persistedId,

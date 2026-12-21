@@ -195,7 +195,7 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(assetId)))(assetId)
 
   /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
-  private def windowEndOf(assetId: String): LocalDateTime = RecoveryWindow.of(testApp.settings.current).endOf(removedAt(assetId))
+  private def windowEndOf(assetId: String): LocalDateTime = RecoveryWindow.of(testApp.settings.server).endOf(removedAt(assetId))
 
   /** Has so many days pass for the one Recoverable asset alone: it was removed so much earlier */
   private def removedDaysAgo(assetId: String, days: Int): Unit =
@@ -272,7 +272,7 @@ import altitude.core.util.Util
       gone.persistedId,
       Some(0))
     deletion.deletion shouldBe Some(
-      ExternalDeletion(RecoveryWindow.of(testApp.settings.current).endOf(deletedAt), isPurged = false))
+      ExternalDeletion(RecoveryWindow.of(testApp.settings.server).endOf(deletedAt), isPurged = false))
     library.entries.drop(2).map(_.entry.persistedId) shouldBe older.reverse.take(18).map(_.persistedId)
 
     removed.entry shouldBe removal

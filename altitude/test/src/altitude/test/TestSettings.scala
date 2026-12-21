@@ -1,5 +1,6 @@
 package altitude.test
 
+import altitude.core.models.LibrarySettings
 import altitude.core.models.Settings
 
 /** A Settings snapshot for a test that has no database: the seeds of the `setting` table, with a test's own values over them */
@@ -50,4 +51,7 @@ object TestSettings {
   )
 
   def apply(values: Map[String, String] = Map.empty): Settings = Settings(seeds ++ values, seeds)
+
+  /** The values of a Library that overrides none of these Defaults */
+  def library(values: Map[String, String] = Map.empty): LibrarySettings = apply(values).libraryWith(Map.empty)
 }

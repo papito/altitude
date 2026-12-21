@@ -36,3 +36,17 @@ export function getResponseHeader(event, name) {
 export function getRequestSource(event) {
     return event.detail.ctx.sourceElement ?? null
 }
+
+/** The fields htmx is about to send, as a `FormData` at `htmx:config:request` */
+export function getRequestBody(event) {
+    return event.detail.ctx.request.body
+}
+
+/**
+ * Sends `value` in the JSON body with its own type, where a field's value goes as text: `json-enc` writes `vals` over
+ * the fields
+ */
+export function setJsonValue(event, name, value) {
+    const { ctx } = event.detail
+    ctx.vals = { ...ctx.vals, [name]: value }
+}

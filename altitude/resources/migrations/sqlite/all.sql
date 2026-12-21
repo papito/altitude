@@ -197,6 +197,21 @@ END;
 
 CREATE UNIQUE INDEX stats_01 ON stats (repository_id, dimension);
 
+-- A Library's own value of a Library-scoped Setting; with no row, the Library follows the Default
+CREATE TABLE setting_override (
+  repository_id CHAR(36) NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now')),
+  updated_at DATETIME DEFAULT NULL,
+  PRIMARY KEY (repository_id, name),
+  FOREIGN KEY (repository_id) REFERENCES repository (id) ON DELETE CASCADE
+);
+
+CREATE TRIGGER setting_override_updated_at AFTER UPDATE ON setting_override BEGIN
+  UPDATE setting_override SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
 CREATE TABLE asset (
   id CHAR(36) PRIMARY KEY,
   repository_id CHAR(36) NOT NULL,

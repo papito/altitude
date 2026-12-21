@@ -58,6 +58,7 @@ import altitude.core.dao.sql.tables._
       RepositoryRow -> DbApi.renderSql(RepositoryRow.select, Db.config, dialect),
       RepositoryGrantRow -> DbApi.renderSql(RepositoryGrantRow.select, Db.config, dialect),
       SearchDocumentRow -> DbApi.renderSql(SearchDocumentRow.select, Db.config, dialect),
+      SettingOverrideRow -> DbApi.renderSql(SettingOverrideRow.select, Db.config, dialect),
       SettingRow -> DbApi.renderSql(SettingRow.select, Db.config, dialect),
       StatRow -> DbApi.renderSql(StatRow.select, Db.config, dialect),
       SystemRow -> DbApi.renderSql(SystemRow.select, Db.config, dialect),
@@ -73,7 +74,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 32 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 33 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:
