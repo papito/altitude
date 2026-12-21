@@ -187,7 +187,8 @@ object TestContext {
     "recoverable_cover",
     "external_history",
     "external_history_file",
-    "asset_edit"
+    "asset_edit",
+    "setting_override"
   )
 }
 

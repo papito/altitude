@@ -152,7 +152,7 @@ class Altitude(
   // loads them after migration.
   final val settings: SettingsService = SettingsService(app)
 
-  final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.currentIfLoaded)
+  final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
 
   final val sqliteDir: Option[Path] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
     Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath.getParent
@@ -307,6 +307,12 @@ class Altitude(
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
+
+    val settingOverride: dao.SettingOverrideDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingOverrideDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.SettingOverrideDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
   }
 
   final val migrationService: MigrationService =
@@ -321,7 +327,7 @@ class Altitude(
    * config's cap. Each thread holds its own YuNet detector; they share one ArcFace net.
    */
   final val importParallelismResolution: ImportParallelism.Resolution = ImportParallelism.resolve(
-    settings.atStartup.importParallelism,
+    settings.atStartup.server.importParallelism,
     Runtime.getRuntime.availableProcessors,
     // The machine's memory, or the container's limit in a container
     ManagementFactory.getOperatingSystemMXBean.asInstanceOf[com.sun.management.OperatingSystemMXBean].getTotalMemorySize,
@@ -429,8 +435,8 @@ class Altitude(
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val urlService: UrlService = UrlService()
-    val geocoder: GeocoderService = GeocoderService(() => settings.current)
-    val video: VideoService = VideoService(() => settings.current)
+    val geocoder: GeocoderService = GeocoderService(() => settings.server)
+    val video: VideoService = VideoService(() => settings.library)
 
     val fileStore: FileStoreService = fileStoreType match {
       case Const.StorageEngineName.FS => FileSystemStoreService(app)

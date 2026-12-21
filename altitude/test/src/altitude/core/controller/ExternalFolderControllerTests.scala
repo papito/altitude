@@ -157,7 +157,7 @@ import altitude.core.util.Util
 
   /** The day that the Recovery window of an asset removed now ends, as a page shows a day with no script */
   private def inAWindow(): String = {
-    val until = RecoveryWindow.of(App.altitude.settings.current).endOf(Util.utcNow.toLocalDateTime)
+    val until = RecoveryWindow.of(App.altitude.settings.server).endOf(Util.utcNow.toLocalDateTime)
     Util.utcText(Util.instantOf(until), withTime = false)
   }
 

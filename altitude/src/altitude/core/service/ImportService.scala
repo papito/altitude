@@ -474,7 +474,7 @@ class ImportService(val app: Altitude):
    * when the history is kept forever; what a Watch folder remembers is its own table, so a prune never makes a file new.
    */
   def prune(): Unit =
-    val days = app.settings.current.importHistoryDays
+    val days = app.settings.server.importHistoryDays
     app.service.watchFolder.forgetAbsent(if days == 0 then Const.WatchFolder.FORGET_AFTER_DAYS else days)
 
     if days == 0 then logger.debug("The Import history is kept forever: nothing to prune")

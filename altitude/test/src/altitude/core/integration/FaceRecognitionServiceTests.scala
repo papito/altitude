@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Millis
@@ -70,6 +71,41 @@ import altitude.core.service.FaceRecognitionService
     val peopleOfSecond = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
     peopleOfSecond.map(_.persistedId) shouldBe List(recognizedPerson.persistedId)
     peopleOfSecond.head.numOfFaces should be(2)
+  }
+
+  test("A Library's cosine distance threshold decides whom the faces it imports go to, and no other Library's") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries, the first of which overrides Cosine distance threshold with 0.01, far under the Default. The same two photos
+     * of one person, imported in turn into each.
+     *
+     * Assertions:
+     *
+     * In the first Library the second photo's face starts a Person of its own. In the other, which follows the Default, it joins
+     * the Person the first photo started.
+     */
+    val cosine = Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD
+    val overriding = testContext.repository
+    val other = testContext.persistRepository()
+    switchContextRepo(overriding)
+    testApp.settings.saveOverrides(Map(cosine -> Some("0.01")))
+
+    def personOf(photo: String): String = {
+      val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(photo))
+      testApp.service.person.getPeopleForAsset(asset.persistedId).loneElement.persistedId
+    }
+
+    try {
+      for ((library, onePerson) <- List(overriding -> false, other -> true)) withClue(s"one Person: $onePerson") {
+        switchContextRepo(library)
+        (personOf("people/meme-ben2.png") == personOf("people/meme-ben3.png")) shouldBe onePerson
+      }
+    } finally {
+      switchContextRepo(overriding)
+      testApp.settings.saveOverrides(Map(cosine -> None))
+    }
   }
 
   test("Only enrolled Faces of people who are not a bad match are match candidates, for either tier of query") {

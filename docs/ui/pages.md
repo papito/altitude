@@ -46,7 +46,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
-| Is an Admin | All of it, and alone: Defaults in the Settings menu, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
+| Is an Admin | All of it, and alone: Defaults and Library overrides in the Settings menu, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
 
 Four of these are easy to get wrong:
 
@@ -97,10 +97,10 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 - **The Library menu** (`includes/library_menu`) is a choice menu whose options are links (**Context menus**,
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
-- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults for an Admin alone,
-  then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole
-  entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`,
-  and the swap's hydration builds it.
+- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults and Library overrides
+  for an Admin alone, then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
+  trigger is the whole entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders
+  it anew by `current`, and the swap's hydration builds it.
 - **The account cell** (`includes/account_menu`) opens the account info dialog, and that one the Change password dialog
   in its place. A change of password revokes every session of the account, answers with a new cookie for this one, and
   closes the page's sockets for good. `js/listeners/account.js` then connects them again.
@@ -172,10 +172,11 @@ there has to come back in the page, or nobody sees it.
 
 ## Settings screen
 
-The settings pages share `body.settings`, which lays out `main`. Defaults (`settings.scala.html`) is the Settings form;
-User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts (`htmx/shortcut_list`): a group to a
-screen, laid out as the Settings form's groups are (`.form-group`, `htmx/settings_form.css`), then the table of keys a
-focused control takes. What the keys are and how they change is in `SHORTCUTS.md`.
+The settings pages share `body.settings`, which lays out `main`. Defaults and Library overrides (`settings.scala.html`)
+are the Settings form; User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts
+(`htmx/shortcut_list`): a group to a screen, laid out as the Settings form's groups are (`.form-group`,
+`htmx/settings_form.css`), then the table of keys a focused control takes. What the keys are and how they change is in
+`SHORTCUTS.md`.
 
 - A changeable shortcut's keys are a button that opens Change shortcut (`htmx/change_shortcut_dialog`); a fixed one has
   a lock. A changed one has a Reset, which opens Change shortcut instead where another shortcut has the default by then.
@@ -184,15 +185,29 @@ focused control takes. What the keys are and how they change is in `SHORTCUTS.md
   swap moves, to the bottom of the page.
 
 The form (`htmx/settings_form`) is the page's own and its save's answer, and swaps itself. So nothing is bound to a
-field: Reset is one click listener on the body (`js/settings-page.js`). What a save checks and writes is in **Settings**
-(`docs/runtime.md`).
+field: the reset button and what Save sends are listeners on the body (`js/settings-page.js`). What a save checks and
+writes is in **Settings** (`docs/runtime.md`), and the words of the marks under **Settings** in
+`docs/ui/user-facing-messages.md`.
 
+- On Defaults the form shows every Setting of this engine, and a Server setting has the System-wide pill: after its
+  label, or on its group's heading where the group holds no other. Reset fills in the Setting's default.
+- With the Library's overrides, the form is that of Library overrides: the Library settings alone, under a heading
+  with the Library's name. A field holds the override, or else the Default as it is, with no mark; an overridden one has
+  a badge after its label and a chip with the Default. The reset button reads Revert to default, fills in the Default,
+  and shows only on a row that is overridden or edited. Show only overridden is CSS alone, and keeps a row with an
+  error in sight.
+- Library overrides sends only the fields edited, those whose value differs from the one the row was rendered with
+  (`data-setting-saved`). One reverted (`data-setting-reverted`), or edited back to the Default it shows, goes as null.
+  So a field left alone or reverted follows the Default, even one changed on Defaults since the page was rendered:
+  sending the old Default would make it an override.
+- On Library overrides, the nav's Library menu opens the Library overrides of the Library picked (`includes/nav`), as
+  the page edits the current Library and has no picker of its own.
 - A new Setting shows with no change here: the form is built from the registry in `models/Settings.scala`. A new
-  `SettingType` gets a text field unless the template says otherwise. Reset knows a checkbox and a text input alone, and
-  a numeric type joins the template's `number` class, which sets the field's width.
+  `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
+  input alone, and a numeric type joins the template's `number` class, which sets the field's width.
 - Save sticks to the bottom of the window, over the fields. Whatever can take the focus has a `scroll-margin-bottom`
   taller than that bar, or Tab would leave the focused field behind it.
-- The form sends every field, so a rule between two Settings with words for each is reported under the one whose
+- Defaults sends every field, so a rule between two Settings with words for each is reported under the one whose
   value the save changes: a recovery window raised past the External folder history is refused under the window
   (**Settings**, `docs/runtime.md`).
 

@@ -503,14 +503,26 @@ Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
 **Setting**:
-A system-wide tunable value with a default, changed by an Admin on the Defaults
-page. It is either a Live setting or a Restart setting.
-_Avoid_: Config, Option, Preference, Parameter, Tunable.
+A tunable value with a default, changed by an Admin on the Defaults page. It is
+a Live or a Restart setting, and either a Server setting (one value for the
+whole server, marked "System-wide" in the app) or a Library setting.
+_Avoid_: Config, Option, Preference, Parameter, Tunable, Global setting.
 
 **Defaults**:
 The settings page of the Settings, an Admin's alone, the first of the nav's
 Settings menu.
 _Avoid_: Default Configuration, Settings page.
+
+**Default**:
+A Library setting's value saved on Defaults, which a Library follows where it
+has no Library override. Not the Setting's default, which Reset fills in.
+_Avoid_: Inherited value, Global value.
+
+**Library override**:
+A Library's own value of a Library setting, set by an Admin on its Library
+overrides page, second in the Settings menu. Saving the Default's value
+removes it.
+_Avoid_: Library setting (a Setting of that scope), Custom value.
 
 **User Preferences**:
 The settings page that every account has of its own. It lists the keyboard

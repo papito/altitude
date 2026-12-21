@@ -858,7 +858,7 @@ import altitude.core.util.Util
      *
      * The Import in progress stays, however old, with its pending file: only a closed Import is history.
      */
-    testApp.settings.current.importHistoryDays shouldBe 90
+    testApp.settings.server.importHistoryDays shouldBe 90
     val first = testContext.repository
     val (expired, _) = closedImport(days = 90, minutes = 1)
     val (recent, recentFile) = closedImport(days = 89, minutes = 24 * 60 - 1)

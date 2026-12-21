@@ -2015,7 +2015,16 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
 
 ### Settings
 
+The same on Defaults and on Library overrides, except where an entry names its page.
+
 **Snackbar:** "Settings saved"
+
+**Marks:**
+- On Defaults, after the label of a system-wide Setting, or on the heading of a group whose every Setting is: "System-wide"
+- On Library overrides, after the label of an overridden Setting: "Overridden", and beside its reset button:
+  "Default: {value}"
+- On Library overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No Setting is
+  overridden."
 
 **Under a setting:**
 - Saved but not yet running: "{saved} after restart · {running} now"
@@ -2029,6 +2038,13 @@ off, then "On" for a Guest, "On · Access only" for a User with no Permission, "
   - Use Smallest face or higher. · Must be at least four times the match count · Must be at least the keep
     threshold · Use Minimum cluster frames or higher. · Must be under the bright limit · Must be over the dark limit
     · Use 0 for unlimited history, or at least the Recovery window in days. · Keep the Recovery window within the history retention period.
+  - On Defaults, under the Setting just changed, where its new value breaks such a rule against a Library's
+    override of the other Setting: “{library}” overrides {setting} with {value}. Use {bound} here, or change that
+    override. `{bound}` is "{n} or higher", "{n} or lower", "under {n}" or "over {n}". Where several Libraries break
+    it, the one named is the one whose bound is tightest.
+  - On Library overrides, under Match count, where the system-wide Vector index search width is under four times it:
+    Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
+    rounded down.
 
 ### User Preferences
 

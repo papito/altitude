@@ -191,7 +191,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       val (total, bounds) =
         try (library.cappedCount(query), library.mapBounds(query))
         catch case _: QueryTimeoutException => return timedOut()
-      val settings = App.altitude.settings.current
+      val settings = App.altitude.settings.server
       return htmlResponse(
         includes.html.search_results(
           total = total,

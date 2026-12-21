@@ -45,7 +45,7 @@ import altitude.core.util.SequenceRule
     a.sceneEmbeddings.of(model).value.similarity(b.sceneEmbeddings.of(model).value)
 
   /** The least similarity two frames need under `model` at the defaults */
-  private def defaultThreshold(model: SceneModel): Double = testApp.settings.current.sequenceMinSimilarity(model)
+  private def defaultThreshold(model: SceneModel): Double = testApp.settings.library.sequenceMinSimilarity(model)
 
   /** A threshold of `model` no two frames of the burst clear */
   private def strictThreshold(model: SceneModel): Double = model match
@@ -379,7 +379,7 @@ import altitude.core.util.SequenceRule
         asset.originalCreatedAt shouldBe None
         asset.sequenceId shouldBe None
     }
-    val settings = testApp.settings.current
+    val settings = testApp.settings.library
 
     def read(limit: Int, keep: Asset => Boolean = SequenceRule.matches(newFrame, _, settings)) =
       testApp.txManager.withTransaction(testApp.DAO.asset.getUndatedSequenceMatches(newFrame, limit)(keep))
@@ -429,7 +429,7 @@ import altitude.core.util.SequenceRule
       (first, importFrame(frame(5), taken = Some(takenAt(5))))
     }
     stored(newFrame).sequenceId shouldBe None
-    val settings = testApp.settings.current
+    val settings = testApp.settings.library
 
     def read(of: Asset, keep: Asset => Boolean) =
       testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(of, gapMs = 60000)(keep))

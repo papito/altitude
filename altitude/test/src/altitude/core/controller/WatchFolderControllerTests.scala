@@ -325,7 +325,7 @@ import altitude.core.util.Util
     val archive = addExternalFolder("Archive")
     testApp.service.externalFolder.remove(archive.persistedId) shouldBe 0
     val removedAt = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.findRemoved(archive.persistedId)).get.removedAt.get
-    val until = Util.instantOf(removedAt.plusDays(testApp.settings.current.externalFolderRecoveryDays))
+    val until = Util.instantOf(removedAt.plusDays(testApp.settings.server.externalFolderRecoveryDays))
     val day =
       s"""<time datetime="$until" x-data="localTime" data-app-time-style="date">${Util.utcText(until, withTime = false)}</time>"""
     val phoneSync = watch("Phone sync", deletesImported = true)

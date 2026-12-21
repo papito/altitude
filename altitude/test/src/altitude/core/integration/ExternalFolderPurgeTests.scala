@@ -448,7 +448,7 @@ import altitude.core.util.Sha256
   /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
   private def windowEndOf(asset: Asset): java.time.LocalDateTime = {
     val removedAt = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(asset.persistedId)))(asset.persistedId)
-    RecoveryWindow.of(testApp.settings.current).endOf(removedAt)
+    RecoveryWindow.of(testApp.settings.server).endOf(removedAt)
   }
 
   test("Purge now purges at once a Recoverable asset, a set of them, or a deleted External folder's, before their windows end") {

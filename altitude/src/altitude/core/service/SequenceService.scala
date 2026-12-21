@@ -8,7 +8,7 @@ import altitude.core.Altitude
 import altitude.core.dao.AssetDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
-import altitude.core.models.Settings
+import altitude.core.models.LibrarySettings
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.SequenceRule
 
@@ -38,17 +38,17 @@ class SequenceService(val app: Altitude, undatedCandidates: Int):
       if !SequenceRule.isEligible(asset) then asset
       else
         dao.lockSequences()
-        val settings = app.settings.current
+        val settings = app.settings.library
         val matches = if SequenceRule.isDated(asset) then datedMatches(asset, settings) else undatedMatches(asset, settings)
         join(asset, locked(matches))
     }
 
   /** The dated candidates of the asset that are frames of its scene */
-  private def datedMatches(asset: Asset, settings: Settings): List[Asset] =
+  private def datedMatches(asset: Asset, settings: LibrarySettings): List[Asset] =
     dao.getSequenceCandidates(asset, settings.sequenceMaxGapMs)(SequenceRule.matches(asset, _, settings)).kept
 
   /** The undated candidates, up to the cap, that are frames of the asset's scene */
-  private def undatedMatches(asset: Asset, settings: Settings): List[Asset] =
+  private def undatedMatches(asset: Asset, settings: LibrarySettings): List[Asset] =
     val collected = dao.getUndatedSequenceMatches(asset, undatedCandidates)(SequenceRule.matches(asset, _, settings))
     // The cap bounds what one import costs: older undated frames of the size, if any, went uncompared
     if collected.scanned == undatedCandidates then

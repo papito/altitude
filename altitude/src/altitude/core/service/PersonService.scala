@@ -538,7 +538,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   /** [[suggestedPeople]] for a Face read in the caller's transaction, which is set up for searching face vectors */
   private def suggestedFor(face: Face): List[Person] =
     // Recognition's Setting, read per call
-    val distanceThreshold = app.settings.current.faceRecognitionCosineDistanceThreshold
+    val distanceThreshold = app.settings.library.faceRecognitionCosineDistanceThreshold
     val faceId = face.persistedId
 
     val features = faceDao.getFeatures(faceId).getOrElse(throw NotFoundException(s"Face [$faceId] not found"))

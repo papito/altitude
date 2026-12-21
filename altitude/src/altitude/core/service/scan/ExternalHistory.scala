@@ -107,7 +107,7 @@ class ExternalHistory(app: Altitude):
    */
   def prune(): Unit =
     try
-      val days = app.settings.current.externalFolderHistoryDays
+      val days = app.settings.server.externalFolderHistoryDays
       if days == 0 then logger.debug("The External folder history is kept forever: nothing to prune")
       else
         val before = Util.utcNow.minusDays(days)
@@ -245,7 +245,7 @@ class ExternalHistory(app: Altitude):
 
     val deleted = app.DAO.externalFolder.removed().map(folder => folder.persistedId -> folder).toMap
     val asked = deletions.map(_.persistedId).toSet
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     deletions
       .map(_.externalFolderId)
       .distinct
@@ -289,7 +289,7 @@ class ExternalHistory(app: Altitude):
     val assetIds = files.flatMap(_.assetId).toSet
     val standing = app.DAO.asset.standingOf(assetIds)
     val naming = dao.naming(assetIds, besides = entry.persistedId).groupBy(_._1.assetId.get)
-    val window = RecoveryWindow.of(app.settings.current)
+    val window = RecoveryWindow.of(app.settings.server)
     val now = Util.utcNow.toLocalDateTime
     val fates = files.map {
       file =>

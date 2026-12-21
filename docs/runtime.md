@@ -128,48 +128,64 @@ can need one (`ModelFiles.ensure`).
 ## Settings
 
 A **Setting** is a row of the `setting` table, which an Admin edits on the Defaults page. The companion of
-`models/Settings.scala` is the registry. `SettingsService` (`Altitude.settings`) holds the values as one immutable
-snapshot, replaced whole by a load or a save.
+`models/Settings.scala` is the registry. A Setting's scope is Server, one value for the whole server, or Library: each
+Library follows the saved value, the Default, unless it has a Library override, a row of `setting_override` saved on
+its Library overrides page. Saving the Default's value there deletes the row, and so does a null, which follows the
+Default as it is at the save. `SettingsService` (`Altitude.settings`) holds the Defaults and every Library's overrides
+as one immutable state, replaced whole by a load or a save.
 
 - A Live setting is used from the next operation that reads it: an import under way takes a change at its next stage. A
   Restart setting waits for the next start. `import.parallelism` is the only one, as it sizes a dispatcher that the
-  actor system is built with.
+  actor system is built with. Nothing already stored is computed again: Faces keep their tier, and People and
+  Sequences their members.
 - A Setting is stored and shown as the text that was saved. So write a number as a plain decimal everywhere, `0.00009`
   and never `9.0E-5`, and compare two values by `SettingType.same`.
-- The save takes a Flag that the body leaves out as `false`, since a browser sends nothing for an unchecked box. So a
-  request that saves only some Settings still sends every Flag.
-- **A rule between two Settings** (`CrossRule`) is judged on the values as they would be saved, and reported on its
-  `field`, or on its `other` where only that one's value changes and the rule has words for it: the screen sends every
-  field, so the one the Admin typed is the one that changed (`SettingsService.changedOf`). The External folder history
-  is held so to 0 or at least the recovery window (**The Settings**, `docs/external-recovery.md`).
+- The Defaults save takes a Flag that the body leaves out as `false`, since a browser sends nothing for an unchecked
+  box. So a request that saves only some Defaults still sends every Flag.
+- **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved: the
+  Defaults, with its overrides over them. It is reported on its `field`, or on its `other` where only that one's value
+  changes and the rule has words for it. The changed ones are those whose value differs, as Defaults sends every field
+  and Library overrides sends a reverted one even at the value it has. A Default that would break a rule against
+  a Library's override of the other Setting is refused under that Default, naming the Library with the tightest bound,
+  unless the new Defaults break that rule too with a tighter bound: their own error shows then. On Library overrides, a rule between a Library setting and a Server setting is reported on the Library setting, as
+  the page shows no Server setting. The External folder history is held so to 0 or at least the recovery window
+  (**The Settings**, `docs/external-recovery.md`).
 
 The page is **Settings screen** (`docs/ui/pages.md`).
 
 ### Reading a Setting
 
+A Server setting is read from `ServerSettings`, a Library setting from `LibrarySettings`: the values of the Library
+bound to the thread. Reading one where no Library is bound throws (**Thread handoffs**, `docs/concurrency.md`).
+
 | Reader | Takes it from |
 |---|---|
-| A service or a controller | `app.settings.current`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
-| A class built without `app`; a timeout or an interval | a function, called each time: `() => Settings` (`VideoService`), `() => app.settings.current…` (the queues, the rounds of scans) |
-| `TransactionManager` | `() => Option[Settings]`, as the migration runs transactions before the Settings are loaded |
+| A service or a controller | `app.settings.server` or `app.settings.library`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
+| A class built without `app`; a timeout or an interval | a function, called each time: `() => LibrarySettings` (`VideoService`), `() => ServerSettings` (`GeocoderService`), `() => app.settings.server…` (the queues, the rounds of scans) |
+| `TransactionManager` | `() => Option[ServerSettings]` (`settings.serverIfLoaded`), as the migration runs transactions before the Settings are loaded |
 | A DAO | its caller, as an argument (`FaceDao.searchClosestFaceMatches`) |
-| The reader of a Restart setting | `settings.atStartup`. `current` holds the saved value, which is not running yet |
+| The reader of a Restart setting | `settings.atStartup.server`. `settings.defaults` holds the saved value, which is not running yet |
 
 ### Adding a Setting
 
-1. `models/Settings.scala`: the name, the typed accessor and a `SettingDef` in `all`, whose order is the screen's. Its
-   bounds are its `SettingType` (an `Integer` is 32 bits, so a size in bytes ends at 2 GB), and a rule between two
-   Settings is a `CrossRule`. The help says what 0 means and
-   whether what is already stored changes.
+1. `models/Settings.scala`: the name, a `SettingDef` in `all`, whose order is the screen's, and the typed accessor in
+   the class of its scope, `ServerSettings` or `LibrarySettings`: one in the other fails at the first load. A Setting
+   is Library unless no Library is bound where it is read (a transaction as it opens, a queue, a schedule of every
+   Library) or it is the server's policy, such as where the map sends its requests. Those, and a Restart setting, are
+   `scope = Server`. Its bounds are its `SettingType` (an `Integer` is 32 bits, so a size in bytes ends at 2 GB), and a
+   rule between two Settings is a `CrossRule` of a `Relation`. The help says what 0 means and whether what is already
+   stored changes.
 2. Its row in both `all.sql` files, `value` and `default_value` alike. One of a single `engine` has its row on both: the
    other engine neither shows nor saves it.
 3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
    (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
-   in a test**, `docs/testing-cookbook.md`). Retiring a Setting has no such cost, as a leftover row is only a WARN.
+   in a test**, `docs/testing-cookbook.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
+   row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a Library's
+   stored override invalid, and the start then fails until it is fixed.
 4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.
 
-The form renders whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its
-input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormController.save`.
+The forms render whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its
+input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormController.text`.
 
 ## Startup
 

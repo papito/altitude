@@ -11,6 +11,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.GeocoderException
 import altitude.core.IllegalOperationException
 import altitude.core.models.GeocoderResult
+import altitude.core.models.ServerSettings
 import altitude.core.models.Settings
 import altitude.core.service.GeocoderService
 
@@ -25,8 +26,9 @@ import altitude.core.service.GeocoderService
   override def beforeAll(): Unit = stub.start()
   override def afterAll(): Unit = stub.stop()
 
-  private def settings(enabled: Boolean): () => Settings =
-    val snapshot = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> enabled.toString, Settings.MAP_GEOCODER_URL -> stub.url))
+  private def settings(enabled: Boolean): () => ServerSettings =
+    val snapshot =
+      TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> enabled.toString, Settings.MAP_GEOCODER_URL -> stub.url)).server
     () => snapshot
 
   private val nominatimBody: String =

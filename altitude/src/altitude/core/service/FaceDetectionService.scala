@@ -27,7 +27,7 @@ import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
-import altitude.core.models.Settings
+import altitude.core.models.LibrarySettings
 import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.determineImageScale
 import altitude.core.util.ImageUtil.makeImageThumbnail
@@ -195,10 +195,10 @@ class FaceDetectionService(app: Altitude):
   private val yuNetLocal: ThreadLocal[FaceDetectorYN] =
     ThreadLocal.withInitial(() => FaceDetectorYN.create(YUNET_MODEL_PATH, "", new Size()))
 
-  /** The YuNet detections in an image, one row each, with the detection Settings as they stand now */
-  def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.current)
+  /** The YuNet detections in an image, one row each, with the context Library's detection Settings as they stand now */
+  def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.library)
 
-  private def detectFacesWithYunet(image: Mat, settings: Settings): List[Mat] =
+  private def detectFacesWithYunet(image: Mat, settings: LibrarySettings): List[Mat] =
     if image.empty then
       logger.warn("No data in image")
       return List()
@@ -266,7 +266,7 @@ class FaceDetectionService(app: Altitude):
   def extractFaces(imageMat: Mat, fileName: Option[String]): List[(Face, FaceImages)] =
     // One snapshot per extraction: the detection and the two quality tiers (on the embedding norm: at least enroll to start a
     // Person, at least keep to be stored at all) read the same Settings
-    val settings = app.settings.current
+    val settings = app.settings.library
     val results: List[Mat] = detectFacesWithYunet(imageMat, settings)
 
     val enrollThreshold = settings.faceQualityEnrollThreshold

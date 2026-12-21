@@ -52,8 +52,8 @@ These apply to every change, server or frontend.
 - **Nothing writes to an External folder's directory**, and a Watch folder deletes a file only past every check
   (`docs/external-folders.md`, `docs/watch-folders.md`).
 - Never instantiate a service or a DAO: inject `app: Altitude` and use `app.service.*` and `app.DAO.*`.
-- A value an Admin tunes is a Setting, read from `app.settings.current` when it is needed, never in a constructor
-  (**Settings**, `docs/runtime.md`).
+- A value an Admin tunes is a Setting, read from `app.settings.server` or, with a Library bound,
+  `app.settings.library` when it is needed, never in a constructor (**Settings**, `docs/runtime.md`).
 
 ### Tests
 

@@ -231,8 +231,12 @@ export const Const = {
         // The face strip's column of a frame, and a crop's box in upright pixels: x, y, width, height
         columnFrameId: "data-column-frame-id",
         faceBox: "data-face-box",
-        // A Setting field's default, which its Reset fills in
+        // On a Setting's row: the value its reset button fills in; on Library overrides, also the value it was saved
+        // with, whether the Library overrides it, and whether the reset button was pressed since the field was edited
         settingDefault: "data-setting-default",
+        settingSaved: "data-setting-saved",
+        settingOverridden: "data-setting-overridden",
+        settingReverted: "data-setting-reverted",
         // A pick of the explorer's Dock side, and of the Detail panel's (its own, since both docks listen on the body)
         dockSide: "data-app-dock-side",
         detailDockSide: "data-app-detail-dock-side",
