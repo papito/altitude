@@ -907,7 +907,7 @@ default by then: it opens on the default as pressed.
 - Before a press: "Ctrl/Cmd, Alt, and Shift are optional."
 - Its keys now: "Shortcut unchanged."
 - Keys another shortcut uses that can be swapped, as a warning: "“{shortcut label}” already uses {keys} in {screen}.
-  Swap to give it {current keys}."
+  Swap assigns {current keys} to the other shortcut."
 - Keys a fixed shortcut uses, as the field's error: "“{shortcut label}” already uses {keys} in {screen}. Fixed shortcut.
   Try different keys."
 - Keys whose swap would cause another conflict, as the field's error: "“{shortcut label}” already uses {keys} in
@@ -2023,20 +2023,20 @@ The same on Defaults and on Library overrides, except where an entry names its p
 - On Defaults, after the label of a system-wide Setting, or on the heading of a group whose every Setting is: "System-wide"
 - On Library overrides, after the label of an overridden Setting: "Overridden", and beside its reset button:
   "Default: {value}"
-- On Library overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No Setting is
-  overridden."
+- On Library overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No overrides."
 
 **Under a setting:**
+- Field labels and help are defined in the [Settings registry](../../altitude/src/altitude/core/models/Settings.scala).
 - Saved but not yet running: "{saved} after restart · {running} now"
 - Import parallelism, what runs: "Running {n} threads: {why}" ("1 thread" where it is one), `{why}` being "the Setting",
   "capped by import.parallelism.max", or "Automatic · lower limit from half the CPU cores and half the memory", then ", never fewer than 2"
   where the floor applies.
 - Errors, after Save:
-  - Must be a number · Must be a plain decimal, with no exponent · Must be a whole number
+  - Must be a number · Use decimal notation, such as 0.001. · Must be a whole number
   - Must be at least {min} · Must be above {min} · Must be at most {max} · Must be below {max}
-  - Must contain {z}, {x} and {y} · Must be an http or https URL
-  - Use Smallest face or higher. · Must be at least four times the match count · Must be at least the keep
-    threshold · Use Minimum cluster frames or higher. · Must be under the bright limit · Must be over the dark limit
+  - Must contain {z}, {x} and {y} · Use an HTTP or HTTPS URL.
+  - Must be at least the Smallest face value. · Must be at least four times the match count · Must be at least the keep
+    threshold · Must be at least the Minimum cluster frames value. · Must be under the bright limit · Must be over the dark limit
     · Use 0 for unlimited history, or at least the Recovery window in days. · Keep the Recovery window within the history retention period.
   - On Defaults, under the Setting just changed, where its new value breaks such a rule against a Library's
     override of the other Setting: “{library}” overrides {setting} with {value}. Use {bound} here, or change that
@@ -2054,18 +2054,19 @@ The same on Defaults and on Library overrides, except where an entry names its p
 - The Reset tooltip for a customized shortcut: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}." If another
   shortcut already uses the default, Reset opens Change shortcut. If the conflict happens after the list loads, the
   snackbar says "“{shortcut label}” already uses {keys} in {screen}."
-- Above the table for focused controls: "Fixed shortcuts for focused controls."
+- Above the table for focused controls: "Fixed shortcuts for the controls below."
+- The table lists Home, End, and Enter for "Explorer, Detail, or Edit divider".
 - In that table, the Move to folder filter box: "First match / Most recent destination". The video player's P key:
   "Toggles picture-in-picture and may toggle Face highlights". The video player's ? key: "Opens the player's own list of
   shortcuts, where ← →, F, M, and C do not apply". The map's `+` or `=` / `-`: "Zooms in / out by one level, or three
-  with Shift. A + typed with Shift zooms three."
+  with Shift. Shift++ zooms by three levels."
 
 **Shortcut descriptions**, grouped by screen. Where a description has several sentences, the list shows the first
 sentence as the label. For a customizable shortcut, Change shortcut shows the full description.
 
 - Everywhere: "Dismisses the active menu, dialog, or panel"
-- Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Toggles an asset’s
-  inclusion in Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
+- Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Includes or excludes
+  an asset after Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
   "Cancels box selection"
 - Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
   "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
@@ -2073,5 +2074,6 @@ sentence as the label. For a customizable shortcut, Change shortcut shows the fu
   "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."
 - Crop tool: "Switches crop orientation"
 - Curation: "Moves focus between frames" · "Toggles Keep for the left frame" · "Toggles Keep for the right frame" ·
-  "Keeps selected frames and recycles the rest" · "Zooms the Loupe in" · "Zooms the Loupe out" ·
+  "Keeps selected frames and recycles the rest" · "Recycles the focused Bundle and preserves marked frames" ·
+  "Zooms the Loupe in" · "Zooms the Loupe out" ·
   "Moves focus in the Sequence rail"

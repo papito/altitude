@@ -101,7 +101,7 @@ object Shortcuts:
     FixedShortcut(
       ResultsGrid,
       "`Shift`+`Ctrl/Cmd`+click",
-      "Toggles an asset’s inclusion in Select all. Otherwise, works like `Shift`+click."),
+      "Includes or excludes an asset after Select all. Otherwise, `Shift`+click."),
     FixedShortcut(
       ResultsGrid,
       "`Shift`+drag",
@@ -146,7 +146,7 @@ object Shortcuts:
     Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
     Shortcut(Id.RESOLVE, Curation, "Keeps selected frames and recycles the rest", "enter"),
     Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
-    Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused frame's Bundle, except frames chosen to keep", "r"),
+    Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused Bundle and preserves marked frames", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
     Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),
     Shortcut(Id.LOUPE_UP, Curation, "Zooms the Loupe in", "+", alias = Some("=")),
@@ -240,7 +240,7 @@ final case class TakenKeys(keys: String, holder: ShortcutRow, swap: Boolean, now
     val start = taken(Shortcuts.html(keys), Shortcuts.ticksHtml(holder.label))
     holder match
       case _: FixedShortcut => s"$start Fixed shortcut. Try different keys."
-      case _ if swap => s"$start Swap to give it ${Shortcuts.html(now)}."
+      case _ if swap => s"$start Swap assigns ${Shortcuts.html(now)} to the other shortcut."
       case _ => s"$start Try different keys."
 
   def text: String = taken(Shortcuts.text(keys), Shortcuts.ticksText(holder.label))

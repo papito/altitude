@@ -47,7 +47,7 @@ enum SettingType:
     case Decimal(min, max, minExclusive, maxExclusive) =>
       number(text) match
         // What a JVM reads as a number and a Setting does not take is refused for how it is written, not as no number
-        case None if text.toDoubleOption.exists(_.isFinite) => Some("Must be a plain decimal, with no exponent")
+        case None if text.toDoubleOption.exists(_.isFinite) => Some("Use decimal notation, such as 0.001.")
         case None => Some("Must be a number")
         case Some(value) if value < min || (minExclusive && value == min) =>
           Some(if minExclusive then s"Must be above ${SettingType.plain(min)}" else s"Must be at least ${SettingType.plain(min)}")
@@ -68,7 +68,7 @@ enum SettingType:
       val uri = Try(URI.create(text)).toOption
       val scheme = uri.flatMap(uri => Option(uri.getScheme)).map(_.toLowerCase)
       Option.unless((scheme.contains("http") || scheme.contains("https")) && uri.exists(_.getHost != null))(
-        "Must be an http or https URL")
+        "Use an HTTP or HTTPS URL.")
 
   /** Whether two valid texts mean the same value: a number by its value, anything else by its text */
   def same(a: String, b: String): Boolean = this match
@@ -311,37 +311,35 @@ object Settings:
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
   // The four absolute exposure Settings say the same thing about a problem no Pick can fix
-  private val everyFrameNotice = "When every frame of a Curation set is, that is a notice on the set and not a Bundle."
+  private val everyFrameNotice = "An issue that affects every frame gets a set-wide notice."
 
   val all: List[SettingDef] = List(
     SettingDef(
       FACE_YUNET_CONFIDENCE_THRESHOLD,
       FaceDetection,
       "Detector confidence threshold",
-      "The detector's score floor. A non-face rarely scores 0.85, a sharp face 0.91 to 0.95, a blurred one 0.80 to 0.90.",
+      "Minimum detection score. Sharp faces typically score higher than blurred faces.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_YUNET_NMS_THRESHOLD,
       FaceDetection,
       "Detector NMS threshold",
-      "Non-maximum suppression, OpenCV's YuNet default. Tighter, and one of two cheek-to-cheek faces is suppressed as a " +
-        "duplicate.",
+      "Lower values remove more overlapping detections and may miss faces close together.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_DETECTION_BOUNDING_BOX_SIZE,
       FaceDetection,
       "Detection box size",
-      "Detection runs on the image shrunk to fit this square, so it decides how small a face in a 12 to 48 MP photo can be " +
-        "found. At least the smallest face.",
+      "Side length of the image used for face detection. Set it to at least the Smallest face value.",
       Integer(1)
     ),
     SettingDef(
       FACE_DETECTION_MIN_FACE_SIZE,
       FaceDetection,
       "Smallest face",
-      "The smallest face box, in original pixels.",
+      "Minimum face box size in original image pixels.",
       Integer(1)),
     SettingDef(
       FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD,
@@ -354,15 +352,14 @@ object Settings:
       FACE_RECOGNITION_MATCH_COUNT,
       FaceRecognition,
       "Match count",
-      "The nearest candidates that vote; a tie goes to the closest.",
+      "How many nearby matches vote. The closest breaks ties.",
       Integer(1)),
     SettingDef(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FaceRecognition,
       "Vector index search width",
-      "How many candidates a search of the vector index keeps as it goes (pgvector's hnsw.ef_search). Higher finds more of " +
-        "the true nearest Faces and reads more of the index. At least four times the match count. A Describe search keeps " +
-        "its result limit of candidates when that is more, up to pgvector's 1000.",
+      "Vector search candidate limit. Higher values can improve matches and increase the work per search. Use at least " +
+        "four times Match count. Describe raises the limit to its result count when needed, up to 1,000.",
       Integer(4),
       engine = postgresOnly,
       // Set on each transaction as it opens, before and without a Library
@@ -382,17 +379,15 @@ object Settings:
       FACE_QUALITY_KEEP_THRESHOLD,
       FaceRecognition,
       "Keep threshold",
-      "A Face between this and the enroll threshold is match-only: it may join a known Person but never starts one and is " +
-        "not a candidate. Below it, the Face is dropped. Faces already stored keep their tier.",
+      "Minimum quality for keeping a Face. Below Enroll threshold, it can only join an existing Person. " +
+        "Stored Faces keep their tier.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       VIDEO_FACES_SAMPLE_INTERVAL_MS,
       Video,
       "Sample interval (milliseconds)",
-      "The Faces and the Preview of a Video come from its Sampled frames: evenly spaced from the start at whichever is " +
-        "longer, this interval or the duration divided by the maximum count, so a short clip is sampled every second and a " +
-        "two-hour recording about every minute.",
+      "Minimum gap between sampled frames. Longer videos may use a wider gap to stay within Maximum sampled frames.",
       Integer(1)
     ),
     SettingDef(
@@ -406,54 +401,42 @@ object Settings:
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
       Video,
       "Minimum cluster frames",
-      "A person seen in fewer Sampled frames than this is match-only in that Video: the Face may join a known Person but " +
-        "cannot start one.",
+      "Minimum sampled frames needed to start a new Person. Fewer frames can still match an existing Person.",
       Integer(1)
     ),
     SettingDef(
       VIDEO_PREVIEW_MIN_LUMINANCE,
       Video,
-      "Preview minimum brightness",
-      "The Preview is the first Sampled frame whose mean brightness (0 to 255) clears this floor, which skips a black leader " +
-        "or a fade-in; when no frame does, the frame at a tenth of the duration.",
+      "Minimum preview brightness",
+      "The Preview uses the first sampled frame bright enough. If none qualifies, it uses the frame 10% into the video.",
       Decimal(0, 255)
     ),
     SettingDef(
       SEQUENCE_MAX_GAP_MS,
       Triage,
       "Sequence gap (milliseconds)",
-      "A Sequence is frames of one scene shot within this long of each other on one camera, looking alike: a minute, so a " +
-        "scene with its pauses to reframe is one Sequence, not only a burst of a few seconds. At most ten minutes " +
-        "(600000), since an import compares its frame with every frame of that size shot on its camera within the gap.",
+      "Maximum time between similar frames from the same camera. The limit is ten minutes (600,000 ms).",
       Integer(1, 600000)
     ),
     SettingDef(
       SEQUENCE_DINOV2_MIN_SIMILARITY,
       Triage,
       "Sequence DINOv2 similarity",
-      "The least cosine similarity, -1 to 1, of two frames' DINOv2 Scene embeddings to look alike. Higher groups more " +
-        "strictly. Two frames are one Sequence when either Scene model finds them alike, so lowering one threshold groups more " +
-        "freely whatever the other says. DINOv2's similarities spread lower than SigLIP 2's, so the two thresholds are on " +
-        "different scales. A starting point to calibrate on real files.",
+      "Minimum DINOv2 similarity (−1 to 1). Either Scene model can qualify a pair. Tune each threshold separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
       SEQUENCE_SIGLIP2_MIN_SIMILARITY,
       Triage,
       "Sequence SigLIP 2 similarity",
-      "The least cosine similarity, -1 to 1, of two frames' SigLIP 2 Scene embeddings to look alike. Higher groups more " +
-        "strictly. Two frames are one Sequence when either Scene model finds them alike, so lowering one threshold groups more " +
-        "freely whatever the other says. SigLIP 2's similarities sit closer to 1 than DINOv2's, so the two thresholds are on " +
-        "different scales. A starting point to calibrate on real files.",
+      "Minimum SigLIP 2 similarity (−1 to 1). Either Scene model can qualify a pair. Tune each threshold separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
       SEQUENCE_MAX_HASH_DISTANCE,
       Triage,
       "Sequence hash distance (bits)",
-      s"How far apart two frames' perceptual hashes may be, 0 to ${PerceptualHash.BITS} bits, to still look alike. Decides " +
-        "only two frames no Scene model embedded both of (a still image the models could not embed); otherwise the " +
-        "similarities do. Higher groups more freely.",
+      s"Maximum hash difference (0–${PerceptualHash.BITS} bits). Used when the frames have no Scene model in common.",
       Integer(0, PerceptualHash.BITS)
     ),
     SettingDef(
@@ -519,14 +502,14 @@ object Settings:
       SEARCH_DESCRIBE_MIN_PROBABILITY,
       Search,
       "Describe match threshold",
-      "How likely, by the model, a photo must be to match a description to be shown. Lower shows more, weaker matches.",
+      "Minimum match probability for Describe results. Lower values show more photos.",
       Decimal(0, 1, minExclusive = true, maxExclusive = true)
     ),
     SettingDef(
       SEARCH_DESCRIBE_MAX_RESULTS,
       Search,
       "Describe result limit",
-      "The most photos a description shows, best first.",
+      "Maximum Describe results, best matches first.",
       // No more than a first page's total counts to: a Describe search's total is exact, the count of what it ranked
       Integer(1, Const.Search.TOTAL_CAP)
     ),
@@ -534,8 +517,7 @@ object Settings:
       SEARCH_DESCRIBE_WEAKER_MATCH_RATIO,
       Search,
       "Describe weaker matches",
-      "A photo that looks less than this fraction as much like a description as the best match does is a weaker match, " +
-        "shown after the others under its own header. Higher puts more photos under it; 0 shows no such header.",
+      "Results below this fraction of the top score appear under Weaker matches. Set to 0 to hide the heading.",
       Decimal(0, 1)
     ),
     SettingDef(
@@ -570,7 +552,7 @@ object Settings:
       DB_POSTGRES_READ_STATEMENT_TIMEOUT,
       Operations,
       "Read statement timeout (seconds)",
-      "A read statement running longer is cancelled, and the search answers 503 instead of holding a backend.",
+      "Searches that exceed this database read limit return HTTP 503.",
       // PostgreSQL's statement_timeout is at most 2,147,483,647 milliseconds
       Integer(1, 2147483),
       engine = postgresOnly,
@@ -607,8 +589,7 @@ object Settings:
       IMPORT_HISTORY_DAYS,
       Operations,
       "Import history (days)",
-      "An Import and its Import files leave the Import history once the Import is closed and older than this many days; a " +
-        "daily prune deletes them. The assets they imported stay. 0 keeps the history forever.",
+      "Days to keep closed Imports and their file records. Imported assets stay. Use 0 to keep the history indefinitely.",
       Integer(0, MAX_HISTORY_DAYS),
       scope = Server
     ),
@@ -673,14 +654,22 @@ object Settings:
   val byName: Map[String, SettingDef] = all.map(d => d.name -> d).toMap
 
   val crossRules: List[CrossRule] = List(
-    CrossRule(FACE_DETECTION_BOUNDING_BOX_SIZE, FACE_DETECTION_MIN_FACE_SIZE, AtLeast(), "Use Smallest face or higher."),
+    CrossRule(
+      FACE_DETECTION_BOUNDING_BOX_SIZE,
+      FACE_DETECTION_MIN_FACE_SIZE,
+      AtLeast(),
+      "Must be at least the Smallest face value."),
     CrossRule(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FACE_RECOGNITION_MATCH_COUNT,
       AtLeast(times = 4),
       "Must be at least four times the match count"),
     CrossRule(FACE_QUALITY_ENROLL_THRESHOLD, FACE_QUALITY_KEEP_THRESHOLD, AtLeast(), "Must be at least the keep threshold"),
-    CrossRule(VIDEO_FACES_MAX_SAMPLED_FRAMES, VIDEO_FACES_MIN_CLUSTER_FRAMES, AtLeast(), "Use Minimum cluster frames or higher."),
+    CrossRule(
+      VIDEO_FACES_MAX_SAMPLED_FRAMES,
+      VIDEO_FACES_MIN_CLUSTER_FRAMES,
+      AtLeast(),
+      "Must be at least the Minimum cluster frames value."),
     // At or above the bright limit, every frame would be Too dark or Too bright
     CrossRule(
       CURATION_DARK_LUMINANCE,
