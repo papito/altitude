@@ -42,6 +42,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | The nav, what a Permission shows, the Import, settings, Users, login and setup pages | [docs/ui/pages.md](docs/ui/pages.md) |
 | The look of any component: a color, a size, the themes, the style guide | [docs/ui/themes.md](docs/ui/themes.md) |
 | A JS test or its stand-ins | [scripts/test-js/README.md](scripts/test-js/README.md) |
+| The user guide's figures: their scenes, the animated SVGs, showing one | [scripts/guide-figures/README.md](scripts/guide-figures/README.md) |
 
 ## Reference
 

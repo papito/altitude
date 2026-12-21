@@ -12,3 +12,6 @@ mill.bat text eol=crlf
 
 # The sqlite-vector builds: never converted, never diffed as text
 altitude/resources/sqlite-vector/** binary
+
+# The user guide's figures, which scripts/guide-figures writes: a line of one is too long to read in a diff
+altitude/static/images/guide/*.svg -diff linguist-generated

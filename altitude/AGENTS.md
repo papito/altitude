@@ -147,6 +147,7 @@ make test-focused         # tests tagged `Focused`, every bundle; also test-focu
 make test-with-slow       # NEVER run it unless the user asks for it
 make clear-db             # drops the dev database and its stored files
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
+make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
 
 - **Run no Scala tests if only the frontend changed** (Twirl templates, CSS, JS, HTML): verify it in the browser. After

@@ -46,6 +46,13 @@ vendor-tokentweak:
 sample-images:
 	@sh scripts/sample-images.sh
 
+# The user guide's animated figures, made from this machine's native jar on a Library of sample photos and written to
+# altitude/static/images/guide. SCENE=<name> makes one, FRESH=1 seeds the Library anew; see the README.
+guide-figures:
+	./mill altitude.platformJar
+	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/build.mjs
+
 lint:
 	npm run lint:fix
 	npm run format
@@ -106,7 +113,7 @@ db:
 test-db:
 	COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.test.yaml up --wait
 
-.PHONY: dist-jars smoke-jar docker smoke-docker test-db
+.PHONY: dist-jars smoke-jar guide-figures docker smoke-docker test-db
 
 # Builds the image and loads it as altitude:local, for this machine's architecture. DOCKER_PLATFORM=linux/arm64 (or
 # linux/amd64) builds the other one's, which needs QEMU for the image's one RUN:

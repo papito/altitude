@@ -1,0 +1,112 @@
+# Guide figures
+
+Makes the user guide's animated figures from the app itself. Each one is a **scene**: a script that performs a gesture with a real
+mouse, in a real browser, on a Library of sample photos. What a figure shows is therefore what the app does, and a change to the
+app's look is a rebuild away.
+
+It is a developer's tool with a package of its own. The figures it writes to `altitude/static/images/guide/` are committed, and they
+alone ship.
+
+## Making the figures
+
+```sh
+make guide-figures                      # every scene
+make guide-figures SCENE=select-drag    # one scene
+make guide-figures FRESH=1              # on a Library seeded anew
+```
+
+It needs Node, Git and a Java the native jar runs on. The first run downloads the sample photos (about 155 MB) and Playwright's
+Chromium, and the model files where no other Altitude on the machine has (about 1.6 GB). Everything it works with is in
+`out/guide-figures/`; a server you have running is not touched.
+
+Then open `out/guide-figures/review/preview.html` and watch each figure once. Beside it are pictures of each figure at eight
+moments of its loop, and each captured state twice: as the page showed it (`…-page.png`) and as the figure does (`…-figure.png`).
+
+On one machine the same sources give the same bytes, so a figure that changed in `git status` shows something that changed.
+
+## How a figure is made
+
+1. `library.mjs` fetches the sample photos at a pinned commit, runs Setup on a blank Altitude and imports them, in folders and out
+   of Triage. The seeded Data directory is kept for later runs, until the photos or the SQLite schema change.
+2. `server.mjs` runs this machine's native jar on a copy of it: as prod, on SQLite and a free port of localhost.
+3. `stage.mjs` opens the page in one theme and records the scene on the figure's own clock. domotion-svg captures the page's
+   states as vectors.
+4. `overlay.mjs` draws what no capture holds: the pointer, the ring around it while its button is held, the selection box, in the
+   sizes the app gave it, and the hint of a shortcut. `lettering.mjs` turns the hint's words into outlines, since the fonts in a
+   figure hold only the letters the page shows.
+5. `check.mjs` refuses a figure that is over its size limit, points at anything outside itself, or differs from the page's
+   screenshots.
+
+## Adding a scene
+
+A file in `scenes/` exports `title`, `description` (both are in the SVG for a screen reader), `play(stage)` and, where a shortcut
+does the same or goes with it, a `hint`:
+
+```js
+export const hint = { keys: ["Shift", "Click"], after: "to select one photo" }
+```
+
+It shows over the bottom of the figure for the whole loop, with a slow pulse around its keys. The words may go before the keys too
+(`before`), and either may be left out. Every figure's hint looks the same: its sizes, color and pace are `HINT` in `overlay.mjs`
+and the colors of `stage.mjs`. It covers what is behind it, so keep what matters in the figure clear of its bottom 80 pixels.
+
+What `play` has to work with:
+
+| On the stage | Does |
+|---|---|
+| `page` | Playwright's page, for finding things and waiting for them |
+| `clip` | The part of the page to show; set it before the first capture |
+| `pointAt(point)` | Puts the pointer somewhere, in no time |
+| `press()`, `release()` | The mouse button |
+| `moveTo(point, { ms })` | Moves the pointer in that time, and follows the selection box |
+| `wait(ms)` | Lets the figure's clock run |
+| `capture()` | The figure shows the page as it is now, from this moment on |
+
+Have the scene check what it shows, as `select-drag` checks that the photos the app selected are the ones under the box, and then, once
+its last moment is over, that the hint's Shift+click does select one. A figure then fails to build, rather than mislead, once the app
+behaves another way.
+
+The sample photos carry no date and no position, so a figure of dates or of the map needs copies that do. The browser loads nothing
+from outside, so a map has no tiles.
+
+## Showing a figure
+
+A figure is an `<img>`, in both themes, of which the app's theme shows one. The hidden one is lazy, so it is not downloaded:
+
+```html
+<img class="guide-figure light" src="/static/images/guide/select-drag.light.svg" width="752" height="640" loading="lazy" alt="…">
+<img class="guide-figure dark" src="/static/images/guide/select-drag.dark.svg" width="752" height="640" loading="lazy" alt="…">
+```
+
+```css
+.guide-figure.light,
+:root[data-theme="light"] .guide-figure.dark {
+    display: none;
+}
+
+:root[data-theme="light"] .guide-figure.light {
+    display: revert;
+}
+```
+
+With motion turned off in the reader's system, a figure shows its last state and does not move.
+
+## domotion-svg
+
+Version 0.35.0 does not draw three things of the app's as a browser does. `stage.mjs` (`CAPTURE_STYLES`,
+`DRAWN_BY_PSEUDO_ELEMENTS`) changes them for the moment of a capture, and fails the build if the change can be seen:
+
+- a `::before` or `::after` that is masked, or whose element has no height, such as the check mark's
+- the children of an element with `display: contents`, such as the batch ops' buttons
+- the shadow of a box with no background, which it paints under the box
+
+A new scene may meet a fourth; the comparison in `check.mjs` is what finds it. The package downloads two native helpers on its own
+unless told not to, which `stage.mjs` does. It is installed with no install scripts, at the version the lockfile pins.
+
+## Credits
+
+- Photos: [Pexels](https://www.pexels.com/license/), by way of
+  [altitude-doc-images](https://github.com/renegade-otter/altitude-doc-images), whose `vintage_car_50_photo_links.csv` has each
+  photo's page.
+- Text: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), in place of the system fonts the app
+  uses, whose glyphs a figure may not embed. Icons: the app's Font Awesome. All three are under the SIL Open Font License.
