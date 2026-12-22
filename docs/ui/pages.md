@@ -167,8 +167,15 @@ by op: a move's cannot be moved, a recycle's cannot be moved to Trash. They are 
 with one error, whatever refused it, the login as typed, the `redirect` and never the password (**Login and the token**,
 `docs/requests-and-access.md`).
 
-Login and Setup have no snackbar and no listener for failed requests, as they include no `html_common`. What goes wrong
-there has to come back in the page, or nobody sees it.
+Login and Setup have no snackbar, as they include no `html_common`. What goes wrong there has to come back in the page, or
+nobody sees it.
+
+## Setup page
+
+A field error comes back as the form, redrawn with the error under its field. A failed submission is told above the form,
+in `#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
+written for people, and its text is shown; any other failure shows a fixed text that sends the reader to the server log,
+and a submission with no answer says the server did not respond.
 
 ## Settings screen
 

@@ -64,7 +64,7 @@ class SetupFormController(using logger: Logger) extends BaseController:
   )
 
   private def alreadyInitialized: Response[String] =
-    logger.warn(C.Msg.Err.ALREADY_INITIALIZED)
+    logger.warn("Setup refused: the instance is set up already")
     cask.Response(data = C.Msg.Err.ALREADY_INITIALIZED, statusCode = 400)
 
   // Anyone can post here, before Setup and after, and the body is read whole before the instance's state is asked
@@ -81,16 +81,7 @@ class SetupFormController(using logger: Logger) extends BaseController:
       try
         apiRequestValidator.validate(jsonIn)
         ValidationException()
-      catch
-        case validationEx: ValidationException =>
-          validationEx
-        case ex: Throwable =>
-          logger.error(ex.getMessage, ex)
-          cask.Response(
-            data = "Server error",
-            statusCode = 500
-          )
-          return cask.Abort(500)
+      catch case validationEx: ValidationException => validationEx
 
     val repositoryName = fieldText(jsonIn, Api.Field.Setup.REPOSITORY_NAME)
     val email = fieldText(jsonIn, Api.Field.Setup.ADMIN_EMAIL)

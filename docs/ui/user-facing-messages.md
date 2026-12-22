@@ -2014,6 +2014,14 @@ folder is in the Trash".
 
 **Under the form, on a refused login:** "Wrong email, username or password"
 
+### Setup
+
+**Above the form, when a submission fails:**
+- Altitude was set up already, in another tab or by another person: "Altitude is already set up. Log in instead."
+- A request the route refused, in the route's words: any other plain-text 400
+- Any other failure: "Setup failed. The server log says why."
+- No answer: "The server did not respond. Please try again."
+
 ### Opening a Library
 
 The whole page reads, where a page is opened:
