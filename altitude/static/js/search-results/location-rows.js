@@ -1,6 +1,6 @@
 import { context } from "../context.js"
 import { createRowReload } from "./cell-rows.js"
-import { LOCATIONS_FIELD } from "./metadata-fields.js"
+import { LOCATION_FIELD } from "./metadata-fields.js"
 
 /**
  * LOCATION ROWS
@@ -12,14 +12,14 @@ import { LOCATIONS_FIELD } from "./metadata-fields.js"
 export const reloadLocationRows = createRowReload({
     // A member's alone: the route refuses a Guest, who changes no Location
     isOn: () =>
-        context.getGridMetadataFields().has(LOCATIONS_FIELD) &&
+        context.getGridMetadataFields().has(LOCATION_FIELD) &&
         context.seesTriaged(),
     path: () => `/htmx/location/r/${context.getRepoId()}/rows`,
-    rowClass: LOCATIONS_FIELD,
+    rowClass: LOCATION_FIELD,
     swap: (metadataEl, rowEl) => {
         if (rowEl) {
             metadataEl
-                .querySelector(`:scope > .${LOCATIONS_FIELD}`)
+                .querySelector(`:scope > .${LOCATION_FIELD}`)
                 ?.replaceWith(rowEl)
         }
     },

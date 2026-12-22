@@ -947,7 +947,7 @@ import altitude.core.models.Permissions
   private def locationRowsUrl(host: String): String = s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/rows"
 
   /** The Location row of the asset's cell in a page of results */
-  private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="locations"""")
+  private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="location"""")
 
   test("The Location rows route answers each asset's row, as its cell has it, or a hidden empty row") {
 

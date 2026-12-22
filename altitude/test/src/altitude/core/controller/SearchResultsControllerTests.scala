@@ -613,8 +613,8 @@ import altitude.core.util.Util
 
   /** The Location row of a cell, which has one and no more, right after its folder path row and led by the Location icon */
   private def locationRowOf(cell: String): LocationRow = {
-    "class=\"locations\"".r.findAllMatchIn(cell).size shouldBe 1
-    val row = divIn(cell, """<div class="locations"""")
+    "class=\"location\"".r.findAllMatchIn(cell).size shouldBe 1
+    val row = divIn(cell, """<div class="location"""")
     val pathRow = divIn(cell, """<div class="folderPath"""")
     cell.substring(cell.indexOf(pathRow) + pathRow.length).trim should startWith(row)
     val icon = """<i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="visually-hidden">[^<]*</span>"""

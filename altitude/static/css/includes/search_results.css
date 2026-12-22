@@ -323,7 +323,7 @@
 #assets:is(.show-fileName, .show-originalCreatedAt, .show-importedAt, .show-dimensions, .show-duration, .show-fileSize) .cell .metadata,
 #assets.show-triageTodos .cell .metadata:has(> .triageTodos),
 #assets.show-folderPath .cell .metadata:has(> .folderPath:not([hidden])),
-#assets.show-locations .cell .metadata:has(> .locations:not([hidden])) {
+#assets.show-location .cell .metadata:has(> .location:not([hidden])) {
   display: grid;
 }
 
@@ -333,7 +333,7 @@
 #assets.show-dimensions .metadata > .dimensions,
 #assets.show-duration .metadata > .duration,
 #assets.show-fileSize .metadata > .fileSize,
-#assets.show-locations .metadata > .locations:not([hidden]) {
+#assets.show-location .metadata > .location:not([hidden]) {
   display: block;
 }
 
@@ -345,13 +345,13 @@
   gap: var(--space-2);
 }
 
-#assets :is(.folderPath, .locations) > i {
+#assets :is(.folderPath, .location) > i {
   color: var(--theme-neutral-3);
 }
 
 /* A margin, not the folder path row's flex gap: the ellipsis cuts only a block's text. The folder glyph's width, so both
    rows' text starts level */
-#assets .locations > i {
+#assets .location > i {
   width: 1em;
   margin-right: var(--space-2);
   text-align: center;
