@@ -3598,6 +3598,17 @@ the only Altitude code of the panel and passes only what the package cannot infe
   `StyleGuideControllerTests` asserts the index and the nav of a non-dev app carry none of `design-tweaks`,
   `designTweaks` and `tokentweak`.
 
+### Guide figures
+
+The user guide's figures are animated SVGs in `static/images/guide/`, one per scene and theme (`select-drag.dark.svg`). They are
+generated: never edit one, change its scene and run `make guide-figures`. `scripts/guide-figures/README.md` owns the tool: how a
+figure is made, how to add a scene, and the markup and CSS that show the figure of the app's theme.
+
+- A change to the look of what a figure shows (the results grid, its toolbar, the theme colors) makes it out of date. Nothing
+  rebuilds it, so run the target in the same change.
+- The stage names three of the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS` in `stage.mjs`), and each scene its own.
+  Renaming one fails the figure's build, not the app's.
+
 ## Key Files
 
 Only files whose name hides what they hold or a contract they share with another file. Paths are under `altitude/`.

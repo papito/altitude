@@ -1273,6 +1273,7 @@ make smoke-jar            # starts this machine's platform jar from a scratch fo
 make docker               # the Docker image, altitude:local (DOCKER_PLATFORM=linux/arm64 or linux/amd64 for the other architecture)
 make smoke-docker         # starts altitude:local, imports into it, stops it mid-import (needs curl and ffmpeg)
 make vendor-tokentweak    # refresh vendored tokentweak in static/js/lib (TOKENTWEAK=<version|tarball|checkout>)
+make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1; scripts/guide-figures/README.md)
 ```
 
 Mill is run as `./mill` (`mill.bat` on Windows), its own bootstrap script, which downloads the version `build.mill`'s header names; the `Makefile` calls it, never an installed `mill`. `.gitattributes` pins `mill` and every `*.sh` to LF and `mill.bat` to CRLF, whatever the clone's `core.autocrlf`: the `Dockerfile` copies `mill` into a Linux build stage as it is checked out, where a CRLF shebang line fails the build. A new script run inside an image, or by `sh` or `bash`, that is no `*.sh` gets a line there. Every target that starts the server or the tests sets `ALTITUDE_ENV` (**Config & Environments**): a `./mill altitude.run` by hand runs as prod without it.
