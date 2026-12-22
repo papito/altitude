@@ -73,13 +73,6 @@ button#personName {
     padding-left: var(--space-3);
     font-size: var(--font-size-large);
     color: var(--theme-neutral-3);
-    opacity: 0;
-    transition: opacity 160ms ease-out;
-}
-
-#person .title:hover #personName .fa-edit,
-#personName:focus-visible .fa-edit {
-    opacity: 1;
 }
 
 #personName .fa-edit:hover {
