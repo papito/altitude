@@ -71,3 +71,19 @@ Source: When working on error messages and logs
 After Show on a hidden person with fewer than 3 photos, no Hide takes its place, because Hide needs a matched person. The focused button disappears and keyboard focus drops to the page body.
 
 Source: When improving the person header
+
+## Merge people dialog says "(1 faces)"
+
+`MINOR` · fix `TRIVIAL` · UI text · 2026-12-22 11:44 EST
+
+The dialog shows each person's count as "(N faces)", so one reads "(1 faces)". The number also counts photos, not faces, as the new merge suggestions panel says beside it.
+
+Source: When working on merge suggestions and on the dialog label style
+
+## "Destination folder" label is larger than the form's other labels
+
+`MINOR` · fix `TRIVIAL` · UI consistency · 2026-12-22 11:44 EST
+
+In the Watch folder form, the "Destination folder" label is in small caps at the base font size, while every other field label is extra-small. `#watchFolderForm .destination label` sets the size.
+
+Source: When sharing the dialog label style between labels and legends

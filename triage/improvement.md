@@ -71,3 +71,27 @@ Source: When improving error messages and logs
 The server's own words for a 400 or 404 never reach a failure snackbar: the client shows its fallback instead. The 404 words are plain now, so they could be shown.
 
 Source: When improving error messages and logs
+
+## Switch labels undo the dialog label style in two places
+
+`MINOR` · fix `LOW` · code duplication · 2026-12-22 11:44 EST
+
+The labels beside a switch in the Watch folder form and the account form each reset the small-caps label style property by property. The rule that leaves out a label around its input can't reach them, since they stand beside their switch. A shared exception would also change the switch labels in View settings, which are small caps today, so it needs a design choice.
+
+Source: When reviewing the shared dialog label style
+
+## Account info headings copy the dialog label style
+
+`MINOR` · fix `LOW` · code duplication · 2026-12-22 11:44 EST
+
+`#accountInfo h3` repeats the five declarations that dialog labels and legends now share in `core.css`, so a change there would leave these headings behind.
+
+Source: When reviewing the shared dialog label style
+
+## Let the PostgreSQL tests use another database
+
+`MINOR` · fix `LOW` · tests · 2026-12-22 11:44 EST
+
+`Altitude.testConfig` hard-codes the test database on port 5433 and ignores `ALTITUDE_DB_POSTGRES_URL`. A worktree with a PostgreSQL container of its own must edit that line to use it, and without the edit its tests run against the shared database with no warning.
+
+Source: When running the merge suggestions tests on a separate container
