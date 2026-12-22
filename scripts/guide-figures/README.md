@@ -1,8 +1,8 @@
 # Guide figures
 
-Makes the user guide's animated figures from the app itself. Each one is a **scene**: a script that performs a gesture with a real
-mouse, in a real browser, on a Library of sample photos. What a figure shows is therefore what the app does, and a change to the
-app's look is a rebuild away.
+Makes the user guide's animated figures from the app itself. Each one is a **scene**: a gesture described in prose and performed
+by a script with a real mouse, in a real browser, on a Library of sample photos. What a figure shows is therefore what the app
+does, and a change to the app's look is a rebuild away.
 
 It is a developer's tool with a package of its own. The figures it writes to `altitude/static/images/guide/` are committed, and they
 alone ship.
@@ -15,9 +15,10 @@ make guide-figures SCENE=select-drag    # one scene
 make guide-figures FRESH=1              # on a Library seeded anew
 ```
 
-It needs Node, Git and a Java the native jar runs on. The first run downloads the sample photos (about 155 MB) and Playwright's
+It needs Node, Git and a Java the native jar runs on. The first run downloads the sample photos and Playwright's
 Chromium, and the model files where no other Altitude on the machine has (about 1.6 GB). Everything it works with is in
-`out/guide-figures/`; a server you have running is not touched.
+`out/guide-figures/`; a server you have running is not touched. Builds in one checkout share that folder and break each
+other, so run one at a time.
 
 Then open `out/guide-figures/review/preview.html` and watch each figure once. Beside it are pictures of each figure at eight
 moments of its loop, and each captured state twice: as the page showed it (`…-page.png`) and as the figure does (`…-figure.png`).
@@ -39,8 +40,18 @@ On one machine the same sources give the same bytes, so a figure that changed in
 
 ## Adding a scene
 
-A file in `scenes/` exports `title`, `description` (both are in the SVG for a screen reader), `play(stage)` and, where a shortcut
-does the same or goes with it, a `hint`:
+A scene is two files in `scenes/`, named after the figure:
+
+- `<name>.md`, its **prose**: what the figure shows, in words. The heading is the figure's title and the first paragraph its
+  description; the SVG has both for screen readers. Then come `Shows` (the part of the page), `Hint` (a shortcut, if
+  any), `Steps` (what the pointer does, and for how long) and `Checks` (what the app has to do for the figure to be true).
+- `<name>.mjs`, the script written from the prose. It exports `proseHash`, `play(stage)` and an optional `hint`.
+
+Write or change the prose first, then the script; the `design-guide-scene` skill guides an agent through both. `proseHash` ties
+the two together: the build and `make test-js` refuse a script whose prose has changed, and give the hash to record once the
+script matches it.
+
+A `hint` is a shortcut that replaces or complements the gesture:
 
 ```js
 export const hint = { keys: ["Shift", "Click"], after: "to select one photo" }
@@ -62,12 +73,15 @@ What `play` has to work with:
 | `wait(ms)` | Lets the figure's clock run |
 | `capture()` | The figure shows the page as it is now, from this moment on |
 
+`helpers.mjs` adds what scenes share: finding what a figure shows (the results, the grid's Previews, the picked assets), the
+drag and `expect`. Read it before you write a script, and move into it whatever a second scene needs.
+
 Have the scene check what it shows, as `select-drag` checks that the photos the app selected are the ones under the box, and then, once
 its last moment is over, that the hint's Shift+click does select one. A figure then fails to build, rather than mislead, once the app
 behaves another way.
 
-The sample photos carry no date and no position, so a figure of dates or of the map needs copies that do. The browser loads nothing
-from outside, so a map has no tiles.
+Of the sample photos only some in the folders of `people/` carry a date, and none a position, so a figure of dates or of the map
+needs copies that do. The browser loads nothing from outside, so a map has no tiles.
 
 ## Showing a figure
 
@@ -106,7 +120,6 @@ unless told not to, which `stage.mjs` does. It is installed with no install scri
 ## Credits
 
 - Photos: [Pexels](https://www.pexels.com/license/), by way of
-  [altitude-doc-images](https://github.com/renegade-otter/altitude-doc-images), whose `vintage_car_50_photo_links.csv` has each
-  photo's page.
+  [altitude-doc-images](https://github.com/renegade-otter/altitude-doc-images), whose README has the terms of their use.
 - Text: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), in place of the system fonts the app
   uses, whose glyphs a figure may not embed. Icons: the app's Font Awesome. All three are under the SIL Open Font License.

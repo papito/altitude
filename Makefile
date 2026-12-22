@@ -47,7 +47,7 @@ sample-images:
 	@sh scripts/sample-images.sh
 
 # The user guide's animated figures, made from this machine's native jar on a Library of sample photos and written to
-# altitude/static/images/guide. SCENE=<name> makes one, FRESH=1 seeds the Library anew; see the README there.
+# altitude/static/images/guide. SCENE=<name> makes one, FRESH=1 seeds the Library anew; see the README.
 guide-figures:
 	./mill altitude.platformJar
 	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
