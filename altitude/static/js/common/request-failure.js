@@ -7,6 +7,11 @@ import {
 import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar, showWarningSnackBar } from "./snackbar.js"
 
+export const NO_RESPONSE_MESSAGE =
+    "The server did not respond. Please try again."
+const FAILED_MESSAGE =
+    "The server could not complete the request. Please try again."
+
 export function reportRequestFailure(event) {
     reportFailure(requestFailureOf(event))
 }
@@ -23,8 +28,8 @@ export function requestFailureOf(event) {
 
 /**
  * Plain-text refusals and timeouts carry a message written for the user. The clients handle login
- * redirects on 401, so a snackbar is unnecessary. Any other failure shows its path and status, or a
- * caller's `fallback`, which leaves them to the console.
+ * redirects on 401, so a snackbar is unnecessary. Any other failure shows a caller's `fallback`, or
+ * plain words, and leaves its path and status to the console.
  */
 export function reportFailure({ status, contentType, text, path }, fallback) {
     if (isUnauthorized(status)) {
@@ -39,14 +44,11 @@ export function reportFailure({ status, contentType, text, path }, fallback) {
         showWarningSnackBar(reason)
     } else if (plainText && reason && (status === 403 || status === 503)) {
         showErrorSnackBar(reason)
+    } else if (status === undefined) {
+        console.error(`No response from the server for ${path}`)
+        showErrorSnackBar(fallback || NO_RESPONSE_MESSAGE)
     } else {
-        const detail =
-            status === undefined
-                ? `No response from the server for ${path}.`
-                : `Request to ${path} failed (HTTP ${status}).`
-        if (fallback) {
-            console.error(detail)
-        }
-        showErrorSnackBar(fallback || detail)
+        console.error(`Request to ${path} failed (HTTP ${status})`)
+        showErrorSnackBar(fallback || FAILED_MESSAGE)
     }
 }
