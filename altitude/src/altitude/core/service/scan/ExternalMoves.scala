@@ -221,7 +221,7 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
     catch
       case NonFatal(failure) if relocations.size > 1 =>
         logger.debug(
-          s"${relocations.size} moves in External folder [${run.read.id}] failed together, so each is written alone: " +
+          s"${relocations.size} relocations in External folder [${run.read.id}] failed together, so each is written alone: " +
             Util.printable(failure))
         relocations.foreach(one => write(run, List(one)))
       case NonFatal(failure) =>

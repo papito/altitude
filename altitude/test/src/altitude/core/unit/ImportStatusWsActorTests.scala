@@ -5,6 +5,7 @@ import com.typesafe.config.ConfigFactory
 import java.time.LocalDateTime
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.testkit.ExplicitlyTriggeredScheduler
 import org.scalatest.BeforeAndAfterEach
@@ -48,13 +49,15 @@ object ImportStatusWsActorTests {
     }
   }
 
-  /** A socket whose every send fails, as one closed under the actor may */
+  /** A socket that takes the actor's greeting and fails every send after it, as one closed under the actor may */
   final class BrokenSocket extends castor.Actor[cask.Ws.Event] {
+    private val sends = new AtomicInteger()
+
     override def send(event: cask.Ws.Event)(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
-      throw new IllegalStateException("The socket is closed")
+      if (sends.getAndIncrement() > 0) throw new IllegalStateException("The socket is closed")
 
     override def sendAsync(event: Future[cask.Ws.Event])(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
-      throw new UnsupportedOperationException("The import status actor sends a socket what it has")
+      throw new UnsupportedOperationException("Not used by the actor")
   }
 }
 
@@ -115,21 +118,26 @@ object ImportStatusWsActorTests {
   private def changed(repositoryId: String, anImport: Import): Unit =
     system ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
 
-  test("A socket that fails to send stops no other socket's feed") {
+  test("A socket that fails to send is dropped and stops no other socket's feed") {
 
     /**
      * Setup:
      *
-     * A socket on the Library, and one on another Library whose every send fails, added to the actor and then told of a Watch
-     * folder change. An Import of the first Library then changes.
+     * A socket on the Library, then a socket of the same account whose sends fail after the greeting, which the actor sends to
+     * first, and another such socket on another Library. Each Library is told of a Watch folder change, then an Import of the
+     * first changes.
      *
      * Assertions:
      *
-     * The first Library's socket is sent the Import's status: the failures cost the actor neither its life nor its sockets.
+     * The first socket is sent the Watch folder change and the Import's status: a failed send costs the actor neither its life
+     * nor the other sockets their messages.
      */
     val socket = socketOf(LIBRARY)
+    system ! ImportStatusWsActor.AddClient(LIBRARY, "account", new BrokenSocket)
     system ! ImportStatusWsActor.AddClient(OTHER_LIBRARY, "account", new BrokenSocket)
     system ! ImportStatusWsActor.WatchFoldersChanged(OTHER_LIBRARY)
+    system ! ImportStatusWsActor.WatchFoldersChanged(LIBRARY)
+    socket.next() shouldBe cask.Ws.Text(ImportStatusWsActor.WATCH_FOLDERS_CHANGED)
 
     val started = anImport("import", imported = 1, total = 4)
     changed(LIBRARY, started)

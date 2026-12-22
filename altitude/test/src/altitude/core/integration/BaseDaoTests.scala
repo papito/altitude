@@ -282,17 +282,17 @@ import altitude.core.util.Util
     (error.getMessage should not).include(email)
   }
 
-  test("A missing row's message for people names no table and no ID") {
+  test("A missing row's message for people names its kind, and no table and no ID") {
 
     /**
      * Setup:
      *
-     * An ID that no row has, read from each table whose rows a route reads by ID.
+     * An ID that no row has, read by ID and by a query of the ID from each table whose rows a route reads by ID.
      *
      * Assertions:
      *
-     * Each read fails with a `NotFoundException` whose message for people is not its internal message, and names neither the
-     * table nor the ID.
+     * Each read fails with a `NotFoundException` whose message for people is the table's own, not the fixed fallback, and names
+     * neither the table nor the ID.
      */
     val id = UUID.randomUUID.toString
     val daos: List[BaseDao[?]] = List(
@@ -309,12 +309,13 @@ import altitude.core.util.Util
       testApp.DAO.user
     )
 
-    for (dao <- daos) withClue(s"[${dao.tableName}] ") {
-      val error = intercept[NotFoundException](testApp.txManager.asReadOnly(dao.getById(id)))
-      error.userMessage should not be error.getMessage
-      (error.userMessage should not).include(s"'${dao.tableName}'")
-      (error.userMessage should not).include(id)
-    }
+    for (dao <- daos; read <- List[BaseDao[?] => Any](_.getById(id), _.getOneByQuery(new Query().add(FieldConst.ID -> id))))
+      withClue(s"[${dao.tableName}] ") {
+        val error = intercept[NotFoundException](testApp.txManager.asReadOnly(read(dao)))
+        error.userMessage should not be Const.Msg.Err.NOT_FOUND
+        (error.userMessage should not).include(s"'${dao.tableName}'")
+        (error.userMessage should not).include(id)
+      }
   }
 
   test("The violated index identifies a unique constraint violation on either engine") {

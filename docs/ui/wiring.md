@@ -56,7 +56,7 @@ Markup and modules:
 |---|---|---|
 | The main page (`index`) and the style guide | `header_common`, the nav, `html_common` | `initApp()` (`js/app.js`) |
 | The nav pages: Import (`pipeline`), Users, the settings pages (`settings`, `preferences`) | the same | a module of its own, which calls `startNavPage()` (`js/nav-page.js`) |
-| Login and setup | `header_common` alone | nothing, but for the setup page's background |
+| Login and setup | `header_common` alone | nothing on the login page; on the setup page `js/setup-page.js`, which starts its background and reports a failed submission |
 
 - A page with the nav needs `html_common`, which holds the snackbar and the four dialog hosts, and `js/lib/json-enc.js`,
   since the nav's dialogs post JSON.

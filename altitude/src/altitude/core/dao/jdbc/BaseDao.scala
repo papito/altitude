@@ -54,24 +54,23 @@ object BaseDao:
   final def notFound(tableName: String, id: String): NotFoundException =
     NotFoundException(s"Cannot find record in '$tableName' with ID [$id]", missingRecordMessage(tableName))
 
-  // The tables whose rows a route reads by ID, by the name the UI gives their rows
-  private val ROW_NAMES = Map(
-    "asset" -> "Asset",
-    "person" -> "Person",
-    "face" -> "Face",
-    "import" -> "Import",
-    "album" -> "Album",
-    "location" -> "Location",
-    "folder" -> "Folder",
-    "import_watch_folder" -> "Watch folder",
-    "external_folder" -> "External folder",
-    "repository" -> "Library",
-    "account" -> "Account"
+  // The tables whose rows a route reads by ID
+  private val ROWS = Map(
+    "asset" -> NotFoundException.Row.Asset,
+    "person" -> NotFoundException.Row.Person,
+    "face" -> NotFoundException.Row.Face,
+    "import" -> NotFoundException.Row.Import,
+    "album" -> NotFoundException.Row.Album,
+    "location" -> NotFoundException.Row.Location,
+    "folder" -> NotFoundException.Row.Folder,
+    "import_watch_folder" -> NotFoundException.Row.WatchFolder,
+    "external_folder" -> NotFoundException.Row.ExternalFolder,
+    "repository" -> NotFoundException.Row.Library,
+    "account" -> NotFoundException.Row.Account
   )
 
-  /** What a person reads of a missing row of the table, where the UI names its rows; a refusal that hides a row says the same */
-  def missingRecordMessage(tableName: String): Option[String] =
-    ROW_NAMES.get(tableName).map(name => s"$name no longer available.")
+  /** What a person reads of a missing row of the table, where the UI names its rows */
+  private def missingRecordMessage(tableName: String): Option[String] = ROWS.get(tableName).map(_.gone)
 
   /** The rows a streaming read kept, and how many it scanned, so a caller reading up to a limit can tell it reached the limit */
   final case class Collected[T](kept: List[T], scanned: Int)

@@ -387,9 +387,11 @@ class ImportService(val app: Altitude):
    * asset's place as the reason. Nothing need be waited for: the pipeline settles a repository's files in order, so the earlier
    * copy it matched has completed or been discarded. When no completed asset holds the content (the copy failed for another
    * reason, or was recycled since), the content is in no Library and the file is failed instead. A settle that fails is undone
-   * and the file failed with its drop reason, so that it does not keep its Import in progress until the next start.
+   * and the file failed with its drop reason, so that it does not keep its Import in progress until the next start. Called in no
+   * transaction, so that the failed settle is rolled back before the file is failed.
    */
   def settleDropped(fileId: String, asset: Asset, cause: Option[Throwable]): Unit =
+    require(RequestContext.conn.value.isEmpty, "A dropped file is settled in a transaction of its own")
     try
       txManager.withTransaction {
         cause match

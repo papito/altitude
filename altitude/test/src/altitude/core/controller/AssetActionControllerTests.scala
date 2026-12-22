@@ -1,9 +1,11 @@
 package altitude.core.controller
 
+import java.net.HttpCookie
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, include, not, should, shouldBe }
 
 import scala.util.Random
 import scala.util.Try
@@ -745,6 +747,51 @@ import altitude.core.util.ImageMeasurement
         ujson.read(detail(edited, asJson = true, cookies))("editable").bool shouldBe false
         attribute(detail(edited, asJson = false, cookies), "editable") shouldBe Some("false")
         attribute(detail(recycled, asJson = false, cookies), "edit-refusal") shouldBe None
+    }
+  }
+
+  test("A hidden or Recoverable asset is answered in the words of an unknown one") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a triaged asset, which a Guest does not see, and an External asset removed from its folder, which is
+     * Recoverable. A User with every Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * The asset detail answers the Guest for the triaged asset, and the User for the Recoverable one, with the 404 an ID of no
+     * asset gets, whose text is the table's own rather than the fixed fallback.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val triaged = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    val archive = addExternalFolder("Archive")
+    val recoverable = addExternalAsset(archive)
+    testApp.service.externalFolder.pause(archive.persistedId)
+    val files = testContext.externalMemory(archive).filter(_.assetId.contains(recoverable.persistedId)).map(_.persistedId)
+    testApp.service.library.removeExternalAssets(archive.persistedId)(Set(recoverable.persistedId))(
+      _ => testApp.DAO.externalFile.forget(files.toSet))
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+
+        def detail(assetId: String, cookies: Map[String, HttpCookie]): requests.Response =
+          requests.get(s"$host/htmx/asset/r/$repoId/modals/asset-detail/$assetId", cookies = cookies, check = false)
+
+        val unknown = detail(UUID.randomUUID.toString, testContext.cookies)
+        unknown.statusCode shouldBe 404
+        unknown.text() should not be Const.Msg.Err.NOT_FOUND
+
+        val refused = List(
+          "hidden from a Guest" -> detail(triaged.persistedId, guest),
+          "Recoverable" -> detail(recoverable.persistedId, testContext.cookies))
+        for ((what, response) <- refused) withClue(s"[$what]: ") {
+          response.statusCode shouldBe 404
+          response.text() shouldBe unknown.text()
+        }
     }
   }
 

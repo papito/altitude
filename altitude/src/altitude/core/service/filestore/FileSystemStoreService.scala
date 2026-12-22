@@ -87,7 +87,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     if Files.exists(temporaryPathOf(destination)) then publish(destination, s"the preview of asset [$assetId]")
 
   override def discardStagedPreview(assetId: String): Unit =
-    deleteFile(temporaryPathOf(Path.of(previewFilePath(assetId))), assetId)
+    deleteFile(temporaryPathOf(Path.of(previewFilePath(assetId))), s"asset [$assetId]")
 
   override def stageEditedImage(assetId: String, kind: String, data: Array[Byte]): Unit =
     stage(editedImagePath(assetId, kind), data, s"the edited $kind of asset [$assetId]")
@@ -117,7 +117,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
 
   override def discardStagedEditedImages(assetId: String): Unit =
     for kind <- List(C.DataStore.PREVIEW, C.DataStore.DISPLAY) do
-      deleteFile(temporaryPathOf(editedImagePath(assetId, kind)), assetId)
+      deleteFile(temporaryPathOf(editedImagePath(assetId, kind)), s"asset [$assetId]")
 
   override def getEditedImage(assetId: String, kind: String): MimedPreviewData =
     MimedPreviewData(assetId = assetId, data = getBinaryData(editedImagePath(assetId, kind).toFile).get)
@@ -136,17 +136,16 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
   override def deleteEditedImages(assetId: String): Unit =
     for kind <- List(C.DataStore.PREVIEW, C.DataStore.DISPLAY) do
       val path = editedImagePath(assetId, kind)
-      deleteFile(path, assetId)
-      deleteFile(temporaryPathOf(path), assetId)
+      deleteFile(path, s"asset [$assetId]")
+      deleteFile(temporaryPathOf(path), s"asset [$assetId]")
 
   /** The hidden file beside `destination` that an edited image or a refreshed Preview is staged in */
   private def temporaryPathOf(destination: Path): Path = destination.resolveSibling(s".${destination.getFileName}.tmp")
 
-  private def deleteFile(file: Path, assetId: String): Unit =
+  /** A file that cannot be deleted is logged and left, so that what deletes several goes on with the next */
+  private def deleteFile(file: Path, owner: String): Unit =
     try Files.deleteIfExists(file): Unit
-    catch
-      case ex: IOException =>
-        logger.error(s"Error deleting file $file of asset [$assetId]: $ex")
+    catch case ex: IOException => logger.error(s"Could not delete $file of $owner", ex)
 
   private def previewFilePath(assetId: String): String =
     val dirName = assetId.substring(0, 2)
@@ -203,18 +202,13 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     MimedFaceData(data = byteArray.get)
 
   override def purgeAssetById(id: String): Unit =
-    deleteEach(List(filePath(id), previewFilePath(id)), s"asset [$id]")
+    List(filePath(id), previewFilePath(id)).foreach(path => deleteFile(Path.of(path), s"asset [$id]"))
     discardStagedPreview(id)
     deleteEditedImages(id)
 
   override def purgeFaceById(id: String): Unit =
-    deleteEach(List(detectedFacePath(id), displayFacePath(id), alignedFacePath(id), alignedGreyscaleFacePath(id)), s"face [$id]")
-
-  /** A file that cannot be deleted is logged and left: the purge goes on with the next */
-  private def deleteEach(paths: List[String], of: String): Unit =
-    for path <- paths do
-      try Files.deleteIfExists(Path.of(path)): Unit
-      catch case ex: IOException => logger.error(s"Could not delete a file of $of", ex)
+    List(detectedFacePath(id), displayFacePath(id), alignedFacePath(id), alignedGreyscaleFacePath(id))
+      .foreach(path => deleteFile(Path.of(path), s"face [$id]"))
 
   private def getBinaryData(srcFile: File): Option[Array[Byte]] =
     if !srcFile.isFile then throw NotFoundException(s"Cannot find file $srcFile")

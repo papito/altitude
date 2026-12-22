@@ -98,7 +98,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       .add(FieldConst.Person.IS_DELETED -> false)
       .add(FieldConst.Person.IS_BAD_MATCH -> false)
     query(live).records.headOption.getOrElse {
-      throw NotFoundException(s"Live person [$personId] not found")
+      throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Live person [$personId] not found")
     }
 
   /** The live people among the IDs, as [[getLiveInRepository]] finds them, in no order; other IDs have no entry */
@@ -176,7 +176,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): (Person, List[Face]) =
     val ids = Set(dest.persistedId, source.persistedId)
     val notLive = ids -- dao.lockAndGetLive(ids)
-    if notLive.nonEmpty then throw NotFoundException(s"People [${notLive.mkString(",")}] are not live")
+    if notLive.nonEmpty then
+      throw NotFoundException.ofRow(NotFoundException.Row.Person, s"People [${notLive.mkString(",")}] are not live")
     val persistedDest: Person = dao.getById(dest.persistedId)
     val persistedSource: Person = dao.getById(source.persistedId)
 

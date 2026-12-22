@@ -1,6 +1,6 @@
 package altitude.core.unit
 
-import altitude.test.LogCapture
+import altitude.test.LoggedLine
 import altitude.test.NominatimStub
 import altitude.test.TestFocus
 import altitude.test.TestSettings
@@ -121,7 +121,7 @@ import altitude.core.service.GeocoderService
     stub.lastQuery.value should include("q=Rue+de+l%27%C3%89glise+%26+co")
   }
 
-  test("Geocoding throws GeocoderException on an upstream failure or an invalid response body") {
+  test("Geocoding throws GeocoderException on an upstream failure or an invalid response body, and logs it at WARN") {
 
     /**
      * Setup:
@@ -130,46 +130,45 @@ import altitude.core.service.GeocoderService
      *
      * Assertions:
      *
-     * Each fails the search with a GeocoderException rather than an empty result.
+     * Each fails the search with a GeocoderException rather than an empty result, and is logged at WARN once.
      */
-    stub.response = (503, "busy")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
-    }
-
-    stub.response = (200, "<html>not json</html>")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
-    }
-
-    stub.response = (200, """{"error": "Unable to geocode"}""")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
+    for ((status, body) <- List((503, "busy"), (200, "<html>not json</html>"), (200, """{"error": "Unable to geocode"}"""))) {
+      withClue(s"[$status $body]: ") {
+        stub.response = (status, body)
+        val lines = LoggedLine.during {
+          intercept[GeocoderException](GeocoderService(settings(enabled = true)).search("Paris"))
+        }
+        lines.count(_.level == Level.WARN) shouldBe 1
+      }
     }
   }
 
-  test("An unreachable geocoder fails the search in fixed words and logs the cause at WARN") {
+  test("An unreachable geocoder fails the search in fixed words and logs the cause at WARN, naming its host alone") {
 
     /**
      * Setup:
      *
-     * A geocoder URL on a port nothing listens on.
+     * A geocoder URL with a key in its query, on a port nothing listens on.
      *
      * Assertions:
      *
-     * The search fails with a GeocoderException whose message, which the map shows, holds nothing of the cause; the cause is
-     * logged at WARN with its stack.
+     * The search fails with a GeocoderException whose message, which the map shows, names nothing of the cause: neither its
+     * class nor its message. The cause is logged at WARN with its stack, and no line holds the key.
      */
     val closedPort = { val socket = ServerSocket(0); try socket.getLocalPort finally socket.close() }
-    val unreachable =
-      TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> s"http://localhost:$closedPort")).server
+    val url = s"http://localhost:$closedPort/search?key=SECRET-KEY"
+    val unreachable = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> url)).server
 
-    val (error, logged) = LogCapture.capturing(classOf[GeocoderService]) {
-      intercept[GeocoderException](GeocoderService(() => unreachable).search("Paris"))
+    val (error, lines) = LoggedLine.capturing {
+      lines =>
+        val error = intercept[GeocoderException](GeocoderService(() => unreachable).search("Paris"))
+        (error, lines())
     }
 
-    val warned = logged.filter(_.getLevel == Level.WARN).flatMap(event => Option(event.getThrowableProxy))
-    warned should have size 1
-    (error.getMessage should not).include(String.valueOf(warned.head.getMessage))
+    val causes = lines.filter(_.level == Level.WARN).flatMap(_.cause)
+    causes should have size 1
+    (error.getMessage should not).include(causes.head.getClassName)
+    Option(causes.head.getMessage).foreach(message => (error.getMessage should not).include(message))
+    for (line <- lines) (line.message should not).include("SECRET-KEY")
   }
 }
