@@ -13,22 +13,11 @@ const run = promisify(execFile)
 const PHOTOS_REPOSITORY =
     "https://github.com/renegade-otter/altitude-doc-images.git"
 // Git checks what it fetches against the commit's hash, so the photos are these or none
-export const PHOTOS_COMMIT = "d5978c42f6c910aaca66d3246a80694395bb46a7"
-const PHOTOS_FOLDER = "vintage-cars"
+export const PHOTOS_COMMIT = "23fba28dd032262b5cf4432230de9ebc21aa7f6f"
+// Its subfolders become the Library's folders
+const PHOTOS_FOLDER = "images"
 
 const IMPORT_TIMEOUT_MS = 600_000
-
-// The folder each photo goes into, by the number its name starts with
-const FOLDERS = [
-    { name: "Classics", from: 1, to: 1 },
-    { name: "Mustangs", from: 2, to: 6 },
-    { name: "Classics", from: 7, to: 20 },
-    { name: "Beetles", from: 21, to: 27 },
-    { name: "Fiats", from: 28, to: 30 },
-    { name: "Mercedes", from: 31, to: 37 },
-    { name: "Jaguars", from: 38, to: 40 },
-    { name: "Havana", from: 41, to: 50 },
-]
 
 // Made up, and known to nobody but a server that listens on localhost for as long as a run lasts
 export const ADMIN = {
@@ -42,12 +31,12 @@ const LIBRARY_NAME = "Personal"
 /** Changes whenever the seeded Library would: part of what names a seeded Data directory (build.mjs) */
 export const LIBRARY_KEY = JSON.stringify([
     PHOTOS_COMMIT,
-    FOLDERS,
+    PHOTOS_FOLDER,
     ADMIN,
     LIBRARY_NAME,
 ])
 
-/** The sample photos' paths, the last one first; fetched once into `folder` */
+/** The sample photos in the order to import them, each `{ file, relPath }`; fetched once into `folder` */
 export async function fetchPhotos(folder) {
     await mkdir(folder, { recursive: true })
     const git = (...args) => run("git", ["-C", folder, ...args])
@@ -58,7 +47,7 @@ export async function fetchPhotos(folder) {
         () => ({ stdout: "" }),
     )
     if (head.stdout.trim() !== PHOTOS_COMMIT) {
-        console.log("Fetching the sample photos (about 155 MB)")
+        console.log("Fetching the sample photos (about 70 MB)")
         await git(
             "fetch",
             "--quiet",
@@ -71,15 +60,30 @@ export async function fetchPhotos(folder) {
     }
 
     const photosFolder = path.join(folder, PHOTOS_FOLDER)
-    const names = (await readdir(photosFolder)).filter((name) =>
-        name.endsWith(".jpg"),
+    const relPaths = (await readdir(photosFolder, { recursive: true }))
+        .filter((name) => name.endsWith(".jpg"))
+        .map((name) => name.replaceAll(path.sep, "/"))
+
+    return relPaths.sort(byImportOrder).map((relPath) => ({
+        file: path.join(photosFolder, relPath),
+        relPath,
+    }))
+}
+
+/**
+ * The folders in order, the photos of each from the last to the first. The results open with the newest import, so a figure opens
+ * with the first photos of the last folder, the vintage cars.
+ */
+function byImportOrder(a, b) {
+    const [folderA, folderB] = [a, b].map((relPath) =>
+        path.posix.dirname(relPath),
     )
 
-    // The results open with the newest import, so the last one uploaded is the first one shown
-    return names
-        .sort()
-        .reverse()
-        .map((name) => path.join(photosFolder, name))
+    if (folderA !== folderB) {
+        return folderA < folderB ? -1 : 1
+    }
+
+    return a < b ? 1 : -1
 }
 
 /** Runs Setup on a blank Altitude: the Admin, and an empty Library */
@@ -134,13 +138,11 @@ export async function importPhotos(session, photos) {
     ).json()
 
     // One at a time, so the photos are imported, and then shown, in one order on every run
-    for (const photo of photos) {
-        const name = path.basename(photo)
-        const relPath = `${folderOf(name)}/${name}`
+    for (const { file, relPath } of photos) {
         const query = new URLSearchParams({ relPath })
         await post(
             `${imports}/${id}/files?${query}`,
-            await readFile(photo),
+            await readFile(file),
             token,
         )
     }
@@ -180,19 +182,6 @@ async function isInProgress({ url, libraryId, token }, importId) {
     return history.includes(
         `class="import in-progress" data-import-id="${importId}"`,
     )
-}
-
-function folderOf(photoName) {
-    const number = Number.parseInt(photoName, 10)
-    const folder = FOLDERS.find(
-        ({ from, to }) => number >= from && number <= to,
-    )
-
-    if (!folder) {
-        throw new Error(`${photoName} has no folder: add its number to FOLDERS`)
-    }
-
-    return folder.name
 }
 
 // The session cookie's value, sent back as a Bearer token: the cookie is Secure, which a plain HTTP client would not send

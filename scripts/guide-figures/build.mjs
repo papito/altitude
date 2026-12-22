@@ -8,7 +8,7 @@
  */
 import { createHash } from "node:crypto"
 import { constants } from "node:fs"
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -20,6 +20,7 @@ import {
     setUp,
     signIn,
 } from "./library.mjs"
+import { loadScene, sceneNames } from "./scenes.mjs"
 import { findJar, startServer } from "./server.mjs"
 import { launchBrowser, openStage } from "./stage.mjs"
 
@@ -77,28 +78,30 @@ async function seededLibrary(jar) {
 }
 
 async function scenesToMake() {
-    const names = (await readdir(path.join(here, "scenes")))
-        .filter((name) => name.endsWith(".mjs"))
-        .map((name) => path.basename(name, ".mjs"))
-        .sort()
+    const names = await sceneNames()
     const chosen = process.env.SCENE
 
     if (chosen && !names.includes(chosen)) {
         throw new Error(`No scene ${chosen}: there are ${names.join(", ")}`)
     }
 
-    return chosen ? [chosen] : names
+    return Promise.all(
+        (chosen ? [chosen] : names).map(async (name) => ({
+            name,
+            ...(await loadScene(name)),
+        })),
+    )
 }
 
 /** Performs a scene and writes its figure in one theme, once it passes every check; the pictures to review come first */
 async function makeFigure(browser, { session, scene, theme }) {
-    const name = `${scene}.${theme}`
-    const { title, description, hint, play } = await import(
-        `./scenes/${scene}.mjs`
-    )
+    const name = `${scene.name}.${theme}`
+    const { title, description, hint, play } = scene
 
     const stage = await openStage(browser, { session, theme })
-    await play(stage)
+    await play(stage).catch((error) => {
+        throw new Error(`${name}: ${error.message}`, { cause: error })
+    })
     const { clip } = stage
     const { svg, duration, moments } = await stage.compose({
         title,

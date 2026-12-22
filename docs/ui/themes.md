@@ -277,5 +277,5 @@ a scene, and the markup and CSS that show the figure of the app's theme.
 
 - A change to the look of what a figure shows (the results grid, its toolbar, the theme colors) makes it out of date.
   Nothing rebuilds it, so run the target in the same change.
-- The stage names three of the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS` in `stage.mjs`), and each
-  scene its own. Renaming one fails the figure's build, not the app's.
+- `stage.mjs` uses three of the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS`), and `helpers.mjs` has
+  those the scenes share. Renaming one breaks the figure's build, not the app's.
