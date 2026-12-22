@@ -1,0 +1,59 @@
+---
+name: design-guide-scene
+description: Design or change a scene for the user guide's animated figures. Writes the scene's prose, then its script on the shared helpers, and builds the figure.
+argument-hint: "<what the figure should show>"
+---
+
+# Design a guide scene
+
+A scene is a prose file and the script written from it, in `scripts/guide-figures/scenes/`. Read
+`scripts/guide-figures/README.md` first: it covers the format of both files, what a script can use, and how to build.
+`select-drag` is the model for both files.
+
+## 1. Settle what the figure shows
+
+From the request, work out the gesture, the part of the page, and any shortcut that replaces or complements the gesture. Then
+check that the app does it: read `SHORTCUTS.md`, the guide in `docs/ui/` for that part of the page, and the code. Ask the user
+only what the request and the app leave open.
+
+## 2. Write the prose
+
+Write `scenes/<name>.md` in the sections the README names.
+
+- Call the assets photos, as the guide's reader does. For everything else, use the terms of `CONTEXT.md`.
+- Give exact positions and durations, so that the script can be rewritten from the prose alone.
+- Explain any step whose reason is not obvious, such as where the pointer has to start.
+- Write one check for each thing the figure or its hint claims about the app.
+- If there is a hint, keep what matters clear of the figure's bottom 80 pixels.
+
+Show the user the prose and get their go-ahead before you write the script.
+
+## 3. Write the script
+
+Write `scenes/<name>.mjs` from the prose. It does what the prose says and nothing else.
+
+`scripts/guide-figures/helpers.mjs` holds what scenes share. Maintain it:
+
+- Read it before you write a function, and use what is there.
+- Put the app's selectors in helpers, never in a scene, so that a rename in the app is fixed in one place.
+- When a second scene needs something, move it into `helpers.mjs` and change the first scene to use it. What only one scene
+  needs stays in that scene: the geometry of its gesture, its checks.
+- Change what a helper does only if every scene that uses it needs the change. Then rebuild those scenes: `git status` must
+  show no changed figure unless its prose changed too.
+- A helper takes the `stage` if it moves the pointer, the clock or the clip, and the `page` otherwise. It has a one-line doc
+  comment.
+- Keep the README's sentence about `helpers.mjs` true.
+
+Then run `make test-js`: it gives the hash to set as `proseHash`.
+
+## 4. Build and review
+
+Build the scene as the README says. Then look at the pictures in `out/guide-figures/review/`, in both themes: the figure at
+eight moments of its loop, and each captured state as shown by the page and by the figure. If the figure is not as intended,
+change the prose first.
+
+Send the user the pictures of both themes.
+
+## Changing a scene
+
+Change the prose, then the script to match; update `proseHash` and rebuild.

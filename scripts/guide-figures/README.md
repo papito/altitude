@@ -17,7 +17,8 @@ make guide-figures FRESH=1              # on a Library seeded anew
 
 It needs Node, Git and a Java the native jar runs on. The first run downloads the sample photos and Playwright's
 Chromium, and the model files where no other Altitude on the machine has (about 1.6 GB). Everything it works with is in
-`out/guide-figures/`; a server you have running is not touched.
+`out/guide-figures/`; a server you have running is not touched. Builds in one checkout share that folder and break each
+other, so run one at a time.
 
 Then open `out/guide-figures/review/preview.html` and watch each figure once. Beside it are pictures of each figure at eight
 moments of its loop, and each captured state twice: as the page showed it (`…-page.png`) and as the figure does (`…-figure.png`).
@@ -46,8 +47,9 @@ A scene is two files in `scenes/`, named after the figure:
   any), `Steps` (what the pointer does, and for how long) and `Checks` (what the app has to do for the figure to be true).
 - `<name>.mjs`, the script written from the prose. It exports `proseHash`, `play(stage)` and an optional `hint`.
 
-Write or change the prose first, then the script. `proseHash` ties the two together: the build and `make test-js` refuse a
-script whose prose has changed, and give the hash to record once the script matches it.
+Write or change the prose first, then the script; the `design-guide-scene` skill guides an agent through both. `proseHash` ties
+the two together: the build and `make test-js` refuse a script whose prose has changed, and give the hash to record once the
+script matches it.
 
 A `hint` is a shortcut that replaces or complements the gesture:
 
