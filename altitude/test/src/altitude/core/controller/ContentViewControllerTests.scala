@@ -1,52 +1,33 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import java.nio.file.{ Files, Path }
+import java.nio.file.attribute.FileTime
 import java.time.Instant
+import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.must.Matchers.{ endWith, startWith }
+import org.scalatest.concurrent.Eventually
+import org.scalatest.matchers.must.Matchers.{ endWith, include, not, startWith }
 import org.scalatest.matchers.should.Matchers.{ should, shouldBe }
+import org.scalatest.time.{ Millis, Seconds, Span }
 import org.slf4j.LoggerFactory
 
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 
-import altitude.core.{ App, Const }
+import altitude.core.{ App, Const, RequestContext }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.{ AccountType, Asset, EditRecipe, Face, ImportAsset, Permissions, UserMetadata }
+import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, UserMetadata }
 import altitude.core.routes.decorators
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
 
-  test("View preview image") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository with images/1.jpg imported.
-     *
-     * Assertions:
-     *
-     * The preview content route serves the asset's preview as a WebP.
-     */
-    testContext.persistRepository() // and user
-    val repoId = testContext.repository.persistedId
-
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    login()
-
-    withServer(App) {
-      host =>
-        val response = requests.get(previewUrl(host, repoId, importedAsset.persistedId), cookies = testContext.cookies)
-        response.statusCode shouldBe 200
-        response.contentType.head shouldBe "image/webp"
-    }
-  }
-
-  test("Content requires a login and a repository the user can see") {
+  test("Content requires login and access to the Library") {
 
     /**
      * Setup:
@@ -86,7 +67,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An original, a preview and a face of another repository of the user's are 404s, signed or not") {
+  test("Originals, Previews and Face images from another Library return 404 even with a signature") {
 
     /**
      * Setup:
@@ -135,7 +116,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An item ID that is not a UUID is a 400, and one that names nothing stored is a 404, never cached") {
+  test("An invalid item UUID returns 400, and an unknown item returns an uncached 404") {
 
     /**
      * Setup:
@@ -185,7 +166,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A preview, a face and an original are cached for good, never sniffed, and sandboxed") {
+  test("Previews, Face images and originals are cached indefinitely, served without MIME sniffing and sandboxed") {
 
     /**
      * Setup:
@@ -233,7 +214,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An original is offered inline under its own file name; a preview and a face are not") {
+  test("Only an original is served inline under its own filename") {
 
     /**
      * Setup:
@@ -279,7 +260,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL serves a preview, a face and an original without a login, as a logged-in request is served") {
+  test("A signed URL serves Previews, Face images and originals without login, just as a logged-in request does") {
 
     /**
      * Setup:
@@ -335,7 +316,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL with a moved expiry, a changed signature or past its expiry is a 403, never cached") {
+  test("A signed URL with a changed expiry, an invalid signature or an expired timestamp returns an uncached 403") {
 
     /**
      * Setup:
@@ -410,7 +391,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A request with only one of exp and sig is not signed: the login redirect without a cookie, served with one") {
+  test("A request with only exp or sig follows the normal session rules") {
 
     /**
      * Setup:
@@ -448,7 +429,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL for a repository that does not exist is a 404") {
+  test("A signed URL for an unknown Library returns 404") {
 
     /**
      * Setup:
@@ -468,7 +449,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A request with exp and sig is answered by the signature alone, whoever is logged in") {
+  test("A request with exp and sig is authorized solely by the signature") {
 
     /**
      * Setup:
@@ -506,7 +487,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A refused signature is logged with the path as requested, so an encoded line break cannot forge a log line") {
+  test("A rejected signature logs the original request path so encoded line breaks cannot forge log lines") {
 
     /**
      * Setup:
@@ -536,7 +517,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A preview is never gzipped, however the client names gzip among the codings it accepts") {
+  test("Previews are served uncompressed even when the client accepts gzip") {
 
     /**
      * Setup:
@@ -607,7 +588,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("View a file: the whole original, typed as detected, offering byte ranges") {
+  test("The full original is served with its detected media type and support for byte ranges") {
 
     /**
      * Setup:
@@ -638,7 +619,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A byte range of a file is a 206 window of it, uncompressed, and one past the end is a 416") {
+  test("A valid byte range returns an uncompressed 206 and a range past the end returns 416") {
 
     /**
      * Setup:
@@ -701,6 +682,398 @@ import altitude.core.routes.decorators
     }
   }
 
+  test("An External asset's original supports byte ranges and returns 404 when its file is gone") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an External folder, whose directory has a photo in "2026" and a video, both imported. A logged-in user and a
+     * Guest with access to the Library.
+     *
+     * Assertions:
+     *
+     * The user, the Guest and a signed URL with no login get the photo's bytes, whole, typed as detected and under its own name.
+     * The video is served in windows as any other: one at its start, one at its end, and a 416 past it.
+     *
+     * Once the two files are gone, each original is a plain-text 404 that names nothing of the directory and is not cached, whole
+     * or in a range, while the Previews are served as before.
+     *
+     * Edge cases:
+     *
+     * Only the asset's ID names the file in a request: the ID of the External folder's record of it is an unknown item, and its
+     * path is not an ID.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+    val archive = addExternalFolder("Archive")
+    val dir = java.nio.file.Path.of(archive.path)
+    java.nio.file.Files.createDirectory(dir.resolve("2026"))
+    val photoFile =
+      java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("2026/beach.jpg"))
+    val clipFile = java.nio.file.Files
+      .move(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", seconds = 1))), dir.resolve("clip.mp4"))
+
+    try {
+      val List(photo, clip) =
+        testContext.importExternal(archive, "2026/beach.jpg", "clip.mp4").map(_.left.toOption.get): @unchecked
+      val fileIds = testContext.externalMemory(archive).map(_.persistedId)
+      val (photoBytes, clipBytes) = (java.nio.file.Files.readAllBytes(photoFile), java.nio.file.Files.readAllBytes(clipFile))
+
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          def get(url: String, range: Option[String] = None): requests.Response =
+            requests.get(url, headers = range.map("Range" -> _).toMap, cookies = user, check = false)
+
+          val whole = List(
+            get(fileUrl(host, repoId, photo.persistedId)),
+            requests.get(fileUrl(host, repoId, photo.persistedId), cookies = cookiesOf(host, guest)),
+            requests.get(signedUrl(host, repoId, Const.DataStore.FILE, photo.persistedId))
+          )
+          whole.foreach {
+            response =>
+              response.statusCode shouldBe 200
+              response.contentType.head should startWith("image/jpeg")
+              response.headers("content-disposition").head should startWith("inline; filename=\"beach.jpg\"")
+              response.bytes shouldBe photoBytes
+          }
+
+          val clipUrl = fileUrl(host, repoId, clip.persistedId)
+          val first = get(clipUrl, Some("bytes=0-99"))
+          (first.statusCode, first.headers("content-range")) shouldBe (206, Seq(s"bytes 0-99/${clipBytes.length}"))
+          first.contentType.head should startWith(clip.assetType.mime)
+          first.bytes shouldBe clipBytes.take(100)
+          get(clipUrl, Some("bytes=-10")).bytes shouldBe clipBytes.takeRight(10)
+          get(clipUrl, Some(s"bytes=${clipBytes.length}-")).statusCode shouldBe 416
+
+          fileIds.foreach(id => get(fileUrl(host, repoId, id)).statusCode shouldBe 404)
+          get(fileUrl(host, repoId, "2026%2Fbeach.jpg")).statusCode shouldBe 400
+
+          List(photoFile, clipFile).foreach(java.nio.file.Files.delete)
+          for (asset <- List(photo, clip); range <- List(None, Some("bytes=0-99"))) {
+            val gone = get(fileUrl(host, repoId, asset.persistedId), range)
+            (gone.statusCode, gone.text()) shouldBe (404, "Not found")
+            gone.contentType.head should startWith("text/plain")
+            gone.headers.contains("cache-control") shouldBe false
+            get(previewUrl(host, repoId, asset.persistedId)).statusCode shouldBe 200
+          }
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
+  }
+
+  /** Puts `bytes` in the file of an External folder's directory and scans until everything derived from the file is rebuilt */
+  private def rewrite(externalFolder: ExternalFolder, relPath: String, bytes: Array[Byte]): Unit = {
+    val path = Path.of(externalFolder.path, relPath)
+    Files.write(path, bytes)
+    // A different time than the file had, however the file system rounds it
+    Files.setLastModifiedTime(path, FileTime.from(Instant.now.minusSeconds(scala.util.Random.between(1000, 1_000_000))))
+    for (_ <- 1 to 2) {
+      Await.result(testApp.service.externalFolder.scan(externalFolder.persistedId), 60.seconds)
+      Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(50, Millis))) {
+        testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false
+      }
+      testContext.letExternalFilesRest()
+    }
+  }
+
+  private def png(size: Int): Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(size)
+
+  /**
+   * Imports a photo of the External folder, beside two others: if it were the only one, rewriting it would rewrite most of the
+   * folder, which an Admin is asked about
+   */
+  private def importedPhoto(externalFolder: ExternalFolder, bytes: Array[Byte]): Asset = {
+    val files = List("photo.png" -> bytes, "second.png" -> png(60), "third.png" -> png(61))
+    for ((name, content) <- files) Files.write(Path.of(externalFolder.path, name), content)
+    testContext.importExternal(externalFolder, files.map(_._1)*).head.left.toOption.get
+  }
+
+  test("An External asset's original is revalidated by checksum, and a range request requires the same content") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a photo among others, imported, and an asset of the Library's own. The photo is asked for with the
+     * tags that a browser may hold, and in ranges; then the file is touched, then rewritten with another picture and scanned.
+     *
+     * Assertions:
+     *
+     * The photo is answered with its checksum as the `ETag`, to be revalidated each time, and the usual content headers. A
+     * browser that holds it gets a 304 with the same headers and no body, also when the tag is one of several, weak or `*`.
+     * Another tag gets the photo.
+     *
+     * A range is a 206 without `If-Range` or with the content's tag in it. With another tag, a weak one or a date it is the whole
+     * photo, so that no browser joins two contents.
+     *
+     * A file changed since the last scan has no tag and is sent whole whatever tag is held. Once its asset is refreshed, the old
+     * tag gets the new photo, with its own tag.
+     *
+     * Edge cases:
+     *
+     * The Library's own original has no `ETag` and is cached indefinitely, and a range of it is a 206 whatever `If-Range` says. A
+     * Guest and a signed URL get the same answers as the user.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val archive = addExternalFolder("Archive")
+    val file = Path.of(archive.path, "photo.png")
+    val before = png(80)
+
+    try {
+      val photo = importedPhoto(archive, before)
+
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          def get(asset: Asset, headers: (String, String)*): requests.Response =
+            requests.get(fileUrl(host, repoId, asset.persistedId), headers = headers.toMap, cookies = user, check = false)
+          def isWhole(response: requests.Response, bytes: Array[Byte]): Unit = {
+            response.statusCode shouldBe 200
+            response.bytes shouldBe bytes
+          }
+          def isRevalidated(response: requests.Response, tag: Option[String]): Unit = {
+            response.headers.get("etag") shouldBe tag.map(Seq(_))
+            response.headers("cache-control") shouldBe Seq("private, no-cache")
+            response.headers("x-content-type-options") shouldBe Seq("nosniff")
+            response.headers("content-security-policy") shouldBe Seq("sandbox")
+          }
+
+          val tag = s"\"${photo.checksum}\""
+          val first = get(photo)
+          isWhole(first, before)
+          isRevalidated(first, Some(tag))
+          for (held <- List(tag, s"W/$tag", s"\"another\", $tag", "*")) withClue(s"$held: ") {
+            val same = get(photo, "If-None-Match" -> held)
+            (same.statusCode, same.bytes.length) shouldBe (304, 0)
+            isRevalidated(same, Some(tag))
+          }
+          isWhole(get(photo, "If-None-Match" -> "\"another\""), before)
+          val shared = List(
+            requests.get(fileUrl(host, repoId, photo.persistedId), cookies = cookiesOf(host, guest)),
+            requests.get(signedUrl(host, repoId, Const.DataStore.FILE, photo.persistedId))
+          )
+          shared.foreach(isRevalidated(_, Some(tag)))
+
+          val range = "Range" -> "bytes=10-19"
+          for (headers <- List(Seq(range), Seq(range, "If-Range" -> tag))) {
+            val part = get(photo, headers*)
+            (part.statusCode, part.headers("content-range")) shouldBe (206, Seq(s"bytes 10-19/${before.length}"))
+            part.bytes shouldBe before.slice(10, 20)
+            isRevalidated(part, Some(tag))
+          }
+          for (other <- List("\"another\"", s"W/$tag", "Wed, 21 Oct 2015 07:28:00 GMT"))
+            isWhole(get(photo, range, "If-Range" -> other), before)
+          get(photo, range, "If-None-Match" -> tag).statusCode shouldBe 304
+
+          Files.setLastModifiedTime(file, FileTime.from(Instant.now.minusSeconds(5000)))
+          val touched = get(photo, "If-None-Match" -> tag)
+          isWhole(touched, before)
+          isRevalidated(touched, None)
+          isWhole(get(photo, range, "If-Range" -> tag), before)
+
+          val after = png(90)
+          rewrite(archive, "photo.png", after)
+          val refreshed = get(photo, "If-None-Match" -> tag)
+          isWhole(refreshed, after)
+          val newTag = s"\"${testApp.service.asset.getById(photo.persistedId).checksum}\""
+          isRevalidated(refreshed, Some(newTag))
+          isWhole(get(photo, range, "If-Range" -> tag), after)
+          get(photo, "If-None-Match" -> newTag).statusCode shouldBe 304
+
+          val kept = get(own, range, "If-Range" -> "\"another\"")
+          (kept.statusCode, kept.headers.get("etag")) shouldBe (206, None)
+          kept.headers("cache-control") shouldBe Seq("private, max-age=31536000, immutable")
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
+  }
+
+  test("Only a Preview requested under its current content key is cached indefinitely") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a photo among others, imported, which is rewritten with another one and scanned; and an asset of
+     * the Library's own. Then a refresh of the photo's asset is marked as being written.
+     *
+     * Assertions:
+     *
+     * Requested by its content key, the Preview is cached indefinitely. Rewriting the file changes the key. A URL that a page
+     * built before gets the new Preview, which is not cached. Neither is the Preview requested by the new key while a refresh may
+     * be replacing it, or by an unknown key.
+     *
+     * Edge cases:
+     *
+     * The Preview of the Library's own asset, whose URL has no key, is cached indefinitely.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val archive = addExternalFolder("Archive")
+
+    try {
+      val photo = importedPhoto(archive, png(80))
+
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          def get(assetId: String, key: Option[String]): (Seq[Byte], Seq[String]) = {
+            val url = previewUrl(host, repoId, assetId) + key.fold("")(key => s"?c=$key")
+            val response = requests.get(url, cookies = user)
+            response.headers("x-content-type-options") shouldBe Seq("nosniff")
+            (response.bytes.toSeq, response.headers("cache-control"))
+          }
+          def stored = testApp.service.asset.getPreview(photo.persistedId).data.toSeq
+          def keyNow = testApp.service.asset.getById(photo.persistedId).contentKey.get
+          val (forGood, notKept) = (Seq("private, max-age=31536000, immutable"), Seq("no-store"))
+
+          val (firstKey, firstPreview) = (keyNow, stored)
+          get(photo.persistedId, Some(firstKey)) shouldBe (firstPreview, forGood)
+          get(photo.persistedId, Some("0123456789abcdef")) shouldBe (firstPreview, notKept)
+
+          rewrite(archive, "photo.png", png(90))
+          val newKey = keyNow
+          (newKey == firstKey, stored == firstPreview) shouldBe (false, false)
+          get(photo.persistedId, Some(newKey)) shouldBe (stored, forGood)
+          get(photo.persistedId, Some(firstKey)) shouldBe (stored, notKept)
+
+          def mark(to: String): Unit = testApp.txManager.withTransaction {
+            new QueryRunner().update(RequestContext.getConn, s"UPDATE external_file SET refresh_began_at = $to"): Unit
+          }
+          mark("created_at")
+          get(photo.persistedId, Some(newKey)) shouldBe (stored, notKept)
+          mark("NULL")
+          get(photo.persistedId, Some(newKey)) shouldBe (stored, forGood)
+
+          own.contentKey shouldBe None
+          get(own.persistedId, None)._2 shouldBe forGood
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
+  }
+
+  test("The grid, Asset detail and map identify External asset images by content and Library-managed images by ID") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a photo that has coordinates, imported, and an asset of the Library's own with others. The photo is
+     * then given an edited Preview.
+     *
+     * Assertions:
+     *
+     * The photo's cell names its Preview by content key and carries the key. So do its map cell and its Asset detail, as a page
+     * and as JSON, which also names the original by the key. The Library's own asset has its images by its ID alone and no key
+     * anywhere.
+     *
+     * Edge cases:
+     *
+     * The edited Preview is named by its revision, without the key.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val own = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/exif/gps-south-west.jpg"))
+    testApp.service.library.sortAssets(Set(own.persistedId))
+    val archive = addExternalFolder("Archive")
+    val file = Path.of(archive.path, "photo.jpg")
+    Files.copy(IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg").path, file)
+
+    try {
+      val photo = testContext.importExternal(archive, "photo.jpg").head.left.toOption.get
+      val key = photo.contentKey.get
+      key shouldBe photo.checksum.take(16)
+
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          def get(path: String, headers: (String, String)*): String =
+            requests.get(host + path, headers = headers.toMap, cookies = user).text()
+          def imageOf(asset: Asset): String = {
+            val grid = get(s"/htmx/search/r/$repoId")
+            grid.linesIterator.mkString(" ").split("<img ").find(_.startsWith(s"data-asset-id=\"${asset.persistedId}\"")).get
+          }
+          def detail(asset: Asset) = s"/htmx/asset/r/$repoId/modals/asset-detail/${asset.persistedId}"
+          def jsonOf(asset: Asset) = ujson.read(get(detail(asset), "Accept" -> "application/json")).obj
+          def preview(asset: Asset) = s"/content/r/$repoId/preview/${asset.persistedId}"
+          def original(asset: Asset) = s"/content/r/$repoId/file/${asset.persistedId}"
+
+          imageOf(photo) should include(s"data-src=\"${preview(photo)}?c=$key\"")
+          imageOf(photo) should include(s"data-content-key=\"$key\"")
+          imageOf(own) should include(s"data-src=\"${preview(own)}\"")
+          (imageOf(own) should not).include("data-content-key")
+
+          get(detail(photo)) should include(s"data-app-image-detail-url=\"${original(photo)}?c=$key\"")
+          get(detail(photo)) should include(s"data-app-image-detail-content-key=\"$key\"")
+          get(detail(own)) should include(s"data-app-image-detail-url=\"${original(own)}\"")
+          (get(detail(own)) should not).include("data-app-image-detail-content-key")
+          jsonOf(photo)("contentKey").str shouldBe key
+          jsonOf(own).contains("contentKey") shouldBe false
+
+          val cells = ujson.read(get(s"/api/map/r/$repoId/cells?viewport=-90,-180,90,180&zoom=8"))("cells").arr
+          cells.map(cell => cell("assetId").str -> cell("contentKey").strOpt).toMap shouldBe
+            Map(photo.persistedId -> Some(key), own.persistedId -> None)
+
+          testApp.service.assetEdit.save(photo.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), RequestContext.getAccount)
+          testApp.service.editRender.render(photo.persistedId)
+          imageOf(photo) should include(s"data-src=\"${preview(photo)}?v=1\"")
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
+  }
+
+  test("An unreadable original returns 404, just like a missing one") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an External asset and an asset whose original it keeps. The server may then read neither's file. Where the
+     * file system has no such permissions the test is cancelled.
+     *
+     * Assertions:
+     *
+     * Each original is a plain-text 404 that is not cached, whole or in a range, not a 200 whose body breaks off. The Previews
+     * are served, and once the files can be read again, so are the originals.
+     */
+    assume(java.nio.file.FileSystems.getDefault.supportedFileAttributeViews.contains("posix"))
+    val repoId = testContext.persistRepository().persistedId
+    val archive = addExternalFolder("Archive")
+    val dir = java.nio.file.Path.of(archive.path)
+    val shown = java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("beach.jpg"))
+    val external = testContext.importExternal(archive, "beach.jpg").head.left.toOption.get
+    val kept = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
+    val files = List(shown, testApp.service.fileStore.assetFile(kept.persistedId))
+    def permit(permissions: String): Unit = files.foreach(
+      java.nio.file.Files.setPosixFilePermissions(_, java.nio.file.attribute.PosixFilePermissions.fromString(permissions)))
+
+    try
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          permit("---------")
+          // Root reads whatever the permissions say
+          assume(files.forall(file => !java.nio.file.Files.isReadable(file)))
+          for (asset <- List(external, kept)) {
+            for (range <- List(Map.empty, Map("Range" -> "bytes=0-99"))) {
+              val refused =
+                requests.get(fileUrl(host, repoId, asset.persistedId), headers = range, cookies = user, check = false)
+              (refused.statusCode, refused.text()) shouldBe (404, "Not found")
+              refused.headers.contains("cache-control") shouldBe false
+            }
+            requests.get(previewUrl(host, repoId, asset.persistedId), cookies = user).statusCode shouldBe 200
+          }
+          permit("rw-r--r--")
+          for ((asset, file) <- List(external, kept).zip(files))
+            requests.get(fileUrl(host, repoId, asset.persistedId), cookies = user).bytes shouldBe
+              java.nio.file.Files.readAllBytes(file)
+      }
+    finally {
+      permit("rw-r--r--")
+      org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
+    }
+  }
+
   /** An asset of the context repository imported from `images/1.jpg`, its Edit saved `saves` times, each save rendered */
   private def editedAsset(saves: Int, isTriaged: Boolean = false): Asset =
     val asset = testContext.persistAsset(isTriaged = isTriaged)
@@ -714,11 +1087,10 @@ import altitude.core.routes.decorators
     }
     asset
 
-  /** The bytes of an asset's stored edited image of `kind` */
   private def editedBytes(assetId: String, kind: String): Array[Byte] =
     java.nio.file.Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
 
-  test("An edited Preview and a Display image are served at the asset's revision, and not once it has none") {
+  test("The edited Preview and Display image are served at the current revision while an Edit exists") {
 
     /**
      * Setup:
@@ -776,7 +1148,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An earlier revision is redirected, never cached, to the asset's revision, a signed URL keeping its signature") {
+  test("An older revision redirects to the current revision without caching and preserves the signature") {
 
     /**
      * Setup:
@@ -822,7 +1194,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A revision above the asset's, or 0, is a 404, and a revision that is no number, or none for a Display image, a 400") {
+  test("Zero and future revisions return 404, while nonnumeric revisions and a missing Display image revision return 400") {
 
     /**
      * Setup:
@@ -869,7 +1241,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A Guest is served an edited Preview and a Display image only of an asset Browse shows it") {
+  test("Guests can access edited Previews and Display images only for assets visible in Browse") {
 
     /**
      * Setup:
@@ -943,7 +1315,7 @@ import altitude.core.routes.decorators
   private def faceUrl(host: String, repoId: String, faceId: String): String =
     contentUrl(host, repoId, Const.DataStore.FACE, faceId)
 
-  test("View a person's cover image") {
+  test("A Person's cover image can be viewed") {
 
     /**
      * Setup:

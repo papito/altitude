@@ -1,7 +1,7 @@
 /**
  * Builds each server-rendered `[data-choice-menu]` host of a fragment into a trigger and a popover
- * panel. The nav's host is `hx-preserve`, so a nav reload keeps the built one; the guard keeps a
- * re-hydration of the same DOM from building twice.
+ * panel. The Library menu's host is `hx-preserve`, so a nav reload keeps the built one; the guard keeps
+ * a re-hydration of the same DOM from building twice.
  */
 import { buildChoiceMenuCtrl } from "./context-menu-markup.js"
 

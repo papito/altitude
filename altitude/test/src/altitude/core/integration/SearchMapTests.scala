@@ -64,13 +64,14 @@ import altitude.core.util.SearchQuery
 
   private def bounds(query: SearchQuery = searchQuery()): Option[MapBounds] = testApp.service.library.mapBounds(query)
 
-  test("Cells aggregate the plotted points: an asset at its own point, or at its Locations' pins without one") {
+  test("Cells count assets at their own positions and use Location pins for assets without positions") {
 
     /**
      * Setup:
      *
-     * Locations Rome (in the Italy category), Sydney and an empty one. Two assets on one Paris point, a pointless asset in Rome,
-     * another in Rome and Sydney, a London asset also in Rome, and a pointless asset added to Sydney and removed again.
+     * Locations Rome (in the Italy category), Sydney and an empty one. Two assets on one Paris point, an asset without a point in
+     * Rome, another in Rome and Sydney, a London asset also in Rome, and an asset without a point added to Sydney and removed
+     * again.
      *
      * Assertions:
      *
@@ -122,7 +123,7 @@ import altitude.core.util.SearchQuery
     locationSummary(result.locations) shouldEqual List(("Rome", Some("Italy"), 3), ("Sydney", None, 1))
   }
 
-  test("The representative asset of a cell is its newest capture, then the lowest ID; a cell of one carries its asset") {
+  test("A cell shows the newest asset, with ties broken by lowest ID") {
 
     /**
      * Setup:
@@ -161,7 +162,7 @@ import altitude.core.util.SearchQuery
     summary(cellsOf().cells) shouldEqual List((1, alone.persistedId), (2, lowestUndated))
   }
 
-  test("Cells merge by the zoom's cell size, and the zoom is clamped to 0..20") {
+  test("Cells merge according to zoom, which is limited to 0–20") {
 
     /**
      * Setup:
@@ -239,8 +240,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Two assets in Paris, and a pointless one seeded into 5,000 copies, one in ten geotagged. The cells statement over a Paris
-     * viewport, and the grid's capped count scoped to the same box.
+     * Two assets in Paris, and one without a point seeded into 5,000 copies, one in ten geotagged. The cells statement over a
+     * Paris viewport, and the grid's capped count scoped to the same box.
      *
      * Assertions:
      *
@@ -271,7 +272,7 @@ import altitude.core.util.SearchQuery
     withClue(gridPlan)(gridPlan should include("asset_geo"))
   }
 
-  test("The Locations of a viewport are counted from their own members, not from every match", Slow) {
+  test("Viewport Location counts use only their own members", Slow) {
 
     /**
      * Setup:
@@ -387,12 +388,12 @@ import altitude.core.util.SearchQuery
     bounds(root).value.count shouldBe 2
   }
 
-  test("The map follows the Search text: cells, Location counts and bounds are those of the assets the names find") {
+  test("Search text limits which assets contribute to map cells, Location counts and bounds") {
 
     /**
      * Setup:
      *
-     * A Trips folder with a Paris asset that is also in Rome, an unrelated asset in Tokyo, and a pointless asset in Rome.
+     * A Trips folder with a Paris asset that is also in Rome, an unrelated asset in Tokyo, and an asset without a point in Rome.
      *
      * Assertions:
      *

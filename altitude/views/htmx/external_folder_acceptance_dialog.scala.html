@@ -1,0 +1,53 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolderOverview
+@import altitude.core.models.HoldInDetail
+@import altitude.core.util.Util
+
+@* Refreshing an asset detects its Faces again, so the dialog counts the named people it has now. Duplicates
+   leave their assets alone and contribute nobody to that count. *@
+@(overview: ExternalFolderOverview, detail: HoldInDetail)
+
+@hold = @{ detail.hold }
+@anew = @{ hold.changed - hold.copies }
+@people = @{ detail.changedWork.people }
+@title = @{ s"Accept ${Util.counted(hold.changed, "changed file")}" }
+
+<form id="acceptChangedFiles"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@title"
+      data-app-dialog-return-focus="#folderMenuCtrl-@overview.externalFolder.folderId"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.acceptChanges()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <input type="hidden" name="@Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID" value="@overview.externalFolder.persistedId">
+        <input type="hidden" name="@Api.Field.ExternalFolder.SHOWN" value="@hold.bound">
+
+        @if(anew > 0) {
+        <p>
+            @if(anew == 1) {Replace the original for <strong>1 asset</strong>? The old image will be lost. Albums, Locations and the Edit will carry over.} else {Replace the originals for <strong>@Util.counted(anew, "asset")</strong>? The old images will be lost. Albums, Locations and Edits will carry over.}
+        </p>
+        <p>
+            Face detection will run again.
+            @if(people > 0) {
+            @if(anew == 1) {This asset tags} else {These assets tag} @Util.counted(people, "named person", "named people"), and manual face corrections will be lost.
+            } else {
+            Manual face corrections will be lost.
+            }
+        </p>
+        }
+        @if(hold.copies == 1) {<p>Skipping 1 file that matches an existing asset.</p>}
+        @if(hold.copies > 1) {<p>Skipping @Util.count(hold.copies) files that match existing assets.</p>}
+        @if(hold.assets + hold.otherFiles > 0) {<p>Missing files will remain on hold.</p>}
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button warning">Accept changed files</button>}
+</form>

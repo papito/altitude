@@ -73,8 +73,9 @@ function onDragStart(event) {
     clone.id = "dragCloneStandIn"
     // The stand-in lives on <body>, outside `#assets`, where the cell badges lose their pill styling
     // and would render as stray text
-    clone.querySelector(".triage-marker")?.remove()
-    clone.querySelector(".no-date-marker")?.remove()
+    clone
+        .querySelectorAll(".triage-marker, .no-date-marker, .external-badge")
+        .forEach((markerEl) => markerEl.remove())
     clone.style.position = "fixed"
     clone.style.pointerEvents = "none"
     clone.style.left = `${position.left}px`

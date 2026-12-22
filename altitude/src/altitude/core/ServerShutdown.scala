@@ -29,7 +29,6 @@ import scala.concurrent.duration.FiniteDuration
 object ServerShutdown:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  /** How long the requests under way at the stop get to finish */
   val REQUESTS_GRACE: FiniteDuration = 10.seconds
 
   /** The `service-requests-done` phase's timeout: the grace and a margin. Pekko's default of 5 seconds would cut the grace. */
@@ -37,7 +36,8 @@ object ServerShutdown:
 
   /**
    * The `service-stop` phase's timeout, a backstop alone: `Altitude.cleanup()` bounds itself by the Pipeline shutdown timeout
-   * Setting, and past this timeout Pekko would terminate the actor system under the queues still draining.
+   * Setting, and past this timeout Pekko would terminate the actor system under the queues still draining. The Setting has no
+   * upper bound and is given to three drains in turn, so one above about three minutes can reach this timeout.
    */
   val STOP_PHASE_TIMEOUT: FiniteDuration = 10.minutes
 

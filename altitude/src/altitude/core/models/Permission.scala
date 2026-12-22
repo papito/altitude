@@ -13,7 +13,7 @@ enum Permission(val bit: Int, val label: String):
   case EditMetadata extends Permission(4, "Edit metadata")
   case CreateUsers extends Permission(5, "Create Users")
   case CreateGuests extends Permission(6, "Create Guests")
-  case Recycle extends Permission(7, "Recycle")
+  case Recycle extends Permission(7, "Trash")
   case Purge extends Permission(8, "Purge")
   // Saving an asset's Edit, Revert to original and auto-straighten
   case EditImages extends Permission(9, "Edit images")

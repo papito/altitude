@@ -65,7 +65,7 @@ import altitude.core.models.Permissions
     ujson.read(response.text())
   }
 
-  test("The Edit's routes answer its state, a save and the render status") {
+  test("The Edit routes return the state, save result and render status") {
 
     /**
      * Setup:
@@ -130,7 +130,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Edit's state gives the size of the upright original, turned by its EXIF orientation") {
+  test("The Edit state reports the original image size after applying its EXIF orientation") {
 
     /**
      * Setup:
@@ -161,7 +161,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A save built on a stale version is a 409 carrying the current state") {
+  test("Saving against a stale version returns 409 with the current state") {
 
     /**
      * Setup:
@@ -191,7 +191,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A refused Edit, a body that is not one and an asset that cannot be edited are refused") {
+  test("Saving an Edit rejects invalid edits, invalid request bodies and assets that cannot be edited") {
 
     /**
      * Setup:
@@ -237,7 +237,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Auto-straighten answers the Straighten that levels the image's lines, and refuses what cannot be edited") {
+  test("Auto-straighten returns the angle that levels the image and rejects assets that cannot be edited") {
 
     /**
      * Setup:
@@ -248,7 +248,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * Auto-straighten answers an `angle` of 2.7 ± 0.2, the clockwise Straighten that levels the lines, and the same with the
-     * image turned a half turn, where the lines rise the same way. No `recipe`, a `recipe` that is no Edit, and the Video are
+     * image turned a half turn, where the lines rise the same way. No `recipe`, a `recipe` that is not an Edit, and the Video are
      * 400s with an error.
      *
      * Edge cases:
@@ -301,7 +301,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Auto-straighten is a 503 while its every slot is taken, and a 400 for an original no reader decodes") {
+  test("Auto-straighten returns 503 when all slots are busy and 400 when the original cannot be decoded") {
 
     /**
      * Setup:
@@ -336,7 +336,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Edit's routes are a 403 without Edit images and a 404 for another Library's asset") {
+  test("Edit routes return 403 without Edit images and 404 for assets in another Library") {
 
     /**
      * Setup:

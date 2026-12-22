@@ -1,7 +1,11 @@
 package altitude.core.unit
 
+import altitude.test.LoggedLine
 import altitude.test.NominatimStub
+import altitude.test.TestFocus
 import altitude.test.TestSettings
+import ch.qos.logback.classic.Level
+import java.net.ServerSocket
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.DoNotDiscover
 import org.scalatest.OptionValues
@@ -11,6 +15,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.GeocoderException
 import altitude.core.IllegalOperationException
 import altitude.core.models.GeocoderResult
+import altitude.core.models.ServerSettings
 import altitude.core.models.Settings
 import altitude.core.service.GeocoderService
 
@@ -18,15 +23,16 @@ import altitude.core.service.GeocoderService
  * The geocoder proxy against a local Nominatim-compatible stub, with no network: the Setting gate, the request it sends (with the
  * identifying `User-Agent` Nominatim's policy asks for), and what it makes of the answer.
  */
-@DoNotDiscover class GeocoderServiceTests extends AnyFunSuite with BeforeAndAfterAll with OptionValues {
+@DoNotDiscover class GeocoderServiceTests extends AnyFunSuite with BeforeAndAfterAll with OptionValues with TestFocus {
 
   private val stub = NominatimStub()
 
   override def beforeAll(): Unit = stub.start()
   override def afterAll(): Unit = stub.stop()
 
-  private def settings(enabled: Boolean): () => Settings =
-    val snapshot = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> enabled.toString, Settings.MAP_GEOCODER_URL -> stub.url))
+  private def settings(enabled: Boolean): () => ServerSettings =
+    val snapshot =
+      TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> enabled.toString, Settings.MAP_GEOCODER_URL -> stub.url)).server
     () => snapshot
 
   private val nominatimBody: String =
@@ -35,7 +41,7 @@ import altitude.core.service.GeocoderService
       {"place_id": 2, "display_name": "Paris, Texas, United States", "lat": "33.6617962", "lon": "-95.5555130"}
     ]"""
 
-  test("A disabled geocoder refuses every search and says so") {
+  test("A disabled geocoder rejects searches with an explanation") {
 
     /**
      * Setup:
@@ -53,7 +59,7 @@ import altitude.core.service.GeocoderService
     stub.lastQuery shouldBe None
   }
 
-  test("A search asks for JSON with a small limit, identifies itself, and maps the places") {
+  test("The geocoder sends a trimmed JSON search with a result limit and User-Agent and maps results in order") {
 
     /**
      * Setup:
@@ -79,7 +85,7 @@ import altitude.core.service.GeocoderService
     stub.lastUserAgent.value should startWith("Altitude")
   }
 
-  test("A blank query asks nothing of the geocoder") {
+  test("A blank query sends no geocoder request") {
 
     /**
      * Setup:
@@ -115,7 +121,7 @@ import altitude.core.service.GeocoderService
     stub.lastQuery.value should include("q=Rue+de+l%27%C3%89glise+%26+co")
   }
 
-  test("An upstream failure or a body that is not a place list is a GeocoderException") {
+  test("Geocoding throws GeocoderException on an upstream failure or an invalid response body, and logs it at WARN") {
 
     /**
      * Setup:
@@ -124,21 +130,49 @@ import altitude.core.service.GeocoderService
      *
      * Assertions:
      *
-     * Each fails the search with a GeocoderException rather than an empty result.
+     * Each fails the search with a GeocoderException rather than an empty result, and is logged at WARN once.
      */
-    stub.response = (503, "busy")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
+    for ((status, body) <- List((503, "busy"), (200, "<html>not json</html>"), (200, """{"error": "Unable to geocode"}"""))) {
+      withClue(s"[$status $body]: ") {
+        stub.response = (status, body)
+        val lines = LoggedLine.during {
+          intercept[GeocoderException](GeocoderService(settings(enabled = true)).search("Paris"))
+        }
+        lines.count(_.level == Level.WARN) shouldBe 1
+      }
+    }
+  }
+
+  test("An unreachable geocoder gives a generic error and logs the cause without the full URL") {
+
+    /**
+     * Setup:
+     *
+     * A geocoder URL with a key in its query, on a port nothing listens on.
+     *
+     * Assertions:
+     *
+     * The search fails with a GeocoderException whose message, which the map shows, names nothing of the cause: neither its class
+     * nor its message. The cause is logged at WARN with its stack, and no line holds the key.
+     */
+    val closedPort = {
+      val socket = ServerSocket(0);
+      try socket.getLocalPort
+      finally socket.close()
+    }
+    val url = s"http://localhost:$closedPort/search?key=SECRET-KEY"
+    val unreachable = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> url)).server
+
+    val (error, lines) = LoggedLine.capturing {
+      lines =>
+        val error = intercept[GeocoderException](GeocoderService(() => unreachable).search("Paris"))
+        (error, lines())
     }
 
-    stub.response = (200, "<html>not json</html>")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
-    }
-
-    stub.response = (200, """{"error": "Unable to geocode"}""")
-    intercept[GeocoderException] {
-      GeocoderService(settings(enabled = true)).search("Paris")
-    }
+    val causes = lines.filter(_.level == Level.WARN).flatMap(_.cause)
+    causes should have size 1
+    (error.getMessage should not).include(causes.head.getClassName)
+    Option(causes.head.getMessage).foreach(message => (error.getMessage should not).include(message))
+    for (line <- lines) (line.message should not).include("SECRET-KEY")
   }
 }

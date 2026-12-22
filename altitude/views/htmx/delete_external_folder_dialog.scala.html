@@ -1,0 +1,40 @@
+@import java.time.LocalDateTime
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.AssetWork
+@import altitude.core.models.ExternalFolder
+@import altitude.core.models.RecoveryWindow
+@import altitude.core.util.Util
+
+@* Keep focus on the dialog to prevent accidental submission. Return focus to a control that survives deletion.
+   Disable Cancel during the request because it cannot stop the deletion. *@
+@(externalFolder: ExternalFolder, name: String, work: AssetWork, window: RecoveryWindow)
+
+@day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+@until = @{ window.endOf(Util.utcNow.toLocalDateTime) }
+
+<form id="deleteExternalFolder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.DELETE_EXTERNAL_FOLDER_DIALOG_TITLE.format(name) }"
+      data-app-dialog-return-focus="#addExternalFolderBtn"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-delete="@Urls.ExternalFolder.delete()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button">
+    <div class="dialog-body">
+        <input type="hidden" name="@{Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}" value="@externalFolder.persistedId">
+        <p>
+            Delete <strong>@name</strong>?
+            @if(work.assets == 0) {You can restore it from the External folder history until <strong>@day(until)</strong>.} else if(work.assets == 1) {You can restore this folder and its asset from the External folder history until <strong>@day(until)</strong>. After that, the asset will be permanently deleted.} else {You can restore this folder and its assets from the External folder history until <strong>@day(until)</strong>. After that, the assets will be permanently deleted.}
+        </p>
+        <p>With the drive disconnected, Watch folders keep imported files while this folder can be restored. <strong>Purge now</strong> in External folder history ends that protection.</p>
+        <p><strong>The original files at <span class="path">@externalFolder.path</span> will remain untouched.</strong>@if(work.assets > 0) { Adding the directory again instead of restoring it will create new assets.}</p>
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">Delete</button>}
+</form>

@@ -6,7 +6,7 @@
  */
 import { cellsOf } from "../search-results/cells.js"
 import { previewUrl, repointImage } from "../common/content-urls.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 
 export const POLL_INTERVAL_MS = 1000
 export const POLL_TIMEOUT_MS = 60000
@@ -41,7 +41,8 @@ export async function waitForRender({
         } catch (error) {
             failedReads++
             console.warn(
-                `Could not read the render status of ${assetId} (${failedReads} of ${MAX_FAILED_READS}): ${getHttpErrorMessage(error)}`,
+                `Could not read the render status of ${assetId} (${failedReads} of ${MAX_FAILED_READS})`,
+                error,
             )
             if (failedReads >= MAX_FAILED_READS) {
                 return null
@@ -73,10 +74,16 @@ export async function waitForRender({
 
 /** Points every grid cell of `assetId` at its Preview of revision `rev`; answers how many cells changed */
 export function swapGridPreviews({ repoId, assetId, rev }) {
-    const url = previewUrl(repoId, assetId, rev)
     return cellsOf(assetId)
         .map((cellEl) => cellEl.querySelector("img[data-asset-id]"))
-        .filter((imgEl) => imgEl && repointImage(imgEl, url)).length
+        .filter(
+            (imgEl) =>
+                imgEl &&
+                repointImage(
+                    imgEl,
+                    previewUrl(repoId, assetId, rev, imgEl.dataset.contentKey),
+                ),
+        ).length
 }
 
 /** Waits for the render of `editVersion` and swaps the grid's Previews to it; resolves as `waitForRender` does */

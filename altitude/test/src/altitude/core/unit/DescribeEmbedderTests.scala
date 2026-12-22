@@ -51,7 +51,7 @@ import altitude.core.util.OnnxDescribeEmbedder
 
   private def norm(embedding: SceneEmbedding): Double = Math.sqrt(embedding.similarity(embedding))
 
-  test("A float16 of the token-embedding table widens to the float of the same value") {
+  test("Float16 token embeddings convert to floats without changing their values") {
 
     /**
      * Setup:
@@ -88,7 +88,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     widened(0x7e00).isNaN shouldBe true
   }
 
-  test("A SigLIP 2 match probability is a cosine, by the checkpoint's scale and bias") {
+  test("SigLIP 2 converts between match probability and cosine similarity using the checkpoint's scale and bias") {
 
     /**
      * Setup:
@@ -120,7 +120,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     List(0.0, 1.0, -0.1, 1.5).foreach(probability => intercept[IllegalArgumentException](SceneModel.siglip2Cosine(probability)))
   }
 
-  test("Every golden description embeds as the PyTorch model embeds it") {
+  test("Describe embeddings match the PyTorch reference") {
 
     /**
      * Setup:
@@ -189,7 +189,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     }
   }
 
-  test("A description embeds as its normalized text does, whatever its case and whitespace") {
+  test("Describe embedding normalization ignores case and whitespace differences") {
 
     /**
      * Setup:
@@ -233,7 +233,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     }
   }
 
-  test("The cache holds the descriptions used last, up to its size") {
+  test("The Describe cache keeps the most recently used descriptions up to its size limit") {
 
     /**
      * Setup:
@@ -261,7 +261,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     }
   }
 
-  test("The text tower opens on the first description, once, however many threads ask at once") {
+  test("Concurrent requests initialize the text encoder once, on the first description") {
 
     /**
      * Setup:
@@ -310,7 +310,7 @@ import altitude.core.util.OnnxDescribeEmbedder
     finally pool.shutdownNow()
   }
 
-  test("Closing waits for the passes under way, and a closed embedder refuses") {
+  test("Closing the embedder waits for active passes and rejects later requests") {
 
     /**
      * Setup:

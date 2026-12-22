@@ -40,6 +40,7 @@ object FieldConst:
     val NEW_LIBRARY_PERMISSIONS = "new_library_permissions"
     val CREATED_BY_ACCOUNT_ID = "created_by_account_id"
     val LAST_LOGIN_AT = "last_login_at"
+    val SHORTCUTS = "shortcuts"
     // Error keys of the account rules for what has no column: the password and the grants
     val PASSWORD = "password"
     val GRANTS = "grants"
@@ -90,6 +91,7 @@ object FieldConst:
     val CHECKSUM = "checksum"
     val ASSET_TYPE = "asset_type"
     val FOLDER_ID = "folder_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
     val WIDTH = "width"
     val HEIGHT = "height"
     val AREA_SIZE = "area_size"
@@ -103,6 +105,7 @@ object FieldConst:
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
     val IS_PURGED = "is_purged"
+    val IS_RECOVERABLE = "is_recoverable"
     val IS_PIPELINE_PROCESSED = "is_pipeline_processed"
     val ORIGINAL_CREATED_AT = "original_created_at"
     val ORIGINAL_CREATED_AT_SOURCE = "original_created_at_source"
@@ -155,6 +158,7 @@ object FieldConst:
     val CHILDREN = "children"
     val IS_RECYCLED = "is_recycled"
     val IS_TRIAGED = "is_triaged"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
 
     object Name:
       val ROOT = "root"
@@ -175,8 +179,10 @@ object FieldConst:
     val SOURCE = "source"
     val NAME = "name"
     val WATCH_FOLDER_ID = "watch_folder_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
     val ACCOUNT_ID = "account_id"
     val DEST_FOLDER_ID = "dest_folder_id"
+    val DEST_PATH = "dest_path"
     val EXPECTED_FILES = "expected_files"
     val IS_COMPLETE = "is_complete"
     val CLOSED_AT = "closed_at"
@@ -190,25 +196,106 @@ object FieldConst:
     val ASSET_ID = "asset_id"
     val SIZE_BYTES = "size_bytes"
 
-  object WatchFolder:
-    val NAME = "name"
-    val NAME_SORT = "name_sort"
+  object ScannedDirectory:
     val PATH = "path"
-    val DEST_FOLDER_ID = "dest_folder_id"
-    val DELETES_IMPORTED = "deletes_imported"
     val IS_PAUSED = "is_paused"
     val ACCOUNT_ID = "account_id"
     val STATUS_REASON = "status_reason"
     val LAST_SCAN_AT = "last_scan_at"
 
-  object WatchFolderFile:
-    val WATCH_FOLDER_ID = "watch_folder_id"
+  object WatchFolder:
+    export ScannedDirectory.*
+    val NAME = "name"
+    val NAME_SORT = "name_sort"
+    val DEST_FOLDER_ID = "dest_folder_id"
+    val DELETES_IMPORTED = "deletes_imported"
+
+  /** The columns of the memory of every kind of scanned directory, a Watch folder's and an External folder's */
+  object ScannedFile:
     val REL_PATH = "rel_path"
     val SIZE_BYTES = "size_bytes"
     val MODIFIED_AT = "modified_at"
     val STATE = "state"
     val ATTEMPTS = "attempts"
+
+  object WatchFolderFile:
+    export ScannedFile.*
+    val WATCH_FOLDER_ID = "watch_folder_id"
     val LAST_SEEN_AT = "last_seen_at"
+
+  object ExternalFolder:
+    export ScannedDirectory.*
+    // No column of it: its top folder has the name. It is the field a refused one is named by
+    val NAME = "name"
+    val FOLDER_ID = "folder_id"
+    val SCAN_NOTE = "scan_note"
+    val HELD_UP_TO = "held_up_to"
+    val IS_PATH_UNPROVEN = "is_path_unproven"
+    val IS_REMOVED = "is_removed"
+    val REMOVED_AT = "removed_at"
+    val IS_PURGED = "is_purged"
+
+  object ExternalFile:
+    export ScannedFile.*
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val FOUND_AT = "found_at"
+    val GONE_AT = "gone_at"
+    val MAYBE_SEEN_AT = "maybe_seen_at"
+    val CHANGED_AT = "changed_at"
+    val VOLUME = "volume"
+    val CHECKSUM = "checksum"
+    val NEW_CHECKSUM = "new_checksum"
+    val IS_SAME_PICTURE = "is_same_picture"
+    val ACCEPTED_CHECKSUM = "accepted_checksum"
+    val REFRESH_BEGAN_AT = "refresh_began_at"
+    val ASSET_ID = "asset_id"
+
+  object ExternalClosedDirectory:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REL_PATH = "rel_path"
+    val LOOK = "look"
+    val FOUND_AT = "found_at"
+
+  object ExternalRemoval:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REMOVED_AT = "removed_at"
+    val LOST_AT = "lost_at"
+    val ASSETS = "assets"
+    val FILES = "files"
+
+  object RecoverableAsset:
+    val ASSET_ID = "asset_id"
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val REL_PATH = "rel_path"
+    val SIZE_BYTES = "size_bytes"
+    val VOLUME = "volume"
+
+  object RecoverableMembership:
+    val ASSET_ID = "asset_id"
+    val ALBUM_ID = "album_id"
+    val LOCATION_ID = "location_id"
+
+  object RecoverableCover:
+    val PERSON_ID = "person_id"
+    val FACE_ID = "face_id"
+    val GIVEN_FACE_ID = "given_face_id"
+
+  object ExternalHistory:
+    val EXTERNAL_FOLDER_ID = "external_folder_id"
+    val NAME = "name"
+    val PATH = "path"
+    val KIND = "kind"
+    val ACTOR = "actor"
+    val REASON = "reason"
+    val PARAMS = "params"
+    val ASSETS = "assets"
+
+  object ExternalHistoryFile:
+    val ENTRY_ID = "entry_id"
+    val REL_PATH = "rel_path"
+    val ASSET_ID = "asset_id"
+    val REASON = "reason"
+    val PARAMS = "params"
 
   object Location:
     val CATEGORY_ID = "category_id"

@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.StatementCall
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -39,6 +40,9 @@ import altitude.core.ValidationException
 import altitude.core.VideoException
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.Asset
+import altitude.core.models.ExternalFolder
+import altitude.core.models.ExternalFolderSpec
+import altitude.core.models.Folder
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
 import altitude.core.models.ImportOutcome
@@ -47,10 +51,14 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Settings
 import altitude.core.models.Stats
+import altitude.core.models.User
+import altitude.core.models.WatchFolder
+import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.util.Query
 import altitude.core.util.SortKey
+import altitude.core.util.Util
 
 /** The Import record: an Import and its Import files, their outcomes, the Import's counters and its closing */
 @DoNotDiscover class ImportServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
@@ -63,7 +71,6 @@ import altitude.core.util.SortKey
     (opened, paths.toList.map(path => imports.addFile(opened.persistedId, path, sizeBytes = 10)))
   }
 
-  /** The Import as stored now */
   private def stored(anImport: Import): Import = imports.getById(anImport.persistedId)
 
   /** The Import's counters as stored now: pending, imported, duplicate, unsupported, failed */
@@ -72,10 +79,23 @@ import altitude.core.util.SortKey
     (now.pending, now.imported, now.duplicate, now.unsupported, now.failed)
   }
 
+  /** An upload's Import into the folder, closed with no file */
+  private def closedInto(folder: Folder): Import = {
+    val opened = imports.open(ImportSource.Upload, destFolderId = folder.id)
+    imports.close(opened.persistedId)
+    opened
+  }
+
+  /** The Import's destination as stored now: the folder, or the path of one deleted for good */
+  private def destinationOf(anImport: Import): (Option[String], Option[String]) = {
+    val now = stored(anImport)
+    (now.destFolderId, now.destPath)
+  }
+
   /** The Import file as stored now, among the files of its Import */
   private def stored(file: ImportFile): ImportFile = testContext.importFiles(file.importId).find(_.id == file.id).get
 
-  test("An Import opened with the number of files to expect keeps it") {
+  test("An Import retains the expected file count supplied when it opens") {
 
     /**
      * Setup:
@@ -115,7 +135,7 @@ import altitude.core.util.SortKey
     testContext.imports.size shouldBe 4
   }
 
-  test("An opened Import is in progress, with the account that delivers it, its name and its destination") {
+  test("A new Import is in progress and records its importer, name and destination") {
 
     /**
      * Setup:
@@ -220,7 +240,7 @@ import altitude.core.util.SortKey
     counters(opened) shouldBe (2, 0, 0, 0, 0)
   }
 
-  test("Settling a file gives it its outcome and moves it from pending to that outcome in the Import's counters") {
+  test("Settling a file records its outcome and moves it from the pending count to the outcome count") {
 
     /**
      * Setup:
@@ -271,24 +291,24 @@ import altitude.core.util.SortKey
     intercept[IllegalArgumentException](imports.settle(failed.persistedId, ImportOutcome.Pending))
   }
 
-  test("A file the pipeline dropped is settled by the cause it was dropped for") {
+  test("An Import file dropped by the pipeline records the reason it was dropped") {
 
     /**
      * Setup:
      *
      * An asset in Triage, and an Import's files each dropped for one cause: a duplicate of that asset, a duplicate of an asset
-     * not there, an unsupported type, an undecodable image and Video, a storage error, a gone importer, an unexpected exception
-     * whose message names a path, a Scene embedder closed by a stop, and no cause.
+     * not there, an unsupported type, an undecodable image and Video, a storage error, a missing importer, an unexpected
+     * exception whose message names a path, a Scene embedder closed by a stop, and no cause.
      *
      * Assertions:
      *
      * The duplicate points at the asset with "Triage" as reason. The duplicate of nothing is failed, its copy not in the Library.
-     * The unsupported type is unsupported, and every other cause failed with its named reason. The closed embedder's file reads
-     * as the files a stop leaves pending do after the next start: interrupted by a restart.
+     * The unsupported type is unsupported, and every other cause failed with its named reason. The closed embedder's file gets
+     * the reason that files left pending by a stop get at the next start: interrupted by a restart.
      *
      * Edge cases:
      *
-     * An unexpected exception is recorded by its class alone, never its message, and no cause as an unknown error.
+     * An unexpected exception is recorded as an unknown error, as a missing cause is, without its class or message.
      */
     val existing = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     val copy = testContext.makeAsset().copy(checksum = existing.checksum)
@@ -305,9 +325,9 @@ import altitude.core.util.SortKey
         other,
         Some(ImporterUnavailableException(Const.Msg.Err.IMPORTER_GONE)),
         (ImportOutcome.Failed, Some(Const.Msg.Err.IMPORTER_GONE), None)),
-      (other, Some(new IllegalStateException("/secret/path")), (ImportOutcome.Failed, Some("IllegalStateException"), None)),
+      (other, Some(new IllegalStateException("/secret/path")), (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None)),
       (other, Some(SceneEmbedderClosedException()), (ImportOutcome.Failed, Some("Interrupted by a restart"), None)),
-      (other, None, (ImportOutcome.Failed, Some("Unknown error"), None))
+      (other, None, (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None))
     )
     val (opened, files) = importOf(causes.indices.map(index => s"$index.jpg")*)
 
@@ -361,7 +381,7 @@ import altitude.core.util.SortKey
     intercept[NotFoundException](imports.close("no-such-import"))
   }
 
-  test("Two files of one Import settling at once are both counted, and the second closes the Import") {
+  test("Concurrently settling two files counts both and closes the Import when the second finishes") {
 
     /**
      * Setup:
@@ -391,7 +411,7 @@ import altitude.core.util.SortKey
     stored(two).outcome shouldBe ImportOutcome.Failed
   }
 
-  test("The Import history lists the Imports in progress first, then the newest first, as many as it is asked for") {
+  test("Import history lists active Imports first, then the newest remaining Imports, up to the requested limit") {
 
     /**
      * Setup:
@@ -429,7 +449,7 @@ import altitude.core.util.SortKey
     top(10) shouldBe (List(secondOpen.id, firstOpen.id, secondClosed.id, firstClosed.id), 4)
   }
 
-  test("The Import history's statements read its indexes, with no sort of the whole history") {
+  test("Import history uses indexes and avoids sorting the entire history") {
 
     /**
      * Setup:
@@ -459,7 +479,7 @@ import altitude.core.util.SortKey
         template.persistedId
       )
     } {
-      // Every page all-visible, as vacuuming leaves a table and seeded rows never are, so the count reads an index alone
+      // Marks every page all-visible, as a vacuum does and seeding does not, so the count reads an index alone
       if (isPostgres) {
         update("UPDATE pg_class SET relallvisible = relpages WHERE relname = ?", "import")
         update("SET LOCAL enable_bitmapscan = off")
@@ -467,7 +487,7 @@ import altitude.core.util.SortKey
       dao.listStatements(shown = 20).map((sql, values) => lookupPlanOf(sql, values))
     }
 
-    // A sort of everything below the node; a sort within one moment's Imports reads otherwise
+    // A sort of everything below the node; a sort within one moment's Imports is worded differently
     val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
     plans.foreach {
       plan =>
@@ -482,7 +502,7 @@ import altitude.core.util.SortKey
     withClue(closed)(closed should include("import_01"))
   }
 
-  test("The Import history names who delivered each Import, where its files went and whether a restart interrupted it") {
+  test("Import history shows who delivered each Import, its destination and whether a restart interrupted it") {
 
     /**
      * Setup:
@@ -546,7 +566,85 @@ import altitude.core.util.SortKey
     top.total shouldBe 3
   }
 
-  test("An Import's files are read from the first in path order, a number at a time, all of them or those of one outcome") {
+  test("Import history preserves the destination path after its folder is permanently deleted") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon and Porto, with a closed Import into each of the two, and a closed Import into
+     * Triage. Porto is then renamed to Oporto, Trips deleted, and the sweep of spent folders run.
+     *
+     * Assertions:
+     *
+     * The sweep deletes the four folders. The history says the full path of each Import's folder while the folder is live, in the
+     * Trash and gone: Lisbon's is the same throughout, and Porto's has the new name from the rename on.
+     *
+     * Edge cases:
+     *
+     * The Import into Triage has no destination throughout, so a folder gone is never shown as Triage, nor Triage as a folder.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val List(lisbon, porto) = List("Lisbon", "Porto").map(folders.add(_, year.id)): @unchecked
+    val intoTriage = imports.open(ImportSource.Upload)
+    imports.close(intoTriage.persistedId)
+    val opened = List(closedInto(lisbon), closedInto(porto), intoTriage)
+    def shown: List[Option[String]] = {
+      val destinations = imports.history(shown = 10).entries.map(entry => entry.anImport.id -> entry.destination).toMap
+      opened.map(anImport => destinations(anImport.id))
+    }
+
+    shown shouldBe List(Some("Trips › 2024 › Lisbon"), Some("Trips › 2024 › Porto"), None)
+
+    folders.rename(porto.persistedId, "Oporto")
+    val renamed = List(Some("Trips › 2024 › Lisbon"), Some("Trips › 2024 › Oporto"), None)
+    shown shouldBe renamed
+
+    testApp.service.library.deleteFolderById(trips.persistedId)
+    shown shouldBe renamed
+
+    folders.deleteSpent() shouldBe 4
+    shown shouldBe renamed
+  }
+
+  test("Import history reads its destination paths in one statement") {
+
+    /**
+     * Setup:
+     *
+     * A closed Import into Trips, and the history read. Then closed Imports into Lisbon, in Trips, into Work, another into Trips
+     * and one into the Library's top level, and the history read again.
+     *
+     * Assertions:
+     *
+     * The second read runs as many statements as the first, and says the path of each Import into a folder, through its parent
+     * for one nested in another.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val (lisbon, work) = (folders.add("Lisbon", trips.id), folders.add("Work"))
+    val root = folders.getById(testContext.repository.rootFolderId)
+    def read: (Map[Option[String], Option[String]], Int) = testApp.txManager.asReadOnly {
+      var destinations = Map.empty[Option[String], Option[String]]
+      val calls = StatementCall.during {
+        destinations = imports.history(shown = 10).entries.map(entry => entry.anImport.id -> entry.destination).toMap
+      }
+      (destinations, calls.count(_.isRun))
+    }
+    val first = closedInto(trips)
+    val (_, statements) = read
+
+    val later = List(lisbon, work, trips).map(closedInto)
+    closedInto(root): Unit
+    val (destinations, statementsLater) = read
+
+    statementsLater shouldBe statements
+    (first :: later).map(anImport => destinations(anImport.id)) shouldBe
+      List("Trips", "Trips › Lisbon", "Work", "Trips").map(Some(_))
+  }
+
+  test("Import files paginate in path order and can be filtered by outcome") {
 
     /**
      * Setup:
@@ -587,7 +685,7 @@ import altitude.core.util.SortKey
     intercept[NotFoundException](imports.filesShown(theirs.persistedId, None, 3))
   }
 
-  test("A change to an Import is told once it has committed, with the Import as committed, and never when it rolls back") {
+  test("Import changes are announced only after commit, with the committed state") {
 
     /**
      * Setup:
@@ -635,7 +733,7 @@ import altitude.core.util.SortKey
     counts.drop(1).distinct shouldBe List((0, 0, 1, false))
   }
 
-  test("An Import file keeps its path and outcome when its asset is purged, and points at no asset after") {
+  test("Purging an asset clears its Import file's asset reference and preserves the path and outcome") {
 
     /**
      * Setup:
@@ -746,7 +844,7 @@ import altitude.core.util.SortKey
     query("SELECT count(*) AS n FROM import_file WHERE import_id = ?", anImport.persistedId).head("n").toString.toInt
   }
 
-  test("The prune deletes the closed Imports older than the Import history Setting, with their Import files", Focused) {
+  test("Pruning deletes closed Imports older than the Import history Setting and removes their files") {
 
     /**
      * Setup:
@@ -763,7 +861,7 @@ import altitude.core.util.SortKey
      *
      * The Import in progress stays, however old, with its pending file: only a closed Import is history.
      */
-    testApp.settings.current.importHistoryDays shouldBe 90
+    testApp.settings.server.importHistoryDays shouldBe 90
     val first = testContext.repository
     val (expired, _) = closedImport(days = 90, minutes = 1)
     val (recent, recentFile) = closedImport(days = 89, minutes = 24 * 60 - 1)
@@ -789,7 +887,7 @@ import altitude.core.util.SortKey
     fileRows(theirs) shouldBe 0
   }
 
-  test("The prune follows the Import history Setting as saved, and keeps every Import when it is 0") {
+  test("Pruning uses the current Import history Setting and keeps every Import when it is zero") {
 
     /**
      * Setup:
@@ -818,7 +916,7 @@ import altitude.core.util.SortKey
     stored(recentFile).outcome shouldBe ImportOutcome.Imported
   }
 
-  test("A startup fails what a restart interrupted, then prunes the Import history") {
+  test("Startup fails work interrupted by the restart before pruning Import history") {
 
     /**
      * Setup:
@@ -856,7 +954,7 @@ import altitude.core.util.SortKey
     stored(recentFile).outcome shouldBe ImportOutcome.Imported
   }
 
-  test("A prune that fails at startup does not stop the startup") {
+  test("A pruning failure does not prevent startup") {
 
     /**
      * Setup:
@@ -909,7 +1007,7 @@ import altitude.core.util.SortKey
     counters(opened) shouldBe (1, 0, 0, 0, 0)
   }
 
-  test("Another repository's Import and Import files are neither read nor changed, and its asset settles no file") {
+  test("Imports and files from another Library cannot be read or changed, and their assets cannot settle local files") {
 
     /**
      * Setup:
@@ -951,7 +1049,7 @@ import altitude.core.util.SortKey
   private def stagedImage(): Path =
     testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
 
-  test("An Import is not opened into a folder in the Trash") {
+  test("An Import cannot open with a destination in Trash") {
 
     /**
      * Setup:
@@ -971,7 +1069,586 @@ import altitude.core.util.SortKey
     testContext.imports.size shouldBe 0
   }
 
-  test("An upload's Import with a destination takes Organize as well as Import") {
+  test("Permanently deleting the destination of a closed Import clears its reference and retains the last known path") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon, with a closed Import into Lisbon and another into Trips. Lisbon is then renamed to
+     * Lisboa, and Trips deleted.
+     *
+     * Assertions:
+     *
+     * While the folders are in the Trash each Import keeps its destination and stores no path. The sweep deletes the three
+     * folders; each Import then has no destination and its folder's full path as it was last, Lisboa's under its new name.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val lisbon = folders.add("Lisbon", year.id)
+    val (intoLisbon, intoTrips) = (closedInto(lisbon), closedInto(trips))
+    folders.rename(lisbon.persistedId, "Lisboa")
+    testApp.service.library.deleteFolderById(trips.persistedId)
+    destinationOf(intoLisbon) shouldBe (lisbon.id, None)
+
+    folders.deleteSpent() shouldBe 3
+
+    destinationOf(intoLisbon) shouldBe (None, Some("Trips › 2024 › Lisboa"))
+    destinationOf(intoTrips) shouldBe (None, Some("Trips"))
+  }
+
+  test("An active Import keeps its destination in Trash, fails its files and sends none to Triage") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon, with an upload into Lisbon in progress and a closed Import into it. Trips is deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes neither folder, and both Imports keep Lisbon as their destination. The next file of the upload fails with
+     * the destination in the Trash, and no asset is made of it, in Triage or anywhere.
+     *
+     * Edge cases:
+     *
+     * Once the upload is closed, the next sweep deletes both folders, and both Imports keep Lisbon's path.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    val upload = imports.openUpload(destFolderId = lisbon.id)
+    val closed = closedInto(lisbon)
+    testApp.service.library.deleteFolderById(trips.persistedId)
+
+    folders.deleteSpent() shouldBe 0
+
+    for (anImport <- List(upload, closed)) destinationOf(anImport) shouldBe (lisbon.id, None)
+    val file = imports.upload(upload.persistedId, "photo.jpg", stagedImage())
+    (file.outcome, file.reason) shouldBe (ImportOutcome.Failed, Some(Const.Msg.Err.DESTINATION_IN_TRASH))
+    testApp.service.asset.queryAll(new Query()).records shouldBe empty
+
+    imports.close(upload.persistedId)
+
+    folders.deleteSpent() shouldBe 2
+    for (anImport <- List(upload, closed)) destinationOf(anImport) shouldBe (None, Some("Trips › Lisbon"))
+  }
+
+  test("Folder cleanup leaves Imports into Triage or live folders untouched") {
+
+    /**
+     * Setup:
+     *
+     * Closed Imports into Triage, into a live folder Trips and into a folder Gone, which is then deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Gone and stores its path on its own Import alone. The one into Triage still has no destination and no
+     * path, and the one into Trips still its destination.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val gone = folders.add("Gone")
+    val intoTriage = imports.open(ImportSource.Upload)
+    imports.close(intoTriage.persistedId)
+    val (intoTrips, intoGone) = (closedInto(trips), closedInto(gone))
+    testApp.service.library.deleteFolderById(gone.persistedId)
+
+    folders.deleteSpent() shouldBe 1
+
+    destinationOf(intoGone) shouldBe (None, Some("Gone"))
+    destinationOf(intoTriage) shouldBe (None, None)
+    destinationOf(intoTrips) shouldBe (trips.id, None)
+  }
+
+  test("Releasing deleted folders stores each path only on closed Imports to that folder") {
+
+    /**
+     * Setup:
+     *
+     * Two closed Imports and one in progress into Trips, a closed one into Work and a closed one into Home. Trips and Work are
+     * released, first with another Library as the context.
+     *
+     * Assertions:
+     *
+     * From the other Library nothing is written. From their own, the three closed Imports have the path given for their folder
+     * and no destination.
+     *
+     * Edge cases:
+     *
+     * The Import in progress keeps its destination, by which its next file is sorted, and the Import into Home keeps its own.
+     * With no folders, nothing is written.
+     */
+    val first = testContext.repository
+    val List(trips, work, home) = List("Trips", "Work", "Home").map(testApp.service.folder.add(_)): @unchecked
+    val intoTrips = List.fill(2)(closedInto(trips))
+    val inProgress = imports.open(ImportSource.Upload, destFolderId = trips.id)
+    val (intoWork, intoHome) = (closedInto(work), closedInto(home))
+    def release(paths: Map[String, String]): Int =
+      testApp.txManager.withTransaction(testApp.DAO.imports.releaseDestinations(paths))
+    val paths = Map(trips.persistedId -> "Trips, as it was", work.persistedId -> "Work, as it was")
+
+    switchContextRepo(testContext.persistRepository())
+    release(paths) shouldBe 0
+
+    switchContextRepo(first)
+    release(Map.empty) shouldBe 0
+    release(paths) shouldBe 3
+
+    intoTrips.foreach(destinationOf(_) shouldBe (None, Some("Trips, as it was")))
+    destinationOf(intoWork) shouldBe (None, Some("Work, as it was"))
+    destinationOf(inProgress) shouldBe (trips.id, None)
+    destinationOf(intoHome) shouldBe (home.id, None)
+  }
+
+  test("The database rejects an Import with both a live folder reference and a stored deleted-folder path") {
+
+    /**
+     * Setup:
+     *
+     * A closed Import into Trips.
+     *
+     * Assertions:
+     *
+     * A path beside its folder is refused, and the Import stays as it was. The path in place of the folder is accepted.
+     */
+    val trips = testApp.service.folder.add("Trips")
+    val intoTrips = closedInto(trips)
+    def store(change: String): Unit =
+      testApp.txManager.withTransaction(update(s"UPDATE import SET $change WHERE id = ?", intoTrips.persistedId))
+
+    intercept[SQLException](store("dest_path = 'Trips'"))
+    destinationOf(intoTrips) shouldBe (trips.id, None)
+
+    store("dest_path = 'Trips', dest_folder_id = NULL")
+    destinationOf(intoTrips) shouldBe (None, Some("Trips"))
+  }
+
+  test("A failed folder cleanup leaves all folders and Import destinations intact") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon, with a closed Import into each. Trips is deleted, and the database refuses to delete its row.
+     *
+     * Assertions:
+     *
+     * The sweep fails. Lisbon, whose delete the database allows, is still there, and both Imports have their destinations and no
+     * path.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    val (intoLisbon, intoTrips) = (closedInto(lisbon), closedInto(trips))
+    testApp.service.library.deleteFolderById(trips.persistedId)
+
+    val allowDeleting = refuse("DELETE", "folder", trips.persistedId)
+    try intercept[SQLException](folders.deleteSpent())
+    finally allowDeleting()
+
+    folders.getById(lisbon.persistedId).isRecycled shouldBe true
+    destinationOf(intoLisbon) shouldBe (lisbon.id, None)
+    destinationOf(intoTrips) shouldBe (trips.id, None)
+  }
+
+  /**
+   * On PostgreSQL, two closed Imports of the context account into the folders, and of the Watch folder or the External folder if
+   * given: `low`, with the lower ID, and `high`. `high`'s row comes first in the table's physical order, so a write that finds
+   * the two by one of their keys, or by a scan of the table, reaches it first. `low` is the older unless `isHighOlder`.
+   */
+  private def closedOutOfIdOrder(
+      lowInto: Folder,
+      highInto: Folder,
+      isHighOlder: Boolean = false,
+      watchFolder: Option[WatchFolder] = None,
+      externalFolder: Option[ExternalFolder] = None): (Import, Import) = {
+    def closed(id: String, into: Folder): Import = {
+      val added = testApp.txManager.withTransaction {
+        testApp.DAO.imports.add(
+          Import(
+            id = Some(id),
+            source =
+              if (watchFolder.isDefined) ImportSource.WatchFolder
+              else if (externalFolder.isDefined) ImportSource.ExternalFolder
+              else ImportSource.Upload,
+            watchFolderId = watchFolder.flatMap(_.id),
+            externalFolderId = externalFolder.flatMap(_.id),
+            accountId = RequestContext.getAccount.id,
+            destFolderId = into.id
+          ))
+      }
+      imports.close(id)
+      added
+    }
+    val List(lowId, highId) = List.fill(2)(java.util.UUID.randomUUID.toString).sorted: @unchecked
+    val (low, high) = (closed(lowId, lowInto), closed(highId, highInto))
+
+    // Each write puts a row at a new place in the table: after the last one written, or earlier where there is room. `high` is
+    // written once, then `low` until it comes after `high`. One transaction does it all, so this ends: no place that `low`
+    // leaves is free again, and each write that lands before `high` leaves one place fewer there. With a transaction for each
+    // write, a place just left could be reused, and the two could stay in the wrong order forever.
+    testApp.txManager.withTransaction {
+      def place(anImport: Import, isOlder: Boolean): Unit = age(anImport, days = if (isOlder) 300 else 200)
+      def first = query("SELECT id FROM import WHERE id IN (?, ?) ORDER BY ctid LIMIT 1", lowId, highId).head("id")
+
+      place(high, isOlder = isHighOlder)
+      place(low, isOlder = !isHighOlder)
+      while (first == lowId) place(low, isOlder = !isHighOlder)
+    }
+    (low, high)
+  }
+
+  /** A Watch folder of the context account, on a directory that does not exist, which nothing scans */
+  private def addWatchFolder(): WatchFolder = testApp.txManager.withTransaction {
+    testApp.DAO.watchFolder.add(
+      WatchFolder(
+        name = "Phone sync",
+        path = s"/no-such-directory/${java.util.UUID.randomUUID}",
+        accountId = RequestContext.getAccount.persistedId))
+  }
+
+  /** Deletes the closed Imports opened more than 100 days ago, finding them from the oldest by `import_01`, as in a long history */
+  private def pruneByAge(): Unit = {
+    for (scan <- List("seqscan", "bitmapscan")) update(s"SET LOCAL enable_$scan = off")
+    testApp.DAO.imports.deleteClosedBefore(OffsetDateTime.now(ZoneOffset.UTC).minusDays(100)): Unit
+  }
+
+  /** Holds the Import's row while the writers start in order, each waiting, then releases it (`whileHolding`) */
+  private def whileHoldingRow(anImport: Import)(writers: (() => Unit)*): Unit =
+    whileHolding(query("SELECT id FROM import WHERE id = ? FOR UPDATE", anImport.persistedId): Unit)(writers*)
+
+  test("Recording a file failure on arrival and deleting the uploader's account can commit concurrently") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a User with an asset and an upload in progress. A third transaction holds the asset while an Admin's delete
+     * of the User waits on it, holding the account; then the upload fails a file whose path holds a NUL; then the asset is let go
+     * (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The failed file is recorded and counted without a wait, and the delete commits: the asset is the Admin's, and the Import
+     * names no account.
+     *
+     * Edge cases:
+     *
+     * The Import's row is written once, so it share-locks no account that the delete holds (**Lock order**), which then waits for
+     * the Import.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val admin = testContext.persistAdmin()
+    val uploader = testContext.persistUser()
+    val asset = testContext.insertAsset(testContext.makeAsset(user = Some(uploader)))
+    val upload = RequestContext.account.withValue(Some(uploader))(imports.openUpload())
+
+    whileHolding(query("SELECT id FROM asset WHERE id = ? FOR UPDATE", asset.persistedId): Unit)(
+      () => testApp.service.user.delete(admin.persistedId, uploader.persistedId): Unit,
+      ends(RequestContext.account.withValue(Some(uploader))(imports.failOnArrival(upload.persistedId, "a\u0000.jpg", 10)): Unit)
+    )
+
+    testContext.importFiles(upload.persistedId).map(file => (file.relPath, file.outcome)) shouldBe
+      List(("a\\u0000.jpg", ImportOutcome.Failed))
+    (counters(upload), stored(upload).accountId) shouldBe ((0, 0, 0, 0, 1), None)
+    testApp.service.asset.getById(asset.persistedId).ownerUserId shouldBe admin.persistedId
+  }
+
+  test("Deleting an account can commit concurrently with folder cleanup or pruning that updates its Imports") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports of an account, the one of the higher ID first in the table, into two folders, one in the
+     * other, both deleted. A third transaction holds the Import of the lower ID while a sweep of the spent folders starts and
+     * waits on it; then an Admin, in another Library, deletes the account, and waits; then the Import is let go (`whileHolding`).
+     * Then the same with another account, and a prune of its Imports in place of the sweep.
+     *
+     * Assertions:
+     *
+     * None fails. Each account is gone. The folders are gone too, their Imports naming no account and keeping the paths, and the
+     * pruned Imports are gone.
+     *
+     * Edge cases:
+     *
+     * The delete finds the Imports in the table's order, the sweep and the prune the lower ID first. A delete that let its
+     * foreign key clear them in the order it finds them would hold the higher ID while waiting on the lower, which the sweep or
+     * the prune holds while waiting on the higher: a deadlock.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val admin = testContext.persistAdmin()
+    val (library, elsewhere) = (testContext.repository, testContext.persistRepository())
+    def deleteAccount(account: User): Unit =
+      RequestContext.repository.withValue(Some(elsewhere)) {
+        testApp.service.user.delete(admin.persistedId, account.persistedId): Unit
+      }
+    switchContextRepo(library)
+
+    val sweptOf = testContext.persistUser()
+    switchContextUser(sweptOf)
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    val (inLisbon, inTrips) = closedOutOfIdOrder(lowInto = lisbon, highInto = trips)
+    testApp.service.library.deleteFolderById(trips.persistedId)
+    switchContextUser(admin)
+
+    whileHoldingRow(inLisbon)(() => folders.deleteSpent() shouldBe 2, () => deleteAccount(sweptOf))
+
+    for (anImport <- List(inLisbon, inTrips)) stored(anImport).accountId shouldBe None
+    List(inLisbon, inTrips).map(destinationOf) shouldBe List((None, Some("Trips › Lisbon")), (None, Some("Trips")))
+
+    val prunedOf = testContext.persistUser()
+    switchContextUser(prunedOf)
+    val home = folders.add("Home")
+    val (older, newer) = closedOutOfIdOrder(lowInto = home, highInto = home)
+    switchContextUser(admin)
+
+    whileHoldingRow(older)(() => pruneByAge(), () => deleteAccount(prunedOf))
+
+    for (anImport <- List(older, newer)) intercept[NotFoundException](stored(anImport))
+    val left = testApp.txManager.asReadOnly(testApp.DAO.user.getAll).map(_.persistedId)
+    left.intersect(List(sweptOf, prunedOf).map(_.persistedId)) shouldBe empty
+  }
+
+  test("Removing a Watch folder can commit concurrently with folder cleanup or pruning that updates its Imports") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports of a Watch folder, the one of the higher ID first in the table, into two folders, one in
+     * the other, both deleted. A third transaction holds the Import of the lower ID while a sweep of the spent folders starts and
+     * waits on it; then the Watch folder is removed, and waits; then the Import is let go (`whileHolding`). Then the same with
+     * another Watch folder, and a prune of its Imports in place of the sweep.
+     *
+     * Assertions:
+     *
+     * None fails. Both Watch folders are gone. The folders are gone too, their Imports naming no Watch folder and keeping the
+     * paths, and the pruned Imports are gone.
+     *
+     * Edge cases:
+     *
+     * A removal that let its foreign key clear the Imports in the order it finds them would deadlock with the sweep or the prune,
+     * as an account's delete would.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val watchFolders = testApp.service.watchFolder
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    val swept = addWatchFolder()
+    val (inLisbon, inTrips) = closedOutOfIdOrder(lowInto = lisbon, highInto = trips, watchFolder = Some(swept))
+    testApp.service.library.deleteFolderById(trips.persistedId)
+
+    whileHoldingRow(inLisbon)(() => folders.deleteSpent() shouldBe 2, () => watchFolders.remove(swept.persistedId))
+
+    for (anImport <- List(inLisbon, inTrips)) stored(anImport).watchFolderId shouldBe None
+    List(inLisbon, inTrips).map(destinationOf) shouldBe List((None, Some("Trips › Lisbon")), (None, Some("Trips")))
+
+    val pruned = addWatchFolder()
+    val home = folders.add("Home")
+    val (older, newer) = closedOutOfIdOrder(lowInto = home, highInto = home, watchFolder = Some(pruned))
+
+    whileHoldingRow(older)(() => pruneByAge(), () => watchFolders.remove(pruned.persistedId))
+
+    for (anImport <- List(older, newer)) intercept[NotFoundException](stored(anImport))
+    for (watchFolder <- List(swept, pruned)) intercept[NotFoundException](watchFolders.getById(watchFolder.persistedId))
+  }
+
+  test("Finalizing a deleted External folder can commit concurrently with pruning that updates its Imports") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports of an External folder, the one of the higher ID first in the table. The External folder
+     * was removed and purged now, and has no asset left. A third transaction holds the Import of the lower ID while a prune of
+     * both starts and waits on it; then the rows of the External folder are deleted, which waits; then the Import is let go
+     * (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails. The External folder, its top folder and the Imports are gone.
+     *
+     * Edge cases:
+     *
+     * A delete that let its foreign key clear the Imports in the order it finds them would deadlock with the prune, as a Watch
+     * folder's removal would.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val externalFolders = testApp.service.externalFolder
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-imports")
+    try {
+      val archive = externalFolders.add(ExternalFolderSpec("Archive", directory.toString))
+      val top = testApp.service.folder.getById(archive.folderId)
+      val (older, newer) = closedOutOfIdOrder(lowInto = top, highInto = top, externalFolder = Some(archive))
+      testApp.txManager.withTransaction {
+        // Deleted and purged now, with nothing left of it to purge
+        testApp.DAO.externalFolder.setRemoved(archive.persistedId, Util.utcNow) shouldBe 1
+        testApp.DAO.externalFolder.setPurged(archive.persistedId) shouldBe 1
+        testApp.service.folder.recycleExternal(archive.persistedId)
+      }
+
+      whileHoldingRow(older)(() => pruneByAge(), () => externalFolders.finishRemovals())
+
+      for (anImport <- List(older, newer)) intercept[NotFoundException](stored(anImport))
+      testApp.txManager.asReadOnly(testApp.DAO.externalFolder.removed()) shouldBe empty
+      intercept[NotFoundException](testApp.service.folder.getById(top.persistedId))
+    } finally Files.delete(directory)
+  }
+
+  test("Folder cleanup and pruning can commit concurrently when they reach the same closed Imports") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports, the one of the higher ID the older and first in the table, into Trips or Lisbon, a
+     * folder in it, both deleted. A third transaction holds the Import of the lower ID while a prune of both starts and waits on
+     * it; then a sweep of the spent folders starts, and waits; then the Import is let go (`whileHolding`). It runs three times:
+     * with the Import of the higher ID into Lisbon and the other into Trips; with both into Lisbon; and with the one of the
+     * higher ID into Trips, the other into Lisbon, and the sweep started first.
+     *
+     * Assertions:
+     *
+     * Neither fails. The folders and both Imports are gone.
+     *
+     * Edge cases:
+     *
+     * Either would deadlock with the other if it took the Imports in its own order: for the sweep, from the deepest folders up,
+     * even with each level in ID order (the first run), or as its statement finds them, by the table's order or by age (the
+     * second); for the prune, from the oldest (the third).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val runs = List(("Trips", "Lisbon", false), ("Lisbon", "Lisbon", false), ("Lisbon", "Trips", true))
+    for ((lowInto, highInto, sweepIsFirst) <- runs) withClue(s"Into $lowInto and $highInto: ") {
+      val trips = folders.add("Trips")
+      val lisbon = folders.add("Lisbon", trips.id)
+      val named = Map("Trips" -> trips, "Lisbon" -> lisbon)
+      val (low, high) = closedOutOfIdOrder(named(lowInto), named(highInto), isHighOlder = true)
+      testApp.service.library.deleteFolderById(trips.persistedId)
+      val writers: List[() => Unit] = List(() => folders.deleteSpent() shouldBe 2, () => pruneByAge())
+
+      whileHoldingRow(low)((if (sweepIsFirst) writers else writers.reverse)*)
+
+      for (anImport <- List(low, high)) intercept[NotFoundException](stored(anImport))
+      for (folder <- List(trips, lisbon)) intercept[NotFoundException](folders.getById(folder.persistedId))
+    }
+  }
+
+  test("Deleting an account and removing its Watch folder can commit concurrently") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two closed Imports of an Admin's Watch folder, delivered by them. A third transaction holds the Import of
+     * the lower ID while the Watch folder is removed, which waits on it; then another Admin deletes the first, and waits; then
+     * the Import is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails. The account and the Watch folder are gone, and the Imports name neither.
+     *
+     * Edge cases:
+     *
+     * The delete passes the Watch folder on before it takes the Imports. A removal that took the Imports before the Watch
+     * folder's row would wait on that row with the Imports the delete waits for: a deadlock.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val (admin, owner) = (testContext.persistAdmin(), testContext.persistAdmin())
+    val home = testApp.service.folder.add("Home")
+    switchContextUser(owner)
+    val watchFolder = addWatchFolder()
+    val (low, high) = closedOutOfIdOrder(lowInto = home, highInto = home, watchFolder = Some(watchFolder))
+    switchContextUser(admin)
+
+    whileHoldingRow(low)(
+      () => testApp.service.watchFolder.remove(watchFolder.persistedId),
+      () => testApp.service.user.delete(admin.persistedId, owner.persistedId): Unit
+    )
+
+    for (anImport <- List(low, high)) (stored(anImport).accountId, stored(anImport).watchFolderId) shouldBe (None, None)
+    intercept[NotFoundException](testApp.service.watchFolder.getById(watchFolder.persistedId))
+    intercept[NotFoundException](testApp.service.user.getById(owner.persistedId))
+  }
+
+  test("Opening an Import waits for concurrent Watch folder removal and fails after removal") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, a Watch folder with two closed Imports. A third transaction holds one of them while the Watch folder is
+     * removed, which waits on it; then a scan opens another Import of the Watch folder, and waits; then the Import is let go
+     * (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The removal commits. The open then fails on its key to the Watch folder, so the two Imports are still the only ones.
+     *
+     * Edge cases:
+     *
+     * An Import opened meanwhile would be cleared by the delete without having been locked with the others, and so out of order.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val home = testApp.service.folder.add("Home")
+    val watchFolder = addWatchFolder()
+    val (low, high) = closedOutOfIdOrder(lowInto = home, highInto = home, watchFolder = Some(watchFolder))
+
+    val refused = intercept[SQLException] {
+      whileHoldingRow(low)(
+        () => testApp.service.watchFolder.remove(watchFolder.persistedId),
+        () => imports.open(ImportSource.WatchFolder, watchFolderId = watchFolder.id): Unit)
+    }
+
+    // A foreign key's refusal
+    refused.getSQLState shouldBe "23503"
+    intercept[NotFoundException](testApp.service.watchFolder.getById(watchFolder.persistedId))
+    testContext.imports.map(_.id).toSet shouldBe Set(low.id, high.id)
+  }
+
+  test("Opening an Import into a concurrently deleted folder preserves that folder during cleanup") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, the empty folders Trips and Work, Work deleted. An Import is opened into Trips and its transaction held open
+     * until Trips is deleted, and the spent folders then swept, on another thread. Then a delete of Home, another folder, is held
+     * open until an Import into it is opened (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * The delete of Trips waits for the Import, so the sweep sees it in progress: it deletes Work alone, and Trips stays in the
+     * Trash, the Import's destination. The Import into Home waits for the delete and is refused, its destination in the Trash.
+     *
+     * Edge cases:
+     *
+     * An Import opened without the tree's turn would be seen by neither the delete nor the sweep. The sweep would then take Trips
+     * for spent and fail on the Import's key to it, leaving every spent folder of the Library in place.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val List(trips, work, home) = List("Trips", "Work", "Home").map(folders.add(_)): @unchecked
+    library.deleteFolderById(work.persistedId)
+
+    whileHolding(imports.open(ImportSource.Upload, destFolderId = trips.id): Unit) {
+      () =>
+        library.deleteFolderById(trips.persistedId)
+        folders.deleteSpent() shouldBe 1
+    }
+
+    folders.getById(trips.persistedId).isRecycled shouldBe true
+    intercept[NotFoundException](folders.getById(work.persistedId))
+    testContext.imports.map(_.destFolderId) shouldBe List(trips.id)
+
+    whileHolding(library.deleteFolderById(home.persistedId)) {
+      () =>
+        val refused = intercept[IllegalOperationException](imports.open(ImportSource.Upload, destFolderId = home.id))
+        refused.getMessage shouldBe Const.Msg.Err.DESTINATION_IN_TRASH
+    }
+
+    testContext.imports.map(_.destFolderId) shouldBe List(trips.id)
+  }
+
+  test("An upload with a destination folder requires Organize as well as Import") {
 
     /**
      * Setup:
@@ -1009,7 +1686,7 @@ import altitude.core.util.SortKey
     }
   }
 
-  test("An upload into a folder takes no more files once its account holds Organize no longer, and can still be closed") {
+  test("An upload to a folder stops accepting files if the account loses Organize and can still be closed") {
 
     /**
      * Setup:
@@ -1050,7 +1727,7 @@ import altitude.core.util.SortKey
     }
   }
 
-  test("An upload's file whose path holds a NUL is recorded failed under its path made printable, and its name is shown clean") {
+  test("Upload failures escape NUL in recorded file paths and sanitize the upload name") {
 
     /**
      * Setup:
@@ -1061,13 +1738,13 @@ import altitude.core.util.SortKey
      * Assertions:
      *
      * The upload opens, its name stored with each of those characters replaced by U+FFFD. Each file is recorded failed under its
-     * path with the NUL escaped as `\u0000`, the staged one discarded: the two that arrived for the NUL, the unsent one as an
-     * upload that failed. The Import holds those three files alone.
+     * path with the NUL escaped as `\u0000`, and the staged one is discarded. The two that arrived fail because of the NUL, the
+     * unsent one as a failed upload. The Import holds those three files alone.
      *
      * Edge cases:
      *
-     * The check before the body takes a path with a NUL, and a path with a tab, a line break or a C1 control is taken as any
-     * other.
+     * The check before the body accepts a path with a NUL, and a path with a tab, a line break or a C1 control is accepted like
+     * any other.
      */
     val opened = imports.openUpload(name = Some("Trip\u0000\n2026\tday \u202eone"))
     imports.getById(opened.persistedId).name shouldBe Some("Trip\ufffd\ufffd2026\ufffdday \ufffdone")
@@ -1094,7 +1771,7 @@ import altitude.core.util.SortKey
     )
   }
 
-  test("An upload's name and paths are logged with their control characters escaped, so none starts a log line") {
+  test("Upload logs escape control characters in names and paths to keep each entry on one line") {
 
     /**
      * Setup:
@@ -1170,13 +1847,13 @@ import altitude.core.util.SortKey
     testApp.service.asset.getById(stored(topFile).assetId.get).folderId shouldBe clients.persistedId
   }
 
-  test("An uploaded image measured once the Scene embedder is closed fails as interrupted, and nothing of it is kept") {
+  test("Measuring an upload after the Scene embedder closes records an interruption and leaves no imported image") {
 
     /**
      * Setup:
      *
      * An upload of one staged image, imported by the queue while the Scene embedder refuses every image as a closed one does: a
-     * stop whose import drain ran out closes the embedder under the files still in the pipeline.
+     * stop whose import drain timed out closes the embedder while files are still in the pipeline.
      *
      * Assertions:
      *
@@ -1202,7 +1879,7 @@ import altitude.core.util.SortKey
     counters(again) shouldBe (0, 1, 0, 0, 0)
   }
 
-  test("An uploaded file the import queue refuses is recorded failed") {
+  test("A file rejected by the import queue is recorded as failed") {
 
     /**
      * Setup:
@@ -1211,7 +1888,8 @@ import altitude.core.util.SortKey
      *
      * Assertions:
      *
-     * The Import file is stored failed, the queue unavailable, the Import counts it failed, and the staged file is gone.
+     * The Import file is stored failed because the queue is unavailable, the Import counts it failed, and the staged file is
+     * gone.
      */
     val opened = imports.openUpload()
     val pipeline = ImportPipelineService(testApp)
@@ -1226,7 +1904,7 @@ import altitude.core.util.SortKey
     Files.exists(staged) shouldBe false
   }
 
-  test("An uploaded file that fails before it is offered to the import queue is recorded failed") {
+  test("An uploaded file is recorded as failed if it fails before reaching the import queue") {
 
     /**
      * Setup:
@@ -1235,8 +1913,8 @@ import altitude.core.util.SortKey
      *
      * Assertions:
      *
-     * The Import file is stored failed with the exception's class as reason, the Import counts it failed, and the staged
-     * directory is gone.
+     * The Import file is stored failed as an unknown error, not by the exception's class, the Import counts it failed, and the
+     * staged directory is gone.
      */
     val opened = imports.openUpload()
     val unreadable = Files.createDirectories(testApp.service.staging.dir.resolve(java.util.UUID.randomUUID.toString))
@@ -1247,12 +1925,12 @@ import altitude.core.util.SortKey
 
     file.outcome shouldBe ImportOutcome.Failed
     stored(file).outcome shouldBe ImportOutcome.Failed
-    stored(file).reason shouldBe Some("IOException")
+    stored(file).reason shouldBe Some(Const.Msg.Err.UNKNOWN_FAILURE)
     counters(opened) shouldBe (0, 0, 0, 0, 1)
     Files.exists(unreadable) shouldBe false
   }
 
-  test("An upload refuses a path with an ignored name, a \"..\" or an empty name, and an empty file") {
+  test("An upload rejects ignored names, parent directory segments, empty path segments and empty files") {
 
     /**
      * Setup:
@@ -1307,7 +1985,7 @@ import altitude.core.util.SortKey
     testContext.importFiles(opened.persistedId).map(_.relPath).toSet shouldBe fine.toSet
   }
 
-  test("An upload to an Import that takes no more files, or that is not the repository's, stores nothing") {
+  test("Uploading to an Import that is closed to files or belongs to another Library stores nothing") {
 
     /**
      * Setup:
@@ -1330,7 +2008,7 @@ import altitude.core.util.SortKey
     testContext.importFiles(opened.persistedId) shouldBe empty
   }
 
-  test("An upload's Import takes files from, and is closed by, the account that opened it alone") {
+  test("Only the account that opened an Import can upload files to it or close it") {
 
     /**
      * Setup:
@@ -1374,8 +2052,7 @@ import altitude.core.util.SortKey
     stored(upload).isComplete shouldBe true
   }
 
-  test(
-    "A file sent to an upload whose destination is in the Trash is recorded failed at once, and is neither staged nor queued") {
+  test("Uploading to a destination in Trash immediately fails the file without staging or queuing it") {
 
     /**
      * Setup:
@@ -1386,7 +2063,7 @@ import altitude.core.util.SortKey
      * Assertions:
      *
      * While the destination is live nothing is recorded. Once it is in the Trash, the announced file and the uploaded one are
-     * recorded failed for it, the latter never reaching the queue, whose refusal would say otherwise. No asset is left.
+     * recorded failed for it, the latter never reaching the queue, whose refusal would give another reason. No asset is left.
      *
      * Edge cases:
      *
@@ -1424,7 +2101,7 @@ import altitude.core.util.SortKey
     testContext.importFiles(opened.persistedId).size shouldBe 2
   }
 
-  test("A file the page could not send is recorded failed") {
+  test("Uploads record files the page could not send as failed") {
 
     /**
      * Setup:
@@ -1458,7 +2135,36 @@ import altitude.core.util.SortKey
     testContext.importFiles(opened.persistedId).size shouldBe 2
   }
 
-  test("A duplicate of a copy whose import is not complete is failed, saying the copy is not in the Library") {
+  test("A dropped file whose outcome cannot be recorded is marked failed, and its Import closes") {
+
+    /**
+     * Setup:
+     *
+     * A completed asset, and a closed upload's Import with one pending file, a copy of the asset dropped as a duplicate. The
+     * database refuses to count a duplicate on the Import.
+     *
+     * Assertions:
+     *
+     * The file is failed with the duplicate's drop reason, no longer pending, and its Import closes.
+     */
+    val original = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.completeImport(original): Unit
+    val copy = testContext.makeAsset(isTriaged = true).copy(checksum = original.checksum)
+
+    val (upload, List(file)) = importOf("copy.jpg"): @unchecked
+    imports.close(upload.persistedId)
+    val allowCounting = refuse("UPDATE OF duplicate", "import", upload.persistedId)
+    try imports.settleDropped(file.persistedId, copy, Some(DuplicateException()))
+    finally allowCounting()
+
+    (stored(file).outcome, stored(file).reason) shouldBe (
+      ImportOutcome.Failed,
+      Some(PipelineUtils.dropReason(Some(DuplicateException()))))
+    counters(upload) shouldBe (0, 0, 0, 0, 1)
+    stored(upload).isInProgress shouldBe false
+  }
+
+  test("A second copy of a file still being imported fails because the first is absent from the Library") {
 
     /**
      * Setup:

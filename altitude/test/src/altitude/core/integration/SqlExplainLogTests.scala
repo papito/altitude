@@ -40,7 +40,7 @@ import altitude.core.transactions.TransactionManager
       explainer =>
         // A pool of its own, next to the test application's: kept small
         val config = testApp.config.withValue(Const.Conf.POSTGRES_POOL_SIZE, ConfigValueFactory.fromAnyRef(2))
-        val manager = new TransactionManager(config, Some(explainer), () => testApp.settings.currentIfLoaded)
+        val manager = new TransactionManager(config, Some(explainer), () => testApp.settings.serverIfLoaded)
         try f(manager)
         finally manager.shutdown()
     }
@@ -134,7 +134,7 @@ import altitude.core.transactions.TransactionManager
     (logged should not).include("Execution Time:")
   }
 
-  test("A statement that cannot be explained is logged with the error, and its transaction goes on") {
+  test("A statement that cannot be explained logs the error and leaves the transaction running") {
 
     /**
      * Setup:
@@ -226,7 +226,7 @@ import altitude.core.transactions.TransactionManager
     (logged should not).include("explain_b")
   }
 
-  test("Statements that are not prepared DML are not explained") {
+  test("SQL explain logs only prepared DML statements") {
 
     /**
      * Setup:
@@ -302,7 +302,7 @@ import altitude.core.transactions.TransactionManager
     entryCount should be > 0
   }
 
-  test("Only a manager with an explainer wraps its connections, and a wrapped statement fails with its own exception") {
+  test("Only an explain-enabled manager wraps connections, and wrapped statements preserve their exceptions") {
 
     /**
      * Setup:

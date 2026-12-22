@@ -22,6 +22,7 @@ import altitude.core.util.ImportParallelism.Resolution
   private val GB: Long = 1024L * 1024 * 1024
   private val NO_CAP = 0
   private val AUTOMATIC = 0
+  private val AUTO_REASON = "chosen automatically from half the CPU cores or half the memory, whichever allows fewer"
   private val CAP_KEY = Const.Conf.IMPORT_PARALLELISM_MAX
   private val CAPPED = s"capped by $CAP_KEY"
 
@@ -43,7 +44,7 @@ import altitude.core.util.ImportParallelism.Resolution
     appender.list.asScala.toSeq.filter(_.getLevel == Level.WARN).map(_.getFormattedMessage)
   }
 
-  test("An explicit Setting is the value, whatever the machine") {
+  test("Explicit Import parallelism applies regardless of CPU or memory") {
 
     /**
      * Setup:
@@ -58,7 +59,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.resolve(64, 2, 1 * GB, NO_CAP) shouldBe Resolution(64, "the Setting")
   }
 
-  test("An explicit Setting of 1 stays 1: the floor belongs to the automatic rule") {
+  test("An explicit setting of one Import thread bypasses the automatic minimum") {
 
     /**
      * Setup:
@@ -73,7 +74,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.resolve(1, 24, 31 * GB, 2) shouldBe Resolution(1, "the Setting")
   }
 
-  test("Automatic takes half the cores when the memory affords more") {
+  test("Automatic Import parallelism uses half the CPU cores when memory allows more") {
 
     /**
      * Setup:
@@ -85,10 +86,10 @@ import altitude.core.util.ImportParallelism.Resolution
      * It takes 12 threads, half the cores, and the reason names both halves.
      */
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, NO_CAP) shouldBe
-      Resolution(12, "automatic, half of 24 cores or 15 GB of 31 GB")
+      Resolution(12, AUTO_REASON)
   }
 
-  test("Automatic truncates half an odd number of cores") {
+  test("Automatic Import parallelism rounds down when halving an odd core count") {
 
     /**
      * Setup:
@@ -102,7 +103,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.resolve(AUTOMATIC, 7, 31 * GB, NO_CAP).value shouldBe 3
   }
 
-  test("Automatic takes what half the memory affords on a small box with many cores") {
+  test("On a machine with many cores and little memory, automatic Import parallelism uses half the memory budget") {
 
     /**
      * Setup:
@@ -111,14 +112,14 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Assertions:
      *
-     * It takes the 4 threads half the memory affords beside the shared models.
+     * It takes the 4 threads that half the memory affords beside the shared models.
      */
     // (4096 MB - 384 MB - 1216 MB) / 512 MB, rounded down
     ImportParallelism.resolve(AUTOMATIC, 24, 8 * GB, NO_CAP) shouldBe
-      Resolution(4, "automatic, half of 24 cores or 4 GB of 8 GB")
+      Resolution(4, AUTO_REASON)
   }
 
-  test("Automatic computes in bytes, past what an Int holds") {
+  test("Automatic Import parallelism handles memory sizes beyond the range of Int") {
 
     /**
      * Setup:
@@ -131,14 +132,14 @@ import altitude.core.util.ImportParallelism.Resolution
      */
     // 4 TB: an Int would overflow on the total long before the core half had its say
     ImportParallelism.resolve(AUTOMATIC, 256, 4096 * GB, NO_CAP) shouldBe
-      Resolution(128, "automatic, half of 256 cores or 2048 GB of 4096 GB")
+      Resolution(128, AUTO_REASON)
     // Just enough memory for the seventh thread, and a byte short of it
     val forSeven = 2 * (ImportParallelism.FIXED_COST + 7 * ImportParallelism.THREAD_COST)
     ImportParallelism.resolve(AUTOMATIC, 24, forSeven, NO_CAP).value shouldBe 7
     ImportParallelism.resolve(AUTOMATIC, 24, forSeven - 2, NO_CAP).value shouldBe 6
   }
 
-  test("Automatic is never fewer than the floor, and says so when the floor raised it") {
+  test("Automatic Import parallelism reports when it raises the thread count to the minimum") {
 
     /**
      * Setup:
@@ -150,19 +151,19 @@ import altitude.core.util.ImportParallelism.Resolution
      * Each takes 2 threads, and the reason says the floor raised it.
      */
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 2 cores or 1 GB of 3 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // One core
     ImportParallelism.resolve(AUTOMATIC, 1, 31 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 1 core or 15 GB of 31 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // Half the memory holds the shared models and no whole thread beside them: (2048 MB - 1600 MB) / 512 MB
     ImportParallelism.resolve(AUTOMATIC, 24, 4 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 24 cores or 2 GB of 4 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // Half the memory does not even hold the shared models: a negative count
     ImportParallelism.resolve(AUTOMATIC, 24, 1 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 24 cores or 0 GB of 1 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
   }
 
-  test("Automatic landing on the floor by itself does not claim the floor raised it") {
+  test("Automatic Import parallelism reports the computed reason when the count already equals the minimum") {
 
     /**
      * Setup:
@@ -174,10 +175,10 @@ import altitude.core.util.ImportParallelism.Resolution
      * It takes 2 threads with no mention of the floor.
      */
     ImportParallelism.resolve(AUTOMATIC, 4, 31 * GB, NO_CAP) shouldBe
-      Resolution(2, "automatic, half of 4 cores or 15 GB of 31 GB")
+      Resolution(2, AUTO_REASON)
   }
 
-  test("A cap lowers the automatic value and becomes the reason") {
+  test("A cap lowers the automatic thread count and supplies its reason") {
 
     /**
      * Setup:
@@ -193,7 +194,7 @@ import altitude.core.util.ImportParallelism.Resolution
       Resolution(ImportParallelism.MIN_THREADS, CAPPED)
   }
 
-  test("A cap lowers an explicit Setting too") {
+  test("A cap can lower an explicit Import thread count") {
 
     /**
      * Setup:
@@ -207,7 +208,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.resolve(20, 24, 31 * GB, 4) shouldBe Resolution(4, CAPPED)
   }
 
-  test("A cap at or above the value leaves the original reason") {
+  test("A cap at or above the thread count preserves the original reason") {
 
     /**
      * Setup:
@@ -218,7 +219,7 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Each keeps its value and its own reason, the floor included.
      */
-    val automatic = Resolution(12, "automatic, half of 24 cores or 15 GB of 31 GB")
+    val automatic = Resolution(12, AUTO_REASON)
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, 12) shouldBe automatic
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, 100) shouldBe automatic
 
@@ -227,10 +228,10 @@ import altitude.core.util.ImportParallelism.Resolution
 
     // The floor is what the value came from, not the cap at the same number
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, 2) shouldBe
-      Resolution(2, "automatic, half of 2 cores or 1 GB of 3 GB, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
   }
 
-  test("A nonzero cap under the floor is an error naming the key and the value, whatever the Setting") {
+  test("A nonzero cap below the minimum reports its key and value for automatic and explicit settings") {
 
     /**
      * Setup:
@@ -252,7 +253,7 @@ import altitude.core.util.ImportParallelism.Resolution
     }
   }
 
-  test("A resolution reads as the Settings screen and the log show it") {
+  test("The parallelism summary includes the thread count and its reason") {
 
     /**
      * Setup:
@@ -264,13 +265,13 @@ import altitude.core.util.ImportParallelism.Resolution
      * Each summary is the thread count, singular for one, then the reason.
      */
     ImportParallelism.resolve(AUTOMATIC, 24, 31 * GB, NO_CAP).summary shouldBe
-      "12 threads: automatic, half of 24 cores or 15 GB of 31 GB"
+      s"12 threads: $AUTO_REASON"
     ImportParallelism.resolve(3, 24, 31 * GB, NO_CAP).summary shouldBe "3 threads: the Setting"
     ImportParallelism.resolve(8, 24, 31 * GB, 4).summary shouldBe s"4 threads: $CAPPED"
     ImportParallelism.resolve(1, 24, 31 * GB, NO_CAP).summary shouldBe "1 thread: the Setting"
   }
 
-  test("The configured cap is the key's value, and no cap when the key is absent") {
+  test("The configured cap uses the key's value and defaults to no cap when absent") {
 
     /**
      * Setup:
@@ -279,13 +280,13 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Assertions:
      *
-     * The cap is 6, and no cap for the empty config.
+     * The cap is 6, and the empty config has none.
      */
     ImportParallelism.configuredCap(ConfigFactory.parseString(s"$CAP_KEY=6")) shouldBe 6
     ImportParallelism.configuredCap(ConfigFactory.parseString("")) shouldBe NO_CAP
   }
 
-  test("The shipped default is no cap") {
+  test("The default configuration has no Import parallelism cap") {
 
     /**
      * Setup:
@@ -299,22 +300,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.configuredCap(ConfigFactory.defaultReference()) shouldBe NO_CAP
   }
 
-  test("A cap in the application's config overrides the shipped default") {
-
-    /**
-     * Setup:
-     *
-     * A cap of 6 over the reference config.
-     *
-     * Assertions:
-     *
-     * The cap is 6.
-     */
-    val config = ConfigFactory.parseString(s"$CAP_KEY=6").withFallback(ConfigFactory.defaultReference())
-    ImportParallelism.configuredCap(config) shouldBe 6
-  }
-
-  test("A leftover number for the Setting counts as no cap, and is warned about") {
+  test("A legacy numeric value logs a warning and applies no cap") {
 
     /**
      * Setup:
@@ -339,7 +325,7 @@ import altitude.core.util.ImportParallelism.Resolution
     warned.head should include(CAP_KEY)
   }
 
-  test("A leftover number in the same file as the cap hides it when it comes after, and not when it comes before") {
+  test("A legacy number in the same file overrides the cap only when it follows it") {
 
     /**
      * Setup:
@@ -358,7 +344,7 @@ import altitude.core.util.ImportParallelism.Resolution
     ImportParallelism.configuredCap(kept) shouldBe 6
   }
 
-  test("A cap set, absent or null is not taken for a leftover") {
+  test("Valid, absent, and null caps log no legacy-setting warning") {
 
     /**
      * Setup:

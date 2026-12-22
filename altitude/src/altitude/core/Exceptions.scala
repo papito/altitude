@@ -1,9 +1,12 @@
 package altitude.core
 
+import java.io.IOException
+
 import scala.collection.mutable
 
 import altitude.core.models.Asset
 import altitude.core.models.EditState
+import altitude.core.util.Util
 
 case class ValidationException(message: String = "") extends Exception:
   final def isEmpty: Boolean = message.isEmpty && errors.isEmpty
@@ -15,6 +18,14 @@ case class ValidationException(message: String = "") extends Exception:
     if nonEmpty then throw this
 
 case class DuplicateException(message: Option[String] = None) extends Exception
+
+/**
+ * An add of several folders of which one name or more was refused, so it added none (`FolderService.addAll`). Each refused name
+ * is given by its place among those of the add, as two can be spelled alike, with what an add of it alone is refused with, or for
+ * a name an earlier one has a duplicate that says so.
+ */
+case class FolderNamesRefusedException(refusals: Map[Int, ValidationException | DuplicateException])
+  extends Exception(s"Refused folder names, by place: ${refusals.mkString(", ")}")
 
 case class ConstraintException(msg: String) extends Exception(msg)
 
@@ -34,7 +45,39 @@ case class SearchCursorException(msg: String) extends IllegalArgumentException(m
 
 case class MetadataExtractorException(asset: Asset, ex: Throwable) extends Exception(ex)
 
-case class NotFoundException(msg: String) extends Exception(msg)
+/** `msg` is the log's, which may name a table, a column, an ID or a path; a person reads `displayMessage`, or a fixed text */
+case class NotFoundException(msg: String, displayMessage: Option[String] = None) extends Exception(msg):
+  def userMessage: String = displayMessage.getOrElse(Const.Msg.Err.NOT_FOUND)
+
+object NotFoundException:
+  /** The kinds of row a request names by ID, by the name the UI gives them */
+  enum Row(val name: String):
+    case Asset extends Row("Asset")
+    case Person extends Row("Person")
+    case Face extends Row("Face")
+    case Import extends Row("Import")
+    case Album extends Row("Album")
+    case Location extends Row("Location")
+    case Folder extends Row("Folder")
+    case WatchFolder extends Row("Watch folder")
+    case ExternalFolder extends Row("External folder")
+    case Library extends Row("Library")
+    case Account extends Row("Account")
+
+    /** What a person reads of one that is gone, or that the account may not see */
+    def gone: String = s"$name no longer available."
+
+  /** One whose message is written for people */
+  def forUser(message: String): NotFoundException = NotFoundException(message, Some(message))
+
+  /** One of a row of the kind: `msg` for the log, [[Row.gone]] for people */
+  def ofRow(row: Row, msg: String): NotFoundException = NotFoundException(msg, Some(row.gone))
+
+  def selectedAssets(ids: Set[String]): NotFoundException =
+    val display =
+      if ids.size == 1 then "1 selected asset is unavailable."
+      else s"${Util.count(ids.size)} selected assets are unavailable."
+    NotFoundException(s"Cannot find ${ids.size} of the assets in the repository, [${ids.head}] among them", Some(display))
 
 /** The account may not do what it asked, by a rule a route's decorators cannot decide: a 403 (`BaseController.answering`) */
 case class ForbiddenException(msg: String) extends Exception(msg)
@@ -46,9 +89,27 @@ case class ImporterUnavailableException(msg: String) extends Exception(msg)
 
 /**
  * A file of an Import cannot be sorted into its folder: the Import's destination is in the Trash, or a folder of the file's path
- * has a name the folder rule refuses. The file fails with this, saying which.
+ * has a name the folder rule refuses or an External folder has. The file fails with this, saying which.
  */
 case class ImportDestinationException(msg: String) extends Exception(msg)
+
+/**
+ * An External folder takes no more files, or not this one: it was paused, removed or led to another directory since the file was
+ * read, or since its scan began. The fault is no file's, and the message says which it was.
+ */
+case class ExternalFolderClosedException(msg: String) extends Exception(msg)
+
+/**
+ * A file of an External folder is not as it was when its import began: it changed, or is gone. What was read of it may be of two
+ * contents, so nothing of it is kept.
+ */
+case class FileChangedException() extends Exception(Const.Msg.Err.FILE_CHANGED)
+
+/**
+ * A file that an import is of cannot be read, or reads as other bytes than it was described by: the fault may be the disk's or
+ * the network's and be over the next time, so it says nothing of what the file is.
+ */
+case class UnreadableFileException(cause: IOException) extends IOException(Const.ScannedDirectory.UNREADABLE_FILE, cause)
 
 /** The external geocoder could not be reached or did not answer with a list of places */
 case class GeocoderException(msg: String) extends Exception(msg)

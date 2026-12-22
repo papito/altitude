@@ -5,6 +5,7 @@ import cask.model.Cookie
 import java.time.Duration
 import java.time.Instant
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import altitude.core.App
 import altitude.core.Urls
@@ -45,7 +46,9 @@ object SessionController:
       !url.contains("\\") &&
       !url.exists(_.isControl)
 
-class SessionController(using logger: Logger) extends cask.Routes:
+class SessionController extends cask.Routes:
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
+
   @cask.get(Urls.Session.login.path)
   def loginPage(redirect: Option[String] = None): cask.Response[String] =
     val payload = "<!doctype html>" + html.login(redirect)
@@ -62,7 +65,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
 
     App.altitude.service.user.loginAndSetUser(login, password, clientIp) match {
       case Some((user, token, expiresAt)) =>
-        logger.debug(s"User logged in successfully: ${user.email}")
+        logger.debug(s"Account [${user.persistedId}] logged in")
 
         // Without a valid redirect, the Library the user lands in; `/` tells a user who can see none so. The form's parser has
         // decoded the field, so what is left encoded belongs to the page's own query
@@ -92,7 +95,7 @@ class SessionController(using logger: Logger) extends cask.Routes:
         )
     }
 
-  /** Invalidates the token and clears the auth cookie */
+  /** Clears the auth cookie alone: the token stays good until it expires or its account's are revoked (`UserService.logout`) */
   @cask.post(Urls.Session.logout.path)
   def doLogout()(using request: Request): cask.Response[String] =
     val cookies = request.exchange.getRequestCookies

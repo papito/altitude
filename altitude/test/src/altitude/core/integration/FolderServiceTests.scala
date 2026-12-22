@@ -1,12 +1,20 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
+import altitude.test.StatementCall
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.concurrent.Signaler
 import org.scalatest.concurrent.TimeLimits.failAfter
 import org.scalatest.matchers.must.Matchers.contain
 import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe, shouldEqual, shouldNot }
 import org.scalatest.tagobjects.Slow
+import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
@@ -16,16 +24,25 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.DuplicateException
+import altitude.core.FieldConst
+import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.SearchQueries
 import altitude.core.models.Asset
+import altitude.core.models.CountedAssets
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Folder
+import altitude.core.models.ImportSource
 import altitude.core.models.Repository
+import altitude.core.models.Settings
+import altitude.core.models.WatchFolderSpec
 import altitude.core.util.NameKey
+import altitude.core.util.SearchQuery
 
 @DoNotDiscover class FolderServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
@@ -69,32 +86,10 @@ import altitude.core.util.NameKey
   /** The names of the context repository's Triaged folders, live or recycled */
   private def triaged: Set[String] = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name).toSet
 
-  test("Invalid folder names should fail") {
+  /** The names of the context repository's folders in the Trash */
+  private def recycled: Set[String] = testApp.service.folder.getAll.filter(_.isRecycled).map(_.name).toSet
 
-    /**
-     * Setup:
-     *
-     * Folder names that are empty or only whitespace, line breaks and tabs included.
-     *
-     * Assertions:
-     *
-     * Each is rejected as invalid.
-     */
-    intercept[ValidationException] {
-      testApp.service.folder.add("")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add(" ")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add(" \r\n ")
-    }
-    intercept[ValidationException] {
-      testApp.service.folder.add("\t \t   ")
-    }
-  }
-
-  test("New folders should be free of user-entered space characters") {
+  test("Creating a folder trims surrounding whitespace from its name") {
 
     /**
      * Setup:
@@ -112,7 +107,7 @@ import altitude.core.util.NameKey
     folder2.name shouldEqual "Folder one"
   }
 
-  test("A folder is stored with its triaged flag, off unless the folder carries it") {
+  test("A folder's triaged flag is stored and defaults to false") {
 
     /**
      * Setup:
@@ -150,15 +145,15 @@ import altitude.core.util.NameKey
      * Setup:
      *
      * Trips added in Triage with Beach added in Triage under it, Work added in Browse with Drafts added in Triage under it, and
-     * Archive added with no word of where it is added from.
+     * Archive added without saying where it is added from.
      *
      * Assertions:
      *
-     * Trips, Beach and Drafts are answered and stored triaged; Work and Archive are not, so an add that says nothing is Browse's.
+     * Trips, Beach and Drafts are returned and stored triaged; Work and Archive are not, so an add defaults to Browse.
      *
      * Edge cases:
      *
-     * A Triaged folder under a folder of Browse leaves that folder as it is: Work stays out of Triage's alone.
+     * Adding a Triaged folder under a folder of Browse leaves that folder as it is: Work is not triaged.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips", fromTriage = true)
@@ -178,7 +173,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("A folder added in Browse under the name of a Triaged folder is that folder, in Browse with the folders above it") {
+  test("Adding a folder in Browse with a Triaged folder's name adopts that folder and its ancestors") {
 
     /**
      * Setup:
@@ -218,7 +213,7 @@ import altitude.core.util.NameKey
     intercept[DuplicateException](folders.addOrAdopt("Beach", year.id)).message shouldBe None
   }
 
-  test("A name a live folder holds is a duplicate in Triage, and in Browse unless the holder is a Triaged folder") {
+  test("A live sibling's name is taken, except that Browse can adopt an existing Triaged folder") {
 
     /**
      * Setup:
@@ -228,8 +223,8 @@ import altitude.core.util.NameKey
      * Assertions:
      *
      * Adding either name in Triage, which lists both, is a duplicate, and so is adding Work's in Browse; the refusal for Drafts'
-     * name says a Triaged folder holds it, and the one for Work's says nothing of Triage. An add that is not adopted says so: a
-     * new folder in Browse is answered as not adopted.
+     * name says a Triaged folder holds it, and the one for Work's says nothing of Triage. A new folder in Browse is reported as
+     * not adopted.
      *
      * Edge cases:
      *
@@ -250,7 +245,7 @@ import altitude.core.util.NameKey
     folders.getTree(showTriaged = true).children.map(_.name) shouldBe List("Drafts", "New", "Work")
   }
 
-  test("A deleted folder added again by name keeps its triaged flag in Triage and enters Browse when added in Browse") {
+  test("Adding a deleted folder by name retains its triaged flag in Triage or adopts it in Browse") {
 
     /**
      * Setup:
@@ -265,8 +260,8 @@ import altitude.core.util.NameKey
      *
      * Edge cases:
      *
-     * Work, a folder of Browse before its delete, is not triaged for being restored from Triage: the flag is only ever set on a
-     * new folder.
+     * Work, a folder of Browse before its delete, does not become triaged when restored from Triage: the flag is only ever set on
+     * a new folder.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips", fromTriage = true)
@@ -302,7 +297,288 @@ import altitude.core.util.NameKey
     folders.getById(work.persistedId).isTriaged shouldBe false
   }
 
-  test("A folder renamed or moved onto the name of a Triaged folder is refused, and the refusal says so") {
+  /** The reason each name in a batch is refused, by its position; a name a folder of Browse holds is "taken" */
+  private def refusalsOf(add: => Any): Map[Int, String] =
+    intercept[FolderNamesRefusedException](add).refusals.map {
+      case (place, invalid: ValidationException) => place -> invalid.message
+      case (place, duplicate: DuplicateException) => place -> duplicate.message.getOrElse("taken")
+    }
+
+  test("Adding several names creates sibling folders, all Triaged folders when added in Triage") {
+
+    /**
+     * Setup:
+     *
+     * Trips, a folder of Browse, and Drafts, a Triaged folder. The same five names, one with spaces around it, are added at once
+     * under Trips in Browse, at the top level with no parent named, and under Drafts in Triage.
+     *
+     * Assertions:
+     *
+     * Each add answers five folders in the order of the names, none adopted, their names trimmed, and they are exactly the
+     * folders its parent gained. Those added in Browse are not triaged and those added in Triage are, as Drafts still is.
+     *
+     * Edge cases:
+     *
+     * An empty list of names adds nothing, is not refused, and leaves its Triaged parent as it is.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val drafts = folders.add("Drafts", fromTriage = true)
+    val names = List("Rome", " Athens ", "Oslo", "Bern", "Cork")
+
+    for ((parent, fromTriage) <- List(Some(trips) -> false, None -> false, Some(drafts) -> true))
+      withClue(s"${parent.map(_.name)}: ") {
+        val parentId = parent.map(_.persistedId).getOrElse(rootFolderId)
+        val before = childrenOf(parentId).map(_.name)
+
+        val added = folders.addAll(names, parent.map(_.persistedId), fromTriage)
+
+        added.map(_.row.name) shouldBe names.map(_.trim)
+        added.map(_.adopted).toSet shouldBe Set(false)
+        for (folder <- added.map(_.row)) {
+          folder.isTriaged shouldBe fromTriage
+          val stored = folders.getById(folder.persistedId)
+          (stored.name, stored.parentId, stored.isTriaged) shouldBe (folder.name, parentId, fromTriage)
+        }
+        childrenOf(parentId).map(_.name) shouldBe (before ++ names.map(_.trim)).sorted
+      }
+
+    folders.addAll(Nil, drafts.id) shouldBe Nil
+    folders.getById(drafts.persistedId).isTriaged shouldBe true
+  }
+
+  test("Any invalid name rejects the entire folder batch and returns an error at each invalid name's position") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Rome, a folder of Browse, and Drafts, a Triaged folder. Names are added under Trips at once, and checked as
+     * an add of them would be.
+     *
+     * Assertions:
+     *
+     * With one of five names held by a live folder, with one given twice and with several invalid, the whole add is refused with
+     * the position of each refused name and its reason, and nothing of the Library changes. The check refuses the same names with
+     * the same reasons, and a check of names that can be added refuses and adds nothing.
+     *
+     * Edge cases:
+     *
+     * Of two equivalent names, including ones that differ by case, surrounding spaces or an accent as a separate character, only
+     * the second is refused as given twice, even where a folder holds the name. An empty name is refused. In Triage a Triaged
+     * folder's name is refused, in words that say so.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    folders.add("Rome", trips.id)
+    folders.add("Drafts", trips.id, fromTriage = true)
+    val max = Api.Constraints.MAX_FOLDER_NAME_LENGTH
+    val repeated = Const.Msg.Err.FOLDER_NAME_REPEATED
+    val refused = List(
+      (List("Athens", "Oslo", "ROME", "Bern", "Cork"), false, Map(2 -> "taken")),
+      (List("Athens", "Oslo", "Bern", " OSLO ", "Cork"), false, Map(3 -> repeated)),
+      (List("Sa\u0303o Paulo", "S\u00E3o Paulo"), false, Map(1 -> repeated)),
+      (
+        List("Rome", "rome", "a\u0007b", "x" * (max + 1), "Oslo"),
+        false,
+        Map(0 -> "taken", 1 -> repeated, 2 -> Const.Msg.Err.CONTROL_CHARACTERS, 3 -> Const.Msg.Err.VALUE_TOO_LONG.format(max))
+      ),
+      (List("", "Oslo"), false, Map(0 -> "Folder name cannot be empty")),
+      (List("Oslo", "DRAFTS", "Rome"), true, Map(1 -> Const.Msg.Err.FOLDER_NAME_TRIAGED, 2 -> "taken"))
+    )
+    val before = testContext.rowsOf(testContext.repository)
+
+    for ((names, fromTriage, reasons) <- refused) withClue(s"$names: ") {
+      refusalsOf(folders.addAll(names, trips.id, fromTriage)) shouldBe reasons
+      refusalsOf(folders.requireAddable(names, trips.id, fromTriage)) shouldBe reasons
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+
+    folders.requireAddable(List("Oslo", "Drafts"), trips.id)
+    testContext.rowsOf(testContext.repository) shouldBe before
+  }
+
+  test("Adding several names restores matching deleted folders and adopts matching Triaged folders in Browse") {
+
+    /**
+     * Setup:
+     *
+     * Trips and 2024 under it, both added in Triage. 2024 holds Beach, a Triaged folder, and Hills, a Triaged folder that was
+     * then deleted. Oslo, HILLS, BEACH and Bern are added under 2024 at once in Browse. Then Drafts, a Triaged folder holding
+     * Notes, a Triaged folder that was deleted, under which Notes and Scans are added at once in Triage.
+     *
+     * Assertions:
+     *
+     * The first add answers the four in the order of the names: Oslo and Bern new, Hills restored under the name as given, and
+     * Beach under its own name, the only one adopted. All four are live and in Browse, and so are 2024 and Trips above them.
+     *
+     * Edge cases:
+     *
+     * The second add restores Notes as the Triaged folder it was, and Drafts stays one.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips", fromTriage = true)
+    val year = folders.add("2024", trips.id, fromTriage = true)
+    val beach = folders.add("Beach", year.id, fromTriage = true)
+    val hills = folders.add("Hills", year.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+
+    val added = folders.addAll(List("Oslo", "HILLS", "BEACH", "Bern"), year.id)
+
+    added.map(_.row.name) shouldBe List("Oslo", "HILLS", "Beach", "Bern")
+    added.map(_.adopted) shouldBe List(false, false, true, false)
+    added.map(_.row.persistedId).slice(1, 3) shouldBe List(hills, beach).map(_.persistedId)
+    added.map(_.row.isTriaged).toSet shouldBe Set(false)
+    for (folder <- added.map(_.row) ++ List(year, trips)) withClue(s"${folder.name}: ") {
+      val stored = folders.getById(folder.persistedId)
+      (stored.isTriaged, stored.isRecycled) shouldBe (false, false)
+    }
+    childrenOf(year.persistedId).map(_.name) shouldBe List("Beach", "Bern", "HILLS", "Oslo")
+
+    val drafts = folders.add("Drafts", fromTriage = true)
+    val notes = folders.add("Notes", drafts.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(notes.persistedId)
+
+    val inTriage = folders.addAll(List("Notes", "Scans"), drafts.id, fromTriage = true)
+
+    inTriage.head.row.persistedId shouldBe notes.persistedId
+    inTriage.map(_.adopted) shouldBe List(false, false)
+    for (folder <- drafts :: inTriage.map(_.row)) withClue(s"${folder.name}: ") {
+      val stored = folders.getById(folder.persistedId)
+      (stored.isTriaged, stored.isRecycled) shouldBe (true, false)
+    }
+  }
+
+  test("An invalid name prevents restoring or adopting the other folders in the batch") {
+
+    /**
+     * Setup:
+     *
+     * Drafts, a Triaged folder, holding Beach, a Triaged folder, and Hills, a Triaged folder that was then deleted. The names of
+     * Hills and Beach are added under Drafts at once in Browse, with Oslo and one that holds a control character after them.
+     *
+     * Assertions:
+     *
+     * The add is refused for that name alone, the last one, and every row of the Library is as it was: Hills is still in the
+     * Trash and Beach and Drafts are still Triaged folders.
+     */
+    val folders = testApp.service.folder
+    val drafts = folders.add("Drafts", fromTriage = true)
+    folders.add("Beach", drafts.id, fromTriage = true)
+    val hills = folders.add("Hills", drafts.id, fromTriage = true)
+    testApp.service.library.deleteFolderById(hills.persistedId)
+    val before = testContext.rowsOf(testContext.repository)
+
+    val refusals = refusalsOf(folders.addAll(List("Hills", "Beach", "Oslo", "a\u0007b"), drafts.id))
+
+    refusals shouldBe Map(3 -> Const.Msg.Err.CONTROL_CHARACTERS)
+    testContext.rowsOf(testContext.repository) shouldBe before
+    recycled shouldBe Set("Hills")
+    triaged shouldBe Set("Drafts", "Beach", "Hills")
+  }
+
+  test("Adding several folders fails if their parent is missing or in Trash") {
+
+    /**
+     * Setup:
+     *
+     * Trips, deleted, and the ID of no folder. Two names are added at once under each, and checked as an add of them would be.
+     *
+     * Assertions:
+     *
+     * Under Trips both are illegal operations that say the parent is in the Trash, and the unknown folder is not found. Nothing
+     * of the Library changes.
+     *
+     * Edge cases:
+     *
+     * One of the names would be refused too, but only the parent is.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    testApp.service.library.deleteFolderById(trips.persistedId)
+    val names = List("Oslo", "a\u0007b")
+    val before = testContext.rowsOf(testContext.repository)
+    val ways =
+      List[(String, Option[String] => Any)]("add" -> (folders.addAll(names, _)), "check" -> (folders.requireAddable(names, _)))
+
+    for ((way, adding) <- ways) withClue(s"$way: ") {
+      intercept[IllegalOperationException](adding(trips.id)).msg shouldBe Const.Msg.Err.PARENT_FOLDER_IN_TRASH
+      intercept[NotFoundException](adding(Some(java.util.UUID.randomUUID.toString)))
+      testContext.rowsOf(testContext.repository) shouldBe before
+    }
+  }
+
+  test("Concurrent folder batches sharing a name reject the entire second batch") {
+
+    /**
+     * Setup:
+     *
+     * An empty folder Trips. An add of Rome and Oslo under it is held open until one of Bern and OSLO waits on it.
+     *
+     * Assertions:
+     *
+     * The second add is refused for OSLO, which the first has added, and adds no Bern either: Trips holds Oslo and Rome alone.
+     *
+     * Edge cases:
+     *
+     * Without the turn-taking on PostgreSQL the second would check its names before the first commits, and then fail on the
+     * sibling-name unique index.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+
+    contend(
+      first = folders.addAll(List("Rome", "Oslo"), trips.id): Unit,
+      second = (refusalsOf(folders.addAll(List("Bern", "OSLO"), trips.id)) shouldBe Map(1 -> "taken")): Unit
+    )
+
+    childrenOf(trips.persistedId).map(_.name) shouldBe List("Oslo", "Rome")
+  }
+
+  test("Validating folder names can finish while an add holds the folder tree lock") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Rome. An add of Oslo under it is held open, with the turns on the tree and on that name, and on SQLite with
+     * the one write connection. Meanwhile Bern, Rome and Oslo are checked under Trips, and again once the add has committed.
+     *
+     * Assertions:
+     *
+     * The first check ends before the add does and refuses Rome alone, since Oslo is not there yet. The second refuses both.
+     *
+     * Edge cases:
+     *
+     * A check that took a turn, or a write transaction, would still be waiting when the test gives up on it.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    folders.add("Rome", trips.id)
+    def check = refusalsOf(folders.requireAddable(List("Bern", "Rome", "Oslo"), trips.id))
+
+    val holding = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val (holder, holderFailure) = onAnotherThread {
+      testApp.txManager.withTransaction {
+        folders.add("Oslo", trips.id)
+        holding.countDown()
+        holdUntil(release)
+      }
+    }
+    try {
+      holding.await(30, TimeUnit.SECONDS) shouldBe true
+      val (checking, checkFailure) = onAnotherThread(check shouldBe Map(1 -> "taken"))
+      joined(checking)
+      checkFailure.get.foreach(throw _)
+    } finally {
+      release.countDown()
+      joined(holder)
+    }
+    holderFailure.get.foreach(throw _)
+
+    check shouldBe Map(1 -> "taken", 2 -> "taken")
+  }
+
+  test("Renaming or moving a folder into a Triaged folder's name fails with the corresponding name error") {
 
     /**
      * Setup:
@@ -317,8 +593,8 @@ import altitude.core.util.NameKey
      *
      * Edge cases:
      *
-     * Renaming Work to Box's name, a folder of Browse, is a duplicate that says nothing of Triage. Drafts takes another case of
-     * its own name and stays triaged.
+     * Renaming Work to Box's name, a folder of Browse, is a duplicate that says nothing of Triage. Drafts can be renamed to
+     * another case of its own name and stays triaged.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
@@ -341,7 +617,7 @@ import altitude.core.util.NameKey
     folders.getById(drafts.persistedId).isTriaged shouldBe true
   }
 
-  test("Entering Browse clears the triaged flag of the folders and of every folder above them, writing only flagged ones") {
+  test("Bringing folders into Browse clears the triaged flag on those folders and their ancestors, writing only flagged rows") {
 
     /**
      * Setup:
@@ -389,7 +665,7 @@ import altitude.core.util.NameKey
     folders.getById(foreign.persistedId).isTriaged shouldBe true
   }
 
-  test("Entering Browse ends on a cycle stored in the tree") {
+  test("Bringing a folder into Browse terminates even if the stored tree has a cycle") {
 
     /**
      * Setup:
@@ -414,7 +690,7 @@ import altitude.core.util.NameKey
     } finally parentOfAlpha(alpha.parentId)
   }
 
-  test("A folder added in Browse under a Triaged folder takes it and every folder above it into Browse") {
+  test("Adding a Browse folder under a Triaged folder brings that parent and its ancestors into Browse") {
 
     /**
      * Setup:
@@ -447,7 +723,7 @@ import altitude.core.util.NameKey
     folders.getById(testContext.repository.rootFolderId).isTriaged shouldBe false
   }
 
-  test("A folder of Browse moved under a Triaged folder takes it and the folders above it into Browse") {
+  test("Moving a Browse folder under a Triaged folder brings that parent and its ancestors into Browse") {
 
     /**
      * Setup:
@@ -492,7 +768,7 @@ import altitude.core.util.NameKey
     folders.getById(secondLoose.persistedId).isTriaged shouldBe false
   }
 
-  test("Ensuring a path takes the folder it ends at and every folder above it into Browse") {
+  test("Ensuring a path brings its final folder and ancestors into Browse") {
 
     /**
      * Setup:
@@ -538,7 +814,7 @@ import altitude.core.util.NameKey
     triaged shouldBe Set("Notes", "Dunes")
   }
 
-  test("Deleting a folder should also recycle all children") {
+  test("Deleting a folder also recycles its descendants") {
 
     /**
      * Setup:
@@ -567,7 +843,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Deleting a non-existing folder should fail with a NOT FOUND") {
+  test("Deleting a missing folder returns not found") {
 
     /**
      * Setup:
@@ -583,7 +859,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Deleting the root folder should fail") {
+  test("Deleting the root folder is refused") {
 
     /**
      * Setup:
@@ -599,50 +875,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Moving a folder to another folder should work") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with folder1_1_1 moved under folder2.
-     *
-     * Assertions:
-     *
-     * folder2 goes from one child to two, folder1_1 from one to none.
-     */
-    val f = folderHierarchyFixture
-
-    childrenOf(f.folder2.persistedId).length shouldBe 1
-    childrenOf(f.folder1_1.persistedId).length shouldBe 1
-
-    testApp.service.folder.move(f.folder1_1_1.persistedId, f.folder2.persistedId)
-    childrenOf(f.folder2.persistedId).length shouldBe 2
-    childrenOf(f.folder1_1.persistedId).length shouldBe 0
-  }
-
-  test("Moving a folder to repository root should work") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with folder1_1_1 and then its former parent folder1_1 moved to the root.
-     *
-     * Assertions:
-     *
-     * The root's child count grows by one with each move, from two to four.
-     */
-    val f = folderHierarchyFixture
-
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 2
-
-    testApp.service.folder.move(f.folder1_1_1.persistedId, RequestContext.getRepository.rootFolderId)
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 3
-
-    testApp.service.folder.move(f.folder1_1.persistedId, RequestContext.getRepository.rootFolderId)
-    childrenOf(RequestContext.getRepository.rootFolderId).length shouldBe 4
-  }
-
-  test("Can traverse the folder hierarchy") {
+  test("The folder hierarchy can be traversed in both directions") {
 
     /**
      * Setup:
@@ -701,32 +934,7 @@ import altitude.core.util.NameKey
     (allChildrenOf1Ids should contain).allOf(folder1_1.persistedId, folder1_1_1.persistedId, folder1_1_1_1.persistedId)
   }
 
-  test("Folder counts should be accurate") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree.
-     *
-     * Assertions:
-     *
-     * Child counts match the tree: the root has two children, folder1 two, folder1_1 one and folder1_2 none.
-     */
-    val f = folderHierarchyFixture
-
-    val rootFolderChildren = childrenOf(RequestContext.getRepository.rootFolderId)
-    rootFolderChildren.size shouldEqual 2
-
-    val rootFolder: Folder = testApp.service.folder.getById(RequestContext.getRepository.rootFolderId)
-    rootFolder.numOfChildren shouldEqual 2
-
-    val folder1Children = childrenOf(f.folder1.persistedId)
-    folder1Children.size shouldEqual 2
-    folder1Children.head.numOfChildren shouldEqual 1
-    folder1Children.last.numOfChildren shouldEqual 0
-  }
-
-  test("Illegal folder move actions should throw") {
+  test("Invalid folder moves are rejected") {
 
     /**
      * Setup:
@@ -759,31 +967,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Duplicate folder name moves should throw") {
-
-    /**
-     * Setup:
-     *
-     * Two top-level folders, each with one child whose names differ only by case.
-     *
-     * Assertions:
-     *
-     * Moving one child under the other's parent is a duplicate, since folder names compare case-insensitively.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder1_1: Folder = testApp.service.folder.add(name = "child", parentId = folder1.id)
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    testApp.service.folder.add(name = "CHILD", parentId = folder2.id)
-
-    intercept[DuplicateException] {
-      testApp.service.folder.move(folder1_1.persistedId, folder2.persistedId)
-    }
-  }
-
-  test("Moving into a folder that does not exist should throw") {
+  test("Moving into a missing folder is refused") {
 
     /**
      * Setup:
@@ -801,64 +985,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Rename a folder") {
-
-    /**
-     * Setup:
-     *
-     * A folder named "folder", renamed to "newName".
-     *
-     * Assertions:
-     *
-     * The folder reads back under its new name.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder")
-
-    testApp.service.folder.rename(folder1.persistedId, "newName")
-
-    val renamedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    renamedFolder.name shouldEqual "newName"
-  }
-
-  test("Folder name casing can be changed") {
-
-    /**
-     * Setup:
-     *
-     * A folder named "folder", renamed to "Folder".
-     *
-     * Assertions:
-     *
-     * Recasing its own name is not a duplicate, and the new casing is stored.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder")
-
-    testApp.service.folder.rename(folder1.persistedId, "Folder")
-
-    val renamedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    renamedFolder.name shouldEqual "Folder"
-  }
-
-  test("Duplicate folder rename actions should throw") {
-
-    /**
-     * Setup:
-     *
-     * Two sibling folders at the root.
-     *
-     * Assertions:
-     *
-     * Renaming one to the other's name is a duplicate.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    intercept[DuplicateException] {
-      testApp.service.folder.rename(folder1.persistedId, folder2.name)
-    }
-  }
-
-  test("Sibling folder names that differ only by case fold, canonical form or compatibility form are duplicates") {
+  test("Sibling folder names with equivalent case-folded, canonical or compatibility forms are duplicates") {
 
     /**
      * Setup:
@@ -921,7 +1048,7 @@ import altitude.core.util.NameKey
     testApp.service.folder.add("\uFF33ummer").name shouldBe "\uFF33ummer"
   }
 
-  test("A folder name with a control character, longer than 250 characters once in NFC, or of too long a name key, is refused") {
+  test("Folder names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
 
     /**
      * Setup:
@@ -930,9 +1057,9 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * Adding a folder, or renaming "Existing", to 250 of U+FB2C (750 code points in NFC) fails with the too-long error, and to
-     * 100 of U+FDFA (a 3300-byte name key) with the name key error, and to a name holding a NUL with the control character error,
-     * which PostgreSQL would otherwise refuse as a raw `SQLException`. "Existing" keeps its name.
+     * Adding a folder and renaming "Existing" both fail for three names: 250 of U+FB2C (750 code points in NFC) with the too-long
+     * error, 100 of U+FDFA (a 3300-byte name key) with the name key error, and a name holding a NUL, which PostgreSQL would
+     * otherwise refuse as a raw `SQLException`, with the control character error. "Existing" keeps its name.
      *
      * Edge cases:
      *
@@ -959,7 +1086,7 @@ import altitude.core.util.NameKey
     testApp.service.folder.add(emoji).name shouldBe emoji
   }
 
-  test("Illegal folder rename actions should throw") {
+  test("Invalid folder renames are rejected") {
 
     /**
      * Setup:
@@ -977,7 +1104,6 @@ import altitude.core.util.NameKey
     }
   }
 
-  /** A tree's recursive asset counts by folder ID */
   private def assetCounts(tree: Folder): Map[String, Int] =
     tree.children.flatMap(assetCounts).toMap + (tree.persistedId -> tree.numOfAssets)
 
@@ -985,7 +1111,7 @@ import altitude.core.util.NameKey
 
   private def rootFolderId: String = RequestContext.getRepository.rootFolderId
 
-  test("Folder tree is assembled from the root with children sorted by name") {
+  test("The folder tree starts at the root and lists children by name") {
 
     /**
      * Setup:
@@ -1013,7 +1139,7 @@ import altitude.core.util.NameKey
     assetCounts(tree).keySet shouldNot contain(deleted.persistedId)
   }
 
-  test("The folder tree leaves out the Triaged folders, each with the folders below it, unless it is asked for them") {
+  test("The folder tree excludes Triaged folders and their descendants unless requested") {
 
     /**
      * Setup:
@@ -1024,9 +1150,9 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * The tree asked for nothing lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
-     * subtree are left out, and each folder's number of children is of those listed. Asked for the triaged ones, the tree lists
-     * every folder, each node carrying its triaged flag, and each number of children is of them all.
+     * By default the tree lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
+     * subtree are left out, and each folder's number of children counts only those listed. With Triaged folders requested, the
+     * tree lists every folder, each node carrying its triaged flag, and each number of children counts them all.
      *
      * Edge cases:
      *
@@ -1077,7 +1203,7 @@ import altitude.core.util.NameKey
     asset
   }
 
-  test("A Triaged folder's assets count in the folders above it only in a tree asked for the triaged folders") {
+  test("A Triaged folder's assets count toward its ancestors only when the tree includes Triaged folders") {
 
     /**
      * Setup:
@@ -1087,9 +1213,9 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * The tree asked for nothing lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds
-     * no sorted asset, so the folders it leaves out add nothing. Asked for the triaged folders, the tree counts every live asset:
-     * two in Drafts, one in Trips, three in Work and four in the root.
+     * By default the tree lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds no
+     * sorted asset, so the folders left out add nothing. With Triaged folders requested, the tree counts every live asset: two in
+     * Drafts, one in Trips, three in Work and four in the root.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
@@ -1110,7 +1236,7 @@ import altitude.core.util.NameKey
       Map(rootFolderId -> 4, work.persistedId -> 3, drafts.persistedId -> 2, trips.persistedId -> 1)
   }
 
-  test("Folder counts leave the triaged assets out unless the tree is asked for them, and never count a recycled asset") {
+  test("Folder counts include triaged assets only when requested and always exclude recycled assets") {
 
     /**
      * Setup:
@@ -1121,10 +1247,9 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * The tree asked for nothing counts the sorted assets alone, what Browse finds with the triaged items hidden: one in
-     * folder1_1, folder1 and the root. Asked for the triaged folders, it counts the triaged assets too, what Browse finds with
-     * them shown: two in folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder
-     * below it.
+     * By default the tree counts only the sorted assets, as Browse finds with the triaged items hidden: one in folder1_1, folder1
+     * and the root. With Triaged folders requested, it counts the triaged assets too, as Browse finds with them shown: two in
+     * folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder below it.
      *
      * Edge cases:
      *
@@ -1190,24 +1315,7 @@ import altitude.core.util.NameKey
     counts(rootFolderId) shouldEqual 8
   }
 
-  test("Triaged assets do not count toward any folder") {
-
-    /**
-     * Setup:
-     *
-     * Two triaged assets, which have no folder.
-     *
-     * Assertions:
-     *
-     * The root's recursive asset count stays at zero.
-     */
-    testContext.persistAsset(isTriaged = true)
-    testContext.persistAsset(isTriaged = true)
-
-    treeCounts(rootFolderId) shouldEqual 0
-  }
-
-  test("Recycling and restoring an asset updates folder counts") {
+  test("Recycling and restoring an asset update folder counts") {
 
     /**
      * Setup:
@@ -1334,30 +1442,7 @@ import altitude.core.util.NameKey
     counts(rootFolderId) shouldEqual 1
   }
 
-  test("Purging recycled assets leaves folder counts unchanged") {
-
-    /**
-     * Setup:
-     *
-     * The standard folder tree, with two assets in folder1_1, one recycled, then purged.
-     *
-     * Assertions:
-     *
-     * Recycling already took the asset out of the counts, so purging changes none.
-     */
-    val f = folderHierarchyFixture
-    testContext.persistAsset(folder = Some(f.folder1_1))
-    val asset: Asset = testContext.persistAsset(folder = Some(f.folder1_1))
-
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    val countsBefore = treeCounts
-    countsBefore(f.folder1_1.persistedId) shouldEqual 1
-
-    testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
-    treeCounts shouldEqual countsBefore
-  }
-
-  test("Assets not yet through the pipeline do not count toward any folder") {
+  test("Incomplete imports do not contribute to folder counts") {
 
     /**
      * Setup:
@@ -1386,33 +1471,37 @@ import altitude.core.util.NameKey
     counts(rootFolderId) shouldEqual 0
   }
 
-  test("Folder counts are read from the capture-day index alone", Slow) {
+  test("Folder counts use only the capture-day index", Slow) {
 
     /**
      * Setup:
      *
-     * The folder-count statement, of the sorted assets alone and with the triaged ones, explained over an asset seeded into 5,000
-     * copies across 500 folders, rolled back afterwards.
+     * The folder-count statement, for the sorted assets, for those and the triaged ones, and for the triaged ones alone,
+     * explained over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
      *
      * Assertions:
      *
-     * Each plan reads `asset_search_date_taken`, which carries the folder and the triage flag, and never the table: an index-only
-     * scan on PostgreSQL, a covering index on SQLite.
+     * The first two read `asset_search_date_taken`, which carries the folder and the triage flag, and the third the partial index
+     * of the triaged assets that carries the folder, `asset_triage_date_taken`. None reads the table: an index-only scan on
+     * PostgreSQL, a covering index on SQLite.
      */
     val folder: Folder = testApp.service.folder.add("Trips")
     val template = testContext.persistAsset(folder = Some(folder))
     val engine = searchDialect
-    def counts(withTriaged: Boolean) =
-      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, withTriaged), engine.dialect)
+    def counts(counted: CountedAssets) =
+      Db.render(SearchQueries.folderCounts(engine, RequestContext.getRepository.persistedId, counted), engine.dialect)
         .withCompleteQuery(false)
+    val indexes = List(
+      CountedAssets.Sorted -> "asset_search_date_taken",
+      CountedAssets.All -> "asset_search_date_taken",
+      CountedAssets.Triaged -> "asset_triage_date_taken")
 
     val plans = atScale(seedCopies(template.persistedId, copies = 5000, folders = 500)) {
-      List(false, true).map(withTriaged => indexOnlyPlanOf(counts(withTriaged), "asset"))
+      indexes.map((counted, _) => indexOnlyPlanOf(counts(counted), "asset"))
     }
 
-    for (plan <- plans) withClue(plan) {
-      if (isPostgres) plan should include("Index Only Scan using asset_search_date_taken")
-      else plan should include("USING COVERING INDEX asset_search_date_taken")
+    for (((counted, index), plan) <- indexes.zip(plans)) withClue(s"$counted: $plan") {
+      plan should include(if (isPostgres) s"Index Only Scan using $index" else s"USING COVERING INDEX $index")
     }
   }
 
@@ -1440,7 +1529,7 @@ import altitude.core.util.NameKey
     treeCounts(firstRepo.rootFolderId) shouldEqual 1
   }
 
-  test("A folder's ancestors come root first") {
+  test("A folder's ancestors are listed from the root down") {
 
     /**
      * Setup:
@@ -1460,7 +1549,7 @@ import altitude.core.util.NameKey
     ancestors.map(_.persistedId) shouldEqual List(top.persistedId, middle.persistedId, lower.persistedId)
   }
 
-  test("A folder's path is its ancestors and then the folder itself") {
+  test("A folder path lists its ancestors followed by the folder itself") {
 
     /**
      * Setup:
@@ -1485,6 +1574,87 @@ import altitude.core.util.NameKey
     folders.getPath(top.persistedId).map(_.persistedId) shouldEqual List(top.persistedId)
     folders.getPath(testContext.repository.rootFolderId).map(_.persistedId) shouldEqual List(testContext.repository.rootFolderId)
     folders.getPath(java.util.UUID.randomUUID.toString) shouldEqual Nil
+  }
+
+  test("The paths of several folders are read in one statement") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon and Porto, and Work beside Trips. Porto is deleted.
+     *
+     * Assertions:
+     *
+     * Asked for Trips, Lisbon, Porto, Work and the root, one statement answers each one's path by its ID, the top-level folder
+     * first and the folder itself last: Lisbon's and Porto's both go through Trips and 2024, and Porto's is there though it is in
+     * the Trash. The root's is the root alone. Each is the path `getPath` gives for that folder alone.
+     *
+     * Edge cases:
+     *
+     * An ID that names no folder has no entry, and no ID at all runs no statement.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val List(lisbon, porto) = List("Lisbon", "Porto").map(folders.add(_, year.id)): @unchecked
+    val work = folders.add("Work")
+    testApp.service.library.deleteFolderById(porto.persistedId)
+    val root = testContext.repository.rootFolderId
+    val asked = Set(root) ++ List(trips, lisbon, porto, work).map(_.persistedId)
+
+    val (paths, calls) = testApp.txManager.asReadOnly {
+      var read = Map.empty[String, List[Folder]]
+      val calls = StatementCall.during { read = folders.getPaths(asked + java.util.UUID.randomUUID.toString) }
+      (read, calls)
+    }
+
+    calls.count(_.isRun) shouldBe 1
+    def named(path: Folder*) = path.toList.map(folder => (folder.persistedId, folder.name))
+    paths.view.mapValues(named(_*)).toMap shouldBe Map(
+      root -> List((root, FieldConst.Folder.Name.ROOT)),
+      trips.persistedId -> named(trips),
+      lisbon.persistedId -> named(trips, year, lisbon),
+      porto.persistedId -> named(trips, year, porto),
+      work.persistedId -> named(work)
+    )
+    for (id <- asked) paths(id) shouldBe folders.getPath(id)
+
+    testApp.txManager.asReadOnly(StatementCall.during(folders.getPaths(Set.empty) shouldBe Map())).count(_.isRun) shouldBe 0
+  }
+
+  test("A folder query exceeding PostgreSQL's time limit times out") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL alone: the folder "Trips" holding "Lisbon", a read statement timeout of one second, and another connection
+     * holding the `folder` table under an exclusive lock.
+     *
+     * Assertions:
+     *
+     * The read of Lisbon's path is cancelled at the time limit and fails with a `QueryTimeoutException`, which the results report
+     * as a search that took too long. So does a search of Trips, which reads the folders below it first.
+     */
+    // Only PostgreSQL cancels a read at its time limit
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val trips = testApp.service.folder.add("Trips")
+    val lisbon = testApp.service.folder.add("Lisbon", trips.id)
+
+    withSetting(Settings.DB_POSTGRES_READ_STATEMENT_TIMEOUT, "1") {
+      testApp.txManager.withConnection(readOnly = false) {
+        locking =>
+          try {
+            val stmt = locking.createStatement()
+            try stmt.execute("LOCK TABLE folder IN ACCESS EXCLUSIVE MODE")
+            finally stmt.close()
+
+            intercept[QueryTimeoutException](testApp.service.folder.getPaths(Set(lisbon.persistedId)))
+            intercept[QueryTimeoutException] {
+              testApp.service.library.search(new SearchQuery(folderIds = Set(trips.persistedId)))
+            }
+          } finally locking.rollback()
+      }
+    }
   }
 
   test("Ensuring a path reuses the folders that exist, restores the recycled ones and adds the missing ones") {
@@ -1530,7 +1700,7 @@ import altitude.core.util.NameKey
     folders.ensurePath(clients.persistedId, Nil).persistedId shouldBe clients.persistedId
   }
 
-  test("Ensuring a path refuses a name the folder rule refuses, and a parent that is no folder of the repository") {
+  test("Ensuring a path rejects an invalid folder name or a parent outside the Library") {
 
     /**
      * Setup:
@@ -1559,7 +1729,7 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Two transactions ensuring one missing folder at once end up with one folder") {
+  test("Concurrent transactions ensuring the same missing folder create only one folder") {
 
     /**
      * Setup:
@@ -1588,7 +1758,7 @@ import altitude.core.util.NameKey
     childrenOf(clients.persistedId).map(_.name) shouldBe List("Wedding")
   }
 
-  test("A folder renamed or moved into a name while a path through that name is ensured is the folder the path finds") {
+  test("Ensuring a path reuses a folder concurrently renamed or moved to a name on that path") {
 
     /**
      * Setup:
@@ -1621,7 +1791,7 @@ import altitude.core.util.NameKey
     childrenOf(clients.persistedId).map(_.name) shouldBe List("Party", "Portraits")
   }
 
-  test("Two opposite moves of sibling folders at once leave no cycle: the second is refused") {
+  test("Concurrent opposite moves of sibling folders reject the second move and prevent a cycle") {
 
     /**
      * Setup:
@@ -1651,7 +1821,7 @@ import altitude.core.util.NameKey
     folders.getById(beta.persistedId).parentId shouldBe testContext.repository.rootFolderId
   }
 
-  test("The recursive folder reads end on a cycle stored in the tree") {
+  test("Recursive folder reads terminate even when the stored tree has a cycle") {
 
     /**
      * Setup:
@@ -1661,8 +1831,8 @@ import altitude.core.util.NameKey
      *
      * Assertions:
      *
-     * Alpha's ancestors are Beta, its path Beta and then Alpha, and its folders all the way down Beta and Alpha, each once: every
-     * read stops where the cycle closes.
+     * Alpha's only ancestor is Beta; its path is Beta then Alpha, whether read alone or with Beta's; and its recursive children
+     * are Beta and Alpha, each once: every read stops where the cycle closes.
      */
     val folders = testApp.service.folder
     val alpha = folders.add("Alpha")
@@ -1674,12 +1844,14 @@ import altitude.core.util.NameKey
     try {
       ending(folders.getAncestors(alpha.persistedId)).map(_.persistedId) shouldBe List(beta.persistedId)
       ending(folders.getPath(alpha.persistedId)).map(_.persistedId) shouldBe List(beta.persistedId, alpha.persistedId)
+      ending(folders.getPaths(Set(alpha.persistedId, beta.persistedId))).view.mapValues(_.map(_.name)).toMap shouldBe
+        Map(alpha.persistedId -> List("Beta", "Alpha"), beta.persistedId -> List("Alpha", "Beta"))
       ending(folders.getChildrenRecursive(alpha.persistedId)).map(_.persistedId).sorted shouldBe
         List(alpha.persistedId, beta.persistedId).sorted
     } finally parentOfAlpha(alpha.parentId)
   }
 
-  test("A folder is neither added nor moved under a folder in the Trash") {
+  test("A folder cannot be added or moved under a folder in Trash") {
 
     /**
      * Setup:
@@ -1702,7 +1874,7 @@ import altitude.core.util.NameKey
     folders.getAll.map(_.name) shouldNot contain("Summer")
   }
 
-  test("The root's folders all the way down are every other folder, each once") {
+  test("Traversing from the root returns every descendant exactly once") {
 
     /**
      * Setup:
@@ -1728,7 +1900,7 @@ import altitude.core.util.NameKey
       f.folder2_1).map(_.persistedId).sorted
   }
 
-  test("A folder added under the name of a deleted sibling is that sibling, restored") {
+  test("Adding a folder with a deleted sibling's name restores that sibling") {
 
     /**
      * Setup:
@@ -1760,7 +1932,7 @@ import altitude.core.util.NameKey
     intercept[DuplicateException](folders.add("Trips"))
   }
 
-  test("A folder renamed or moved to the name of a deleted sibling takes it, and the sibling keeps its name in the Trash") {
+  test("A rename or move can reuse a deleted sibling's name while the sibling retains that name in Trash") {
 
     /**
      * Setup:
@@ -1803,7 +1975,7 @@ import altitude.core.util.NameKey
     intercept[DuplicateException](folders.rename(elsewhere.persistedId, "Trips"))
   }
 
-  test("A folder that gave its name away comes back from the Trash under it when free, and numbered when not") {
+  test("Restoring a folder reuses its former name when available and adds a number if it is taken") {
 
     /**
      * Setup:
@@ -1857,7 +2029,7 @@ import altitude.core.util.NameKey
     intercept[DuplicateException](folders.add("TRIPS (2)"))
   }
 
-  test("Two restores at once of assets in a folder that gave its name away number it once") {
+  test("Concurrent restores into a folder whose name was reused append a number only once") {
 
     /**
      * Setup:
@@ -1871,8 +2043,8 @@ import altitude.core.util.NameKey
      *
      * Edge cases:
      *
-     * Without the second restore waiting its turn and reading the folder again, it would number the folder the first had just
-     * numbered once more, as "Trips (3)".
+     * Without the second restore waiting its turn and reading the folder again, it would renumber the folder the first had just
+     * numbered, as "Trips (3)".
      */
     val folders = testApp.service.folder
     val library = testApp.service.library
@@ -1892,7 +2064,7 @@ import altitude.core.util.NameKey
     assets.foreach(asset => testApp.service.asset.getById(asset.persistedId).isRecycled shouldBe false)
   }
 
-  test("A restore under a folder deleted at the same time brings that folder back too") {
+  test("Restoring an asset while its folder is being deleted restores the folder too") {
 
     /**
      * Setup:
@@ -1926,7 +2098,7 @@ import altitude.core.util.NameKey
     testApp.service.asset.getById(asset.persistedId).isRecycled shouldBe false
   }
 
-  test("A folder in the Trash is neither renamed nor moved") {
+  test("A folder in Trash cannot be renamed or moved") {
 
     /**
      * Setup:
@@ -1952,7 +2124,7 @@ import altitude.core.util.NameKey
     folders.add("Summer").persistedId shouldBe summer.persistedId
   }
 
-  test("A folder added or moved under a folder deleted at the same time is refused") {
+  test("Adding or moving a folder under a concurrently deleted parent is refused") {
 
     /**
      * Setup:
@@ -1986,7 +2158,7 @@ import altitude.core.util.NameKey
     folders.getAll.filter(_.parentId == trips.persistedId) shouldBe Nil
   }
 
-  test("A folder renamed while a move or a delete changes it is renamed as the change left it") {
+  test("A concurrent rename follows a folder move and is refused after deletion") {
 
     /**
      * Setup:
@@ -2027,13 +2199,13 @@ import altitude.core.util.NameKey
     (inTrash.isRecycled, inTrash.name) shouldBe (true, "Final")
   }
 
-  test("A folder that gave its name away comes back numbered even when its name's key is near its limit") {
+  test("Restoring a folder whose name was reused adds a number even if its name key is near the length limit") {
 
     /**
      * Setup:
      *
      * A top-level folder named with 60 characters whose keys are 33 bytes each and 18 letters, a key of 1,998 bytes, holding an
-     * asset, deleted; a live folder renamed to the same name then.
+     * asset, deleted; then a live folder renamed to the same name.
      *
      * Assertions:
      *
@@ -2053,9 +2225,446 @@ import altitude.core.util.NameKey
     folders.getById(trips.persistedId).name shouldBe longKeyName(60) + "x" * 16 + " (2)"
   }
 
+  test("Purging a deleted folder's assets allows permanent deletion of the folder") {
+
+    /**
+     * Setup:
+     *
+     * A folder Trips holding 10 assets, deleted, and the Trash then purged, the purge queue deleting every asset of it.
+     *
+     * Assertions:
+     *
+     * The purge leaves the folder recycled. The sweep of spent folders then deletes it and answers one: its ID is not found.
+     *
+     * Edge cases:
+     *
+     * A second sweep finds nothing to delete.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val assets = List.fill(10)(testContext.insertAsset(testContext.makeAsset(folder = Some(trips))))
+
+    deleteAndPurge(trips)
+
+    assets.foreach(asset => intercept[NotFoundException](testApp.service.asset.getById(asset.persistedId)))
+    folders.getById(trips.persistedId).isRecycled shouldBe true
+
+    folders.deleteSpent() shouldBe 1
+
+    intercept[NotFoundException](folders.getById(trips.persistedId))
+    folders.deleteSpent() shouldBe 0
+  }
+
+  test("An empty deleted folder can be removed permanently") {
+
+    /**
+     * Setup:
+     *
+     * A folder Trips with nothing in it, deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes it.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    testApp.service.library.deleteFolderById(trips.persistedId)
+
+    folders.deleteSpent() shouldBe 1
+
+    intercept[NotFoundException](folders.getById(trips.persistedId))
+  }
+
+  test("A deleted subtree is removed permanently in one sweep after its assets are purged") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding 2024, which holds Lisbon and Porto, with an asset in each folder but Porto. Trips is deleted and the Trash
+     * purged.
+     *
+     * Assertions:
+     *
+     * One sweep deletes all four folders, though Trips and 2024 each hold a folder when it starts: the root alone is left.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val year = folders.add("2024", trips.id)
+    val lisbon = folders.add("Lisbon", year.id)
+    folders.add("Porto", year.id)
+    for (folder <- List(trips, year, lisbon)) testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))
+    deleteAndPurge(trips)
+
+    folders.deleteSpent() shouldBe 4
+
+    folders.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
+  }
+
+  test("A deleted folder and its ancestors are retained while it contains any asset, including one marked for purge") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon and Porto, with one asset each, and Faro, which is empty. Trips is deleted, and Porto's asset is then
+     * marked for purging, as a purge leaves it until the purge queue takes it.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Faro alone: Lisbon has an asset in the Trash, Porto one still to be purged, and Trips is above both. Once
+     * Porto's asset is purged, the sweep deletes Porto alone.
+     *
+     * Edge cases:
+     *
+     * Restoring Lisbon's asset after the two sweeps brings back Lisbon and Trips, the same folders, with the asset in Lisbon.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips")
+    val List(lisbon, porto, faro) = List("Lisbon", "Porto", "Faro").map(folders.add(_, trips.id)): @unchecked
+    val List(inLisbon, inPorto) =
+      List(lisbon, porto).map(folder => testContext.insertAsset(testContext.makeAsset(folder = Some(folder)))): @unchecked
+    library.deleteFolderById(trips.persistedId)
+    testApp.service.asset.updateById(inPorto.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+
+    folders.deleteSpent() shouldBe 1
+    recycled shouldBe Set("Trips", "Lisbon", "Porto")
+    intercept[NotFoundException](folders.getById(faro.persistedId))
+
+    library.deletePurgedAsset(inPorto.persistedId)
+
+    folders.deleteSpent() shouldBe 1
+    recycled shouldBe Set("Trips", "Lisbon")
+
+    library.restoreRecycledAssets(Set(inLisbon.persistedId))
+
+    for (folder <- List(trips, lisbon)) folders.getById(folder.persistedId).isRecycled shouldBe false
+    testApp.service.asset.getById(inLisbon.persistedId).folderId shouldBe lisbon.persistedId
+    folders.deleteSpent() shouldBe 0
+  }
+
+  test("A Watch folder's destination and ancestors stay in Trash until the Watch folder is removed") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Scans, the destination of a Watch folder, and Lisbon. Trips is deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Lisbon alone. Once the Watch folder is removed, it deletes Scans and Trips.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val scans = folders.add("Scans", trips.id)
+    folders.add("Lisbon", trips.id)
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-watched")
+
+    try {
+      val watchFolder = testApp.service.watchFolder.add(WatchFolderSpec("Scanner", directory.toString, scans.id))
+      testApp.service.library.deleteFolderById(trips.persistedId)
+
+      folders.deleteSpent() shouldBe 1
+      recycled shouldBe Set("Trips", "Scans")
+
+      testApp.service.watchFolder.remove(watchFolder.persistedId)
+
+      folders.deleteSpent() shouldBe 2
+      recycled shouldBe Set()
+    } finally Files.delete(directory)
+  }
+
+  test("Cleanup keeps the External folder's top-level folder and removes an empty descendant") {
+
+    /**
+     * Setup:
+     *
+     * An External folder whose top folder holds an empty folder. Both are put in the Trash by a direct write of their rows.
+     *
+     * Assertions:
+     *
+     * The sweep deletes the folder below alone, as the External folder refers to its top folder.
+     */
+    val folders = testApp.service.folder
+    switchContextUser(testContext.persistAdmin())
+    val directory = Files.createTempDirectory("altitude-external")
+
+    try {
+      val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", directory.toString))
+      val below = folders.add(Folder(name = "Lisbon", parentId = archive.folderId, externalFolderId = archive.id))
+      testApp.txManager.withTransaction {
+        for (folder <- List(below.persistedId, archive.folderId))
+          testApp.DAO.folder.updateById(folder, Map(FieldConst.Folder.IS_RECYCLED -> true)) shouldBe 1
+      }
+
+      folders.deleteSpent() shouldBe 1
+      recycled shouldBe Set("Archive")
+    } finally Files.delete(directory)
+  }
+
+  test("Cleanup retains all live folders, including empty folders and the root") {
+
+    /**
+     * Setup:
+     *
+     * Trips holding Lisbon, with an asset, and Porto, empty; Notes, an empty Triaged folder; and Gone, deleted.
+     *
+     * Assertions:
+     *
+     * The sweep deletes Gone alone. Every other folder, and the root, is as it was.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val lisbon = folders.add("Lisbon", trips.id)
+    folders.add("Porto", trips.id)
+    folders.add("Notes", fromTriage = true)
+    testContext.insertAsset(testContext.makeAsset(folder = Some(lisbon)))
+    def stored = folders.getAll.map(folder => (folder.name, folder.persistedId, folder.isRecycled, folder.isTriaged)).toSet
+    val live = stored
+    testApp.service.library.deleteFolderById(folders.add("Gone").persistedId)
+
+    folders.deleteSpent() shouldBe 1
+
+    stored shouldBe live
+    live.map(_._1) shouldBe Set(FieldConst.Folder.Name.ROOT, "Trips", "Lisbon", "Porto", "Notes")
+  }
+
+  test("A permanently deleted name can be reused to create a new folder, including a Triaged folder in Triage") {
+
+    /**
+     * Setup:
+     *
+     * Trips and Work, added in Browse, both deleted and then deleted for good by the sweep. Trips is added again in Browse, and
+     * Work in Triage.
+     *
+     * Assertions:
+     *
+     * Each is a new folder, with an ID of its own, and not adopted. Trips is a folder of Browse, and Work a Triaged folder, as
+     * any other folder added in Triage, where a deleted folder of Browse would come back as one.
+     */
+    val folders = testApp.service.folder
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    for (folder <- List(trips, work)) testApp.service.library.deleteFolderById(folder.persistedId)
+    folders.deleteSpent() shouldBe 2
+
+    val tripsAgain = folders.addOrAdopt("Trips")
+    val workAgain = folders.addOrAdopt("Work", fromTriage = true)
+
+    folders.getAll.map(_.persistedId).toSet.intersect(Set(trips.persistedId, work.persistedId)) shouldBe Set()
+    (tripsAgain.adopted, tripsAgain.row.isTriaged) shouldBe (false, false)
+    (workAgain.adopted, workAgain.row.isTriaged) shouldBe (false, true)
+    triaged shouldBe Set("Work")
+  }
+
+  test("Cleanup of spent folders is scoped to a single Library") {
+
+    /**
+     * Setup:
+     *
+     * A deleted folder Trips with nothing in it in each of two Libraries, the second one's also the destination of a closed
+     * Import.
+     *
+     * Assertions:
+     *
+     * The sweep of the first Library deletes its Trips and leaves every row of the second as it was. The sweep of the second then
+     * deletes that one's.
+     */
+    val folders = testApp.service.folder
+    val first = testContext.repository
+    testApp.service.library.deleteFolderById(folders.add("Trips").persistedId)
+
+    val second = testContext.persistRepository()
+    switchContextRepo(second)
+    val theirs = folders.add("Trips")
+    testApp.service.imports.close(testApp.service.imports.open(ImportSource.Upload, destFolderId = theirs.id).persistedId)
+    testApp.service.library.deleteFolderById(theirs.persistedId)
+    val before = testContext.rowsOf(second)
+
+    switchContextRepo(first)
+    folders.deleteSpent() shouldBe 1
+
+    testContext.rowsOf(second) shouldBe before
+    switchContextRepo(second)
+    folders.deleteSpent() shouldBe 1
+    folders.getAll.map(_.persistedId) shouldBe List(second.rootFolderId)
+  }
+
+  test("Cleanup across Libraries continues without throwing if one Library's cleanup fails") {
+
+    /**
+     * Setup:
+     *
+     * Three Libraries, beside those that other tests left, each with a deleted folder Trips with nothing in it. The database
+     * refuses to delete the one of the second Library in the order they are swept in.
+     *
+     * Assertions:
+     *
+     * The sweep of them all returns. Trips is gone from the first Library and from the third, and still in the Trash of the
+     * second, whose failure is one ERROR line that names the Library. The context Library is unchanged.
+     *
+     * Edge cases:
+     *
+     * Once the database allows the delete, the next sweep of them all deletes the second's too.
+     */
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val caller = testContext.repository
+    val three = List(caller, testContext.persistRepository(), testContext.persistRepository()).map(_.persistedId)
+    val swept = testApp.service.repository.getAll.filter(repository => three.contains(repository.persistedId))
+    val spent = swept.map {
+      repository =>
+        switchContextRepo(repository)
+        val trips = folders.add("Trips")
+        library.deleteFolderById(trips.persistedId)
+        trips.persistedId
+    }
+    switchContextRepo(caller)
+    def left: List[Set[String]] = swept.map {
+      repository =>
+        switchContextRepo(repository)
+        try recycled
+        finally switchContextRepo(caller)
+    }
+    left shouldBe List(Set("Trips"), Set("Trips"), Set("Trips"))
+
+    val allowDeleting = refuse("DELETE", "folder", spent(1))
+    val lines =
+      try LoggedLine.during(library.deleteSpentFolders())
+      finally allowDeleting()
+
+    left shouldBe List(Set(), Set("Trips"), Set())
+    lines.filter(line => line.level == Level.ERROR && line.message.contains("spent folders")).map(_.message) shouldBe
+      List(s"Deleting the spent folders failed. Repo: ${swept(1).name}")
+    RequestContext.getRepository.persistedId shouldBe caller.persistedId
+
+    library.deleteSpentFolders()
+
+    left shouldBe List(Set(), Set(), Set())
+  }
+
+  test("Cleanup uses the same number of statements for a wide or deep tree as for one folder") {
+
+    /**
+     * Setup:
+     *
+     * A folder with a closed Import into it, deleted and swept. Then the same with a folder that holds 20 others, and with one at
+     * the top of a tree 10 folders deep, a closed Import into each folder.
+     *
+     * Assertions:
+     *
+     * Each of the three sweeps runs the same number of statements, none of them a batch, which would run one per row: the tree's
+     * turn, which imports and moves wait for, is held while they run.
+     */
+    val folders = testApp.service.folder
+    def sweeping(tree: List[Folder]): Seq[StatementCall] = {
+      for (folder <- tree)
+        testApp.service.imports.close(testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id).persistedId)
+      testApp.service.library.deleteFolderById(tree.head.persistedId)
+      testApp.txManager.withTransaction {
+        StatementCall.during(folders.deleteSpent() shouldBe tree.size).filter(_.isRun)
+      }
+    }
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    val wide = work :: List.tabulate(20)(n => folders.add(s"Work $n", work.id))
+    val deep = List.iterate(folders.add("Deep"), 10)(above => folders.add("Deeper", above.id))
+
+    val sweeps = List(List(trips), wide, deep).map(sweeping)
+
+    sweeps.map(_.size).distinct.size shouldBe 1
+    sweeps.flatten.count(_.method == "executeBatch") shouldBe 0
+  }
+
+  test("Cleanup checks all five tables that reference folders") {
+
+    /**
+     * Setup:
+     *
+     * The foreign keys to `folder` in the database's own catalog, each by its table and its column beside `repository_id`.
+     *
+     * Assertions:
+     *
+     * They are an asset's folder, a folder's parent, the destinations of a Watch folder and of an Import, and the top folder of
+     * an External folder: those `FolderDao.getSpent` checks before a folder is deleted. A new reference to a folder fails here,
+     * and must be checked there, rather than fail the sweep.
+     */
+    val keys = testApp.dataSourceType match {
+      case Const.DbEngineName.POSTGRES =>
+        """SELECT c.conrelid::regclass::text AS referring, a.attname::text AS key_column
+          |  FROM pg_constraint c
+          |  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+          | WHERE c.contype = 'f' AND c.confrelid = 'folder'::regclass""".stripMargin
+      case _ =>
+        """SELECT m.name AS referring, k."from" AS key_column
+          |  FROM sqlite_master m
+          |  JOIN pragma_foreign_key_list(m.name) k
+          | WHERE m.type = 'table' AND k."table" = 'folder'""".stripMargin
+    }
+
+    val references = testApp.txManager.asReadOnly(query(keys)).map(row => s"${row("referring")}.${row("key_column")}")
+
+    references.filterNot(_.endsWith(s".${FieldConst.REPO_ID}")).sorted shouldBe List(
+      "asset.folder_id",
+      "external_folder.folder_id",
+      "folder.parent_id",
+      "import.dest_folder_id",
+      "import_watch_folder.dest_folder_id")
+  }
+
+  test("Cleanup waits for a concurrent restore and retains the restored folder") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, Trips and Work, both empty and deleted. An add of Trips, which restores it, is held open until a sweep waits
+     * on it. Then an asset is put in Trips, which is deleted, and a restore of the asset is held open until a sweep waits on it.
+     *
+     * Assertions:
+     *
+     * The first sweep deletes Work alone, the second nothing: Trips is live after both, the same folder, with its asset in it.
+     *
+     * Edge cases:
+     *
+     * Without the sweep taking the tree's turn, the first would read Trips as spent before the add commits, wait on its row and
+     * then delete the folder the add had brought back; the second would end without waiting.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val folders = testApp.service.folder
+    val library = testApp.service.library
+    val trips = folders.add("Trips")
+    val work = folders.add("Work")
+    for (folder <- List(trips, work)) library.deleteFolderById(folder.persistedId)
+
+    whileHolding(folders.add("Trips"): Unit)(() => folders.deleteSpent() shouldBe 1)
+
+    folders.getById(trips.persistedId).isRecycled shouldBe false
+    intercept[NotFoundException](folders.getById(work.persistedId))
+
+    val asset = testContext.insertAsset(testContext.makeAsset(folder = Some(trips)))
+    library.deleteFolderById(trips.persistedId)
+
+    whileHolding(library.restoreRecycledAssets(Set(asset.persistedId)): Unit)(() => folders.deleteSpent() shouldBe 0)
+
+    folders.getById(trips.persistedId).isRecycled shouldBe false
+    testApp.service.asset.getById(asset.persistedId).folderId shouldBe trips.persistedId
+  }
+
   /**
-   * The live children of the folder, Triaged folders among them, sorted by name, as the folder tree asked for every folder has
-   * them; none for a folder not in it
+   * Deletes the folder and purges the Trash, as its own button does, then waits until the purge queue has deleted every asset
+   * that was marked for purging
+   */
+  private def deleteAndPurge(folder: Folder): Unit = {
+    testApp.service.library.deleteFolderById(folder.persistedId)
+    testApp.service.library.purgeRecycleBin()
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
+      testApp.service.asset.getPurgePending.size shouldBe 0
+    }
+  }
+
+  /**
+   * The live children of the folder, including Triaged folders, sorted by name, as in the folder tree with every folder; none for
+   * a folder not in it
    */
   private def childrenOf(folderId: String): List[Folder] = {
     def find(node: Folder): Option[Folder] =

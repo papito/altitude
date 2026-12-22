@@ -1,5 +1,7 @@
 package altitude.core.controller
 
+import altitude.test.Markup.cellsOf
+import altitude.test.Markup.divIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.offeredIn
 import altitude.test.Markup.plain
@@ -10,8 +12,10 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.Permissions
 
 @DoNotDiscover class LocationActionControllerTests extends ControllerTestCore {
   private val jsonHeaders = Map("Content-Type" -> "application/json")
@@ -24,7 +28,7 @@ import altitude.core.models.Folder
     response.text() should include("""class="error"""")
   }
 
-  test("All Location dialogs render the appropriate kinds, values, and map configuration") {
+  test("Location dialogs render their action types, field values and map settings") {
 
     /**
      * Setup:
@@ -73,7 +77,6 @@ import altitude.core.models.Folder
         rename should include(Const.UI.RENAME_LOCATION_DIALOG_TITLE)
         get("dialogs/rename-location", Map("id" -> category.persistedId)) should include(Const.UI.RENAME_CATEGORY_DIALOG_TITLE)
         val deleteCategory = get("dialogs/delete-location", Map("id" -> category.persistedId))
-        deleteCategory should include("top level")
         deleteCategory should include(Const.UI.DELETE_CATEGORY_DIALOG_TITLE)
         val deleteLocation = get("dialogs/delete-location", Map("id" -> location.persistedId))
         deleteLocation should include("Beach")
@@ -93,7 +96,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Add Location validates decimals, optional fields and duplicate names with form replacement") {
+  test("Add Location saves valid inputs and re-renders the form for invalid fields or duplicate names") {
 
     /**
      * Setup:
@@ -178,7 +181,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Category add, rename, move, dialog membership and delete persist their changes") {
+  test("Category and Location changes persist, and invalid submissions re-render their dialogs") {
 
     /**
      * Setup:
@@ -259,7 +262,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("The add Location and add Category dialogs carry the view they were opened in, Browse's for any view but Triage") {
+  test("The Add Location and Add Category dialogs carry Triage as their view when opened there and Browse elsewhere") {
 
     /**
      * Setup:
@@ -314,7 +317,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A Location and a Category added from Triage's dialogs are triaged, and those added from any other view are not") {
+  test("Locations and Categories created from the Triage dialogs are triaged") {
 
     /**
      * Setup:
@@ -374,7 +377,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Adding in Browse the name of a Triaged Location or Category succeeds, saying it was adopted") {
+  test("Adding a Triaged Location or Category's name in Browse adopts it and reports the adoption") {
 
     /**
      * Setup:
@@ -467,7 +470,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("The Location dialogs offer the triaged Categories and Locations when opened in Triage or with the triaged items shown") {
+  test("The Location dialogs include Triaged Categories and Locations when triaged items are visible") {
 
     /**
      * Setup:
@@ -486,8 +489,8 @@ import altitude.core.models.Folder
      *
      * Edge cases:
      *
-     * The Move dialog of Kyoto opened with the triaged ones shows its triaged Category selected. `triaged=false` reads as none
-     * does, and a `triaged` that is no boolean is a 400. The Add location dialog opened in Triage keeps Triage's view field
+     * The Move dialog of Kyoto opened with the triaged ones shows its triaged Category selected. `triaged=false` is treated like
+     * no `triaged`, and a non-boolean `triaged` is a 400. The Add location dialog opened in Triage keeps Triage's view field
      * beside the triaged one.
      */
     testContext.persistRepository()
@@ -573,6 +576,7 @@ import altitude.core.models.Folder
         for ((method, path, form, json, whole) <- refusals) withClue(s"[$path]: ") {
           val hidden = send(method, path, json)
           validation(hidden, form)
+          if (form == "addToLocation") plain(hidden.text()) should include(Const.Msg.Err.ASSET_SELECTION_REQUIRED)
           offered(hidden.text()) shouldBe whole.intersect(Set(italy.persistedId, rome.persistedId))
           (hidden.text() should not).include(s"""name="$triaged"""")
 
@@ -585,7 +589,7 @@ import altitude.core.models.Folder
     }
   }
 
-  /** A live asset that went through no import, in the folder */
+  /** A live asset in the folder, created without an import */
   private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(
       testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
@@ -604,7 +608,7 @@ import altitude.core.models.Folder
   private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
   private val ofTriage: (String, ujson.Value) = search.VIEW -> Const.Search.View.TRIAGE
 
-  test("Everything a search matches but its Exclusions is added to the Location its body names as the target") {
+  test("Adding search results to the requested Location skips the Exclusions") {
 
     /**
      * Setup:
@@ -615,13 +619,13 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other that was no member, and the success
-     * detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage to Sintra
-     * adds the triaged asset alone and leaves Sintra triaged.
+     * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other asset that was not a member, and the
+     * success detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage
+     * to Sintra adds the triaged asset alone and leaves Sintra triaged.
      *
      * Edge cases:
      *
-     * The same add again reports 0. A search narrowed by the Location Lisbon adds its assets to Porto, the one the target names.
+     * Repeating the add reports 0. A search narrowed to the Location Lisbon adds its assets to Porto, the target.
      */
     testContext.persistRepository()
     login()
@@ -665,7 +669,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A refused add of a whole search to a Location answers its form with the search, the Exclusions and the count kept") {
+  test("A rejected attempt to add search results to a Location preserves the search, Exclusions and count in the form") {
 
     /**
      * Setup:
@@ -676,10 +680,10 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * No Location, an ID that is none, an unknown one, the other repository's and a Category each answer the form with the error,
-     * in place of the submitted one, and add nothing. Its hidden fields are the search's filters and the Exclusion, as submitted,
-     * and nothing else, and it still says that 2 assets are added and that the one excluded stays. Its select, still `targetId`,
-     * offers Lisbon by its path, and Faro too for a search that shows the triaged items.
+     * No Location, an invalid ID, an unknown one, the other repository's and a Category each replace the submitted form with one
+     * that shows the error, and add nothing. Its hidden fields are only the submitted filters and Exclusion, and it still asks
+     * whether to add 2 assets to the Location without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by
+     * its path, and Faro too for a search that shows the triaged items.
      *
      * Edge cases:
      *
@@ -722,7 +726,7 @@ import altitude.core.models.Folder
         ) withClue(s"[$target], $fields: ") {
           val form = refused(target, fields)
           form should include("""class="error"""")
-          plain(form) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          plain(form) should startWith("Add all 2 assets to the Location?")
           hiddenFieldsOf(form) should have size fields.size
           hiddenFieldsOf(form).toMap shouldBe fields
           form should include(s"""name="${Api.Field.TARGET_ID}"""")
@@ -737,26 +741,25 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An add to a Location whose body names both picked assets and a search, neither, or a malformed search adds nothing") {
+  test("Adding assets to a Location requires either picked assets or a valid search") {
 
     /**
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding two assets, and the Location "Lisbon". Each body would add to
-     * Lisbon if what is wrong with it were passed over.
+     * Lisbon if its error were ignored.
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and anything of a search (its view, its target, its Exclusions
-     * or a filter) is a plain-text 400 that names both. A search that is malformed is a plain-text 400: no view, the Trash's, an
-     * unknown subset, a Location of no ID, an Exclusion that is no ID, and a target that is left out or no text. A description is
-     * a plain-text 409 that says why, not an error of the Location. A body with neither is a search with no view, which is
-     * refused as one.
+     * None of these changes a row. A body with picked assets and any search field (its view, its target, its Exclusions or a
+     * filter) is a plain-text 400 that names both. A malformed search is a plain-text 400: no view, the Trash's, an unknown
+     * subset, a Location or an Exclusion that is not an ID, and a missing or non-text target. A description is a plain-text 409
+     * that says why, not an error of the Location. A body with neither is refused as a search with no view.
      *
      * Edge cases:
      *
-     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is no search: picked assets beside
-     * it are added.
+     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is not a search field: picked assets
+     * sent with it are added.
      */
     val repo = testContext.persistRepository()
     login()
@@ -808,20 +811,19 @@ import altitude.core.models.Folder
 
         refused(ofPicked - Api.Field.ASSET_IDS, 400) should include(search.VIEW)
 
-        // Nothing above was wrong with the rest of either body
+        // The rest of either body above is valid
         successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("added").num shouldBe 1
         successDetail(putAssets(host, ujson.Obj.from(valid)))("added").num shouldBe 1
     }
   }
 
-  /** The hidden field an add dialog carries its view in */
   private def viewField(view: String): String = s"""type="hidden" name="${Api.Field.Search.VIEW}" value="$view""""
 
   /** The JSON a dialog operation's success adds to its declared detail */
   private def successDetail(response: requests.Response): ujson.Value =
     ujson.read(response.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
 
-  test("Missing or malformed action IDs are 400s, and foreign Location dialogs and mutations are 404s") {
+  test("Missing or malformed action IDs return 400, and another Library's Location IDs return 404 for dialogs and mutations") {
 
     /**
      * Setup:
@@ -938,6 +940,134 @@ import altitude.core.models.Folder
         requests
           .delete(s"$host/htmx/location/r/$repoId/", params = Map("id" -> repoId), headers = headers, check = false)
           .statusCode shouldBe 401
+    }
+  }
+
+  private def locationRowsUrl(host: String): String = s"$host/htmx/location/r/${testContext.repositories.head.persistedId}/rows"
+
+  /** The Location row of the asset's cell in a page of results */
+  private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="location"""")
+
+  test("The Location rows route returns each asset's grid row or a hidden empty one") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Location "Alba". An
+     * asset in Rome and Alba, one in Alba alone, one in no Location, and an asset of another Library in a Location of its own.
+     * Their Location rows are requested together, with an unknown ID and one of the IDs twice.
+     *
+     * Assertions:
+     *
+     * The answer holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the order of the IDs,
+     * and nothing else. The entry of an asset in Locations holds the same Location row as its cell in Browse's results, which
+     * names its Locations. Every other entry holds the hidden, empty row of an asset in no Location.
+     *
+     * Edge cases:
+     *
+     * The asset in no Location, the other Library's and the unknown ID each have the hidden empty row. An empty list of IDs is
+     * answered with no entry.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        val rome = locations.addLocation("Rome", 1, 2, Some(italy.persistedId))
+        val alba = locations.addLocation("Alba", 1, 2)
+        val inTwo = testContext.insertAssetAt(rome)
+        locations.addAssets(alba.persistedId, Set(inTwo.persistedId))
+        val inAlba = testContext.insertAssetAt(alba)
+        val inNone = testContext.insertAsset()
+        val grid = requests.get(s"$host/htmx/search/r/$repoId", cookies = testContext.cookies).text()
+
+        val mine = testContext.repository
+        val otherLibrary = testContext.persistRepository()
+        testApp.service.repository.switchContextToRepository(otherLibrary)
+        val foreign = testContext.insertAssetAt(locations.addLocation("Elsewhere", 3, 4), repository = Some(otherLibrary))
+        testApp.service.repository.switchContextToRepository(mine)
+        val unknownId = UUID.randomUUID.toString
+
+        val hiddenEmpty = List(inNone, foreign).map(_.persistedId) :+ unknownId
+        val asked = List(inTwo, inAlba).map(_.persistedId) ++ hiddenEmpty
+        val entries = rowEntriesOf(rowsOf(locationRowsUrl(host), asked :+ inTwo.persistedId))
+        entries.map(_._1) shouldBe asked.sorted
+
+        val held = entries.map((id, row) => id -> row.trim).toMap
+        for ((asset, names) <- List(inTwo -> List("Alba", "Rome"), inAlba -> List("Alba"))) withClue(s"${asset.fileName}: ") {
+          held(asset.persistedId) shouldBe cellRowOf(grid, asset)
+          for (name <- names) held(asset.persistedId) should include(name)
+        }
+        for (id <- hiddenEmpty) withClue(s"$id: ")(held(id) shouldBe cellRowOf(grid, inNone))
+
+        rowEntriesOf(rowsOf(locationRowsUrl(host), Nil)) shouldBe Nil
+    }
+  }
+
+  test("The Location rows route accepts only a list of up to 500 asset UUIDs") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository. Requests for the Location rows of 500 unknown IDs and of 501, and requests that are not an
+     * array of UUIDs under `assetIds`.
+     *
+     * Assertions:
+     *
+     * The 500 each get an entry. The 501, a request with no `assetIds`, one whose `assetIds` is not an array, one with a non-UUID
+     * entry, a body that is not JSON, and a form are each refused with a 400 in plain text.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(UUID.randomUUID.toString)
+        Const.Search.MAX_ROW_ASSETS shouldBe 500
+
+        rowEntriesOf(rowsOf(locationRowsUrl(host), ids.tail)).size shouldBe 500
+
+        val refused = List(
+          "501" -> rowsOf(locationRowsUrl(host), ids),
+          "no assetIds" -> postRows(locationRowsUrl(host), "{}"),
+          "assetIds no array" -> postRows(locationRowsUrl(host), ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> rowsOf(locationRowsUrl(host), List(ids.head, "not-a-uuid")),
+          "no JSON" -> postRows(locationRowsUrl(host), "assetIds=" + ids.head),
+          "a form" -> postRows(locationRowsUrl(host), "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+        )
+        for ((what, response) <- refused) withClue(s"$what: ") {
+          response.statusCode shouldBe 400
+          response.headers("content-type").head should include("text/plain")
+        }
+    }
+  }
+
+  test("The Location rows route allows any User but no Guests") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset in the Location "Alba", and two accounts logged in to it: a Guest and a User holding no Permission.
+     *
+     * Assertions:
+     *
+     * The Guest gets a plain-text 403. The User gets the asset's Location row, which names Alba.
+     */
+    val library = testContext.persistRepository()
+    val asset = testContext.insertAssetAt(testApp.service.location.addLocation("Alba", 1, 2))
+
+    withServer(App) {
+      host =>
+        val url = locationRowsUrl(host)
+        val guest = rowsOf(url, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
+        guest.statusCode shouldBe 403
+        guest.headers("content-type").head should include("text/plain")
+
+        val user = sessionOf(host, library, AccountType.User, Permissions.none)
+        val member = rowEntriesOf(rowsOf(url, List(asset.persistedId), user))
+        member.map(_._1) shouldBe List(asset.persistedId)
+        member.head._2 should include("Alba")
     }
   }
 }

@@ -11,6 +11,8 @@
 @import altitude.core.util.ImageMeasurement
 @import altitude.core.util.ReadingFormat
 @import altitude.core.util.Util
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 
 @* A Curation set, as CurationRule sorted it; with none, too few frames were left to compare. Frames are named in
    `data-frame-id` and face strip columns in `data-column-frame-id`, since `data-asset-id` finds the grid's cells beneath. The
@@ -32,8 +34,8 @@
 @exposure(reading: CurationReason.Exposure) = @{
   val (value, limit) = ReadingFormat.percentPair(reading.value, reading.limit)
   reading.measure match {
-    case ExposureMeasure.CrushedShadows => s"$value crushed shadows, the limit $limit"
-    case ExposureMeasure.ClippedHighlights => s"$value blown highlights, the limit $limit"
+    case ExposureMeasure.CrushedShadows => s"Crushed shadows $value (limit $limit)."
+    case ExposureMeasure.ClippedHighlights => s"Blown highlights $value (limit $limit)."
     case ExposureMeasure.DarkLuminance => s"Luminance $value, under $limit"
     case ExposureMeasure.BrightLuminance => s"Luminance $value, over $limit"
   }
@@ -52,32 +54,37 @@
 
 @* With `anyOf`, no reading holds for every frame, and each frame is past one of them at least *@
 @noticeText(notice: CurationNotice) = @{
-  s"Every frame is ${bundleName(notice.kind)}${if (notice.anyOf) " by one of" else ""}: ${notice.readings.map(noticeReading).mkString("; ")}"
+  val label = bundleName(notice.kind)
+  val readings = notice.readings.map(noticeReading).mkString("; ")
+  if (notice.anyOf) s"All frames flagged as “$label.” At least one limit per frame ($readings)."
+  else s"All frames flagged as “$label” ($readings)."
 }
 
 @reasonText(reason: CurationReason) = @{
   reason match {
     case CurationReason.FaceQuality(_, quality, best) =>
       val (value, against) = ReadingFormat.pair(quality, best, minDecimals = 1)
-      s"Face quality $value against $against, that person's best"
-    case CurationReason.PersonMissing(_, foundIn, frames) => s"No face of a person found in $foundIn of $frames frames"
+      s"Face quality $value (personal best $against)."
+    case CurationReason.PersonMissing(_, foundIn, frames) => s"Missing here. Detected in $foundIn of $frames frames."
     case CurationReason.FaceSharpness(_, sharpness, best) =>
       val (value, against) = ReadingFormat.pair(sharpness, best)
-      s"Face sharpness $value against $against, that person's sharpest"
+      s"Face sharpness $value (personal best $against)."
     case CurationReason.FrameSharpness(sharpness, sharpest) =>
       val (value, against) = ReadingFormat.pair(sharpness, sharpest)
-      s"Sharpness $value against $against, the Sequence's sharpest"
+      s"Sharpness $value (Sequence best $against)."
     case reading: CurationReason.Exposure => exposure(reading)
     case CurationReason.LuminanceGap(luminance, nearest) =>
       val (value, against) = ReadingFormat.percentsOf(luminance, nearest)
-      s"Luminance $value against $against, the Sequence's nearest the target"
+      s"Brightness $value (closest to target $against)."
   }
 }
 
 @* A Bundle's header reason: the first one, with a count of the others; each frame gives its own below *@
 @bundleReason(bundle: CurationBundle) = @{
   val reasons = bundle.frames.flatMap(_.reasons.map(reasonText)).distinct
-  reasons.headOption.getOrElse("") + (if (reasons.size > 1) s", and ${reasons.size - 1} more" else "")
+  val first = reasons.headOption.getOrElse("")
+  if (reasons.size > 1) s"${first.stripSuffix(".")}, and ${reasons.size - 1} more"
+  else first
 }
 
 @* `data-problems` lists what the stage's tag says, the frame's Bundle first; a Contender has none. `data-histogram` is the
@@ -106,7 +113,7 @@
     <div class="about">
       <span class="file-name">@{frame.asset.fileName}</span>
       @if(!frame.isMeasured) {<small class="unmeasured">Not measured</small>}
-      @if(isSole) {<strong class="curation-chip sole">The only frame with no problem</strong>}
+      @if(isSole) {<strong class="curation-chip sole">Only frame with no detected issues.</strong>}
       @if(reasons.nonEmpty) {
         <ul class="reasons" @for(kind <- bundleKind) {x-show="showsDetails('@{kind}')"}>
           @for(reason <- reasons) {
@@ -115,7 +122,7 @@
         </ul>
       }
       @for(chip <- chips) {
-        <span class="curation-chip" title="@{chip.reasons.map(reasonText).mkString("; ")}">@bundleName(chip.kind)</span>
+        <span class="curation-chip" title="@{chip.reasons.map(reason => reasonText(reason).stripSuffix(".")).mkString("; ")}">@bundleName(chip.kind)</span>
       }
     </div>
   </li>
@@ -152,11 +159,11 @@
       <span class="file-name" x-text="fileNameOf(@frame)"></span>
       <span class="pinned-label" x-show="@frame === pinnedId"><i class="fas fa-thumbtack" aria-hidden="true"></i> Pinned</span>
       <div class="caption-actions">
-        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin <kbd>Space</kbd></button>
+        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.html(Shortcuts.Id.PIN)</button>
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
           <span x-text="keepLabel(@frame)"></span> <kbd x-text="keepKey(@frame)"></kbd>
         </button>
-        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Recycle <kbd x-text="recycleKey(@frame)"></kbd></button>
+        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash <kbd x-text="recycleKey(@frame)"></kbd></button>
       </div>
     </figcaption>
   </figure>
@@ -178,7 +185,7 @@
              data-measurement-box="@{ImageMeasurement.MEASUREMENT_BOX_SIZE}">
       <aside id="curationRail" aria-label="Frames">
         @if(curationSet.heldBack > 0) {
-          <p class="notice">Showing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. The Sequence stays in the queue with the rest.</p>
+          <p class="notice">Comparing the first @{curationSet.frames.size} of @{Util.count(curationSet.frames.size + curationSet.heldBack)} frames. This Sequence stays queued.</p>
         }
         @for(notice <- curationSet.notices) {
           <p class="notice warning">@noticeText(notice)</p>
@@ -210,7 +217,7 @@
                       aria-label="Details"
                       :aria-pressed="showsDetails('@{bundle.kind}')"
                       x-on:click="toggleDetails('@{bundle.kind}')"><i class="fas fa-info-circle"></i></button>
-              <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Recycle</button>
+              <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleBundle('@{bundle.kind}')">Trash</button>
               <p class="reason" x-show="showsDetails('@{bundle.kind}')">@bundleReason(bundle)</p>
             </header>
             <ul class="frames">
@@ -288,17 +295,17 @@
           @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
              does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, <kbd>R</kbd> recycle the frame's Bundle, <kbd>H</kbd> Histogram, <kbd>L</kbd> Loupe</small>
+          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, @ShortcutHints.html(Shortcuts.Id.RECYCLE_BUNDLE) Recycle Bundle, @ShortcutHints.html(Shortcuts.Id.HISTOGRAM) Histogram, @ShortcutHints.html(Shortcuts.Id.LOUPE) Loupe</small>
           @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
-            <span class="keep-hint" x-show="keepIds.length === 0">Press 1 or 2 to keep a frame</span>
-            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> <kbd>Enter</kbd></button>
+            <span class="keep-hint" x-show="keepIds.length === 0">Press @ShortcutHints.text(Shortcuts.Id.KEEP_LEFT) or @ShortcutHints.text(Shortcuts.Id.KEEP_RIGHT) to keep a frame</span>
+            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> @ShortcutHints.html(Shortcuts.Id.RESOLVE)</button>
           </div>
           <div class="actions">
-            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all <kbd>A</kbd></button>
+            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.html(Shortcuts.Id.KEEP_ALL)</button>
             @* Each moves to the nearest open row of the Sequence rail on its side *@
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous <kbd>P</kbd></button>
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next <kbd>N</kbd></button>
+            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous @ShortcutHints.html(Shortcuts.Id.PREVIOUS_SEQUENCE)</button>
+            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next @ShortcutHints.html(Shortcuts.Id.NEXT_SEQUENCE)</button>
           </div>
         </footer>
       </section>

@@ -1,0 +1,8 @@
+#externalHistory .code {
+  font-family: var(--font-nav);
+}
+
+/* Match the Import history's links to assets. */
+:is(#externalHistory, #externalRestored) a {
+  color: inherit;
+}

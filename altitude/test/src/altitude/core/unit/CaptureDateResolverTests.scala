@@ -22,7 +22,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateInputs(metadata, "image.jpg")
   }
 
-  test("Each metadata rung resolves alone, preserving local clocks and deterministic UTC clocks") {
+  test("Each capture date source resolves on its own and preserves its wall-clock time") {
 
     /**
      * Setup:
@@ -75,7 +75,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     }
   }
 
-  test("The camera's subsecond tag refines the EXIF original and digitized wall clocks, and no other") {
+  test("Only EXIF original and digitized dates use the camera's subsecond tag") {
 
     /**
      * Setup:
@@ -121,7 +121,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateResolver.resolve(fileChange, ceiling) shouldBe Some(CaptureDate(second, CaptureDateSource.ExifFileChange))
   }
 
-  test("An XMP date keeps the fraction it spells, to the microsecond, where an EXIF date string drops it") {
+  test("XMP keeps fractions of a second to microsecond precision while EXIF reads them from the subsecond tag") {
 
     /**
      * Setup:
@@ -145,7 +145,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateResolver.resolve(original("2024:07:04 08:09:10.999"), ceiling).map(_.at) shouldBe Some(second)
   }
 
-  test("A video's container dates resolve: the phone's local creation date, then the UTC creation time in any zone") {
+  test("Video dates use the phone's local creation date when present and fall back to the container's UTC creation time") {
 
     /**
      * Setup:
@@ -198,7 +198,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateResolver.resolve(inputs(("MP4 Video", "Creation Time", "Thu Dec 31 19:00:00 -05:00 1903")), ceiling) shouldBe None
   }
 
-  test("The first plausible rung wins and diagnostics retain implausible parsed candidates") {
+  test("The first plausible date source wins and diagnostics retain implausible dates") {
 
     /**
      * Setup:
@@ -243,7 +243,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
       Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpDateOnly))
   }
 
-  test("An XMP date with no time and the XMP modification time give way to any capture time with a time of day") {
+  test("A capture time with a time of day takes priority over a date-only XMP value or XMP modification time") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
       Some(CaptureDate(LocalDateTime.of(2024, 7, 4, 0, 0), CaptureDateSource.XmpDateOnly))
   }
 
-  test("Capture metadata spells a wall clock, regardless of offset, precision or separators") {
+  test("Capture metadata preserves wall-clock time across offsets, precisions, and separators") {
 
     /**
      * Setup:
@@ -376,7 +376,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
 
   private def named(name: String): CaptureDateInputs = CaptureDateInputs(ExtractedMetadata(), name)
 
-  test("Filename dates accept every name shape as the last rung, with the fraction of a second at zero") {
+  test("Supported filename dates are the last fallback and have no fractional seconds") {
 
     /**
      * Setup:
@@ -437,7 +437,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     CaptureDateResolver.resolve(original("1970:01:01 00:00:00").copy(fileName = names.head), ceiling) shouldBe expected
   }
 
-  test("A 12-hour clock in a file name reads 12 AM as midnight and 12 PM as noon, hours 1 to 12 only") {
+  test("Filenames accept only hours 1 to 12 with AM or PM and treat 12 AM as midnight and 12 PM as noon") {
 
     /**
      * Setup:
@@ -447,7 +447,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
      *
      * Assertions:
      *
-     * 12 AM is 00:00:00, 12 PM is 12:00:00 and 1 PM is 13:00:00, in both shapes; an hour outside 1 to 12 resolves nothing.
+     * 12 AM is 00:00:00, 12 PM is 12:00:00 and 1 PM is 13:00:00, in both shapes; an hour outside 1 to 12 resolves to nothing.
      */
     val day = LocalDateTime.of(2023, 12, 24, 0, 0)
     List(
@@ -471,7 +471,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     ).foreach(name => withClue(s"'$name': ")(CaptureDateResolver.resolve(named(name), ceiling) shouldBe None))
   }
 
-  test("An epoch file name reads as the UTC wall clock of its instant, whatever the JVM's zone") {
+  test("An epoch in a filename resolves to UTC regardless of the JVM's time zone") {
 
     /**
      * Setup:
@@ -497,7 +497,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
     }
   }
 
-  test("Filename dates reject incidental digit runs, malformed dates, sentinels and future clocks") {
+  test("Filename date parsing rejects incidental digit runs, malformed dates, sentinels, and future dates") {
 
     /**
      * Setup:

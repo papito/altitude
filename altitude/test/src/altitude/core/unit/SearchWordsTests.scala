@@ -8,7 +8,7 @@ import altitude.core.util.SearchWords
 
 @DoNotDiscover class SearchWordsTests extends AnyFunSuite {
 
-  test("A file name splits on punctuation, camelCase humps and letter/digit boundaries") {
+  test("Filenames split at punctuation, camelCase boundaries, and transitions between letters and digits") {
 
     /**
      * Setup:
@@ -23,7 +23,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("IMG_1234-beachSunset.final.jpg") shouldBe Seq("img", "1234", "beach", "sunset", "final", "jpg")
   }
 
-  test("Words are lower-cased and a run of capitals is one word") {
+  test("Words are lowercased and a run of capital letters stays together") {
 
     /**
      * Setup:
@@ -38,7 +38,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("HTMLParser") shouldBe Seq("htmlparser")
   }
 
-  test("Diacritics are stripped, composed or decomposed") {
+  test("Diacritics are stripped in composed and decomposed forms") {
 
     /**
      * Setup:
@@ -58,7 +58,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("İstanbul") shouldBe Seq("istanbul")
   }
 
-  test("A sigma is one letter at a word's end and inside it, typed in either case") {
+  test("Capital, medial, and final Greek sigma normalize to the same letter") {
 
     /**
      * Setup:
@@ -73,7 +73,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("ΟΔΟΣΗΜΑΝΣΗ") shouldBe Seq("οδοσημανση")
   }
 
-  test("A letter with two lower-case forms comes out in one, whatever the case it is typed in") {
+  test("Both lowercase forms of a letter normalize to the same value") {
 
     /**
      * Setup:
@@ -96,7 +96,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("ışık") shouldBe Seq("isik")
   }
 
-  test("Letters and digits split from each other in both directions") {
+  test("Word splitting separates adjacent letters and digits") {
 
     /**
      * Setup:
@@ -110,7 +110,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("2024trip7b") shouldBe Seq("2024", "trip", "7", "b")
   }
 
-  test("Every character that is not a letter or a digit separates words") {
+  test("Characters other than letters and digits separate words") {
 
     /**
      * Setup:
@@ -128,7 +128,7 @@ import altitude.core.util.SearchWords
     SearchWords.of("  new_york's (best)\t\"pizza\"*:&|!<>  ") shouldBe Seq("new", "york", "s", "best", "pizza")
   }
 
-  test("Scripts without case are kept as words") {
+  test("Scripts without letter case still produce words") {
 
     /**
      * Setup:
@@ -157,7 +157,7 @@ import altitude.core.util.SearchWords
     SearchWords.of(" -_. \"") shouldBe empty
   }
 
-  test("Text with a camelCase hump has two readings: its words, then the same rule without the hump boundary") {
+  test("camelCase yields one reading split at case changes and one that keeps those words together") {
 
     /**
      * Setup:
@@ -177,7 +177,7 @@ import altitude.core.util.SearchWords
     SearchWords.variants("ÉcoleMaternelle") shouldBe Seq(Seq("ecole", "maternelle"), Seq("ecolematernelle"))
   }
 
-  test("Text without a camelCase hump has one reading, its words") {
+  test("Text without camelCase boundaries has only one reading") {
 
     /**
      * Setup:

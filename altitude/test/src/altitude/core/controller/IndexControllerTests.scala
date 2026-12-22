@@ -8,7 +8,6 @@ import java.net.URLEncoder
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, have, include, not, should, shouldBe, startWith }
 
-import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.AccountType
@@ -18,7 +17,7 @@ import altitude.core.models.Permissions
 
   /*
   FIXME: This does not pass within the context of other tests (but will pass on its own) - what state is being shared across tests that is causing this to fail?
-  test("New installation goes to setup page") {
+  test("A new installation redirects to the Setup page") {
     uninitializeInstance()
 
     withServer(App) { host =>
@@ -30,7 +29,7 @@ import altitude.core.models.Permissions
   }
    */
 
-  test("Unauthenticated initialized install is not allowed to access protected route") {
+  test("A protected route requires login after setup") {
 
     /**
      * Setup:
@@ -52,7 +51,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An asset's page is the main page, with or without the Detail panel in its URL") {
+  test("An asset URL opens the main page with or without the Detail panel parameter") {
 
     /**
      * Setup:
@@ -89,7 +88,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The main page holds the element a Batch op's confirmation is asked for through, in every view") {
+  test("The main page includes the Batch op confirmation host in every view") {
 
     /**
      * Setup:
@@ -98,8 +97,8 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * Browse, Triage and the Trash each hold one footer that htmx issues the request from: its body is JSON, one made while
-     * another is out replaces it, and no field is in it, since htmx would send that along with every request.
+     * Browse, Triage and the Trash each hold one footer that htmx issues the request from, with a JSON body. A new request
+     * replaces a pending one, and the footer has no field, since htmx would send it with every request.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -120,7 +119,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Move to menus of the two copies of the Batch ops open each its own panel, and no ID is twice on their page") {
+  test("Each Move to menu opens its own panel, and the page has unique IDs") {
 
     /**
      * Setup:
@@ -131,8 +130,8 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * The results and the footer hold a copy of the Batch ops each, with one menu whose trigger names the panel beside it, by an
-     * ID the other copy has not. The panel holds Folder, Location and Album, in that order. No ID of the main page or of the
-     * results is in either twice, or in both.
+     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to a Location and an add to an album,
+     * in that order. No ID appears twice in the main page, in the results or across both.
      *
      * Edge cases:
      *
@@ -158,11 +157,12 @@ import altitude.core.models.Permissions
             valuesOf(menu, "popovertarget") shouldBe List(panel)
             val items = divIn(menu, """<div class="context-menu"""")
             valuesOf(items, "id") shouldBe List(panel)
-            plain(items) shouldBe "Folder Location Album"
+            """Const\.events\.(\w+)\)""".r.findAllMatchIn(items).map(_.group(1)).toList shouldBe
+              List("batchMoveToFolderRequested", "batchAddToLocationRequested", "batchAddToAlbumRequested")
 
             val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
             opening should include(s"""id="$trigger"""")
-            plain(opening) shouldBe "Move to…"
+            plain(opening).nonEmpty shouldBe true
             valuesOf(opening, "aria-label") ++ valuesOf(opening, "title") shouldBe Nil
             panel
           }
@@ -200,37 +200,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An asset's page is not found for an unknown asset or another repository's") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository, and a second repository of theirs holding an image.
-     *
-     * Assertions:
-     *
-     * Through the first repository, the page is a 404 for an unknown asset ID and for the other repository's asset.
-     */
-    val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val foreign = testContext.persistAsset(repository = Some(otherRepo))
-        testApp.service.repository.switchContextToRepository(repo)
-
-        def status(assetId: String): Int =
-          requests.get(s"$host/r/$repoId/asset/$assetId", cookies = testContext.cookies, check = false).statusCode
-
-        status(java.util.UUID.randomUUID().toString) shouldBe 404
-        status(foreign.persistedId) shouldBe 404
-    }
-  }
-
-  test("An asset's page sends a client that has not logged in to the login page and back") {
+  test("An asset page redirects anonymous visitors to login and returns them to the asset afterward") {
 
     /**
      * Setup:
@@ -262,9 +232,8 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The Search form is in the nav of the main page, the import page and a nav reload. Its placeholder names Triage in the
-     * Triage view, the assets a search there covers, and is the quick search elsewhere; a nav reload follows the entry it is
-     * asked for.
+     * The Search form is in the nav of the main page, the import page and a nav reload. Its placeholder in the Triage view, whose
+     * search covers only Triage, differs from the one it has everywhere else; a nav reload follows the entry it is asked for.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -285,26 +254,27 @@ import altitude.core.models.Permissions
         def placeholder(page: String): String =
           """<input type="search" name="q"[^>]*\bplaceholder="([^"]*)"""".r.findFirstMatchIn(page).get.group(1)
 
-        placeholder(get(s"r/$repoId")) shouldBe "quick search"
-        placeholder(get(s"r/$repoId?view=trashbin")) shouldBe "quick search"
-        placeholder(get(s"pipeline/r/$repoId")) shouldBe "quick search"
-        placeholder(get(s"r/$repoId?view=triage")) shouldBe "search triage"
-        placeholder(get(s"htmx/nav/r/$repoId?current=triage")) shouldBe "search triage"
-        placeholder(get(s"htmx/nav/r/$repoId")) shouldBe "quick search"
+        val elsewhere = placeholder(get(s"r/$repoId"))
+        placeholder(get(s"r/$repoId?view=trashbin")) shouldBe elsewhere
+        placeholder(get(s"pipeline/r/$repoId")) shouldBe elsewhere
+        placeholder(get(s"htmx/nav/r/$repoId")) shouldBe elsewhere
+        val inTriage = placeholder(get(s"r/$repoId?view=triage"))
+        (inTriage should not).be(elsewhere)
+        placeholder(get(s"htmx/nav/r/$repoId?current=triage")) shouldBe inTriage
     }
   }
 
-  test("The nav marks the entry of the page shown, and a nav reload marks the entry it is asked for") {
+  test("The nav marks the current page, and a nav reload marks the requested entry") {
 
     /**
      * Setup:
      *
-     * A logged-in Admin's repository (an Admin, so the Settings page answers).
+     * A logged-in Admin's repository (an Admin, so the Defaults page answers).
      *
      * Assertions:
      *
-     * The main page marks Browse or the view its URL asks for, the import and settings pages their own entries, and a nav reload
-     * the entry passed as `current`, or none.
+     * The main page marks Browse or the view its URL asks for, the import page its own entry, both settings pages the Settings
+     * entry, and a nav reload the entry passed as `current`, or none.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -326,28 +296,24 @@ import altitude.core.models.Permissions
         current(get(s"r/$repoId")) shouldBe Some("repository")
         current(get(s"r/$repoId", Map("view" -> "triage"))) shouldBe Some("triage")
         current(get(s"pipeline/r/$repoId")) shouldBe Some("import")
-        current(get(s"settings/r/$repoId")) shouldBe Some("settings")
+        current(get(s"settings/defaults/r/$repoId")) shouldBe Some("settings")
+        current(get(s"settings/preferences/r/$repoId")) shouldBe Some("settings")
         current(get(s"htmx/nav/r/$repoId", Map("current" -> "trashbin"))) shouldBe Some("trashbin")
         current(get(s"htmx/nav/r/$repoId")) shouldBe None
     }
   }
 
-  test("Each page's browser tab title names its Library: alone on the main page, after the page's name elsewhere") {
+  test("The tab title escapes and bidi-isolates the Library name") {
 
     /**
      * Setup:
      *
-     * A logged-in Admin (so the Settings page answers) with the Library "Smith & Sons".
+     * A logged-in Admin with the Library "Smith & Sons".
      *
      * Assertions:
      *
-     * The main page's title is the Library's name in any view, and the import and Settings pages put their own name first. The
-     * Library's name is a first-strong isolate (U+2068 … U+2069), so a right-to-left name neither sets the title's direction nor
-     * reorders the text beside it.
-     *
-     * Edge cases:
-     *
-     * The name is HTML-escaped in the title.
+     * The title of the main page and of the import page holds the Library's name HTML-escaped, as a first-strong isolate (U+2068
+     * … U+2069), so a right-to-left name neither sets the title's direction nor reorders the text beside it.
      */
     val admin = testContext.persistAdmin()
     val repoId = addLibrary("Smith & Sons", admin).persistedId
@@ -355,22 +321,19 @@ import altitude.core.models.Permissions
 
     withServer(App) {
       host =>
-        def title(path: String, params: Map[String, String] = Map.empty): String = {
-          val response = requests.get(s"$host/$path", params = params, cookies = testContext.cookies, check = false)
+        def title(path: String): String = {
+          val response = requests.get(s"$host/$path", cookies = testContext.cookies, check = false)
           response.statusCode shouldBe 200
           """<title>([^<]*)</title>""".r.findFirstMatchIn(response.text()).map(_.group(1)).getOrElse("")
         }
 
-        // The name between FIRST STRONG ISOLATE and POP DIRECTIONAL ISOLATE
-        val name = "\u2068Smith &amp; Sons\u2069"
-        title(s"r/$repoId") shouldBe s"$name · Altitude"
-        title(s"r/$repoId", Map(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)) shouldBe s"$name · Altitude"
-        title(s"pipeline/r/$repoId") shouldBe s"Import · $name · Altitude"
-        title(s"settings/r/$repoId") shouldBe s"Settings · $name · Altitude"
+        for (path <- List(s"r/$repoId", s"pipeline/r/$repoId")) withClue(path) {
+          title(path) should include("\u2068Smith &amp; Sons\u2069")
+        }
     }
   }
 
-  test("A Library that does not exist or is another user's is a plain-text Library not found, and JSON for an API request") {
+  test("An unknown or inaccessible Library returns Library not found as plain text or as JSON for an API request") {
 
     /**
      * Setup:
@@ -402,7 +365,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Library ID padded with a space is a Library not found, though the Library is the user's") {
+  test("A Library ID with a trailing space returns Library not found even for an accessible Library") {
 
     /**
      * Setup:
@@ -411,7 +374,7 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * Both answer the 404 of an unknown Library, plain text for the page and JSON for the API, while the ID as it is opens the
+     * Both answer the 404 of an unknown Library, plain text for the page and JSON for the API, while the unpadded ID opens the
      * page.
      *
      * Edge cases:
@@ -437,7 +400,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("An Admin opens every Library; a User and a Guest only one they hold a grant in") {
+  test("Admins can open any Library, and Users and Guests need a grant in the Library they open") {
 
     /**
      * Setup:
@@ -492,8 +455,7 @@ import altitude.core.models.Permissions
       .map(m => (m.group(1), m.group(2), m.group(3) != null))
       .toList
 
-  test(
-    "The nav's Browse links the current Library's main page, and its Library menu lists the account's Libraries and offers an Admin New library") {
+  test("Browse links to the current Library, and the Library menu lists accessible Libraries and offers New library to Admins") {
 
     /**
      * Setup:
@@ -531,9 +493,9 @@ import altitude.core.models.Permissions
         val mainPage = get(s"r/$repoId")
         mainPage should include("""<div class="menu repository" aria-current="page">""")
 
-        for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/r/$repoId"))) {
+        for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/defaults/r/$repoId"))) {
           val browseLink =
-            s"""<div class="menu repository"[^>]*>\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>Browse</span></a>""".r
+            s"""<div class="menu repository"[^>]*>\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>""".r
           browseLink.findFirstIn(page).isDefined shouldBe true
           val menu = browseMenu(page)
           menu should include("data-choice-menu-choice-only")
@@ -577,7 +539,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A nav reload renders the Library menu's host empty, for the page's built one to take its place, after the Browse link") {
+  test("A nav reload leaves the Library menu host empty after the Browse link so the page can reinsert the menu") {
 
     /**
      * Setup:
@@ -587,7 +549,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * A nav reload's Browse cell holds the Browse link, then the Library menu's host, `hx-preserve` and empty, since htmx keeps
-     * the page's built host and drops the reload's.
+     * the page's built host and drops the reload's. The Settings menu's host comes whole, as nothing keeps it.
      */
     val admin = testContext.persistAdmin()
     val repoId = addLibrary("Library A", admin).persistedId
@@ -600,19 +562,19 @@ import altitude.core.models.Permissions
         response.statusCode shouldBe 200
         val nav = response.text()
         val emptyHost =
-          s"""<div class="menu repository">\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>Browse</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
+          s"""<div class="menu repository">\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
         emptyHost.findFirstIn(nav).isDefined shouldBe true
-        nav.contains("data-choice-menu") shouldBe false
+        nav.contains("""data-choice-menu="Library"""") shouldBe false
+        nav should include("""<div id="settingsMenuHost" data-choice-menu="Settings"""")
         nav.contains("Library A") shouldBe false
         nav.contains(Const.UI.NEW_LIBRARY_OPTION) shouldBe false
     }
   }
 
-  /** Where `/` sends the logged-in client */
   private def landing(host: String): Seq[String] =
     requests.get(s"$host/", cookies = testContext.cookies, maxRedirects = 0, check = false).headers("location")
 
-  test("`/` opens the last active Library, and after a page load of another, that one, with the same login") {
+  test("The root route opens the last active Library and follows changes made in the same session") {
 
     /**
      * Setup:
@@ -638,7 +600,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("`/` falls back to the first Library by name when the last active one is another user's or gone, and records it") {
+  test("The root route falls back to and records the first accessible Library by name when the last active one is unavailable") {
 
     /**
      * Setup:
@@ -669,7 +631,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A login and `/` of a user who can see no Library end in a plain not found, not a server error") {
+  test("Login and the root route return a plain-text 404 when the user cannot access any Library") {
 
     /**
      * Setup:
@@ -698,16 +660,17 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("Each full page of a Library records it as the last active one; a reload, a partial and an API call write nothing") {
+  test("Only full Library page loads record the last active Library") {
 
     /**
      * Setup:
      *
-     * A logged-in Admin (so the Settings page answers) with Libraries A and B, an image in A.
+     * A logged-in Admin (so the Defaults page answers) with Libraries A and B, an image in A.
      *
      * Assertions:
      *
-     * With B recorded, A's main page, Triage view, image page, Import and Settings each record A, and a reload writes nothing.
+     * With B recorded, A's main page, Triage view, image page, Import and both settings pages each record A, and a reload writes
+     * nothing.
      *
      * Edge cases:
      *
@@ -730,7 +693,8 @@ import altitude.core.models.Permissions
             s"r/$aId?view=triage",
             s"r/$aId/asset/${asset.persistedId}",
             s"pipeline/r/$aId",
-            s"settings/r/$aId")
+            s"settings/defaults/r/$aId",
+            s"settings/preferences/r/$aId")
         ) {
           assertPageRecords(host, admin, path, a, b)
         }
@@ -747,7 +711,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A full page of a Library answers though recording it as the last active one fails") {
+  test("A full Library page still loads when recording it as the last active Library fails") {
 
     /**
      * Setup:

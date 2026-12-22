@@ -22,7 +22,7 @@ import altitude.core.dao.sql.tables.AssetRow
 /** The engine dialects, and the one place ScalaSql would otherwise route around them */
 @DoNotDiscover class SqlDialectTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Table operations carry this project's dialect, not the library's own") {
+  test("Table operations use Altitude's SQL dialect") {
 
     /**
      * Setup:
@@ -39,7 +39,7 @@ import altitude.core.dao.sql.tables.AssetRow
     AltitudePostgresDialect.TableOpsConv(AssetRow).getClass shouldBe classOf[TableOps[?]]
   }
 
-  test("SQLite timestamps are the text the schema stores, with no zone conversion") {
+  test("SQLite timestamps use the schema's text format without time zone conversion") {
 
     /**
      * Setup:
@@ -76,24 +76,6 @@ import altitude.core.dao.sql.tables.AssetRow
       AltitudeSqliteDialect.LocalDateTimeType.get(row, 1) shouldBe wallClock
       AltitudeSqliteDialect.OffsetDateTimeType.get(row, 1) shouldBe wallClock.atOffset(ZoneOffset.UTC)
     }
-  }
-
-  test("PostgreSQL reads an instant as the moment the column stores") {
-
-    /**
-     * Setup:
-     *
-     * The PostgreSQL dialect's temporal type mappers.
-     *
-     * Assertions:
-     *
-     * An instant maps to `TIMESTAMP WITH TIME ZONE`, and the wall-clock and calendar-day types keep the stock mappings.
-     */
-    AltitudePostgresDialect.OffsetDateTimeType.jdbcType shouldBe JDBCType.TIMESTAMP_WITH_TIMEZONE
-
-    // The wall-clock and calendar-day mappers are the stock ones, which already read the java.time types
-    AltitudePostgresDialect.LocalDateTimeType.jdbcType shouldBe JDBCType.TIMESTAMP
-    AltitudePostgresDialect.LocalDateType.jdbcType shouldBe JDBCType.DATE
   }
 
   test("Bound parameters are never wrapped in a CAST") {

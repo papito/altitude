@@ -20,19 +20,17 @@
 @sentence(subset: TriageSubset, n: Int) = @{
   subset match {
     case TriageSubset.NoFolder =>
-      worded(subset, n, none = "All are in a folder.", one = "has no folder.", many = "have no folder.", shows = "with no folder")
+      worded(subset, n, none = "All assets have folders.", one = "has no folder.", many = "have no folder.", shows = "with no folder")
     case TriageSubset.NoLocation =>
       worded(subset, n, none = "All have a Location.", one = "has no Location.", many = "have no Locations.", shows = "with no Location")
     case TriageSubset.UnknownPeople =>
-      worded(subset, n, none = "None have unknown people.", one = "has unknown people.", many = "have unknown people.", shows = "with unknown people")
+      worded(subset, n, none = "No unnamed people in Triage.", one = "asset with unnamed people.", many = "assets with unnamed people.", shows = "with unknown people")
     case TriageSubset.NoDateTaken =>
       worded(subset, n, none = "All have a Date Taken.", one = "has no Date Taken.", many = "have no Date Taken.", shows = "with no Date Taken")
   }
 }
 
 <p class="notice triage-summary">
-    <i class="fas fa-info-circle" aria-hidden="true"></i>
-    <span>
     @if(summary.total == 0) {
         There are no items in triage.
     } else {
@@ -41,5 +39,4 @@
         @sentence(subset, n)
         }
     }
-    </span>
 </p>

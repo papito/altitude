@@ -396,9 +396,8 @@ object decorators:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       allowedOnly(req, delegate, "requirePermission", lacking(anyOf))(_ => RequestContext.holds(permissions*))
 
-  /** Why an account that holds none of `anyOf` is refused: "needs the Curate own, Curate all or Recycle Permission" */
+  /** Why an account that holds none of `anyOf` is refused */
   private def lacking(anyOf: Set[Permission]): String =
-    // The labels in the order of the Permissions
     val labels = Permission.values.toList.filter(anyOf.contains).map(_.label)
     val named = if labels.size == 1 then labels.head else s"${labels.init.mkString(", ")} or ${labels.last}"
     Const.Msg.Err.FORBIDDEN_PERMISSION.format(named)
@@ -458,7 +457,7 @@ object decorators:
     if maySeeAsset(asset) then asset
     else
       logger.debug(s"Asset [${asset.persistedId}] not shown to Guest [${RequestContext.getAccount.persistedId}]: Browse alone")
-      throw NotFoundException(s"Asset [${asset.persistedId}] not found")
+      throw NotFoundException.ofRow(NotFoundException.Row.Asset, s"Asset [${asset.persistedId}] not found")
 
   def mayCreateLibraries(user: User): Boolean = user.accountType == AccountType.Admin || user.canCreateLibraries
 
@@ -521,15 +520,17 @@ object decorators:
       }
 
   /**
-   * Logs a request's START and END lines at DEBUG, and owns the request's log context (`Const.LogContext`, the MDC). Every
-   * request starts and ends with the context cleared: request threads are pooled, so a line would otherwise carry the request ID
-   * and the user of the last request on its thread. A request then gets a request ID of its own, and its account's ID as the user
-   * once it has an account (`UserService.switchContextToUser`).
+   * Logs a request's START and END lines at DEBUG and its failure ([[logFailure]]), and owns the request's log context
+   * (`Const.LogContext`, the MDC). Every request starts and ends with the context cleared: request threads are pooled, so a line
+   * would otherwise carry the request ID and the user of the last request on its thread. A request then gets a request ID of its
+   * own, and its account's ID as the user once it has an account (`UserService.switchContextToUser`).
    *
    * The context is the request thread's alone. What a request hands to another thread (the import pipeline, a render, a Watch
    * folder scan, an actor, an open WebSocket's messages) logs with neither, and nothing propagates it there.
    */
   class requestResponseLogger extends cask.RawDecorator:
+    private val MAX_LOGGED_LENGTH = 512
+
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       MDC.clear()
       try logged(req, delegate)
@@ -538,9 +539,15 @@ object decorators:
 
     private def logged(req: cask.Request, delegate: Delegate): Result[Raw] =
       val path = req.exchange.getRequestPath
+      val request = s"${req.exchange.getRequestMethod} ${logged(path)}"
       if path.startsWith("/static/") || path.startsWith("/assets/") || path.startsWith("/content") then
-        // No START or END line for a file request, and so no request ID; its lines still carry its user
-        return delegate(req, Map())
+        // No START or END line for a file request, whose query may hold a signed URL's `sig`, and so no request ID; its lines
+        // still carry its user
+        val result = delegate(req, Map())
+        result match
+          case failure: Result.Error => logFailure(failure, request)
+          case _ => ()
+        return result
 
       val startTime = currentTimeMillis
       val requestId = Util.randomStr(size = 6)
@@ -563,10 +570,34 @@ object decorators:
         case cask.router.Result.Success(response) =>
           logger.debug(s"Request END [${response.statusCode}] - $pathInfo in ${currentTimeMillis - startTime}ms")
           cask.router.Result.Success(response)
-        case error =>
-          logger.error(error.toString)
-          error
+        case failure: Result.Error =>
+          logFailure(failure, request)
+          failure
       }
+
+    /**
+     * A route's exception with its stack trace; a request cask cannot bind at WARN, as the client's mistake. Never with the
+     * query, which these levels write in prod: it can hold a signed URL's `sig` or a search's text. The path is escaped, as the
+     * client wrote it.
+     */
+    private def logFailure(failure: Result.Error, request: String): Unit = failure match
+      case Result.Error.Exception(thrown) => logger.error(s"Request FAILED - $request", thrown)
+      case refused => logger.warn(s"Request REFUSED, its arguments cannot be bound - $request: ${wrongArguments(refused)}")
+
+    /** By name alone, never a value; an unknown name is the client's, so it is escaped */
+    private def wrongArguments(refused: Result.Error): String =
+      val wrong = refused match
+        case Result.Error.MismatchedArguments(missing, unknown) =>
+          missing.map(arg => s"${arg.name} missing") ++ unknown.map(name => s"${logged(name)} unknown")
+        case Result.Error.InvalidArguments(values) =>
+          values.map {
+            case Result.ParamError.Invalid(arg, _, _) => s"${arg.name} unreadable"
+            case Result.ParamError.DefaultFailed(arg, _) => s"${arg.name} has no default"
+          }
+        case Result.Error.Exception(_) => Nil
+      wrong.mkString(", ")
+
+    private def logged(text: String): String = Util.printable(text, MAX_LOGGED_LENGTH)
 
   private val RepoPath = """.*/r/([^/?#]+).*""".r
 

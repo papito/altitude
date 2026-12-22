@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -24,7 +23,7 @@ import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
 /** The Albums tab shell and the album dialogs. The list itself is rendered client-side from `AlbumController.getAlbumList`. */
-class AlbumActionController(using logger: Logger) extends BaseController:
+class AlbumActionController extends BaseController:
   private val prefix = "htmx/album"
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Album.NAME))
@@ -76,60 +75,51 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Album.add.path)
   def htmxAddAlbum(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+    answering {
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
-    def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
-      dialogFormValidationResponse(payload)
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
+        dialogFormValidationResponse(payload)
 
-    try nameValidator(required = List(Api.Field.Album.NAME)).validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap)
-
-    try App.altitude.service.album.add(jsonIn(Api.Field.Album.NAME).str)
-    catch
-      // The name rule applied to the normalized name (`Validators.validName`)
-      case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap)
-      case ex: DuplicateException =>
-        return responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")))
-
-    cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      try
+        nameValidator(required = List(Api.Field.Album.NAME)).validate(jsonIn)
+        App.altitude.service.album.add(jsonIn(Api.Field.Album.NAME).str)
+        cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      catch
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
+        case ex: DuplicateException =>
+          responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Album.rename.path)
   def htmxRenameAlbum(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-
-    def responseWithValidationErrors(errors: Map[String, String], albumId: String): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.rename_album_dialog(
-        title = C.UI.RENAME_ALBUM_DIALOG_TITLE,
-        fieldErrors = errors,
-        formJson = jsonIn,
-        id = albumId
-      )
-      dialogFormValidationResponse(payload)
-
-    try nameValidator(required = List(Api.Field.Album.NAME, Api.Field.ID), uuid = List(Api.Field.ID)).validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap, albumId = jsonIn(Api.Field.ID).str)
-
-    val newName = jsonIn(Api.Field.Album.NAME).str
-    val albumId = jsonIn(Api.Field.ID).str
-
     answering {
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+      val albumId = fieldText(jsonIn, Api.Field.ID)
+
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.rename_album_dialog(
+          title = C.UI.RENAME_ALBUM_DIALOG_TITLE,
+          fieldErrors = errors,
+          formJson = jsonIn,
+          id = albumId
+        )
+        dialogFormValidationResponse(payload)
+
       try
+        nameValidator(required = List(Api.Field.Album.NAME, Api.Field.ID), uuid = List(Api.Field.ID)).validate(jsonIn)
+        val newName = jsonIn(Api.Field.Album.NAME).str
         App.altitude.service.album.rename(albumId = albumId, newName = newName)
         cask.Response(newName, 200, Seq(("Content-Type", "text/html")))
       catch
-        // The name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, albumId = albumId)
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
         case ex: DuplicateException =>
-          responseWithValidationErrors(
-            Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")),
-            albumId = albumId)
+          responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
     }
 
   @requireLogin()
@@ -164,7 +154,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
           .add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, albums.getAll, fieldErrors = errors, formJson = json),
       Api.Field.Album.ALBUM_ID
     ) {
-      val ids = selectionIds(json)
+      val ids = selectionIds(json, C.Msg.Err.ASSET_SELECTION_REQUIRED)
       chosenAlbum(json, Api.Field.Album.ALBUM_ID) match
         case Some(album) => addedResponse(album, albums.addAssets(album.persistedId, ids), created = false)
         case None =>
@@ -175,7 +165,7 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   private def addMatching(json: ujson.Obj, search: WholeSearch): Response[String] =
     val albums = App.altitude.service.album
     val (query, description) = (search.query, search.scope.description)
-    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted, json, errors), Api.Field.TARGET_ID) {
+    respondToAdd(errors => WholeSearchAdds.addToAlbumForm(search.counted(BatchOp.AddToAlbum), json, errors), Api.Field.TARGET_ID) {
       chosenAlbum(json, Api.Field.TARGET_ID) match
         case Some(album) => addedResponse(album, albums.addMatching(album.persistedId, query, description), created = false)
         case None =>
@@ -216,8 +206,8 @@ class AlbumActionController(using logger: Logger) extends BaseController:
     catch
       case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
       case ex: DuplicateException =>
-        responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album name already exists")))
-      case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.getMessage))
+        responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
+      case ex: NotFoundException => responseWithValidationErrors(Map(albumField -> ex.userMessage))
 
   @requireLogin()
   @requirePermission(Permission.Organize)

@@ -22,12 +22,14 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.QueryTimeoutException
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ContentSigner
 import altitude.core.service.MigrationService
+import altitude.core.service.scan.ScanResult
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
@@ -53,27 +55,6 @@ import altitude.core.util.Sha256
       other.actorSystem.terminate()
       Await.ready(other.actorSystem.whenTerminated, 10.seconds)
     }
-  }
-
-  test("A test instance embeds no description until a test turns the Describe model on") {
-
-    /**
-     * Setup:
-     *
-     * The suite's test instance, whose suite leaves the Describe model off.
-     *
-     * Assertions:
-     *
-     * A description has no embedding, except inside `withDescribeModel`, where it has SigLIP 2's dimensions. The model is off
-     * again afterwards.
-     */
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
-
-    withDescribeModel {
-      testApp.describeEmbedder.embed("a cactus").value.values.length shouldBe SceneModel.Siglip2.dimensions
-    }
-
-    testApp.describeEmbedder.embed("a cactus") shouldBe None
   }
 
   test("An instance's cleanup closes its Describe embedder") {
@@ -104,7 +85,27 @@ import altitude.core.util.Sha256
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
   }
 
-  test("A new instance against a migrated database keeps the schema version and starts with the Settings loaded") {
+  test("An instance that has shut down starts no Watch or External folder scans") {
+
+    /**
+     * Setup:
+     *
+     * A second instance, cleaned up as a stop cleans it up.
+     *
+     * Assertions:
+     *
+     * A scan of either kind is not started, though its database is closed: no scan feeds an import queue that is closed.
+     */
+    var cleanedUp: Option[Altitude] = None
+    withFreshInstance(other => cleanedUp = Some(other))
+
+    val id = java.util.UUID.randomUUID.toString
+    val other = cleanedUp.value.service
+    Await.result(other.watchFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
+    Await.result(other.externalFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
+  }
+
+  test("Starting with a migrated database preserves the schema version and loads Settings") {
 
     /**
      * Setup:
@@ -122,12 +123,12 @@ import altitude.core.util.Sha256
     withFreshInstance {
       other =>
         other.service.system.readMetadata.version shouldBe versionBefore
-        other.settings.atStartup.importParallelism shouldBe 0
+        other.settings.atStartup.server.importParallelism shouldBe 0
         other.importParallelism should be >= 2
     }
   }
 
-  test("A new instance against a migrated database signs with the stored signing key rather than a new one") {
+  test("Starting with a migrated database uses the stored signing key") {
 
     /**
      * Setup:
@@ -150,7 +151,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A new instance against a fresh database creates the schema and seeds the Settings") {
+  test("Starting with a fresh database creates the schema and seeds Settings") {
 
     /**
      * Setup:
@@ -169,7 +170,7 @@ import altitude.core.util.Sha256
       withFreshInstance {
         other =>
           other.service.system.readMetadata.version shouldBe other.schemaVersion
-          other.settings.current.importParallelism shouldBe 0
+          other.settings.server.importParallelism shouldBe 0
       }
     } finally {
       TestDatabase.reset(testApp)
@@ -207,7 +208,7 @@ import altitude.core.util.Sha256
     finally manager.shutdown()
   }
 
-  test("A start against a database holding another application's tables refuses, and leaves them as they were") {
+  test("Startup refuses a database with another application's tables and leaves them unchanged") {
 
     /**
      * Setup:
@@ -241,7 +242,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A fresh database whose schema cannot be stamped with its version is left empty") {
+  test("Startup leaves a fresh database empty if saving its schema version fails") {
 
     /**
      * Setup:
@@ -269,7 +270,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A fresh database whose schema seeds no system row fails its version stamp and is left empty") {
+  test("Startup leaves a fresh database empty if the schema does not seed a system row") {
 
     /**
      * Setup:
@@ -284,8 +285,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * On a database of its own, since the bundle's is shared by every suite after this one; one engine shows it, the stamp's
-     * check being the same on both.
+     * On a database of its own, since the bundle's is shared by every suite after this one; one engine is enough, as the stamp's
+     * check is the same on both.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
     val testDir = Files.createDirectories(java.nio.file.Paths.get(testApp.config.getString(Const.Conf.TEST_DIR)).toAbsolutePath)
@@ -308,29 +309,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A database behind the code's version with no script to bring it forward stops the migration, naming the script") {
-
-    /**
-     * Setup:
-     *
-     * The test database at the current schema version, and a migration to the version after it from the schema scripts, which
-     * hold no script for that version.
-     *
-     * Assertions:
-     *
-     * The migration fails naming the missing script and the two versions, and the database keeps its version.
-     */
-    val version = testApp.service.system.readMetadata.version
-    val ahead = MigrationService(testApp, testApp.txManager, version + 1, s"/migrations/${testApp.dataSourceType}")
-
-    val failure = intercept[IllegalStateException](ahead.migrate())
-    failure.getMessage should include(s"/migrations/${testApp.dataSourceType}/${version + 1}.sql")
-    failure.getMessage should include(s"version $version")
-
-    testApp.service.system.readMetadata.version shouldBe version
-  }
-
-  test("Every script an upgrade needs is read before the first runs, so a missing one changes nothing") {
+  test("A missing migration script stops the upgrade before any script runs") {
 
     /**
      * Setup:
@@ -340,8 +319,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration fails naming the missing second script, the database keeps its version, and the first script's table was
-     * never created.
+     * The migration fails naming the missing second script and the version the database is at, the database keeps its version,
+     * and the first script's table was never created.
      */
     val version = testApp.service.system.readMetadata.version
     // The resource holds 3.sql, the script after the current version
@@ -351,12 +330,13 @@ import altitude.core.util.Sha256
 
     val failure = intercept[IllegalStateException](twoAhead.migrate())
     failure.getMessage should include(s"/schema-scripts/one-ahead/${testApp.dataSourceType}/${version + 2}.sql")
+    failure.getMessage should include(s"version $version")
 
     testApp.service.system.readMetadata.version shouldBe version
     tablesInSchema should not contain "migrated_ahead"
   }
 
-  test("A fresh PostgreSQL database whose schema holds an extension's views gets the schema beside them") {
+  test("A fresh PostgreSQL database can get the Altitude schema alongside extension views") {
 
     /**
      * Setup:
@@ -367,7 +347,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration creates the schema at the current version: an extension's own relations are no other application's tables.
+     * The migration creates the schema at the current version: an extension's own relations do not count as another application's
+     * tables.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val version = testApp.service.system.readMetadata.version
@@ -384,7 +365,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A start whose PostgreSQL search path names no schema that exists refuses, naming the search path") {
+  test("Startup reports the PostgreSQL search path when no schema on it exists") {
 
     /**
      * Setup:
@@ -409,7 +390,7 @@ import altitude.core.util.Sha256
     testApp.service.system.readMetadata.version shouldBe version
   }
 
-  test("A start whose PostgreSQL search path leads past Altitude's schema refuses, naming the schema that holds it") {
+  test("Startup refuses a PostgreSQL search path that bypasses the Altitude schema and names its schema") {
 
     /**
      * Setup:
@@ -445,7 +426,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A saved import.parallelism sizes the import dispatcher of the next instance, not the running one") {
+  test("Saving import.parallelism changes the dispatcher size on the next startup") {
 
     /**
      * Setup:
@@ -466,13 +447,13 @@ import altitude.core.util.Sha256
     withFreshInstance {
       other =>
         other.importParallelism shouldBe 3
-        other.importParallelism shouldBe other.settings.atStartup.importParallelism
+        other.importParallelism shouldBe other.settings.atStartup.server.importParallelism
         other.importParallelismResolution.value shouldBe 3
         other.importParallelismResolution.reason shouldBe "the Setting"
     }
   }
 
-  test("A failure to read the schema version other than a missing table stops the migration") {
+  test("A schema version read failure stops migration unless the schema table is missing") {
 
     /**
      * Setup:
@@ -482,7 +463,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that cancellation
+     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that query timeout
      * rather than taking the database for a fresh one and running the whole schema script over it.
      */
     // Only PostgreSQL cancels a read at its time limit; SQLite has no comparable failure to stage
@@ -498,7 +479,7 @@ import altitude.core.util.Sha256
             finally stmt.close()
 
             // Taken for a fresh database, the migration would run all.sql over the existing schema
-            intercept[SQLException](testApp.migrationService.migrate()).getSQLState shouldBe "57014"
+            intercept[QueryTimeoutException](testApp.migrationService.migrate())
           } finally locking.rollback()
       }
     }

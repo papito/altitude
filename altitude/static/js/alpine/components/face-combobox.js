@@ -8,9 +8,11 @@
  */
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
+import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { nameKey, partialMatchKey } from "../../common/name-key.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
-import { getHttpErrorMessage, http } from "../../http/client.js"
+import { isTextEditingTarget } from "../../common/text-editing.js"
+import { http } from "../../http/client.js"
 
 // The open listbox is found by this class
 export const LISTBOX_CLASS = "face-listbox"
@@ -20,6 +22,9 @@ export const MAX_SHOWN_OPTIONS = 50
 
 // The Create row's option key; no Person ID is this word
 export const CREATE_KEY = "create"
+
+// Whether a pointer pressed the open Change, for the focus that its end gives back to the row
+let changedByPointer = false
 
 /** With `faceId` the answer leads with the Suggested group: the people nearest that Face */
 export function assignablePeopleUrl({ repoId, faceId }) {
@@ -72,7 +77,13 @@ export function clearSelectedFaceRow() {
         return false
     }
 
-    rowEl.focus({ preventScroll: true })
+    // Focus in the row's Change field means Escape ends that Change
+    const isChanging =
+        isTextEditingTarget(document.activeElement) &&
+        rowEl
+            .closest(`[${Const.attributes.faceId}]`)
+            ?.contains(document.activeElement)
+    focusBack(rowEl, isChanging && changedByPointer, { preventScroll: true })
     rowEl.click()
     return true
 }
@@ -187,10 +198,10 @@ export function faceCombobox() {
         },
 
         get createLabel() {
-            const { name, assetCount } = this.rowPerson
+            const { assetCount } = this.rowPerson
             return this.wholePerson
-                ? `Name ${name} '${this.createName}' (${assetCountText(assetCount)})`
-                : `Create '${this.createName}'`
+                ? `Rename to “${this.createName}” (${assetCountText(assetCount)})`
+                : `Use “${this.createName}” for this face only`
         },
 
         /** What a pick does, while picks act on the whole Person; the armed option's label says it all */
@@ -205,7 +216,6 @@ export function faceCombobox() {
                 : "· this face"
         },
 
-        /** On the armed option, the question its second pick answers */
         optionLabel(option) {
             return this.isArmed(option.personId) ? this.armedLabel : option.name
         },
@@ -217,7 +227,7 @@ export function faceCombobox() {
                 this.options.find((o) => o.personId === this.armedKey)
 
             return option
-                ? `Merge ${this.rowPerson.name} into ${option.name}? Pick again`
+                ? `Select again to merge ${this.rowPerson.name} into ${option.name}.`
                 : ""
         },
 
@@ -261,6 +271,7 @@ export function faceCombobox() {
         },
 
         async open() {
+            changedByPointer = isLastPressByPointer()
             this.changing = true
             this.query = ""
             this.activeKey = null
@@ -286,9 +297,7 @@ export function faceCombobox() {
                     return
                 }
 
-                console.error(
-                    `Error loading the assignable people: ${getHttpErrorMessage(error)}`,
-                )
+                console.error("Error loading the assignable people", error)
                 showErrorSnackBar("Could not load the people")
                 this.reset()
                 return
@@ -490,7 +499,9 @@ export function faceCombobox() {
         announcePick(detail) {
             this.hideListbox()
             document.body.dispatchEvent(
-                new CustomEvent(Const.events.facePersonPicked, { detail }),
+                new CustomEvent(Const.events.facePersonPicked, {
+                    detail: { ...detail, byPointer: changedByPointer },
+                }),
             )
         },
 
@@ -500,7 +511,7 @@ export function faceCombobox() {
             this.reset()
             document.body.dispatchEvent(
                 new CustomEvent(Const.events.faceChangeCancelled, {
-                    detail: { faceId },
+                    detail: { faceId, byPointer: changedByPointer },
                 }),
             )
         },

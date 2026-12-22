@@ -1,0 +1,30 @@
+/* Match the Watch folder form width so both path fields have the same room. */
+#modalContent:has(#externalFolderForm) {
+  --modal-content-width: var(--watch-folder-form-width);
+}
+
+#externalFolderForm .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+#externalFolderForm .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Let the field's gap control spacing around labels and validation errors. */
+#externalFolderForm :is(label, div.error) {
+  margin: 0;
+}
+
+#externalFolderForm input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#externalFolderForm #field-externalFolderPath {
+  font-family: var(--font-nav);
+}

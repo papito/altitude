@@ -1,7 +1,9 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
@@ -26,6 +28,7 @@ import altitude.core.models.Person
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.sinks.VoidAssetSink
+import altitude.core.service.PurgePipelineService
 import altitude.core.util.Query
 
 @DoNotDiscover class PurgePipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -39,12 +42,12 @@ import altitude.core.util.Query
   /** Has the database refuse to change the Person's cover, as a failing statement would, until the returned cleanup runs */
   private def refuseMovingCover(personId: String): () => Unit = refuse("UPDATE OF cover_face_id", "person", personId)
 
-  test("Purging assets should remove asset data from DB and file store") {
+  test("Purging assets deletes their database rows, Previews and original files") {
 
     /**
      * Setup:
      *
-     * Five assets over random images, three of them recycled one by one; the three recycled ones run through the purge pipeline.
+     * Five assets over random images, three of them recycled and marked for purging; those three run through the purge pipeline.
      *
      * Assertions:
      *
@@ -54,11 +57,8 @@ import altitude.core.util.Query
     val assets = List.fill(totalAssets)(testContext.persistAsset())
 
     val recycleCount = 3
-    val recycledAssets = assets.take(recycleCount).map {
-      asset =>
-        testApp.service.library.recycleAssets(Set(asset.persistedId))
-        asset
-    }
+    val recycledAssets = assets.take(recycleCount)
+    markForPurging(recycledAssets*)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     val source = Source.fromIterator(() => recycledAssets.iterator).map((_, pipelineContext))
@@ -79,13 +79,13 @@ import altitude.core.util.Query
     }
   }
 
-  test("Purging assets should remove face data from DB and file store") {
+  test("Purging assets deletes their face records and images") {
 
     /**
      * Setup:
      *
      * Three people with a face each in three shared assets (nine faces), plus a decoy person with faces in three more assets.
-     * Only the three shared assets run through the purge pipeline.
+     * Only the three shared assets are marked for purging and run through the purge pipeline.
      *
      * Assertions:
      *
@@ -98,6 +98,7 @@ import altitude.core.util.Query
     testContext.addTestFacesAndAssets(people, assetCount = assetsPerPerson)
 
     val assets: List[Asset] = testApp.service.asset.queryAll(new Query()).records
+    markForPurging(assets*)
 
     val extraPerson = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(extraPerson, assetCount = assetsPerPerson)
@@ -143,13 +144,13 @@ import altitude.core.util.Query
     }
   }
 
-  test("Purging assets twice should be a NO-OP") {
+  test("Purging the same assets twice changes nothing on the second pass") {
 
     /**
      * Setup:
      *
-     * Three people with a face each in three assets, all three recycled, and one more asset outside the purge. The recycled
-     * assets run through the purge pipeline twice.
+     * Three people with a face each in three assets, all three recycled and marked for purging, and one more asset outside the
+     * purge. The marked assets run through the purge pipeline twice.
      *
      * Assertions:
      *
@@ -162,7 +163,7 @@ import altitude.core.util.Query
     testContext.addTestFacesAndAssets(people, assetCount = assetsPerPerson)
 
     val assets: List[Asset] = testApp.service.asset.queryAll(new Query()).records
-    testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+    markForPurging(assets*)
 
     val survivor = testContext.persistAsset()
 
@@ -184,9 +185,12 @@ import altitude.core.util.Query
     testApp.service.fileStore.getAssetById(survivor.persistedId)
   }
 
-  /** Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them */
+  /**
+   * Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them. Covers stay
+   * on their Faces, as when moving them off failed, so the purge must move them.
+   */
   private def markForPurging(assets: Asset*): Unit = {
-    testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+    recycledHoldingCovers(assets.map(_.persistedId).toSet)
     assets.foreach(asset => testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true)))
   }
 
@@ -210,7 +214,7 @@ import altitude.core.util.Query
         catch { case _: NotFoundException => false }
     }
 
-  test("Purging an asset that holds a Person's cover gives them their best Face left, and the old cover's files go") {
+  test("Purging a Person's cover selects their best remaining Face and deletes the old cover's files") {
 
     /**
      * Setup:
@@ -256,7 +260,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A purge deletes an unnamed Person it leaves with no Face, and keeps a named one with their name") {
+  test("Purging a Person's last Face deletes an unnamed Person and preserves a named one") {
 
     /**
      * Setup:
@@ -295,7 +299,7 @@ import altitude.core.util.Query
     testApp.service.person.getById(elsewhere.persistedId).coverFaceId shouldBe Some(kept.persistedId)
   }
 
-  test("A purge of an asset while a merge gives one of its Faces away finishes, and so does the merge") {
+  test("A purge and a concurrent merge involving one of its Faces both commit") {
 
     /**
      * Setup:
@@ -338,7 +342,7 @@ import altitude.core.util.Query
       List(true)
   }
 
-  test("A Face recognized while a purge deletes its Person goes to a live Person") {
+  test("A Face recognized during a purge is assigned to a live Person") {
 
     /**
      * Setup:
@@ -348,7 +352,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Both finish: the Person is gone, and the new Face belongs to a live Person, someone else, as nobody's Face is near it now.
+     * Both finish: the Person is gone, and the new Face belongs to another, live Person, as nobody's Face is near it now.
      */
     val gone = testApp.service.person.addPerson(Person())
     val purged = testContext.insertAsset()
@@ -369,7 +373,7 @@ import altitude.core.util.Query
     testApp.service.person.getLiveInRepository(owner.head).persistedId shouldBe owner.head
   }
 
-  test("A purge of several assets that hold a Person's best Faces repicks their cover onto none of them") {
+  test("When purging several assets, a new cover is chosen from assets outside the purge") {
 
     /**
      * Setup:
@@ -401,13 +405,13 @@ import altitude.core.util.Query
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Purging assets should only delete face data for the purged assets") {
+  test("Purging assets deletes face data only for the purged assets") {
 
     /**
      * Setup:
      *
-     * Three images of one face (people/meme-ben.jpg, meme-ben2.png, meme-ben3.png) imported. The first is recycled and run
-     * straight through the purge pipeline.
+     * Three images of one face (people/meme-ben.jpg, meme-ben2.png, meme-ben3.png) imported. The first is recycled, marked for
+     * purging and run straight through the purge pipeline.
      *
      * Assertions:
      *
@@ -418,7 +422,7 @@ import altitude.core.util.Query
     }
 
     val recycledAsset = assets.head
-    testApp.service.library.recycleAssets(Set(recycledAsset.persistedId))
+    markForPurging(recycledAsset)
 
     // purgeRecycleBin() only queues the purge, so the asset runs straight through the pipeline, which can be awaited
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
@@ -438,7 +442,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A purge's delete, a rename of the asset's importer and a recycle of their other asset at once all commit") {
+  test("A purge, a rename of its asset's importer and a recycle of their other asset all commit") {
 
     /**
      * Setup:
@@ -483,7 +487,7 @@ import altitude.core.util.Query
     (kept.isRecycled, kept.originalOwner.name) shouldBe (true, renamed.name)
   }
 
-  test("Purging the recycle bin should not affect other assets") {
+  test("Purging the Trash leaves assets outside the Trash alone") {
 
     /**
      * Setup:
@@ -531,7 +535,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("A recycle bin larger than the purge queue buffers is emptied completely", Slow) {
+  test("A Trash larger than the purge queue buffers is emptied completely", Slow) {
 
     /**
      * Setup:
@@ -544,7 +548,7 @@ import altitude.core.util.Query
      * The purge queue deletes every one of them.
      */
     val binSize = testApp.parallelism * 4
-    // Each made asset has a random checksum of its own, as it must: only one live asset of a content is allowed
+    // Each made asset has a random checksum of its own, as it must: only one live asset per content is allowed
     val ids = (1 to binSize).map {
       _ =>
         val asset = testApp.service.library.persistAndIndex(testContext.makeAsset())
@@ -556,6 +560,39 @@ import altitude.core.util.Query
 
     eventually {
       testApp.service.asset.queryAll(new Query()).total shouldBe 0
+    }
+  }
+
+  test("Purging stops offering assets after the first queue refusal and logs the refusal once") {
+
+    /**
+     * Setup:
+     *
+     * The test's own purge service, shut down as at a server stop, is handed fifty assets to purge.
+     *
+     * Assertions:
+     *
+     * The queue refuses the first, and the rest are not offered: two lines at WARN, the refusal and how many of the fifty are not
+     * queued, and none at ERROR.
+     */
+    val stopped = new PurgePipelineService(testApp)
+    stopped.shutdown()
+    val context = PipelineContext(testContext.repository, account = None)
+    val assets = List.fill(50)(testContext.makeAsset().copy(id = Some(java.util.UUID.randomUUID.toString)))
+
+    LoggedLine.capturing {
+      lines =>
+        stopped.enqueue(assets.map((_, context)))
+        def ofQueue = lines().filter(line => line.message.contains("purge queue") && line.level.isGreaterOrEqual(Level.WARN))
+        Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(50, Millis))) {
+          ofQueue should not be empty
+        }
+        // Whatever else is logged comes meanwhile, as a closed queue refuses each offer at once
+        Thread.sleep(500)
+        ofQueue.map(_.level) shouldBe List(Level.WARN, Level.WARN)
+        ofQueue.head.message should include(s"refused asset [${assets.head.persistedId}]")
+        ofQueue.last.message should include("50 of 50 offered to the purge queue are not queued")
+        lines().filter(_.level == Level.ERROR) shouldBe empty
     }
   }
 
@@ -594,7 +631,7 @@ import altitude.core.util.Query
     left.map(_.persistedId) shouldBe List(refused.persistedId)
   }
 
-  test("An asset whose covers cannot be moved off its Faces stays whole and purge-pending, and is purged once queued again") {
+  test("An asset whose cover updates fail stays marked for purging and is purged on retry") {
 
     /**
      * Setup:

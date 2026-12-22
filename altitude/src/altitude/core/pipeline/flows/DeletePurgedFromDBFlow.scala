@@ -25,10 +25,14 @@ object DeletePurgedFromDBFlow:
           // A failure would end the queue's stream; the row stays marked for purging, for the startup job to queue again
           try app.service.library.deletePurgedAsset(asset.persistedId)
           catch
+            // Gone already, as where it was queued twice; or no asset to purge, whose row is left as it is
             case _: NotFoundException =>
-              logger.debug(s"Purged asset ${asset.persistedId} is already gone from the database")
+              logger.debug(s"Asset ${asset.persistedId} has no row to purge: it is gone, or is not one to purge")
             case ex: Exception =>
               logger.error(s"Error deleting purged asset ${asset.persistedId} from the database", ex)
+
+          // It may have been the last that an External folder which was removed waited for
+          if asset.isExternal then app.service.externalFolder.finishRemovals()
         }
 
         Future.successful(asset, ctx)

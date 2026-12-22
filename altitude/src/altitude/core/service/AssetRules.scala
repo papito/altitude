@@ -9,6 +9,7 @@ import altitude.core.RequestContext
 import altitude.core.models.Asset
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.util.Util
 
 /**
  * The Permission rules that depend on the asset, which no route decorator can decide: Curate own against the asset's owner, and
@@ -19,10 +20,11 @@ object AssetRules:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /** Curating is resolving or reopening in Curation */
-  def requireCurate(assets: Iterable[Asset]): Unit = require(assets, "curate")(_.mayCurate(_, _))
+  def requireCurate(assets: Iterable[Asset]): Unit = require(assets, "curate %s")(_.mayCurate(_, _))
 
-  /** A restore takes what a recycle does; `action` names it */
-  def requireRecycle(assets: Iterable[Asset], action: String = "recycle"): Unit = require(assets, action)(_.mayRecycle(_, _))
+  def requireRecycle(assets: Iterable[Asset]): Unit = require(assets, "move %s to Trash")(_.mayRecycle(_, _))
+
+  def requireRestore(assets: Iterable[Asset]): Unit = require(assets, "restore %s")(_.mayRecycle(_, _))
 
   /**
    * Whose frames Curation shows the account: everyone's (None) with Curate all, else its own, so a set holds no frame it may not
@@ -37,7 +39,8 @@ object AssetRules:
     val permissions = RequestContext.permissions.value
     val refused = assets.filterNot(allowed(permissions, _, accountId))
     if refused.nonEmpty then
+      val operation = action.format(Util.counted(refused.size, "selected asset"))
       logger.warn(
-        s"Account [$accountId] holding $permissions refused to $action ${refused.size} assets, " +
+        s"Account [$accountId] holding $permissions refused to $operation, " +
           s"[${refused.head.persistedId}] among them")
-      throw ForbiddenException(C.Msg.Err.FORBIDDEN_ASSETS.format(action, refused.size))
+      throw ForbiddenException(C.Msg.Err.FORBIDDEN_ASSETS.format(operation))

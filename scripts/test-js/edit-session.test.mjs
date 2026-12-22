@@ -86,7 +86,7 @@ function commitAndDone(session, edit) {
     session.done()
 }
 
-test("A change is held, shown at once and saved by nothing until Done, which saves it once", async () => {
+test("An Edit appears immediately and is saved once when Done is pressed", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     session.load()
@@ -112,7 +112,7 @@ test("A change is held, shown at once and saved by nothing until Done, which sav
     assert.equal(server.inFlight, 0)
 })
 
-test("The changes held are counted as steps of Undo since the last Done", async () => {
+test("Pending changes count as Undo steps since the last Done", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     assert.equal(session.snapshot().heldCount, 0)
@@ -141,7 +141,7 @@ test("The changes held are counted as steps of Undo since the last Done", async 
     assert.equal(session.snapshot().heldCount, 0)
 })
 
-test("A change held back to the Edit saved is nothing pending", () => {
+test("Returning to the saved Edit clears the pending changes", () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     session.commit(exposure(0.5))
@@ -151,7 +151,7 @@ test("A change held back to the Edit saved is nothing pending", () => {
     assert.equal(server.inFlight, 0)
 })
 
-test("Saves go one at a time, each on the version the last answered, and Dones waiting are one save", async () => {
+test("Saves run one at a time using the prior response's version, and queued Done presses coalesce", async () => {
     const server = fakeServer()
     const adopted = []
     const session = createEditSession({
@@ -188,7 +188,7 @@ test("Saves go one at a time, each on the version the last answered, and Dones w
     assert.deepEqual(adopted, [0, 1, 2])
 })
 
-test("Undo and Redo step through the changes held, and Done folds them into one step", async () => {
+test("Undo and Redo step through pending changes, and Done saves them as one step", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     assert.equal(session.snapshot().canUndo, false)
@@ -219,7 +219,7 @@ test("Undo and Redo step through the changes held, and Done folds them into one 
     assert.equal(session.snapshot().canUndo, true)
 })
 
-test("Undo past the last Done is held, and its Done saves it as a change Undo takes back", async () => {
+test("Undo past the last Done is shown as a pending change, and saving it creates a new Undo step", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     commitAndDone(session, exposure(0.5))
@@ -238,7 +238,7 @@ test("Undo past the last Done is held, and its Done saves it as a change Undo ta
     assert.equal(session.snapshot().pending, true)
 })
 
-test("Cancel shows the Edit saved again, with Undo as it was at the last Done", async () => {
+test("Cancel restores the saved Edit and its Undo history", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     commitAndDone(session, exposure(0.5))
@@ -261,7 +261,7 @@ test("Cancel shows the Edit saved again, with Undo as it was at the last Done", 
     assert.equal(session.cancel(), false)
 })
 
-test("An Undo behind a save still on its way is held and shown at once, and saved after it on Done", async () => {
+test("Undo is shown immediately during a pending save and can be saved afterward with Done", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     commitAndDone(session, exposure(0.5))
@@ -281,7 +281,7 @@ test("An Undo behind a save still on its way is held and shown at once, and save
     assert.equal(server.editVersion, 2)
 })
 
-test("A conflict adopts the state it carries, drops the stale save and the changes held, forgets Undo and Redo and is reported", async () => {
+test("A conflict adopts the returned state, discards pending changes, clears Undo and Redo and reports the conflict", async () => {
     const server = fakeServer()
     let conflicts = 0
     const session = createEditSession({
@@ -310,7 +310,7 @@ test("A conflict adopts the state it carries, drops the stale save and the chang
     assert.equal(session.snapshot().status, SaveStatus.conflict)
 })
 
-test("A failure reads the state again, forgets Undo and Redo, and is reported", async () => {
+test("A failed save reloads the state, clears Undo and Redo and reports the failure", async () => {
     const server = fakeServer()
     let failures = 0
     let fail = true
@@ -344,7 +344,7 @@ test("A failure reads the state again, forgets Undo and Redo, and is reported", 
     assert.equal(session.snapshot().status, SaveStatus.saved)
 })
 
-test("A conflict's state and the state read again after a failure are handed over as adopted", async () => {
+test("The state received after a conflict or reloaded after failure is reported as adopted", async () => {
     const server = fakeServer()
     let fail = false
     const api = {
@@ -387,7 +387,7 @@ test("A conflict's state and the state read again after a failure are handed ove
     assert.deepEqual(adopted.at(-1), [3, 4])
 })
 
-test("A read keeps the changes held on screen, over the Edit it makes the one saved", async () => {
+test("Reloading the Edit state updates the saved baseline and keeps pending changes visible", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     session.commit(exposure(0.5))
@@ -400,7 +400,7 @@ test("A read keeps the changes held on screen, over the Edit it makes the one sa
     assert.equal(session.snapshot().recipe.exposure, 2)
 })
 
-test("One Edit state is newer than another by its edit version, or by its render at the same one", () => {
+test("Edit states are ordered by edit version, then by render version", () => {
     const state = (editVersion, renderedVersion = null) => ({
         editVersion,
         renderedVersion,
@@ -416,7 +416,7 @@ test("One Edit state is newer than another by its edit version, or by its render
     assert.equal(isNewerEditState(state(0), null), false)
 })
 
-test("Clearing Undo forgets the Edits of Undo and Redo and keeps the Edit shown", async () => {
+test("Clearing Undo also clears Redo and keeps the displayed Edit", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     session.commit(exposure(0.5))
@@ -429,7 +429,7 @@ test("Clearing Undo forgets the Edits of Undo and Redo and keeps the Edit shown"
     assert.equal(session.snapshot().recipe.exposure, 0.5)
 })
 
-test("A discard drops the changes held and the save waiting, and saves the confirmed Edit again behind a save on its way", async () => {
+test("Discard drops pending edits and queued saves, then restores the confirmed Edit after any in-flight save", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     commitAndDone(session, exposure(0.5))
@@ -455,7 +455,7 @@ test("A discard drops the changes held and the save waiting, and saves the confi
     assert.equal(session.snapshot().unsaved, false)
 })
 
-test("Settled resolves once no write is waiting or on its way", async () => {
+test("Settled resolves after all queued and in-flight writes finish", async () => {
     const server = fakeServer()
     const session = createEditSession({ assetId: "a", api: server.api })
     let settled = false
@@ -467,7 +467,7 @@ test("Settled resolves once no write is waiting or on its way", async () => {
     assert.equal(settled, true)
 })
 
-test("A failed read is reported as a read, and says nothing failed to save", async () => {
+test("A failed read is reported as a read failure without a save error", async () => {
     const server = fakeServer()
     const failures = []
     const session = createEditSession({
@@ -485,7 +485,7 @@ test("A failed read is reported as a read, and says nothing failed to save", asy
     assert.equal(session.snapshot().busy, false)
 })
 
-test("A session starts from the Edit the page carries", () => {
+test("An Edit session starts with the state supplied by the page", () => {
     const session = createEditSession({
         assetId: "a",
         initial: { editVersion: 3, recipe: exposure(0.5), rev: 2 },

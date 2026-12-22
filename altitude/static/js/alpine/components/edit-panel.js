@@ -44,10 +44,10 @@ const STATUS_TEXT = {
     saving: "Saving…",
     saved: "Saved · the original is untouched",
     failed: "Could not save",
-    conflict: "Changed elsewhere · showing its latest Edit",
+    conflict: "Another save came first. Showing the latest Edit.",
 }
 
-// The keys that step an `input[type=range]`; their changes are saved once the key rests
+// The keys that step an `input[type=range]`; they make one change once the key rests
 const RANGE_KEYS = [
     "ArrowLeft",
     "ArrowRight",
@@ -291,8 +291,8 @@ export function editPanel() {
         },
 
         /**
-         * Saved a moment later: once the keys rest, so a held key is one step, or, from the pointer, past a double-click's
-         * reset. A drag by the keys keeps its start Edit until they rest.
+         * One change a moment later: once the keys rest, so a held key is one step, or, from the pointer, past a
+         * double-click's reset. A drag by the keys keeps its start Edit until they rest.
          */
         endSlide() {
             const recipe = panel?.recipe()
@@ -545,15 +545,20 @@ export function editPanel() {
             )
         },
 
-        /** Arrows move the point, saved once they rest; + (or Insert) adds one on the curve, halfway to the next */
+        /**
+         * Arrows move the point, one change once they rest; + (or Insert) adds one on the curve, halfway to
+         * the next
+         */
         curveKey(event) {
             const recipe = panel?.recipe()
+            // AltGr is reported as Ctrl+Alt
+            const altGraph = event.getModifierState("AltGraph")
             if (
                 !recipe ||
                 !this.ready ||
-                event.ctrlKey ||
-                event.metaKey ||
-                event.altKey
+                ((event.ctrlKey || event.metaKey) && !altGraph) ||
+                // A layout may need Option or AltGr to type `[`, `]` or `+`
+                ((event.altKey || altGraph) && event.key.length > 1)
             ) {
                 return
             }

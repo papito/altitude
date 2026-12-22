@@ -37,7 +37,7 @@
                 case (ImportOutcome.Imported, Some(assetId)) => {<a href="@Urls.Page.asset(assetId)" target="_blank" rel="noopener">@file.outcome.label <i class="fas fa-external-link-alt" aria-hidden="true"></i><span class="visually-hidden"> (opens in a new tab)</span></a>}
                 case _ => {@file.outcome.label}
             }</span>
-            @file.reason.map { reason =>
+            @file.displayReason.map { reason =>
             <small>@if(file.outcome == ImportOutcome.Duplicate) {Already in the Library: }@reason</small>
             }
         </li>

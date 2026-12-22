@@ -12,6 +12,7 @@ import altitude.core.controller.CurationActionControllerTests
 import altitude.core.controller.CurationControllerTests
 import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
+import altitude.core.controller.ExternalFolderControllerTests
 import altitude.core.controller.FolderActionControllerTests
 import altitude.core.controller.FolderControllerTests
 import altitude.core.controller.HealthControllerTests
@@ -30,8 +31,8 @@ import altitude.core.controller.SearchPanelControllerTests
 import altitude.core.controller.SearchResultsControllerTests
 import altitude.core.controller.SettingsControllerTests
 import altitude.core.controller.SetupFormControllerTests
+import altitude.core.controller.ShortcutControllerTests
 import altitude.core.controller.StaticControllerTests
-import altitude.core.controller.StyleGuideControllerTests
 import altitude.core.controller.TriageControllerTests
 import altitude.core.controller.UsersControllerTests
 import altitude.core.controller.WatchFolderControllerTests
@@ -62,13 +63,14 @@ abstract class AllControllerTestSuites
     new SearchResultsControllerTests(),
     new SearchPanelControllerTests(),
     new SettingsControllerTests(),
+    new ShortcutControllerTests(),
     new SetupFormControllerTests(),
     new StaticControllerTests(),
-    new StyleGuideControllerTests(),
     new TriageControllerTests(),
     new BatchControllerTests(),
     new PermissionControllerTests(),
     new UsersControllerTests(),
     new WatchFolderControllerTests(),
+    new ExternalFolderControllerTests(),
     new RouteTableTests()
   )

@@ -28,7 +28,7 @@ import altitude.core.models.Permissions
       cookies = testContext.cookies,
       check = false)
 
-  test("An asset the account's Permissions do not reach is a 403, in JSON on the API and in plain text elsewhere") {
+  test("Accessing an asset without the required Permissions returns 403 as JSON for API requests and plain text elsewhere") {
 
     /**
      * Setup:
@@ -55,13 +55,13 @@ import altitude.core.models.Permissions
         val recycle =
           sendJson("DELETE", s"$host/api/asset/r/$repoId/move", jsonBody(Api.Field.ASSET_IDS -> ujson.Arr(triaged.persistedId)))
         recycle.statusCode shouldBe 403
-        ujson.read(recycle.text())("error").str should include("recycle 1 of these assets")
+        ujson.read(recycle.text())("error").str shouldBe "You can’t move 1 selected asset to Trash."
         (testApp.service.asset.getById(triaged.persistedId): Asset).isRecycled shouldBe false
 
         val restore =
           sendJson("PUT", s"$host/api/asset/r/$repoId/restore", jsonBody(Api.Field.ASSET_IDS -> ujson.Arr(recycled.persistedId)))
         restore.statusCode shouldBe 403
-        ujson.read(restore.text())("error").str should include("restore 1 of these assets")
+        ujson.read(restore.text())("error").str shouldBe "You can’t restore 1 selected asset."
         (testApp.service.asset.getById(recycled.persistedId): Asset).isRecycled shouldBe true
 
         val folder = testApp.service.folder.add("Full")
@@ -74,12 +74,12 @@ import altitude.core.models.Permissions
           check = false)
         delete.statusCode shouldBe 403
         delete.headers("content-type").head should startWith("text/plain")
-        delete.text() should include("recycle 1 of these assets")
+        delete.text() shouldBe "Forbidden: You can’t move 1 selected asset to Trash."
         testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe false
     }
   }
 
-  test("A Guest is refused Triage and the Trash wherever a route takes the view") {
+  test("Routes that take a view deny Guests access to Triage and Trash") {
 
     /**
      * Setup:
@@ -165,7 +165,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A page renders the controls of the Permissions the account holds, and no other") {
+  test("The page renders only the controls allowed by the account's Permissions") {
 
     /**
      * Setup:
@@ -178,17 +178,17 @@ import altitude.core.models.Permissions
      *
      * The User holding every Permission gets every gated control: the nav's Import, the Move to menu with its Folder, Location
      * and Album, the batch Recycle, Triage's Curate Selected, the Trash's Purge, the Face corrections, the rename pencil and the
-     * title's name editor. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks,
-     * and a read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no
-     * other Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate
-     * Permission alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a
-     * taken name offers the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the
-     * flagged User only.
+     * title's rename. The User holding none gets none of them but keeps the nav's Triage and Trash, which the Guest lacks, and a
+     * read-only People section. Organize alone offers the whole menu and the two removals in Browse and in Triage, and no other
+     * Batch op. Recycle follows the view: Recycle alone offers it in Browse, Curate own alone in Triage. Either Curate Permission
+     * alone offers Curate Selected in Triage and not in Browse, and so does Curate own with Recycle. A rename to a taken name
+     * offers the merge only to a holder of Organize, and renames nobody. New library is offered to the Admin and the flagged User
+     * only.
      *
      * Edge cases:
      *
-     * The main page's body lists the Permissions held, for the scripts. The holder of Organize alone gets no control of another
-     * Permission on any page.
+     * The main page's body lists the Permissions held, for the scripts, and only an Admin's says that they are one. The holder of
+     * Organize alone gets no control of another Permission on any page.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -223,7 +223,7 @@ import altitude.core.models.Permissions
       "trash" -> List("purgeRecycleBin"),
       "detail" -> List("faceCombobox"),
       "people" -> List("""class="rename""""),
-      "person" -> List(s"""/p/${person.persistedId}/name/edit"""")
+      "person" -> List(s"""hx-get="/htmx/people/r/$repoId/dialogs/rename-person"""")
     )
 
     withServer(App) {
@@ -249,6 +249,8 @@ import altitude.core.models.Permissions
           held(page) should include(marker)
         }
         held("main") should include(s"""data-app-permissions="${Permissions.all.toList.mkString(" ")}"""")
+        (held("main") should not).include("data-app-admin")
+        pages(cookiesOf(host, admin))("main") should include("data-app-admin>")
 
         val none = pages(cookiesOf(host, bare))
         for ((page, markers) <- controls; marker <- markers) withClue(s"[$page] holding none: ") {
@@ -311,7 +313,7 @@ import altitude.core.models.Permissions
         def renamedToTaken(cookies: Map[String, java.net.HttpCookie]) =
           requests
             .put(
-              s"$host/htmx/people/r/$repoId/p/${person.persistedId}/name/edit",
+              s"$host/htmx/people/r/$repoId/p/${person.persistedId}/rename",
               data = jsonBody(Api.Field.Person.NAME -> "Taken"),
               headers = Map("Content-Type" -> "application/json"),
               cookies = cookies
@@ -328,7 +330,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The folder, album and Location tabs say why there is nothing to add to an account without Organize") {
+  test("The folder, album and Location tabs explain why an account without Organize cannot add anything") {
 
     /**
      * Setup:
@@ -362,7 +364,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("A Guest is answered a triaged or a recycled asset by its ID as an unknown one") {
+  test("A Guest requesting a triaged or recycled asset by ID gets the same response as for an unknown asset") {
 
     /**
      * Setup:

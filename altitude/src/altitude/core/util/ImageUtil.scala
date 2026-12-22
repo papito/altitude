@@ -7,8 +7,8 @@ import com.drew.metadata.exif.ExifIFD0Directory
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferByte
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.io.IOException
-import java.nio.file.Path
 import javax.imageio.ImageIO
 import javax.imageio.ImageReader
 import javax.imageio.metadata.IIOMetadataNode
@@ -98,7 +98,7 @@ object ImageUtil:
   /** Upright (1) without the tag or without EXIF at all */
   def exifOrientation(data: Array[Byte]): Int = orientationOf(ImageMetadataReader.readMetadata(new ByteArrayInputStream(data)))
 
-  def exifOrientation(file: Path): Int = orientationOf(ImageMetadataReader.readMetadata(file.toFile))
+  def exifOrientation(file: InputStream): Int = orientationOf(ImageMetadataReader.readMetadata(file))
 
   private def orientationOf(metadata: Metadata): Int =
     val exifDirectory = metadata.getFirstDirectoryOfType(classOf[ExifIFD0Directory])

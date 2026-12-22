@@ -1,47 +1,15 @@
 package altitude.core.integration
 
 import altitude.test.StatementCall
+import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ empty, include, should, shouldBe }
 
 import altitude.core.*
 import altitude.core.models.*
-import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
 @DoNotDiscover class LibraryServiceRestoreTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
-
-  test("Move recycled asset to folder") {
-
-    /**
-     * Setup:
-     *
-     * One asset in the root folder, recycled, then moved into a new folder.
-     *
-     * Assertions:
-     *
-     * Moving a recycled asset into a folder restores it: it leaves the recycle bin, is live again, and is in the destination
-     * folder.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 1
-
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder1.persistedId)
-    testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
-    testApp.service.asset.query(new Query()).records.length shouldBe 1
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 1
-  }
 
   test("A triaged asset recycled with its folder is restored into it") {
 
@@ -68,7 +36,7 @@ import altitude.core.util.SearchQuery
     List(parent, folder).map(f => testApp.service.folder.getById(f.persistedId).isRecycled) shouldBe List(false, false)
   }
 
-  test("A restore brings a Triaged folder back triaged, and a folder that entered Browse back a folder of Browse") {
+  test("Restoring a folder preserves whether it was triaged or had entered Browse") {
 
     /**
      * Setup:
@@ -107,7 +75,7 @@ import altitude.core.util.SearchQuery
     (inDrafts.folderId, inDrafts.isTriaged, inDrafts.isRecycled) shouldBe (drafts.persistedId, false, false)
   }
 
-  test("A move into a folder in the Trash is refused and moves nothing") {
+  test("Moving assets into a folder in the Trash is refused") {
 
     /**
      * Setup:
@@ -137,24 +105,7 @@ import altitude.core.util.SearchQuery
     testApp.service.folder.getById(folder.persistedId).isRecycled shouldBe true
   }
 
-  test("Restore recycled assets") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset is live again.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-    testApp.service.asset.query(new Query()).isEmpty shouldBe false
-  }
-
-  test("Restore an asset that was imported again") {
+  test("A recycled asset stays in the Trash if a live copy already exists") {
 
     /**
      * Setup:
@@ -163,11 +114,11 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Restoring the recycled copy is skipped and reported as a duplicate, and the copy stays in the recycle bin.
+     * Restoring the recycled copy is skipped and reported as a duplicate, and the copy stays in the Trash.
      *
      * Edge cases:
      *
-     * Importing content whose earlier copy is in the recycle bin is allowed.
+     * Importing content whose earlier copy is in the Trash is allowed.
      */
     val folder1: Folder = testApp.service.folder.add("folder1")
 
@@ -187,7 +138,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.asset.getById(persistedAsset.persistedId): Asset).isRecycled shouldBe true
   }
 
-  test("The trash holds every recycled copy of the same content, and only one of them comes back") {
+  test("The Trash keeps all copies of the same content, and only one can be restored") {
 
     /**
      * Setup:
@@ -197,8 +148,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Both copies are in the recycle bin. Restoring them brings one back and reports the other as a duplicate, which stays in the
-     * recycle bin, and importing the content while a copy of it is live is refused as a duplicate.
+     * Both copies are in the Trash. Restoring them brings one back and reports the other as a duplicate, which stays in the
+     * Trash, and importing the content while a copy of it is live is refused as a duplicate.
      */
     val dataAsset = testContext.makeAssetWithData()
     // The pipeline consumes a staged file, so each further import needs its own copy
@@ -221,7 +172,7 @@ import altitude.core.util.SearchQuery
     intercept[DuplicateException](testApp.service.library.addAsset(thirdCopy))
   }
 
-  test("Restore skips an asset whose content is live again and restores the rest") {
+  test("Restore skips assets with live copies and restores the rest") {
 
     /**
      * Setup:
@@ -231,7 +182,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The restore is partial: the asset with no live copy is restored, the other is reported as a duplicate and stays in the
-     * recycle bin, and the stats count one recycled and two sorted assets.
+     * Trash, and the stats count one recycled and two sorted assets.
      */
     val folder1: Folder = testApp.service.folder.add("folder1")
     val restorable: Asset = testContext.persistAsset(folder = Some(folder1))
@@ -256,7 +207,7 @@ import altitude.core.util.SearchQuery
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 2
   }
 
-  test("A move out of the trash skips an asset whose content is live again, or comes back in the same move") {
+  test("Moving assets out of the Trash skips copies of content already live or restored by the same move") {
 
     /**
      * Setup:
@@ -267,8 +218,8 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The move is partial, as a restore is: the asset with no live copy and one of the two copies are moved and restored, the
-     * asset whose content is live and the other copy are reported as duplicates and stay in the recycle bin, and the stats count
-     * two recycled and three sorted assets.
+     * asset whose content is live and the other copy are reported as duplicates and stay in the Trash, and the stats count two
+     * recycled and three sorted assets.
      *
      * Edge cases:
      *
@@ -320,24 +271,24 @@ import altitude.core.util.SearchQuery
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 3
   }
 
-  test("A restore and the moves of a whole search of the Trash leave a duplicate there and count it") {
+  test("Restoring or moving a whole search out of the Trash leaves and counts duplicates there") {
 
     /**
      * Setup:
      *
-     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content
-     * of one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
-     * restored, the second's are moved into another folder, and the third's to a new one.
+     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), with three assets in each, one of
+     * whose content is live again. One more asset comes to match each search after it is counted. Then the first search's assets
+     * are restored, the second's are moved into another folder, and the third's to a new one.
      *
      * Assertions:
      *
-     * Each answers three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
+     * Each reports three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
      * asset whose content is live stays in it.
      *
      * Edge cases:
      *
-     * Each is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the
-     * Trash as they were (`NarrowedSearch.run`).
+     * Each is refused if given a description, and writes nothing. The Exclusion, and the assets that each miss one filter, stay
+     * in the Trash as they were (`NarrowedSearch.run`).
      */
     val restored = new NarrowedSearch(inTrash = true)
     val leftByRestore = restored.addDuplicate()
@@ -360,6 +311,239 @@ import altitude.core.util.SearchQuery
     }
   }
 
+  test("Restoring or moving an asset out of the Trash reinstates its surviving album and Location memberships") {
+
+    /**
+     * Setup:
+     *
+     * For each way into the Trash and out of it, an asset in a folder of its own, in two albums and two Locations, and a keeper
+     * at the root, in the same albums and Locations, that stays live. The ways, in then out: a recycle by ID, then a Restore by
+     * ID; a recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the asset's folder, then a move
+     * out of the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the asset's
+     * folder, so it leaves the keeper out. While the asset is in the Trash, one album is renamed, and the other album and one
+     * Location are deleted.
+     *
+     * Assertions:
+     *
+     * In the Trash, every album and Location lists and counts only the keeper. Out of it, the asset is in the renamed album and
+     * the remaining Location, each listing and counting both assets.
+     *
+     * Edge cases:
+     *
+     * A second recycle and Restore of the asset end the same way: nothing kept of the first is left behind to refuse it. The
+     * deleted album and Location stay deleted.
+     */
+    val library = testApp.service.library
+    val (albums, locations) = (testApp.service.album, testApp.service.location)
+
+    for ((way, intoTrash, outOfTrash) <- throughTheTrash) withClue(s"$way: ") {
+      val folder = testApp.service.folder.add(way)
+      val asset = testContext.insertAssetIn(folder)
+      val keeper = testContext.insertAsset()
+      val both = Set(asset.persistedId, keeper.persistedId)
+      val renamed = albums.add(s"$way album").persistedId
+      val deletedAlbum = albums.add(s"$way deleted album").persistedId
+      val deletedLocation = locations.addLocation(s"$way deleted Location", 38.72, -9.14).persistedId
+      val left = locations.addLocation(s"$way Location", 38.72, -9.14).persistedId
+      List(renamed, deletedAlbum).foreach(albums.addAssets(_, both))
+      List(deletedLocation, left).foreach(locations.addAssets(_, both))
+      val ours = Set(renamed, deletedAlbum, deletedLocation, left)
+
+      def listedAndCounted: Map[String, (Set[String], Int)] = {
+        val inAlbums = albums.getAll
+          .filter(album => ours(album.persistedId))
+          .map(album => album.persistedId -> (albums.getAssetIds(album.persistedId), album.numOfAssets))
+        val inLocations = locations.getAll
+          .filter(location => ours(location.persistedId))
+          .map(location => location.persistedId -> (locations.getAssetIds(location.persistedId), location.numOfAssets))
+        (inAlbums ++ inLocations).toMap
+      }
+
+      intoTrash(asset, folder)
+      (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe
+        (Set(asset.persistedId), ours.map(_ -> (Set(keeper.persistedId), 1)).toMap)
+
+      albums.rename(renamed, s"$way album renamed")
+      albums.deleteById(deletedAlbum)
+      locations.deleteById(deletedLocation)
+      outOfTrash(asset, folder)
+      val back = Map(renamed -> (both, 2), left -> (both, 2))
+      (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe (Set.empty, back)
+
+      library.recycleAssets(Set(asset.persistedId))
+      library.restoreRecycledAssets(Set(asset.persistedId))
+      listedAndCounted shouldBe back
+    }
+  }
+
+  test("A duplicate left in the Trash by a restore keeps its albums and Locations until it leaves") {
+
+    /**
+     * Setup:
+     *
+     * An asset in an album and a Location, recycled, after which a live copy of its content is added and the asset is restored.
+     * Then the copy is recycled, and the asset is restored again.
+     *
+     * Assertions:
+     *
+     * The first restore leaves the asset in the Trash as a duplicate, and the album and the Location hold nothing. The second
+     * takes it out of the Trash and back into both.
+     */
+    val library = testApp.service.library
+    val asset = testContext.insertAsset()
+    val id = asset.persistedId
+    val album = testApp.service.album.add("Best").persistedId
+    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
+    testApp.service.album.addAssets(album, Set(id))
+    testApp.service.location.addAssets(location, Set(id))
+    def members = (testApp.service.album.getAssetIds(album), testApp.service.location.getAssetIds(location))
+
+    library.recycleAssets(Set(id))
+    val copy = testContext.insertAsset(testContext.makeAsset().copy(checksum = asset.checksum))
+
+    library.restoreRecycledAssets(Set(id)) shouldBe RestoreResult(restored = Set.empty, duplicates = Set(id))
+    members shouldBe (Set.empty, Set.empty)
+
+    library.recycleAssets(Set(copy.persistedId))
+
+    library.restoreRecycledAssets(Set(id)) shouldBe RestoreResult(restored = Set(id), duplicates = Set.empty)
+    members shouldBe (Set(id), Set(id))
+  }
+
+  /**
+   * Each way into the Trash and then out of it of an asset in a folder of its own, by name: a recycle by ID, then a Restore by
+   * ID; a recycle of a whole search, then a Restore of a whole search of the Trash; a delete of the folder, then a move out of
+   * the Trash by ID; a recycle by ID, then a move of a whole search of the Trash. Each search is narrowed to the folder.
+   */
+  private def throughTheTrash: List[(String, (Asset, Folder) => Any, (Asset, Folder) => Any)] = {
+    val library = testApp.service.library
+    val root = RequestContext.getRepository.rootFolderId
+    def inFolder(view: Map[String, Any], folder: Folder) = new SearchQuery(params = view, folderIds = Set(folder.persistedId))
+    val recycleById = (asset: Asset, _: Folder) => library.recycleAssets(Set(asset.persistedId))
+    List(
+      ("Restore by ID", recycleById, (asset, _) => library.restoreRecycledAssets(Set(asset.persistedId))),
+      (
+        "Restore of a whole search",
+        (_, folder) => library.recycleMatching(inFolder(BROWSE, folder), None),
+        (_, folder) => library.restoreMatching(inFolder(TRASH, folder), None)),
+      (
+        "Move by ID after a folder delete",
+        (_, folder) => library.deleteFolderById(folder.persistedId),
+        (asset, _) => library.moveAssetsToFolder(Set(asset.persistedId), root)),
+      ("Move of a whole search", recycleById, (_, folder) => library.moveMatching(inFolder(TRASH, folder), None, root))
+    )
+  }
+
+  test("Restoring or moving an asset out of the Trash reinstates its former cover unless that cover changed") {
+
+    /**
+     * Setup:
+     *
+     * For each way into the Trash and out of it, an asset in a folder of its own with the first Face, and so the cover, of each
+     * of two people, and a keeper at the root with a Face of each, which stays live. The second person has a Face on a third
+     * asset too, which is made their cover while the asset is in the Trash.
+     *
+     * Assertions:
+     *
+     * In the Trash, each person's cover is their Face on the keeper, the best of those left, and each cover move is on record.
+     * Out of it, the first person's cover is their Face on the asset again, the second keeps the one made theirs meanwhile, and
+     * no cover move is on record.
+     */
+    val people = testApp.service.person
+    var vectors = 0
+    def faceOf(person: Person, asset: Asset, score: Double): Face = {
+      vectors += 1
+      testContext.addTestFace(people.getById(person.persistedId), asset, TestContext.unitVector(vectors), detectionScore = score)
+    }
+    def coverOf(person: Person): Option[String] = people.getById(person.persistedId).coverFaceId
+
+    for ((way, intoTrash, outOfTrash) <- throughTheTrash) withClue(s"$way: ") {
+      val folder = testApp.service.folder.add(way)
+      val asset = testContext.insertAssetIn(folder)
+      val (keeper, third) = (testContext.insertAsset(), testContext.insertAsset())
+      val List(back, changed) = List.fill(2)(people.addPerson(Person())): @unchecked
+      val covers = List(back, changed).map(faceOf(_, asset, score = 0.9))
+      val onKeeper = List(back, changed).map(faceOf(_, keeper, score = 0.8))
+      val chosen = faceOf(changed, third, score = 0.7)
+      List(back, changed).map(coverOf) shouldBe covers.map(_.id)
+
+      intoTrash(asset, folder)
+      List(back, changed).map(coverOf) shouldBe onKeeper.map(_.id)
+      coversMovedOf(back, changed) shouldBe List(back, changed)
+        .lazyZip(covers)
+        .lazyZip(onKeeper)
+        .map((person, cover, next) => (person.persistedId, cover.persistedId, next.id))
+        .toSet
+
+      people.setFaceAsCover(changed.persistedId, chosen.persistedId)
+      outOfTrash(asset, folder)
+      (coverOf(back), coverOf(changed), coversMovedOf(back, changed)) shouldBe (covers.head.id, chosen.id, Set.empty)
+    }
+  }
+
+  test("A restore racing with a pending Trash cover update leaves the cover on the restored asset in either order") {
+
+    /**
+     * Setup:
+     *
+     * For each order, a Person with a Face on each of two assets, their cover on the first, which is recycled with the cover
+     * still on it, as it is until the recycle's cover move runs. Then a restore of the asset and that move run at once, the
+     * second waiting for the first.
+     *
+     * Assertions:
+     *
+     * Either way, once both have committed the Person's cover is their Face on the first asset, and no cover move is on record.
+     *
+     * Edge cases:
+     *
+     * With the restore first, the move finds the asset out of the Trash and leaves its cover; with the move first, the restore
+     * gives the cover back.
+     */
+    val (people, library) = (testApp.service.person, testApp.service.library)
+    for (restoreFirst <- List(true, false)) withClue(s"Restore first: $restoreFirst: ") {
+      val person = people.addPerson(Person())
+      val asset = testContext.insertAsset()
+      val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
+      testContext.addTestFace(people.getById(person.persistedId), testContext.insertAsset(), TestContext.unitVector(2))
+      recycledHoldingCovers(Set(asset.persistedId))
+      people.getById(person.persistedId).coverFaceId shouldBe cover.id
+
+      def restore(): Unit = library.restoreRecycledAssets(Set(asset.persistedId)): Unit
+      def move(): Unit = people.moveCoversOffInTrash(Set(asset.persistedId)): Unit
+      if (restoreFirst) contend(restore(), move()) else contend(move(), restore())
+
+      (people.getById(person.persistedId).coverFaceId, coversMovedOf(person)) shouldBe (cover.id, Set.empty)
+    }
+  }
+
+  test("Restoring or moving an asset out of the Trash waits for album or Location deletion and restores surviving memberships") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, an asset in two albums and at two Locations, recycled. One of the albums, or of the Locations, is deleted,
+     * and the restore of the asset, or its move out of the Trash into a folder, waits for the delete to commit.
+     *
+     * Assertions:
+     *
+     * The restore or the move goes through, and puts the asset back in the albums and the Locations that are left.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    val root = RequestContext.getRepository.rootFolderId
+    val waysOut: List[(String, String => Set[String])] = List(
+      ("Restore", id => library.restoreRecycledAssets(Set(id)).restored),
+      ("Move", id => library.moveAssetsToFolder(Set(id), root).fromTrash.restored))
+
+    for ((way, out) <- waysOut; kind <- List("album", "Location")) withClue(s"$way, $kind: ") {
+      val asset = new InAlbumsAndLocations(kind)
+      library.recycleAssets(Set(asset.id))
+
+      contend(asset.delete(), out(asset.id) shouldBe Set(asset.id))
+      asset.holding shouldBe asset.left
+    }
+  }
+
   /** Two recycled copies of one content in a new folder, with no live copy: either may leave the Trash, not both */
   private def recycledCopies(): (Asset, Asset, Folder) = {
     val folder: Folder = testApp.service.folder.add(s"copies-${java.util.UUID.randomUUID()}")
@@ -372,7 +556,7 @@ import altitude.core.util.SearchQuery
 
   private def isRecycled(asset: Asset): Boolean = (testApp.service.asset.getById(asset.persistedId): Asset).isRecycled
 
-  test("Two moves out of the trash of copies of one content take turns, and the second leaves its copy") {
+  test("Concurrent moves of identical copies out of the Trash serialize, and the second copy stays there") {
 
     /**
      * Setup:
@@ -399,7 +583,7 @@ import altitude.core.util.SearchQuery
     isRecycled(second) shouldBe true
   }
 
-  test("A restore and a move out of the trash of copies of one content take turns, in either order") {
+  test("A restore and a move out of the Trash for copies of the same content serialize in either order") {
 
     /**
      * Setup:
@@ -432,7 +616,47 @@ import altitude.core.util.SearchQuery
     isRecycled(movedFirst) shouldBe false
   }
 
-  test("A copy imported while a move or a restore takes its content out of the trash refuses that operation") {
+  test("Moving assets out of the Trash and renaming their owner both commit") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two assets of a User in the folder "From", recycled, and the folder "To". A third transaction holds "To"
+     * while a move of the assets into it waits to write them; then an Admin renames the User, which rewrites the importer records
+     * of their assets and waits for those the move holds; then "To" is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both commit: the assets are out of the Trash in "To", with no recycle stamp, and their importer records have the new name.
+     *
+     * Edge cases:
+     *
+     * The move writes each asset's row once, so it share-locks no account that the rename holds (**Lock order**).
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val users = testApp.service.user
+    val actor = testContext.persistAdmin()
+    val grants = Map(testContext.repository.persistedId -> Permissions.all)
+    val owner = users.create(actor.persistedId, testContext.makeUser(), "password 1", grants)
+    val (from, to) = (testApp.service.folder.add("From"), testApp.service.folder.add("To"))
+    val ids = List.fill(2)(testContext.insertAsset(testContext.makeAsset(user = Some(owner), folder = Some(from))).persistedId)
+    testApp.service.library.recycleAssets(ids.toSet)
+    val renamed = owner.copy(name = s"Renamed ${altitude.core.util.Util.randomStr(6)}")
+    val opened = users.openForEdit(owner.persistedId).state
+
+    whileHolding(query("SELECT id FROM folder WHERE id = ? FOR UPDATE", to.persistedId): Unit)(
+      () => testApp.service.library.moveAssetsToFolder(ids.toSet, to.persistedId): Unit,
+      () => users.update(actor.persistedId, renamed, grants, opened): Unit
+    )
+
+    for (id <- ids) {
+      val moved = testApp.service.asset.getById(id)
+      (moved.isRecycled, moved.folderId, moved.originalOwner.name) shouldBe (false, to.persistedId, renamed.name)
+    }
+    testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(ids.toSet)) shouldBe empty
+  }
+
+  test("A concurrent import of the same content prevents a move or restore out of the Trash") {
 
     /**
      * Setup:
@@ -515,34 +739,7 @@ import altitude.core.util.SearchQuery
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Restoring an asset into a recycled folder should restore the folder") {
-
-    /**
-     * Setup:
-     *
-     * An asset in a folder, recycled, after which the folder itself is deleted.
-     *
-     * Assertions:
-     *
-     * Restoring the asset brings its folder back out of the recycle bin.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-
-    val deletedFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    deletedFolder.isRecycled shouldBe true
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    val restoredFolder: Folder = testApp.service.folder.getById(folder1.persistedId)
-    restoredFolder.isRecycled shouldBe false
-  }
-
-  test("Restoring an asset into a recycled folder should restore the full ancestor chain") {
+  test("Restoring an asset into a recycled folder restores all its parent folders") {
 
     /**
      * Setup:
@@ -575,19 +772,19 @@ import altitude.core.util.SearchQuery
     restoredAsset.isRecycled shouldBe false
   }
 
-  test("A restore runs as many statements for many assets as for few, and brings each of their folders back once") {
+  test("Restore uses a fixed number of statements and restores each folder once") {
 
     /**
      * Setup:
      *
-     * Two folder trees alike, each a folder that holds two others, deleted with the assets in its three folders: one asset in
+     * Two identical folder trees, each a folder that holds two others, deleted with the assets in its three folders: one asset in
      * each folder of the first tree, and four in each of the second. The assets of one tree are restored, then those of the
      * other, and the statements of each restore are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * Both restores run the same number of statements, so it grows with the folders and not with the assets. Every asset is live
-     * in its folder, every folder is out of the Trash, and the stats count every asset sorted.
+     * Both restores run the same number of statements, so the number grows with the folders and not with the assets. Every asset
+     * is live in its folder, every folder is out of the Trash, and the stats count every asset sorted.
      */
     val library = testApp.service.library
 
@@ -624,86 +821,55 @@ import altitude.core.util.SearchQuery
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
   }
 
-  test("Restoring a triage-origin asset brings it back to triage") {
+  test("Restoring assets returns them to Triage or Browse and updates the corresponding counts") {
 
     /**
      * Setup:
      *
-     * One asset in triage (no folder), recycled and then restored.
+     * One asset in triage (no folder) and one in a folder, both recycled, then restored one at a time: the triaged one first.
      *
      * Assertions:
      *
-     * The asset keeps its triage flag while recycled, and comes back to triage, still with no folder.
+     * The triaged asset keeps its triage flag while recycled, and comes back to triage, still with no folder. Recycling both
+     * takes them out of the triage and sorted counts and into the recycled count. Restoring the triaged one puts it back in only
+     * the triage count, and restoring the sorted one then puts it back in only the sorted count.
+     *
+     * Edge cases:
+     *
+     * The sorted count stays at zero through the triaged asset's restore, and the triage count does not move with the sorted
+     * one's.
      */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    (testApp.service.asset.getById(asset.persistedId): Asset).isTriaged shouldBe true
+    val folder1: Folder = testApp.service.folder.add("folder1")
+    val triaged: Asset = testContext.persistAsset(isTriaged = true)
+    val sorted: Asset = testContext.persistAsset(folder = Some(folder1))
+    (testApp.service.asset.getById(triaged.persistedId): Asset).isTriaged shouldBe true
 
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
+    def counts: (Long, Long, Long) = {
+      val stats = testApp.service.stats.getStats
+      (
+        stats.getStatValue(Stats.RECYCLED_ASSETS),
+        stats.getStatValue(Stats.TRIAGE_ASSETS),
+        stats.getStatValue(Stats.SORTED_ASSETS)
+      )
+    }
 
-    val recycled: Asset = testApp.service.asset.getById(asset.persistedId)
+    testApp.service.library.recycleAssets(Set(triaged.persistedId, sorted.persistedId))
+
+    val recycled: Asset = testApp.service.asset.getById(triaged.persistedId)
     recycled.isRecycled shouldBe true
     recycled.isTriaged shouldBe true
+    counts shouldBe (2, 0, 0)
 
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
+    testApp.service.library.restoreRecycledAssets(Set(triaged.persistedId))
 
-    val restored: Asset = testApp.service.asset.getById(asset.persistedId)
+    val restored: Asset = testApp.service.asset.getById(triaged.persistedId)
     restored.isRecycled shouldBe false
     restored.isTriaged shouldBe true
     restored.folderId shouldBe empty
-  }
+    counts shouldBe (1, 1, 0)
 
-  test("Restoring triage-origin asset updates triage stats, not sorted stats") {
+    testApp.service.library.restoreRecycledAssets(Set(sorted.persistedId))
 
-    /**
-     * Setup:
-     *
-     * One asset in triage, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the triage count to the recycled count and back, and the sorted count stays at zero throughout.
-     */
-    val asset: Asset = testContext.persistAsset(isTriaged = true)
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-  }
-
-  test("Restoring sorted asset updates sorted stats, not triage stats") {
-
-    /**
-     * Setup:
-     *
-     * One asset in a folder, recycled and then restored.
-     *
-     * Assertions:
-     *
-     * The asset moves from the sorted count to the recycled count and back, and the triage count stays at zero throughout.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 0
+    counts shouldBe (0, 1, 1)
   }
 }

@@ -1,9 +1,9 @@
-/* Widen the general modal for a path */
+/* Match the External folder form width so both path fields have the same room. */
 #modalContent:has(#watchFolderForm) {
   --modal-content-width: var(--watch-folder-form-width);
 }
 
-#watchFolderForm {
+#watchFolderForm .dialog-body {
   display: grid;
   row-gap: var(--space-6);
 }
@@ -36,7 +36,6 @@
   box-sizing: border-box;
 }
 
-/* A path reads as one */
 #watchFolderForm #field-watchFolderPath, #removeWatchFolder .path {
   font-family: var(--font-nav);
 }
@@ -48,11 +47,19 @@
   line-height: var(--line-height-text);
 }
 
-#watchFolderForm > .help {
+#watchFolderForm .dialog-body > .help {
   margin: 0;
 }
 
-/* The switch's label is in the body's type, not a field label's */
+#watchFolderDeletionNotice .notice {
+  display: grid;
+  row-gap: var(--space-5);
+}
+
+#watchFolderDeletionNotice p {
+  margin: 0;
+}
+
 #watchFolderForm .switch-row {
   display: flex;
   align-items: center;
@@ -68,13 +75,11 @@
   text-transform: none;
 }
 
-/* The destination is the advanced search panel's Folder field: its host wears `.search-panel` for those rules but
-   draws no box, so the field, its error and its help lie in the fieldset's column */
+/* The destination reuses the advanced search panel's Folder field. Its host supplies the .search-panel scope only. */
 #watchFolderForm .destination {
   display: contents;
 }
 
-/* The "into" label on the field box's row */
 #watchFolderForm .destination .field {
   grid-template-columns: max-content 1fr;
   align-items: center;
@@ -90,20 +95,8 @@
   margin-top: 0;
 }
 
-/* What would be deleted, warned before anything is saved */
-#watchFolderForm .notice.deletion {
-  border-left: var(--border-heavy) var(--error-color);
-  background-color: var(--error-background-color);
-}
-
-#watchFolderForm > .actions, #removeWatchFolder .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
 #removeWatchFolder p {
-  margin: 0 0 var(--space-5);
+  margin: 0;
   max-width: var(--popover-form-width);
   line-height: var(--line-height-text);
   overflow-wrap: anywhere;

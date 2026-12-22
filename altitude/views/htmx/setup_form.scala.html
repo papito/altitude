@@ -13,6 +13,7 @@
 
     <div>
         <label for="@{ Api.Field.Setup.REPOSITORY_NAME }">Library name</label>
+        @* No length limits: the rule counts the name with its spaces collapsed, which the browser cannot *@
         <input type="text"
         id="@{ Api.Field.Setup.REPOSITORY_NAME }"
         name="@{ Api.Field.Setup.REPOSITORY_NAME }"

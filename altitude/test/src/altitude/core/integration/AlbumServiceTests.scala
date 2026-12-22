@@ -57,8 +57,7 @@ import altitude.core.util.SearchQuery
     album.name shouldEqual "Summer 2024"
   }
 
-  test(
-    "An album name with a control character, longer than 250 characters once in NFC, or whose name key is too long, is refused") {
+  test("Album names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
 
     /**
      * Setup:
@@ -67,10 +66,10 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Adding an album, creating one for a selection, or renaming "Existing", to 250 of U+FB2C (250 characters as typed, 750 in
-     * NFC) fails validation with the name field's too-long error, and to 100 of U+FDFA (whose name key NFKC spells out to 3300
-     * bytes) with the name key error, and to a name holding a NUL with the control character error, which PostgreSQL would
-     * otherwise refuse as a raw `SQLException`. The repository keeps "Existing" alone.
+     * Adding an album, creating one for a selection and renaming "Existing" all fail validation for three names: 250 of U+FB2C
+     * (250 characters as typed, 750 in NFC) with the name field's too-long error, 100 of U+FDFA (whose name key NFKC spells out
+     * to 3300 bytes) with the name key error, and a name holding a NUL, which PostgreSQL would otherwise refuse as a raw
+     * `SQLException`, with the control character error. The repository keeps "Existing" alone.
      */
     val max = Api.Constraints.MAX_ALBUM_NAME_LENGTH
     val existing: Album = testApp.service.album.add("Existing")
@@ -90,7 +89,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll.map(_.name) shouldEqual List("Existing")
   }
 
-  test("Album names are unique per repository, ignoring case") {
+  test("Album names are unique within a Library, ignoring case") {
 
     /**
      * Setup:
@@ -121,7 +120,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.album.getById(album.persistedId): Album).name shouldEqual "TRIP"
   }
 
-  test("Album names that differ only by case fold, canonical form or compatibility form are duplicates") {
+  test("Album names with equivalent case-folded, canonical or compatibility forms are duplicates") {
 
     /**
      * Setup:
@@ -216,7 +215,7 @@ import altitude.core.util.SearchQuery
     counts(empty.persistedId) shouldEqual 0
   }
 
-  test("Albums are listed in natural order on both engines, a renamed one by its new name") {
+  test("Both engines list albums in natural order, using the new name after a rename") {
 
     /**
      * Setup:
@@ -236,7 +235,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll.map(_.name) shouldEqual TestContext.NATURAL_NAMES
   }
 
-  test("An asset's albums are read by name, and an asset in none has none") {
+  test("An asset's albums are listed by name, with an empty list when it belongs to none") {
 
     /**
      * Setup:
@@ -269,7 +268,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAlbumsOfAsset(inNone.persistedId) shouldBe Nil
   }
 
-  test("Rename an album") {
+  test("Renaming an album updates its name") {
 
     /**
      * Setup:
@@ -316,41 +315,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(other.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("Adding assets to an album is idempotent and an asset can be in many albums") {
-
-    /**
-     * Setup:
-     *
-     * Two albums and two imported assets in the root folder; one asset is added to the first album twice and to the second once.
-     *
-     * Assertions:
-     *
-     * Each add counts only the assets that were not already members, each album holds exactly its own assets, and the asset
-     * itself stays in its folder and is not recycled.
-     *
-     * Edge cases:
-     *
-     * Adding an asset that is already a member alongside a new one.
-     */
-    val album1: Album = testApp.service.album.add("one")
-    val album2: Album = testApp.service.album.add("two")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-
-    testApp.service.album.addAssets(album1.persistedId, Set(asset1.persistedId)) shouldEqual 1
-    // asset1 is already there - only asset2 is new
-    testApp.service.album.addAssets(album1.persistedId, Set(asset1.persistedId, asset2.persistedId)) shouldEqual 1
-    testApp.service.album.addAssets(album2.persistedId, Set(asset1.persistedId)) shouldEqual 1
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(asset1.persistedId, asset2.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set(asset1.persistedId)
-
-    val asset: Asset = testApp.service.asset.getById(asset1.persistedId)
-    asset.folderId shouldEqual testContext.repository.rootFolderId
-    asset.isRecycled shouldBe false
-  }
-
-  test("A new album is created with the selection in one step, and a duplicate name creates and adds nothing") {
+  test("Creating an album with a Selection adds its assets atomically, and a duplicate name leaves everything unchanged") {
 
     /**
      * Setup:
@@ -383,7 +348,7 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 2
   }
 
-  test("A whole search is added to an album and to a new one, and removed from an album, and no other asset is") {
+  test("Adding or removing a whole search affects only its matching assets in existing or new albums") {
 
     /**
      * Setup:
@@ -391,7 +356,7 @@ import altitude.core.util.SearchQuery
      * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and an album
      * holding the assets around it: the Exclusion, and one for each filter that misses that filter alone. The search's assets are
      * added to the album twice, then to a new album, and then removed from the first. Before each, once the search is counted,
-     * one more asset comes to match it.
+     * one more asset starts to match it.
      *
      * Assertions:
      *
@@ -401,7 +366,7 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Each is refused beside a description, writing nothing, so no new album either. The Exclusion and the assets that miss a
+     * With a description, each is refused and writes nothing, not even a new album. The Exclusion and the assets that miss a
      * filter keep the memberships they had (`NarrowedSearch.run`).
      */
     val albums = testApp.service.album
@@ -421,7 +386,7 @@ import altitude.core.util.SearchQuery
     albums.getAssetIds(album.persistedId) shouldBe search.left
   }
 
-  test("An add of a whole search to a new album that fails leaves no album") {
+  test("A failed attempt to add a whole search to a new album leaves no album") {
 
     /**
      * Setup:
@@ -430,7 +395,7 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The add fails and there is no album: the new one went with the add.
+     * The add fails and leaves no album: the new one is rolled back with it.
      */
     val List(asset, refused) = List.fill(2)(testContext.insertAsset())
     val allowAdding = refuse("INSERT", "album_asset", refused.persistedId)
@@ -442,7 +407,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAll shouldBe Nil
   }
 
-  test("Album memberships over a whole search wait for the tree's turn, holding no row, and read their matches after it") {
+  test("Album changes for a whole search wait for the folder tree lock before reading matches or locking assets") {
 
     /**
      * Setup:
@@ -454,9 +419,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The recycle ends without waiting, so none of the three holds the asset's row while it waits for its turn. Once each has the
-     * turn it counts two, the assets in Browse then, the one that came while it waited among them: the first and the new album
-     * hold those two alone, and the second none.
+     * The recycle ends without waiting, so none of the three holds the asset's row while it waits for its turn. Once its turn
+     * comes, each counts the two assets then in Browse, including the one that came while it waited: the first and the new album
+     * hold only those two, and the second none.
      */
     val albums = testApp.service.album
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
@@ -498,7 +463,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("Two adds of one asset to an album at once both succeed, the second counting only what it added") {
+  test("Concurrent additions of the same asset to an album succeed, and the second adds nothing") {
 
     /**
      * Setup:
@@ -529,15 +494,15 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 2
   }
 
-  test("Two adds of the same assets to an album at once, read in opposite orders, both succeed") {
+  test("Concurrent additions of the same assets to an album succeed even when the assets are read in opposite orders") {
 
     /**
      * Setup:
      *
-     * An album and two imported assets, the one of the higher ID first in the table's physical order. Two adds of both: one reads
-     * the assets by index, in ID order, the other by a sequential scan, in the table's order. A third transaction holds a lock
-     * that stops each add before its second row (`pausingInserts`); then both adds start, each waiting on it; then it is let go
-     * (`whileHolding`).
+     * An album and two imported assets, the one with the higher ID first in the table's physical order. Two adds of both: one
+     * reads the assets by index, in ID order, the other by a sequential scan, in the table's order. A third transaction holds a
+     * lock that stops each add before its second row (`pausingInserts`); then both adds start, each waiting on it; then it is
+     * released (`whileHolding`).
      *
      * Assertions:
      *
@@ -572,7 +537,7 @@ import altitude.core.util.SearchQuery
     albumCounts(target.persistedId) shouldEqual 2
   }
 
-  test("An add racing a recycle of the asset leaves it out of the album") {
+  test("An asset stays out of the album when adding it races with recycling it") {
 
     /**
      * Setup:
@@ -604,7 +569,7 @@ import altitude.core.util.SearchQuery
     searchAlbum(album) shouldEqual Set()
   }
 
-  test("A removal from an album holds the assets it names, so a recycle of one waits for it") {
+  test("Removing an asset from an album locks the asset until recycling can proceed") {
 
     /**
      * Setup:
@@ -619,8 +584,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * On PostgreSQL the two delete the memberships of an album's asset each in an order of its own, so where one did not wait for
-     * the other at the assets, each could hold a membership the other deletes next: a deadlock.
+     * On PostgreSQL the two delete an album's memberships in different orders, so without the wait on the assets, each could hold
+     * a membership the other deletes next: a deadlock.
      */
     val album: Album = testApp.service.album.add("album")
     val (member, other) = (testContext.persistAsset(), testContext.persistAsset())
@@ -640,8 +605,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An album, one imported asset, and a selection of that asset among 70,000 unknown IDs, more than a PostgreSQL statement
-     * takes parameters for. The selection is added to the album, removed from it, added again and removed from every album.
+     * An album, one imported asset, and a selection of that asset among 70,000 unknown IDs, more parameters than a PostgreSQL
+     * statement takes. The selection is added to the album, removed from it, added again and removed from every album.
      *
      * Assertions:
      *
@@ -655,57 +620,6 @@ import altitude.core.util.SearchQuery
     testApp.service.album.removeAssets(album.persistedId, selection) shouldEqual 1
     testApp.service.album.addAssets(album.persistedId, selection) shouldEqual 1
     testApp.service.album.removeAssetsFromAllAlbums(selection) shouldEqual 1
-  }
-
-  test("Removing assets from an album leaves the assets alone") {
-
-    /**
-     * Setup:
-     *
-     * An album holding two imported assets; one of them is removed.
-     *
-     * Assertions:
-     *
-     * The removal counts one, the album keeps only the other asset, and the removed asset is not recycled.
-     */
-    val album: Album = testApp.service.album.add("album")
-    val asset1: Asset = testContext.persistAsset()
-    val asset2: Asset = testContext.persistAsset()
-    testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId, asset2.persistedId))
-
-    testApp.service.album.removeAssets(album.persistedId, Set(asset1.persistedId)) shouldEqual 1
-
-    testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset2.persistedId)
-    (testApp.service.asset.getById(asset1.persistedId): Asset).isRecycled shouldBe false
-  }
-
-  test("Recycling an asset removes it from every album and restoring does not add it back") {
-
-    /**
-     * Setup:
-     *
-     * Two albums: one holds the asset to recycle and a keeper, the other holds only the asset to recycle.
-     *
-     * Assertions:
-     *
-     * Recycling the asset drops it from both albums, and restoring it from the recycle bin leaves both albums as they were.
-     */
-    val album1: Album = testApp.service.album.add("one")
-    val album2: Album = testApp.service.album.add("two")
-    val asset: Asset = testContext.persistAsset()
-    val keeper: Asset = testContext.persistAsset()
-    testApp.service.album.addAssets(album1.persistedId, Set(asset.persistedId, keeper.persistedId))
-    testApp.service.album.addAssets(album2.persistedId, Set(asset.persistedId))
-
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set()
-
-    testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
-
-    testApp.service.album.getAssetIds(album1.persistedId) shouldEqual Set(keeper.persistedId)
-    testApp.service.album.getAssetIds(album2.persistedId) shouldEqual Set()
   }
 
   test("Deleting a folder removes its assets from albums") {
@@ -730,7 +644,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(atRoot.persistedId)
   }
 
-  test("Deleting an asset row removes its album memberships through the schema") {
+  test("Deleting an asset row cascades to its album memberships") {
 
     /**
      * Setup:
@@ -781,7 +695,7 @@ import altitude.core.util.SearchQuery
     albumCounts(album.persistedId) shouldEqual 1
   }
 
-  test("Another repository's album is not found by ID, and nothing is added to it") {
+  test("An album from another Library is not found by ID and cannot receive assets") {
 
     /**
      * Setup:

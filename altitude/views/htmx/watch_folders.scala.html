@@ -6,16 +6,11 @@
 
 @(cards: List[WatchFolderCard], isAdmin: Boolean)
 
-@* The Watch folders of the Import page: a card per Watch folder, by name; an Admin's card carries its actions. The page
-   reads the list again by the root's `data-app-view-url` after a direct action (`WATCH_FOLDERS_CHANGED_EVENT`) and
-   whenever the status feed says the Library's Watch folders changed. *@
-
 @count(n: Int) = @{ Util.count(n) }
 @successDetail(message: String) = @{ ujson.write(ujson.Obj("message" -> message)) }
 @idOf(card: WatchFolderCard) = @{ card.watchFolder.persistedId }
 @named(card: WatchFolderCard) = @{ ujson.write(ujson.Obj(Api.Field.WatchFolder.WATCH_FOLDER_ID -> card.watchFolder.persistedId)) }
 
-@* A direct action of a card: a PUT naming the Watch folder; the snackbar says `done` once it succeeds *@
 @action(card: WatchFolderCard, route: Urls.InLibrary, label: String, done: String, attributes: Html = Html("")) = {
 <button type="button"
         hx-put="@route()"
@@ -27,7 +22,6 @@
         @attributes>@label</button>
 }
 
-@* A direct action in the ⋯ menu closes the menu; "Scan now" is disabled for a paused Watch folder *@
 @inMenu = @{ Html("x-on:click=\"handleActionClick\"") }
 @scanButton(card: WatchFolderCard) = @{ Html("class=\"action-button small\"" + (if (card.watchFolder.isPaused) " disabled" else "")) }
 
@@ -42,6 +36,40 @@
     case None => {not scanned yet}
 }}
 
+@* Everyone with Import can read this notice, and the live External folder may belong to another Library. *@
+@deletion(card: WatchFolderCard) = {@if(card.isKeeping) {keeps files that an External folder may still need} else {deletes imported files}}
+
+@day(at: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(at), withTime = false).body.trim) }
+
+@* Name deleted External folders and their Libraries only for Admins, who can find them in history and purge them. *@
+@heldUp(card: WatchFolderCard) = {
+@if(isAdmin) {
+    @for(deleted <- card.heldUpBy) {
+    <p>
+        @deleted.restorableUntil match {
+        case Some(until) => {
+            Imported files are kept until @day(until).
+            @deleted.library match {
+            case Some(library) => {To end the wait, purge "@deleted.name" in the External folder history for "@library".}
+            case None => {To end the wait, select Purge now for "@deleted.name" in External folder history.}
+            }
+        }
+        case None => {Imported files are kept until the External folder purge finishes ("@deleted.name"@for(library <- deleted.library) { in "@library"}).}
+        }
+    </p>
+    }
+} else {
+    @defining(card.heldUpBy.size > 1) { isSeveral =>
+    <p>
+        @card.heldUpBy.flatMap(_.restorableUntil).maxOption match {
+        case Some(until) => {Imported files are kept until @day(until) unless an Admin purges the deleted External @if(isSeveral) {folders} else {folder} sooner.}
+        case None => {Imported files are kept until the External folder @if(isSeveral) {purges finish} else {purge finishes}.}
+        }
+    </p>
+    }
+}
+}
+
 @menu(card: WatchFolderCard) = {
     @includes.html.menu_ctrl(Const.WatchFolder.menuButtonId(idOf(card)), Const.WatchFolder.menuId(idOf(card)), s"Actions for ${card.watchFolder.name}") {⋯} {
         @if(card.watchFolder.isPaused) {
@@ -49,7 +77,7 @@
         } else {
         @action(card, Urls.WatchFolder.pause, "Pause", s"${card.watchFolder.name} paused", inMenu)
         }
-        @action(card, Urls.WatchFolder.retry, "Retry failed", s"The failed files of ${card.watchFolder.name} are read again by its next scan", inMenu)
+        @action(card, Urls.WatchFolder.retry, "Retry failed", s"${card.watchFolder.name} will retry failed files on its next scan.", inMenu)
         <button type="button"
                 hx-get="@Urls.WatchFolder.editDialog()"
                 hx-vals='@named(card)'
@@ -67,15 +95,15 @@
 <div id="watchFolderList" data-app-view-url="@Urls.WatchFolder.list()">
     @if(cards.isEmpty) {
     <p class="empty">
-        <i class="fas fa-eye" aria-hidden="true"></i>
-        No Watch folders. @if(isAdmin) {Add one to import everything that arrives in a folder on the server.} else {An Admin can add one.}
+        <i class="fas fa-binoculars" aria-hidden="true"></i>
+        @if(isAdmin) {Add a Watch folder to import supported files automatically.} else {No Watch folders. An Admin can add one.}
     </p>
     } else {
     <div class="watch-folder-grid">
         @for(card <- cards) {
         <article class="watch-folder-card" data-watch-folder-id="@idOf(card)">
             <header>
-                <i class="fas fa-eye" aria-hidden="true"></i>
+                <i class="fas fa-binoculars" aria-hidden="true"></i>
                 <h3>@card.watchFolder.name</h3>
                 @if(isAdmin) {
                 @action(card, Urls.WatchFolder.scan, "Scan now", s"Scanning ${card.watchFolder.name}", scanButton(card))
@@ -86,11 +114,12 @@
             <div class="meta">into @destination(card) · @lastScan(card)</div>
             <div class="status">
                 <span class="status-chip @card.status.cssClass">@card.status.label</span>
-                @for(reason <- card.reason) {<span class="reason">@reason</span>}
+                @for(reason <- card.reason) {<span class="reason">@Const.ScannedDirectory.statusWords(reason)</span>}
             </div>
             <div class="counts">
-                <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">deletes imported files</span>}
+                <span class="imported">@count(card.imported)</span> imported@if(card.failed > 0) {, <span class="failed">@count(card.failed) failed</span>}@if(card.watchFolder.deletesImported) { · <span class="deletes">@deletion(card)</span>}
             </div>
+            @if(card.heldUpBy.nonEmpty) {<div class="held-up">@heldUp(card)</div>}
         </article>
         }
     </div>

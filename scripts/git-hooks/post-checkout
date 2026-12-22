@@ -1,0 +1,11 @@
+#!/bin/sh
+# Sets up a new worktree from the main checkout. Git runs this inside the new worktree, with an all-zero previous HEAD.
+case "$1" in *[!0]*) exit 0 ;; esac
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+
+[ -e application-dev.conf ] || sh "$main/scripts/worktree.sh"
+
+# -c clones on APFS: instant, and no extra disk space until a file changes.
+if [ ! -e node_modules ] && [ -d "$main/node_modules" ]; then
+  cp -Rc "$main/node_modules" . 2>/dev/null || cp -R "$main/node_modules" .
+fi

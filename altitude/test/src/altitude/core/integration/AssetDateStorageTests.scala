@@ -29,7 +29,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     testApp.service.asset.getById(persisted.persistedId)
   }
 
-  test("Capture timestamp is stored and read back as the camera's wall-clock time") {
+  test("The capture timestamp round-trips as the camera's wall-clock time") {
 
     /**
      * Setup:
@@ -48,7 +48,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     asset.originalCreatedAt shouldEqual Some(LocalDateTime.of(2024, 3, 10, 23, 59, 59))
   }
 
-  test("Capture timestamp inside the server's DST gap is preserved, not shifted") {
+  test("The capture timestamp is preserved even in the server's DST gap") {
 
     /**
      * Setup:
@@ -95,7 +95,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     }
   }
 
-  test("Missing capture dates stay null and public metadata cannot supply one") {
+  test("A missing capture date stays null even when public metadata supplies a date") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     locked.map(_.longitude) shouldBe List(Some(151.2152), None)
   }
 
-  test("The import result carries the resolved capture time and its persisted provenance") {
+  test("The import result includes the resolved capture time and its stored source") {
 
     /**
      * Setup:
@@ -254,8 +254,8 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
      *
      * Assertions:
      *
-     * The import time read back has no fraction finer than a microsecond on either engine, so both store one value for one
-     * reading, and SQLite's stored text has at most six fractional digits.
+     * The import time read back has no fraction finer than a microsecond on either engine, so both store the same value for the
+     * same reading, and SQLite's stored text has at most six fractional digits.
      */
     val asset = addAssetWithCaptureTime(None)
     asset.createdAt.get.getNano % 1000 shouldBe 0
@@ -267,7 +267,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
     }
   }
 
-  test("A PNG creation-time chunk is resolved and persisted through the real import") {
+  test("Importing a PNG stores the creation time from its metadata chunk") {
 
     /**
      * Setup:
@@ -284,7 +284,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
       "Creation Time",
       "Thu, 4 Jul 2024 08:09:10 GMT")
     val staged = testApp.service.staging.stage(data)
-    val imported = testApp.service.library.addAsset(testApp.service.library.stagedFileToAsset("cactus.png", staged))
+    val imported = testApp.service.library.addAsset(testApp.service.library.fileToAsset("cactus.png", staged))
     imported.originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))
     imported.originalCreatedAtSource shouldBe Some(CaptureDateSource.PngCreationTime)
     val reread = testApp.service.asset.getById(imported.persistedId)

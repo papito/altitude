@@ -36,7 +36,7 @@ import altitude.core.util.BatchOp
 
   private val library = Repository(id = Some("library-1"), name = "Library", rootFolderId = "root", fileStoreType = "")
 
-  /** A folder as the tree lists it, over those in it */
+  /** A folder as the tree lists it, above its subfolders */
   private def folder(id: String, name: String, isTriaged: Boolean = false)(inIt: Folder*): Folder =
     Folder(id = Some(id), parentId = "", name = name, children = inIt.toList, isTriaged = isTriaged)
 
@@ -53,10 +53,7 @@ import altitude.core.util.BatchOp
 
   private val ofBrowse = List(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT)
 
-  /**
-   * The form of picked assets. Where it is answered again `submitted` is what was sent, and `errors` what its fields are refused
-   * for.
-   */
+  /** The form of picked assets. Where it is answered again, `submitted` is what was sent and `errors` why its fields were refused. */
   private def ofPicked(
       root: Folder = tree,
       submitted: Map[String, String] = Map.empty,
@@ -67,16 +64,17 @@ import altitude.core.util.BatchOp
       htmx.html.move_to_folder_dialog(root, errors, formOf(submitted), offersTriaged, fromTriage).body
     }
 
-  /** The form over the search `filters` name, which matches `count` assets without the Exclusions */
+  /** The form over the search that `filters` name, where a move takes `count` assets and leaves `external` ones */
   private def overSearch(
       count: Int = 12,
+      external: Int = 0,
       filters: List[(String, String)] = ofBrowse,
       exceptIds: Set[String] = Set.empty,
       submitted: Map[String, String] = Map.empty,
       errors: Map[String, String] = Map.empty): String = {
     val search = BatchOpForm.wholeSearch(formOf(filters.toMap), BatchOp.Move).copy(exceptIds = exceptIds)
     RequestContext.repository.withValue(Some(library)) {
-      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count))).body
+      htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count, external))).body
     }
   }
 
@@ -90,11 +88,11 @@ import altitude.core.util.BatchOp
 
   private def ids(count: Int): Set[String] = Set.fill(count)(UUID.randomUUID.toString)
 
-  /** The node of a folder's: its row and, below it, those in it */
+  /** A folder's node: its row and, below it, its subfolders */
   private def nodeOf(html: String, folderId: String): String =
     divIn(html, s"""<div class="folder${if (folderId == "root") " root" else ""}" data-folder-id="$folderId"""")
 
-  /** The row of a new folder in the tree, if it has one, its error below it; not the one the dialog holds for its script */
+  /** The row of a new folder in the tree, if it has one, its error below it; not the template the dialog holds for its script */
   private def newRowIn(html: String): Option[String] =
     Option.when(shown(html).contains(newRow))(divIn(shown(html), newRow))
 
@@ -118,15 +116,13 @@ import altitude.core.util.BatchOp
       .map(row => Row(row.group(2), plain(row.group(1)), plain(row.group(3))))
       .toList
 
-  /** The chosen folder as the dialog states it */
   private def destinationOf(html: String): String =
     """<output id="moveToFolder-destination">(.*?)</output>""".r.findFirstMatchIn(html).map(found => plain(found.group(1))).get
 
-  /** Whether the dialog's action can be pressed */
   private def canMove(html: String): Boolean =
     !"""<button type="submit"[^>]*>""".r.findFirstIn(html).get.contains(" disabled")
 
-  test("The Move to folder dialog lists the whole tree from the root folder, which is open, and each of its branches closed") {
+  test("The Move to folder dialog opens the root and leaves every branch collapsed") {
 
     /**
      * Setup:
@@ -138,12 +134,12 @@ import altitude.core.util.BatchOp
      *
      * Every folder has one row, the root folder's first and those in a folder below it, inside its own node, which is what
      * indents them. Its name, also its title, is the label of a radio that submits its ID as `targetId`. The subfolders of
-     * Drafts, of Trips and of 2024 are hidden, and a button named after the folder, which tells that they are, points at them.
+     * Drafts, of Trips and of 2024 are hidden, and a button named after the folder points at them and says that they are hidden.
      *
      * Edge cases:
      *
-     * The root folder is "/" in the tree and "The root folder" in its title, never the name it is stored under. Its subfolders
-     * are on show and it has no button, nor has a folder with none in it.
+     * The root folder is "/" in the tree, never the name it is stored under. Its subfolders are on show and it has no button, nor
+     * has a folder with none in it.
      */
     val inIt = Map(
       "root" -> List("drafts", "scans", "summer", "trips", "2024", "lisbon"),
@@ -154,8 +150,9 @@ import altitude.core.util.BatchOp
     val branches = List("drafts" -> "Drafts", "trips" -> "Trips", "2024" -> "2024")
 
     for (page <- List(ofPicked(), overSearch())) {
-      rowsOf(page).map(row => (row.id, row.title)) shouldBe List(
-        "root" -> "The root folder",
+      val root :: folders = rowsOf(page): @unchecked
+      root.id shouldBe "root"
+      folders.map(row => (row.id, row.title)) shouldBe List(
         "drafts" -> "Drafts",
         "scans" -> "Scans",
         "summer" -> "Summer",
@@ -176,7 +173,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog has one filter box, above its tree, which is empty and no part of what it submits") {
+  test("The Move to folder filter starts empty and is omitted from the submitted form") {
 
     /**
      * Setup:
@@ -187,13 +184,13 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * Each has one search field, before the tree and after what the form over a search says of the assets. It is labelled, since
-     * its placeholder goes as the user types, and the browser offers nothing typed into it before. The box drawn around it and
-     * its icon is a label, so a click anywhere in that goes to the field. The New folder button is beside the box and not in it.
+     * its placeholder goes as the user types, and the browser suggests no earlier input. The box drawn around it and its icon is
+     * a label, so a click anywhere in that goes to the field. The New folder button is beside the box and not in it.
      *
      * Edge cases:
      *
-     * It has no name, so the form leaves it out, and no value, also where what was sent is answered again. Over nothing to move
-     * there is none.
+     * It has no name, so the form leaves it out, and no value, also where what was sent is answered again. With nothing to move
+     * there is no search field.
      */
     def boxesIn(page: String): List[String] = """<input type="search"[^>]*>""".r.findAllIn(page).toList
 
@@ -202,7 +199,6 @@ import altitude.core.util.BatchOp
       for (
         (attribute, values) <- List(
           "aria-label" -> List("Filter folders"),
-          "placeholder" -> List("Filter folders"),
           "autocomplete" -> List("off"),
           "name" -> Nil,
           "value" -> Nil)
@@ -217,7 +213,7 @@ import altitude.core.util.BatchOp
     boxesIn(overSearch(count = 0)) shouldBe Nil
   }
 
-  test("The Move to folder dialog marks a Triaged folder as one, in what shows and in words, and no other") {
+  test("The Move to folder dialog marks only Triaged folders with a visible and accessible label") {
 
     /**
      * Setup:
@@ -238,7 +234,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog shows a name that holds markup as text wherever the name appears") {
+  test("The Move to folder dialog displays folder names containing markup as plain text") {
 
     /**
      * Setup:
@@ -267,7 +263,7 @@ import altitude.core.util.BatchOp
     List("<b>", "<s>", "<i>").foreach(page shouldNot include(_))
   }
 
-  test("No ID in the Move to folder dialog repeats, or is one the explorer gives the same folder") {
+  test("The Move to folder dialog uses unique IDs distinct from the explorer's") {
 
     /**
      * Setup:
@@ -277,7 +273,7 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Every ID is there once, and none is an ID the explorer's tree builds from that of a folder: its row's, its icon's, its
+     * Every ID appears once, and none is an ID the explorer's tree builds from that of a folder: its row's, its icon's, its
      * count's, its button's or its subfolders'.
      *
      * Edge cases:
@@ -295,7 +291,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("The Move to folder dialog opens with no folder chosen, no new one and no error, and cannot move yet") {
+  test("The Move to folder dialog opens without a folder, new folder field, or error and keeps Move disabled") {
 
     /**
      * Setup:
@@ -304,19 +300,17 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * No radio is checked, the Destination says to choose a folder and the action is disabled. The tree has no row for a new
-     * folder, and no error shows.
+     * No radio is checked and the action is disabled. The tree has no row for a new folder, and no error shows.
      */
     for (page <- List(ofPicked(), overSearch())) {
       checkedIn(shown(page)) shouldBe Nil
-      destinationOf(page) shouldBe "Choose a folder"
       canMove(page) shouldBe false
       newRowIn(page) shouldBe None
       errorsIn(shown(page)) shouldBe Nil
     }
   }
 
-  test("The Move to folder dialog answered again has the refused new folder first in its parent, chosen, with its name and why") {
+  test("A rejected new folder appears first under its parent with its submitted name and error") {
 
     /**
      * Setup:
@@ -327,13 +321,13 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * The tree has one row for it, in its parent's node, right below the parent's row and before the folders in that. Its radio
-     * is the one checked and has the parent's ID, as `targetId` is the folder a new one is made in. Its text field is named as a
-     * folder's name is sent, holds the name as it was sent, has the bounds of one and is marked as refused; the error is under
+     * is the one checked and has the parent's ID, as `targetId` is the folder a new one is made in. Its text field has the field
+     * name of a folder's name and its length bounds, holds the name as it was sent and is marked as refused; the error is under
      * it, in the row. A button beside it takes the new folder away.
      *
      * Edge cases:
      *
-     * No folder of the tree is checked, the parent neither, and each has the row it has in a form as it opens.
+     * No folder of the tree is checked, not even the parent, and each has the same row as when a form opens.
      */
     for (
       parentId <- List("root", "trips", "2024", "lisbon");
@@ -364,11 +358,11 @@ import altitude.core.util.BatchOp
       ) withClue(s"$attribute: ")(valuesOf(field, attribute) shouldBe List(value))
       errorsIn(row) shouldBe List("Taken")
       errorsIn(shown(page)) shouldBe List("Taken")
-      """<button type="button" class="remove" aria-label="Take the new folder away"""".r.findAllIn(row) should have size 1
+      """<button type="button" class="remove" aria-label="Cancel folder creation"""".r.findAllIn(row) should have size 1
     }
   }
 
-  test("The Move to folder dialog answered again opens the branches down to the new folder, and no other") {
+  test("After a rejected submission, the dialog opens only the branches leading to the new folder") {
 
     /**
      * Setup:
@@ -382,7 +376,7 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * A parent that has no folder in it has no branch to open, and no button. In the root folder a new folder opens none.
+     * A parent that has no folder in it has no branch to open, and no button. A new folder in the root folder opens none.
      */
     val opened = List(
       "root" -> Nil,
@@ -405,7 +399,7 @@ import altitude.core.util.BatchOp
       }
   }
 
-  test("The Move to folder dialog answered again states the new folder by its path, and can move once it has a name") {
+  test("After a rejected submission, the dialog shows the new folder's path and enables Move once it has a name") {
 
     /**
      * Setup:
@@ -414,12 +408,12 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The Destination says the new folder's name after those of its parent and the folders above it, itself alone set off, and
-     * the action is enabled.
+     * The Destination says the new folder's name after those of its parent and the folders above it, with only its own name set
+     * off, and the action is enabled.
      *
      * Edge cases:
      *
-     * In the root folder it is said by its name alone. With no name the Destination says to name it, and the action is disabled.
+     * In the root folder only its name is shown. With no name the action is disabled.
      */
     for ((parentId, above) <- List("lisbon" -> List("Trips", "2024", "Lisbon"), "summer" -> List("Summer"), "root" -> Nil))
       withClue(s"$parentId: ") {
@@ -428,30 +422,27 @@ import altitude.core.util.BatchOp
           strongIn(page).last shouldBe "New"
           canMove(page) shouldBe true
         }
-        for (page <- answeredAgain("", parentId, Api.Field.Folder.NAME -> "Required")) {
-          destinationOf(page) shouldBe "Name the new folder"
-          canMove(page) shouldBe false
-        }
+        for (page <- answeredAgain("", parentId, Api.Field.Folder.NAME -> "Required")) canMove(page) shouldBe false
       }
   }
 
-  test("The Move to folder dialog says that the folder a new one was to go in is gone, and has none chosen") {
+  test("The dialog reports a missing parent folder and clears the selection") {
 
     /**
      * Setup:
      *
-     * Both forms of the dialog answered again with a new folder whose parent is refused and is no folder of the tree, as one
-     * deleted since the dialog opened is not.
+     * Both forms of the dialog answered again with a new folder whose parent is refused and is not in the tree, as one deleted
+     * since the dialog opened.
      *
      * Assertions:
      *
-     * The error shows once, under the Destination, which says to choose a folder. The tree has no row for the new folder, every
-     * branch of it is closed, no radio is checked and the action is disabled.
+     * The error shows once, under the Destination. The tree has no row for the new folder, every branch of it is closed, no radio
+     * is checked and the action is disabled.
      *
      * Edge cases:
      *
-     * Where it is the name that was refused, and the parent is not in the tree either, there is no field to show that error at:
-     * the dialog says that the parent does not exist.
+     * Where the name is refused but the parent is not in the tree, there is no field to show that error at: the dialog says that
+     * the parent does not exist.
      */
     val gone = Const.Msg.Err.PARENT_FOLDER_IN_TRASH
     for (
@@ -461,16 +452,15 @@ import altitude.core.util.BatchOp
       page <- answeredAgain(name, "gone", error)
     ) withClue(s"$error: ") {
       errorsIn(shown(page)) shouldBe List(says)
-      shown(page).replaceAll("\\s*\\n\\s*", "") should include(s"""Choose a folder</output><div class="error">$says</div>""")
+      shown(page).replaceAll("\\s*\\n\\s*", "") should include(s"""</output><div class="error">$says</div>""")
       newRowIn(page) shouldBe None
       openIn(page) shouldBe Nil
       checkedIn(shown(page)) shouldBe Nil
-      destinationOf(page) shouldBe "Choose a folder"
       canMove(page) shouldBe false
     }
   }
 
-  test("The Move to folder dialog holds the row of a new folder for its script to copy, the same one it answers again with") {
+  test("The dialog provides a new-folder row template that matches the row returned after rejection") {
 
     /**
      * Setup:
@@ -484,8 +474,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * The template outlives an answer: a form answered again has it too, empty, beside the row in its tree. Over nothing to move
-     * there is none.
+     * The template outlives an answer: a form answered again has it too, empty, beside the row in its tree. With nothing to move
+     * there is no template.
      */
     val templates = "(?s)<template>(.*?)</template>".r
     def heldBy(page: String): String = {
@@ -503,60 +493,7 @@ import altitude.core.util.BatchOp
     overSearch(count = 0) shouldNot include("<template")
   }
 
-  test("The Move to folder dialog says over a search how many assets move, for one and for several, and nothing of picked ones") {
-
-    /**
-     * Setup:
-     *
-     * The form of picked assets, and the one over a search of Browse matching one asset and 12.
-     *
-     * Assertions:
-     *
-     * Over a search the dialog says above the tree how many assets of the results move to the folder chosen, the number alone set
-     * off, and its action says how many it moves, in the singular for one. Both forms have the title of a move, the New folder
-     * button over the tree, which submits nothing, and under it the Destination, then Cancel and, after it, an action in the
-     * color of a move.
-     *
-     * Edge cases:
-     *
-     * The form of picked assets states no number, since the page fills in which they are: its action is "Move".
-     */
-    def says(page: String): String = {
-      page should include("""data-app-modal-title="Move to folder"""")
-      page should include("""<button type="button" class="action-button small new-folder"""")
-      page should include("""<button type="submit" class="action-button primary"""")
-      plain(page)
-    }
-    val choice = s"New folder $treeInWords Destination Choose a folder Cancel"
-
-    says(ofPicked()) shouldBe s"$choice Move"
-    says(overSearch(count = 1)) shouldBe s"1 asset of these results moves to the folder you choose. $choice Move 1"
-    says(overSearch()) shouldBe s"All 12 assets of these results move to the folder you choose. $choice Move all 12"
-    strongIn(overSearch(count = 1)) shouldBe List("1 asset")
-    strongIn(overSearch()) shouldBe List("12 assets")
-  }
-
-  test("The Move to folder dialog says the Exclusions stay as they are, beside a count that is without them") {
-
-    /**
-     * Setup:
-     *
-     * The form over a search matching 12 assets without one Exclusion and without three, and matching one without three.
-     *
-     * Assertions:
-     *
-     * After its sentence the dialog says how many were excluded and that they stay as they are, in the singular for one, whatever
-     * the number of assets. The count it states is the one it is given.
-     */
-    val all = "All 12 assets of these results move to the folder you choose."
-
-    plain(overSearch(exceptIds = ids(1))) should startWith(s"$all The 1 you excluded stays as it is. New folder $treeInWords")
-    plain(overSearch(exceptIds = ids(3))) should startWith(s"$all The 3 you excluded stay as they are. New folder $treeInWords")
-    plain(overSearch(count = 1, exceptIds = ids(3))) should startWith(
-      s"1 asset of these results moves to the folder you choose. The 3 you excluded stay as they are. New folder $treeInWords")
-  }
-
-  test("The Move to folder dialog over a search with nothing to move says so, and offers no folder and no action") {
+  test("When a search has nothing to move, the dialog explains why and offers no folder or action") {
 
     /**
      * Setup:
@@ -566,25 +503,31 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The dialog is one sentence under its title, with no field, no tree and no button, and it has the page search again once it
-     * closes, since the results on show hold assets that are gone.
+     * The dialog is one sentence under the title of a move, with no field, no tree and no button, and it has the page search
+     * again once it closes, since the results shown hold assets that are gone.
      *
      * Edge cases:
      *
-     * A dialog that has something to move, one asset or those picked, does not have the page search again.
+     * A dialog that has something to move, one asset or those picked, does not have the page search again. Nor does one with
+     * nothing to move where the results hold External assets, which the move leaves: they are still there, and it says so.
      */
     val refused = Map(Api.Field.TARGET_ID -> "trips", Api.Field.Folder.NAME -> "New")
     val again = overSearch(count = 0, exceptIds = ids(2), submitted = refused, errors = Map(Api.Field.Folder.NAME -> "Taken"))
     for (page <- List(overSearch(count = 0), again)) {
       plain(page) shouldBe "There is nothing to move."
-      page should include("""data-app-modal-title="Move to folder"""")
+      page should include(s"""data-app-modal-title="${Const.UI.MOVE_ASSETS_DIALOG_TITLE}"""")
       List("<input", "<button", "<output", "radiogroup").foreach(control => page shouldNot include(control))
       searchesAgain(page) shouldBe true
     }
     List(overSearch(count = 1), ofPicked()).foreach(page => searchesAgain(page) shouldBe false)
+
+    val ofExternal = overSearch(count = 0, external = 3)
+    plain(ofExternal) shouldBe "These 3 assets cannot be moved because they belong to External folders."
+    ofExternal shouldNot include("<button")
+    searchesAgain(ofExternal) shouldBe false
   }
 
-  test("Each form of the Move to folder dialog carries what it moves as hidden fields, to the one route of a move") {
+  test("Each form submits the assets to move as hidden fields to the same route") {
 
     /**
      * Setup:
@@ -602,8 +545,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * Neither carries a field of the other: `view` and `triaged` are there once over a search, as its filters. None is a folder,
-     * which the chosen radio alone submits, or a new one's name, which its text field does.
+     * Neither carries a field of the other: `view` and `triaged` are there once over a search, as its filters. No hidden field is
+     * a folder, which the chosen radio alone submits, or a new one's name, which its text field does.
      */
     val filters =
       ofBrowse ++ List(Api.Field.Search.QUERY_TEXT -> """"harbor <dawn>" & 'dusk'""", Api.Field.Search.TRIAGED -> "true")
@@ -630,7 +573,7 @@ import altitude.core.util.BatchOp
     excluding.last._2.split(",").toSet shouldBe excluded
   }
 
-  test("The Move to folder dialog's submit runs once and announces its own event, and it opens on its filter box or an error") {
+  test("The dialog blocks repeat submissions, declares its success event, and chooses where to place focus") {
 
     /**
      * Setup:
@@ -639,14 +582,14 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each names the kind its script is bound by and the one success event both share, and drops a submit made while one is out,
-     * its action and Cancel disabled meanwhile. As it opens it names its filter box as the field to focus, so opening the dialog
-     * chooses no folder. Answered again it names the new folder's text field, and with its parent gone, the tree's first name,
-     * which is not the dialog's first once its script lists the Recent destinations above.
+     * Each names the kind its script is bound by and the one success event both share, and drops a submit made while another is
+     * in progress, with its action and Cancel disabled meanwhile. As it opens it names its filter box as the field to focus, so
+     * opening the dialog chooses no folder. Answered again it names the new folder's text field, and with its parent gone, the
+     * tree's first name, which is not the dialog's first once its script lists the Recent destinations above.
      *
      * Edge cases:
      *
-     * The dialog declares no success detail: its script writes it, off the folder chosen. Over nothing to move there is no field
+     * The dialog declares no success detail: its script writes it, off the folder chosen. With nothing to move there is no field
      * to name.
      */
     def focused(page: String): List[String] = valuesOf(page, "data-app-dialog-autofocus-selector")

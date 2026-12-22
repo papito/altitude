@@ -43,9 +43,9 @@ import altitude.core.util.OnnxEnvironment
     )
 
   /**
-   * A jar in `folder` as a native jar is to the launcher: the launcher's class and the stub's, and a manifest naming the launcher
-   * as its main class and `platform` as its own. The Scala libraries the stub needs are the manifest's `Class-Path`, from the
-   * test classpath.
+   * A jar in `folder` that the launcher takes for a native jar: the launcher's class and the stub's, and a manifest naming the
+   * launcher as its main class and `platform` as its own. The Scala libraries the stub needs are the manifest's `Class-Path`,
+   * from the test classpath.
    */
   private def launcherJar(folder: Path, platform: String): Path = {
     val jar = folder.resolve(s"altitude-test-$platform.jar")
@@ -87,7 +87,7 @@ import altitude.core.util.OnnxEnvironment
       })
       .toMap
 
-  test("Started without the telemetry variable, the launcher runs the application in a second JVM that has it") {
+  test("The launcher starts a child JVM with telemetry configured when the variable is absent") {
 
     /**
      * Setup:
@@ -115,7 +115,7 @@ import altitude.core.util.OnnxEnvironment
     } finally started.close()
   }
 
-  test("Started with the telemetry variable, the launcher runs the application in its own JVM") {
+  test("The launcher runs the application in its own JVM when the telemetry variable is set") {
 
     /**
      * Setup:
@@ -164,7 +164,7 @@ import altitude.core.util.OnnxEnvironment
     }
   }
 
-  test("A SIGTERM to the launcher is passed on, and the launcher ends only once the second JVM's stop has finished") {
+  test("The launcher forwards SIGTERM and waits for the child JVM's shutdown work") {
 
     /**
      * Setup:
@@ -213,7 +213,7 @@ import altitude.core.util.OnnxEnvironment
     }
   }
 
-  test("Started from its jar, the launcher starts the second JVM from the jar too, and refuses another platform's jar") {
+  test("A packaged launcher starts the child JVM from its own jar and rejects jars for other platforms") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.OnnxEnvironment
     } finally FileUtils.deleteDirectory(folder.toFile)
   }
 
-  test("An agent, a debugger's or JMX port or a flight recording among the JVM options is met with how to skip the second JVM") {
+  test("Agent, debugger, JMX, and flight recording options produce instructions for skipping the child JVM") {
 
     /**
      * Setup:
@@ -268,8 +268,8 @@ import altitude.core.util.OnnxEnvironment
      *
      * Assertions:
      *
-     * With any of them the launcher has a line to say first, naming the telemetry variable that, set by the person, runs Altitude
-     * in the one JVM; with none it has none.
+     * With any of them the launcher has a line to print first, naming the telemetry variable that, when set by the user, runs
+     * Altitude in one JVM; with none it has none.
      *
      * Edge cases:
      *
@@ -294,7 +294,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.relaunchHint(java.util.List.of()) shouldBe null
   }
 
-  test("The launcher's contracts with the application are the application's own") {
+  test("The launcher uses the same manifest key, telemetry setting, and Java minimum as the application") {
 
     /**
      * Setup:
@@ -321,7 +321,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.JAVA_FLOOR shouldBe major - 44
   }
 
-  test("The Java version is read in both of its forms") {
+  test("The launcher reads both Java version formats") {
 
     /**
      * Setup:
@@ -343,7 +343,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.javaMajor("unknown") shouldBe 0
   }
 
-  test("The machine's platform is named as the native jars are") {
+  test("The launcher uses the same platform names as the native jars") {
 
     /**
      * Setup:
@@ -372,7 +372,7 @@ import altitude.core.util.OnnxEnvironment
     Launcher.platformOf("FreeBSD", "amd64") shouldBe null
   }
 
-  test("A start on an older Java or another platform is refused with what to do instead") {
+  test("An unsupported Java version or platform produces startup instructions") {
 
     /**
      * Setup:
@@ -385,9 +385,9 @@ import altitude.core.util.OnnxEnvironment
      * The linux-x86_64 jar on Linux x64 with Java 21 or 25 starts. On Java 17 or 8 it is refused naming Java 21 and where to get
      * it. On Apple Silicon it is refused naming the jar of that platform to download; on an older Java as well, both are said. On
      * an Intel Mac and on a system with no build it is refused naming Docker, and on Windows on ARM naming Docker Desktop and the
-     * x64 jar, without a word about the Java version, since no jar would run there. An Intel Java on a Mac is told that on Apple
-     * Silicon an arm64 Java is what to install, first of all when the jar is Apple Silicon's, and a 32-bit Java that on a 64-bit
-     * machine a 64-bit Java is.
+     * x64 jar, without a word about the Java version, since no jar would run there. An Intel Java on a Mac is told to install an
+     * arm64 Java if the machine is Apple Silicon, before anything else when the jar is Apple Silicon's, and a 32-bit Java to
+     * install a 64-bit one if the machine is 64-bit.
      *
      * Edge cases:
      *
@@ -418,12 +418,12 @@ import altitude.core.util.OnnxEnvironment
     Seq(problem("17", "Mac OS X", "x86_64").value, problem("17", "Linux", "arm").value).foreach {
       refusal =>
         refusal should include("Docker")
-        // Java 17 is not complained of: no jar runs here, whatever the Java
+        // No complaint about Java 17: no jar runs here, whatever the Java
         (refusal should not).include("Altitude needs Java")
     }
     problem("17", "Mac OS X", "x86_64").value should include("Intel Mac")
 
-    // An Intel Java on Apple Silicon reports x86_64 as an Intel Mac does: the arm64 jar is the tell
+    // An Intel Java on Apple Silicon reports x86_64 as an Intel Mac does: only the arm64 jar tells them apart
     val rosetta = problem("21", "Mac OS X", "x86_64", jar = "macosx-arm64").value
     rosetta should include("Rosetta")
     rosetta should include("install an arm64 Java 21")

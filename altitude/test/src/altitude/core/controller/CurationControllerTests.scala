@@ -10,7 +10,6 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.Asset
-import altitude.core.models.Memberships
 import altitude.core.models.Restoration
 
 /** The JSON API of Curation: the queue's count, and a Curation set's outcome and its Undo */
@@ -33,10 +32,9 @@ import altitude.core.models.Restoration
   private def outcome(keep: List[Asset], recycle: List[Asset]): ujson.Obj =
     ujson.Obj("keepIds" -> ids(keep), "recycleIds" -> ids(recycle))
 
-  /** The body of a reopen: the Undo an outcome answered */
   private def undoOf(answer: ujson.Value): ujson.Obj = ujson.Obj("undo" -> answer("undo").str)
 
-  /** An Undo sealed for the logged-in account, as no outcome answered it, by the server's own instance, whose key it holds */
+  /** An Undo that no outcome answered, sealed for the logged-in account by the server's own instance, which holds the key */
   private def sealedUndo(repoId: String, restoration: Restoration): ujson.Obj =
     ujson.Obj(
       "undo" -> App.altitude.service.undoSigner
@@ -59,7 +57,7 @@ import altitude.core.models.Restoration
   private def countOf(host: String, repoId: String): Int =
     getJson(host, repoId, "count")("count").num.toInt
 
-  test("The queue's rows hold the Sequence IDs in order, and the count says how many") {
+  test("The queue lists Sequence IDs in order and reports their count") {
 
     /**
      * Setup:
@@ -107,7 +105,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Resolve answers with the Sequences it cleared and its Undo, which reopen takes back") {
+  test("Resolve reports cleared Sequences and includes Undo data so Reopen can reverse it") {
 
     /**
      * Setup:
@@ -162,7 +160,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Keep all clears nothing on part of a Sequence, and answers so") {
+  test("Keep all reports no cleared Sequences when applied to only part of a Sequence") {
 
     /**
      * Setup:
@@ -204,7 +202,7 @@ import altitude.core.models.Restoration
      *
      * Assertions:
      *
-     * Reopen answers the frame it restored, and apart from it the one it left in the trash because its content is live again.
+     * Reopen answers the frame it restored and, separately, the one it left in the trash because its content is live again.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -230,7 +228,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Recycle answers the frames it recycled and an Undo that puts them back in their albums") {
+  test("Recycle reports the recycled frames and returns Undo data that restores their album memberships") {
 
     /**
      * Setup:
@@ -270,7 +268,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("A refused outcome is a JSON 400 that changes nothing") {
+  test("An invalid outcome returns a JSON 400 and changes nothing") {
 
     /**
      * Setup:
@@ -279,15 +277,15 @@ import altitude.core.models.Restoration
      *
      * Assertions:
      *
-     * Each of these is a 400 with the reason in `error`, and the frames stay as they were: no Pick, a Pick also to recycle, a
-     * recycled frame as a resolve's Pick, and a reopen by an Undo no outcome answered: one rewritten to restore the recycled
-     * frame, text that is no Undo, and an Undo sealed for another Library.
+     * Each of these is a 400 with the reason in `error`, and the frames stay as they were: no Pick, a Pick that is also to be
+     * recycled, a recycled frame as a resolve's Pick, and a reopen by an Undo no outcome answered: one rewritten to restore the
+     * recycled frame, text that is not an Undo, and an Undo sealed for another Library.
      *
      * Edge cases:
      *
      * A missing list, a list of non-strings, and a missing or non-string Undo are 400s too, before anything is read. So are a
      * resolve and a recycle naming more frames than a set holds (`MAX_SET_FRAMES`), the Picks and the frames to recycle together,
-     * however many of the IDs are unknown, so no statement binds a parameter per ID of a body of any size.
+     * however many of the IDs are unknown, so that a huge body never makes a statement bind a parameter per ID.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -300,7 +298,7 @@ import altitude.core.models.Restoration
         val List(first, second, recycled) = frames: @unchecked
         testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
-        val restoration = Restoration(Set(recycled.persistedId), Map.empty, Memberships())
+        val restoration = Restoration(Set(recycled.persistedId), Map.empty)
         val sealedHere = sealedUndo(repoId, restoration)("undo").str
         val rewritten = sealedUndo(repoId, restoration.copy(sequenceOf = Map(second.persistedId -> sequenceId)))("undo").str
         val forged = rewritten.takeWhile(_ != '.') + sealedHere.dropWhile(_ != '.')
@@ -336,7 +334,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("An ID that is not a UUID, or a body that is no JSON object, is a JSON 400 that changes nothing") {
+  test("An invalid UUID or a non-object JSON body returns a JSON 400 and changes nothing") {
 
     /**
      * Setup:
@@ -346,7 +344,7 @@ import altitude.core.models.Restoration
      * Assertions:
      *
      * Resolve and recycle each answer a JSON 400 with the reason in `error`, and the frames stay as they were, for a non-UUID
-     * among the Picks, the frames to recycle or the Sequence a resolve names; so do they and reopen for a body that is no JSON
+     * among the Picks, the frames to recycle or the Sequence a resolve names; so do they and reopen for a body that is not a JSON
      * object. The non-UUIDs include 40 characters, which overflow `CHAR(36)` on PostgreSQL and which SQLite would store.
      */
     testContext.persistRepository()
@@ -404,7 +402,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Reopening an ID that is no asset is a JSON 404 that changes nothing") {
+  test("Reopening an unknown asset returns a JSON 404 and changes nothing") {
 
     /**
      * Setup:
@@ -426,8 +424,7 @@ import altitude.core.models.Restoration
         testContext.setAssetSequence(List(keep, recycled), sequenceId)
         post(host, repoId, "resolve", outcome(List(keep), List(recycled))).statusCode shouldBe 200
 
-        val restoration =
-          Restoration(Set(recycled.persistedId, UUID.randomUUID().toString), Map(keep.persistedId -> sequenceId), Memberships())
+        val restoration = Restoration(Set(recycled.persistedId, UUID.randomUUID().toString), Map(keep.persistedId -> sequenceId))
         val response = post(host, repoId, "reopen", sealedUndo(repoId, restoration))
         response.statusCode shouldBe 404
         ujson.read(response.text())("error").str should not be empty
@@ -437,7 +434,7 @@ import altitude.core.models.Restoration
     }
   }
 
-  test("Every route answers a repository the user cannot see with a JSON 404") {
+  test("Every route returns a JSON 404 for an inaccessible Library") {
 
     /**
      * Setup:
@@ -465,7 +462,7 @@ import altitude.core.models.Restoration
     val payload = outcome(foreign.take(1), foreign.drop(1))
     payload("assetIds") = ids(foreign)
     payload("undo") = App.altitude.service.undoSigner.seal(
-      Restoration(Set.empty, Map(foreign.head.persistedId -> sequenceId), Memberships()),
+      Restoration(Set.empty, Map(foreign.head.persistedId -> sequenceId)),
       repoId,
       stranger.persistedId,
       Instant.now.plusSeconds(60))
@@ -489,7 +486,7 @@ import altitude.core.models.Restoration
     foreign.map(stored(_).sequenceId) shouldBe List.fill(2)(Some(sequenceId))
   }
 
-  test("Every route answers a client with no session with a JSON 401") {
+  test("Every route returns a JSON 401 without a session") {
 
     /**
      * Setup:

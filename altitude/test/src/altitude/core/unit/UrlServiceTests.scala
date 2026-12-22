@@ -27,7 +27,7 @@ import altitude.core.service.UrlService
       fileStoreConfig = Map(),
       fileStoreType = C.StorageEngineName.FS))
 
-  test("Browser view URL has the query string in the given order and the fragment") {
+  test("The browser view URL preserves query parameter order and the fragment") {
 
     /**
      * Setup:
@@ -50,7 +50,7 @@ import altitude.core.service.UrlService
     url shouldEqual s"/r/$repoId?personId=$personId&sort=$sortValue#$tabSelected"
   }
 
-  test("Browser view URL has no fragment when the browser URL has none") {
+  test("The browser view URL omits the fragment when the source URL has none") {
 
     /**
      * Setup:
@@ -68,7 +68,7 @@ import altitude.core.service.UrlService
     url shouldEqual s"/r/$repoId?personId=$personId"
   }
 
-  test("Browser view URL has no fragment when the browser URL is not known") {
+  test("The browser view URL omits the fragment when the source URL is unknown") {
 
     /**
      * Setup:
@@ -84,7 +84,7 @@ import altitude.core.service.UrlService
     url shouldEqual s"/r/$repoId?sort=sort_field0"
   }
 
-  test("Browser view URL encodes query values") {
+  test("The browser view URL encodes query values") {
 
     /**
      * Setup:

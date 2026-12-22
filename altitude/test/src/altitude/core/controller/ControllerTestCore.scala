@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ TestContext, TestFocus }
+import altitude.test.{ IntegrationTestUtil, TestContext, TestFocus }
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -13,8 +13,11 @@ import java.net.HttpCookie
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
-import org.scalatest.matchers.should.Matchers.shouldBe
+import org.scalatest.matchers.should.Matchers.*
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
@@ -25,9 +28,19 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import scala.util.Using
 
-import altitude.core.{ Altitude, App, RequestContext }
+import altitude.core.{ Altitude, Api, App, RequestContext }
 import altitude.core.Const as C
-import altitude.core.models.{ AccountType, Asset, Permissions, Repository, SceneEmbedding, SceneEmbeddings, User }
+import altitude.core.models.{
+  AccountType,
+  Asset,
+  ExternalFolder,
+  ExternalFolderSpec,
+  Permissions,
+  Repository,
+  SceneEmbedding,
+  SceneEmbeddings,
+  User
+}
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
 import altitude.core.util.Util
@@ -58,8 +71,8 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /**
-   * Logs the test context's account in. A User or Guest with no grant in the context's first Library is granted it first, every
-   * Permission for a User and none for a Guest; a test that wants fewer grants them before logging in, or uses [[loginAs]].
+   * A User or Guest without a grant gets one on the context Library before login. Set a narrower grant beforehand or use
+   * [[loginAs]].
    */
   def login(): Unit = {
     val account = testContext.user
@@ -125,8 +138,43 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /**
+   * An External folder of the context Library on a fresh, empty directory, deleted when the tests end. Its owner is the context
+   * account, or a new Admin if that account is not one, since only an Admin may own one.
+   */
+  def addExternalFolder(name: String): ExternalFolder = {
+    val directory = Files.createTempDirectory("altitude-external-folder")
+    directory.toFile.deleteOnExit()
+    // Added without the test context, which can return its account only while it has just one
+    val owner =
+      if (RequestContext.getAccount.accountType == AccountType.Admin) RequestContext.getAccount
+      else testApp.service.user.add(testContext.makeAdminUser(), TestContext.USER_PASSWORD)
+    RequestContext.account.withValue(Some(owner)) {
+      testApp.service.externalFolder.add(ExternalFolderSpec(name, directory.toString))
+    }
+  }
+
+  /** This many assets of the External folder, each from a random image in its directory, deleted when the tests end */
+  def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] =
+    importImages(externalFolder, List.fill(count)(s"${UUID.randomUUID}.png"))
+
+  /** One such asset, from an image in the new directory `below` the External folder's, or directly in the folder's if empty */
+  def addExternalAsset(externalFolder: ExternalFolder, below: String = ""): Asset = {
+    val directory = Files.createDirectories(Path.of(externalFolder.path, below))
+    if (below.nonEmpty) directory.toFile.deleteOnExit()
+    importImages(externalFolder, List(Path.of(below, s"${UUID.randomUUID}.png").toString.replace('\\', '/'))).head
+  }
+
+  private def importImages(externalFolder: ExternalFolder, relPaths: List[String]): List[Asset] = {
+    for (relPath <- relPaths) {
+      val file = Files.write(Path.of(externalFolder.path, relPath), IntegrationTestUtil.generateRandomImagBytesBgr(30))
+      file.toFile.deleteOnExit()
+    }
+    testContext.importExternal(externalFolder, relPaths*).map(_.left.toOption.get)
+  }
+
+  /**
    * How many lines starting with `prefix` the logger of `source` writes at DEBUG while the block runs, the server's requests
-   * included: what a test counts a service's calls by. Meanwhile its lines go to the count alone, not on to the console.
+   * included. Tests count a service's calls with it. Meanwhile its lines are only counted, not printed to the console.
    */
   def debugLinesDuring(source: Class[?], prefix: String)(block: => Unit): Int = {
     val logger = LoggerFactory.getLogger(source).asInstanceOf[Logger]
@@ -144,6 +192,29 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
       logger.setAdditive(additive)
     }
     appender.list.asScala.count(_.getFormattedMessage.startsWith(prefix))
+  }
+
+  /** A request to `url` for rows of cells with `body`, sent as `contentType`, by the session of `cookies` */
+  def postRows(
+      url: String,
+      body: String,
+      cookies: Map[String, HttpCookie] = testContext.cookies,
+      contentType: String = "application/json"): requests.Response =
+    requests.post(url, headers = Map("Content-Type" -> contentType), data = body, cookies = cookies, check = false)
+
+  /** The rows of the assets from `url`, as the client asks for them: their IDs in one JSON array */
+  def rowsOf(url: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+    postRows(url, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
+
+  private val rowEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
+
+  /** The entries of an answer with rows of cells, in order, each as its asset's ID and content; the answer must hold nothing else */
+  def rowEntriesOf(answer: requests.Response): List[(String, String)] = {
+    answer.statusCode shouldBe 200
+    answer.headers("content-type").head should include("text/html")
+    val text = answer.text()
+    withClue(s"Only entries in: $text\n")(rowEntry.replaceAllIn(text, "").replace("<!doctype html>", "").trim shouldBe "")
+    rowEntry.findAllMatchIn(text).map(entry => entry.group(1) -> entry.group(2)).toList
   }
 
   /** The server's embedding of a description, which a Describe search's fixtures are placed around */
@@ -165,15 +236,10 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     case _ => "POST"
   }
 
-  /** The account's last active Library, as stored */
   def lastActiveRepoIdOf(user: User): Option[String] =
     testApp.service.user.getById(user.persistedId).lastActiveRepoId
 
-  /**
-   * Whether `f` updates the account's row: while it runs, a trigger notes any update of the row in a table made for the call,
-   * whatever the update sets. `updated_at` would not do, since a write in the millisecond of the one before it leaves the same
-   * stamp. The trigger is SQLite's, the engine of this suite.
-   */
+  /** Use a trigger to detect each account-row update. Two writes within one millisecond can leave the same `updated_at`. */
   def writesAccount(user: User)(f: => Unit): Boolean = {
     assume(testApp.dataSourceType == C.DbEngineName.SQLITE, "The trigger is SQLite's")
     def run(sql: String): Unit = testApp.txManager.withTransaction(testApp.DAO.user.updateByBySql(sql, Nil): Unit)
@@ -193,7 +259,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /**
    * Loads `path`, a full page of `repo`, with `other` recorded as the user's last active Library beforehand: the page answers 200
-   * and records `repo`, a write of the account, and a reload of it writes nothing
+   * and records `repo` by writing the account, and a reload writes nothing
    */
   def assertPageRecords(host: String, user: User, path: String, repo: Repository, other: Repository): Unit =
     withClue(s"[$path]: ") {
@@ -208,16 +274,12 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
 
   /**
-   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
-   * with one, every request runs on the thread the request before it ran on.
-   */
-  /**
    * Posts over a socket of the test's own and answers the status the server sends, if it sends one, read while the body is still
    * going out. A server that refuses a body it has not read answers and closes before the client is done, which an HTTP client
    * reports as a broken connection, not as the answer.
    *
    * @param declaredLength
-   *   the `Content-Length` the request states, which need not be what is sent; none sends the body chunked
+   *   the `Content-Length` the request states, which need not match what is sent; without one the body is chunked
    * @param body
    *   what is sent of the body, in pieces of 8 KB, a chunk each when the body is chunked
    */
@@ -252,13 +314,16 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
           if (declaredLength.isEmpty) out.write(ascii("0\r\n\r\n"))
           out.flush()
         } catch {
-          // The server has closed its side, having answered
           case _: IOException => ()
         }
         Try(Await.result(status, 30.seconds)).toOption.flatten
     }
   }
 
+  /**
+   * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
+   * with one, every request runs on the thread the request before it ran on.
+   */
   def withServer[T](app: cask.main.Main, requestThreads: Option[Int] = None)(f: String => T): T = {
     val builder = Undertow.builder
       .addHttpListener(8081, "localhost")

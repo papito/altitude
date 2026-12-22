@@ -1,0 +1,3 @@
+@* Keep the screen reader's unavailable label in the markup so folder-paths.js can update it by toggling one class. *@
+@(isUnavailable: Boolean)
+<div class="external-badge@if(isUnavailable) { unavailable}"><span class="visually-hidden">External asset<span class="away">, original unavailable</span></span></div>

@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -80,7 +79,7 @@ object WatchFolderController:
   def list: Html = htmx.html.watch_folders(App.altitude.service.watchFolder.cards(), isAdmin)
 
 /** The Import page's Watch folders: any holder of Import reads the cards; every write is an Admin's */
-class WatchFolderController(using logger: Logger) extends BaseController:
+class WatchFolderController extends BaseController:
   import WatchFolderController.*
 
   private def watchFolders = App.altitude.service.watchFolder
@@ -217,7 +216,7 @@ class WatchFolderController(using logger: Logger) extends BaseController:
         App.altitude.service.imports.pathOf(App.altitude.service.folder.getById(uuid(folderId)).persistedId, NamedPath.SEPARATOR)
     }
     val fileCount = if form.deletesImported then watchFolders.fileCount(form.path, form.watchFolderId) else None
-    val scanInterval = App.altitude.settings.current.watchFolderScanInterval
+    val scanInterval = App.altitude.settings.server.watchFolderScanInterval
     htmx.html.watch_folder_form(form.copy(destination = destination), fileCount, scanInterval, errors)
 
   /** Runs the write, or answers the form again with its errors. "Keep folder structure" with no folder is refused here. */

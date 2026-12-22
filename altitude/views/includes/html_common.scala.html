@@ -1,5 +1,7 @@
 @import altitude.core.RequestContext
 @import altitude.core.models.Permission
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 @()
 
 @* The snackbar's stacks, each a `popover="manual"` element so it paints in the top layer, above the modal hosts and the
@@ -29,6 +31,9 @@
     <div class="visually-hidden" role="alert" data-app-snackbar-announcer="assertive"></div>
 }
 
+@* The account's keys, by a shortcut's ID, for the page's key handlers (`js/common/shortcuts.js`) *@
+<script type="application/json" id="shortcutKeys">@ShortcutHints.pageJson</script>
+
 <div id="snackbarErrors"
      class="snackbar-stack"
      popover="manual"
@@ -53,7 +58,10 @@
 
 @* Dialog hosts, owned by static/js/common/modal.js through the Alpine `modal` store. The general modal and Curation
    ignore backdrop clicks; asset detail closes on them. The popover dialog is a native `<dialog popover="auto">` with no
-   scrim and no trap, which the browser dismisses on an outside click. *@
+   scrim and no trap, which the browser dismisses on an outside click. Its tabindex has a click on its title or its
+   padding focus the host, not the body, so the focus counts as inside it. The modal hosts' traps neither place the focus nor
+   restore it (`noautofocus`, `noreturn`): modal.js does. A dialog that names no field opens with the focus on its box, the
+   popover host or the general modal's box (`data-app-dialog-box`), which their tabindex lets take it. *@
 
 <div id="modalContainer"
      x-data
@@ -63,6 +71,8 @@
      aria-modal="true"
      aria-labelledby="modalTitle">
     <div class="modal-box"
+         tabindex="-1"
+         data-app-dialog-box
          x-trap.inert.noscroll.noreturn.noautofocus="$store.modal.isActive('general')">
         <div class="modal-toolbar">
             <div class="modal-title" id="modalTitle" x-text="$store.modal.title"></div>
@@ -108,33 +118,33 @@
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Edit"
-                    title="Edit (E)"
+                    title="Edit (@ShortcutHints.text(Shortcuts.Id.EDIT_PANEL))"
                     data-app-edit-panel-toggle><i class="fas fa-sliders-h" aria-hidden="true"></i></button>
             }
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Show original"
-                    title="Show original (hold \)"
+                    title="Show original (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
                     data-app-show-original-toggle
                     hidden><i class="fas fa-clone" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Detail panel"
-                    title="Detail panel (M)"
+                    title="Detail panel (@ShortcutHints.text(Shortcuts.Id.DETAIL_PANEL))"
                     data-app-detail-panel-toggle><i class="fas fa-info-circle" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Face highlights"
-                    title="Face highlights (P)"
+                    title="Face highlights (@ShortcutHints.text(Shortcuts.Id.FACE_HIGHLIGHTS))"
                     data-app-face-highlights-toggle><i class="fas fa-user-tag" aria-hidden="true"></i></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Fullscreen"
-                    title="Fullscreen (F)"
+                    title="Fullscreen (@ShortcutHints.text(Shortcuts.Id.FULLSCREEN))"
                     data-app-fullscreen-toggle><i class="fas fa-expand" aria-hidden="true"></i></button>
             <button type="button"
                     class="close-modal"

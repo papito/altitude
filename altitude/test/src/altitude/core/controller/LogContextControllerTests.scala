@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -22,10 +23,8 @@ import altitude.core.routes.web.SessionController
 
   private val COOKIE = SessionController.AUTH_COOKIE_NAME
 
-  /** `App` on one request thread */
   private def onOneThread[T](f: String => T): T = withServer(App, requestThreads = Some(1))(f)
 
-  /** The lines the request thread logs for one request */
   private def linesOf(request: => requests.Response): Seq[LoggedLine] =
     LoggedLine.during(request).filter(_.onRequestThread)
 
@@ -127,7 +126,30 @@ import altitude.core.routes.web.SessionController
     } finally MDC.clear()
   }
 
-  test("A request with no session, or with one that is refused, carries no user") {
+  test("Login and account creation log no email address") {
+
+    /**
+     * Setup:
+     *
+     * An account created, with a grant in a Library, which then logs in by its email address.
+     *
+     * Assertions:
+     *
+     * No line logged meanwhile, at DEBUG or above, holds the account's email address.
+     */
+    val (account, created) = LoggedLine.capturing {
+      lines =>
+        val added = testContext.persistUser()
+        (added, lines())
+    }
+    val repository = testContext.persistRepository()
+    testContext.grant(account, repository)
+    val loggingIn = onOneThread(host => LoggedLine.during(login(host, account).statusCode shouldBe 302))
+
+    for (line <- created ++ loggingIn) (line.message should not).include(account.email)
+  }
+
+  test("Requests with missing or rejected sessions have no user in their logs") {
 
     /**
      * Setup:
@@ -172,7 +194,7 @@ import altitude.core.routes.web.SessionController
     }
   }
 
-  test("Requests in a row on one thread never carry an earlier request's user or request ID") {
+  test("Requests on a reused thread never inherit a previous request's user or request ID") {
 
     /**
      * Setup:
@@ -234,6 +256,27 @@ import altitude.core.routes.web.SessionController
 
         val requestIds = logged.collect { case (lines, true) => requestIdOf(lines) }
         requestIds.distinct should have size inARow.count(_._3)
+    }
+  }
+
+  test("Controller log lines name their controller") {
+
+    /**
+     * Setup:
+     *
+     * A User, who tries to log in with a wrong password.
+     *
+     * Assertions:
+     *
+     * The WARN line of the failed login is written by `SessionController`'s logger, and no line of the request by `App`'s.
+     */
+    val account = testContext.persistUser()
+
+    onOneThread {
+      host =>
+        val lines = linesOf(login(host, account, password = "not the password"))
+        lines.filter(_.level == Level.WARN).map(_.logger) shouldBe Seq(classOf[SessionController].getName)
+        lines.map(_.logger) should not contain App.getClass.getName
     }
   }
 }

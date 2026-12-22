@@ -3,6 +3,7 @@ package altitude.core.service
 import java.text.BreakIterator
 import java.util.Locale
 
+import scala.collection.mutable
 import scala.util.Try
 
 import altitude.core.{ Const => C }
@@ -10,12 +11,14 @@ import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
+import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FolderDao
+import altitude.core.models.CountedAssets
+import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
 import altitude.core.util.NameKey
 import altitude.core.util.Query
@@ -31,46 +34,128 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
   /**
    * Adds the folder under `parentId`, or under the repository root: a Triaged folder when the add is made in Triage
-   * (`fromTriage`), a folder of Browse otherwise. A parent in the Trash is refused (`IllegalOperationException`). What a folder
-   * of the name there does to the add:
+   * (`fromTriage`), a folder of Browse otherwise. What a folder of the name there does to the add:
    *
    *   - A recycled one is restored instead, alone and under the name as given, as [[ensurePath]] restores one, so a deleted
    *     folder never keeps its name from a new one. It keeps the triaged flag it had when the add is made in Triage; an add in
-   *     Browse takes it into Browse ([[enterBrowse]]).
+   *     Browse takes it into Browse ([[enterBrowse]]). One of an External folder is never restored, as it is none of the
+   *     Library's own: it moves aside, and the add makes a new folder ([[moveAside]]).
    *   - A live Triaged folder is adopted by an add in Browse, which may not list it: it enters Browse under its own name, with
    *     every folder above it, nothing is added, and the answer says so (`adopted`).
-   *   - Any other live one is a duplicate, as a Triaged folder is for an add in Triage, which lists it ([[nameTaken]]).
+   *   - Any other live one is a duplicate, as a Triaged folder is for an add in Triage, which lists it, and an External folder
+   *     for any add ([[nameTaken]]).
    *
-   * A folder added in Browse under a Triaged folder takes that folder, and every folder above it, into Browse.
+   * [[parentOfAdd]] decides whether a folder can be added there and [[decided]] what becomes of its name, for this and for
+   * [[addAll]]. An add in Browse under a Triaged folder takes that folder, and every folder above it, into Browse.
    *
    * It takes the tree's turn first ([[lockTree]]), so a delete of the parent at the same time either has recycled it by the read
-   * or recycles the new folder with it. It then waits its turn on the name (`FolderDao.lockName`) behind an import creating that
-   * folder, and is then refused as a duplicate instead of failing the import's file. An add, a [[rename]] and a [[move]] each
-   * take one such lock, after the tree's, and [[ensurePath]] takes them parent first, so they cannot deadlock.
+   * or recycles the new folder with it, and what the add reads is still so when it writes: an import creating the folder at the
+   * same time has committed it, and the add is refused as a duplicate instead of failing the import's file.
    */
   def addOrAdopt(name: String, parentId: Option[String] = None, fromTriage: Boolean = false): Added[Folder] =
     txManager.withTransaction {
       dao.lockTree()
-      // None is the root folder, which is never triaged
-      val parent = parentId.map(id => requireLive(getById(id), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
-      val _parentId = parent.map(_.persistedId).getOrElse(RequestContext.getRepository.rootFolderId)
-      val wanted = named(name, _parentId, isTriaged = fromTriage)
-      dao.lockName(_parentId, wanted.nameKey)
-      dao.getChild(_parentId, wanted.nameKey) match
-        case Some(existing) if existing.isRecycled =>
-          logger.info(
-            s"Restoring recycled folder [${existing.persistedId}] \"${existing.name}\", which a folder of its name replaces")
-          val restored = restore(existing, wanted.name)
-          Added(if fromTriage then restored else inBrowse(restored))
-        case Some(existing) if existing.isTriaged && !fromTriage =>
-          logger.info(
-            s"Adopting Triaged folder [${existing.persistedId}] \"${existing.name}\": a folder of its name was added in Browse")
-          Added(inBrowse(existing), adopted = true)
-        case Some(existing) => throw nameTaken(existing)
-        case None =>
-          val added = app.service.folder.add(wanted)
-          if !fromTriage then parent.foreach(inBrowse)
-          Added(added)
+      val parent = parentOfAdd(parentId)
+      carriedOut(List(decidedInTurn(named(name, parent.persistedId, isTriaged = fromTriage))), parent, fromTriage).head
+    }
+
+  /**
+   * Adds a folder of each name under the one parent, all of them or none, each as [[addOrAdopt]] adds one, and answers them in
+   * the order of the names. Every name is checked before anything is written, so that a refusal (`FolderNamesRefusedException`)
+   * says of every refused name why it is, and leaves the deleted and the Triaged folders that the others would have restored or
+   * adopted as they are. A name that an earlier one has by its Name key is refused; the earlier one is not, for that.
+   */
+  def addAll(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): List[Added[Folder]] =
+    txManager.withTransaction {
+      dao.lockTree()
+      val parent = parentOfAdd(parentId)
+      carriedOut(allDecided(names, parent, fromTriage)(decidedInTurn), parent, fromTriage)
+    }
+
+  /**
+   * Refuses what [[addAll]] would refuse now, in the same way, and adds nothing: for a form that is refused already. With no name
+   * it refuses the parent alone. It is a read, which takes no turn and waits for no writer, so it promises nothing of an add made
+   * after it: that one decides for itself.
+   */
+  def requireAddable(names: List[String], parentId: Option[String] = None, fromTriage: Boolean = false): Unit =
+    txManager.asReadOnly {
+      allDecided(names, parentOfAdd(parentId), fromTriage)(decided): Unit
+    }
+
+  /** What an add does with a name that nothing refuses */
+  private enum Adding:
+    /** `aside` is the recycled folder of an External folder that has the name, which it gives up */
+    case New(wanted: Folder, aside: Option[Folder] = None)
+    case Restore(recycled: Folder, name: String)
+    case Adopt(triaged: Folder)
+
+  /**
+   * The folder an add goes under, the repository root for none. It is the one place that refuses an add for its parent, of one
+   * name ([[addOrAdopt]]) and of several ([[addAll]]) alike: one in the Trash or of an External folder
+   * (`IllegalOperationException`), and one that is no folder of the repository (`NotFoundException`).
+   */
+  private def parentOfAdd(parentId: Option[String]): Folder =
+    requireManaged(requireLive(getById(parentId.getOrElse(contextRepo.rootFolderId)), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
+
+  /**
+   * What an add does with the name of `wanted`, by the folder that holds it under the parent. It is the one place that refuses a
+   * name the folder rule accepts ([[validName]]), for [[addOrAdopt]], [[addAll]] and [[requireAddable]] alike, so they never
+   * disagree. It only reads, and takes no lock: an add asks through [[decidedInTurn]].
+   */
+  private def decided(wanted: Folder): Adding =
+    dao.getChild(wanted.parentId, wanted.nameKey) match
+      case None => Adding.New(wanted)
+      case Some(holder) if holder.isRecycled && holder.isExternal => Adding.New(wanted, aside = Some(holder))
+      case Some(holder) if holder.isRecycled => Adding.Restore(holder, wanted.name)
+      case Some(holder) if holder.isTriaged && !wanted.isTriaged => Adding.Adopt(holder)
+      case Some(holder) => throw nameTaken(holder)
+
+  /**
+   * [[decided]] for an add, which waits its turn on the name (`FolderDao.lockName`) before the read. The caller holds the tree's
+   * turn, so the answer is still true when it is carried out ([[carriedOut]]).
+   *
+   * An add of several names takes several of those locks, as a restore and [[ensurePath]] do, and in any order: each taker holds
+   * the tree's turn by then, which one transaction has at a time, so no two of them wait on each other's names.
+   */
+  private def decidedInTurn(wanted: Folder): Adding =
+    dao.lockName(wanted.parentId, wanted.nameKey)
+    decided(wanted)
+
+  /**
+   * What `decide` answers for each of the names in their order, or the refusal of every one that is refused ([[addAll]]): an add
+   * decides with [[decidedInTurn]], a check with [[decided]]
+   */
+  private def allDecided(names: List[String], parent: Folder, fromTriage: Boolean)(decide: Folder => Adding): List[Adding] =
+    val keys = mutable.Set[String]()
+    val (refusals, addings) = names.zipWithIndex.partitionMap {
+      (name, place) =>
+        try
+          val wanted = named(name, parent.persistedId, isTriaged = fromTriage)
+          if !keys.add(wanted.nameKey) then throw DuplicateException(Some(C.Msg.Err.FOLDER_NAME_REPEATED))
+          Right(decide(wanted))
+        catch case refusal: (ValidationException | DuplicateException) => Left(place -> refusal)
+    }
+    if refusals.nonEmpty then throw FolderNamesRefusedException(refusals.toMap)
+    addings
+
+  /** The folders once each is added, restored or adopted as decided, in the same order */
+  private def carriedOut(addings: List[Adding], parent: Folder, fromTriage: Boolean): List[Added[Folder]] =
+    // Whatever an add in Browse does with a name puts a folder of Browse there
+    if !fromTriage && addings.nonEmpty then inBrowse(parent): Unit
+
+    addings.map {
+      case Adding.New(wanted, aside) =>
+        aside.foreach(moveAside)
+        Added(add(wanted))
+      case Adding.Restore(recycled, name) =>
+        logger.info(
+          s"Restoring recycled folder [${recycled.persistedId}] \"${recycled.name}\", which a folder of its name replaces")
+        val restored = restore(recycled, name)
+        Added(if fromTriage then restored else inBrowse(restored))
+      case Adding.Adopt(triaged) =>
+        logger.info(
+          s"Adopting Triaged folder [${triaged.persistedId}] \"${triaged.name}\": a folder of its name was added in Browse")
+        Added(inBrowse(triaged), adopted = true)
     }
 
   /**
@@ -80,9 +165,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    *
    * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
    * of a sorted asset (`LibraryService.sortAssets`, `sortMatching`, `moveAssetsToFolder`), an import sorted on arrival
-   * ([[ensurePath]]), [[move]] and [[addOrAdopt]]. The caller holds the tree's turn ([[lockTree]]), as every writer of a folder
-   * does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row when no
-   * folder among them or above them is triaged.
+   * ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]), as every writer
+   * of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes and locks no row
+   * when no folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0
@@ -104,18 +189,33 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       folder.copy(isTriaged = false)
 
   /**
-   * The refusal of a name a live folder holds. When the holder is a Triaged folder the message says so, since Browse may not list
-   * it; otherwise the exception carries no message and its catcher words it.
+   * The refusal of a name another folder holds. When the holder is a Triaged folder the message says so, since Browse may not
+   * list it, and when it is an External folder, which the tree a move's folder is chosen from does not list
+   * ([[getDestinationTree]]). Otherwise the exception carries no message and its catcher words it.
    */
   private def nameTaken(holder: Folder): DuplicateException =
-    DuplicateException(Option.when(holder.isTriaged)(C.Msg.Err.FOLDER_NAME_TRIAGED))
+    DuplicateException(
+      if holder.isExternal then Some(C.Msg.Err.FOLDER_NAME_EXTERNAL)
+      else Option.when(holder.isTriaged)(C.Msg.Err.FOLDER_NAME_TRIAGED))
 
   /**
-   * Refuses the name key under `parentId` for the folder `takerId` when another folder holds it ([[nameTaken]]). Called once a
-   * recycled holder has moved aside ([[takeName]]), so the holder is live; the caller holds the name's lock.
+   * Refuses the name key under `parentId` for the folder `takerId`, or for a new one, when another live folder holds it
+   * ([[nameTaken]]). A recycled holder keeps it from nobody: it moves aside ([[takeName]]). The caller holds the name's lock.
    */
-  private def requireFree(parentId: String, nameKey: String, takerId: String): Unit =
-    dao.getChild(parentId, nameKey).filter(_.persistedId != takerId).foreach(holder => throw nameTaken(holder))
+  private def requireFree(parentId: String, nameKey: String, takerId: Option[String]): Unit =
+    dao
+      .getChild(parentId, nameKey)
+      .filter(holder => !holder.isRecycled && !takerId.contains(holder.persistedId))
+      .foreach(holder => throw nameTaken(holder))
+
+  /**
+   * Waits its turn on the name key under `parentId`, as an add does, and takes it for the folder `takerId`: from a recycled
+   * holder, which moves aside ([[takeName]]), while a live one refuses it ([[requireFree]]). The caller holds the tree's turn.
+   */
+  private def claimName(parentId: String, nameKey: String, takerId: String): Unit =
+    dao.lockName(parentId, nameKey)
+    takeName(parentId, nameKey, takerId)
+    requireFree(parentId, nameKey, Some(takerId))
 
   /**
    * The folder at the end of the path `names` under `parentId` (the parent itself for none), which an import sorts a file into.
@@ -123,13 +223,24 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * folders above it), a missing one added. Creators take turns on a name, so of two imports missing a folder the second finds
    * the first's. A refused name or an unknown parent rolls the whole path back.
    *
+   * The whole path is in the External folder `externalFolderId`, or with none, of the Library's own folders. It must start at
+   * such a folder (`IllegalOperationException`), and the folders it adds are such. A folder of the other kind that has a name of
+   * the path is never entered or restored: a live one has the name taken ([[nameTaken]]), and a recycled one moves aside for a
+   * new folder ([[moveAside]]). So no file of an upload lands in an External folder that has the name of a folder uploaded.
+   *
    * The folder is in Browse when this returns, with every folder above it ([[enterBrowse]]): a Triaged folder the path starts at,
    * reuses or restores stops being one, as it comes to hold a sorted asset or a folder added here, which is a folder of Browse.
    * The caller holds the tree's turn ([[lockTree]]).
    */
-  def ensurePath(parentId: String, names: Seq[String]): Folder =
+  def ensurePath(parentId: String, names: Seq[String], externalFolderId: Option[String] = None): Folder =
     txManager.withTransaction {
-      val path = names.scanLeft(getById(parentId))(ensureChild)
+      val start = getById(parentId)
+      externalFolderId match
+        case None => requireManaged(start): Unit
+        case Some(id) if start.externalFolderId.contains(id) =>
+        case Some(id) => throw IllegalOperationException(s"Folder [$parentId] is not in External folder [$id]")
+
+      val path = names.scanLeft(start)(ensureChild(_, _, externalFolderId))
       val folder = path.last
       // A folder of Browse is under no Triaged folder, so with none on the path there is none above it either
       if path.exists(_.isTriaged) then
@@ -139,26 +250,137 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     }
 
   /**
+   * The name as the top folder of an External folder is given it: trimmed and held to the folder rule ([[validName]]), and a
+   * duplicate while a live folder at the top level other than `topId`, the top folder being renamed, holds it ([[nameTaken]]).
+   * Such a folder is never put in the place of another: it adopts no Triaged folder and restores no recycled one, which moves
+   * aside once the name is written ([[addExternal]], [[renameExternal]]): a folder that came back would bring assets of the
+   * Library's own into the External folder.
+   *
+   * It takes the tree's turn and then the name's, so what it finds is still so when the caller's transaction writes the name. The
+   * caller holds no row yet (**Lock order** in `docs/concurrency.md`).
+   */
+  def externalName(name: String, topId: Option[String] = None): String =
+    txManager.withTransaction {
+      dao.lockTree()
+      val wanted = named(name, contextRepo.rootFolderId)
+      dao.lockName(wanted.parentId, wanted.nameKey)
+      requireFree(wanted.parentId, wanted.nameKey, topId)
+      wanted.name
+    }
+
+  /**
+   * Adds the top folder of an External folder, whose row names it already (`ExternalFolder.folderId`): a folder of Browse under
+   * the repository root, of that name ([[externalName]]), that says which External folder it is in.
+   */
+  def addExternal(externalFolder: ExternalFolder, name: String): Folder =
+    txManager.withTransaction {
+      dao.lockTree()
+      val wanted = named(name, contextRepo.rootFolderId)
+        .copy(id = Some(externalFolder.folderId), externalFolderId = Some(externalFolder.persistedId))
+      claimName(wanted.parentId, wanted.nameKey, externalFolder.folderId)
+      add(wanted)
+    }
+
+  /** Renames the top folder of an External folder, which an edit of the External folder alone does, as [[rename]] renames any */
+  def renameExternal(externalFolder: ExternalFolder, newName: String): Folder = renamed(externalFolder.folderId, newName)
+
+  /**
+   * Gives a folder of an External folder the name of its directory as that is spelled now, which has the same name key: the
+   * directory was renamed in case or accents alone. The caller holds the tree's turn ([[lockTree]]).
+   */
+  def respell(mirror: Folder, name: String): Unit =
+    val respelled = mirror.copy(name = name)
+    require(respelled.nameKey == mirror.nameKey, s"[$name] is another name than [${mirror.name}]")
+    logger.debug(s"Folder [${mirror.persistedId}] \"${mirror.name}\" is spelled \"$name\" now, as its directory is")
+    updateById(mirror.persistedId, Map(FieldConst.Folder.NAME -> name)): Unit
+
+  /**
+   * Puts the folders of an External folder in the Trash that hold no live asset any more, in them or below them, once assets of
+   * it were removed or went with their files to another directory: a directory is mirrored only while it has an indexed file. The
+   * next file indexed there brings the folder back ([[ensurePath]]), and the sweep of spent folders deletes one that stays empty
+   * ([[deleteSpent]]). The top folder stays. The caller holds the tree's turn ([[lockTree]]), so no import is on its way into
+   * one.
+   */
+  def recycleEmptied(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      val recycled = dao.recycleEmptied(externalFolderId)
+      if recycled > 0 then logger.debug(s"$recycled folder(s) of External folder [$externalFolderId] hold no asset any more")
+    }
+
+  /**
+   * Puts every folder of an External folder that is removed in the Trash, its top folder too: no tree, list, picker or count of
+   * folders has one from here on, the Trash lists none, and their names are free. Those its assets' removal emptied are there
+   * already ([[recycleEmptied]]), and are not written again. They wait there for the External folder to be deleted
+   * ([[deleteExternal]]) or restored ([[restoreExternal]]), and nothing in the Trash brings one back. The caller holds the tree's
+   * turn ([[lockTree]]).
+   */
+  def recycleExternal(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      dao.updateByQuery(
+        new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId, FieldConst.Folder.IS_RECYCLED -> false),
+        Map(FieldConst.Folder.IS_RECYCLED -> true)
+      ): Unit
+    }
+
+  /**
+   * Brings the folders of an External folder that is restored out of the Trash, where [[recycleExternal]] put them: its top
+   * folder, which takes its name back as an add takes one ([[claimName]]), and every folder that holds one of its live assets,
+   * which the caller has written back by then, with each folder above it (`FolderDao.restoreExternal`). One that a scan's removal
+   * emptied before stays there, as it would have. A live folder at the top level with its name refuses it ([[nameTaken]]), as
+   * [[externalName]] did before, and a recycled one moves aside. The caller holds the tree's turn ([[lockTree]]).
+   */
+  def restoreExternal(externalFolder: ExternalFolder): Folder =
+    txManager.withTransaction {
+      val top = getById(externalFolder.folderId)
+      claimName(top.parentId, top.nameKey, top.persistedId)
+      val restored = restore(top, top.name)
+      val below = dao.restoreExternal(externalFolder.persistedId)
+      logger.debug(s"Restored the top folder of External folder [${externalFolder.persistedId}] and $below folder(s) below it")
+      restored
+    }
+
+  /**
+   * Deletes every folder of an External folder for good, its top folder too, as the External folder is deleted, whose row goes
+   * next: that one refers to its top folder, which is checked at the commit. No asset is in them any more and no Import goes into
+   * one (`ExternalFolderService.finishRemovals`). The caller holds the tree's turn ([[lockTree]]).
+   */
+  def deleteExternal(externalFolderId: String): Unit =
+    txManager.withTransaction {
+      val folders = dao.query(new Query().add(FieldConst.Folder.EXTERNAL_FOLDER_ID -> externalFolderId)).records
+      deleteForGood(folders.map(_.persistedId).toSet): Unit
+    }
+
+  /**
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
-   * restores, folder adds, moves and renames, moves of assets into folders, sorts out of Triage and every operation on a whole
-   * search (`LibraryService.onMatching`), a recycle, a purge or an album or Location membership change among them, which take no
-   * turn for a selection. Each takes it before reading, so the second sees what the first committed: a completion, an add, a move
-   * or an asset move finds its destination in the Trash, a rename its folder there or under its new parent, a delete recycles
-   * what the first put there, a move sees another's new parent, and an operation on a whole search matches what a restore brought
-   * back.
+   * restores, folder adds, moves and renames, an External folder's add, edit and removal, moves of assets into folders, sorts out
+   * of Triage, the sweep of spent folders ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is
+   * opened, a Watch folder added or edited) and every operation on a whole search (`LibraryService.onMatching`), a recycle, a
+   * purge or an album or Location membership change among them, which take no turn for a selection. Each takes it before reading,
+   * so the second sees what the first committed: a completion, an add, a move, an asset move, an Import or a Watch folder finds
+   * its destination in the Trash, a rename its folder there or under its new parent, a delete recycles what the first put there,
+   * a move sees another's new parent, a sweep leaves a folder a restore or an add brought back and one that was made a
+   * destination, and an operation on a whole search matches what a restore brought back.
    */
   def lockTree(): Unit =
     txManager.withTransaction {
       dao.lockTree()
     }
 
-  /** The folder of the name under `parent`: the one there, restored if it was recycled, or a new one */
-  private def ensureChild(parent: Folder, name: String): Folder =
-    val wanted = named(name, parent.persistedId)
+  /**
+   * The folder of the name under `parent`: the one there, restored if it was recycled, or a new one, in the External folder that
+   * `parent` is in, if any. One there that is not in it, or that is in one where `parent` is in none, is refused while it is live
+   * ([[nameTaken]]), and gives the name up to a new one in the Trash ([[moveAside]]).
+   */
+  private def ensureChild(parent: Folder, name: String, externalFolderId: Option[String]): Folder =
+    val wanted = named(name, parent.persistedId).copy(externalFolderId = externalFolderId)
 
     // Before the read: a creator that waits here reads the folder the one before it committed
     dao.lockName(parent.persistedId, wanted.nameKey)
     dao.getChild(parent.persistedId, wanted.nameKey) match
+      case Some(existing) if existing.externalFolderId != externalFolderId =>
+        if !existing.isRecycled then throw nameTaken(existing)
+        moveAside(existing)
+        add(wanted)
       case Some(existing) =>
         if existing.isRecycled then
           logger.info(s"Restoring recycled folder [${existing.persistedId}] \"${existing.name}\", which an import sorts into")
@@ -207,16 +429,21 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     }
 
   /**
-   * Frees the name key under `parentId` for the folder `takerId` when a recycled sibling holds it: the sibling moves aside under
-   * a key of its own ID that no name folds to (folded keys are lower case), keeping its name, so a deleted folder never keeps its
-   * name from a live one and is still shown by its name in the Trash. The caller holds the name's lock.
+   * Frees the name key under `parentId` for the folder `takerId` when a recycled sibling holds it ([[moveAside]]). The caller
+   * holds the name's lock.
    */
   private def takeName(parentId: String, nameKey: String, takerId: String): Unit =
-    dao.getChild(parentId, nameKey).filter(holder => holder.isRecycled && holder.persistedId != takerId).foreach {
-      holder =>
-        logger.info(s"Moving recycled folder [${holder.persistedId}] \"${holder.name}\" aside: folder [$takerId] takes its name")
-        dao.updateById(holder.persistedId, Map(FieldConst.Folder.NAME_KEY -> s"Recycled ${holder.persistedId}")): Unit
-    }
+    dao.getChild(parentId, nameKey).filter(holder => holder.isRecycled && holder.persistedId != takerId).foreach(moveAside)
+
+  /**
+   * Has a recycled folder give its name up to another: it moves aside under a key of its own ID that no name folds to (folded
+   * keys are lower case), keeping its name, so a deleted folder never keeps its name from a live one and is still shown by its
+   * name in the Trash. A folder of an External folder gives its name up as any other does, to an add and an import too, which
+   * would restore one of the Library's own. The caller holds the name's lock.
+   */
+  private def moveAside(recycled: Folder): Unit =
+    logger.info(s"Moving recycled folder [${recycled.persistedId}] \"${recycled.name}\" aside: another folder takes its name")
+    dao.updateById(recycled.persistedId, Map(FieldConst.Folder.NAME_KEY -> s"Recycled ${recycled.persistedId}")): Unit
 
   /**
    * The first of "name (2)", "name (3)" and so on that no other folder beside `folder` holds, live or recycled; each is locked as
@@ -254,6 +481,35 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     if folder.isRecycled then throw IllegalOperationException(refusal)
     folder
 
+  /**
+   * The folder, or `IllegalOperationException` when it is of an External folder, its top folder or one below it: those mirror a
+   * directory on the server, so no write of a user changes one or puts anything into one. A write of a folder, and one that puts
+   * something into a folder, asks this of each folder it names. Which External folder a folder is in is fixed as it is added, so
+   * what it finds stays so.
+   *
+   * What an External folder does to its own folders goes around it: its top folder's add and rename ([[addExternal]],
+   * [[renameExternal]]), and the folders a scan mirrors ([[ensurePath]]).
+   */
+  def requireManaged(folder: Folder): Folder =
+    if folder.isExternal then throw IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
+    folder
+
+  /**
+   * The folder that assets or files are to go into, refused in the Trash ([[requireLive]]) and of an External folder
+   * ([[requireManaged]]). Whatever writes the folder, or an asset into it, holds the tree's turn by then ([[lockTree]]).
+   */
+  def requireDestination(folderId: String): Folder =
+    requireManaged(requireLive(getById(folderId), C.Msg.Err.DESTINATION_IN_TRASH))
+
+  /**
+   * Whether an External folder has the name of a folder that an import would put under `parentId`, where [[ensurePath]] then
+   * refuses the file. It is a read that takes no turn, to refuse a file before it is read: the completion decides for itself.
+   */
+  def isNameOfExternal(parentId: String, name: String): Boolean =
+    txManager.asReadOnly {
+      dao.getChild(parentId, NameKey.of(name.trim)).exists(holder => holder.isExternal && !holder.isRecycled)
+    }
+
   /** A folder to add under `parentId`, its name trimmed and validated */
   private def named(name: String, parentId: String, isTriaged: Boolean = false): Folder =
     Folder(name = validName(name.trim), parentId = parentId, isTriaged = isTriaged)
@@ -282,10 +538,25 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * is of the children listed. `showTriaged` decides the counts too, as `triaged=true` decides a Person's on the People list:
    * without it a folder counts its sorted assets, with it its triaged ones as well, so a count is what clicking the folder finds
    * in Browse with "Show triaged items" in that position. A Triaged folder holds no sorted asset, so one left out adds nothing to
-   * the folders above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]]) takes no such
-   * choice.
+   * the folders above it. A read that must see every folder ([[getAll]], [[getChildrenRecursive]], [[getPath]], [[getPaths]])
+   * takes no such choice.
    */
   def getTree(showTriaged: Boolean = false): Folder =
+    treeOf(folder => showTriaged || !folder.isTriaged, showTriaged)
+
+  /**
+   * [[getTree]] for choosing the folder a move puts assets in: without the External folders, which take none
+   * ([[requireDestination]]). They are at the top level, each left out with every folder below it. The assets they hold still
+   * count in the root folder's number, which is of no use here.
+   */
+  def getDestinationTree(showTriaged: Boolean): Folder =
+    treeOf(folder => !folder.isExternal && (showTriaged || !folder.isTriaged), showTriaged)
+
+  /**
+   * The live folder tree without the folders that `isListed` refuses, nor any below one. `showTriaged` decides the counts alone,
+   * as [[getTree]] says.
+   */
+  private def treeOf(isListed: Folder => Boolean, showTriaged: Boolean): Folder =
     txManager.asReadOnly {
       val folders = getAll.filterNot(_.isRecycled)
 
@@ -298,32 +569,31 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
       // Assets in recycled folders never surface here: deleting a folder recycles its assets in the same transaction, and no move
       // or import puts a live asset under a folder in the Trash (each takes the tree's turn and refuses such a destination)
-      val directCounts = app.service.search.countByFolder(withTriaged = showTriaged)
+      val directCounts = app.service.search.countByFolder(CountedAssets.inBrowse(showTriaged))
 
-      assembleTree(rootFolder, childrenByParentId, directCounts, showTriaged)
+      assembleTree(rootFolder, childrenByParentId, directCounts, isListed)
     }
 
   /**
    * Post-order pass: a folder's asset count is its own assets plus those of every child assembled, and its children are those
-   * listed, without the Triaged folders unless `showTriaged`. A Triaged folder is dropped whole, so no folder below it is listed,
-   * whatever its own flag; by the invariant each of them is a Triaged folder too.
+   * `isListed` leaves. A folder left out is dropped whole, so no folder below it is listed, whatever its own flag. By the
+   * invariants of both kinds left out it would be left out too: every folder below a Triaged folder is one, and every folder
+   * below an External folder's is in it.
    */
   private def assembleTree(
       folder: Folder,
       childrenByParentId: Map[String, List[Folder]],
       directCounts: Map[String, Int],
-      showTriaged: Boolean): Folder =
+      isListed: Folder => Boolean): Folder =
     val children =
-      childrenByParentId.getOrElse(folder.persistedId, Nil).map(assembleTree(_, childrenByParentId, directCounts, showTriaged))
-    val listed = children
-      .filter(child => showTriaged || !child.isTriaged)
-      .sortBy(child => (SortKey.of(child.name), child.persistedId))
+      childrenByParentId.getOrElse(folder.persistedId, Nil).map(assembleTree(_, childrenByParentId, directCounts, isListed))
+    val listed = children.filter(isListed).sortBy(child => (SortKey.of(child.name), child.persistedId))
 
     folder.copy(
       children = listed,
       numOfChildren = listed.length,
-      // Counted over every child, listed or not, as a search of the folder reaches its whole subtree. A child left out is a
-      // Triaged folder, which holds no sorted asset, so it adds nothing to a count without the triaged assets
+      // Counted over every child, listed or not, as a search of the folder reaches its whole subtree. A Triaged folder left out
+      // holds no sorted asset, so it adds nothing to a count without the triaged assets
       numOfAssets = directCounts.getOrElse(folder.persistedId, 0) + children.map(_.numOfAssets).sum
     )
 
@@ -350,6 +620,12 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       dao.getPath(folderId)
     }
 
+  /** Each folder's [[getPath]] by its ID, read in one statement; no entry for an ID that names no folder of the repository */
+  def getPaths(folderIds: Set[String]): Map[String, List[Folder]] =
+    txManager.asReadOnly {
+      dao.getPaths(folderIds)
+    }
+
   override def deleteById(id: String): Int =
     throw NotImplementedError("Deleting a folder is handled by the library service")
 
@@ -357,13 +633,43 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     throw NotImplementedError("Cannot delete folders by query")
 
   /**
-   * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash and a move into the folder itself or
-   * below it. It takes the tree's turn ([[lockTree]]) before any read, so of two moves at once the second checks its ancestors
-   * against what the first committed, and no two moves commit a cycle; a delete of the destination at the same time is seen done
-   * or recycles the moved folder with it. A live folder of its name in the destination is a duplicate, which says so when that
-   * folder is a Triaged folder ([[nameTaken]]). A folder of Browse moved under a Triaged folder takes it, and every folder above
-   * it, into Browse ([[enterBrowse]]); a Triaged folder, which holds nothing of Browse, stays triaged wherever it is moved and
-   * leaves the destination as it is.
+   * Deletes the repository's spent folders for good and answers how many: the recycled ones that nothing needs any more, no
+   * asset, Watch folder, Import in progress or External folder, nor a folder below them that one needs (`FolderDao.getSpent`).
+   * Each closed Import that went into one keeps its path instead (`ImportService.releaseDestinations`). It is a sweep, never a
+   * user's request.
+   *
+   * It takes the tree's turn first ([[lockTree]]), so nothing is about to use a folder it deletes: no restore, add, move or
+   * import completion, and no Import or Watch folder that is given it as its destination. It then deletes them at once, a tree
+   * whole, so that it locks every Import it writes in one pass in ID order, as whatever else writes closed Imports does (**Lock
+   * order**): a pass for each level of the tree would not. A reference it did not ask about fails the whole of it on the foreign
+   * key, and nothing is lost.
+   */
+  def deleteSpent(): Int =
+    val deleted = txManager.withTransaction {
+      dao.lockTree()
+      deleteForGood(dao.getSpent())
+    }
+
+    if deleted > 0 then logger.info(s"Deleted $deleted spent folders. Repo: ${contextRepo.name}")
+    else logger.debug(s"No spent folder to delete. Repo: ${contextRepo.name}")
+    deleted
+
+  // Deletes folders that nothing needs any more, the closed Imports that went into one keeping its path; how many
+  private def deleteForGood(folderIds: Set[String]): Int =
+    if folderIds.isEmpty then 0
+    else
+      app.service.imports.releaseDestinations(folderIds)
+      dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(folderIds.toSet[Any])))
+
+  /**
+   * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash, a move into the folder itself or below
+   * it, and a folder of an External folder at either end ([[requireManaged]]). It takes the tree's turn ([[lockTree]]) before any
+   * read, so of two moves at once the second checks its ancestors against what the first committed, and no two moves commit a
+   * cycle; a delete of the destination at the same time is seen done or recycles the moved folder with it. A live folder of its
+   * name in the destination is a duplicate, which says so when that folder is a Triaged folder or an External folder
+   * ([[nameTaken]]). A folder of Browse moved under a Triaged folder takes it, and every folder above it, into Browse
+   * ([[enterBrowse]]); a Triaged folder, which holds nothing of Browse, stays triaged wherever it is moved and leaves the
+   * destination as it is.
    */
   def move(folderBeingMovedId: String, destFolderId: String): (Folder, Folder) =
     if isRootFolder(folderBeingMovedId) then throw IllegalOperationException("Cannot move the root folder")
@@ -379,18 +685,15 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       val destFolder: Folder =
         try getById(destFolderId)
         catch case _: NotFoundException => throw ValidationException(s"Destination folder ID $destFolderId does not exist")
-      requireLive(destFolder, "Cannot move a folder into a folder in the Trash")
+      requireManaged(requireLive(destFolder, "Cannot move a folder into a folder in the Trash"))
 
-      val folderBeingMoved: Folder = requireLive(getById(folderBeingMovedId), "Cannot move a folder in the Trash")
+      val folderBeingMoved: Folder =
+        requireManaged(requireLive(getById(folderBeingMovedId), "Cannot move a folder in the Trash"))
 
       if getAncestors(destFolderId).map(_.persistedId).contains(folderBeingMovedId) then
-        throw IllegalOperationException("Cannot move a folder into its own descendant")
+        throw IllegalOperationException("Choose a destination outside this folder.")
 
-      // Waits its turn on the name in the destination, as an add does, takes it from a recycled folder there and is refused it
-      // by a live one
-      dao.lockName(destFolderId, folderBeingMoved.nameKey)
-      takeName(destFolderId, folderBeingMoved.nameKey, folderBeingMovedId)
-      requireFree(destFolderId, folderBeingMoved.nameKey, folderBeingMovedId)
+      claimName(destFolderId, folderBeingMoved.nameKey, folderBeingMovedId)
 
       val data = Map(
         FieldConst.Folder.PARENT_ID -> destFolderId,
@@ -402,12 +705,20 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     }
 
   /**
-   * Renames the folder, refusing the root and a folder in the Trash. It takes the tree's turn ([[lockTree]]) before any read, so
-   * a move of the folder at the same time is seen done, and the name is freed beside it where it now is, and a delete of it is
-   * seen done and refused. A live sibling of the new name is a duplicate, which says so when that sibling is a Triaged folder
-   * ([[nameTaken]]): a rename adopts nothing.
+   * Renames the folder, refusing the root, a folder in the Trash and one of an External folder ([[requireManaged]]). It takes the
+   * tree's turn ([[lockTree]]) before any read, so a move of the folder at the same time is seen done, and the name is freed
+   * beside it where it now is, and a delete of it is seen done and refused. A live sibling of the new name is a duplicate, which
+   * says so when that sibling is a Triaged folder or an External folder ([[nameTaken]]): a rename adopts nothing.
    */
   def rename(folderId: String, newName: String): Folder =
+    txManager.withTransaction {
+      dao.lockTree()
+      requireManaged(getById(folderId)): Unit
+      renamed(folderId, newName)
+    }
+
+  /** The rename of [[rename]], and of an External folder's top folder ([[renameExternal]]) */
+  private def renamed(folderId: String, newName: String): Folder =
     if isRootFolder(folderId) then throw IllegalOperationException("Cannot rename the root folder")
 
     txManager.withTransaction {
@@ -417,11 +728,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
 
       val folderForUpdate: Folder = folder.copy(name = validName(newName))
 
-      // Waits its turn on the new name beside it, as an add does, takes it from a recycled sibling and is refused it by a live
-      // one
-      dao.lockName(folder.parentId, folderForUpdate.nameKey)
-      takeName(folder.parentId, folderForUpdate.nameKey, folderId)
-      requireFree(folder.parentId, folderForUpdate.nameKey, folderId)
+      claimName(folder.parentId, folderForUpdate.nameKey, folderId)
 
       val data = Map(FieldConst.Folder.NAME -> folderForUpdate.name, FieldConst.Folder.NAME_KEY -> folderForUpdate.nameKey)
 

@@ -61,7 +61,7 @@ import altitude.core.App
     }
   }
 
-  test("The Location list lists the triaged rows only when asked with triaged=true, and every row says whether it is one") {
+  test("The Location list includes triaged rows only with triaged=true and marks each row's triaged status") {
 
     /**
      * Setup:
@@ -78,7 +78,7 @@ import altitude.core.App
      *
      * Edge cases:
      *
-     * `triaged=false` reads as none does. A `triaged` that is no boolean is a 400.
+     * `triaged=false` is treated like no `triaged`. A non-boolean `triaged` is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -169,7 +169,7 @@ import altitude.core.App
     }
   }
 
-  test("Invalid membership payloads and category targets are JSON 400s; foreign Locations are 404s") {
+  test("Invalid membership payloads and Category targets return JSON 400, and Locations in another Library return 404") {
 
     /**
      * Setup:

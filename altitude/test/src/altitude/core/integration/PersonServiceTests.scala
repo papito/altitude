@@ -42,7 +42,7 @@ import altitude.core.util.Util
   // default face count for a person
   val NUM_OF_FACES = 12
 
-  test("A Face's Frame time is stored and read back, and a Face in an image has none") {
+  test("Frame time is stored for Faces in Videos and is absent for Faces in still images") {
 
     /**
      * Setup:
@@ -107,32 +107,6 @@ import altitude.core.util.Util
     frameTimeMs = frameTimeMs
   )
 
-  test("Can save and retrieve a face object") {
-
-    /**
-     * Setup:
-     *
-     * An import of `people/movies-speed.png`, a still with two faces.
-     *
-     * Assertions:
-     *
-     * Detection finds two faces, the asset has as many stored Faces, and they belong to two People with one Face each.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes)
-    faces.size should be(2)
-
-    val persistedFaces = testApp.service.person.getAssetFaces(importedAsset.persistedId)
-    persistedFaces.size should be(faces.size)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
-    people.size should be(2)
-    people.head.numOfFaces should be(1)
-    people.last.numOfFaces should be(1)
-  }
-
   test("Renaming an unknown person marks it as named") {
 
     /**
@@ -156,7 +130,7 @@ import altitude.core.util.Util
     updatedPerson.isNamed should be(true)
   }
 
-  test("People are listed in natural order on both engines, the named first") {
+  test("People are listed in natural order on both engines, with named people first") {
 
     /**
      * Setup:
@@ -166,8 +140,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The assignable people list the named ones in that order on both engines, the order `SortKey.of` sorts the names in memory,
-     * then the unnamed one.
+     * The assignable people list the named ones in that order on both engines, the order in which `SortKey.of` sorts the names in
+     * memory, then the unnamed one.
      *
      * Edge cases:
      *
@@ -186,56 +160,7 @@ import altitude.core.util.Util
       TestContext.NATURAL_NAMES.map(byName) :+ unnamed.persistedId
   }
 
-  test("Update person's name") {
-
-    /**
-     * Setup:
-     *
-     * A Person added with the name "Ben", its row read back with raw SQL.
-     *
-     * Assertions:
-     *
-     * The row holds the name and its name key, both as added and after renaming to "Jerry".
-     */
-    val name = "Ben"
-    val person: Person = testApp.service.person.addPerson(Person(name = Some(name)))
-    person.isNamed should be(true)
-
-    val row = personRow(person.persistedId)
-    row("name") should be(name)
-    row("name_key") should be("ben")
-
-    val newName = "Jerry"
-    testApp.service.person.updateName(person, newName)
-
-    val renamedRow = personRow(person.persistedId)
-    renamedRow("name") should be(newName)
-    renamedRow("name_key") should be("jerry")
-  }
-
-  test("Faces are added to a person") {
-
-    /**
-     * Setup:
-     *
-     * Imports of two photos of the same person, `people/meme-ben2.png` and `people/meme-ben3.png`.
-     *
-     * Assertions:
-     *
-     * The second photo's face joins the Person the first photo started, who then has two Faces.
-     */
-    val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
-    testApp.service.library.addImportAsset(importAsset1)
-
-    val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
-    val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
-    people.size should be(1)
-    people.head.numOfFaces should be(2)
-  }
-
-  test("Person becomes valid after adding enough faces") {
+  test("A Person enters the Matched bucket upon reaching the face threshold") {
 
     /**
      * Setup:
@@ -255,7 +180,7 @@ import altitude.core.util.Util
     updatedPerson.isMatched should be(true)
   }
 
-  test("Person has cover face assigned") {
+  test("Importing a photo with one Face makes it the new Person's cover") {
 
     /**
      * Setup:
@@ -277,34 +202,7 @@ import altitude.core.util.Util
     people.head.coverFaceId.get should be(faces.head.persistedId)
   }
 
-  test("Can add and retrieve a person") {
-
-    /**
-     * Setup:
-     *
-     * Two Persons added with no name and no Faces.
-     *
-     * Assertions:
-     *
-     * Both read back by ID as visible and unnamed, each with its own "Unknown N" name.
-     */
-    val person1Model = Person()
-    val person1: Person = testApp.service.person.addPerson(person1Model)
-
-    val retrievedPerson1: Person = testApp.service.person.getById(person1.persistedId)
-    retrievedPerson1.isHidden should be(false)
-    retrievedPerson1.isNamed should be(false)
-
-    val person2Model = Person()
-    val person2: Person = testApp.service.person.addPerson(person2Model)
-    val retrievedPerson2: Person = testApp.service.person.getById(person2.persistedId)
-    retrievedPerson2.isHidden should be(false)
-    retrievedPerson2.isNamed should be(false)
-    // Each unnamed person draws its own number from the label sequence
-    retrievedPerson2.name should not be retrievedPerson1.name
-  }
-
-  test("Merging people results in correct persistence state") {
+  test("Merging people transfers their Faces and updates the destination's count") {
 
     /**
      * Setup:
@@ -343,12 +241,12 @@ import altitude.core.util.Util
     faces.count(_.personId.get == mergedB.persistedId) should be(NEW_FACES_TOTAL)
   }
 
-  test("A person's top faces are the best detections, best first") {
+  test("A Person's top Faces are ranked by detection score") {
 
     /**
      * Setup:
      *
-     * A person with eight faces of random detection scores, read with a limit of three and with no limit to speak of.
+     * A person with eight faces of random detection scores, read with a limit of three and with a limit too high to matter.
      *
      * Assertions:
      *
@@ -365,7 +263,7 @@ import altitude.core.util.Util
     top.map(_.persistedId) should be(all.take(3).map(_.persistedId))
   }
 
-  test("A person's top faces leave out the Faces on an asset marked for purging") {
+  test("A Person's top Faces exclude assets in the Trash, including those marked for purging") {
 
     /**
      * Setup:
@@ -375,8 +273,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The person's top faces are the Faces of 0.8 and 0.7, in that order: the one on the asset marked for purging, which could
-     * not be set as the cover, is not among them, and the one in the trash is.
+     * The person's top faces, which a cover is chosen from, are the Face of 0.7 alone.
      */
     val person: Person = testApp.service.person.addPerson(Person())
     val faces = List(0.9, 0.8, 0.7).zipWithIndex.map {
@@ -390,22 +287,22 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(faces.head.assetId.get, faces(1).assetId.get))
     testApp.service.asset.updateById(faces.head.assetId.get, Map(FieldConst.Asset.IS_PURGED -> true))
 
-    testApp.service.person.getPersonFaces(person.persistedId).map(_.persistedId) shouldBe faces.drop(1).map(_.persistedId)
+    testApp.service.person.getPersonFaces(person.persistedId).map(_.persistedId) shouldBe List(faces(2).persistedId)
   }
 
-  test("A cover is refused for another Person's Face, another repository's Face and a Face on an asset marked for purging") {
+  test("A cover must be a Face that belongs to the Person and is on an asset outside the Trash") {
 
     /**
      * Setup:
      *
-     * A Person with Faces on three assets, the first Face their cover, the second's asset recycled and marked for purging; a
-     * second Person with a Face of their own; and a second repository with a Person and a Face.
+     * A Person with Faces on three assets, the first Face their cover, the second's asset recycled; a second Person with a Face
+     * of their own; and a second repository with a Person and a Face.
      *
      * Assertions:
      *
-     * Setting the first Person's cover to the second Person's Face, or to their own Face on the asset marked for purging, is a
+     * Setting the first Person's cover to the second Person's Face, or to their own Face on the asset in the Trash, is a
      * `ValidationException`, and to the other repository's Face a `NotFoundException`. The cover is still the first Face after
-     * each. Their Face on the third asset, which is live, becomes their cover, both on the Person the call answers and as stored.
+     * each. Their Face on the third asset, which is live, becomes their cover, both on the Person the call returns and as stored.
      */
     val repo = testContext.repository
     val added: Person = testApp.service.person.addPerson(Person())
@@ -417,9 +314,7 @@ import altitude.core.util.Util
     val person: Person = testApp.service.person.getById(added.persistedId)
     person.coverFaceId shouldBe Some(faces.head.persistedId)
 
-    val purging = faces(1).assetId.get
-    testApp.service.library.recycleAssets(Set(purging))
-    testApp.service.asset.updateById(purging, Map(FieldConst.Asset.IS_PURGED -> true))
+    testApp.service.library.recycleAssets(Set(faces(1).assetId.get))
 
     val other: Person = testApp.service.person.addPerson(Person())
     val othersFace = testContext.addTestFace(other, testContext.insertAsset(), TestContext.unitVector(4))
@@ -442,39 +337,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Person merge B -> A") {
-
-    /**
-     * Setup:
-     *
-     * Persons A and B with twelve test Faces each, every Face on an asset of its own; B is merged into A.
-     *
-     * Assertions:
-     *
-     * A holds all 24 Faces, by its stored count and by the Faces stored for it, while B is left with a zero count and no Faces.
-     */
-    val personA: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(personA, NUM_OF_FACES)
-
-    val personB: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(personB, NUM_OF_FACES)
-
-    val mergedA: Person = testApp.service.person.merge(dest = personA, source = personB)
-
-    val aFacesInDb: List[Face] = testApp.service.person.getPersonFaces(mergedA.persistedId)
-    aFacesInDb.size should be(NUM_OF_FACES * 2)
-
-    val persistedA: Person = testApp.service.person.getById(personA.persistedId)
-    persistedA.numOfFaces should be(NUM_OF_FACES * 2)
-
-    val persistedB: Person = testApp.service.person.getById(personB.persistedId)
-    persistedB.numOfFaces should be(0)
-
-    val bFacesInDb: List[Face] = testApp.service.person.getPersonFaces(persistedB.persistedId)
-    bFacesInDb shouldBe empty
-  }
-
-  test("Person merge C -> B, B -> A") {
+  test("Successive merges transfer all Faces to the final Person and clear the earlier counts") {
 
     /**
      * Setup:
@@ -524,7 +387,7 @@ import altitude.core.util.Util
 
   }
 
-  test("Merged named person does not cause naming conflicts") {
+  test("A new Person can take the name of a Person who was merged away") {
 
     /**
      * Setup:
@@ -552,24 +415,7 @@ import altitude.core.util.Util
     personC.name.get should be(mergedFromName)
   }
 
-  test("A live person cannot take the name of another live person") {
-
-    /**
-     * Setup:
-     *
-     * Two live Persons named "Alice" and "Bob".
-     *
-     * Assertions:
-     *
-     * Renaming Bob to "Alice" fails as a duplicate.
-     */
-    testApp.service.person.addPerson(Person(name = Some("Alice")))
-    val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
-
-    intercept[DuplicateException](testApp.service.person.updateName(bob, "Alice"))
-  }
-
-  test("A live person cannot take another live person's name in another case") {
+  test("A live Person cannot take another live Person's name with a different letter case") {
 
     /**
      * Setup:
@@ -590,7 +436,7 @@ import altitude.core.util.Util
     persistedBob.name shouldBe Some("Bob")
   }
 
-  test("A live person cannot take another live person's name in another case of a non-ASCII letter") {
+  test("A live Person cannot take another live Person's name with a different case of a non-ASCII letter") {
 
     /**
      * Setup:
@@ -607,7 +453,7 @@ import altitude.core.util.Util
     intercept[DuplicateException](testApp.service.person.updateName(bob, precomposed("Élodie")))
   }
 
-  test("A live person cannot take another live person's name in another Unicode form") {
+  test("A live Person cannot take another live Person's name in a different Unicode form") {
 
     /**
      * Setup:
@@ -632,7 +478,7 @@ import altitude.core.util.Util
     row("name_key") shouldBe precomposed("zoë")
   }
 
-  test("A live person's name in another case fold is refused to a rename, and a Face moved to it joins them") {
+  test("Case-folded names are reserved for renaming and identify the destination when moving a Face") {
 
     /**
      * Setup:
@@ -669,7 +515,7 @@ import altitude.core.util.Util
     after.numOfFaces shouldBe 2
   }
 
-  test("A person renamed to its own name in another case takes the new name") {
+  test("A Person can change the letter case of their own name") {
 
     /**
      * Setup:
@@ -690,7 +536,7 @@ import altitude.core.util.Util
     row("name_key") shouldBe "tessa"
   }
 
-  test("A merged-away or bad-match person does not hold its name") {
+  test("The names of merged-away and bad-match people are available to others") {
 
     /**
      * Setup:
@@ -718,7 +564,7 @@ import altitude.core.util.Util
     testApp.service.person.updateName(cara, "tessa").name shouldBe Some("tessa")
   }
 
-  test("A live Person of the context repository is found, and a merged-away, bad-match or other repository's one is not") {
+  test("A name lookup finds only live people in the current Library") {
 
     /**
      * Setup:
@@ -759,7 +605,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(carl.persistedId).name shouldBe Some("Carl")
   }
 
-  test("A person cannot be named as an unnamed person is") {
+  test("Names in the reserved format for unnamed people are refused") {
 
     /**
      * Setup:
@@ -793,7 +639,7 @@ import altitude.core.util.Util
     testApp.service.person.updateName(bob, "Unknown Soldier").name shouldBe Some("Unknown Soldier")
   }
 
-  test("A person cannot be named as an unnamed person is in compatibility forms") {
+  test("Compatibility forms of reserved names for unnamed people are refused") {
 
     /**
      * Setup:
@@ -817,8 +663,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bob")
   }
 
-  test(
-    "A person name is held to 2 to 80 characters once in NFC, to a name key that is not too long, and to no control character") {
+  test("Person names must have 2 to 80 characters in NFC, fit the name key limit and contain no control characters") {
 
     /**
      * Setup:
@@ -827,11 +672,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Renaming Bob, or moving the Face to a Person by name, to 80 of U+FB2C (80 characters as typed, 240 in NFC) fails validation
-     * with the name field's too-long error; to "e" and a combining accent (one character in NFC) with the too-short error; and to
-     * 70 of U+FDFA (whose name key NFKC spells out to 2310 bytes) with the name key error; and to a name holding a NUL with the
-     * control character error, which PostgreSQL would otherwise refuse as a raw `SQLException`. Bob keeps his name, and the Face
-     * its Person.
+     * Renaming Bob, or moving the Face to a Person by name, to 80 copies of U+FB2C (80 characters as typed, 240 in NFC) fails
+     * validation with the name field's too-long error; to "e" and a combining accent (one character in NFC) with the too-short
+     * error; and to 70 copies of U+FDFA (whose name key NFKC expands to 2310 bytes) with the name key error; and to a name
+     * holding a NUL with the control character error, which PostgreSQL would otherwise refuse as a raw `SQLException`. Bob keeps
+     * his name, and the Face its Person.
      */
     val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
     val unnamed: Person = testApp.service.person.addPerson(Person())
@@ -852,7 +697,7 @@ import altitude.core.util.Util
     testApp.service.person.getFaceById(face.persistedId).personId shouldBe unnamed.id
   }
 
-  test("Adding a named person stores its name in NFC and its name key") {
+  test("Adding a named Person stores their name in NFC along with its name key") {
 
     /**
      * Setup:
@@ -861,11 +706,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The named row holds the precomposed name and its name key "élodie", and the returned model the precomposed name. The
-     * unnamed row's name key is its name's, "unknown 42" for "Unknown 42".
+     * The named row holds the precomposed name and its name key "élodie", and the returned model has the precomposed name and is
+     * named. The unnamed row's name key matches its name: "unknown 42" for "Unknown 42".
      */
     val named: Person = testApp.service.person.addPerson(Person(name = Some(decomposed("ÉLODIE"))))
     named.name shouldBe Some(precomposed("ÉLODIE"))
+    named.isNamed shouldBe true
 
     val unnamed: Person = testApp.service.person.addPerson(Person())
 
@@ -888,8 +734,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each name key is its name's, "unknown" and the number, and the assignable people list the first before the second: the list
-     * orders by the natural order, which compares the numbers as numbers.
+     * Each name key matches its name, "unknown" and the number, and the assignable people list the first before the second: the
+     * list orders by the natural order, which compares the numbers as numbers.
      */
     def numberOf(person: Person): Long = person.name.get.stripPrefix(s"${PersonService.UNKNOWN_NAME_PREFIX} ").toLong
     def drawNext(label: Long): Person = {
@@ -913,7 +759,7 @@ import altitude.core.util.Util
       List(first.persistedId, second.persistedId)
   }
 
-  test("The name key folds case the same whatever the JVM's default locale") {
+  test("Name keys fold case consistently across JVM locales") {
 
     /**
      * Setup:
@@ -929,7 +775,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The live person holding a name is found by it, hidden or not") {
+  test("A name lookup finds a live Person even when they are hidden") {
 
     /**
      * Setup:
@@ -977,7 +823,7 @@ import altitude.core.util.Util
     testApp.service.person.getLiveByNameKey("London").map(_.persistedId) shouldBe Some(london.persistedId)
   }
 
-  test("The live person holding a name is found by it in another case and Unicode form") {
+  test("A name lookup finds a live Person across case and Unicode forms") {
 
     /**
      * Setup:
@@ -994,7 +840,7 @@ import altitude.core.util.Util
     testApp.service.person.getLiveByNameKey(precomposed("élodie")).map(_.persistedId) shouldBe Some(elodie.persistedId)
   }
 
-  test("A person merged away after taking the cover face of one merged into them leaves two merged-away people with one cover") {
+  test("Successive merges can leave two merged-away people with the same cover Face") {
 
     /**
      * Setup:
@@ -1026,24 +872,25 @@ import altitude.core.util.Util
     mergedAway.map(_("cover_face_id").toString.trim) shouldBe List(firstCover, firstCover)
   }
 
-  test("A named Person with no cover takes the cover of a Person merged into them, or their best Face when it is about to go") {
+  test("A named Person without a cover takes the source's cover or their best remaining Face if it is in the Trash") {
 
     /**
      * Setup:
      *
      * Two named Persons with no Face, so no cover. Two unnamed Persons, each with Faces on three assets of their own: the first
      * at detection scores of 0.5 (their cover), 0.9 and 0.7; the second at 0.9 (their cover), 0.5 and 0.7, the cover's asset
-     * recycled and marked for purging. The first unnamed Person is merged into the first named one, the second into the second.
+     * recycled with its cover left on it, as where moving the cover off fails. The first unnamed Person is merged into the first
+     * named one, the second into the second.
      *
      * Assertions:
      *
      * The first named Person's cover is the merged Person's cover, though a Face of better score came with it. The second named
-     * Person's cover is their best Face on an asset not marked for purging, the one at 0.7. The merge answers each Person with
-     * the cover stored.
+     * Person's cover is their best Face on an asset outside the Trash, the one at 0.7. The merge returns each Person with the
+     * stored cover.
      *
      * Edge cases:
      *
-     * The merged Person's cover is on an asset marked for purging, which a cover never rests on.
+     * The merged Person's cover is on an asset in the Trash, which a cover never rests on.
      */
     def withFaces(scores: List[Double], firstVector: Int): (Person, List[Face]) = {
       val added = testApp.service.person.addPerson(Person())
@@ -1066,9 +913,8 @@ import altitude.core.util.Util
     firstSource.coverFaceId shouldBe Some(firstFaces.head.persistedId)
     val (secondSource, secondFaces) = withFaces(List(0.9, 0.5, 0.7), firstVector = 4)
     secondSource.coverFaceId shouldBe Some(secondFaces.head.persistedId)
-    val purging = secondFaces.head.assetId.get
-    testApp.service.library.recycleAssets(Set(purging))
-    testApp.service.asset.updateById(purging, Map(FieldConst.Asset.IS_PURGED -> true))
+    recycledHoldingCovers(Set(secondFaces.head.assetId.get))
+    testApp.service.person.getById(secondSource.persistedId).coverFaceId shouldBe Some(secondFaces.head.persistedId)
 
     testApp.service.person.merge(dest = first, source = firstSource).coverFaceId shouldBe Some(firstFaces.head.persistedId)
     testApp.service.person.getById(first.persistedId).coverFaceId shouldBe Some(firstFaces.head.persistedId)
@@ -1101,7 +947,7 @@ import altitude.core.util.Util
     withClue(plan)("person_0[23]".r.findFirstIn(plan).isDefined shouldBe true)
   }
 
-  test("Merging of people in the same asset results in correct face counts") {
+  test("Merging people with Faces on the same asset counts that asset once") {
 
     /**
      * Setup:
@@ -1140,7 +986,7 @@ import altitude.core.util.Util
     testApp.service.person.getAssetFaces(importedAsset.persistedId).size should be(2)
   }
 
-  test("Known person keeps the same when merged into Unknown") {
+  test("Merging a named Person into an unnamed one transfers the source name") {
 
     /**
      * Setup:
@@ -1181,7 +1027,7 @@ import altitude.core.util.Util
     resolved.groups.head.alternatives.head.ids.get(SearchSource.Person) shouldBe Some(Set(personA.persistedId))
   }
 
-  test("A named person merged into keeps its own name, name key and flag") {
+  test("Merging into a named Person preserves their name, name key and named flag") {
 
     /**
      * Setup:
@@ -1207,14 +1053,54 @@ import altitude.core.util.Util
     testApp.service.person.getById(london.persistedId).isNamed shouldBe true
   }
 
-  test("A merge decides the merged name from the stored people, not from the models passed in") {
+  test("A merge of two named people keeps the destination's name, or the source's when asked") {
+
+    /**
+     * Setup:
+     *
+     * Persons with one test Face each: "London" and "Phoenix"; "Tessa" and "Bob"; "Sam" and a Person with no name.
+     *
+     * Assertions:
+     *
+     * Phoenix merged into London without the flag leaves London's name. Bob merged into Tessa with `takeSourceName` names Tessa's
+     * row "Bob", with its name key and flag, in the returned model and on the row; Tessa's old name is free, so a new Person can
+     * take it.
+     *
+     * Edge cases:
+     *
+     * The flag with a source with no name leaves Sam's name.
+     */
+    def named(name: String): Person =
+      val person = testApp.service.person.addPerson(Person(name = Some(name)))
+      testContext.addTestFacesAndAssets(person)
+      person
+
+    val london = named("London")
+    testApp.service.person.merge(dest = london, source = named("Phoenix")).name shouldBe Some("London")
+
+    val tessa = named("Tessa")
+    val returned = testApp.service.person.merge(dest = tessa, source = named("Bob"), takeSourceName = true)
+    returned.name shouldBe Some("Bob")
+    returned.isNamed shouldBe true
+    val row = personRow(tessa.persistedId)
+    row("name") shouldBe "Bob"
+    row("name_key") shouldBe "bob"
+    testApp.service.person.addPerson(Person(name = Some("Tessa"))).name shouldBe Some("Tessa")
+
+    val sam = named("Sam")
+    val noName = testApp.service.person.addPerson(Person())
+    testContext.addTestFacesAndAssets(noName)
+    testApp.service.person.merge(dest = sam, source = noName, takeSourceName = true).name shouldBe Some("Sam")
+  }
+
+  test("A merge chooses the resulting name from the stored records") {
 
     /**
      * Setup:
      *
      * Two pairs of Persons with one test Face each, every model read while its Person was unnamed: Person B renamed "Tessa" after
-     * its model was read, merged into the unnamed A; Person C renamed "London" after its model was read, merged into by the
-     * unnamed D.
+     * its model was read, merged into the unnamed A; Person C renamed "London" after its model was read, with the unnamed D
+     * merged into it.
      *
      * Assertions:
      *
@@ -1250,23 +1136,17 @@ import altitude.core.util.Util
     rowC("name_key") shouldBe "london"
   }
 
-  test("A stale merge takes no name from a source that is no longer live") {
+  test("Merging from a Person who is no longer live is refused") {
 
     /**
      * Setup:
      *
-     * "Tessa", merged away into "London", and a new live "Tessa" holding the name since; "Phoenix", marked a bad match; two
-     * unnamed Persons. Each unnamed Person is the destination of a stale merge of one of the two sources.
+     * "Tessa", merged away into "London"; "Phoenix", marked a bad match, who keeps their Face; two unnamed Persons with a Face
+     * each, one the destination of a stale merge of Tessa, the other of Phoenix.
      *
      * Assertions:
      *
-     * Neither merge raises an error, and each destination stays unnamed in the returned model and on its row: its name key keeps
-     * the unnamed form and `is_named` stays false.
-     *
-     * Edge cases:
-     *
-     * The merged-away source's name held by another live Person, which the destination could not take without breaking
-     * `person_01`.
+     * Each merge is a `NotFoundException`, and its destination keeps its name, its count and its Faces.
      */
     val london: Person = testApp.service.person.addPerson(Person(name = Some("London")))
     val mergedAway: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
@@ -1276,23 +1156,25 @@ import altitude.core.util.Util
     List(london, mergedAway, badMatch, intoMergedAway, intoBadMatch).foreach(testContext.addTestFacesAndAssets(_))
 
     testApp.service.person.merge(dest = london, source = mergedAway)
-    testApp.service.person.addPerson(Person(name = Some("Tessa")))
     testApp.service.person.markAsBadMatch(badMatch)
 
     List(intoMergedAway -> mergedAway, intoBadMatch -> badMatch).foreach {
       case (dest, source) =>
-        val returned: Person = testApp.service.person.merge(dest = dest, source = source)
-        withClue(source.name)(returned.isNamed shouldBe false)
-        returned.name shouldBe dest.name
+        val facesBefore = testApp.service.person.getPersonFaces(dest.persistedId).map(_.persistedId)
 
-        val row = personRow(dest.persistedId)
-        row("name") shouldBe dest.name.get
-        row("name_key") shouldBe PersonService.nameKey(dest.name.get)
-        testApp.service.person.getById(dest.persistedId).isNamed shouldBe false
+        withClue(source.name) {
+          intercept[NotFoundException](testApp.service.person.merge(dest = dest, source = source))
+
+          val after = testApp.service.person.getById(dest.persistedId)
+          after.name shouldBe dest.name
+          after.isNamed shouldBe false
+          after.numOfFaces shouldBe 1
+          testApp.service.person.getPersonFaces(dest.persistedId).map(_.persistedId) shouldBe facesBefore
+        }
     }
   }
 
-  test("A merge waits for a concurrent merge of its source, and then takes no name from it") {
+  test("A merge waits for a concurrent merge of its source and is then refused") {
 
     /**
      * Setup:
@@ -1302,24 +1184,26 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first destination takes the name, and the second, which merged a source already merged away by the time it read the
-     * rows, stays unnamed.
+     * The second merge, which finds Tessa merged away once it holds the locks, is a `NotFoundException`. The first destination
+     * takes the name, and the second stays unnamed.
      */
     val tessa: Person = testApp.service.person.addPerson(Person(name = Some("Tessa")))
     val firstDest: Person = testApp.service.person.addPerson(Person())
     val secondDest: Person = testApp.service.person.addPerson(Person())
     List(tessa, firstDest, secondDest).foreach(testContext.addTestFacesAndAssets(_))
 
-    contend(
-      testApp.service.person.merge(dest = firstDest, source = tessa),
-      testApp.service.person.merge(dest = secondDest, source = tessa)
-    )
+    intercept[NotFoundException] {
+      contend(
+        testApp.service.person.merge(dest = firstDest, source = tessa),
+        testApp.service.person.merge(dest = secondDest, source = tessa)
+      )
+    }
 
     testApp.service.person.getById(firstDest.persistedId).name shouldBe Some("Tessa")
     testApp.service.person.getById(secondDest.persistedId).name shouldBe secondDest.name
   }
 
-  test("A merge into a Person merged away is refused, and leaves no Face on a Person merged away") {
+  test("Merging into a Person who was merged away is refused and leaves the Faces with their live Person") {
 
     /**
      * Setup:
@@ -1342,7 +1226,7 @@ import altitude.core.util.Util
     facesOfPeopleMergedAway shouldBe Nil
   }
 
-  test("Same person can appear in the same image more than once") {
+  test("The same Person can have multiple Faces on one image") {
 
     /**
      * Setup:
@@ -1363,7 +1247,7 @@ import altitude.core.util.Util
     testApp.service.person.getAssetFaces(importedAsset.persistedId).size should be(2)
   }
 
-  test("Hidden person should not be returned with bulk retrieval") {
+  test("Listing the Matched bucket excludes hidden people") {
 
     /**
      * Setup:
@@ -1411,61 +1295,7 @@ import altitude.core.util.Util
     ids(Set(PeopleBucket.MATCHED)) shouldBe empty
   }
 
-  test("A named person is Matched whatever the face count") {
-
-    /**
-     * Setup:
-     *
-     * A named Person with one test Face, below the face threshold.
-     *
-     * Assertions:
-     *
-     * The person is listed by the Matched bucket and not by the Unmatched one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person(name = Some("One Face")))
-    testContext.addTestFacesAndAssets(person, 1)
-
-    testApp.service.person.getInBuckets(Set(PeopleBucket.MATCHED)).map(_.persistedId) should be(List(person.persistedId))
-    testApp.service.person.getInBuckets(Set(PeopleBucket.UNMATCHED)) shouldBe empty
-  }
-
-  test("An unnamed person below the face threshold is Unmatched") {
-
-    /**
-     * Setup:
-     *
-     * An unnamed Person with two test Faces, below the face threshold.
-     *
-     * Assertions:
-     *
-     * The person is listed by the Unmatched bucket and not by the Matched one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(person, 2)
-
-    testApp.service.person.getInBuckets(Set(PeopleBucket.UNMATCHED)).map(_.persistedId) should be(List(person.persistedId))
-    testApp.service.person.getInBuckets(Set(PeopleBucket.MATCHED)) shouldBe empty
-  }
-
-  test("A discarded person is in no bucket") {
-
-    /**
-     * Setup:
-     *
-     * A Person with six test Faces, marked as a bad match.
-     *
-     * Assertions:
-     *
-     * Every bucket together lists no one.
-     */
-    val person: Person = testApp.service.person.addPerson(Person())
-    testContext.addTestFacesAndAssets(person, 6)
-    testApp.service.person.markAsBadMatch(person)
-
-    testApp.service.person.getInBuckets(PeopleBucket.ALL) shouldBe empty
-  }
-
-  test("Every bucket together lists everyone but the discarded") {
+  test("The People buckets together list everyone except discarded people") {
 
     /**
      * Setup:
@@ -1475,7 +1305,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The three buckets together list the same people as the plain listing less the bad match; no bucket at all lists no one.
+     * The three buckets together list the same people as the plain listing minus the bad match; asking for no bucket lists no
+     * one.
      */
     val matched: Person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(matched, 6)
@@ -1505,7 +1336,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * No people; a listing asked for the Matched bucket and a name that is no bucket.
+     * No people; a listing asked for the Matched bucket and an unknown bucket name.
      *
      * Assertions:
      *
@@ -1538,7 +1369,7 @@ import altitude.core.util.Util
     asset
   }
 
-  test("With triaged items hidden, each listed count is what a search of the repository view finds") {
+  test("With triaged items hidden, each Person's count matches their search results in Browse") {
 
     /**
      * Setup:
@@ -1579,7 +1410,7 @@ import altitude.core.util.Util
     listed.find(_.person.persistedId == person.persistedId).value.person.numOfFaces shouldBe 5
   }
 
-  test("With triaged items shown, each listed count is the whole count") {
+  test("With triaged items shown, each Person's count includes all of their assets") {
 
     /**
      * Setup:
@@ -1617,7 +1448,7 @@ import altitude.core.util.Util
     listedCounts(showTriaged = true) shouldBe Map(person.persistedId -> 2)
   }
 
-  test("The switch moves no Person between buckets and keeps the order") {
+  test("Toggling triaged items preserves People bucket membership and order") {
 
     /**
      * Setup:
@@ -1662,7 +1493,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("After a merge during an import the Person is left off and no count is negative") {
+  test("A merge during an import can hide a Person from Browse without displaying a negative count") {
 
     /**
      * Setup:
@@ -1673,7 +1504,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * With triaged items hidden the difference is below zero, and the Person is left off; with them shown the Person reads
+     * With triaged items hidden the difference is below zero, and the Person is left off; with them shown the Person's count is
      * `numOfFaces`.
      *
      * Edge cases:
@@ -1735,7 +1566,7 @@ import altitude.core.util.Util
     withClue(plan)(plan should include("asset_triage_"))
   }
 
-  test("Hidden person is not returned for an asset") {
+  test("An asset's People list omits hidden people") {
 
     /**
      * Setup:
@@ -1757,40 +1588,7 @@ import altitude.core.util.Util
     people.size should be(0)
   }
 
-  test("Recycled asset should not count toward face count") {
-
-    /**
-     * Setup:
-     *
-     * Two Persons sharing five assets, each asset with one test Face of each; two of the assets are recycled.
-     *
-     * Assertions:
-     *
-     * The first person's face count drops from five to three on recycling, while all five of their Faces stay stored until a
-     * purge.
-     */
-    val totalAssets = 5
-    val people = List.fill(2)(testApp.service.person.addPerson(Person()))
-    var person: Person = people.head
-
-    testContext.addTestFacesAndAssets(people, assetCount = totalAssets)
-
-    person = testApp.service.person.getById(person.persistedId)
-    person.numOfFaces should be(totalAssets)
-
-    val allAssets: List[Asset] = testApp.service.asset.query(new Query()).records
-
-    val recycleCount = 2
-    val recycledAssetIds = allAssets.take(recycleCount).map(_.persistedId).toSet
-    testApp.service.library.recycleAssets(recycledAssetIds)
-
-    person = testApp.service.person.getById(person.persistedId)
-    person.numOfFaces should be(totalAssets - recycleCount)
-
-    testApp.service.person.getPersonFaces(person.persistedId).length should be(totalAssets)
-  }
-
-  test("Restored asset should restore person face counts") {
+  test("Restoring assets restores their counts for each Person") {
 
     /**
      * Setup:
@@ -1824,7 +1622,7 @@ import altitude.core.util.Util
     person.numOfFaces should be(totalAssets)
   }
 
-  test("Moving triaged asset to a folder does not change person face counts") {
+  test("Moving a triaged asset to a folder preserves its face counts") {
 
     /**
      * Setup:

@@ -1,0 +1,66 @@
+/* User Preferences' Keyboard shortcuts tab: Reset all, a group to a screen laid out as the Settings form's are
+   (htmx/settings_form.css), then the focused controls' table */
+#shortcuts p {
+  margin: 0;
+}
+
+#resetShortcutsBtn {
+  justify-self: end;
+}
+
+/* A row spans the tab: the words take what the keys leave, the keys keep the right edge on one line */
+#shortcuts .form-group {
+  grid-template-columns: 1fr max-content;
+  column-gap: var(--space-9);
+}
+
+#shortcuts .control {
+  display: flex;
+  justify-content: end;
+  white-space: nowrap;
+}
+
+/* A shortcut's keys in the list: pills, filled as the nav's counts are, the size of the labels. A key in running text
+   keeps the kbd box. */
+#shortcuts :is(.control, td.keys) kbd {
+  padding: var(--chip-padding);
+  border: none;
+  border-radius: var(--chip-border-radius);
+  background-color: var(--theme-accent);
+  color: var(--theme-on-accent);
+  font-size: var(--font-size-medium);
+}
+
+/* After the keys of a shortcut that cannot change */
+#shortcuts .fa-lock {
+  margin-left: var(--space-3);
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xs);
+}
+
+#shortcuts table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#shortcuts :is(th, td) {
+  padding: var(--space-3) var(--panel-padding);
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  text-align: left;
+  vertical-align: top;
+}
+
+#shortcuts th {
+  color: var(--theme-neutral-3);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Sized as the Detail panel's list of keys */
+#shortcuts kbd {
+  font-size: var(--font-size-small);
+}
+
+/* A shortcut's keys stay on one line */
+#shortcuts td.keys {
+  white-space: nowrap;
+}

@@ -14,7 +14,7 @@ const { effectiveLevel, lensPlacement, paintedCenter, steppedLevel, wheelStepper
 
 const LEVELS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]
 
-test("A wheel's notch is one rung, and a swipe climbs as far as it scrolls", () => {
+test("A mouse wheel notch moves one zoom step and trackpad scrolling can move several", () => {
     const steps = wheelStepper()
     // A mouse notch in Chrome, up then down
     assert.equal(steps(-WHEEL_STEP_PX), 1)
@@ -33,7 +33,7 @@ test("A wheel's notch is one rung, and a swipe climbs as far as it scrolls", () 
     assert.equal(steppedLevel(LEVELS, 1, -12), 0.5)
 })
 
-test("A turn of direction starts the sum again, and a wheel in lines or pages steps by the same distance", () => {
+test("Reversing direction resets accumulated scrolling, and line and page wheel events move by the same amount", () => {
     const steps = wheelStepper()
     // A trackpad's fine delta
     assert.equal(steps(-60.5), 0)
@@ -45,7 +45,7 @@ test("A turn of direction starts the sum again, and a wheel in lines or pages st
     assert.equal(wheelStepper()(1, 2), -1)
 })
 
-test("A pause ends a gesture, so what it scrolled short of a rung does not carry into the next", () => {
+test("A pause ends the gesture and clears scroll distance accumulated below one step", () => {
     const steps = wheelStepper()
     assert.equal(steps(-30.5, 0, 0), 0)
     assert.equal(steps(-30.5, 0, 50), 0)
@@ -57,7 +57,7 @@ test("A pause ends a gesture, so what it scrolled short of a rung does not carry
     assert.equal(paused(-40.5, 0, WHEEL_IDLE_MS + 1), 0)
 })
 
-test("A mouse wheel's notch is a rung whatever its size, while a trackpad's deltas add up", () => {
+test("A mouse wheel notch moves one step regardless of delta size, while trackpad deltas accumulate", () => {
     // Chrome at 125% page zoom: a notch is 80 px, and each still steps once
     const zoomed = wheelStepper()
     assert.deepEqual([0, 10, 20].map((at) => zoomed(-80, 0, at)), [1, 1, 1])
@@ -67,14 +67,14 @@ test("A mouse wheel's notch is a rung whatever its size, while a trackpad's delt
     assert.deepEqual([0, 5, 10, 15].map((at) => swipe(-30, 0, at)), [0, 0, 0, 1])
 })
 
-test("A level at or below the pane's own scale shows the next rung above it, in device pixels", () => {
+test("A zoom level at or below the pane scale uses the next higher step in device pixels", () => {
     // A pane showing a 6,000 px original 1,500 CSS px wide on a 2x display: 0.5 device pixels per original pixel
     assert.equal(effectiveLevel(LEVELS, 0.5, 0.25 * 2), 1)
     assert.equal(effectiveLevel(LEVELS, 1, 0.5), 1)
     assert.equal(effectiveLevel(LEVELS, 1, 4), 4)
 })
 
-test("At 100% each original pixel is one device pixel, laid on the device grid at any display scaling", () => {
+test("At 100%, each source pixel lines up with one device pixel at any display scale", () => {
     const placement = (ratio, level = 1) =>
         lensPlacement({
             center: { x: 300.3, y: 200.7 },
@@ -133,7 +133,7 @@ test("At 100% each original pixel is one device pixel, laid on the device grid a
     assert.equal(twice.level, "200%")
 })
 
-test("The keyboard's lens is at the center of the painted image, letterbox bars aside", () => {
+test("The keyboard Loupe centers on the rendered image, excluding the letterbox bars", () => {
     // A 4000x3000 original painted at a tenth, 50 px in from the pane's left edge
     assert.deepEqual(paintedCenter({ left: 50, top: 0, fit: 0.1 }, { width: 4000, height: 3000 }), { x: 250, y: 150 })
     // A portrait one, 20 px down

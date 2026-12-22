@@ -4,10 +4,11 @@ import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
 
 /**
- * A folder or a Location as the advanced search panel names it, `path` running from the top level down to its own name. A
- * folder's path leaves out the root; a Location's opens with its Category, when it has one.
+ * A folder or a Location named by its path, from the top level down to its own name. A folder's path leaves out the root; a
+ * Location's opens with its Category, when it has one. `externalFolderId` is of a filter's folder, where that is in an External
+ * folder.
  */
-case class NamedPath(id: String, path: List[String]):
+case class NamedPath(id: String, path: List[String], externalFolderId: Option[String] = None):
 
   def ancestors: List[String] = path.init
 

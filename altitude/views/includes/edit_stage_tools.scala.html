@@ -1,3 +1,5 @@
+@import altitude.core.ShortcutHints
+@import altitude.core.models.Shortcuts
 @()
 
 @* The Edit's tools over Asset detail's stage, driven by js/edit/edit-panel.js and js/edit/crop-tool.js since they sit
@@ -28,7 +30,7 @@
     <svg id="levelLine" aria-hidden="true" hidden><line></line></svg>
 </div>
 <div id="editBar" role="toolbar" aria-label="Edit changes" hidden>
-    <button type="button" class="action-button small crop-only" data-app-crop-guide title="Cycle the guide (O)">Guide: <span data-app-crop-guide-name>Thirds</span></button>
+    <button type="button" class="action-button small crop-only" data-app-crop-guide title="Cycle the guide (@ShortcutHints.text(Shortcuts.Id.CROP_GUIDE))">Guide: <span data-app-crop-guide-name>Thirds</span></button>
     <span class="crop-size crop-only" data-app-crop-size></span>
     <button type="button" class="action-button small" data-app-edit-cancel>Cancel <kbd>Esc</kbd></button>
     <span class="edit-held-count" data-app-edit-held-count role="status" hidden></span>

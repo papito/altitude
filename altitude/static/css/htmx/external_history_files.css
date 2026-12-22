@@ -1,0 +1,53 @@
+/* Match the path lists in external_folder_dialog.css. */
+#externalHistory .files {
+  display: grid;
+  row-gap: var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-hairline) var(--panel-border-color);
+  border-radius: var(--radius);
+  background-color: var(--theme-neutral-2);
+}
+
+#externalHistory .purge-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+#externalHistory :is(.purge-all, .none) {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#externalHistory .files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+#externalHistory .files li + li {
+  border-top: var(--border-hairline) var(--panel-border-color);
+}
+
+#externalHistory .files .fate {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#externalHistory .files .back .fate {
+  color: var(--success-color);
+}
+
+#externalHistory .files .recoverable .fate {
+  color: var(--warning-color);
+}
+
+#externalHistory .files small {
+  grid-column: 1 / -1;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}

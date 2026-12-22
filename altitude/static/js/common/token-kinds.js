@@ -2,7 +2,7 @@
  * The kind of value a `:root` token of `core.css` holds and the style guide group it is shown in.
  * A color is a theme color (the palette), a standalone one (semantic, shadow ink, Histogram
  * channels) or derived from those. A length is a spacing step, a role that references a step, or a
- * size.
+ * size, which the style guide does not show.
  */
 
 const BORDER_STYLES =
@@ -78,6 +78,7 @@ export const OTHER_KIND = { kind: "other", sampleProperties: [] }
 
 // Every color outside these two groups is derived from them
 const THEME_COLOR = /^--theme-/
+// Repeated by the `status` section of `js/design-tweaks.js`
 const STANDALONE_COLOR =
     /^--(?:(?:success|warning|error|info)-.+|shadow-color|histogram-(?:red|green|blue))$/
 // A length that references a spacing step is a role, any other a size

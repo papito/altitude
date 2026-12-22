@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -16,7 +15,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class FolderActionController(using logger: Logger) extends BaseController:
+class FolderActionController extends BaseController:
   private val prefix = "htmx/folder"
 
   /** The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged folder */
@@ -59,8 +58,9 @@ class FolderActionController(using logger: Logger) extends BaseController:
 
   /**
    * The Move to folder dialog in its form of picked assets; over a whole search `BatchController.confirmDialog` answers it. It
-   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]). Its form
-   * carries the view back to the move: a new folder made in Triage is a Triaged folder.
+   * lists the Triaged folders with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]), and never
+   * an External folder, which nothing is moved into. Its form carries the view back to the move: a new folder made in Triage is a
+   * Triaged folder.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -70,7 +70,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
     val showTriaged = offersTriaged(view, triaged)
     htmlResponse(
       htmx.html.move_to_folder_dialog(
-        App.altitude.service.folder.getTree(showTriaged),
+        App.altitude.service.folder.getDestinationTree(showTriaged),
         offersTriaged = showTriaged,
         fromTriage = openedInTriage(view)))
 
@@ -81,75 +81,69 @@ class FolderActionController(using logger: Logger) extends BaseController:
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
   /**
-   * A parent that is no folder of the repository, or one in the Trash, is a form error, as a refused name is, not a 404 or 409.
-   * The folder is a Triaged folder when the form's view is Triage's. In any other view a name a Triaged folder holds there adds
-   * nothing and takes that folder into Browse, which the success detail says (`addedDetail`).
+   * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is
+   * no folder of the repository, one in the Trash, or one of an External folder is a form error, as a refused name is, not a 404
+   * or 409. The folders are Triaged folders when the form's view is Triage's. In any other view a name a Triaged folder holds
+   * there adds nothing and takes that folder into Browse, which the success detail says (`FolderForm.adoptedNames`).
    */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Folder.add.path)
   def htmxAddFolder(repoId: String)(using request: Request): Response[String] =
-    val form = FolderForm.scrubbed(unscrubbedJson.get)
-    val fromTriage = submittedInTriage(form)
+    answering {
+      val form = FolderForm.scrubbed(unscrubbedJson.get)
+      val fromTriage = submittedInTriage(form)
 
-    val added = FolderForm.added(form, Api.Field.Folder.PARENT_ID) {
-      (name, parentId) => App.altitude.service.folder.addOrAdopt(name, Some(parentId), fromTriage)
+      FolderForm.addedAll(form, fromTriage) match
+        case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
+        case Left(errors) =>
+          logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
+          val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
+            fieldErrors = errors,
+            formJson = form,
+            // The form names its parent, but for a request that no page made
+            parentId = fieldText(form, Api.Field.Folder.PARENT_ID),
+            fromTriage = fromTriage
+          )
+          dialogFormValidationResponse(payload)
     }
-    added match
-      case Right(folder) => dialogSuccessResponse(addedDetail(folder.adopted, folder.row.name))
-      case Left(errors) =>
-        logger.debug(s"Not adding the folder: ${errors.mkString(", ")}")
-        val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
-          fieldErrors = errors,
-          formJson = form,
-          parentId = form(Api.Field.Folder.PARENT_ID).str,
-          fromTriage = fromTriage
-        )
-        dialogFormValidationResponse(payload)
 
-  /** The root folder is a 409 */
+  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Folder.rename.path)
   def htmxRenameFolder(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
-
-    def responseWithValidationErrors(errors: Map[String, String], folderId: String): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
-        title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
-        fieldErrors = errors,
-        formJson = jsonIn,
-        id = folderId
-      )
-      dialogFormValidationResponse(payload)
-
-    try FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap, folderId = jsonIn(Api.Field.ID).str)
-
-    val newName = jsonIn(Api.Field.Folder.NAME).str
-    val folderId = jsonIn(Api.Field.ID).str
-
     answering {
+      val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
+      val folderId = fieldText(jsonIn, Api.Field.ID)
+
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
+          title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
+          fieldErrors = errors,
+          formJson = jsonIn,
+          id = folderId
+        )
+        dialogFormValidationResponse(payload)
+
       try
+        FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
+        val newName = fieldText(jsonIn, Api.Field.Folder.NAME)
         App.altitude.service.folder.rename(folderId = folderId, newName = newName)
         cask.Response(newName, 200, Seq(("Content-Type", "text/html")))
       catch
-        // The name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, folderId = folderId)
-        case ex: DuplicateException =>
-          responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)), folderId = folderId)
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
+        case ex: DuplicateException => responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)))
     }
 
-  /** A destination that is not the repository's is a 400, not a 404 */
+  /** A destination that is not the repository's is a 400, not a 404. A folder of an External folder at either end is a 409. */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/move")
   def htmxMoveFolder(repoId: String, movedFolderId: String, newParentId: String)(using request: Request): Response[String] =
     logger.trace(s"Moving folder $movedFolderId to $newParentId")
 
-    // A folder cannot be moved under itself
     if movedFolderId == newParentId then return cask.Response("", 400, Seq(("Content-Type", "text/html")))
 
     answering {
@@ -161,7 +155,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
           cask.Response(FolderForm.nameTaken(ex), 409, Seq(("Content-Type", "text/html")))
     }
 
-  /** The root folder is a 409 */
+  /** The root folder and a folder of an External folder are a 409 */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Folder.delete.path)

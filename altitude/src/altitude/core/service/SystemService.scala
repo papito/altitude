@@ -76,7 +76,7 @@ class SystemService(val app: Altitude):
 
       val repo: Repository = app.service.repository.addRepository(
         name = repositoryName,
-        fileStoreType = Const.StorageEngineName.FS // hard default for now
+        fileStoreType = Const.StorageEngineName.FS
       )
 
       RequestContext.repository.value = Some(repo)

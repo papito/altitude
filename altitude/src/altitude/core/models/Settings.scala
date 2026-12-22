@@ -7,7 +7,6 @@ import scala.util.Try
 import altitude.core.Const
 import altitude.core.util.ImageMeasurement
 
-/** The sections of the Settings screen */
 enum SettingGroup(val label: String):
   case FaceDetection extends SettingGroup("Face detection")
   case FaceRecognition extends SettingGroup("Face recognition and quality")
@@ -20,6 +19,10 @@ enum SettingGroup(val label: String):
 /** A Live setting is used from the next operation that reads it; a Restart setting from the next server start */
 enum SettingKind:
   case Live, Restart
+
+/** A Server setting holds for the whole server; a Library setting for each Library, which may override the Default */
+enum SettingScope:
+  case Server, Library
 
 /** What a Setting's text must be. `error` is why a text is not one, or nothing when it is. */
 enum SettingType:
@@ -44,12 +47,12 @@ enum SettingType:
     case Decimal(min, max, minExclusive, maxExclusive) =>
       number(text) match
         // What a JVM reads as a number and a Setting does not take is refused for how it is written, not as no number
-        case None if text.toDoubleOption.exists(_.isFinite) => Some("Must be a plain decimal, with no exponent")
+        case None if text.toDoubleOption.exists(_.isFinite) => Some("Use decimal notation, such as 0.001.")
         case None => Some("Must be a number")
         case Some(value) if value < min || (minExclusive && value == min) =>
-          Some(if minExclusive then s"Must be above ${SettingType.bound(min)}" else s"Must be at least ${SettingType.bound(min)}")
+          Some(if minExclusive then s"Must be above ${SettingType.plain(min)}" else s"Must be at least ${SettingType.plain(min)}")
         case Some(value) if value > max || (maxExclusive && value == max) =>
-          Some(if maxExclusive then s"Must be below ${SettingType.bound(max)}" else s"Must be at most ${SettingType.bound(max)}")
+          Some(if maxExclusive then s"Must be below ${SettingType.plain(max)}" else s"Must be at most ${SettingType.plain(max)}")
         case _ => None
     case Integer(min, max) =>
       number(text) match
@@ -65,7 +68,7 @@ enum SettingType:
       val uri = Try(URI.create(text)).toOption
       val scheme = uri.flatMap(uri => Option(uri.getScheme)).map(_.toLowerCase)
       Option.unless((scheme.contains("http") || scheme.contains("https")) && uri.exists(_.getHost != null))(
-        "Must be an http or https URL")
+        "Use an HTTP or HTTPS URL.")
 
   /** Whether two valid texts mean the same value: a number by its value, anything else by its text */
   def same(a: String, b: String): Boolean = this match
@@ -79,8 +82,8 @@ object SettingType:
    */
   private val PLAIN_DECIMAL = """[+-]?(\d+\.?\d*|\.\d+)""".r
 
-  // A whole bound reads as one: "255", not "255.0"
-  private def bound(value: Double): String = if value == value.toLong then value.toLong.toString else value.toString
+  /** A number as a Setting's text, in plain notation: `255`, not `255.0`, and `0.00002`, not `2.0E-5` */
+  def plain(number: Double): String = BigDecimal(number).bigDecimal.stripTrailingZeros.toPlainString
 
 /** `engine` names the one database engine a Setting applies to, when not both. Its default is its row's `default_value`. */
 case class SettingDef(
@@ -90,32 +93,132 @@ case class SettingDef(
     help: String,
     valueType: SettingType,
     kind: SettingKind = SettingKind.Live,
-    engine: Option[String] = None)
+    engine: Option[String] = None,
+    scope: SettingScope = SettingScope.Library)
+
+/** How the value of a rule's field must stand to that of its other */
+enum Relation:
+  /** At least `times` the other; with `orZero`, 0 also holds */
+  case AtLeast(times: Int = 1, orZero: Boolean = false)
+  case Under
+
+  def holds(field: Double, other: Double): Boolean = this match
+    case AtLeast(times, orZero) => (orZero && field == 0) || field >= times * other
+    case Under => field < other
+
+/** What a rule asks of one side, for the other side's value: `n` or higher, `n` or lower, over or under `n` */
+case class Bound(n: Double, kind: Bound.Kind):
+  import Bound.Kind.*
+
+  def words: String = kind match
+    case AtLeast => s"${SettingType.plain(n)} or higher"
+    case AtMost => s"${SettingType.plain(n)} or lower"
+    case Over => s"over ${SettingType.plain(n)}"
+    case Under => s"under ${SettingType.plain(n)}"
+
+  /** Whether a value that meets this bound also meets `other`, a bound of the same kind */
+  def implies(other: Bound): Boolean = kind match
+    case AtLeast | Over => n >= other.n
+    case AtMost | Under => n <= other.n
+
+object Bound:
+  enum Kind:
+    case AtLeast, AtMost, Over, Under
 
 /**
- * A rule between two numeric Settings: `holds(value of field, value of other)`. Judged only when both pass their own rules, and
- * reported against `field`, or, with an `otherMessage`, against `other` when only `other` was submitted: the value that broke the
- * rule is the one just typed.
+ * A rule between two numeric Settings: how the value of `field` must stand to that of `other`. Judged only when both pass their
+ * own rules, and reported against `field`, or, with an `otherMessage`, against `other` when only `other` changed: the value that
+ * broke the rule is the one just typed.
  */
-case class CrossRule(
-    field: String,
-    other: String,
-    holds: (Double, Double) => Boolean,
-    message: String,
-    otherMessage: Option[String] = None)
+case class CrossRule(field: String, other: String, relation: Relation, message: String, otherMessage: Option[String] = None):
+
+  def holds(fieldValue: Double, otherValue: Double): Boolean = relation.holds(fieldValue, otherValue)
+
+  /** What `field` must be for `otherValue`, besides the 0 that `orZero` allows */
+  def fieldBound(otherValue: Double): Bound = relation match
+    case Relation.AtLeast(times, _) => Bound(times * otherValue, Bound.Kind.AtLeast)
+    case Relation.Under => Bound(otherValue, Bound.Kind.Under)
+
+  /** What `other` must be for `fieldValue`: a whole number where `other` is one */
+  def otherBound(fieldValue: Double): Bound = relation match
+    case Relation.AtLeast(times, _) =>
+      val most = Settings.byName(other).valueType match
+        case SettingType.Integer(_, _) => math.floor(fieldValue / times)
+        case _ => fieldValue / times
+      Bound(most, Bound.Kind.AtMost)
+    case Relation.Under => Bound(fieldValue, Bound.Kind.Over)
 
 /**
- * An immutable typed snapshot of the `setting` table, replaced whole on every load and save; the companion is the registry. Both
- * maps are keyed by name and hold valid text for every registered Setting.
+ * An immutable snapshot of the `setting` table, the Defaults, replaced whole on every load and save; the companion is the
+ * registry. Both maps are keyed by name and hold valid text for every registered Setting.
  */
 case class Settings(private val text: Map[String, String], private val defaults: Map[String, String]):
-  import Settings.*
 
   def value(name: String): String = text(name)
 
   def default(name: String): String = defaults(name)
 
-  private def number(name: String): Double = byName(name).valueType.number(text(name)).get
+  val server: ServerSettings = ServerSettings(text)
+
+  /** The values of a Library that overrides some of the Defaults, with valid text by name */
+  def libraryWith(overrides: Map[String, String]): LibrarySettings = LibrarySettings(text ++ overrides)
+
+/** The typed values of the Settings of one scope, read from valid text by name */
+sealed abstract class ScopedSettings(scope: SettingScope, values: Map[String, String]):
+
+  // Every accessor reads through here, so one that reads a Setting of the other scope fails at the first load
+  protected def text(name: String): String =
+    require(Settings.byName(name).scope == scope, s"[$name] is not a $scope setting")
+    values(name)
+
+  protected def number(name: String): Double = Settings.byName(name).valueType.number(text(name)).get
+
+/** The Server settings, which hold for the whole server */
+final class ServerSettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Server, values):
+  import Settings.*
+
+  val faceRecognitionHnswEfSearch: Int = number(FACE_RECOGNITION_HNSW_EF_SEARCH).toInt
+  val mapTileUrl: String = text(MAP_TILE_URL)
+  val mapTileAttribution: String = text(MAP_TILE_ATTRIBUTION)
+  val mapGeocoderEnabled: Boolean = text(MAP_GEOCODER_ENABLED) == "true"
+  val mapGeocoderUrl: String = text(MAP_GEOCODER_URL)
+
+  /** Seconds */
+  val dbPostgresReadStatementTimeout: Int = number(DB_POSTGRES_READ_STATEMENT_TIMEOUT).toInt
+
+  /** Seconds */
+  val pipelineShutdownTimeout: Int = number(PIPELINE_SHUTDOWN_TIMEOUT).toInt
+
+  /** 0 means what the machine affords, see `util.ImportParallelism` */
+  val importParallelism: Int = number(IMPORT_PARALLELISM).toInt
+
+  /** Days an Import stays in the Import history; 0 keeps every Import */
+  val importHistoryDays: Int = number(IMPORT_HISTORY_DAYS).toInt
+
+  /** Minutes between two scans of the Watch folders */
+  val watchFolderScanInterval: Int = number(WATCH_FOLDER_SCAN_INTERVAL).toInt
+
+  /** Minutes between two scans of the External folders */
+  val externalFolderScanInterval: Int = number(EXTERNAL_FOLDER_SCAN_INTERVAL).toInt
+
+  /** From how many files on that are gone at once an External folder is put on a Removal hold */
+  val externalFolderRemovalLimit: Int = number(EXTERNAL_FOLDER_REMOVAL_LIMIT).toInt
+
+  /**
+   * Days for which an asset removed from an External folder can come back, counted from its removal by the value as it is now, so
+   * a change applies to every Recoverable asset
+   */
+  val externalFolderRecoveryDays: Int = number(EXTERNAL_FOLDER_RECOVERY_DAYS).toInt
+
+  /**
+   * Days for which an entry stays in the External folder history, or longer while an asset of it is a Recoverable asset; 0 keeps
+   * every entry. Never less than [[externalFolderRecoveryDays]] but at 0
+   */
+  val externalFolderHistoryDays: Int = number(EXTERNAL_FOLDER_HISTORY_DAYS).toInt
+
+/** The Library settings of one Library: the Defaults, with its overrides over them */
+final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(SettingScope.Library, values):
+  import Settings.*
 
   val faceYunetConfidenceThreshold: Double = number(FACE_YUNET_CONFIDENCE_THRESHOLD)
   val faceYunetNmsThreshold: Double = number(FACE_YUNET_NMS_THRESHOLD)
@@ -123,7 +226,6 @@ case class Settings(private val text: Map[String, String], private val defaults:
   val faceDetectionMinFaceSize: Int = number(FACE_DETECTION_MIN_FACE_SIZE).toInt
   val faceRecognitionCosineDistanceThreshold: Double = number(FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD)
   val faceRecognitionMatchCount: Int = number(FACE_RECOGNITION_MATCH_COUNT).toInt
-  val faceRecognitionHnswEfSearch: Int = number(FACE_RECOGNITION_HNSW_EF_SEARCH).toInt
   val faceQualityEnrollThreshold: Double = number(FACE_QUALITY_ENROLL_THRESHOLD)
   val faceQualityKeepThreshold: Double = number(FACE_QUALITY_KEEP_THRESHOLD)
   val videoFacesSampleIntervalMs: Int = number(VIDEO_FACES_SAMPLE_INTERVAL_MS).toInt
@@ -150,30 +252,10 @@ case class Settings(private val text: Map[String, String], private val defaults:
   /** The least probability, by SigLIP 2, that a still image matches a description for a Describe search to show it */
   val searchDescribeMinProbability: Double = number(SEARCH_DESCRIBE_MIN_PROBABILITY)
 
-  /** The most assets a Describe search shows */
   val searchDescribeMaxResults: Int = number(SEARCH_DESCRIBE_MAX_RESULTS).toInt
 
   /** Below this fraction of the best match's cosine, a Describe result is a weaker match; 0 means none is */
   val searchDescribeWeakerMatchRatio: Double = number(SEARCH_DESCRIBE_WEAKER_MATCH_RATIO)
-  val mapTileUrl: String = text(MAP_TILE_URL)
-  val mapTileAttribution: String = text(MAP_TILE_ATTRIBUTION)
-  val mapGeocoderEnabled: Boolean = text(MAP_GEOCODER_ENABLED) == "true"
-  val mapGeocoderUrl: String = text(MAP_GEOCODER_URL)
-
-  /** Seconds */
-  val dbPostgresReadStatementTimeout: Int = number(DB_POSTGRES_READ_STATEMENT_TIMEOUT).toInt
-
-  /** Seconds */
-  val pipelineShutdownTimeout: Int = number(PIPELINE_SHUTDOWN_TIMEOUT).toInt
-
-  /** 0 means what the machine affords, see `util.ImportParallelism` */
-  val importParallelism: Int = number(IMPORT_PARALLELISM).toInt
-
-  /** Days an Import stays in the Import history; 0 keeps every Import */
-  val importHistoryDays: Int = number(IMPORT_HISTORY_DAYS).toInt
-
-  /** Minutes between two scans of the Watch folders */
-  val watchFolderScanInterval: Int = number(WATCH_FOLDER_SCAN_INTERVAL).toInt
 
 object Settings:
   val FACE_YUNET_CONFIDENCE_THRESHOLD = "face.yunet.confidence_threshold"
@@ -212,179 +294,177 @@ object Settings:
   val IMPORT_PARALLELISM = "import.parallelism"
   val IMPORT_HISTORY_DAYS = "import.history.days"
   val WATCH_FOLDER_SCAN_INTERVAL = "watch_folder.scan_interval"
+  val EXTERNAL_FOLDER_SCAN_INTERVAL = "external_folder.scan_interval"
+  val EXTERNAL_FOLDER_REMOVAL_LIMIT = "external_folder.removal_limit"
+  val EXTERNAL_FOLDER_RECOVERY_DAYS = "external_folder.recovery_days"
+  val EXTERNAL_FOLDER_HISTORY_DAYS = "external_folder.history_days"
 
+  import Relation.*
   import SettingGroup.*
+  import SettingScope.Server
   import SettingType.*
+
+  // A hundred years. The time that a prune goes by is that of so many days ago, and one of millions of days is before the first
+  // that PostgreSQL stores
+  private val MAX_HISTORY_DAYS = 36_500
 
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
   // The four absolute exposure Settings say the same thing about a problem no Pick can fix
-  private val everyFrameNotice = "When every frame of a Curation set is, that is a notice on the set and not a Bundle."
+  private val everyFrameNotice = "If every frame has the issue, one notice is shown for the whole set."
 
   val all: List[SettingDef] = List(
     SettingDef(
       FACE_YUNET_CONFIDENCE_THRESHOLD,
       FaceDetection,
       "Detector confidence threshold",
-      "The detector's score floor. A non-face rarely scores 0.85, a sharp face 0.91 to 0.95, a blurred one 0.80 to 0.90.",
+      "Minimum detection score. Sharp faces typically score higher than blurred faces.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_YUNET_NMS_THRESHOLD,
       FaceDetection,
       "Detector NMS threshold",
-      "Non-maximum suppression, OpenCV's YuNet default. Tighter, and one of two cheek-to-cheek faces is suppressed as a " +
-        "duplicate.",
+      "Lower values remove more overlapping detections and may miss faces close together.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_DETECTION_BOUNDING_BOX_SIZE,
       FaceDetection,
       "Detection box size",
-      "Detection runs on the image shrunk to fit this square, so it decides how small a face in a 12 to 48 MP photo can be " +
-        "found. At least the smallest face.",
+      "Side length of the image used for face detection. Set it to at least the Smallest face value.",
       Integer(1)
     ),
     SettingDef(
       FACE_DETECTION_MIN_FACE_SIZE,
       FaceDetection,
       "Smallest face",
-      "The smallest face box, in original pixels.",
+      "Minimum face box size in original image pixels.",
       Integer(1)),
     SettingDef(
       FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD,
       FaceRecognition,
       "Cosine distance threshold",
-      "Two detections closer than this are the same person, both in the vector index and within one Video.",
+      "Two faces count as the same person when their distance is below this value. Applies to matching against known " +
+        "People and within a Video.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_RECOGNITION_MATCH_COUNT,
       FaceRecognition,
       "Match count",
-      "The nearest candidates that vote; a tie goes to the closest.",
-      Integer(1)),
+      "How many of the closest matches vote on who a Face belongs to. The closest match breaks a tie.",
+      Integer(1)
+    ),
     SettingDef(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FaceRecognition,
       "Vector index search width",
-      "How many candidates a search of the vector index keeps as it goes (pgvector's hnsw.ef_search). Higher finds more of " +
-        "the true nearest Faces and reads more of the index. At least four times the match count. A Describe search keeps " +
-        "its result limit of candidates when that is more, up to pgvector's 1000.",
+      "How many candidates a vector search considers. Higher values can improve matches but slow down searches. Must " +
+        "be at least four times Match count. Describe searches raise this to their result limit when needed, up to 1,000.",
       Integer(4),
-      engine = postgresOnly
+      engine = postgresOnly,
+      // Set on each transaction as it opens, before and without a Library
+      scope = Server
     ),
     SettingDef(
       FACE_QUALITY_ENROLL_THRESHOLD,
       FaceRecognition,
       "Enroll threshold",
-      "Face quality is the L2 norm of the raw ArcFace embedding (higher is more recognizable). A Face at or above this is " +
-        "enrolled: it can start a new Person and is a match candidate. Calibrated on the test portraits: sharp faces 18.8 " +
-        "to 22.4, the same faces blurred at 5% of their width 15.1 to 19.6, at 8% 14.3 to 17.3, eyes covered 15.9 to 19.5. " +
-        "At least the keep threshold. Faces already stored keep their tier.",
+      "Minimum quality for a Face to start a new Person and be used to match other Faces. Higher quality means easier " +
+        "to recognize. In test portraits, sharp faces scored 18.8 to 22.4 and blurred ones 14.3 to 19.6. Must be at " +
+        "least the Keep threshold. Changes don't affect Faces already stored.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       FACE_QUALITY_KEEP_THRESHOLD,
       FaceRecognition,
       "Keep threshold",
-      "A Face between this and the enroll threshold is match-only: it may join a known Person but never starts one and is " +
-        "not a candidate. Below it, the Face is dropped. Faces already stored keep their tier.",
+      "Minimum quality for keeping a Face. A Face between this and the Enroll threshold can only join an existing " +
+        "Person. Changes don't affect Faces already stored.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       VIDEO_FACES_SAMPLE_INTERVAL_MS,
       Video,
       "Sample interval (milliseconds)",
-      "The Faces and the Preview of a Video come from its Sampled frames: evenly spaced from the start at whichever is " +
-        "longer, this interval or the duration divided by the maximum count, so a short clip is sampled every second and a " +
-        "two-hour recording about every minute.",
+      "Minimum gap between sampled frames. Longer videos may use a wider gap to stay within Maximum sampled frames.",
       Integer(1)
     ),
     SettingDef(
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       Video,
       "Maximum sampled frames",
-      "The most Sampled frames a Video has. At least the minimum cluster frames.",
+      "Maximum number of frames sampled from a Video. Must be at least the Minimum cluster frames value.",
       Integer(1)
     ),
     SettingDef(
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
       Video,
       "Minimum cluster frames",
-      "A person seen in fewer Sampled frames than this is match-only in that Video: the Face may join a known Person but " +
-        "cannot start one.",
+      "Minimum sampled frames needed to start a new Person. Fewer frames can still match an existing Person.",
       Integer(1)
     ),
     SettingDef(
       VIDEO_PREVIEW_MIN_LUMINANCE,
       Video,
-      "Preview minimum brightness",
-      "The Preview is the first Sampled frame whose mean brightness (0 to 255) clears this floor, which skips a black leader " +
-        "or a fade-in; when no frame does, the frame at a tenth of the duration.",
+      "Minimum preview brightness",
+      "The Preview uses the first sampled frame that is at least this bright (0 to 255). If none is, it uses the frame " +
+        "10% into the video.",
       Decimal(0, 255)
     ),
     SettingDef(
       SEQUENCE_MAX_GAP_MS,
       Triage,
       "Sequence gap (milliseconds)",
-      "A Sequence is frames of one scene shot within this long of each other on one camera, looking alike: a minute, so a " +
-        "scene with its pauses to reframe is one Sequence, not only a burst of a few seconds. At most ten minutes " +
-        "(600000), since an import compares its frame with every frame of that size shot on its camera within the gap.",
+      "Maximum time between similar frames from the same camera. The limit is ten minutes (600,000 ms).",
       Integer(1, 600000)
     ),
     SettingDef(
       SEQUENCE_DINOV2_MIN_SIMILARITY,
       Triage,
       "Sequence DINOv2 similarity",
-      "The least cosine similarity, -1 to 1, of two frames' DINOv2 Scene embeddings to look alike. Higher groups more " +
-        "strictly. Two frames are one Sequence when either Scene model finds them alike, so lowering one threshold groups more " +
-        "freely whatever the other says. DINOv2's similarities spread lower than SigLIP 2's, so the two thresholds are on " +
-        "different scales. A starting point to calibrate on real files.",
+      "Minimum DINOv2 similarity (−1 to 1) for two frames to look alike. Meeting either Scene model's threshold is " +
+        "enough. The two scales differ, so tune each separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
       SEQUENCE_SIGLIP2_MIN_SIMILARITY,
       Triage,
       "Sequence SigLIP 2 similarity",
-      "The least cosine similarity, -1 to 1, of two frames' SigLIP 2 Scene embeddings to look alike. Higher groups more " +
-        "strictly. Two frames are one Sequence when either Scene model finds them alike, so lowering one threshold groups more " +
-        "freely whatever the other says. SigLIP 2's similarities sit closer to 1 than DINOv2's, so the two thresholds are on " +
-        "different scales. A starting point to calibrate on real files.",
+      "Minimum SigLIP 2 similarity (−1 to 1) for two frames to look alike. Meeting either Scene model's threshold is " +
+        "enough. The two scales differ, so tune each separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
       SEQUENCE_MAX_HASH_DISTANCE,
       Triage,
       "Sequence hash distance (bits)",
-      s"How far apart two frames' perceptual hashes may be, 0 to ${PerceptualHash.BITS} bits, to still look alike. Decides " +
-        "only two frames no Scene model embedded both of (a still image the models could not embed); otherwise the " +
-        "similarities do. Higher groups more freely.",
+      s"Maximum hash difference (0–${PerceptualHash.BITS} bits). Used when the frames have no Scene model in common.",
       Integer(0, PerceptualHash.BITS)
     ),
     SettingDef(
       CURATION_BLUR_RATIO,
       Triage,
       "Curation blur ratio",
-      "A frame is Blurry when a Person it shares with another frame of the Curation set, at a similar size, has under this " +
-        "fraction of that Person's best Face sharpness. A frame with no such Person, in a Sequence, is compared on its whole " +
-        "frame's sharpness against the Sequence's sharpest frame.",
+      "A frame is Blurry when a Person's Face is less sharp than this fraction of their sharpest Face, at a similar " +
+        "size, in the Curation set. If a frame in a Sequence has no Face to compare, its overall sharpness is compared " +
+        "with the Sequence's sharpest frame.",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_FACE_QUALITY_GAP,
       Triage,
       "Curation face quality gap",
-      "A frame has Poor faces when its best Face of a Person is at least this far below that Person's best in the set's " +
-        "other frames. On the scale of the enroll threshold. Above 0, or every frame with a Face would have Poor faces.",
+      "A frame has Poor faces when a Person's best Face in it scores at least this much lower than their best Face in " +
+        "the set's other frames. Uses the same quality scale as the Enroll threshold. Must be above 0.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       CURATION_CLIPPED_FRACTION,
       Triage,
       "Curation clipped highlights",
-      "A frame is Too bright when at least this fraction of its pixels are clipped highlights. Above 0, or every frame would be " +
-        "Too bright. " +
+      "A frame is Too bright when at least this fraction of its pixels are clipped highlights. Must be above 0. " +
         everyFrameNotice,
       Decimal(0, 1, minExclusive = true)
     ),
@@ -392,8 +472,7 @@ object Settings:
       CURATION_CRUSHED_FRACTION,
       Triage,
       "Curation crushed shadows",
-      "A frame is Too dark when at least this fraction of its pixels are crushed shadows. Above 0, or every frame would be " +
-        "Too dark. " +
+      "A frame is Too dark when at least this fraction of its pixels are crushed shadows. Must be above 0. " +
         everyFrameNotice,
       Decimal(0, 1, minExclusive = true)
     ),
@@ -401,38 +480,39 @@ object Settings:
       CURATION_DARK_LUMINANCE,
       Triage,
       "Curation dark limit",
-      "A frame is Too dark when its mean brightness, 0 to 1, is under this. Under the bright limit, or every frame would be " +
-        s"Too dark or Too bright. $everyFrameNotice",
+      "A frame is Too dark when its average brightness (0 to 1) is below this value. Must be below the Curation bright " +
+        s"limit. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_BRIGHT_LUMINANCE,
       Triage,
       "Curation bright limit",
-      s"A frame is Too bright when its mean brightness, 0 to 1, is over this. Over the dark limit. $everyFrameNotice",
+      "A frame is Too bright when its average brightness (0 to 1) is above this value. Must be above the Curation dark " +
+        s"limit. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_LUMINANCE_GAP,
       Triage,
       "Curation brightness gap",
-      "In a Sequence, a frame is Too dark or Too bright when its mean brightness, 0 to 1, is at least this much farther from " +
-        s"the target of ${ImageMeasurement.TARGET_LUMINANCE} than the Sequence's frame nearest the target. Above 0, or every frame " +
-        "of a Sequence but the nearest would be Too dark or Too bright.",
+      s"The target average brightness is ${ImageMeasurement.TARGET_LUMINANCE} on a scale of 0 to 1. In a Sequence, a " +
+        "frame is Too dark or Too bright when it is at least this much farther from the target than the closest frame. " +
+        "Must be above 0.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       SEARCH_DESCRIBE_MIN_PROBABILITY,
       Search,
       "Describe match threshold",
-      "How likely, by the model, a photo must be to match a description to be shown. Lower shows more, weaker matches.",
+      "Minimum match probability for Describe results. Lower values show more photos.",
       Decimal(0, 1, minExclusive = true, maxExclusive = true)
     ),
     SettingDef(
       SEARCH_DESCRIBE_MAX_RESULTS,
       Search,
       "Describe result limit",
-      "The most photos a description shows, best first.",
+      "Maximum Describe results, best matches first.",
       // No more than a first page's total counts to: a Describe search's total is exact, the count of what it ranked
       Integer(1, Const.Search.TOTAL_CAP)
     ),
@@ -440,117 +520,167 @@ object Settings:
       SEARCH_DESCRIBE_WEAKER_MATCH_RATIO,
       Search,
       "Describe weaker matches",
-      "A photo that looks less than this fraction as much like a description as the best match does is a weaker match, " +
-        "shown after the others under its own header. Higher puts more photos under it; 0 shows no such header.",
+      "Results below this fraction of the top score appear under Weaker matches. Set to 0 to hide the heading.",
       Decimal(0, 1)
     ),
     SettingDef(
       MAP_TILE_URL,
       Maps,
       "Tile URL",
-      "Every tile the browser loads tells the tile host which part of the world you are looking at; the default is the " +
-        "public OpenStreetMap raster service (see https://operations.osmfoundation.org/policies/tiles/). Point the template " +
-        "at a self-hosted tile server to keep that traffic on your own network. {z}, {x} and {y} are filled in by the map.",
-      TileUrl
+      "Address of the map tiles. Must contain {z}, {x} and {y}, which the map fills in. The tile host can see which " +
+        "areas you view. To keep that private, use your own tile server. The default is the public OpenStreetMap service " +
+        "(see https://operations.osmfoundation.org/policies/tiles/).",
+      TileUrl,
+      scope = Server
     ),
-    SettingDef(MAP_TILE_ATTRIBUTION, Maps, "Tile attribution", "Shown on the map, as HTML. May be empty.", Text),
+    SettingDef(MAP_TILE_ATTRIBUTION, Maps, "Tile attribution", "Shown on the map, as HTML. May be empty.", Text, scope = Server),
     SettingDef(
       MAP_GEOCODER_ENABLED,
       Maps,
       "Place-name search",
-      "Place-name search in the Add Location dialog. Off by default: every query is sent, through this server, to the " +
-        "geocoder below.",
-      Flag
+      "Lets people search for places by name in the Add Location dialog. This server sends each search to the geocoder " +
+        "below.",
+      Flag,
+      scope = Server
     ),
     SettingDef(
       MAP_GEOCODER_URL,
       Maps,
       "Geocoder URL",
       "A Nominatim-compatible endpoint (see https://operations.osmfoundation.org/policies/nominatim/ for the public one).",
-      HttpUrl
+      HttpUrl,
+      scope = Server
     ),
     SettingDef(
       DB_POSTGRES_READ_STATEMENT_TIMEOUT,
       Operations,
       "Read statement timeout (seconds)",
-      "A read statement running longer is cancelled, and the search answers 503 instead of holding a backend.",
+      "Searches that exceed this database read limit return HTTP 503.",
       // PostgreSQL's statement_timeout is at most 2,147,483,647 milliseconds
       Integer(1, 2147483),
-      engine = postgresOnly
+      engine = postgresOnly,
+      scope = Server
     ),
     SettingDef(
       PIPELINE_SHUTDOWN_TIMEOUT,
       Operations,
       "Pipeline shutdown timeout (seconds)",
-      "At shutdown, the import queue, the purge queue and the Edit renders are each given this long to finish what they " +
-        "have already accepted, before the database closes. Whatever stops the server (a container's stop grace period, a " +
-        "service manager's stop timeout) must allow three times this value plus 30 seconds, or the stop is cut short. " +
-        "Whatever the limit cuts off is handled at the next startup: an unfinished import is discarded (its upload is " +
-        "lost), and a purge or a render is queued again.",
-      Integer(1)
+      "Time for imports, purges and Edit renders each to finish at shutdown. Allow three times this plus 30 seconds in " +
+        "your container or service manager. Unfinished imports are lost.",
+      Integer(1),
+      scope = Server
     ),
     SettingDef(
       IMPORT_PARALLELISM,
       Operations,
       "Import parallelism",
-      "How many threads do the import's work: metadata, face detection and recognition, image measurement, previews and the " +
-        "database writes, for every library at once. Each thread takes up to about 512 MB of native memory at its worst, " +
-        "for its own face detector and the decode of a large image in flight, and the threads share one face recognition " +
-        "network of about 370 MB and the two Scene models of about 1 GB together, so this bounds memory as well as CPU. 0 " +
-        "means half the cores or as many threads as " +
-        "half the machine's memory affords, whichever is fewer, and never fewer than 2. import.parallelism.max in the server " +
-        "config caps this, whatever is set here.",
+      "Import threads, shared by all Libraries. Each uses up to about 512 MB of memory. Use 0 for automatic. Limited " +
+        "by import.parallelism.max in the server config.",
       Integer(0),
-      kind = SettingKind.Restart
+      kind = SettingKind.Restart,
+      scope = Server
     ),
     SettingDef(
       IMPORT_HISTORY_DAYS,
       Operations,
       "Import history (days)",
-      "An Import and its Import files leave the Import history once the Import is closed and older than this many days; a " +
-        "daily prune deletes them. The assets they imported stay. 0 keeps the history forever.",
-      Integer(0)
+      "Days to keep closed Imports and their file records. Imported assets stay. Use 0 to keep the history indefinitely.",
+      Integer(0, MAX_HISTORY_DAYS),
+      scope = Server
     ),
     SettingDef(
       WATCH_FOLDER_SCAN_INTERVAL,
       Operations,
       "Watch folder scan interval (min)",
-      "Minutes between two scans of the Watch folders, after the scan at startup. A file is read once it has been seen " +
-        "unchanged for at least 5 seconds, so a new file is normally read by the second scan after it appears.",
-      Integer(2, 360)
+      "Minutes between Watch folder scans. Folders are also scanned at startup. A file is imported only after it has " +
+        "stayed unchanged for at least 5 seconds, so a new file is usually picked up by the second scan.",
+      Integer(2, 360),
+      scope = Server
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_SCAN_INTERVAL,
+      Operations,
+      "External folder scan interval (min)",
+      "Minutes between External folder scans. Folders are also scanned at startup. Scans never change your files.",
+      Integer(2, 360),
+      scope = Server
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_REMOVAL_LIMIT,
+      Operations,
+      "External folder removal limit (files)",
+      "If this many files, or more than half of a folder's files, go missing within 24 hours, the folder goes on a " +
+        "Removal hold. No more assets are removed until the files return or an Admin removes them.",
+      Integer(1),
+      scope = Server
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_RECOVERY_DAYS,
+      Operations,
+      "External folder recovery window (days)",
+      "Days an asset can be recovered, with its albums, Locations, Faces and Edit, after its file goes missing or its " +
+        "External folder is deleted. Changes also apply to assets already removed.",
+      Integer(30, 365),
+      scope = Server
+    ),
+    SettingDef(
+      EXTERNAL_FOLDER_HISTORY_DAYS,
+      Operations,
+      "External folder history (days)",
+      "Days to keep External folder history entries. Must be at least the recovery window, or 0 to keep them forever.",
+      Integer(0, MAX_HISTORY_DAYS),
+      scope = Server
     )
   )
 
   val byName: Map[String, SettingDef] = all.map(d => d.name -> d).toMap
 
-  private val crossRules: List[CrossRule] = List(
-    CrossRule(FACE_DETECTION_BOUNDING_BOX_SIZE, FACE_DETECTION_MIN_FACE_SIZE, _ >= _, "Must be at least the smallest face"),
+  val crossRules: List[CrossRule] = List(
+    CrossRule(
+      FACE_DETECTION_BOUNDING_BOX_SIZE,
+      FACE_DETECTION_MIN_FACE_SIZE,
+      AtLeast(),
+      "Must be at least the Smallest face value."),
     CrossRule(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FACE_RECOGNITION_MATCH_COUNT,
-      (width, count) => width >= 4 * count,
-      "Must be at least four times the match count"),
-    CrossRule(FACE_QUALITY_ENROLL_THRESHOLD, FACE_QUALITY_KEEP_THRESHOLD, _ >= _, "Must be at least the keep threshold"),
+      AtLeast(times = 4),
+      "Must be at least four times the Match count value."),
+    CrossRule(
+      FACE_QUALITY_ENROLL_THRESHOLD,
+      FACE_QUALITY_KEEP_THRESHOLD,
+      AtLeast(),
+      "Must be at least the Keep threshold value."),
     CrossRule(
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
-      _ >= _,
-      "Must be at least the minimum cluster frames"),
+      AtLeast(),
+      "Must be at least the Minimum cluster frames value."),
     // At or above the bright limit, every frame would be Too dark or Too bright
     CrossRule(
       CURATION_DARK_LUMINANCE,
       CURATION_BRIGHT_LUMINANCE,
-      _ < _,
-      "Must be under the bright limit",
-      Some("Must be over the dark limit"))
+      Under,
+      "Must be below the Curation bright limit value.",
+      Some("Must be above the Curation dark limit value.")
+    ),
+    // What befell an External folder is told for at least as long as its assets can come back
+    CrossRule(
+      EXTERNAL_FOLDER_HISTORY_DAYS,
+      EXTERNAL_FOLDER_RECOVERY_DAYS,
+      AtLeast(orZero = true),
+      "Must be at least the External folder recovery window, or 0 to keep the history forever.",
+      Some("Must not be longer than the External folder history.")
+    )
   )
 
   /**
    * Why each of `values` is invalid, by name. A cross-field rule is judged only when both fields pass their own rules and its
-   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `submitted` are the names
-   * a save or a check was sent, the rest being the values kept; a rule broken by its `other` alone is reported there.
+   * field applies to `engine`: another engine's Setting keeps a stored value nobody can see or change. `changed` names the values
+   * that a save or a check changes, the others being kept as they are; a rule broken by a change of its `other` alone is reported
+   * there.
    */
-  def validate(values: Map[String, String], engine: String, submitted: Set[String] = Set.empty): Map[String, String] =
+  def validate(values: Map[String, String], engine: String, changed: Set[String] = Set.empty): Map[String, String] =
     val own: Map[String, String] = values.flatMap {
       (name, text) =>
         byName.get(name) match
@@ -565,7 +695,7 @@ object Settings:
             case (Some(field), Some(other)) if !own.contains(rule.field) && !own.contains(rule.other) =>
               val holds =
                 rule.holds(byName(rule.field).valueType.number(field).get, byName(rule.other).valueType.number(other).get)
-              val reportedOnOther = !submitted.contains(rule.field) && submitted.contains(rule.other)
+              val reportedOnOther = !changed.contains(rule.field) && changed.contains(rule.other)
               Option.unless(holds) {
                 rule.otherMessage.filter(_ => reportedOnOther).map(rule.other -> _).getOrElse(rule.field -> rule.message)
               }

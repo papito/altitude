@@ -14,7 +14,7 @@ import altitude.core.dao.sql.search.SqliteSearchDialect
  * Reads the engine's plan for a statement, for the suites that check which index a search or a lookup reads.
  *
  * Over the handful of rows a test holds, every index on the repository costs the same, so the planner's choice is a tie.
- * [[atScale]] gives it a library's worth of rows to choose by, and takes them back.
+ * [[atScale]] gives it a library's worth of rows to choose by, and then removes them.
  */
 trait SearchPlans { self: IntegrationTestCore =>
 
@@ -110,7 +110,7 @@ trait SearchPlans { self: IntegrationTestCore =>
   }
 
   /**
-   * Adds a Face to each copy [[seedCopies]] added under `prefix` in the Face's repository: a copy of the Face, of a copy of its
+   * Adds a Face to each copy [[seedCopies]] added under `prefix` in the Face's repository: a copy of the Face on a copy of its
    * person, as clustering leaves many people with a few Faces each. A copied Face is not enrolled, so recognition's vector index
    * takes none of them.
    */

@@ -1,8 +1,11 @@
 package altitude.core
 import cask.router.Decorator
+import cask.router.EndpointMetadata
+import cask.router.Result
 import io.undertow.Undertow
 import io.undertow.UndertowOptions
 import io.undertow.server.handlers.GracefulShutdownHandler
+import java.net.InetSocketAddress
 import java.time.ZoneId
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacv.FFmpegFrameGrabber
@@ -12,6 +15,7 @@ import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
+import altitude.core.routes.CaskLog
 import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
@@ -35,6 +39,7 @@ import altitude.core.routes.web.partial.AlbumActionController
 import altitude.core.routes.web.partial.AssetActionController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
+import altitude.core.routes.web.partial.ExternalFolderController
 import altitude.core.routes.web.partial.FolderActionController
 import altitude.core.routes.web.partial.ImportHistoryController
 import altitude.core.routes.web.partial.LibraryActionController
@@ -46,23 +51,20 @@ import altitude.core.routes.web.partial.SearchPanelController
 import altitude.core.routes.web.partial.SearchResultsController
 import altitude.core.routes.web.partial.SettingsFormController
 import altitude.core.routes.web.partial.SetupFormController
+import altitude.core.routes.web.partial.ShortcutController
 import altitude.core.routes.web.partial.TrashActionController
 import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
 import altitude.core.routes.web.partial.ViewSettingsActionController
 import altitude.core.routes.web.partial.WatchFolderController
+import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
-  given logger: Logger = LoggerFactory.getLogger(getClass)
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
-   * The start's outcome: the instance, built and started by the first to ask for it (`main`, or a test's server), or what the
-   * start failed with. A start that failed stays failed: asking again answers the same failure, and never starts a second time
-   * over what the first left running.
-   *
-   * Not in this object's initializer. While a class initializes, every other thread that calls into it waits for the initializer
-   * to end, and the stop's cleanup, which runs on a shutdown thread, is a function of this object: a SIGTERM during the startup
-   * tasks would drain nothing until they had ended.
+   * Keep startup out of the object initializer so the shutdown thread can enter `App` during startup. Cache failures so a later
+   * caller cannot start a second instance over a partially started one.
    */
   private lazy val started: Either[Throwable, Altitude] =
     try Right(start())
@@ -77,22 +79,16 @@ object App extends cask.Main:
   /** The HTTP server, once [[main]] has built it: the stop's last task stops it after the cleanup */
   @volatile private var server: Option[Undertow] = None
 
-  /** Builds the instance, registers its cleanup for the stop, and runs the startup tasks */
   private def start(): Altitude =
     // First of all, before anything can spool to it: what an earlier run left in a temp folder that is the server's own
     TempFolder.prepare()
 
-    // Before anything is built: logback is logging by the default in place of a logging variable it could not take. An unknown
-    // `ALTITUDE_LOG_FORMAT` or `ALTITUDE_LOG_LEVEL` fails the start in any environment, naming the variable and its accepted
-    // values, and `main` logs the refusal as it logs any failed start.
     LogSettings.requireValid(sys.props.toMap, sys.env)
 
-    // Before ONNX Runtime or sqlite-jdbc loads, and before a database connection loads sqlite-vector: a native jar's start points
-    // their loaders at its libraries, unpacked once into the per-user cache, instead of the temp folder. Elsewhere it does nothing.
     NativeLibraries.prepare()
 
-    // The code uses the org.opencv API, but its native library is loaded through org.bytedeco: the usual
-    // `System.loadLibrary(Core.NATIVE_LIBRARY_NAME)` does not link it. https://stackoverflow.com/a/58064096/53687
+    // Load OpenCV through Bytedeco because the standard org.opencv loader does not link this native build.
+    // https://stackoverflow.com/a/58064096/53687
     Loader.load(classOf[opencv_java])
     // FFmpeg's libraries, all of them, now rather than at the first Video: on Linux `avdevice` links ALSA and XCB, and without
     // them the start fails naming the packages to install (`SystemLibraries`), where a Video's import would fail on its own
@@ -107,21 +103,26 @@ object App extends cask.Main:
     // which a shutdown thread would wait for while the start is still under way.
     ServerShutdown.registerCleanup(instance.actorSystem, cleanup = () => instance.cleanup(), stopServer = () => stopServer())
 
-    // Cached in memory: whether the instance is past setup
     instance.setIsInitializedState()
 
-    // Before anything is offered to the import queue: what is pending now was cut off when the server last stopped
     instance.service.imports.startup()
     instance.service.library.pruneDanglingAssets()
+    // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps
+    // its External folder history within the Setting
+    instance.service.externalFolder.pruneHistory()
+    // After the interrupted Imports are closed, which keep their destinations until then, and before the requeued purges, which
+    // run in the background: the folders those leave empty go with the next daily run
+    instance.service.library.deleteSpentFolders()
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.library.reconcileStats()
-    // After the interrupted Imports are failed, so no Watch folder scan's Import is taken for one of them
     instance.service.watchFolder.start()
+    // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have
+    // ended, in the background, it ends the Recovery windows that ended meanwhile
+    instance.service.externalFolder.start(watch = Some(TreeWatch(_))): Unit
 
     instance
 
-  /** The address the server binds: `server.host` and `server.port` */
   override def host: String = altitude.serverHost
 
   override def port: Int = altitude.serverPort
@@ -129,14 +130,19 @@ object App extends cask.Main:
   /** In debug mode cask answers an error with its stack trace, which holds SQL and paths: dev alone */
   override def debugMode: Boolean = Environment.isDev
 
+  implicit override def log: cask.util.Logger = CaskLog
+
+  /** Answers as cask does, without its report of the failure: `requestResponseLogger` logged it */
+  override def handleEndpointError(
+      routes: cask.Routes,
+      metadata: EndpointMetadata[?],
+      e: Result.Error,
+      req: cask.Request): cask.Response.Raw =
+    cask.main.Main.defaultHandleError(routes, metadata, e, debugMode, req)(using CaskLog.Silent)
+
   /**
-   * Starts the server, and ends the process when the start fails, with status 1 and the reason in an ERROR line.
-   *
-   * A failed start cannot be left to end by itself. Once the instance's actor system exists, its threads, which are no daemon
-   * threads, keep the JVM up with no HTTP server: a container then sits `starting` until its health check's start period is over,
-   * and no restart policy ever fires. That holds for whatever fails from there on: a Scene model that does not open, a startup
-   * task, an address that cannot be bound. The exit runs the shutdown hooks, so an instance that was built is cleaned up by the
-   * stop's task.
+   * Exit on startup failure because the actor system's non-daemon threads could otherwise keep the process alive without an HTTP
+   * server.
    */
   override def main(args: Array[String]): Unit =
     try serve()
@@ -161,15 +167,10 @@ object App extends cask.Main:
       Option(refusal.getMessage).getOrElse(refusal.toString)
     }
 
-  /**
-   * Builds and starts the HTTP server itself rather than through cask's `main`, which registers a shutdown hook that stops the
-   * server at once. The stop is `ServerShutdown`'s instead: new requests refused, those under way given time, the instance
-   * cleaned up, and only then the server stopped.
-   */
+  /** Own HTTP startup so Cask does not install a shutdown hook that stops the server before the coordinated drain and cleanup. */
   private def serve(): Unit =
     if !verbose then cask.main.Main.silenceJboss()
 
-    // The whole start, before there is a server: no request arrives before the startup tasks are done
     val system = altitude.actorSystem
 
     val requests = GracefulShutdownHandler(defaultHandler)
@@ -191,7 +192,9 @@ object App extends cask.Main:
         case NonFatal(e) =>
           val cause = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).toSeq.last
           throw IllegalStateException(s"The HTTP server cannot listen on $host, port $port: ${cause.getMessage}", e)
-      logStart()
+      // The port bound, which differs from `port` when that is 0
+      val boundPort = undertow.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort
+      logStart(boundPort)
 
   /** Stops the HTTP server, if [[main]] has built one, and cask's execution context; whether there was a server to stop */
   private def stopServer(): Boolean =
@@ -201,10 +204,9 @@ object App extends cask.Main:
     executionContext.shutdown()
     built.isDefined
 
-  /** What a person starting the server needs to see: where it listens, where its files are, and what is unsafe about it */
-  private def logStart(): Unit =
+  private def logStart(boundPort: Int): Unit =
     // An IPv6 literal is bracketed in a URL
-    val address = s"http://${if host.contains(":") then s"[$host]" else host}:$port"
+    val address = s"http://${if host.contains(":") then s"[$host]" else host}:$boundPort"
     logger.info(s"Altitude is listening on $address (environment: ${Environment.CURRENT})")
     logger.info(s"Data directory: ${altitude.dataPath}")
     logger.info(s"Models directory: ${altitude.models.root}")
@@ -258,6 +260,7 @@ object App extends cask.Main:
     new LibraryActionController,
     new UserActionController,
     new OwnPasswordController,
+    new ShortcutController,
     new AccountInfoController,
     new AlbumActionController,
     new LocationActionController,
@@ -265,6 +268,7 @@ object App extends cask.Main:
     new BatchController,
     new CurationActionController,
     new FolderActionController,
+    new ExternalFolderController,
     new PeopleActionController,
     new SearchResultsController,
     new SearchPanelController,

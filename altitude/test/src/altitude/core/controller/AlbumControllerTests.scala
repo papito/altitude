@@ -139,7 +139,7 @@ import altitude.core.models.Asset
     }
   }
 
-  test("Adding assets to or removing them from an unknown album, or another repository's, is a JSON 404") {
+  test("Adding assets to or removing assets from an unknown album or an album in another Library returns a JSON 404") {
 
     /**
      * Setup:

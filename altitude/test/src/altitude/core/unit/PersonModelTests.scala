@@ -8,7 +8,7 @@ import altitude.core.models.Person
 
 @DoNotDiscover class PersonModelTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Person model equality") {
+  test("People compare equal by ID and have matching hash codes") {
 
     /**
      * Setup:

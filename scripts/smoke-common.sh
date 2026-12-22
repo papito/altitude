@@ -1,13 +1,15 @@
 # shellcheck shell=bash
 #
 # What the smoke tests share (smoke-docker.sh, smoke-jar.sh): the checks' failure and logging, the calls through the API that
-# run Setup and import, and the first import's checks of faces and Scene embeddings. Sourced, never run.
+# run Setup and import, the first import's checks of faces and Scene embeddings, and the one of the file events. Sourced, never
+# run.
 #
 # The script that sources it sets, before it calls any of these:
 #   SMOKE_NAME   its name, which starts each line it prints
 #   repo_root    the repository's root
 #   work         a scratch folder of its own, for the bodies and lists these write
 #   password     the Admin's password in the scratch instance
+#   server_log   a function that prints the server's log so far
 # and these set or read:
 #   url          the server's base URL
 #   token        the Admin's session token (run_setup, sign_in)
@@ -252,4 +254,39 @@ import_faces_and_video() {
         fail "Scene embeddings written" "a Describe search answered $status with ${described:-no} results"
     fi
     say "   a Describe search finds $described images"
+}
+
+# import_by_file_event <directory> <command...>: adds an External folder on the empty directory, as the server has its path,
+# runs the command, which is to put a photo there, and waits until the photo is an asset. Nothing asks for a scan and the next
+# round is minutes away, so the system's file events are what starts one: they are FSEvents on macOS, through JNA's native
+# library, inotify on Linux, and on Windows those the JDK's watch service has of the system (ReadDirectoryChangesW).
+import_by_file_event() {
+    local directory="$1" status waited=0 tree
+    shift
+    status="$(request "$work/body" --dump-header "$work/headers" -H "Authorization: Bearer $token" \
+        -H 'Content-Type: application/json' --data "{\"name\":\"Events\",\"path\":\"$directory\"}" \
+        "$url/htmx/external-folders/r/$repo/add")"
+    if [ "$status" != 200 ] || ! grep -q -i '^app-success-detail:' "$work/headers"; then
+        fail "adding an External folder" "status $status: $(head -c 300 "$work/body")"
+    fi
+    while ! server_log | grep -F 'is watched for changes at' | grep -q -F '"Events"'; do
+        [ "$waited" -lt 60 ] || fail "the External folder is watched" \
+            "after 60 seconds: $(server_log | grep -F 'is not watched' | tail -n 1 | cut -c1-300)"
+        sleep 1
+        waited=$((waited + 1))
+    done
+    # The scan that the beginning of a watch asks for is over by then
+    sleep 5
+
+    "$@" || fail "putting a photo in the External folder's directory" "$* failed"
+    waited=0
+    while :; do
+        tree="$(request "$work/body" -H "Authorization: Bearer $token" "$url/api/folder/r/$repo/tree")"
+        if [ "$tree" = 200 ] && grep -q '"name":"Events","numOfChildren":0,"numOfAssets":1,' "$work/body"; then break; fi
+        [ "$waited" -lt 60 ] || fail "a file event starts a scan" \
+            "60 seconds after a photo came, the External folder has no asset"
+        sleep 1
+        waited=$((waited + 1))
+    done
+    say "   a photo that came to an External folder's directory is an asset ${waited}s later, by a file event"
 }

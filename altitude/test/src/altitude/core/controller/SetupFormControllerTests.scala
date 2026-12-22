@@ -48,7 +48,7 @@ import altitude.core.util.Query
     check = false
   )
 
-  test("A Setup submission larger than a form is refused, on a new installation and after") {
+  test("Setup rejects oversized forms before and after installation") {
 
     /**
      * Setup:
@@ -60,8 +60,8 @@ import altitude.core.util.Query
      * Assertions:
      *
      * A body that declares its length is answered 413, the last one without its body. The chunked one is read up to the limit,
-     * then its connection is closed with no answer. The route is open to anyone, and reads no body whole into memory that is
-     * larger than a form: nothing is set up by any of them.
+     * then its connection is closed with no answer. None of them sets anything up. The route is open to anyone, so it never reads
+     * a body larger than a form whole into memory.
      *
      * Edge cases:
      *
@@ -95,7 +95,7 @@ import altitude.core.util.Query
     withServer(App)(refusals)
   }
 
-  test("Setup is refused once the database says the instance is set up, though the server's flag does not yet") {
+  test("Setup is rejected once the database records completion, even before the server flag updates") {
 
     /**
      * Setup:
@@ -105,7 +105,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The submission is answered 400 with the refusal of an instance already set up, as one the server knows is set up is, and
+     * The submission is answered 400 with the refusal of an instance already set up, just as when the server knows it is, and
      * adds no account and no Library. The server's flag then says the instance is set up.
      */
     testApp.service.system.readMetadata.isInitialized shouldBe true
@@ -125,7 +125,7 @@ import altitude.core.util.Query
     testApp.service.repository.getAll.size shouldBe libraries
   }
 
-  test("Setup refuses a Library name the Library name rule refuses, under the field") {
+  test("Setup shows an invalid Library name's error beneath its field") {
 
     /**
      * Setup:
@@ -147,14 +147,14 @@ import altitude.core.util.Query
         tooShort.text() should include("value='e\u0301'")
 
         val withControl = postSetup(host, "Client\u0007Smith")
-        withControl.text() should include("Remove the control characters")
+        withControl.text() should include(Const.Msg.Err.CONTROL_CHARACTERS)
 
         testApp.service.repository.getAll shouldBe List()
         testApp.service.system.readMetadata.isInitialized shouldBe false
     }
   }
 
-  test("Setup refuses an Admin name the name rule refuses, under the field") {
+  test("Setup shows an invalid Admin name's error beneath its field") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup stores the first Library's name normalized") {
+  test("Setup normalizes the first Library's name before storing it") {
 
     /**
      * Setup:
@@ -202,7 +202,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup takes the Admin's username under the username rule, and the Admin logs in with it") {
+  test("Setup validates the Admin's username and the Admin can use it to log in") {
 
     /**
      * Setup:

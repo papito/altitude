@@ -11,10 +11,11 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { ensureChoiceMenus } from "../common/choice-menus.js"
 import { createDock } from "../common/dock.js"
+import { focusBack } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import { mapBox } from "../edit/geometry.js"
 import { createFaceCorrections } from "./face-corrections.js"
 import {
@@ -319,9 +320,7 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
             }
 
             loadedAssetId = null
-            console.error(
-                `Error loading the Detail panel: ${getHttpErrorMessage(error)}`,
-            )
+            console.error("Error loading the Detail panel", error)
             showErrorSnackBar("Could not load the asset's details")
         }
     }
@@ -343,10 +342,11 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
         mergedPersonId,
         mergedIntoId,
         namedPersonId,
+        byPointer,
     }) {
         showSuccessSnackBar(
             deletedPersonMessage
-                ? `${message}. ${deletedPersonMessage}`
+                ? `${message.replace(/\.?$/, ".")} ${deletedPersonMessage}`
                 : message,
         )
         document.body.dispatchEvent(
@@ -392,9 +392,11 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
         paintRows()
         drawHighlights()
         noteViewedPerson(newSectionEl, deletedPersonId)
-        newSectionEl
-            .querySelector(`[${Const.attributes.faceRow}]`)
-            ?.focus({ preventScroll: true })
+        focusBack(
+            newSectionEl.querySelector(`[${Const.attributes.faceRow}]`),
+            byPointer,
+            { preventScroll: true },
+        )
     }
 
     /** A correction found the section stale: shows the server's message and loads the section again */
@@ -407,13 +409,15 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
     }
 
     /** The combobox was cancelled: deselects the row and returns focus to it */
-    function cancelChange(faceId) {
+    function cancelChange({ faceId, byPointer }) {
         if (selectedFaceId === faceId) {
             selectFace(faceId)
         }
-        rowOf(faceId)
-            ?.querySelector(`[${Const.attributes.faceRow}]`)
-            ?.focus({ preventScroll: true })
+        focusBack(
+            rowOf(faceId)?.querySelector(`[${Const.attributes.faceRow}]`),
+            byPointer,
+            { preventScroll: true },
+        )
     }
 
     /**
@@ -442,7 +446,8 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
 
     /**
      * Removes the cells of the asset the viewed Person left and reads the results title again, since
-     * its links depend on the count; a deleted Person sends the results back to the whole repository.
+     * its links depend on the count; a deleted Person leaves the search, which runs again with its other
+     * filters.
      * Only on `closing` does a pending merge or stale chip run the search again; until then a pending
      * merge leaves the title for that search to replace.
      */

@@ -8,7 +8,7 @@ import altitude.core.App
 
 @DoNotDiscover class HealthControllerTests extends ControllerTestCore {
 
-  test("Health endpoint should return HTTP 200") {
+  test("The health endpoint returns HTTP 200") {
 
     /**
      * Setup:

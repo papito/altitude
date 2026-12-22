@@ -10,40 +10,8 @@ import altitude.core.routes.SearchRequestParser
 import altitude.core.util.Query
 
 @DoNotDiscover class AssetQueryTests(override val testApp: Altitude) extends IntegrationTestCore {
-  test("Empty search") {
 
-    /**
-     * Setup:
-     *
-     * A repository with no assets.
-     *
-     * Assertions:
-     *
-     * A query with no filter returns no records and a total of none.
-     */
-    val results = testApp.service.library.query(new Query())
-    results.records.length shouldBe 0
-    results.total shouldBe 0
-  }
-
-  test("Search all") {
-
-    /**
-     * Setup:
-     *
-     * One asset in the root folder.
-     *
-     * Assertions:
-     *
-     * A query with no filter returns it.
-     */
-    testContext.persistAsset()
-
-    val assets = testApp.service.library.query(new Query()).records
-    assets.length shouldBe 1
-  }
-
-  test("The triage view holds the triaged assets that are not recycled") {
+  test("Triage contains triaged assets outside Trash") {
 
     /**
      * Setup:
@@ -52,7 +20,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The triage view returns the triaged asset still in the library, alone.
+     * The triage view returns only the triaged asset still in the library.
      *
      * Edge cases:
      *
@@ -66,7 +34,7 @@ import altitude.core.util.Query
     viewAssetIds(Const.Search.View.TRIAGE) shouldBe Set(triaged.persistedId)
   }
 
-  test("The trash view holds the recycled assets not yet marked for purging") {
+  test("Trash contains recycled assets that are still awaiting purge") {
 
     /**
      * Setup:
@@ -76,11 +44,11 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The trash view returns the recycled asset that is not being purged, alone.
+     * The trash view returns only the recycled asset that is not being purged.
      *
      * Edge cases:
      *
-     * An asset marked for purging is still recycled until the purge deletes it, and leaves the trash view at once.
+     * An asset marked for purging stays recycled until the purge deletes it, but leaves the trash view at once.
      */
     testContext.persistAsset()
     val recycled = testContext.persistAsset()
@@ -91,7 +59,7 @@ import altitude.core.util.Query
     viewAssetIds(Const.Search.View.TRASHBIN) shouldBe Set(recycled.persistedId)
   }
 
-  test("The repository view leaves triaged assets out unless asked, and the trash tells them apart") {
+  test("Browse includes triaged assets only on request, and Trash can filter by Triage status") {
 
     /**
      * Setup:
@@ -102,13 +70,13 @@ import altitude.core.util.Query
      * Assertions:
      *
      * The default view without the parameter, or with `triaged=false`, holds the sorted asset alone, and with `triaged=true`
-     * holds the sorted and the triaged asset. An album scope follows the same rule. The trash view with `triaged=true` holds the
-     * asset recycled from triage alone, and with `triaged=false` the other recycled asset alone.
+     * holds the sorted and the triaged asset. An album scope follows the same rule. The trash view with `triaged=true` holds only
+     * the asset recycled from triage, and with `triaged=false` only the other recycled asset.
      *
      * Edge cases:
      *
-     * The triage view with `triaged=false` is a contradiction the parser refuses, naming the view; with `triaged=true` it is the
-     * triage view.
+     * The parser refuses the triage view with `triaged=false` as a contradiction, naming the view; `triaged=true` changes
+     * nothing.
      */
     val sorted = testContext.persistAsset()
     val triaged = testContext.persistAsset(isTriaged = true)

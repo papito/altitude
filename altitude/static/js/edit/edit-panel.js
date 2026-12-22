@@ -18,7 +18,7 @@ import {
 } from "../common/modal.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import {
     flipped,
     resetAll,
@@ -31,6 +31,7 @@ import {
     withSlider,
 } from "./adjust.js"
 import { registerEditKeys } from "../common/edit-keys.js"
+import { Shortcut, shortcutText } from "../common/shortcuts.js"
 import { createCropTool, isCropToolOpen } from "./crop-tool.js"
 import { createEditSession, isNewerEditState } from "./edit-session.js"
 import {
@@ -72,20 +73,22 @@ const CONFLICT_MESSAGE =
     "This photo was changed elsewhere; showing its latest Edit"
 const SAVE_FAILED_MESSAGE = "Could not save the Edit"
 const LOAD_FAILED_MESSAGE = "Could not read the Edit"
+const UNRENDERABLE_MESSAGE =
+    "Could not render the Edit of this photo, so it shows its original"
 // The warning's words: changes held, and a Done not answered yet
-const HELD_MESSAGE = "The changes to this photo are not saved yet."
-const SAVE_PENDING_MESSAGE = "The last change to this photo is not saved yet."
+const HELD_MESSAGE = "Save your changes to this photo?"
+const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
 const BAR_ID = "editBar"
 // How long a save on its way is waited for before the warning asks about it
 const SAVE_SETTLE_MS = 1000
-const NOTHING_TO_LEVEL_MESSAGE = "No straight lines to level the image by"
+const NOTHING_TO_LEVEL_MESSAGE = "Auto-straighten found no usable lines."
 const AUTO_FAILED_MESSAGE = "Could not level the image"
 
 // How long a change by a control's keys, or by a click on a slider's track, waits before it is one change, so a held
 // key is one Undo step and a double-click's reset makes no step in between
 const KEY_COMMIT_DELAY_MS = 400
 const CLICK_COMMIT_DELAY_MS = 300
-const NO_WEBGL_REFUSAL = "This browser cannot draw an Edit: it has no WebGL2"
+const NO_WEBGL_REFUSAL = "Editing requires WebGL2."
 const UNDECODABLE_REFUSAL = "The browser could not decode this image"
 
 // The page's coordinator, which the Alpine component connects to
@@ -415,7 +418,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                     "aria-disabled",
                     String(Boolean(refusal) && !open),
                 )
-                buttonEl.title = refusal || "Edit (E)"
+                buttonEl.title =
+                    refusal || `Edit (${shortcutText(Shortcut.editPanel)})`
             })
     }
 
@@ -541,7 +545,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             onFailure: (error, kind) => {
                 const reading = kind === "load"
                 console.error(
-                    `Could not ${reading ? "read" : "save"} the Edit of ${assetId}: ${getHttpErrorMessage(error)}`,
+                    `Could not ${reading ? "read" : "save"} the Edit of ${assetId}`,
+                    error,
                 )
                 showErrorSnackBar(
                     reading ? LOAD_FAILED_MESSAGE : SAVE_FAILED_MESSAGE,
@@ -641,6 +646,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 latestEdit.set(assetId, rendered)
                 if (subject?.assetId === assetId) {
                     subject.edit = rendered
+                    // An Edit rendered with no edited images is one the server could not render
+                    if (rendered.edited && rendered.rev === 0) {
+                        showErrorSnackBar(UNRENDERABLE_MESSAGE)
+                    }
                 }
                 editStage.adoptEdit(assetId, rendered, {
                     present: !drawsAsset(assetId),
@@ -1003,8 +1012,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
     }
 
     /**
-     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the changes held cancelled, or the
-     * warning about them, else the Crop tool closed; answers whether it took the key
+     * The panel's Escape (`global.js`, after the warning): the Level tool off, else the warning about the changes
+     * held, else the Crop tool closed; answers whether it took the key
      */
     function escapeEdit() {
         if (!drawsAsset(subject?.assetId)) {
@@ -1194,9 +1203,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 )
             }
         } catch (error) {
-            console.error(
-                `Could not level ${assetId}: ${getHttpErrorMessage(error)}`,
-            )
+            console.error(`Could not level ${assetId}`, error)
             const status = error?.response?.status
             const reason = error?.response?.data?.error
             if (status === 503 && reason) {

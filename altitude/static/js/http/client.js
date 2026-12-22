@@ -7,11 +7,15 @@ export const http = window.axios.create({
     },
 })
 
-// A 401 sends the window to the login; the caller still sees the failure, made moot by the page leaving
+// A 401 sends the window to the login; the caller still sees the failure, made moot by the page leaving. Not that of a request made
+// with `isUnasked`: nobody did anything, and the page has the Selection, the scroll and what was typed until somebody does
 http.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (isUnauthorized(error?.response?.status)) {
+        if (
+            isUnauthorized(error?.response?.status) &&
+            !error.config?.isUnasked
+        ) {
             goToLogin()
         }
         return Promise.reject(error)
@@ -26,23 +30,33 @@ export function allowHttpStatuses(...statuses) {
         defaultValidateStatus(status) || statuses.includes(status)
 }
 
-/** The reason of a JSON refusal (`{"error": ...}`, every JSON route's shape), else the status */
+// What axios names a call that ran out of time: `ETIMEDOUT` where its `transitional.clarifyTimeoutError` is on
+const TIMEOUT_CODES = ["ECONNABORTED", "ETIMEDOUT"]
+
+/**
+ * The reason of a JSON refusal (`{"error": ...}`, every JSON route's shape), else plain words for the
+ * kind of failure, with the error itself written to the console.
+ */
 export function getHttpErrorMessage(error) {
-    const status = error?.response?.status
-    const statusText = error?.response?.statusText
     const reason = error?.response?.data?.error
 
     if (typeof reason === "string" && reason) {
         return reason
     }
 
-    if (status && statusText) {
-        return `HTTP ${status} ${statusText}`
+    console.error(error)
+
+    if (error?.response) {
+        return "The server could not complete the request"
     }
 
-    if (status) {
-        return `HTTP ${status}`
+    if (TIMEOUT_CODES.includes(error?.code)) {
+        return "The server took too long to answer"
     }
 
-    return error?.message ?? String(error)
+    if (error?.isAxiosError) {
+        return "The server could not be reached"
+    }
+
+    return "Something went wrong on this page"
 }

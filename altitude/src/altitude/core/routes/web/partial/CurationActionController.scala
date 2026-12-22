@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import scala.util.Try
 
@@ -15,7 +14,7 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
 /** Curation's partials: the modal's shell, its queue, and a Curation set from one Sequence or a selection */
-class CurationActionController(using logger: Logger) extends BaseController:
+class CurationActionController extends BaseController:
   private val prefix = "htmx/curation"
 
   @requireLogin()
@@ -50,7 +49,7 @@ class CurationActionController(using logger: Logger) extends BaseController:
       case None => textError("Expected assetIds, a comma-separated list of UUIDs", 400)
       case Some(assetIds) if assetIds.size > Const.Curation.MAX_SELECTION =>
         logger.debug(s"Refused a Curation selection of ${assetIds.size} images")
-        textError(s"Curation compares at most ${Const.Curation.MAX_SELECTION} images at a time", 400)
+        textError(s"Select up to ${Const.Curation.MAX_SELECTION} images to compare.", 400)
       case Some(assetIds) => htmlResponse(htmx.html.curation_set(App.altitude.service.curation.selectionSet(assetIds)))
 
   initialize()

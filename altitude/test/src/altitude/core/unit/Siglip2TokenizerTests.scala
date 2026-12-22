@@ -23,7 +23,7 @@ import altitude.core.util.Siglip2Tokenizer
       .map(entry => entry("description").str -> entry("ids").arr.map(_.num.toInt).toSeq)
       .toSeq
 
-  test("Every golden description tokenizes to the reference processor's token IDs") {
+  test("Describe tokenization matches the reference processor's token IDs") {
 
     /**
      * Setup:

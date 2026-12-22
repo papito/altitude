@@ -2,7 +2,6 @@ package altitude.core.unit
 
 import org.scalatest.{ funsuite, DoNotDiscover }
 import org.scalatest.matchers.should.Matchers.shouldBe
-import org.slf4j.{ Logger, LoggerFactory }
 
 import altitude.core.Api
 import altitude.core.Const
@@ -13,11 +12,9 @@ import altitude.core.routes.BaseController
 
 @DoNotDiscover class BaseControllerTests extends funsuite.AnyFunSuite {
 
-  private given Logger = LoggerFactory.getLogger(getClass)
-
   private object controller extends BaseController
 
-  test("A dialog's success detail is ASCII in its header, so text outside Latin-1 reaches the client intact") {
+  test("A dialog's success header encodes text as ASCII so characters outside Latin-1 reach the client intact") {
 
     /**
      * Setup:
@@ -38,7 +35,7 @@ import altitude.core.routes.BaseController
     ujson.read(header)("name").str shouldBe "Zürich 東京"
   }
 
-  test("A JSON route's bad request is a JSON 400 saying why, as a plain-text route's is") {
+  test("JSON and plain-text routes return the same explanation for a 400 response") {
 
     /**
      * Setup:
@@ -62,7 +59,7 @@ import altitude.core.routes.BaseController
     controller.answering(throw fieldErrors).data shouldBe "Required"
   }
 
-  test("A write that gave up on a busy library is a 409 saying so, JSON or plain text") {
+  test("A write that gives up on a busy Library returns a 409 error with an explanation") {
 
     /**
      * Setup:
@@ -80,7 +77,7 @@ import altitude.core.routes.BaseController
     (plain.statusCode, plain.data) shouldBe (409, Const.Msg.Err.LIBRARY_BUSY)
   }
 
-  test("A read past the time limit is a plain-text 503 from any route that answers its refusals in plain text") {
+  test("A read that times out returns a plain-text 503 on routes that use plain-text errors") {
 
     /**
      * Setup:
@@ -89,7 +86,8 @@ import altitude.core.routes.BaseController
      *
      * Assertions:
      *
-     * It is a plain-text 503 saying that the search took too long, not the 500 of a failure, and none of the database's words.
+     * It is a plain-text 503 saying that the search took too long, not the 500 of a failure, and quotes nothing from the
+     * database.
      */
     val late = controller.answering(throw QueryTimeoutException("canceling statement due to statement timeout"))
     (late.statusCode, late.data) shouldBe (503, Const.Msg.Err.SEARCH_TIMED_OUT)

@@ -1,0 +1,107 @@
+/* Share a width across the External folder dialogs so a confirmation or History can replace one in place. */
+#modalContent:has(.external-folder) {
+  --modal-content-width: var(--watch-folder-form-width);
+  /* Keep the title bar visible when a long Removal hold needs to scroll. */
+  overflow-y: auto;
+}
+
+.external-folder {
+  overflow-wrap: anywhere;
+}
+
+.external-folder > .dialog-body {
+  display: grid;
+  row-gap: var(--space-6);
+}
+
+.external-folder :is(p, ul, dl, dd, h3) {
+  margin: 0;
+}
+
+.external-folder :is(p, dd) {
+  line-height: var(--line-height-text);
+}
+
+.external-folder strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.external-folder .path, .external-folder .paths {
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+}
+
+.external-folder header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.external-folder h3 {
+  min-width: 0;
+  font-size: var(--font-size-medium);
+  font-weight: var(--font-weight-semibold);
+}
+
+.external-folder .notice {
+  --notice-padding-block: var(--space-5);
+  --notice-padding-inline: var(--space-6);
+}
+
+.external-folder .hold, .external-folder div.notice {
+  display: grid;
+  row-gap: var(--space-5);
+}
+
+.external-folder dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+}
+
+.external-folder dt {
+  color: var(--theme-neutral-3);
+  line-height: var(--line-height-text);
+}
+
+.external-folder ul {
+  padding: 0;
+  list-style: none;
+}
+
+.external-folder .counts b {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+}
+
+.external-folder .paths {
+  max-height: var(--external-paths-height);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-hairline) var(--panel-border-color);
+  border-radius: var(--radius);
+  background-color: var(--theme-neutral-2);
+  line-height: var(--line-height-text);
+}
+
+.external-folder .paths .more, .external-folder .paths .why {
+  font-family: var(--font);
+  color: var(--theme-neutral-3);
+}
+
+.external-folder .label {
+  margin-bottom: calc(-1 * var(--space-3));
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+/* The dialog band uses the more specific .actions rule in core.css. */
+.external-folder .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

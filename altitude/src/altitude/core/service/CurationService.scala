@@ -125,7 +125,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       // a move or a recycle meanwhile is settled in what they say
       val locked = dao.lockLiveFrames(readSequenceIds, setIds)
       val picks = locked.filter(asset => keepIds.contains(asset.persistedId))
-      if picks.size < keepIds.size then throw IllegalOperationException("A Pick is no live asset of the repository")
+      if picks.size < keepIds.size then throw IllegalOperationException("A frame marked Keep is no longer available.")
       AssetRules.requireCurate(picks.filter(_.isTriaged))
 
       val owner = AssetRules.curatedOwner
@@ -157,10 +157,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
         s"${outcome.recycled.size} recycled, ${outcome.sequenceOf.size} out of Sequences ${outcome.sequenceOf.values.toSet}")
     outcome
 
-  /**
-   * A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo, which puts the
-   * frames back in their albums and Locations too
-   */
+  /** A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo */
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
     val outcome = txManager.withTransactionWithin(writeLimit)(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
@@ -170,15 +167,14 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   /**
    * Undoes a [[resolve]] or a [[recycle]] in one transaction, by the Undo it answered: restores the frames it recycled that still
    * carry its recycle's stamp (`recycled_at`; a frame recycled again since, by anyone, is left in the trash), as a restore does,
-   * puts those that leave the trash back in the albums and Locations it took them out of (those still there), and puts each Pick
-   * back in the Sequence it left ([[stampBack]]). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome
-   * did, and one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a
-   * Curate Permission, since it may be written.
+   * and puts each Pick back in the Sequence it left ([[stampBack]]). The Undo is sealed (`UndoSigner`), so a reopen puts back
+   * only what the outcome did, and one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the
+   * trash or not, takes a Curate Permission, since it may be written.
    */
   def reopen(undo: String): RestoreResult =
     val restoration = app.service.undoSigner
       .open(undo, RequestContext.getRepository.persistedId, accountId, Instant.now)
-      .getOrElse(throw IllegalOperationException("This Undo is no longer valid"))
+      .getOrElse(throw IllegalOperationException("Undo is no longer available."))
     val pickIds = restoration.sequenceOf.keySet
     val setIds = pickIds ++ restoration.assetIds
 
@@ -195,11 +191,6 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       val stamped = dao.getRecycledAt(restoration.assetIds)
       val ofThisRecycle = restoration.assetIds.filter(id => restoration.recycledAt.exists(stamped.get(id).contains))
       val result = app.service.library.restoreRecycledAssets(ofThisRecycle)
-      // Only the frames that left the trash are put back; a duplicate stays in the trash, in none
-      def restored(members: Map[String, Set[String]]) =
-        members.view.mapValues(_.intersect(result.restored)).filter(_._2.nonEmpty).toMap
-      app.service.album.restoreMemberships(restored(restoration.memberships.albums)): Unit
-      app.service.location.restoreMemberships(restored(restoration.memberships.locations)): Unit
       (result, stampBack(restoration.sequenceOf, picks))
     }
 
@@ -210,7 +201,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   /** The outcome of a resolve or a recycling, with its Undo sealed for this Library and account */
   private def outcomeOf(sequenceOf: Map[String, String], recycled: RecycleResult): CurationOutcome =
-    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.memberships, recycled.recycledAt)
+    val restoration = Restoration(recycled.recycled, sequenceOf, recycled.recycledAt)
     val undo = app.service.undoSigner.seal(
       restoration,
       RequestContext.getRepository.persistedId,
@@ -239,20 +230,22 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   private def requireOutcome(keepIds: Set[String], recycleIds: Set[String]): Unit =
     if keepIds.isEmpty then throw IllegalOperationException("A Curation set needs a Pick")
-    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be recycled")
+    if keepIds.intersect(recycleIds).nonEmpty then throw IllegalOperationException("A Pick cannot be moved to Trash")
     requireSetSize(keepIds ++ recycleIds)
 
-  /** No set holds more frames, and each ID binds a parameter of the reads and locks, so a larger body is refused unread */
+  /** No set holds more frames, and the cap keeps a write's work small within its limit, so a larger body is refused unread */
   private def requireSetSize(assetIds: Set[String]): Unit =
     if assetIds.size > C.Curation.MAX_SET_FRAMES then
       throw IllegalOperationException(s"A Curation set holds at most ${C.Curation.MAX_SET_FRAMES} frames")
 
-  /** In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused */
+  /**
+   * In the trash or not; read before any Permission is checked, so an unknown ID is never answered as refused. A Recoverable
+   * asset is not found, as by any read by ID.
+   */
   private def requireKnown(assetIds: Set[String]): List[Asset] =
-    val found = dao.queryAll(new Query().add(FieldConst.ID -> Query.IN(assetIds.toSet[Any]))).records
+    val found = dao.getByIds(assetIds)
     val unknown = assetIds -- found.map(_.persistedId)
-    if unknown.nonEmpty then
-      throw NotFoundException(s"Cannot find ${unknown.size} of the assets in the repository, [${unknown.head}] among them")
+    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
     found
 
   /** The completed assets among the IDs, out of the trash */
@@ -274,7 +267,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
             heldElsewhere.contains(asset.persistedId),
             histograms.get(asset.persistedId))
       }
-      val set = CurationRule.assess(frames, app.settings.current)
+      val set = CurationRule.assess(frames, app.settings.library)
       logger.debug(s"Read a Curation set of ${frames.size} frames: ${set.bundles.map(_.kind)}, ${set.contenders.size} Contenders")
       set
     }

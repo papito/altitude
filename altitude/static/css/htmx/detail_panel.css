@@ -1,5 +1,4 @@
-/* The Detail panel's People and Details sections. The rules go by class, so the style guide shows the rows with the same
-   markup. */
+/* The Detail panel's People and Details sections */
 .detail-panel {
     display: grid;
     row-gap: var(--space-8);
@@ -142,10 +141,6 @@
 }
 
 .panel-keys kbd {
-    padding: 0 var(--space-2);
-    border: var(--border-hairline) currentColor;
-    border-radius: var(--radius-small);
-    font-family: inherit;
     font-size: var(--font-size-small);
 }
 
@@ -248,7 +243,6 @@
     inset: auto;
     position-area: bottom;
     position-try-fallbacks: flip-block;
-    position-visibility: anchors-visible;
     width: anchor-size(width);
     margin: var(--space-2) 0;
 }

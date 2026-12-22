@@ -1,7 +1,10 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
+import { externalFolderIds } from "../common/folder-tree.js"
+import { isExternalAsset } from "../search-results/cells.js"
 import { isSearchOut } from "../search-results/search.js"
+import { reportOnlyExternal } from "./asset-actions.js"
 
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 const searchParams = () => Alpine.store(Const.state.searchParams)
@@ -14,13 +17,41 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
  * them (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
  * confirm the op on everything the results hold instead (`requestBatchOpDialog`, which says what `targetId`
  * is), and nothing changes until its dialog is submitted.
+ *
+ * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
+ * nothing. Where it cannot, the dialog says it, or the answer of the action.
  */
 export function startBatchOp({ op, targetId, onPicked }) {
-    if (selectedAssets().isAll) {
+    const externalAlone = LEAVES_EXTERNAL.includes(op) && onlyExternal()
+
+    if (externalAlone) {
+        reportOnlyExternal(op, externalAlone)
+    } else if (selectedAssets().isAll) {
         requestBatchOpDialog({ op, targetId })
     } else {
         onPicked(selectedAssets().toArray())
     }
+}
+
+const LEAVES_EXTERNAL = [Const.batchOps.move, Const.batchOps.recycle]
+
+/**
+ * How many the Selection holds, as a text, where each is known to be an External asset: by its cell, or after Select all by the
+ * folder whose results are on show. Null where one is not, or is not known to be
+ */
+function onlyExternal() {
+    const { isAll, isAllExcluded, countLabel } = selectedAssets()
+    if (isAll) {
+        const { folderId } = searchParams().shownParams()
+        return !isAllExcluded && externalFolderIds().has(folderId)
+            ? countLabel
+            : null
+    }
+
+    const assetIds = selectedAssets().toArray()
+    return assetIds.length > 0 && assetIds.every(isExternalAsset)
+        ? countLabel
+        : null
 }
 
 /**

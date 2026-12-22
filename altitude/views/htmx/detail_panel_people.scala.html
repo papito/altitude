@@ -15,7 +15,6 @@
    Person unless "This face only" is on. That switch sits inside the component root, so focusing it keeps the listbox open, and
    its and its label's `mousedown` is prevented, so a pointer leaves focus in the input. *@
 
-@* An option per Person of the given list; on the armed option the label is the question its second pick answers *@
 @personOptions(people: String) = {
 <template x-for="option in @people" :key="option.personId">
     <li role="option" :id="optionId(option.personId)" :aria-selected="isActive(option.personId)" :data-option-key="option.personId">
@@ -90,7 +89,7 @@
                     <button type="button"
                             class="action-button small warning"
                             data-app-face-remove
-                            data-app-face-remove-label-last="Remove (last click)">Remove (click twice)</button>
+                            data-app-face-remove-label-last="Confirm removal">Remove face</button>
                 </div>
                 <div class="face-combobox" x-show="changing" x-cloak>
                     <input type="text"

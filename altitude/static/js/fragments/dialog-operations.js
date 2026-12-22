@@ -3,8 +3,11 @@
  * while its dialog is still in the DOM, and settled at `htmx:after:request` even when the dialog has
  * since closed or been replaced: the success event always fires, its declared detail merged with the
  * server's `App-Success-Detail` header, but only the still active initiating dialog is closed or has
- * its form replaced by the response. While it is out the fragment is `aria-busy`, which shows the general
- * modal's spinner after a second (`core.css`).
+ * its form replaced by the response, which a refusal does and a success that has more to say. A refused
+ * submit is reported, unless the fragment's `data-app-failure-event` names an event to dispatch with
+ * `{ failure, close }`, whose `close` acts only while the dialog is still active; one with no answer always
+ * is. While an operation is out its fragment is `aria-busy`, which shows the general modal's spinner after
+ * a second (`core.css`).
  */
 import { Const } from "../constants.js"
 import {
@@ -13,11 +16,16 @@ import {
     getResponseText,
     isRequestSuccessful,
 } from "../common/htmx-events.js"
-import { reportRequestFailure } from "../common/request-failure.js"
+import {
+    NO_RESPONSE_MESSAGE,
+    reportRequestFailure,
+    requestFailureOf,
+} from "../common/request-failure.js"
+import { isStrayPress } from "../common/stray-press.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { parseFragmentDetail, readSuccessEvent } from "./helpers.js"
 
-// fragment kind -> `createHandle(fragmentEl)` returning that dialog's `{ isActive, close }`
+// fragment kind -> `createHandle(fragmentEl)` returning that dialog's `{ isActive, shownAt, close }`
 const dialogKinds = new Map()
 
 // htmx request context -> operation captured when the request was issued
@@ -30,8 +38,9 @@ export function registerDialogKind(fragmentName, { createHandle }) {
 /**
  * `htmx:before:request` hook: captures an operation issued from a dialog fragment, or drops the
  * request when that fragment already has one pending, or is of a dialog that has closed: the browser
- * draws it a moment longer, and a press that lands then would confirm what the close took back.
- * Returns whether it came from a dialog.
+ * draws it a moment longer, and a press that lands then would confirm what the close took back. Nor is
+ * one sent by a press that was not made for the dialog (`common/stray-press.js`), so that no dialog
+ * deletes anything on the double click that opened it. Returns whether it came from a dialog.
  *
  * A second request from the same element gets here only once the first has settled, since htmx queues it
  * behind that one (its default `hx-sync`). It is dropped if the first closed the dialog, and after a
@@ -60,10 +69,17 @@ export function trackDialogOperationRequest(event) {
         return true
     }
 
+    if (isStrayPress(ctx.sourceEvent, dialog.shownAt)) {
+        console.debug("Dropping a submission by a press not made for it")
+        event.preventDefault()
+        return true
+    }
+
     pendingOperations.set(ctx, {
         dialog,
         fragmentEl,
         successEvent: readSuccessEvent(fragmentEl, ctx.sourceElement),
+        failureEvent: fragmentEl.dataset.appFailureEvent,
     })
     fragmentEl.setAttribute("aria-busy", "true")
 
@@ -73,7 +89,7 @@ export function trackDialogOperationRequest(event) {
 /** Clear unfinished operations even when a network failure skipped `htmx:after:request`. */
 export function finalizeDialogOperationRequest(event) {
     if (takeOperation(event.detail.ctx)) {
-        showErrorSnackBar("The request did not complete. Please try again.")
+        showErrorSnackBar(NO_RESPONSE_MESSAGE)
     }
 }
 
@@ -106,18 +122,35 @@ export function settleDialogOperation(event, { dispatch }) {
 
     if (!isRequestSuccessful(event)) {
         // Error bodies are never swapped (htmx `noSwap` config), so feedback comes from here
-        reportRequestFailure(event)
+        if (operation.failureEvent) {
+            dispatch(operation.failureEvent, {
+                failure: requestFailureOf(event),
+                close: () => {
+                    if (operation.dialog.isActive()) {
+                        operation.dialog.close()
+                    }
+                },
+            })
+        } else {
+            reportRequestFailure(event)
+        }
         return true
     }
 
-    // A response retargeted at the submitting form is a validation failure, not a completed
-    // operation: it swaps into the active dialog, or is reported and dropped.
-    if (getResponseRetarget(event)) {
+    const successDetail = getResponseHeader(
+        event,
+        Const.http.successDetailHeader,
+    )
+    const isRetargeted = Boolean(getResponseRetarget(event))
+
+    // A response retargeted at the submitting form with no success detail is a validation failure,
+    // not a completed operation: it swaps into the active dialog, or is reported and dropped.
+    if (isRetargeted && !successDetail) {
         if (!stillActive) {
             event.preventDefault()
             showWarningSnackBar(
                 extractValidationMessages(getResponseText(event)) ||
-                    "The request was rejected",
+                    "Action couldn’t be completed.",
             )
         }
         return true
@@ -126,10 +159,17 @@ export function settleDialogOperation(event, { dispatch }) {
     if (operation.successEvent) {
         dispatch(operation.successEvent.name, {
             ...operation.successEvent.detail,
-            ...parseFragmentDetail(
-                getResponseHeader(event, Const.http.successDetailHeader),
-            ),
+            ...parseFragmentDetail(successDetail),
         })
+    }
+
+    // With the detail it is one that was carried out and has more to say (`dialogOutcomeResponse`): it
+    // takes the form's place in the dialog, which stays open
+    if (isRetargeted) {
+        if (!stillActive) {
+            event.preventDefault()
+        }
+        return true
     }
 
     if (stillActive) {
@@ -153,10 +193,11 @@ function hasPendingOperation(fragmentEl) {
     )
 }
 
+/** Why a form was refused, as its answer says it: under its fields, or in a notice that a refusal alone has */
 function extractValidationMessages(responseText) {
     const doc = new DOMParser().parseFromString(responseText, "text/html")
 
-    return [...doc.querySelectorAll("div.error")]
+    return [...doc.querySelectorAll("div.error, [data-app-refusal]")]
         .map((el) => el.textContent.trim())
         .filter(Boolean)
         .join(" ")

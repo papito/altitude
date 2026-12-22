@@ -1,0 +1,70 @@
+@import altitude.core.Api
+@import altitude.core.Urls
+@import altitude.core.models.ExternalFolder
+@import altitude.core.models.ToPurgeNow
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+@import altitude.core.routes.web.partial.ExternalFolderController.PurgeNowAsk
+@import altitude.core.util.Util
+
+@* Submit the fingerprint of the assets shown. A change in which assets are Recoverable invalidates the whole
+   confirmation. Leave initial focus on the dialog to prevent accidental submission. *@
+@(externalFolder: ExternalFolder, name: String, ask: PurgeNowAsk, state: HistoryState, toPurge: ToPurgeNow)
+
+@F = @{ Api.Field.ExternalFolder }
+@work = @{ toPurge.work }
+@isOne = @{ work.assets == 1 }
+@assets = @{ Util.counted(work.assets, "asset") }
+
+@day(time: java.time.LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+<form id="purgeNow"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="Purge now"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.purgeNow()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@ask.externalFolderId">
+        <input type="hidden" name="@F.ENTRY_ID" value="@ask.entryId">
+        @for(assetId <- ask.assetId) {<input type="hidden" name="@Api.Field.ASSET_ID" value="@assetId">}
+        <input type="hidden" name="@F.SHOWN" value="@toPurge.bound">
+        @if(ask.isDeleted) {<input type="hidden" name="@F.DELETED" value="true">}
+        @includes.html.external_history_state(state)
+
+        @if(ask.isDeleted) {
+        <p>
+            Permanently delete <strong>“@name”</strong>@for(at <- externalFolder.removedAt) { (removed <strong>@day(at)</strong>)}@if(work.assets == 0) {? It has no Recoverable assets.} else { and its <strong>@Util.counted(work.assets, "Recoverable asset")</strong>?}
+        </p>
+        } else {
+        <p>
+            Permanently delete <strong>@assets</strong> now?
+            @for(until <- toPurge.until) {
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            @if(isOne) {Cancel to keep the chance to recover it by <strong>@day(until)</strong>.}
+            } else {
+            @if(isOne) {Its Recovery window ended on <strong>@day(until)</strong>.}
+            }
+            }
+        </p>
+        @for(until <- toPurge.until if !isOne) {
+        <p>
+            @if(until.isAfter(Util.utcNow.toLocalDateTime)) {
+            Cancel to leave their Recovery windows open. The last ends on <strong>@day(until)</strong>.
+            } else {
+            Last Recovery window ended <strong>@day(until)</strong>.
+            }
+        </p>
+        }
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button error">@if(ask.isDeleted) {Purge @name now} else {Purge now}</button>}
+</form>

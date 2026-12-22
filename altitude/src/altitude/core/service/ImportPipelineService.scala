@@ -57,11 +57,12 @@ class ImportPipelineService(app: Altitude):
 
   /**
    * One pipeline for both engines. Stage work runs on the import dispatcher, whose `importParallelism` threads bound every import
-   * at once; the stream only routes. The stages that only read and decode the file (metadata, face detection, image measurement,
-   * the preview) take up to `importParallelism` assets of a repository at once, every other stage one, and all keep upload order,
-   * so faces are matched one asset at a time in upload order. Each stage commits its own short transaction before the next reads
-   * the asset. An Import's file rides along (`AssetWithData.origin`): the completion settles an imported one in its transaction,
-   * the last stage a dropped one after the discard.
+   * at once; the stream only routes, and runs the three stages that touch neither disk nor database (the media type check, the
+   * ID, the strip). The stages that only read and decode the file (metadata, face detection, image measurement, the preview) take
+   * up to `importParallelism` assets of a repository at once, every other stage one, and all keep upload order, so faces are
+   * matched one asset at a time in upload order. Each stage commits its own short transaction before the next reads the asset. An
+   * Import's file rides along (`AssetWithData.origin`): the completion settles an imported one in its transaction, the last stage
+   * a dropped one after the discard.
    */
   private val combinedFlow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
     // One substream per repository, run in parallel
@@ -88,7 +89,7 @@ class ImportPipelineService(app: Altitude):
     combinedFlow,
     describe = _._1.asset.fileName,
     bufferSize = app.parallelism * 2,
-    shutdownTimeout = () => app.settings.current.pipelineShutdownTimeout.seconds,
+    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
     restartOnFailure = app.isPipelineRestartEnabled
   )
 
@@ -101,8 +102,8 @@ class ImportPipelineService(app: Altitude):
       .runWith(outputSink)
 
   /**
-   * Offers a staged upload to the import queue. One the queue refuses has its staged file deleted, since nothing else would
-   * before the next startup, and fails with `QueueRefusedException`.
+   * Offers a file to the import queue. One the queue refuses fails with `QueueRefusedException`, its staged file deleted, since
+   * nothing else would before the next startup; a file of an External folder has none.
    */
   def addToQueue(asset: TDataAssetWithContext): Future[Unit] =
     val (dataAsset, _) = asset
@@ -110,7 +111,7 @@ class ImportPipelineService(app: Altitude):
       .offer(asset)
       .andThen {
         case Success(_) => logger.debug(s"Added asset to the import queue: ${dataAsset.asset.fileName}")
-        case Failure(_) => app.service.staging.discard(dataAsset.path)
+        case Failure(_) => dataAsset.ownFile.foreach(app.service.staging.discard)
       }(system.executionContext)
 
   def shutdown(): Unit = queue.shutdown()

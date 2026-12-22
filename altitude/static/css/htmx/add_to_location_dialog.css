@@ -1,4 +1,4 @@
-#addToLocation {
+#addToLocation .dialog-body {
     display: grid;
     row-gap: var(--control-vertical-space);
 }

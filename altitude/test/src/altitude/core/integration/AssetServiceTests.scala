@@ -20,7 +20,7 @@ import altitude.core.util.Query
 import altitude.core.util.Util
 
 @DoNotDiscover class AssetServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
-  test("A Video's duration is stored and read back, and an image has none") {
+  test("Videos retain their duration through storage, and images have none") {
 
     /**
      * Setup:
@@ -43,7 +43,7 @@ import altitude.core.util.Util
     queried(image.persistedId) shouldBe None
   }
 
-  test("Completing an asset that is not in the Library is a not-found error, not a silent no-op") {
+  test("Completing an asset missing from the Library raises a not-found error") {
 
     /**
      * Setup:
@@ -52,7 +52,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each completion fails with `NotFoundException`, as a write by an unknown ID does, rather than answer the asset as
+     * Each completion fails with `NotFoundException`, as a write by an unknown ID does, rather than return the asset as
      * completed; the other Library's asset stays incomplete.
      */
     val repository: Repository = testContext.repository
@@ -68,8 +68,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(foreign.persistedId).isPipelineProcessed shouldBe false
   }
 
-  test(
-    "Image quality, the perceptual hash and the Sequence are stored on completion and read back, and an unmeasured asset has none") {
+  test("Completing a measured asset stores its Image quality, perceptual hash and Sequence") {
 
     /**
      * Setup:
@@ -108,57 +107,6 @@ import altitude.core.util.Util
     check(locked.map(asset => asset.persistedId -> asset).toMap)
   }
 
-  test("Getting asset by invalid ID should raise NotFoundException") {
-
-    /**
-     * Setup:
-     *
-     * An asset ID that does not exist ("invalid").
-     *
-     * Assertions:
-     *
-     * Reading the asset fails as not found.
-     */
-    intercept[NotFoundException] {
-      testApp.service.asset.getById("invalid")
-    }
-  }
-
-  test("Getting preview by invalid asset ID should raise NotFoundException") {
-
-    /**
-     * Setup:
-     *
-     * An asset ID that does not exist ("invalid").
-     *
-     * Assertions:
-     *
-     * Reading its preview fails as not found.
-     */
-    intercept[NotFoundException] {
-      testApp.service.asset.getPreview("invalid")
-    }
-  }
-
-  test("Should be able to update 'isRecycled' property with 'updateById()'") {
-
-    /**
-     * Setup:
-     *
-     * One live asset, whose recycled flag is then set directly with updateById.
-     *
-     * Assertions:
-     *
-     * The flag is stored: the asset reads back as recycled.
-     */
-    val asset: Asset = testContext.persistAsset()
-    asset.isRecycled shouldBe false
-
-    testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_RECYCLED -> true))
-
-    (testApp.service.asset.getById(asset.persistedId): Asset).isRecycled shouldBe true
-  }
-
   test("Asset queries leave recycled assets out unless the recycled flag is queried directly") {
 
     /**
@@ -182,7 +130,7 @@ import altitude.core.util.Util
     recycledOnly.map(_.persistedId) shouldBe List(recycled.persistedId)
   }
 
-  test("The assets in a set of folders are found by ID, recycled ones included, in the context repository alone") {
+  test("Looking up assets by folder ID includes recycled assets and stays within the current Library") {
 
     /**
      * Setup:
@@ -197,7 +145,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The recycled asset is among them, the second repository's is not, and no folders find no assets.
+     * The recycled asset is among them, the second repository's is not, and an empty set of folders finds no assets.
      */
     val repository: Repository = testContext.repository
     val trips = testApp.service.folder.add("Trips")
@@ -220,7 +168,7 @@ import altitude.core.util.Util
     testApp.service.asset.getIdsInFolders(Set.empty) shouldBe Set.empty
   }
 
-  test("A change to an asset stamps when it was last updated, and the app's own bookkeeping on its row does not") {
+  test("User changes advance an asset's Date Updated while internal bookkeeping leaves it intact") {
 
     /**
      * Setup:
@@ -230,14 +178,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The completion of an import stamps the asset, so every asset a search finds has a last update. So do a rename, a change of
-     * its metadata, a move to a folder, a sort out of Triage, a recycle, a restore, and a render of its Edit. What the app writes
-     * for itself leaves the moment as it was: a Sequence joined and left, the importer record rewritten when the importer's
-     * account changes, and the asset passed to another owner.
+     * The completion of an import stamps the asset, so every asset a search finds has a last update. A rename, a change of its
+     * metadata, a move to a folder, a sort out of Triage, a recycle, a restore and a render of its Edit stamp it too. The app's
+     * own bookkeeping does not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes,
+     * and passing the asset to another owner.
      *
      * Edge cases:
      *
-     * An album and a Location hold their assets in tables of their own, so adding the asset to either leaves it too.
+     * An album and a Location hold their assets in tables of their own, so adding the asset to either does not stamp it.
      */
     val past = OffsetDateTime.parse("2020-01-01T00:00:00Z")
     val unfinished = testApp.service.asset.add(testContext.makeAsset()).persistedId

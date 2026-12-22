@@ -15,6 +15,8 @@ _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 **Storage**:
 Where a Library keeps its originals, Previews and face images: This server, or
 an Object store. It is chosen when the Library is created and does not change.
+An External asset's original is not in it: only what the app derives from it
+is.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
 
 **Object store**:
@@ -26,7 +28,8 @@ storage.
 **Data directory**:
 The one directory on the server that holds its database, the files of every
 Library kept on This server, and the files of uploads not yet imported. It is
-what a backup of the server must cover.
+what a backup of the server must cover. An External folder's directory is
+never in it: those files are backed up by whoever keeps them.
 _Avoid_: Data folder, Data dir, App home, Volume.
 
 **Models directory**:
@@ -49,17 +52,19 @@ _Avoid_: Date Taken when referring to import time.
 **Date Updated**:
 The date and time an asset itself was last changed: renamed, given other
 metadata, moved to a folder, sorted out of Triage, put in the Trash or taken out
-of it, or its Edit rendered. An asset not changed since has the moment its
-import completed. Adding it to an album or a Location or naming a person in it
-is no change of the asset, nor is a change of its importer's account.
+of it, brought back from being a Recoverable asset, or its Edit rendered. An
+asset not changed since has the moment its import completed. Adding it to an
+album or a Location or naming a person in it is no change of the asset, nor is
+a change of its importer's account.
 _Avoid_: Date Modified, Last edited (an Edit is one change among these).
 
 **Import**:
 One delivery of files to a Library, kept as a record: one upload from a browser,
-of chosen files or of a whole folder tree, or one scan of a Watch folder that
-found files. Its files land in Triage, or skip it: sorted into one chosen
-folder, or, when the Import keeps their folder structure, into folders that
-mirror it.
+of chosen files or of a whole folder tree, one scan of a Watch folder that
+found files, or one scan of an External folder that found new ones. Its files
+land in Triage, or skip it: sorted into one chosen folder, or, when the Import
+keeps their folder structure, into folders that mirror it, as an External
+folder's always are.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 
@@ -72,8 +77,95 @@ _Avoid_: Entry, Item, Line.
 A directory on the server that the app scans for new files and imports into one
 Library, including files that arrived while the app was not running. It is not
 a folder of the Library, and it may delete the files it has imported and those
-the Library already has. An Admin sets it up, and owns the assets it imports.
+the Library already has, but never one whose content only an External asset
+holds, which may be the last copy. An Admin sets it up, and owns the assets it
+imports.
 _Avoid_: Hot folder, Inbox, Drop folder, Monitored folder.
+
+**External folder**:
+A top-level folder of the Library that shows a directory on the server as it
+is: its files are indexed where they are, and the app never copies, changes or
+deletes them. The folders below it mirror the directory's own, each from the
+first file indexed in or below it. An Admin sets it up, under a name of its
+own, and owns the assets it indexes. Restore, in the External folder history,
+brings a deleted one back as it was, with the assets the deletion took, until
+its Recovery window ends.
+_Avoid_: Live folder, Linked folder, Referenced folder, Read-only folder; Watch
+folder, which takes its files into the Library and is no folder of it.
+
+**External asset**:
+An asset whose original is a file of an External folder's directory, where it
+stays. What the Library itself holds of it can change (its albums, Locations,
+people, metadata values and Edit); it is never moved, moved to Trash or renamed, and
+it leaves the Library when its file leaves the directory, though it can come
+back with the file until its Recovery window ends (Recoverable asset). It stays
+the asset it is when its file is rewritten there (Refresh). A file whose
+content the Library already has is no asset: it is already in the Library.
+_Avoid_: Linked asset, Referenced asset, Remote asset, Read-only asset.
+
+**Refresh**:
+What becomes of an External asset whose file was rewritten in its directory:
+what is read off a file is read again, and what the Library itself holds of it
+stays. Its people stay too where the file has the same picture still, as with
+other tags. A refresh is no Import.
+_Avoid_: Reimport, Resync, Reindex.
+
+**Unavailable**:
+The state of an External folder whose directory cannot be read: gone, not
+listable, or found empty where it had files or has Recoverable assets. Its
+assets stay as they are, their originals unavailable, and nothing is removed
+until it is back. An original is unavailable too while its own file is gone
+and its asset is still there, as on a Removal hold.
+_Avoid_: Offline, Missing, Disconnected, Orphaned.
+
+**Removal hold**:
+What an External folder is on when a scan finds more of its files gone than it
+may remove unasked within 24 hours: more than half of the files it remembers or
+of its assets, or as many files as the removal limit, a Setting. Every file it
+remembers counts, an asset's or not. So it is when the files gone may be on a
+drive that is away, when another drive is in the place of that, when as many
+files are other pictures now, or when it cannot be told for a day whether a file
+is gone. After an Admin has led it to another directory, one such file is
+enough, until that directory has proved to be the right one. Their assets stay
+as they are until an Admin has decided or the files are back.
+_Avoid_: Pending removal, Needs review, Quarantine.
+
+**Recovery window**:
+The days after an External asset is removed from the Library, or an External
+folder deleted, in which it can come back: as many as a Setting says, 30 at
+the least. Once it has ended, the daily purge purges the asset, but not while
+its file may still be there unseen, as before a scan has looked since, while
+its External folder is paused, Unavailable, on a Removal hold or on an edited
+path not proven yet, or while the drive that had the file is away. The assets
+of a deleted External folder are purged by the clock alone. Purge now, in the
+External folder history, purges a Recoverable asset at once.
+_Avoid_: Grace period, Retention period.
+
+**Recoverable asset**:
+An External asset removed from the Library, its file gone or its External
+folder deleted, that can still come back: in its Recovery window, or after
+that until it is purged. It is in no search, list or count meanwhile, the
+Trash's included, and comes back as it was, with its albums, Locations, Faces,
+metadata values, Edit and Preview, where its file is found again anywhere in
+its External folder's directory, with the content it had or under the same
+name with the same picture. It stays as it is while another asset has that
+content, and none comes back where several have that name and picture. One
+removed with its External folder comes back with that folder's Restore.
+Coming back is no Import.
+_Avoid_: Waiting, Parked, Kept (said of files that a scan still remembers),
+Soft-deleted, Pending purge.
+
+**External folder history**:
+An Admin's record of what became of a Library's External folders and their
+files, and why: removals with every file, Removal holds, path edits, pauses,
+deletions, Restores, files that came back and purges, each by an Admin, a scan
+or the daily purge. It is read in a dialog of its own, opened from an External
+folder, that External folder's or the whole Library's, or from the root folder,
+the whole Library's; deleted External folders are included in the whole
+Library's. No entry is ever changed; one is deleted once older
+than a Setting says, never while an asset of it can still come back.
+_Avoid_: Audit log (the accounts' log), Activity log; Event (for one of its
+entries, each the record of one change).
 
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never
@@ -99,8 +191,9 @@ stored).
 
 **Choice menu**:
 A control that picks one of several values from a popover list, such as the
-results grid's Group and Sort, or the nav's Library menu, opened by the current
-Library's name beside Browse; its trigger shows the current choice.
+results grid's Group and Sort, the nav's Library menu, opened by the current
+Library's name beside Browse, or its Settings menu of the settings pages; its
+trigger shows the current choice.
 _Avoid_: Dropdown, Select (a select is a form's field).
 
 **Pin**:
@@ -243,18 +336,20 @@ Picked assets have none: there an asset is unpicked.
 _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
-An operation on the Selection: Move, Recycle, Add to album, Remove from album,
+An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
 Add to location and Remove from location; in Triage, Sort and Curate Selected
 too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
-own, are confirmed.
+own, are confirmed. A Move or a Move to Trash leaves the Selection's External assets
+as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
 **Move**:
 Putting an asset in a folder, which takes it out of the one it was in. Nothing
 else is a Move: an asset is added to an album or to a Location, and stays in
-its folder.
+its folder. An External asset is never moved, and nothing is moved into an
+External folder.
 _Avoid_: Move for an add to an album or a Location; File, Transfer.
 
 **Move to menu**:
@@ -396,7 +491,7 @@ _Avoid_: Client, Viewer, Read-only user.
 **Permission**:
 One thing a User may do in one Library, granted per account and per Library:
 Import, Curate own, Curate all, Organize, Edit metadata, Create Users, Create
-Guests, Recycle, Purge, Edit images. Looking needs none. Creating Libraries is
+Guests, Trash, Purge, Edit images. Looking needs none. Creating Libraries is
 allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 
@@ -408,9 +503,31 @@ Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
 
 **Setting**:
-A system-wide tunable value with a default, changed by an Admin on the Settings
-screen. It is either a Live setting or a Restart setting.
-_Avoid_: Config, Option, Preference, Parameter, Tunable.
+A tunable value with a default, changed by an Admin on the Defaults page. It is
+a Live or a Restart setting, and either a Server setting (one value for the
+whole server, marked "System-wide" in the app) or a Library setting.
+_Avoid_: Config, Option, Preference, Parameter, Tunable, Global setting.
+
+**Defaults**:
+The settings page of the Settings, an Admin's alone, the first of the nav's
+Settings menu.
+_Avoid_: Default Configuration, Settings page.
+
+**Default**:
+A Library setting's value saved on Defaults, which a Library follows where it
+has no Library override. Not the Setting's default, which Reset fills in.
+_Avoid_: Inherited value, Global value.
+
+**Library override**:
+A Library's own value of a Library setting, set by an Admin on its Library
+overrides page, second in the Settings menu. Saving the Default's value
+removes it.
+_Avoid_: Library setting (a Setting of that scope), Custom value.
+
+**User Preferences**:
+The settings page that every account has of its own. It lists the keyboard
+shortcuts, and each account changes the keys of most of them for itself.
+_Avoid_: Profile, Account settings.
 
 **Live setting**:
 A Setting whose new value is used from the next operation that reads it, with
@@ -500,7 +617,7 @@ original's.
 **View settings**:
 Which details the grid shows under each asset, chosen per browser tab in the
 ⚙ View popover. They are not Settings.
-_Avoid_: Display options, Grid options.
+_Avoid_: Display options, Grid options, View options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,
@@ -599,12 +716,10 @@ _Avoid_: Banner, Filter warning.
 
 **Empty state**:
 What the grid shows when results find nothing, faint, under the icon of what
-the results title names, or of the view when nothing is named: "No triaged
-assets here" for narrowed Triage results, with the Triage-only notice's link
-when that search in Browse finds something; "No assets here" in Browse, with
-"Show triaged items" when they are hidden and would be found; "Trash is
-empty", or "No recycled assets here" when narrowed, in the Trash. The whole of
-Triage shows its Triage summary instead.
+the results title names, or of the view when nothing is named, a line for
+the view and, when the same search finds something with the triaged items in,
+a link to them. The whole of Triage shows its Triage summary instead. The words
+are under **Results** in `docs/ui/user-facing-messages.md`.
 _Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
 **Sequence**:
@@ -648,8 +763,8 @@ size.
 _Avoid_: Face quality (how recognizable a face is).
 
 **Curation**:
-The modal where the user keeps the best frames of a Curation set and recycles
-the rest. The button that opens it on picked assets, offered in Triage alone,
+The modal where the user keeps the best frames of a Curation set and moves
+the rest to Trash. The button that opens it on picked assets, offered in Triage alone,
 reads "Curate Selected", and the one that opens it on the queue reads "Curate
 all 3 sequences", with the count.
 _Avoid_: Culling, Review.

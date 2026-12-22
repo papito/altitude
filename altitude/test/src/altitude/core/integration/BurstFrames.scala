@@ -29,7 +29,7 @@ trait BurstFrames { self: IntegrationTestCore =>
       model: Option[String] = Some(MODEL),
       fileName: String = "burst.jpg"): Asset = {
     val staged = testApp.service.staging.stage(bytes)
-    val dataAsset = testApp.service.library.stagedFileToAsset(fileName, staged)
+    val dataAsset = testApp.service.library.fileToAsset(fileName, staged)
     val metadata = ExtractedMetadata()
     model.foreach(metadata.addValue("Exif IFD0", "Model", _))
     taken.foreach(metadata.addValue("Exif SubIFD", "Date/Time Original", _))
@@ -41,7 +41,7 @@ trait BurstFrames { self: IntegrationTestCore =>
   protected def importNamed(bytes: Array[Byte], fileName: String): Asset =
     importFrame(bytes, taken = None, model = None, fileName = fileName)
 
-  /** A frame imported with no metadata under a name that carries no time (WhatsApp mobile's `IMG-20240601-WA000n.jpg`), undated */
+  /** An undated frame, imported with no metadata under a name with no time (WhatsApp mobile's `IMG-20240601-WA000n.jpg`) */
   protected def importUndated(bytes: Array[Byte], n: Int): Asset =
     importNamed(bytes, f"IMG-20240601-WA$n%04d.jpg")
 }

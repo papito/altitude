@@ -1,0 +1,94 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.Shortcut
+@import altitude.core.models.ShortcutKeys
+@import altitude.core.models.Shortcuts
+@import play.twirl.api.Html
+
+@* The Change shortcut dialog, a popover anchored to the shortcut's keys. Its one field records a press
+   (`js/alpine/components/shortcut-editor.js`), which the keys taken where the shortcut is live, each a template with its
+   words, turn into a swap or a refusal. Nothing changes until Save, or Swap. `pressed` opens it on keys as pressed: a reset of
+   a default another shortcut has by now, or a change the server refused, answered again with what has the keys now and
+   `refusal`, its words for keys the dialog cannot judge. *@
+@(shortcut: Shortcut, keys: ShortcutKeys, pressed: Option[String], refusal: Option[String])
+
+<form id="shortcutDialog"
+      action="#"
+      x-data="shortcutEditor"
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.CHANGE_SHORTCUT_DIALOG_TITLE }"
+      data-app-dialog-autofocus-selector="[data-app-shortcut-field]"
+      data-app-success-event="SHORTCUTS_CHANGED_EVENT"
+      data-app-shortcut-now="@keys.keysOf(shortcut)"
+      data-app-shortcut-default="@shortcut.keys"
+      @for(p <- pressed) {data-app-shortcut-pressed="@p"}
+      hx-put="@Urls.Account.changeShortcut()"
+      hx-target="this"
+      hx-swap="none"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <input type="hidden" name="@Api.Field.Shortcut.SHORTCUT" value="@shortcut.id">
+    <input type="hidden" name="@Api.Field.Shortcut.KEYS" x-bind:value="pressed ?? ''">
+    @defining(keys.takenAround(shortcut)) { takenKeys =>
+    @for(taken <- takenKeys) {
+    <template data-app-shortcut-taken="@taken.keys"@if(taken.swap) { data-app-shortcut-swap}>@Html(taken.html)</template>
+    }
+    @for(why <- refusal; p <- pressed if !takenKeys.exists(_.keys == p)) {
+    <template data-app-shortcut-taken="@p">@why</template>
+    }
+    }
+    <div class="dialog-body">
+        <p>@Html(Shortcuts.ticksHtml(shortcut.what))</p>
+        <input type="text"
+               readonly
+               data-app-shortcut-field
+               aria-label="New keys"
+               aria-describedby="shortcutMessage"
+               placeholder="Press the new keys"
+               autocomplete="off"
+               x-bind:value="fieldText"
+               x-bind:class="{ error: verdict === 'refused' }"
+               x-on:keydown="record($event)"
+               x-on:keyup="release($event)">
+        <div id="shortcutMessage" aria-live="polite">
+            <template x-if="verdict === 'idle'">
+                <p class="shortcut-hint"><kbd>Ctrl/Cmd</kbd>, <kbd>Alt</kbd>, and <kbd>Shift</kbd> are optional.</p>
+            </template>
+            <template x-if="verdict === 'same'">
+                <p class="shortcut-hint">Shortcut unchanged.</p>
+            </template>
+            <template x-if="verdict === 'refused'">
+                <div class="error" x-html="message"></div>
+            </template>
+            <template x-if="verdict === 'swap'">
+                <p class="notice warning" x-html="message"></p>
+            </template>
+        </div>
+        @if(keys.isChanged(shortcut)) {
+        <div class="shortcut-links">
+            @defining(s"Reset to ${Shortcuts.text(shortcut.keys)}") { label =>
+            @if(keys.taken(shortcut, shortcut.keys).isDefined) {
+            <button type="button" class="link-button" x-on:click="pressDefault()">@label</button>
+            } else {
+            <button type="button"
+                    class="link-button"
+                    hx-put="@Urls.Account.resetShortcut()"
+                    hx-vals='{"@Api.Field.Shortcut.SHORTCUT": "@shortcut.id"}'
+                    hx-json-enc
+                    hx-target="this"
+                    hx-swap="none">@label</button>
+            }
+            }
+        </div>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button type="submit"
+            class="action-button"
+            disabled
+            x-bind:class="{ primary: verdict !== 'swap', warning: verdict === 'swap' }"
+            x-bind:disabled="!usable"
+            x-text="verdict === 'swap' ? 'Swap' : 'Save'">Save</button>}
+</form>

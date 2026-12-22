@@ -51,19 +51,20 @@ import altitude.core.util.LockFile
   }
 
   /**
-   * A jar in `folder` as a platform jar is to the helper: a manifest with `attributes`, a class file and the fake libraries. The
-   * default attributes are a platform jar's.
+   * A jar in `folder` that the helper takes for a platform jar: a manifest with `attributes`, a class file and the fake
+   * libraries, or those given instead. The default attributes are a platform jar's.
    */
   private def platformJar(
       folder: Path,
-      attributes: Map[String, String] = Map(NativeLibraries.BUILD -> build, NativeLibraries.PLATFORM -> platform)): Path = {
+      attributes: Map[String, String] = Map(NativeLibraries.BUILD -> build, NativeLibraries.PLATFORM -> platform),
+      holding: Map[String, String] = libraries): Path = {
     val jar = folder.resolve("altitude-test.jar")
     val manifest = new java.util.jar.Manifest()
     manifest.getMainAttributes.put(java.util.jar.Attributes.Name.MANIFEST_VERSION, "1.0")
     attributes.foreach((name, value) => manifest.getMainAttributes.putValue(name, value))
     val out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest)
     try {
-      val entries = Seq("altitude/core/App.class" -> "a class") ++ libraries.toSeq
+      val entries = Seq("altitude/core/App.class" -> "a class") ++ holding.toSeq
       // Each folder of an entry first, as a jar holds them
       val folders = entries.flatMap((name, _) => name.split('/').init.inits.toSeq.init.map(_.mkString("", "/", "/"))).distinct
       folders.sorted.foreach {
@@ -97,7 +98,7 @@ import altitude.core.util.LockFile
       NativeLibraries.SQLITE_JDBC_NAME,
       TransactionManager.NATIVE_DIR_PROPERTY).map(name => name -> Option(properties.getProperty(name))).toMap
 
-  test("A platform jar's libraries are unpacked once into a folder of its build, and a second start rewrites nothing") {
+  test("A platform jar unpacks libraries into its build directory once and reuses them on later starts") {
 
     /**
      * Setup:
@@ -149,7 +150,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A library cut short and a temporary file a killed unpack left are replaced, the whole libraries kept") {
+  test("Unpacking replaces truncated libraries and stale temporary files and keeps intact libraries") {
 
     /**
      * Setup:
@@ -184,7 +185,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A second process starting while the lock is held waits for it, then unpacks") {
+  test("A second process waits for the lock before unpacking") {
 
     /**
      * Setup:
@@ -242,7 +243,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A folder of another build untouched for 30 days is pruned, and one touched since is kept") {
+  test("Unused build directories are pruned after 30 days") {
 
     /**
      * Setup:
@@ -288,7 +289,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("With the properties set, as in the image, nothing is changed and nothing is written") {
+  test("Explicitly configured native library paths skip unpacking and leave properties intact") {
 
     /**
      * Setup:
@@ -331,7 +332,46 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("Outside a platform jar nothing is changed and nothing is written") {
+  test("A macOS jar unpacks JNA with the other libraries and disables JNA's own unpacking") {
+
+    /**
+     * Setup:
+     *
+     * A platform jar with the fake libraries and JNA's for macOS, beside a class of JNA's, and an empty scratch user cache.
+     *
+     * Assertions:
+     *
+     * JNA's library is in the folder with the others, and its class is not. The properties name the folder to JNA and tell it to
+     * unpack nothing, since it would make a folder of its own in the home folder all the same.
+     *
+     * Edge cases:
+     *
+     * A jar without that library, as that of any other platform, leaves both properties unset, though it has JNA's classes.
+     */
+    withScratch {
+      scratch =>
+        val aClass = Map("com/sun/jna/Native.class" -> "a class of JNA's")
+        val jna = Map("com/sun/jna/darwin-aarch64/libjnidispatch.jnilib" -> "JNA")
+        def prepared(libraries: Map[String, String]): (Path, Properties) = {
+          val scratched = Files.createTempDirectory(scratch, "jar")
+          val properties = new Properties()
+          val jar = platformJar(scratched, holding = libraries)
+          (NativeLibraries.prepare(Some(jar), nativesIn(scratched), properties, now).value, properties)
+        }
+        def ofJna(properties: Properties): (Option[String], Option[String]) =
+          (Option(properties.getProperty("jna.boot.library.path")), Option(properties.getProperty("jna.nounpack")))
+
+        val (folder, properties) = prepared(libraries ++ aClass ++ jna)
+        entriesOf(folder) shouldBe ("libjnidispatch.jnilib" :: libraries.keys.map(fileName).toList).sorted
+        ofJna(properties) shouldBe (Some(folder.toString), Some("true"))
+
+        val (other, without) = prepared(libraries ++ aClass)
+        entriesOf(other) shouldBe libraries.keys.map(fileName).toList.sorted
+        ofJna(without) shouldBe (None, None)
+    }
+  }
+
+  test("Starting outside a platform jar leaves native library paths and cache files alone") {
 
     /**
      * Setup:
@@ -361,7 +401,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("The folder the start unpacked into is touched while the instance runs, more often than another start prunes") {
+  test("A running instance refreshes its library directory often enough to prevent pruning") {
 
     /**
      * Setup:
@@ -397,7 +437,7 @@ import altitude.core.util.LockFile
     }
   }
 
-  test("A user cache that cannot be written fails, naming the folder") {
+  test("An unwritable user cache fails with the directory name") {
 
     /**
      * Setup:

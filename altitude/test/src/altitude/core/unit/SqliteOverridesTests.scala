@@ -11,7 +11,7 @@ import altitude.core.dao.sqlite.SqliteOverrides
 /** The one DATETIME text format SQLite rows are written in and read from */
 @DoNotDiscover class SqliteOverridesTests extends AnyFunSuite with TestFocus {
 
-  test("The DATETIME formatter writes a fraction only when there is one, and reads both forms back") {
+  test("The DATETIME formatter writes fractional seconds only when present and reads either form") {
 
     /**
      * Setup:
@@ -42,5 +42,24 @@ import altitude.core.dao.sqlite.SqliteOverrides
           LocalDateTime.parse(expected.format(formatter), formatter) shouldBe expected
         }
     }
+  }
+
+  test("Timestamps before year 1 sort before common-era timestamps") {
+
+    /**
+     * Setup:
+     *
+     * The cutoff of a prune two million days before a day of 2026, which is in the 35th century before year 1.
+     *
+     * Assertions:
+     *
+     * Its text sorts before a time of this era and reads back as the same time. Were the year written without its sign, the
+     * cutoff would be the year 3450, and every row older than that.
+     */
+    val formatter = SqliteOverrides.DATETIME_FORMATTER
+    val cutoff = LocalDateTime.of(2026, 12, 16, 0, 0).minusDays(2_000_000)
+
+    cutoff.format(formatter) should be < "0001-01-01 00:00:00"
+    LocalDateTime.parse(cutoff.format(formatter), formatter) shouldBe cutoff
   }
 }

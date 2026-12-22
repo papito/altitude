@@ -86,7 +86,11 @@ function routeOf(params) {
         return "folderId" in params ? Route.nothing : Route.search
     }
 
-    if (currentView.isTriageView() && params.folderId && isRootFolder(params.folderId)) {
+    if (
+        currentView.isTriageView() &&
+        params.folderId &&
+        isRootFolder(params.folderId)
+    ) {
         return Route.nothing
     }
 

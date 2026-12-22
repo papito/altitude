@@ -7,21 +7,6 @@ Altitude keeps your photos and videos in one place and helps you find them again
 session: get your photos in, sort them, then find them. "Photos" below means videos too, unless a section says
 otherwise.
 
-The first six sections are the core. The last four can wait until you need them.
-
-| # | Section | In one line |
-|---|---|---|
-| 1 | [Create your Library](#1-create-your-library) | Name it, make your account, and you are in. |
-| 2 | [Bring your photos in](#2-bring-your-photos-in) | Drop files or a whole folder onto the Import page. |
-| 3 | [Sort new arrivals in Triage](#3-sort-new-arrivals-in-triage) | New photos wait in Triage until you move them into the Library. |
-| 4 | [Put names to faces](#4-put-names-to-faces) | Altitude finds the faces, you name the people. |
-| 5 | [Browse your Library](#5-browse-your-library) | Folders, albums, People and Locations, on a grid or a map. |
-| 6 | [Find anything](#6-find-anything) | Search by name, or describe what the photo shows. |
-| 7 | [Keep the best shot](#7-keep-the-best-shot) | Compare near-identical photos and recycle the rest. |
-| 8 | [Edit without worry](#8-edit-without-worry) | Crop and adjust; the original is never changed. |
-| 9 | [Put photos on the map with Locations](#9-put-photos-on-the-map-with-locations) | Drop a pin, name it, add photos. |
-| 10 | [Nothing is lost by accident](#10-nothing-is-lost-by-accident) | Recycled photos wait in the Trash. |
-
 ## 1. Create your Library
 
 A Library is one self-contained collection, with its own folders, albums, People, Locations, Triage and Trash. Nothing
@@ -29,7 +14,7 @@ crosses from one Library to another, so family photos and client work can live a
 
 1. Open Altitude for the first time. It shows the setup screen.
 2. Give the Library a name. "Personal" is filled in for you.
-3. Enter your name, a username, an email address and a password. This account is the Admin.
+3. Enter your name, username and email address, then enter and confirm your password. This creates the Admin account.
 4. Press **Take Off**.
 
 Good to know:
@@ -51,8 +36,38 @@ Good to know:
 
 - New photos land in Triage unless you say otherwise. To skip it, switch **To Triage** to **Skip Triage** (files) or
   **Keep folder structure** (folders) and choose the folder they go into.
-- A file you already have is not added twice. The history marks it "already in the Library".
+- A file you already have is not added twice. The history marks it as already in the Library.
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
+
+### Photos that stay where they are
+
+Use an **External folder** for photos that should stay on a drive the server can read, such as a mounted NAS share.
+
+1. In Browse, under **Folders**, press **Add External folder**.
+2. Enter the directory path as the server sees it. If you run Altitude in Docker, [mount the directory into the
+   container](../README-DOCKER.md#external-folders) first and use the path inside the container.
+3. Press **Save**. An eye marks the folder and its photos. Open **⋯** and choose **Scan now** to check for changes
+   immediately.
+
+Altitude reads the originals in place. Back up the directory separately from Altitude's data. You can edit an asset
+or add it to an album or Location. To move or remove the source file, work on the drive. If an operation also includes
+uploaded photos, Altitude reports how many External assets it skipped.
+
+- **Unavailable** means Altitude cannot currently verify the directory. You can browse previews while the originals are
+  unavailable. Reconnect the drive before editing a photo or playing a video.
+- **On hold** means Altitude needs to verify missing or changed files before removing assets. Open **⋯**
+  and choose **External folder…** to see what needs attention.
+- If you remove a file by mistake, return it to the same External folder within its **Recovery window**,
+  30 days by default. Keep its original name if you rewrote its tags.
+- To move the whole directory, **Pause** first in the **External folder…** dialog. After the move, use **Edit…**
+  to update the path, then **Resume**.
+- **Delete…** removes the External folder from the Library and leaves the files on the drive. The top folder's
+  **⋯** menu opens **External folder history**, where you can **Restore** a deleted folder during its Recovery
+  window or **Purge now** to end recovery.
+
+See the [Docker](../README-DOCKER.md#external-folders) or [native jar](../README-NATIVE.md#external-folders) guide
+for storage setup and recovery details. Keep Watch folders that delete imported files away from External originals,
+including when the same drive is mounted under another path.
 
 ## 3. Sort new arrivals in Triage
 
@@ -64,8 +79,8 @@ have filed them.
    unknown people, or with no Date Taken. Click a count to see just those photos.
 3. Fill in what you care about. Drag photos onto a folder or a Location in the explorer (the panel beside your photos),
    and name the people Altitude found.
-4. Press **Move all 120 out of Triage** to file everything, or pick some photos first and press
-   **Move 12 selected out of Triage**.
+4. Press **Move all … out of Triage** and confirm to file the current results. For a subset, pick the photos first
+   and press **Move … selected out of Triage**.
 
 Good to know:
 
@@ -96,8 +111,8 @@ Good to know:
 
 **Browse** is the home view. The explorer has four tabs, and a click on anything in them shows its photos.
 
-- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, and use a folder's
-  **⋯** menu to rename or delete it.
+- **Folders**: where a photo lives. A photo is in one folder. Press **Add folder** to make one, or **Add multiple** there
+  to make up to five at once, and use a folder's **⋯** menu to add folders inside it, or to rename or delete it.
 - **Albums**: sets you put together. A photo can be in any number of albums without leaving its folder.
 - **People**: everyone Altitude found (section 4).
 - **Locations**: the places you have pinned on the map (section 9).
@@ -106,7 +121,7 @@ Above the photos:
 
 - **Grid** and **Map** switch between a grid of photos and a map of where they are.
 - **Group** arranges the grid by day or by Location. **Sort** sets the order.
-- **⚙ View** chooses which details show under each photo, such as the file name or the date.
+- **⚙ View** chooses which details show under each photo, such as the file name, the folder it is in or the date.
 
 Click a photo to open it at full size. The arrow keys step to the previous and next photo, **M** opens its details,
 and **F** goes fullscreen.
@@ -129,14 +144,13 @@ in **Describe** what you are looking for, such as "woman in a park". Altitude fi
 most alike first.
 
 The Advanced search also narrows by **Folder**, **People**, **Locations**, **Date Taken** and **Date Imported**. Every
-filter you fill in must hold, so "dog on a beach" with a person and a year finds exactly that.
+filter applies to the results. For example, choose a Person and a year to narrow a Describe search for "dog on a beach".
 
 Good to know:
 
 - In the quick search, put a phrase in quotes, start a word with `-` to leave it out, and write `OR` between two words
   to accept either.
-- A Describe search ends with a group called **Weaker matches**. If what you want is not above it, look there before
-  rewording.
+- When **Weaker matches** appears, check that group before rewording your description.
 - Describe looks at still images only, not videos. No search looks in the Trash.
 - Each filter of a search shows above the results as a chip. Click a chip to remove it, or **Edit** to change the
   search.
@@ -144,13 +158,13 @@ Good to know:
 ## 7. Keep the best shot
 
 When you take five photos of the same moment, Altitude notices. It calls them a Sequence, and Curation is where you
-keep the good ones and recycle the rest.
+keep the good ones and move the rest to Trash.
 
 1. Open **Triage**. If Altitude found any Sequences, a button reads **Curate all 3 sequences**. Press it.
 2. Two photos show side by side. The list beside them sets apart the frames with a problem: **Poor faces**, **Blurry**,
    **Too dark** or **Too bright**.
-3. Use the arrow keys to move through the frames. Press **1** to keep the left photo or **2** to keep the right one.
-4. Press **Enter**. Altitude keeps your picks, recycles the others and moves to the next Sequence.
+3. Use the arrow keys to move through the frames. Press **1** to toggle a Pick on the left photo or **2** for the right.
+4. With your Picks marked, press **Enter** to keep them, move the other frames to Trash and open the next Sequence.
 
 Good to know:
 
@@ -158,7 +172,7 @@ Good to know:
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
 - You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.
-- Recycled frames go to the Trash, so nothing is gone yet (section 10).
+- Frames moved to Trash are not gone yet (section 10).
 
 ## 8. Edit without worry
 
@@ -193,29 +207,31 @@ Good to know:
 - A pin with a number stands for several photos. Click it to zoom in.
 - **Add category** groups Locations under one heading, such as a country over its cities.
 
-## 10. Nothing is lost by accident
+## 10. Restore or purge photos
 
 Removing a photo takes two steps, and only the second is final.
 
-1. Select photos and press **Recycle**. They move to the **Trash**, at the top.
+1. Select photos and press **Move to Trash**. They move to the **Trash**, at the top.
 2. Open the Trash to see them. Select any you want back and press **Restore**.
-3. To delete for good, select photos there and press **Purge**. **Purge recycle bin** empties the whole Trash.
+3. To delete for good, select photos there and press **Purge**. **Empty Trash** empties the whole Trash.
 
 Good to know:
 
 - Purge cannot be undone. Altitude asks before it deletes anything permanently.
-- A recycled photo leaves its albums and Locations, and restoring it does not put it back in them.
+- A photo in the Trash is out of its albums and Locations. Restoring it, or moving it out of the Trash to a folder,
+  puts it back in those that still exist.
 
 ## Selecting photos
 
 Several sections above start with "select some photos". There are three ways:
 
 - Click a photo's check mark, or hold Shift and click the photo. A plain click opens it instead.
-- Drag a rectangle across the grid to pick every photo it touches.
+- Drag from the space between thumbnails to select the photos touched by the rectangle. Hold Shift to start over
+  a thumbnail.
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid. **Recycle** sends them to the Trash. **Move to…**
+Once photos are selected, the buttons for them appear above the grid. **Move to Trash** sends them to the Trash. **Move to…**
 opens a menu of the places they can go:
 
 - **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders

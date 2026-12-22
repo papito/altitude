@@ -39,12 +39,12 @@ function near(actual, expected, within, what) {
     )
 }
 
-test("the vectors are version 1", () => {
+test("The shared test vectors use version 1", () => {
     assert.equal(vectors.version, 1)
     assert.equal(recipes.VERSION, 1)
 })
 
-test("every vector recipe is already normalized and is an identity exactly when it changes no pixel", () => {
+test("Shared Edit recipes are normalized and count as identity only when they leave every pixel unchanged", () => {
     const all = [
         ...vectors.tone,
         ...vectors.saturation,
@@ -94,7 +94,7 @@ for (const entry of vectors.curves) {
     })
 }
 
-test("saturation and vibrance", () => {
+test("Saturation and vibrance match the shared test vectors", () => {
     for (const entry of vectors.saturation) {
         near(
             tone.saturate(...entry.in, entry.recipe),
@@ -185,13 +185,13 @@ for (const entry of vectors.geometry) {
     })
 }
 
-test("the grain's hash", () => {
+test("Grain hashes match the shared test vectors", () => {
     for (const { x, y, h } of vectors.effects.hash) {
         near(tone.hash(x, y), h, tolerance.effects, `hash ${x}, ${y}`)
     }
 })
 
-test("the grain's value noise", () => {
+test("Grain noise matches the shared test vectors", () => {
     for (const { x, y, cell, noise } of vectors.effects.grain) {
         near(
             tone.grainNoise(x, y, cell),
@@ -202,7 +202,7 @@ test("the grain's value noise", () => {
     }
 })
 
-test("the grain's cell and strength by output size", () => {
+test("The grain's cell size and strength scale with output size", () => {
     for (const { width, height, cell, scale } of vectors.effects.grainSizes) {
         near(
             tone.grainCell(width, height),
@@ -219,7 +219,7 @@ test("the grain's cell and strength by output size", () => {
     }
 })
 
-test("the vignette's weight", () => {
+test("Vignette weights match the shared test vectors", () => {
     for (const { x, y, width, height, weight } of vectors.effects.vignette) {
         near(
             tone.vignetteWeight(x, y, width, height),
@@ -230,7 +230,7 @@ test("the vignette's weight", () => {
     }
 })
 
-test("the effects are sized from the whole output, or from the crop when the whole frame is drawn", () => {
+test("Effects use the output size for a rendered crop and the crop region for a full-frame render", () => {
     const cropped = recipes.normalize({
         ...recipes.defaults(),
         aspect: "free",
@@ -273,14 +273,14 @@ test("the effects are sized from the whole output, or from the crop when the who
     )
 })
 
-test("output sizes", () => {
+test("Output dimensions match the edited size and requested long edge", () => {
     for (const { edited, longEdge, output } of vectors.effects.outputSizes) {
         const size = geometry.outputSize(...edited, longEdge)
         assert.deepEqual([size.width, size.height], output)
     }
 })
 
-test("the slider readouts are written to each slider's decimals, never as −0", () => {
+test("Slider readouts follow each slider's decimal precision and omit negative zero", () => {
     assert.equal(recipes.formatSlider("exposure", 0.45), "0.45")
     assert.equal(recipes.formatSlider("exposure", -5), "-5.00")
     assert.equal(recipes.formatSlider("exposure", 0), "0.00")
@@ -294,7 +294,7 @@ test("the slider readouts are written to each slider's decimals, never as −0",
     assert.equal(recipes.formatSlider("exposure", edit.exposure), "1.05")
 })
 
-test("normalize rounds as the server does", () => {
+test("Edit normalization rounds values the same way as the server", () => {
     const edit = recipes.normalize({
         ...recipes.defaults(),
         exposure: 0.4249,
@@ -322,7 +322,7 @@ test("normalize rounds as the server does", () => {
     assert.deepEqual(Object.keys(edit), Object.keys(recipes.defaults()))
 })
 
-test("an Edit that sets only the Crop tool's settings is the identity", () => {
+test("An Edit that changes only Crop tool settings leaves the image unchanged", () => {
     assert.ok(
         recipes.isIdentity({
             ...recipes.defaults(),
@@ -335,7 +335,7 @@ test("an Edit that sets only the Crop tool's settings is the identity", () => {
     assert.ok(!recipes.isIdentity({ ...recipes.defaults(), rotate: 90 }))
 })
 
-test("a Face's box follows the Edit's geometry and is skipped outside the crop", () => {
+test("A Face box follows the Edit's geometry and is hidden outside the crop", () => {
     const upright = [4000, 3000]
     const box = { x: 1000, y: 500, width: 400, height: 300 }
 
@@ -411,7 +411,7 @@ test("the Crop tool keeps a crop inside the straightened image", () => {
     near((square.w * 4000) / (square.h * 3000), 1, 1e-9, "square")
 })
 
-test("the Gaussian kernel is OpenCV's for a float image", () => {
+test("The Gaussian kernel matches OpenCV's kernel for a floating-point image", () => {
     // σ = 1.5: 13 taps, so a half of 7
     const half = tone.gaussianHalfKernel(1.5)
     assert.equal(half.length, 7)

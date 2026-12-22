@@ -1,12 +1,17 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { dropRepeat } from "../common/held-key.js"
 import {
     bindPopoverHost,
     closeModal,
+    isInDialog,
     isOpenStale,
     settleModalOpenRequest,
     trackModalOpenRequest,
 } from "../common/modal.js"
-import { reportRequestFailure } from "../common/request-failure.js"
+import {
+    reportRequestFailure,
+    requestFailureOf,
+} from "../common/request-failure.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import {
     finalizeDialogOperationRequest,
@@ -31,6 +36,13 @@ export function registerDialogListeners(app) {
         }
     })
 
+    // Enter held since the press that opened a dialog, or that one of its buttons took, presses nothing in it
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && isInDialog(event.target)) {
+            dropRepeat(event)
+        }
+    })
+
     document.addEventListener(
         "htmx:finally:request",
         finalizeDialogOperationRequest,
@@ -46,8 +58,12 @@ export function registerDialogListeners(app) {
 
     document.addEventListener("htmx:after:request", (event) => {
         const handledAsOpen = settleModalOpenRequest(event, {
-            // A refusal the server words (a 403 for a Permission not held) shows as its text
-            onFailure: () => {
+            // An `onFailure` option of `htmx.ajax` replaces the shared report
+            onFailure: (ctx) => {
+                if (ctx.onFailure) {
+                    ctx.onFailure(requestFailureOf(event))
+                    return
+                }
                 reportRequestFailure(event)
                 // Asset detail's URL exists on the main page alone
                 app.detailUrl?.openFailed()

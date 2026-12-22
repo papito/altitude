@@ -38,18 +38,14 @@ export function registerFolderListeners(app) {
                 },
             )
 
-            if (response.status === 200) {
-                await reloadFolderTree(app.context.getRepoId())
-                showSuccessSnackBar(
-                    `Folder "${movedFolderName}" moved into "${newParentName}"`,
-                )
-            } else if (response.status === 409) {
+            if (response.status === 409) {
                 showWarningSnackBar(response.data)
-            } else {
-                showErrorSnackBar(
-                    `Error moving folder "${movedFolderName}". Status: ${response.status}`,
-                )
+                return
             }
+            await reloadFolderTree(app.context.getRepoId())
+            showSuccessSnackBar(
+                `Folder "${movedFolderName}" moved into "${newParentName}"`,
+            )
         } catch (error) {
             showErrorSnackBar(
                 `Error moving folder "${movedFolderName}": ${getHttpErrorMessage(error)}`,
@@ -66,10 +62,9 @@ export function registerFolderListeners(app) {
         parentPath.forEach((id) => Folder.find(id).expand())
 
         // In Browse, a name a Triaged folder holds adds nothing: that folder enters Browse instead
-        if (event.detail.adopted) {
-            showSuccessSnackBar(
-                `Triaged folder "${event.detail.name}" already existed and is now in Browse`,
-            )
+        const { adoptedNames } = event.detail
+        if (adoptedNames.length > 0) {
+            showSuccessSnackBar(adoptionMessage(adoptedNames))
         }
     })
 
@@ -92,4 +87,16 @@ export function registerFolderListeners(app) {
     document.body.addEventListener(Const.events.folderRenamed, async () => {
         await reloadFolderTree(app.context.getRepoId())
     })
+}
+
+// British English has no comma before the last "and": “Trips”, “Work” and “Inbox”
+const LIST = new Intl.ListFormat("en-GB")
+
+/** What is said of the Triaged folders an add adopted, one or several, by their names */
+function adoptionMessage(names) {
+    const quoted = LIST.format(names.map((name) => `“${name}”`))
+
+    return names.length === 1
+        ? `${quoted} is now available in Browse.`
+        : `${quoted} are now available in Browse.`
 }

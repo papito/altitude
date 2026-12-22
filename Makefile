@@ -42,6 +42,10 @@ smoke-jar:
 vendor-tokentweak:
 	sh scripts/vendor-tokentweak.sh $(TOKENTWEAK)
 
+# Downloads the sample Library images for browser checks into the per-user cache, once, and prints their folder.
+sample-images:
+	@sh scripts/sample-images.sh
+
 # The user guide's animated figures, made from this machine's native jar on a Library of sample photos and written to
 # altitude/static/images/guide. SCENE=<name> makes one, FRESH=1 seeds the Library anew; see the README there.
 guide-figures:

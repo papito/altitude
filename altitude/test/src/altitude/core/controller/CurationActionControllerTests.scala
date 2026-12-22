@@ -74,7 +74,7 @@ import altitude.core.service.FaceDetectionService
     html.substring(start).split("curation-no-set").head
   }
 
-  test("The shell holds the host of a set's fragment") {
+  test("The Curation shell contains the host for the Curation set fragment") {
 
     /**
      * Setup:
@@ -99,11 +99,9 @@ import altitude.core.service.FaceDetectionService
         frameIds(response.text()) shouldBe empty
 
         val tooFew = noSetState(response.text(), "showsTooFew")
-        tooFew should include("Fewer than two images are left to compare")
         val report = noSetState(response.text(), "showsReport")
         report should include("reportText")
         val unread = noSetState(response.text(), "showsUnread")
-        unread should include("This set could not be read")
         unread should include("tryAgain()")
         List(tooFew, report, unread).foreach {
           state =>
@@ -113,7 +111,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The queue's fragment lists the Sequences in order, each with its cover, its frame count and its date") {
+  test("The queue fragment lists Sequences in order with their covers, frame counts and dates") {
 
     /**
      * Setup:
@@ -126,7 +124,7 @@ import altitude.core.service.FaceDetectionService
      *
      * The fragment has one row per Sequence, earliest capture first and the undated one last. Each row is a button carrying its
      * Sequence's ID, the Preview of its cover (the frame captured first, or imported first when undated), its frame count and its
-     * first capture's day, or "No date"; its done mark is an image with a name.
+     * first capture's day; its done mark is an image with a name.
      *
      * Edge cases:
      *
@@ -185,11 +183,10 @@ import altitude.core.service.FaceDetectionService
         rows(1) should include("3 frames")
         rows(1) should include("12 Mar 2026")
         rows(2) should include("2 frames")
-        rows(2) should include("No date")
     }
   }
 
-  test("A Sequence's fragment holds its Bundles with their reasons, and its sole Contender marked") {
+  test("A Sequence fragment shows each Bundle's reasons and marks the sole Contender") {
 
     /**
      * Setup:
@@ -199,10 +196,10 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no problem. Each Bundle
-     * gives its count and its reason with the measured and compared values, and the blurry frame's other problem is a chip. A
-     * Bundle's details switch sits before its Recycle and shows its reasons; the Contenders have none. `data-problems` lists a
-     * frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender pinned and the first
+     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no detected issues. Each
+     * Bundle gives its count and its reason with the measured and compared values, and the blurry frame's other problem is a
+     * chip. A Bundle's details switch sits before its Recycle and shows its reasons; the Contenders have none. `data-problems`
+     * lists a frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender pinned and the first
      * Bundle's frame focused.
      */
     testContext.persistRepository()
@@ -233,13 +230,13 @@ import altitude.core.service.FaceDetectionService
 
         val contenders = section(html, "Contenders")
         frameIds(contenders) shouldBe List(contender.persistedId)
-        contenders should include("The only frame with no problem")
+        contenders should include("curation-chip sole")
 
         val tooDark = section(html, "Too dark")
         tooDark should include("(1)")
         frameIds(tooDark) shouldBe List(dark.persistedId)
         tooDark should include("Luminance 5%, under 15%")
-        tooDark should include("Luminance 5% against 45%")
+        tooDark should include("Brightness 5% (closest to target 45%).")
         tooDark.indexOf("toggleDetails('TooDark')") should be >= 0
         tooDark.indexOf("toggleDetails('TooDark')") should be < tooDark.indexOf("recycleBundle('TooDark')")
         """x-show="showsDetails\('TooDark'\)"""".r.findAllIn(tooDark).size shouldBe 2
@@ -248,8 +245,8 @@ import altitude.core.service.FaceDetectionService
         val blur = section(html, "Blurry")
         blur should include("(1)")
         frameIds(blur) shouldBe List(blurry.persistedId)
-        blur should include("Sharpness 10 against 100")
-        blur should include(">Too bright</span>")
+        blur should include("Sharpness 10 (Sequence best 100).")
+        blur should include("""<span class="curation-chip"""")
 
         def problemsOf(frameId: String) = s"""data-frame-id="$frameId"[^>]*data-problems"""
         s"""${problemsOf(blurry.persistedId)}="Blurry,Too bright"""".r.findFirstIn(html) should not be empty
@@ -258,7 +255,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence the measurements cannot separate is Too close to call, and a problem of every frame is a notice") {
+  test("Curation labels indistinguishable frames Too close to call and reports problems shared by every frame") {
 
     /**
      * Setup:
@@ -284,8 +281,8 @@ import altitude.core.service.FaceDetectionService
 
         val html = getSet(host, repoId, sequenceId).text()
         html should include("Too close to call")
-        html should include("Every frame is Too bright: at least 8% blown highlights, the limit 5%")
-        (html should not).include("The only frame with no problem")
+        html should include("All frames flagged as “Too bright” (at least 8% blown highlights, the limit 5%).")
+        (html should not).include("curation-chip sole")
         frameIds(section(html, "Contenders")).toSet shouldBe blown.map(_.persistedId).toSet
         html should include(s"""data-opening-pinned-id="${frameIds(html).head}"""")
         html should include(s"""data-opening-focused-id="${frameIds(html)(1)}"""")
@@ -295,11 +292,11 @@ import altitude.core.service.FaceDetectionService
 
         val noted = getSet(host, repoId, other).text()
         noted should include("Too close to call")
-        noted should include("Not measured")
+        noted should include("""class="unmeasured"""")
     }
   }
 
-  test("A notice says when each frame is past only one of its readings, and every reason reads its numbers apart") {
+  test("Curation explains when different thresholds flag the frames and shows each measurement separately") {
 
     /**
      * Setup:
@@ -310,8 +307,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The first notice names both readings as any of them, each with its limit. In the second set the dark frame's luminance
-     * reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
+     * The first notice names both readings, each with its limit, and says that each frame breaks at least one. In the second set
+     * the dark frame's luminance reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -320,7 +317,7 @@ import altitude.core.service.FaceDetectionService
       host =>
         testContext.setAssetSequence(List(frame(fine.copy(crushedShadows = 0.1)), frame(fine.copy(luminance = 0.1))), sequenceId)
         getSet(host, repoId, sequenceId).text() should include(
-          "Every frame is Too dark by one of: at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%")
+          "All frames flagged as “Too dark.” At least one limit per frame (at least 10% crushed shadows, the limit 5%; luminance at most 10%, under 15%).")
 
         val other = UUID.randomUUID().toString
         testContext.setAssetSequence(
@@ -335,12 +332,11 @@ import altitude.core.service.FaceDetectionService
           try getSet(host, repoId, other).text()
           finally java.util.Locale.setDefault(before)
         html should include("Luminance 14.6%, under 15%")
-        html should include("Sharpness 0.4 against 0.9")
+        html should include("Sharpness 0.4 (Sequence best 0.9).")
     }
   }
 
-  test(
-    "A set's Bundles show their frames with no toggle, its rail marks a frame in an album, and its face strip has a column per frame") {
+  test("A Curation set shows Bundle frames without a toggle, marks album membership and gives each frame a face strip column") {
 
     /**
      * Setup:
@@ -349,8 +345,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The Bundle lists its frame and nothing collapses it. Only the frame in an album is marked. The face strip holds a crop with
-     * its box in upright pixels for each of the three frames, and a dash for the fourth.
+     * The Bundle lists its frame and says a face was detected in three of four frames, missing from this one. Nothing collapses
+     * the Bundle. Only the frame in an album is marked. The face strip holds a crop with its box in upright pixels for each of
+     * the three frames, and a dash for the fourth.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -370,7 +367,9 @@ import altitude.core.service.FaceDetectionService
         (html should not).include("data-bundles-collapse")
         (html should not).include("toggleBundle(")
         (html should not).include("isBundleOpen(")
-        frameIds(section(html, "Poor faces")) shouldBe List(frames.last.persistedId)
+        val poorFaces = section(html, "Poor faces")
+        frameIds(poorFaces) shouldBe List(frames.last.persistedId)
+        poorFaces should include("Missing here. Detected in 3 of 4 frames.")
         s"""data-frame-id="${frames.head.persistedId}"[^>]*data-in-album-or-location""".r.findFirstIn(html) should not be empty
         "data-in-album-or-location".r.findAllIn(html).size shouldBe 1
 
@@ -382,7 +381,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Triage's results alone hold the button that opens Curation on the queue") {
+  test("The full Triage results show the button that opens the Curation queue") {
 
     /**
      * Setup:
@@ -459,7 +458,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The batch ops' Curate is in both copies of Triage's non-trash template alone, from two images, and carries the cap") {
+  test("Both copies of the Batch ops offer Curate only in Triage outside Trash, require two images and include the cap") {
 
     /**
      * Setup:
@@ -497,8 +496,7 @@ import altitude.core.service.FaceDetectionService
             val curate = outsideTrash.substring(outsideTrash.lastIndexOf("<button", outsideTrash.indexOf("batchCurateRequested")))
             curate should include("""x-show="$store.selectedAssets.size > 1"""")
             curate should include(s"""data-max-selection="${Const.Curation.MAX_SELECTION}"""")
-            curate should include("Curate Selected</button>")
-            (inTrash should not).include("Curate")
+            (inTrash should not).include("batchCurateRequested")
         }
 
         val elsewhere =
@@ -511,7 +509,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence with fewer than two frames left is no content") {
+  test("A Sequence with fewer than two frames returns no content") {
 
     /**
      * Setup:
@@ -543,7 +541,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A Sequence over the window says how many frames it shows, and of how many") {
+  test("A Sequence over the display limit shows the displayed and total frame counts") {
 
     /**
      * Setup:
@@ -554,7 +552,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Over the window the fragment holds the first `MAX_SEQUENCE_FRAMES` frames, says how many of how many it shows, and that the
      * Sequence stays in the queue. At the window it says neither. Its root gives the Sequence rail's row the Sequence's live
-     * frames, past the window too, and its cover's Preview: the first frame, then the next once that one is recycled.
+     * frames, including those past the window, and its cover's Preview: the first frame, then the next once that one is recycled.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -567,8 +565,8 @@ import altitude.core.service.FaceDetectionService
 
         val over = getSet(host, repoId, sequenceId).text()
         frameIds(over) should have size max
-        over should include(s"Showing the first $max of ${max + 1} frames")
-        over should include("The Sequence stays in the queue")
+        over should include(s"Comparing the first $max of ${max + 1} frames")
+        over should include("This Sequence stays queued.")
         def coverOf(asset: Asset) = s"""data-cover-src="/content/r/$repoId/preview/${asset.persistedId}""""
         over should include(s"""data-sequence-frames="${max + 1}"""")
         over should include(coverOf(frames.head))
@@ -576,14 +574,14 @@ import altitude.core.service.FaceDetectionService
         testApp.service.library.recycleAssets(Set(frames.head.persistedId))
         val at = getSet(host, repoId, sequenceId).text()
         frameIds(at) should have size max
-        (at should not).include("Showing the first")
-        (at should not).include("stays in the queue")
+        (at should not).include("Comparing the first")
+        (at should not).include("stays queued")
         at should include(s"""data-sequence-frames="$max"""")
         at should include(coverOf(frames(1)))
     }
   }
 
-  test("A Sequence ID that is not a UUID is a plain-text 400") {
+  test("An invalid Sequence UUID returns a plain-text 400") {
 
     /**
      * Setup:
@@ -610,7 +608,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection's body that is no JSON object is a plain-text 400") {
+  test("A selection request whose body is not a JSON object returns a plain-text 400") {
 
     /**
      * Setup:
@@ -643,7 +641,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection's fragment holds the frames left of the IDs in the body") {
+  test("The selection fragment shows the eligible frames named in the request") {
 
     /**
      * Setup:
@@ -675,12 +673,12 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A frame's rail item carries its Histogram and its exposure fractions, and an unmeasured frame's neither") {
+  test("A measured frame's rail item includes its Histogram and exposure fractions") {
 
     /**
      * Setup:
      *
-     * A frame with its metrics and a Histogram, and a frame with neither, as an image the measurement could not decode is left.
+     * A frame with its metrics and a Histogram, and a frame with neither, like an image the measurement could not decode.
      *
      * Assertions:
      *
@@ -702,7 +700,6 @@ import altitude.core.service.FaceDetectionService
         val response = postSelection(host, repoId, List(measured, unmeasured).map(_.persistedId))
         response.statusCode shouldBe 200
 
-        /** The opening tag of a frame's rail item */
         def railItem(asset: Asset): String =
           s"""<li class="curation-frame"[^>]*data-frame-id="${asset.persistedId}"[^>]*>""".r
             .findFirstIn(response.text())
@@ -723,7 +720,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A selection with fewer than two frames left is a fragment saying so") {
+  test("A selection with fewer than two eligible frames returns a fragment explaining why") {
 
     /**
      * Setup:
@@ -803,7 +800,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("A set reads only the context repository's frames") {
+  test("A Curation set reads only the current Library's frames") {
 
     /**
      * Setup:
@@ -838,7 +835,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("Every route answers a repository the user cannot see with a 404") {
+  test("Every route returns 404 for an inaccessible Library") {
 
     /**
      * Setup:

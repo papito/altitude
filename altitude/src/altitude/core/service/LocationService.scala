@@ -20,7 +20,6 @@ import altitude.core.util.Util
  */
 class LocationService(val app: Altitude) extends MembershipService[Location]:
   override protected val dao: LocationDao = app.DAO.location
-  override protected val rowsName: String = "Locations"
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Location.NAME, Api.Constraints.MAX_LOCATION_NAME_LENGTH)
@@ -274,11 +273,17 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       dao.getAssetsInAnyLocation(assetIds)
     }
 
+  /** The Locations holding each asset, in path order with their category names; an asset in none has no entry */
+  def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]] =
+    if assetIds.isEmpty then return Map.empty
+
+    txManager.asReadOnly {
+      dao.getLocationsOfAssets(assetIds)
+    }
+
   /** The Locations holding the asset, in path order with their category names */
   def getLocationsOfAsset(assetId: String): List[Location] =
-    txManager.asReadOnly {
-      dao.getLocationsOfAsset(assetId)
-    }
+    getLocationsOfAssets(Set(assetId)).getOrElse(assetId, Nil)
 
   /** The Category of the ID: a category is the only thing a Location can be put under */
   private def requireCategory(id: String): Location =

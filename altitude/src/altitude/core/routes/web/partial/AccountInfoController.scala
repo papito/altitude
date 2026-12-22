@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.RequestContext
@@ -12,7 +11,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 
 /** The account info dialog, open to every account with access to the Library in the path */
-class AccountInfoController(using logger: Logger) extends BaseController:
+class AccountInfoController extends BaseController:
 
   /** Built from the login token and the account's Libraries and times. An Admin sees every Library, so none are listed. */
   @requireLogin()

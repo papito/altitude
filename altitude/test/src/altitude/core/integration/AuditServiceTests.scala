@@ -61,7 +61,7 @@ import altitude.core.service.AuditService
         .filter(_.target.exists(_.id == account.persistedId))
     }
 
-  test("An event is stored with its actor and target as they were, with no Library in the context") {
+  test("An audit event preserves its actor and target without requiring a Library context") {
 
     /**
      * Setup:
@@ -110,7 +110,7 @@ import altitude.core.service.AuditService
     storedFailure.detail shouldBe ujson.Obj("login" -> "nobody")
   }
 
-  test("An event recorded in a transaction that rolls back is neither stored nor logged; a committed one is logged once") {
+  test("Rolling back discards an audit event, and committing it logs it once") {
 
     /**
      * Setup:
@@ -144,7 +144,7 @@ import altitude.core.service.AuditService
     logged.count(_.contains("password_set")) shouldBe 1
   }
 
-  test("Setting the system up records the creation of its Admin") {
+  test("Initial setup records the creation of the Admin account") {
 
     /**
      * Setup:
@@ -153,7 +153,7 @@ import altitude.core.service.AuditService
      *
      * Assertions:
      *
-     * One account creation is recorded on the new Admin, acted by the Admin itself, with its account type, the setup named in its
+     * One account creation is recorded, with the new Admin as both actor and target, its account type, the setup named in its
      * detail, and the client IP.
      */
     RequestContext.clear()
@@ -170,7 +170,7 @@ import altitude.core.service.AuditService
     created.clientIp shouldBe Some("192.0.2.10")
   }
 
-  test("Each grant a new Library gives is recorded as a change of Permissions, acted by the Library's creator") {
+  test("Grants for a new Library are audited as Permission changes by its creator") {
 
     /**
      * Setup:
@@ -179,8 +179,8 @@ import altitude.core.service.AuditService
      *
      * Assertions:
      *
-     * Each of the two accounts has one change of Permissions recorded, acted by the creator, naming the new Library with the
-     * Permissions it was given there: Import for the first, every Permission for the creator.
+     * Each of the two accounts has one Permissions change recorded, with the creator as actor, naming the new Library and the
+     * Permissions given there: Import for the first, every Permission for the creator.
      *
      * Edge cases:
      *

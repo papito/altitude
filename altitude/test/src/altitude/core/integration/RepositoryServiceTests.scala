@@ -6,7 +6,7 @@ import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
 import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ an, contain, empty, should, shouldBe, shouldEqual, thrownBy }
+import org.scalatest.matchers.should.Matchers.{ an, contain, empty, should, shouldBe, thrownBy }
 
 import altitude.core.Altitude
 import altitude.core.Const as C
@@ -49,25 +49,7 @@ import altitude.core.util.Util
   private def canSee(account: User, library: Repository): Boolean =
     testApp.service.user.claimsOf(account.persistedId).exists(_.permissionsIn(library.persistedId).isDefined)
 
-  test("create repository") {
-
-    /**
-     * Setup:
-     *
-     * A second repository with a random name on the file-system store.
-     *
-     * Assertions:
-     *
-     * The repository reads back with its name and a creation time.
-     */
-    val repo: Repository = addLibrary(Util.randomStr())
-
-    val storedRepo: Repository = testApp.service.repository.getById(repo.persistedId)
-    storedRepo.name shouldEqual repo.name
-    storedRepo.createdAt should not be None
-  }
-
-  test("A Library's name is stored trimmed, with its whitespace collapsed and in NFC, beside its name key") {
+  test("Library names are stored in NFC with trimmed, collapsed whitespace, along with their name keys") {
 
     /**
      * Setup:
@@ -77,8 +59,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Library is returned and reads back with the name trimmed, each run of whitespace one space, and the "é" precomposed.
-     * Its stored name key is that name's name key (`NameKey.of`).
+     * The Library is returned and reads back with the name trimmed, each run of whitespace one space, and the "é" precomposed,
+     * and with its creation time. Its stored name key is that name's name key (`NameKey.of`).
      *
      * Edge cases:
      *
@@ -89,7 +71,9 @@ import altitude.core.util.Util
 
     val expected = s"\u00D6land Smith Caf\u00E9 $suffix"
     repo.name shouldBe expected
-    testApp.service.repository.getById(repo.persistedId).name shouldBe expected
+    val stored = testApp.service.repository.getById(repo.persistedId)
+    stored.name shouldBe expected
+    stored.createdAt should not be None
 
     val storedKey = testApp.txManager.asReadOnly {
       query(s"SELECT ${FieldConst.Repository.NAME_KEY} FROM repository WHERE id = ?", repo.persistedId)
@@ -98,8 +82,7 @@ import altitude.core.util.Util
     storedKey shouldBe s"\u00F6land smith caf\u00E9 ${suffix.toLowerCase(Locale.ROOT)}"
   }
 
-  test(
-    "A Library name that is empty, too short, too long, or holds a control or format character or an unpaired surrogate fails") {
+  test("Library names reject invalid lengths, control and format characters, and unpaired surrogates") {
 
     /**
      * Setup:
@@ -110,16 +93,15 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each add fails with a `ValidationException` that gives the name field its error, the control characters' for the format
-     * characters and the unpaired surrogates too, and the name key error for the name whose key is too long, and no Library is
-     * added.
+     * Each add fails with a `ValidationException` that gives the name field its error: the control character error also for
+     * format characters and unpaired surrogates, and the name key error for the name whose key is too long. No Library is added.
      *
      * Edge cases:
      *
      * A name typed longer than 80 characters that is 80 once its whitespace is collapsed is accepted, and so are the two join
      * controls: an emoji sequence joined by ZERO WIDTH JOINER and a Persian word holding ZERO WIDTH NON-JOINER.
      */
-    val controls = "Remove the control characters"
+    val controls = "Remove tabs, line breaks, or other control characters."
     val refused = List(
       "" -> "Enter a name for the library",
       " \t\n " -> "Enter a name for the library",
@@ -195,7 +177,7 @@ import altitude.core.util.Util
     librariesKeyed(original.nameKey).map(_.persistedId) shouldBe List(original.persistedId)
   }
 
-  test("A Library the database refuses for another reason than its name is no taken name") {
+  test("A database failure unrelated to a Library name does not report a duplicate name") {
 
     /**
      * Setup:
@@ -244,7 +226,7 @@ import altitude.core.util.Util
     librariesKeyed(original.nameKey).map(_.persistedId) shouldBe List(original.persistedId)
   }
 
-  test("Two transactions adding one Library name at once leave one Library") {
+  test("Concurrent creation of Libraries with the same name leaves one Library") {
 
     /**
      * Setup:
@@ -269,7 +251,7 @@ import altitude.core.util.Util
     librariesKeyed(NameKey.of(name)).map(_.name) shouldBe List(name)
   }
 
-  test("A User sees the Libraries it holds a grant in, alone, by name: case-insensitively and naturally") {
+  test("A User sees only Libraries they have grants for, in case-insensitive natural name order") {
 
     /**
      * Setup:
@@ -297,7 +279,7 @@ import altitude.core.util.Util
     for (library <- List(guests, nobodys)) canSee(user, library) shouldBe false
   }
 
-  test("An Admin sees every Library, with no grant") {
+  test("An Admin sees every Library without a grant") {
 
     /**
      * Setup:
@@ -322,7 +304,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A grant set again replaces its Permissions; an Admin takes no grant, and a Guest no Permission") {
+  test("Updating a grant replaces its Permissions, and Admins receive no grant and Guests no Permissions") {
 
     /**
      * Setup:
@@ -388,7 +370,7 @@ import altitude.core.util.Util
     } shouldBe Nil
   }
 
-  test("Deleting an account that owns an asset is refused, and both stay") {
+  test("Deleting an account that owns an asset is refused and preserves both") {
 
     /**
      * Setup:
@@ -410,7 +392,7 @@ import altitude.core.util.Util
     (testApp.service.asset.getById(asset.persistedId): Asset).ownerUserId shouldBe user.persistedId
   }
 
-  test("A grant names a stored account and Library, and its account type is read from the store") {
+  test("A grant references a stored account and Library and uses the account's stored type") {
 
     /**
      * Setup:
@@ -464,7 +446,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastActiveRepoId shouldBe Some(lastActive.persistedId)
   }
 
-  test("A Library ID from a request that is no UUID sets no repository context and reads nothing") {
+  test("A non-UUID request ID sets no Library context and reads no rows") {
 
     /**
      * Setup:
@@ -501,7 +483,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A last active Library that is unset, missing or one the user cannot see falls back to the first it can see by name") {
+  test("When the last active Library is missing or inaccessible, the user lands in the first visible Library by name") {
 
     /**
      * Setup:
@@ -537,7 +519,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A user who can see no Library has none to land in") {
+  test("A user with no visible Library has no default Library") {
 
     /**
      * Setup:
@@ -562,8 +544,7 @@ import altitude.core.util.Util
           .makeUser()
           .copy(accountType = accountType, grantsNewLibraries = true, newLibraryPermissions = permissions)))
 
-  test(
-    "A Library created grants its creator every Permission, and every account whose switch is on its new-Library Permissions") {
+  test("New Libraries grant their creator all Permissions and grant opted-in accounts their new-Library Permissions") {
 
     /**
      * Setup:
@@ -609,7 +590,7 @@ import altitude.core.util.Util
     grantIn(adminsLibrary, admin) shouldBe None
   }
 
-  test("An account at its bound of grants is skipped by a new Library; a creator at its bound creates none") {
+  test("A new Library skips accounts at the grant limit, and a creator at the limit cannot create it") {
 
     /**
      * Setup:
@@ -642,7 +623,7 @@ import altitude.core.util.Util
     RequestContext.getRepository.persistedId shouldBe library.persistedId
   }
 
-  test("A creator who is deactivated or may no longer create Libraries creates none") {
+  test("Deactivated accounts and accounts that lost permission to create Libraries cannot create them") {
 
     /**
      * Setup:
@@ -652,8 +633,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each create is refused with `ForbiddenException`, for want of the flag, for the deactivation, and for no active account, as
-     * the account's row reads under its lock; no Library of either name exists, and the request's Library is the one it was.
+     * Each create is refused with `ForbiddenException`, for the missing flag, for the deactivation, and for no active account, as
+     * the account's row reads under its lock; no Library of either name exists, and the request's Library is unchanged.
      */
     val unflagged = testContext.persistUser()
     val deactivated = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
@@ -676,7 +657,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Library created while its creator is deactivated is refused once the deactivation commits") {
+  test("Library creation is refused when the creator is concurrently deactivated") {
 
     /**
      * Setup:
@@ -705,7 +686,7 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(testApp.DAO.repositoryGrant.getByAccount(creator.persistedId)) shouldBe empty
   }
 
-  test("Two Libraries created at once, each granting the other's creator, lock their accounts in one order and both commit") {
+  test("Concurrent Library creations grant each other's creators and lock accounts in the same order") {
 
     /**
      * Setup:
@@ -726,7 +707,7 @@ import altitude.core.util.Util
       testContext.persistUser(Some(testContext
         .makeUser()
         .copy(canCreateLibraries = true, grantsNewLibraries = true, newLibraryPermissions = Permissions.of(Permission.Import)))))
-    // The order an unordered read of the switch lists them in, which a create that did not lock by ID would take them in
+    // The order of an unordered read of the switch, in which a create that did not lock by ID would take them
     val listed = testApp.txManager.asReadOnly {
       query("SELECT id FROM account WHERE grants_new_libraries = ?", Boolean.box(true)).map(_("id").toString.trim)
     }
@@ -784,14 +765,14 @@ import altitude.core.util.Util
       testContext.grantOf(second, library.persistedId) shouldBe Some(Permissions.of(Permission.Import))
   }
 
-  test("An Admin creating a Library while another Admin edits an account it grants take the rows in one order") {
+  test("Library creation and a concurrent edit of an account receiving a grant lock rows in the same order") {
 
     /**
      * Setup:
      *
      * Two Admins, the creator and the editor, and a User holding Import in a Library, whose new-Library switch is on and whose ID
      * sorts before the creator's. The editor's transaction takes the active Admins' rows, as an Admin's edit does first, and
-     * holds them until the creator's create of a Library waits; then the editor renames the User in it.
+     * holds them until the creator's create of a Library waits; then the editor renames the User in the same transaction.
      *
      * Assertions:
      *

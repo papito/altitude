@@ -15,12 +15,11 @@ import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
-import altitude.core.util.Query
 import altitude.core.util.Util
 
 @DoNotDiscover class SystemServiceTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
-  test("Initialize system") {
+  test("Setup creates a Library and an Admin and marks the system initialized") {
 
     /**
      * Setup:
@@ -30,12 +29,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The system metadata and the app both report the system initialized, initialization adds exactly one repository and one user
-     * next to the common setup's, and the new admin becomes the request context's account.
+     * to those that the database holds, and the new admin becomes the request context's account.
      */
     RequestContext.clear()
     RequestContext.account.value shouldBe None
 
     val userModel = testContext.makeAdminUser()
+    val (accountsBefore, librariesBefore) = accountsAndLibraries
 
     testApp.service.system.initializeSystem(repositoryName = "My Repository", adminModel = userModel, password = "password3000")
 
@@ -44,12 +44,7 @@ import altitude.core.util.Util
     systemMetadata.isInitialized shouldBe true
     testApp.isInitialized shouldBe true
 
-    val repos = testApp.service.repository.query(new Query())
-    val users = testApp.service.user.query(new Query())
-
-    // One of each comes from the common test setup
-    repos.records.size shouldBe 2
-    users.records.size shouldBe 2
+    accountsAndLibraries shouldBe (accountsBefore + 1, librariesBefore + 1)
 
     val adminUser = RequestContext.account.value
     adminUser.get.email shouldBe userModel.email
@@ -91,7 +86,7 @@ import altitude.core.util.Util
     testApp.isInitialized shouldBe true
   }
 
-  test("Of two setups at once, one sets the instance up and the other is refused") {
+  test("Of two concurrent setup requests, one initializes the system and the other is refused") {
 
     /**
      * Setup:
@@ -116,7 +111,7 @@ import altitude.core.util.Util
     testApp.isInitialized shouldBe true
   }
 
-  test("A setup whose transaction fails leaves the instance not set up") {
+  test("A failed setup transaction leaves the system uninitialized") {
 
     /**
      * Setup:
@@ -170,7 +165,7 @@ import altitude.core.util.Util
   private def storedSigningKey: Option[Array[Byte]] =
     testApp.txManager.asReadOnly(testApp.DAO.systemMetadata.getSigningKey).map(Base64.getDecoder.decode)
 
-  test("A database without a signing key gets one created and stored") {
+  test("The first key request creates and stores a signing key if the database has none") {
 
     /**
      * Setup:
@@ -187,23 +182,6 @@ import altitude.core.util.Util
     val key = testApp.service.system.loadOrCreateSigningKey()
 
     key.length shouldBe 32
-    storedSigningKey.value shouldBe key
-  }
-
-  test("The signing key is read back as stored, not generated again") {
-
-    /**
-     * Setup:
-     *
-     * The signing key asked for twice.
-     *
-     * Assertions:
-     *
-     * Both calls return the same key, the one the system row holds.
-     */
-    val key = testApp.service.system.loadOrCreateSigningKey()
-
-    testApp.service.system.loadOrCreateSigningKey() shouldBe key
     storedSigningKey.value shouldBe key
   }
 

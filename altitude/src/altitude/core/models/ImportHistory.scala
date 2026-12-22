@@ -3,8 +3,9 @@ package altitude.core.models
 import java.time.Instant
 
 /**
- * An Import as the Import history shows it. `deliveredBy` is the delivering account's name, none for a Watch folder's scan or
- * once that account is deleted; `destination` is none for Triage; `isInterrupted` is whether a restart failed files of it.
+ * An Import as the Import history shows it. `deliveredBy` is the delivering account's name, for a scan the owner's of what was
+ * scanned, and none once that account is deleted; `destination` is the path of the folder its files went into, the last one it
+ * had for a folder deleted since, and none for Triage alone; `isInterrupted` is whether a restart failed files of it.
  */
 case class ImportEntry(
     anImport: Import,

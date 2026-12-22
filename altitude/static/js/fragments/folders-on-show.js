@@ -166,7 +166,7 @@ export function folderOf(treeEl, id) {
 
 /**
  * What the last folder of a `path` from the root folder's is called, or the new one `newName` in it, and the names of those
- * `above` it, each followed by a " › ". The root folder is "/" in the tree alone, and above another it goes without saying.
+ * `above` it, each followed by the separator. The root folder is "/" in the tree alone, and above another it goes without saying.
  */
 export function wordsOf(path, newName) {
     const [, ...names] = path.map(
@@ -174,7 +174,10 @@ export function wordsOf(path, newName) {
     )
     const name = newName ?? names.pop() ?? "The root folder"
 
-    return { above: names.map((above) => `${above} › `).join(""), name }
+    return {
+        above: names.map((above) => above + Const.pathSeparator).join(""),
+        name,
+    }
 }
 
 function idOf(folderEl) {

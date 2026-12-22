@@ -5,8 +5,8 @@ import scalasql.Table
 
 /**
  * The `sequence_frames` CTE a page grouped by Sequence materializes first: every match in a Sequence, with the first capture of
- * that Sequence's matching frames. It is materialized because the cursor comparison has to read that first capture, a window over
- * the frames, from outside the window.
+ * that Sequence over every frame carrying it, the trash's included and whatever the search matches of it. It is materialized for
+ * the cursor to compare that first capture, an aggregate over more rows than the matches (`SearchQueries.groupedBySequence`).
  *
  * It is a ScalaSql table only so the slice over it can be a typed query; no row is read back as one, so the column types matter
  * only to the compiler.

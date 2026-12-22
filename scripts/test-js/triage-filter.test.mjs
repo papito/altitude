@@ -38,15 +38,7 @@ beforeEach(() => {
     tab.clear()
 })
 
-test("Browse shows triaged items to a member with no remembered choice, and says so in its requests", () => {
-    const params = seedMember("")
-
-    assert.equal(params.triaged, "true")
-    assert.equal(serializeSearchParams(params), "view=repository&triaged=true")
-    assert.equal(memberStore().showsTriaged(), true)
-})
-
-test("the remembered choice is the one a URL that says nothing of the filter gets", () => {
+test("A URL without a triage filter uses the remembered choice", () => {
     remembered.set(KEY, "false")
 
     const params = seedMember("?folderId=trips")
@@ -59,7 +51,7 @@ test("the remembered choice is the one a URL that says nothing of the filter get
     assert.equal(memberStore().showsTriaged(), false)
 })
 
-test("a URL that names the filter wins for its page and leaves the remembered choice alone", () => {
+test("A URL filter applies to its page without changing the remembered choice", () => {
     remembered.set(KEY, "false")
     assert.equal(memberStore("?personId=ann&triaged=true").triaged, "true")
     assert.equal(remembered.get(KEY), "false")
@@ -69,7 +61,7 @@ test("a URL that names the filter wins for its page and leaves the remembered ch
     assert.equal(remembered.has(KEY), false)
 })
 
-test("a URL whose filter the server would refuse gets the remembered choice", () => {
+test("An invalid URL filter falls back to the remembered choice", () => {
     for (const search of ["?triaged=", "?triaged=banana", "?triaged=TRUE"]) {
         assert.equal(seedMember(search).triaged, "true")
     }
@@ -78,14 +70,14 @@ test("a URL whose filter the server would refuse gets the remembered choice", ()
     assert.equal(seedMember("?triaged=banana").triaged, "false")
 })
 
-test("a remembered value that is neither choice is no choice: triaged items are shown", () => {
+test("An invalid remembered value defaults to showing triaged items", () => {
     remembered.set(KEY, "banana")
 
     assert.equal(rememberedTriaged(), "true")
     assert.equal(seedMember("").triaged, "true")
 })
 
-test("a Guest, who sees no triaged item, is seeded no filter whatever is remembered", () => {
+test("Guests receive no triage filter regardless of the remembered choice", () => {
     assert.equal(seedSearchParams("").triaged, null)
     assert.equal(serializeSearchParams(seedSearchParams("")), "view=repository")
 
@@ -98,7 +90,7 @@ test("a Guest, who sees no triaged item, is seeded no filter whatever is remembe
     assert.equal(store.showsTriaged(), false)
 })
 
-test("the filter is the repository view's: Triage and the Trash are seeded none and sent none", () => {
+test("Triage and Trash neither initialize nor send the Browse triage filter", () => {
     remembered.set(KEY, "true")
 
     for (const view of ["triage", "trashbin"]) {
@@ -109,7 +101,7 @@ test("the filter is the repository view's: Triage and the Trash are seeded none 
     }
 })
 
-test("a search that leaves the Trash for Browse is sent without the filter, which Browse then seeds", () => {
+test("A search from Trash to Browse sends no triage filter until Browse initializes it", () => {
     remembered.set(KEY, "false")
 
     const leaving = applySearchParamChanges(seedMember("?view=trashbin"), {
@@ -123,7 +115,7 @@ test("a search that leaves the Trash for Browse is sent without the filter, whic
     )
 })
 
-test("a search typed or described in Triage stays there, and holds no filter", () => {
+test("Text and Describe searches stay in Triage and omit the Browse filter", () => {
     remembered.set(KEY, "false")
 
     const typed = applySearchParamChanges(seedMember("?view=triage"), {
@@ -141,7 +133,7 @@ test("a search typed or described in Triage stays there, and holds no filter", (
     assert.equal(seedMember("?view=triage&describe=a+cactus").triaged, null)
 })
 
-test("flipping the switch is remembered, and the next page load opens with it", () => {
+test("Changing the switch saves its value for the next page load", () => {
     const store = memberStore()
 
     store.merge({ triaged: "false" })
@@ -156,7 +148,7 @@ test("flipping the switch is remembered, and the next page load opens with it", 
     assert.equal(memberStore("?albumId=best").triaged, "true")
 })
 
-test("a search that does not flip the switch remembers nothing", () => {
+test("Searching without changing the switch leaves the remembered choice alone", () => {
     const store = memberStore("?triaged=false")
 
     store.merge({ sort: "filename0", layout: "map" })
@@ -171,7 +163,7 @@ test("a search that does not flip the switch remembers nothing", () => {
     assert.equal(remembered.has(KEY), false)
 })
 
-test("a value the server would refuse flips nothing and is not remembered", () => {
+test("An invalid filter value leaves the switch and remembered choice unchanged", () => {
     const store = memberStore()
 
     store.merge({ triaged: "banana" })
@@ -180,7 +172,7 @@ test("a value the server would refuse flips nothing and is not remembered", () =
     assert.equal(remembered.has(KEY), false)
 })
 
-test("Triage's narrowed results link to the same search in Browse with triaged items shown, its grouping left behind", () => {
+test("Narrowed Triage results link to the same search in Browse with triaged items shown and grouping cleared", () => {
     remembered.set(KEY, "false")
 
     const store = memberStore(
@@ -202,7 +194,7 @@ test("Triage's narrowed results link to the same search in Browse with triaged i
     assert.equal(store.groupBy, "sequence")
 })
 
-test("the tab Triage's link opens keeps showing triaged items wherever it goes, and the browser's choice stays", () => {
+test("The tab opened by the Triage link keeps showing triaged items without changing the browser's choice", () => {
     remembered.set(KEY, "false")
     const link = memberStore(
         "?view=triage&folderId=trips",
@@ -236,7 +228,7 @@ test("the tab Triage's link opens keeps showing triaged items wherever it goes, 
     assert.equal(memberStore().showsTriaged(), false)
 })
 
-test("the switch flipped in a tab with a filter of its own is the browser's choice, which the tab follows from then on", () => {
+test("Changing the switch in a tab with its own filter saves a new browser choice that the tab then follows", () => {
     remembered.set(KEY, "false")
     const store = memberStore("?folderId=trips&triaged=true")
 
@@ -255,7 +247,7 @@ test("the switch flipped in a tab with a filter of its own is the browser's choi
     assert.equal(store.showsTriaged(), false)
 })
 
-test("only the tab's first page gives it a filter of its own, and only one its Browse search holds", () => {
+test("Only the first page can set a tab-specific filter, and only for a Browse search", () => {
     remembered.set(KEY, "false")
 
     // A first page naming none: the tab follows the browser's choice, whatever a later page names
@@ -279,7 +271,7 @@ test("only the tab's first page gives it a filter of its own, and only one its B
     }
 })
 
-test("a Guest's tab keeps nothing", () => {
+test("A Guest's tab stores no triage filter", () => {
     const store = createSearchParamsStore()
     store.seedFromLocation("?triaged=false")
 

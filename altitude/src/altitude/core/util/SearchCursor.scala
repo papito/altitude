@@ -16,9 +16,9 @@ import altitude.core.util.Query.QueryParam
  * and the values are bound, never inlined. The page size is not part of it, so a continuation may change it.
  *
  * `key` and `groupId` are the group's (`SearchGroupKey.cursorKey`, `cursorGroupId`); a flat search sorted by capture time is
- * ordered by day first, so its `key` is the image's ISO day. `secondSortValue` is the Relevance sort's capture time,
- * [[SortValue.Null]] when there is none. A Describe search in likeness order is positioned by cosine distance, a
- * [[SortValue.Real]]; sorted or grouped, it is read in two parts, and the fingerprint names the part.
+ * ordered by day first, so its `key` is the image's ISO day. `secondSortValue` is the capture time under a scored sort
+ * (`SearchSort.isScored`), [[SortValue.Null]] when there is none. A Describe search in likeness order is positioned by cosine
+ * distance, a [[SortValue.Real]]; sorted or grouped, it is read in two parts, and the fingerprint names the part.
  */
 case class SearchCursor(
     key: Option[String],
@@ -44,11 +44,12 @@ case class SearchCursor(
   def requireScope(currentScope: String): Unit =
     if scope != currentScope then throw SearchCursorException("The cursor does not belong to this search")
 
-  /** A cursor without it cannot continue a Relevance-sorted search */
+  /** A cursor without it cannot continue a search under a scored sort */
   def requireSecondSortValue: SortValue =
     secondSortValue.getOrElse(throw SearchCursor.malformed)
 
 object SearchCursor:
+  // Raised when a token holds something else than before, so an old one is refused and not misread
   private val VERSION = 6
 
   /** The refusal of a token that does not read as a cursor, or holds values its search could not have written */

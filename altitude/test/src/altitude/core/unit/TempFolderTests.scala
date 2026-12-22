@@ -27,7 +27,7 @@ import altitude.core.TempFolder
   private def entriesOf(dir: Path): List[String] =
     Using.resource(Files.list(dir))(_.iterator().asScala.map(_.getFileName.toString).toList.sorted)
 
-  test("A temp folder that is the server's own is made and emptied at the start") {
+  test("Startup creates and empties the server's own temporary directory") {
 
     /**
      * Setup:
@@ -58,13 +58,13 @@ import altitude.core.TempFolder
         Files.writeString(Files.createDirectories(own.resolve("apache-tika-1")).resolve("page"), "a parser's file")
         Files.createSymbolicLink(own.resolve("link"), outside)
 
-        TempFolder.prepare(own, own = true) shouldBe 3
+        TempFolder.prepare(own) shouldBe 3
         entriesOf(own) shouldBe Nil
         Files.readString(beside) shouldBe "the JVM's own"
         Files.readString(kept) shouldBe "not the server's"
 
         val missing = tmp.resolve("not-yet")
-        TempFolder.prepare(missing, own = true) shouldBe 0
+        TempFolder.prepare(missing) shouldBe 0
         Files.isDirectory(missing) shouldBe true
 
         // A file system with no POSIX permissions (Windows') has nothing to open up: the start leaves the folder as it is there
@@ -74,32 +74,34 @@ import altitude.core.TempFolder
     }
   }
 
-  test("A temp folder that is not the server's own is left as it is") {
+  test("Startup leaves other temporary directories and file system roots alone") {
 
     /**
      * Setup:
      *
-     * A scratch folder holding another program's file, standing for the system's shared temp folder, which is the JVM's temp
-     * folder wherever nothing says otherwise. Then a folder that does not exist, and a file system's root.
+     * A scratch folder holding another program's file, standing for the system's shared temp folder, as the JVM's temp folder
+     * with nothing saying that it is the server's own. Then a file system's root. The JVM's properties are put back afterwards.
      *
      * Assertions:
      *
-     * Prepared without the say-so, the folder keeps its file and nothing is removed, and the missing folder is not made. A file
-     * system's root is refused even with the say-so: nothing is ever emptied there.
+     * A start leaves the folder its file. A file system's root is refused even with the say-so: nothing is ever emptied there.
      */
     withScratch {
       scratch =>
-        val shared = Files.createDirectories(scratch.resolve("shared"))
-        val theirs = Files.writeString(shared.resolve("another-programs"), "in use")
+        val theirs = Files.writeString(scratch.resolve("another-programs"), "in use")
+        val before = List("java.io.tmpdir", TempFolder.OWN).map(name => name -> sys.props.get(name))
+        try {
+          sys.props("java.io.tmpdir") = scratch.toString
+          sys.props -= TempFolder.OWN
+          TempFolder.prepare()
+          Files.readString(theirs) shouldBe "in use"
+        } finally
+          before.foreach {
+            case (name, Some(value)) => sys.props(name) = value
+            case (name, None) => sys.props -= name
+          }
 
-        TempFolder.prepare(shared, own = false) shouldBe 0
-        Files.readString(theirs) shouldBe "in use"
-
-        val missing = scratch.resolve("missing")
-        TempFolder.prepare(missing, own = false) shouldBe 0
-        Files.exists(missing) shouldBe false
-
-        val refusal = the[IllegalStateException] thrownBy TempFolder.prepare(scratch.getRoot, own = true)
+        val refusal = the[IllegalStateException] thrownBy TempFolder.prepare(scratch.getRoot)
         refusal.getMessage should include(TempFolder.OWN)
     }
   }

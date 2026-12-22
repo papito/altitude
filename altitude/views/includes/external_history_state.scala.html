@@ -1,0 +1,7 @@
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+
+@* Use one hidden field per kind so hx-json-enc sends a string for one kind and an array for several. *@
+@(state: HistoryState)
+
+@for((name, value) <- state.params) {<input type="hidden" name="@name" value="@value">
+}

@@ -29,7 +29,7 @@ trait UserDao extends BaseDao[User]:
 
   /**
    * The account, share-locked against a delete or a locking write (`FOR KEY SHARE` on PostgreSQL) for the transaction, so it
-   * stays as read while the caller writes rows that reference it: an import's asset, an Edit, a Watch folder
+   * stays as read while the caller writes rows that reference it: an import's asset, an Edit, a Watch folder, an External folder
    */
   def shareLock(id: String): Option[User]
 
@@ -67,6 +67,18 @@ trait UserDao extends BaseDao[User]:
   def setPasswordHash(id: String, passwordHash: String): Int
 
   def recordLogin(id: String): Unit
+
+  /** The account's stored keyboard shortcuts (`ShortcutKeys.toJson`), or nothing for no such account */
+  def getShortcuts(id: String): Option[String]
+
+  /**
+   * [[getShortcuts]], the row locked for the transaction (on PostgreSQL), so that a change of the account's shortcuts in flight
+   * is waited for and read. `FOR NO KEY UPDATE`, which a foreign key check or [[shareLock]] does not wait for.
+   */
+  def lockShortcuts(id: String): Option[String]
+
+  /** Returns how many rows changed */
+  def setShortcuts(id: String, json: String): Int
 
   /** Writes nothing when `repoId` is already the one recorded; whether it wrote */
   def rememberLastActiveRepository(userId: String, repoId: String): Boolean

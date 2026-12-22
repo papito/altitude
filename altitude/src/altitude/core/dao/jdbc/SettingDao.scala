@@ -38,6 +38,5 @@ abstract class SettingDao(override val config: Config) extends BaseDao[Setting] 
     val names = values.keys.toList
     val counts = batchBySql(sql, names.map(name => List(values(name), name)))
 
-    // A statement that updated no row names a Setting that has no row
     val missing = names.zip(counts).collect { case (name, count) if count != 1 => name }
     if missing.nonEmpty then throw NotFoundException(s"No setting row for: ${missing.mkString(", ")}")

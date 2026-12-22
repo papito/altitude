@@ -36,6 +36,7 @@ import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.EditRenderService
+import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
 import altitude.core.service.FolderService
@@ -49,10 +50,12 @@ import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.PurgePipelineService
+import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
 import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
+import altitude.core.service.ShortcutService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
@@ -64,6 +67,7 @@ import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
+import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.DescribeEmbedder
@@ -86,17 +90,12 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
-  /**
-   * The config before the SQLite URL is added. Dev and prod read theirs through [[Altitude.loadConfig]]: the `ALTITUDE_`
-   * variables over the environment's config file over `reference.conf`. Tests read [[Altitude.testConfig]], which takes no config
-   * file and none of those variables but `ALTITUDE_MODELS_DIR`; only tests take `CONFIG_FORCE_` environment overrides.
-   */
+  /** Test config accepts only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment. */
   private val preConfig: Config = Environment.CURRENT match {
     case Environment.Name.TEST => Altitude.testConfig(dbEngineOverride)
     case _ => Altitude.loadConfig()
   }
 
-  /** The Data directory */
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
   private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
@@ -121,7 +120,6 @@ class Altitude(
    */
   @volatile var isInitialized = false
 
-  /** The schema version this build migrates a database to (**Schema migrations** in the guide) */
   final val schemaVersion = 2
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
@@ -130,7 +128,6 @@ class Altitude(
   // Before anything connects: an empty password is a start that was never given one, not one to try the database with
   Altitude.requirePostgresPassword(config)
 
-  /** The address the HTTP server binds: `server.host` and `server.port`, both checked here, before anything is opened */
   final val serverHost: String = Altitude.serverHostOf(config)
   final val serverPort: Int = Altitude.serverPortOf(config)
 
@@ -151,16 +148,12 @@ class Altitude(
   final val isPipelineRestartEnabled: Boolean = Environment.devSwitch(config, Const.Conf.DEV_RESTART_PIPELINE)
   if isPipelineRestartEnabled then logger.info("A pipeline queue whose stream fails restarts it after a backoff")
 
-  // Startup order: settings service (empty) → transaction manager → DAOs → migration → settings load → importParallelism → model
-  // files → actor system → embedders → services. The transaction manager applies the Settings to each transaction, so their
-  // service exists first, empty (no Settings applied) until it loads after the migration. The import dispatcher's thread count is
-  // a Setting, so Settings load before the actor system. The model files come before the actor system, so a failed download
-  // leaves no thread keeping the process up.
+  // The transaction manager needs the Settings service before the database is migrated. It applies no Settings until the service
+  // loads them after migration.
   final val settings: SettingsService = SettingsService(app)
 
-  final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.currentIfLoaded)
+  final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
 
-  /** On SQLite, the database file's folder: one of the app's own directories */
   final val sqliteDir: Option[Path] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
     Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath.getParent
   }
@@ -291,9 +284,33 @@ class Altitude(
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
+    val externalFolder: dao.ExternalFolderDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFolderDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFolderDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val externalFile: dao.ExternalFileDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalFileDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalFileDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val externalHistory: dao.ExternalHistoryDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.ExternalHistoryDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.ExternalHistoryDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
     val setting: dao.SettingDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SettingDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val settingOverride: dao.SettingOverrideDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.SettingOverrideDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.SettingOverrideDao(app.config) with dao.sqlite.SqliteOverrides
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
   }
@@ -301,7 +318,6 @@ class Altitude(
   final val migrationService: MigrationService =
     MigrationService(app, app.txManager, currentVersion = schemaVersion, migrationsDir = s"/migrations/$dataSourceType")
 
-  // In every environment, before anything reads the database
   migrationService.migrate()
 
   settings.load()
@@ -311,7 +327,7 @@ class Altitude(
    * config's cap. Each thread holds its own YuNet detector; they share one ArcFace net.
    */
   final val importParallelismResolution: ImportParallelism.Resolution = ImportParallelism.resolve(
-    settings.atStartup.importParallelism,
+    settings.atStartup.server.importParallelism,
     Runtime.getRuntime.availableProcessors,
     // The machine's memory, or the container's limit in a container
     ManagementFactory.getOperatingSystemMXBean.asInstanceOf[com.sun.management.OperatingSystemMXBean].getTotalMemorySize,
@@ -320,15 +336,13 @@ class Altitude(
   final val importParallelism: Int = importParallelismResolution.value
   logger.info(s"Import parallelism: ${importParallelismResolution.summary}")
 
-  /** Missing model files are downloaded here and the start waits; a download that cannot finish fails the start. */
   final val models: ModelFiles = ModelFiles.ensure(config)
 
   // A render decodes a whole original in floats, so Edit renders get their own, smaller pool
   final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
   val actorSystem: ActorSystem[AltitudeActorSystem.Command] =
-    // The phase timeouts of the server's stop (`ServerShutdown`) are set here and not in reference.conf, whose order against
-    // Pekko's own reference.conf, which sets the phases, is not fixed: this overlay wins over both.
+    // Overlay the shutdown phase timeouts here because the order of Altitude's and Pekko's `reference.conf` files is undefined.
     val overlay = ConfigFactory.parseString(s"""
       altitude.import-dispatcher {
         type = Dispatcher
@@ -354,14 +368,24 @@ class Altitude(
   final val editRenderDispatcher: ExecutionContextExecutor =
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.edit-render-dispatcher"))
 
+  /** Share resolutions across scan features so a stalled path uses a single in-flight call. */
+  final val realPaths: RealPaths = RealPaths()
+
   // SQLite planner statistics, refreshed hourly and at cleanup
   private val sqliteOptimizing: Option[Cancellable] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // Also run at startup. It logs a failure rather than throwing: a scheduled task that throws is not run again
-  private val importHistoryPruning: Cancellable =
-    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(() => service.imports.pruneOrLog())(actorSystem.executionContext)
+  // Prune Import history before sweeping spent folders so the sweep preserves paths only in Imports that survive pruning. Catch
+  // failures so Pekko keeps scheduling the task.
+  private val dailyPruning: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
+      () => {
+        service.imports.pruneOrLog()
+        service.externalFolder.pruneHistory()
+        service.library.deleteSpentFolders()
+        service.externalFolder.endRecoveryWindows()
+      })(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while
   // this instance runs, on either engine (`NativeLibraries`). None where the start unpacked nothing.
@@ -371,7 +395,6 @@ class Altitude(
         () => NativeLibraries.touchInUse())(actorSystem.executionContext)
   }
 
-  /** Built before the services, so a model that fails to open fails the start, never an import. Shared by the import threads. */
   final val sceneEmbedder: SceneEmbedder = newSceneEmbedder(models)
 
   /** Building it loads nothing: the first description opens the text tower, so an import never loads it. */
@@ -385,6 +408,7 @@ class Altitude(
     val paseto: PasetoService = PasetoService(app)
     val accountVersions: AccountVersions = AccountVersions.processWide
     val user: UserService = UserService(app)
+    val shortcuts: ShortcutService = ShortcutService(app)
     val repository: RepositoryService = RepositoryService(app)
     val audit: AuditService = AuditService(app)
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
@@ -406,15 +430,16 @@ class Altitude(
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
+    val externalFolder: ExternalFolderService = ExternalFolderService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
+    val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
     val urlService: UrlService = UrlService()
-    val geocoder: GeocoderService = GeocoderService(() => settings.current)
-    val video: VideoService = VideoService(() => settings.current)
+    val geocoder: GeocoderService = GeocoderService(() => settings.server)
+    val video: VideoService = VideoService(() => settings.library)
 
     val fileStore: FileStoreService = fileStoreType match {
       case Const.StorageEngineName.FS => FileSystemStoreService(app)
-      // S3-based wants to play as well
       case _ => throw NotImplementedError()
     }
   }
@@ -426,7 +451,7 @@ class Altitude(
   // An account's import status sockets close when its versions change, so a deactivated, deleted or revoked account's feed ends
   service.accountVersions.onChange((accountId, change) => actorSystem ! ImportStatusWsActor.CloseAllFor(accountId, change))
 
-  // A Watch folder's counts are worth reading again when its Import opens or closes
+  // Opening or closing an Import invalidates its Watch folder's counts.
   service.imports.onChange {
     (repositoryId, anImport) =>
       actorSystem ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
@@ -440,35 +465,33 @@ class Altitude(
   def setIsInitializedState(): Unit =
     this.isInitialized = service.system.readMetadata.isInitialized
 
-  /**
-   * Stops the instance: no more Watch folder scans, then each queue finishes what it accepted, each within the Pipeline shutdown
-   * timeout Setting as it reads now, then the embedders and the database close. In a running server it is a task of the
-   * coordinated shutdown (`ServerShutdown`), run before the HTTP server stops and the actor system terminates.
-   */
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // Before the import queue closes, so no Watch folder scan feeds it
+    service.externalFolder.stop()
     service.watchFolder.stop()
-    // Before the pools close: each queue finishes what it has accepted, up to a limit
+    val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())
     service.importPipeline.shutdown()
+    refreshing.join()
     service.purgePipeline.shutdown()
     // A render cut off, or not yet queued, is queued again at the next startup
     service.editRender.shutdown()
-    // After the import's drain, whose threads run the Scene models. Where the drain ran out they are still embedding: the close
-    // waits for the images under way, and the next is refused, so its file fails instead of being stored with no embedding
+    // A timed-out drain may leave an embedding under way. Closing waits for it and rejects subsequent work.
     sceneEmbedder.close()
     // Waits for a description being embedded; one that arrives later is refused
     describeEmbedder.close()
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    importHistoryPruning.cancel(): Unit
+    dailyPruning.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())
     logger.info("Cleaned up")
-    // The actor system is not terminated here: the coordinated shutdown terminates it in its last phase
 
+  /**
+   * Every Library `RepositoryService.getById` has found. The running server drops none, as nothing changes a Library once it is
+   * created: a change that edits or deletes one must drop it here.
+   */
   var repositoriesById: Map[String, Repository] = Map[String, Repository]()
 
   def clearState(): Unit =
@@ -480,9 +503,8 @@ object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
-   * The config file of a dev or prod start, when it has one. Dev reads `application-dev.conf` in the root path. Prod reads the
-   * file `ALTITUDE_CONFIG` names, a relative one under the root path, and fails when that file does not exist; with the variable
-   * unset or empty it reads `application.conf` in the root path, the jar's folder, and a missing file there means the defaults.
+   * An explicitly configured file must exist. When no file was selected explicitly, a missing default file leaves the defaults in
+   * effect.
    */
   def configFile(environment: String, variables: Map[String, String], rootPath: String): Option[File] =
     def inRoot(name: String): File = Path.of(rootPath).resolve(name).toFile
@@ -502,15 +524,8 @@ object Altitude:
     }
 
   /**
-   * The config of a dev or prod start, before the SQLite URL is added: `environment.conf`, which gives a key the value of its
-   * `ALTITUDE_` variable, over the environment's config file ([[configFile]]) over `reference.conf`, the whole resolved together.
-   * So a variable wins over the file, which wins over the defaults, and a container is configured by its environment alone.
-   *
-   * The variables are a parameter, the process's own by default, so the loader reads no other environment: a substitution in the
-   * config file resolves against the config's keys and these variables, never the rest of the process environment. A variable set
-   * to an empty value sets an empty value, as in any HOCON file, and where that would pass for a setting the start refuses it by
-   * name ([[serverHostOf]], [[serverPortOf]], [[dataPathOf]], [[requirePostgresPassword]]). `clearDb` passes no variables: it
-   * clears what the dev config file names.
+   * Resolve substitutions against the layered config and the supplied variables. An explicitly empty variable still overrides the
+   * file, and `clearDb` supplies no variables so it clears the directory from the dev config.
    */
   def loadConfig(
       environment: String = Environment.CURRENT,
@@ -544,11 +559,7 @@ object Altitude:
     val resolved = layered.withFallback(variablesConfig).resolve(ofVariablesAlone)
     variables.keys.foldLeft(resolved)((config, name) => config.withoutPath(ConfigUtil.joinPath(name)))
 
-  /**
-   * The Data directory: an absolute `fs.data.dir` as it is, a relative one under the root path (the jar's folder in prod). An
-   * empty or blank one is refused, naming its variable: it would make the root path itself the Data directory, the image's `/app`
-   * or the folder `clearDb` empties.
-   */
+  /** Reject a blank path because resolving it would make the working directory itself the Data directory, including for `clearDb`. */
   def dataPathOf(config: Config, rootPath: String = Environment.ROOT_PATH): String =
     val dir = config.getString(Const.Conf.FS_DATA_DIR)
     if dir.isBlank then
@@ -557,10 +568,7 @@ object Altitude:
           "the config file, to the folder that holds the data, or leave it unset for the default")
     FilenameUtils.concat(rootPath, dir)
 
-  /**
-   * Fails the start on PostgreSQL with an empty password, naming the variable to set: a container whose `.env` sets none is
-   * passed an empty one, and the driver's own refusal names neither the variable nor the key.
-   */
+  /** Report the config key and environment variable because the PostgreSQL driver names neither. */
   def requirePostgresPassword(config: Config): Unit =
     val onPostgres = config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.POSTGRES
     if onPostgres && config.getString(Const.Conf.POSTGRES_PASSWORD).isEmpty then
@@ -569,14 +577,8 @@ object Altitude:
           s"ALTITUDE_DB_POSTGRES_PASSWORD environment variable, or ${Const.Conf.POSTGRES_PASSWORD} in the config file")
 
   /**
-   * `server.port`, refused when it is no port number (a word, an empty value, a number outside 1 to 65535), naming its variable.
-   * Read as the instance is built, so such a start fails before a database is opened, a model downloaded or the actor system
-   * built, and not when the HTTP server is, last of all.
-   */
-  /**
-   * `server.host`, refused when it is empty or blank, naming its variable. To the JDK an empty host is the loopback address
-   * (`InetAddress.getByName`), so a container given `ALTITUDE_HOST=""` (a compose substitution that names nothing) would answer
-   * its own health check and no request from outside it.
+   * Reject a blank host because the JDK treats it as loopback. A container could then pass its own health check while refusing
+   * external connections.
    */
   def serverHostOf(config: Config): String =
     val host = config.getString(Const.Conf.SERVER_HOST)
@@ -586,29 +588,22 @@ object Altitude:
           "config file, to the address to listen on (0.0.0.0 for every network interface), or leave it unset for localhost")
     host
 
+  /** Require a port from 0 to 65535 before opening any resources; 0 binds any free port. */
   def serverPortOf(config: Config): Int =
     // As text, so a fraction is refused, where `getInt` would drop what follows the point
     val value = config.getString(Const.Conf.SERVER_PORT)
-    value.toIntOption.filter(port => port >= 1 && port <= 65535).getOrElse {
+    value.toIntOption.filter(port => port >= 0 && port <= 65535).getOrElse {
       throw IllegalStateException(
         s"""${Const.Conf.SERVER_PORT} is "$value", which is no port number: set """ +
-          s"the ALTITUDE_PORT environment variable, or ${Const.Conf.SERVER_PORT} in the config file, to a whole number from 1 " +
-          "to 65535")
+          s"the ALTITUDE_PORT environment variable, or ${Const.Conf.SERVER_PORT} in the config file, to a whole number from 0 " +
+          "(any free port) to 65535")
     }
 
-  // The file store types that are not a local disk's own, as `java.nio.file.FileStore.type` names them: network shares, and a
-  // host folder shared into a container's virtual machine. `fakeowner` is what Docker Desktop for Mac is known to mount a host
-  // folder as over VirtioFS; it is listed without having been seen on a Mac, since a false warning costs a line and a missed
-  // one risks the database. A `fuse` type is matched by prefix.
+  // Include `fakeowner` for possible Docker Desktop VirtioFS host mounts. Match FUSE file system types by prefix so variants are
+  // covered too.
   private val NON_LOCAL_FILE_STORES = Set("nfs", "nfs4", "cifs", "smb3", "9p", "virtiofs", "fakeowner")
 
-  /**
-   * What to warn of when the SQLite database's folder is on a file store of this type, if anything. SQLite runs in WAL mode,
-   * whose shared-memory file and locks need a local disk's own file system: on a network share (NFS, SMB, 9p), a host folder
-   * shared into a container's virtual machine (virtiofs, `fakeowner`, FUSE) or any other mount through FUSE (`fuseblk`, a local
-   * NTFS or exFAT disk through ntfs-3g, included) the database can be corrupted or fail to open. The warning names all three, so
-   * it is true of every type it is given for.
-   */
+  /** Warn on shared and FUSE mounts because SQLite WAL relies on local shared-memory and locking semantics. */
   def sqliteDiskWarning(dir: Path, fileStoreType: String): Option[String] =
     // The root locale: under a Turkish one, CIFS would not lowercase to cifs
     val kind = fileStoreType.toLowerCase(Locale.ROOT)
@@ -619,7 +614,6 @@ object Altitude:
         "named volume, or use PostgreSQL."
     }
 
-  /** The test config before the SQLite URL is added; a test that needs config without an instance reads it here. */
   def testConfig(dbEngineOverride: Option[String] = None): Config =
     val relativeTestDir = ConfigFactory.defaultReference().getString(Const.Conf.TEST_DIR)
     val fsDataDirName = ConfigFactory.defaultReference().getString(Const.Conf.FS_DATA_DIR)

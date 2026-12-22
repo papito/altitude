@@ -5,6 +5,7 @@ import com.typesafe.config.ConfigFactory
 import java.time.LocalDateTime
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.testkit.ExplicitlyTriggeredScheduler
 import org.scalatest.BeforeAndAfterEach
@@ -47,6 +48,17 @@ object ImportStatusWsActorTests {
       events.asScala.toList
     }
   }
+
+  /** A socket that takes the actor's greeting and fails every send after it, as one closed under the actor may */
+  final class BrokenSocket extends castor.Actor[cask.Ws.Event] {
+    private val sends = new AtomicInteger()
+
+    override def send(event: cask.Ws.Event)(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
+      if (sends.getAndIncrement() > 0) throw new IllegalStateException("The socket is closed")
+
+    override def sendAsync(event: Future[cask.Ws.Event])(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
+      throw new UnsupportedOperationException("Not used by the actor")
+  }
 }
 
 /**
@@ -54,6 +66,7 @@ object ImportStatusWsActorTests {
  * keep what they are sent and a status rendered as a line of the Import's counters.
  */
 @DoNotDiscover class ImportStatusWsActorTests extends funsuite.AnyFunSuite with TestFocus with BeforeAndAfterEach {
+  import ImportStatusWsActorTests.BrokenSocket
   import ImportStatusWsActorTests.Socket
 
   private val INTERVAL: FiniteDuration = 1.second
@@ -105,7 +118,33 @@ object ImportStatusWsActorTests {
   private def changed(repositoryId: String, anImport: Import): Unit =
     system ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
 
-  test("An Import's status goes to every socket of its Library, and to no other Library's") {
+  test("A failed socket is dropped without affecting the others") {
+
+    /**
+     * Setup:
+     *
+     * A socket on the Library, then a socket of the same account whose sends fail after the greeting, which the actor sends to
+     * first, and another such socket on another Library. Each Library is told of a Watch folder change, then an Import of the
+     * first changes.
+     *
+     * Assertions:
+     *
+     * The first socket is sent the Watch folder change and the Import's status: a failed send neither stops the actor nor costs
+     * the other sockets their messages.
+     */
+    val socket = socketOf(LIBRARY)
+    system ! ImportStatusWsActor.AddClient(LIBRARY, "account", new BrokenSocket)
+    system ! ImportStatusWsActor.AddClient(OTHER_LIBRARY, "account", new BrokenSocket)
+    system ! ImportStatusWsActor.WatchFoldersChanged(OTHER_LIBRARY)
+    system ! ImportStatusWsActor.WatchFoldersChanged(LIBRARY)
+    socket.next() shouldBe cask.Ws.Text(ImportStatusWsActor.WATCH_FOLDERS_CHANGED)
+
+    val started = anImport("import", imported = 1, total = 4)
+    changed(LIBRARY, started)
+    socket.next() shouldBe pushed(started)
+  }
+
+  test("An Import's status goes only to sockets in its Library") {
 
     /**
      * Setup:
@@ -151,7 +190,7 @@ object ImportStatusWsActorTests {
     theirs.taken() shouldBe List(pushed(further), pushed(furthest))
   }
 
-  test("A change to a Library's Watch folders is told to every socket of the Library, at once, and to no other Library's") {
+  test("Watch folder changes are sent immediately and only to sockets in the same Library") {
 
     /**
      * Setup:
@@ -160,8 +199,8 @@ object ImportStatusWsActorTests {
      *
      * Assertions:
      *
-     * Each socket of the first Library is told to reload the Watch folders twice, with no interval awaited between. The other
-     * Library's socket is sent nothing.
+     * Each socket of the first Library is told to reload the Watch folders twice, with no interval between. The other Library's
+     * socket is sent nothing.
      */
     val first = socketOf(LIBRARY, "first")
     val second = socketOf(LIBRARY, "second")
@@ -178,7 +217,7 @@ object ImportStatusWsActorTests {
     ujson.read(ImportStatusWsActor.WATCH_FOLDERS_CHANGED) shouldBe ujson.Obj("watchFolders" -> true)
   }
 
-  test("A burst of changes to an Import is pushed as one message an interval, with the Import as it stands then") {
+  test("Bursts of Import updates are coalesced into the latest state per interval") {
 
     /**
      * Setup:
@@ -219,7 +258,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(later))
   }
 
-  test("An Import's close is pushed at once, and nothing of the Import after it") {
+  test("Closing an Import sends its final status immediately and suppresses later updates") {
 
     /**
      * Setup:
@@ -261,7 +300,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(ahead))
   }
 
-  test("An Import that expects more files than it has is pushed in the order of its changes") {
+  test("Import status updates preserve their order when fewer files arrive than expected") {
 
     /**
      * Setup:
@@ -297,7 +336,7 @@ object ImportStatusWsActorTests {
     socket.taken() shouldBe List(pushed(done))
   }
 
-  test("An Import's status message carries its status element with its name escaped") {
+  test("An Import status message escapes the Import name in its status element") {
 
     /**
      * Setup:
@@ -306,8 +345,8 @@ object ImportStatusWsActorTests {
      *
      * Assertions:
      *
-     * Its message is JSON for `hx-ws`: the Import's status element, replacing the element of that ID, with the Import's ID and
-     * that it is not closed. The content holds the counts and the title to swap out of band, with the name's markup escaped.
+     * Its message is JSON for `hx-ws`: the Import's status element, replacing the element of that ID, along with the Import's ID
+     * and whether it is closed. The content holds the counts and the title to swap out of band, with the name's markup escaped.
      *
      * Edge cases:
      *

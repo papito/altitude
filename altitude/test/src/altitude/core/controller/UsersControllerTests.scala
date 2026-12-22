@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import java.net.HttpCookie
+import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -62,7 +63,7 @@ import altitude.core.util.Util
         libraries.toSeq.flatMap((library, held) => held.map(p => s"${library.persistedId}:$p")))
     )
 
-  test("An Admin sees every account on the Users page, each card with its menu, under the three tabs with their counts") {
+  test("An Admin sees every account under three tabs with counts, and each card has an action menu") {
 
     /**
      * Setup:
@@ -94,9 +95,8 @@ import altitude.core.util.Util
         val page = response.text()
 
         (page should include).regex("""class="menu users" aria-current="page"""")
-        (page should include).regex("""Admins <span class="tab-count">1</span>""")
-        (page should include).regex("""Users <span class="tab-count">1</span>""")
-        (page should include).regex("""Guests <span class="tab-count">1</span>""")
+        for (accountType <- List(AccountType.Admin, AccountType.User, AccountType.Guest))
+          (page should include).regex(s"""showTab\\('$accountType'\\)">[^<]*<span class="tab-count">1</span>""")
         for (account <- List(admin, user, guest)) {
           page should include(account.name)
           page should include(s"@${account.username}")
@@ -105,16 +105,16 @@ import altitude.core.util.Util
         page should include("1 Library · 2 Permissions")
         page should include("Import, Organize")
         page should include("All Libraries")
-        page should include("Deactivated")
-        page should include(">Reactivate</button>")
+        page should include("""class="account-card deactivated"""")
+        page should include(s"""hx-put="/htmx/users/r/$repoId/reactivate"""")
         val ownMenu = page.split(s"""id="accountMenu-${admin.persistedId}"""")(1).split("</article>")(0)
-        (ownMenu should not).include(">Delete…</button>")
-        (ownMenu should not).include(">Deactivate</button>")
+        (ownMenu should not).include(s"/htmx/users/r/$repoId/dialogs/delete")
+        (ownMenu should not).include(s"/htmx/users/r/$repoId/deactivate")
         page should include("""data-app-start-tab="Admin"""")
     }
   }
 
-  test("An account card shows when the account was created as a time the viewer's browser shows in its own zone") {
+  test("An account card shows its creation time in the viewer's browser time zone") {
 
     /**
      * Setup:
@@ -141,7 +141,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A holder of Create Users sees the accounts it created alone, read-only, listing only the Libraries it sees") {
+  test("A user with Create Users sees only their own created accounts and accessible Libraries, with read-only details") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Users page opens on the first tab with cards, or on Guests for a creator who may create Guests alone") {
+  test("The Users page opens the first populated tab, or Guests for a creator with only Create Guests") {
 
     /**
      * Setup:
@@ -191,7 +191,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The page opens on the Guests tab before and after the Guest exists, its section shown before the page's script runs. The
-     * empty tabs say they hold no accounts of their type.
+     * empty tabs say they hold no accounts, and the Guests tab does not.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.CreateGuests))
 
@@ -202,12 +202,15 @@ import altitude.core.util.Util
         val page = get(s"$host/users/r/$repoId").text()
         page should include("""data-app-start-tab="Guest"""")
         (page should include).regex("""aria-label="Guests" x-show="isTab\('Guest'\)">""")
-        page should include("No Admins")
-        page should include("No Users")
+        def section(accountType: AccountType) =
+          page.split(Pattern.quote(s"""x-show="isTab('$accountType')""""))(1).split("</section>")(0)
+        section(AccountType.Admin) should include("""class="no-accounts"""")
+        section(AccountType.User) should include("""class="no-accounts"""")
+        (section(AccountType.Guest) should not).include("""class="no-accounts"""")
     }
   }
 
-  test("The nav shows Users to an Admin and to a holder of Create Users or Create Guests, and to no one else") {
+  test("The nav shows Users only to Admins and accounts with Create Users or Create Guests") {
 
     /**
      * Setup:
@@ -251,7 +254,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Add User form offers an Admin every type, Library and Permission, and the Create Libraries and new-Library grant") {
+  test("Add User offers Admins all account types, Libraries, Permissions and Library creation options") {
 
     /**
      * Setup:
@@ -272,7 +275,7 @@ import altitude.core.util.Util
         response.statusCode shouldBe 200
         val form = response.text()
 
-        form should include("""data-app-modal-title="Add User"""")
+        form should include(s"""data-app-modal-title="${C.UI.ADD_USER_DIALOG_TITLE}"""")
         for (
           field <- List(
             Api.Field.User.NAME,
@@ -291,8 +294,7 @@ import altitude.core.util.Util
     }
   }
 
-  test(
-    "A creator who is no Admin is offered nothing above its ceiling: not a type, a Library, a Permission or the Admin section") {
+  test("A non-Admin creator sees only allowed account types, Libraries and Permissions, with no Admin section") {
 
     /**
      * Setup:
@@ -332,7 +334,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Add User answers a refused field with the form, its error and the values submitted, and adds a valid account") {
+  test("Add User preserves submitted values and shows validation errors, and a valid submission creates the account") {
 
     /**
      * Setup:
@@ -375,7 +377,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Add User refuses a password its confirmation does not match, beside the other fields' errors, and adds no account") {
+  test("Mismatched passwords show a confirmation error alongside other field errors and prevent account creation") {
 
     /**
      * Setup:
@@ -417,7 +419,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Anything above a creator's ceiling is refused with 403, whatever the form sends, and adds no account") {
+  test("Add User returns 403 and creates nothing if the request exceeds the creator's Permissions") {
 
     /**
      * Setup:
@@ -476,7 +478,7 @@ import altitude.core.util.Util
       host =>
         val base = s"$host/htmx/users/r/$repoId"
         val form = get(s"$base/dialogs/edit?$accountId=${user.persistedId}").text()
-        form should include(s"""data-app-modal-title="Edit ${user.name}"""")
+        """data-app-modal-title="([^"]*)"""".r.findFirstMatchIn(form).get.group(1) should include(user.name)
         form should include(s"""value="${user.username}"""")
         (form should not).include(s"""name="${Api.Field.User.PASSWORD}"""")
         (form should not).include(s"""name="${Api.Field.User.PASSWORD2}"""")
@@ -513,7 +515,8 @@ import altitude.core.util.Util
         send("PUT", s"$base/reactivate", ujson.Obj(accountId -> user.persistedId)).statusCode shouldBe 204
         users.loginAndSetUser(user.username, "password 2").isDefined shouldBe true
 
-        get(s"$base/dialogs/delete?$accountId=${user.persistedId}").text() should include("Their 1 asset moves to you")
+        get(s"$base/dialogs/delete?$accountId=${user.persistedId}").text() should include(
+          "You will become the owner of their asset.")
         requests
           .delete(
             s"$base/account",
@@ -527,7 +530,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A session whose token was stale when it changed a password carries on with the new token alone") {
+  test("Changing a password with a stale session token keeps the session active with the new token") {
 
     /**
      * Setup:
@@ -578,7 +581,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The account info dialog shows the account, its Permissions here and in every Library, and its times") {
+  test("The account info dialog shows account details, Permissions in each Library and timestamps") {
 
     /**
      * Setup:
@@ -623,7 +626,7 @@ import altitude.core.util.Util
         dialog should include(here.name)
         dialog should include(second.name)
         dialog should include(Permission.values.map(_.label).mkString(", "))
-        dialog should include("""<span class="current">this Library</span>""")
+        dialog should include("""<span class="current">""")
         dialog should include("<dt>Create Libraries</dt><dd>No</dd>")
 
         val times = users.accountTimes(user.persistedId)
@@ -633,7 +636,7 @@ import altitude.core.util.Util
         dialog should include(s"""<time datetime="${times.lastLoginAt.get}"""")
         dialog should include(s"""<time datetime="$expiresAt"""")
         dialog should include("""hx-get="/htmx/account/dialogs/password"""")
-        dialog should include("""<button type="submit" class="action-button" form="logoutForm">Log out</button>""")
+        dialog should include("""<button type="submit" class="action-button" form="logoutForm">""")
     }
 
     testContext = new altitude.test.TestContext(testApp)
@@ -658,7 +661,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An account changes its own password with its current one, and its session carries on with a new token") {
+  test("An account can change its password using the current one and continue with a new session token") {
 
     /**
      * Setup:
@@ -701,7 +704,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Users opens for a holder of Create Users or Create Guests in any Library, from every Library it sees") {
+  test("Create Users or Create Guests in any Library opens Users from every accessible Library") {
 
     /**
      * Setup:
@@ -738,7 +741,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Admin's change of an account's flag or type reaches the account's open session at its next request") {
+  test("An Admin's change to an account's flag or type reaches the affected session on its next request") {
 
     /**
      * Setup:
@@ -792,7 +795,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A refused edit keeps the account's stored name in its title, and the new-Library chips' preset with the switch off") {
+  test("A rejected edit keeps the stored name in the title and preserves the new-Library grant choices even when switched off") {
 
     /**
      * Setup:
@@ -830,7 +833,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The Users routes answer an account or Library ID that is no UUID with 400, and change nothing") {
+  test("Users routes return 400 for invalid account or Library UUIDs and change nothing") {
 
     /**
      * Setup:

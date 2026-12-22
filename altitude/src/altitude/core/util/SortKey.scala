@@ -8,7 +8,7 @@ import java.util.Arrays
 
 /**
  * A name's place in the order a person reads names, as bytes that order by `memcmp`: the one definition of the natural order
- * (**Natural order** in `altitude/AGENTS.md`), and what a `*_sort` column stores (`bytea` on PostgreSQL, `BLOB` on SQLite, both
+ * (**Natural order** in `docs/organizing.md`), and what a `*_sort` column stores (`bytea` on PostgreSQL, `BLOB` on SQLite, both
  * compared byte by byte), so a list sorted in memory and one sorted by either database come in one order.
  *
  * The key is ICU's sort key of the name under the root locale's collation (the Unicode Collation Algorithm's order for every

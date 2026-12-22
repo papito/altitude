@@ -38,7 +38,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class UserServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("An account reads back as added, its email address and username stored beside their name keys") {
+  test("Account reads preserve the email address and username stored alongside their name keys") {
 
     /**
      * Setup:
@@ -77,7 +77,7 @@ import altitude.core.util.Util
     keys("username_key") shouldBe NameKey.of(model.username)
   }
 
-  test("Remembering a Library writes the account only when it is not the one recorded") {
+  test("Remembering the active Library writes the account only if that Library changed") {
 
     /**
      * Setup:
@@ -105,56 +105,40 @@ import altitude.core.util.Util
     lastActive shouldBe Some(second)
   }
 
-  test("Check valid user password") {
-
-    /**
-     * Setup:
-     *
-     * A regular user with a known password.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and that password yields that user and a non-empty token.
-     */
-    val password = "MyPassword123"
-
-    val userModel = testContext.makeUser()
-
-    val created: User = testContext.persistUser(Some(userModel), password = password)
-
-    val loginResult = testApp.service.user.loginAndSetUser(userModel.email, password)
-
-    loginResult match {
-      case Some((user, token, _)) =>
-        user.persistedId shouldEqual created.persistedId
-        token should not be empty
-      case None =>
-        fail("Login failed: user or token is None")
-    }
-  }
-
   test("An email address names one account, whatever its case or Unicode form") {
 
     /**
      * Setup:
      *
-     * A user whose email has upper-case letters, then a second user with the same email in lower case.
+     * A user whose email has upper-case letters and whose password is mixed-case, stored as Setup stores an account, then a
+     * second user with the same email in lower case.
      *
      * Assertions:
      *
-     * The second user is a duplicate, and the first logs in with the email in either case or with its first letter full-width.
+     * The second user is a duplicate, and the first logs in with the email in either case or with its first letter full-width,
+     * each login returning that user and a token.
+     *
+     * Edge cases:
+     *
+     * The password is not folded as the email is: typed in lower or upper case, it is refused with every spelling of the email.
      */
     val email = s"Mixed.Case.${Util.randomStr(8)}@Example.com"
     val fullWidth = "\uFF2D" + email.drop(1)
-    val user: User = testContext.persistUser(Some(testContext.makeUser().copy(email = email)))
+    val password = "MyPassword123"
+    val user: User = testContext.persistUser(Some(testContext.makeUser().copy(email = email)), password = password)
 
     intercept[DuplicateException] {
       testApp.service.user.add(testContext.makeUser().copy(email = email.toLowerCase), password = TestContext.USER_PASSWORD)
     }
 
     for (spelling <- List(email, email.toLowerCase, email.toUpperCase, fullWidth)) withClue(spelling) {
-      testApp.service.user.loginAndSetUser(spelling, TestContext.USER_PASSWORD).map(_._1.persistedId) shouldBe
-        Some(user.persistedId)
+      val (loggedIn, token, _) = testApp.service.user.loginAndSetUser(spelling, password).get
+      loggedIn.persistedId shouldBe user.persistedId
+      token should not be empty
+
+      for (otherCase <- List(password.toLowerCase, password.toUpperCase)) withClue(s" $otherCase") {
+        testApp.service.user.loginAndSetUser(spelling, otherCase) shouldBe None
+      }
     }
   }
 
@@ -181,7 +165,7 @@ import altitude.core.util.Util
     } shouldBe 1
   }
 
-  test("A failed account insert names its statement, never the password hash it bound, in its exception or its log") {
+  test("Account insert errors and logs include the statement and omit the bound password hash") {
 
     /**
      * Setup:
@@ -228,7 +212,7 @@ import altitude.core.util.Util
     lines.foreach(_.message should not include hash)
   }
 
-  test("A username keeps to the rule: 3 to 32 ASCII letters, digits, dots, underscores and hyphens") {
+  test("Usernames allow 3 to 32 ASCII letters, digits, dots, underscores and hyphens") {
 
     /**
      * Setup:
@@ -267,13 +251,13 @@ import altitude.core.util.Util
     }
   }
 
-  test("Two transactions adding one username at once leave one account") {
+  test("Two concurrent inserts with the same username leave one account") {
 
     /**
      * Setup:
      *
-     * Two adds of accounts under one username in other capitals, from two transactions, the first held open until the second
-     * waits for it.
+     * Two adds of accounts under one username in different capitalization, from two transactions, the first held open until the
+     * second waits for it.
      *
      * Assertions:
      *
@@ -295,7 +279,7 @@ import altitude.core.util.Util
     } shouldBe List(username)
   }
 
-  test("A login by username finds the account whatever the case it is typed in; a login without an \"@\" is no email") {
+  test("Username login ignores letter case, and only logins containing an @ are treated as email addresses") {
 
     /**
      * Setup:
@@ -323,7 +307,7 @@ import altitude.core.util.Util
       Some(second.persistedId)
   }
 
-  test("An account's name and email address keep to their rules") {
+  test("Account names and email addresses are validated") {
 
     /**
      * Setup:
@@ -349,7 +333,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account is refused at login as a wrong password is") {
+  test("A deactivated account and a wrong password receive the same login refusal") {
 
     /**
      * Setup:
@@ -373,7 +357,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt shouldBe None
   }
 
-  test("A login records the last login time and its event with the client IP; a failed one records its own event") {
+  test("A successful login stores its time, and both outcomes record an event with the client IP") {
 
     /**
      * Setup:
@@ -384,8 +368,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The login sets the last login time and records a successful login with the User as actor and the first IP. The wrong
-     * password records a failed login with no actor, the User as target, the typed login and the second IP; the unknown login one
-     * with no actor and no target. The last login time stays the successful one's.
+     * password records a failed login with no actor, the User as target, the typed login and the second IP; the unknown login
+     * records one with no actor and no target. The last login time stays the successful one's.
      */
     val user = testContext.persistUser()
     val unknown = s"nobody.${Util.randomStr(8)}"
@@ -415,7 +399,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt shouldBe loggedInAt
   }
 
-  test("An account's addition and last login read back as the instants they happened at") {
+  test("Account creation and last-login timestamps round-trip as the same instants") {
 
     /**
      * Setup:
@@ -453,7 +437,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login with a control character fails as a wrong password does, and its event keeps the login printable and short") {
+  test("A login with control characters fails like a wrong password and records a short, printable login") {
 
     /**
      * Setup:
@@ -490,7 +474,7 @@ import altitude.core.util.Util
       .str shouldBe s"${user.username}\\u0000"
   }
 
-  test("The dev user's claims are built from the database on every request, and a failed dev login is not retried at once") {
+  test("Dev login reads claims from the database on every request and delays retrying a failed login") {
 
     /**
      * Setup:
@@ -584,7 +568,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Once released, the login succeeds and records its last login time. It answers the name from before the change: the account
+     * Once released, the login succeeds and records its last login time. It returns the name from before the change: the account
      * was read and the password checked before the login waited for any writer.
      */
     val user = testContext.persistUser()
@@ -596,7 +580,7 @@ import altitude.core.util.Util
     testApp.service.user.getById(user.persistedId).lastLoginAt should not be None
   }
 
-  test("A login whose password changes while it waits to record it fails") {
+  test("Login fails if the password changes while the request waits to record it") {
 
     /**
      * Setup:
@@ -629,49 +613,7 @@ import altitude.core.util.Util
           List("actor", "target").exists(
             column => Option(row(column)).exists(json => ujson.read(json.toString)("id").str == account.persistedId)))
 
-  test("Login fails with invalid password") {
-
-    /**
-     * Setup:
-     *
-     * A regular user with a known password.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and a different password yields nothing.
-     */
-    val password = "MyPassword123"
-    val wrongPassword = "WrongPassword456"
-
-    val userModel = testContext.makeUser()
-
-    testContext.persistUser(Some(userModel), password = password)
-
-    val loginResult = testApp.service.user.loginAndSetUser(userModel.email, wrongPassword)
-
-    loginResult shouldEqual None
-  }
-
-  test("Login fails with non-existent user") {
-
-    /**
-     * Setup:
-     *
-     * An email that belongs to no user.
-     *
-     * Assertions:
-     *
-     * Logging in with it yields nothing.
-     */
-    val nonExistentEmail = "nonexistent@example.com"
-    val password = "SomePassword123"
-
-    val loginResult = testApp.service.user.loginAndSetUser(nonExistentEmail, password)
-
-    loginResult shouldEqual None
-  }
-
-  test("Remembering the Library recorded already does not wait for the SQLite write connection") {
+  test("Remembering the current Library again does not wait for SQLite's write connection") {
 
     /**
      * Setup:

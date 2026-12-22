@@ -14,6 +14,7 @@
  */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "./focus.js"
 import { clearMediaSession, unloadVideo } from "./video-playback.js"
 import {
     closeOpenContextMenu,
@@ -51,10 +52,14 @@ const trappedHosts = [
 // The store mirrors the current open identity for reactive consumers
 let lastOpenId = 0
 
-// The latest request that loads a modal fragment, until it is displayed, dismissed or superseded
+// The latest request that loads a modal fragment, or open of a dialog the page holds (`expectHeldOpen`, with no
+// request: `ctx` null), until it is displayed, dismissed or superseded
 let pendingOpen = null
 
 let returnFocus = null
+
+// Kept after the close, for what gives the focus back once the page has changed (`isDialogOpenedByPointer`)
+let openedByPointer = false
 
 // An open waiting one Alpine tick for the host it replaces to be released: work started for it
 // already counts as the displayed open's
@@ -145,6 +150,13 @@ export function getActiveTrapContainer() {
     return trappedHosts.includes(host) ? getContainer(host) : null
 }
 
+/** Whether the element is in a dialog, the general modal or the popover one, its close control included */
+export function isInDialog(el) {
+    return [ModalHost.general, ModalHost.popover].some((host) =>
+        getContainer(host)?.contains(el),
+    )
+}
+
 export function isInModalHost(el) {
     return Object.values(ModalHost).some((host) =>
         getContainer(host)?.contains(el),
@@ -153,9 +165,10 @@ export function isInModalHost(el) {
 
 /**
  * Displays `host`, replacing any active modal, and returns the new open identity. Initial focus
- * goes to `focusSelector`, else to the close control, never a destructive action. On close, focus
+ * goes to `focusSelector`, else to the dialog itself, never a destructive action. On close, focus
  * goes to `returnFocusSelector`, a control chosen to survive the page update the operation
- * triggers, else back to the opener (`openerOf`).
+ * triggers, else back to the opener (`openerOf`), or to the control of its ID that the page built
+ * in its place meanwhile; with no ring where a pointer asked for the dialog.
  */
 export function openModal({
     host,
@@ -179,10 +192,11 @@ export function openModal({
             opener: pendingOpen?.opener ?? document.activeElement,
             fallbackSelector: returnFocusSelector,
         }
-        openIsStale = pendingOpen?.ctx.isStale ?? null
+        openedByPointer = pendingOpen?.byPointer ?? isLastPressByPointer()
+        openIsStale = pendingOpen?.ctx?.isStale ?? null
     }
     const anchorId = pendingOpen?.anchorId
-    openSource = pendingOpen?.ctx.sourceElement ?? null
+    openSource = pendingOpen?.ctx?.sourceElement ?? null
     pendingOpen = null
 
     console.debug(`Opening ${host} modal "${title}" (open ${openId})`)
@@ -205,6 +219,9 @@ export function openModal({
 
         if (host !== ModalHost.popover) {
             whenHostDisplayed(host, openId, () => {
+                if (!isReplacement) {
+                    scrollToTop(host)
+                }
                 placeInitialFocus({ host, focusSelector, selectOnFocus })
             })
             return
@@ -217,6 +234,9 @@ export function openModal({
         const popoverEl = getContainer(ModalHost.popover)
         if (!popoverEl.matches(":popover-open")) {
             popoverEl.showPopover(anchorEl ? { source: anchorEl } : undefined)
+        }
+        if (!isReplacement) {
+            scrollToTop(host)
         }
         placeInitialFocus({ host, focusSelector, selectOnFocus })
     }
@@ -408,6 +428,23 @@ function clearOtherDialogHost(host) {
     })
 }
 
+/**
+ * Shows a dialog that opens from its top, once its host is displayed: a hidden element takes no
+ * scroll. The host and its content element stay across opens, and keep the scroll of the dialog
+ * before, so a long one would open where that one was left, its beginning out of sight. A form that
+ * validation re-hydrates keeps its place.
+ */
+function scrollToTop(host) {
+    for (const el of [
+        getContainer(host),
+        document.getElementById(hostContentIds[host]),
+    ]) {
+        if (el) {
+            el.scrollTop = 0
+        }
+    }
+}
+
 function hidePopoverHost() {
     const popoverEl = getContainer(ModalHost.popover)
     if (popoverEl?.matches(":popover-open")) {
@@ -468,6 +505,7 @@ export function trackModalOpenRequest(event) {
         host,
         opener: openerOf(sourceEl),
         anchorId: sourceEl?.dataset.appDialogAnchor,
+        byPointer: isLastPressByPointer(),
     }
 
     return true
@@ -476,7 +514,8 @@ export function trackModalOpenRequest(event) {
 /**
  * Where focus returns when the dialog closes. A control the open takes away hands over the one it
  * stands for: a menu action its ⋯ trigger, and a control of a replaced popover dialog that dialog's
- * opener. Otherwise it is the control focused as the open was requested.
+ * opener. Otherwise it is the control focused as the open was requested. A script's open is issued
+ * from its target, so a popover's control that asked for it is known only by having the focus.
  */
 function openerOf(sourceEl) {
     const panel = sourceEl?.closest(".context-menu")
@@ -484,18 +523,21 @@ function openerOf(sourceEl) {
         return getContextMenuTrigger(panel)
     }
 
+    const focusedEl = document.activeElement
+    const popoverEl = getContainer(ModalHost.popover)
     const replacesPopover =
         returnFocus !== null &&
         getActiveModalHost() === ModalHost.popover &&
-        getContainer(ModalHost.popover).contains(sourceEl)
+        (popoverEl.contains(sourceEl) || popoverEl.contains(focusedEl))
 
-    return replacesPopover ? returnFocus.opener : document.activeElement
+    return replacesPopover ? returnFocus.opener : focusedEl
 }
 
 /**
  * `htmx:after:request` hook. Cancels the swap of a superseded open, and of one whose request was made with
  * an `isStale` that now answers true, telling its `onStale` (options of `htmx.ajax`, which it copies onto the
- * request's context); reports failed ones. Returns whether the event was a modal open request.
+ * request's context); hands a failed one's context to `onFailure`. Returns whether the event was a modal open
+ * request.
  */
 export function settleModalOpenRequest(event, { onFailure }) {
     const host = getModalOpenRequestHost(event)
@@ -528,11 +570,17 @@ export function settleModalOpenRequest(event, { onFailure }) {
 }
 
 /**
- * Drops the open still on its way, for a dialog the page already holds, which opens in its place: its answer
- * is then a superseded one, and the dialog takes over neither its opener nor its `isStale`.
+ * Declares the open of a dialog the page already holds, which opens at once in place of the open still on its
+ * way: that one's answer is then a superseded one, and the dialog takes over neither its opener nor its
+ * `isStale`. A popover dialog is anchored to the control of `anchorId`, as one a request loads is.
  */
-export function dropPendingOpen() {
-    pendingOpen = null
+export function expectHeldOpen({ anchorId } = {}) {
+    pendingOpen = {
+        ctx: null,
+        opener: document.activeElement,
+        anchorId,
+        byPointer: isLastPressByPointer(),
+    }
 }
 
 export function isModalOpenRequest(event) {
@@ -569,26 +617,62 @@ function whenHostDisplayed(host, openId, callback, attempt = 0) {
 }
 
 function placeInitialFocus({ host, focusSelector, selectOnFocus }) {
-    const container = getContainer(host)
     const content = document.getElementById(hostContentIds[host])
     const focusEl =
         (focusSelector && content.querySelector(focusSelector)) ||
-        container.querySelector(".close-modal") ||
-        container
+        defaultFocusOf(host)
 
-    focusEl.focus()
+    // A refused form comes back after keys were pressed in it, which would have the browser draw the ring
+    focusBack(focusEl, openedByPointer)
 
     if (selectOnFocus && typeof focusEl.select === "function") {
         focusEl.select()
     }
 }
 
+/**
+ * Where the focus rests when a dialog names no field. The general and popover hosts take it on the dialog box itself,
+ * not on its ×: no control holds it, so the key that opened the dialog cannot press one, a screen reader announces the
+ * title, and the first Tab reaches the first control. The general modal's box is the element inside its focus trap,
+ * which would pull the focus back from the container around it. Asset detail and Curation keep it on their ×.
+ */
+function defaultFocusOf(host) {
+    const container = getContainer(host)
+
+    switch (host) {
+        case ModalHost.popover:
+            return container
+        case ModalHost.general:
+            return container.querySelector("[data-app-dialog-box]")
+        default:
+            return container.querySelector(".close-modal") || container
+    }
+}
+
 function restoreFocus({ opener, fallbackSelector } = {}) {
     const declared =
         fallbackSelector && document.querySelector(fallbackSelector)
-    const target = declared || (isFocusRestorable(opener) ? opener : null)
 
-    target?.focus()
+    // The popover dialog's opener may have the focus already: the browser gives it back as the popover hides
+    focusBack(declared || openerNow(opener), openedByPointer)
+}
+
+/** Whether a pointer opened the latest dialog, also once it has closed */
+export function isDialogOpenedByPointer() {
+    return openedByPointer
+}
+
+/**
+ * The opener, or where it has left the page, the control that took its place under its ID: a read of the folder tree builds its
+ * rows again under a dialog opened from one
+ */
+function openerNow(opener) {
+    if (isFocusRestorable(opener)) {
+        return opener
+    }
+    const again = opener?.id && document.getElementById(opener.id)
+
+    return isFocusRestorable(again) ? again : null
 }
 
 // `activeElement` is the body when nothing focusable was clicked: never a place to return to

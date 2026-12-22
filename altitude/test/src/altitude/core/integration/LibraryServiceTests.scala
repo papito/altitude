@@ -34,79 +34,6 @@ import altitude.core.util.Util
 
 @DoNotDiscover class LibraryServiceTests(override val testApp: Altitude) extends IntegrationTestCore with WholeSearches {
 
-  test("Folder filtering") {
-
-    /**
-     * Setup:
-     *
-     * Top-level folder1 and folder2, folder2_1 under folder2, and two assets in each.
-     *
-     * Assertions:
-     *
-     * A folder filter matches the assets of the folder and of all of its descendants: two for each leaf folder, four for the
-     * parent.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    val folder2_1: Folder = testApp.service.folder.add(name = "folder2_1", parentId = folder2.id)
-
-    (1 to 2).foreach {
-      n =>
-        testContext.persistAsset(folder = Some(folder1))
-        testContext.persistAsset(folder = Some(folder2))
-        testContext.persistAsset(folder = Some(folder2_1))
-    }
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 2
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder2_1.persistedId))
-      )
-      .records
-      .length shouldBe 2
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder2.persistedId))
-      )
-      .records
-      .length shouldBe 4
-  }
-
-  test("Move assets between folders") {
-
-    /**
-     * Setup:
-     *
-     * Three folders with three assets in each; all nine assets are moved into the last folder.
-     *
-     * Assertions:
-     *
-     * Every one of the nine assets ends up in the last folder.
-     *
-     * Edge cases:
-     *
-     * The selection includes the three assets already in the destination folder.
-     */
-    val folders = (1 to 3).map(n => testApp.service.folder.add(s"folder$n"))
-
-    val assets = folders.flatMap(folder => (1 to 3).map(_ => testContext.persistAsset(folder = Some(folder)))).toList
-
-    testApp.service.library.moveAssetsToFolder(assets.map(_.persistedId).toSet, folders.last.persistedId)
-
-    for (asset <- assets) {
-      testApp.service.asset.getById(asset.persistedId).folderId shouldBe folders.last.persistedId
-    }
-  }
-
   test("A move into a folder keeps a triaged asset in Triage and in its Sequence") {
 
     /**
@@ -131,7 +58,7 @@ import altitude.core.util.Util
     (stats.getStatValue(Stats.TRIAGE_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (2, 0)
   }
 
-  test("Sorting takes the selected assets out of Triage and their Sequence, and counts them sorted") {
+  test("Sorting removes selected assets from Triage and their Sequences and counts them as sorted") {
 
     /**
      * Setup:
@@ -165,39 +92,13 @@ import altitude.core.util.Util
       (2 * TestContext.ASSET_SIZE, TestContext.ASSET_SIZE)
   }
 
-  test("A sorted asset in no folder lands in the root folder") {
-
-    /**
-     * Setup:
-     *
-     * Two triaged assets, one in no folder and one moved into a folder; both are sorted.
-     *
-     * Assertions:
-     *
-     * The asset that was in no folder is in the root folder, so every sorted asset has one.
-     *
-     * Edge cases:
-     *
-     * The asset moved into a folder before the sort stays in that folder.
-     */
-    val folder: Folder = testApp.service.folder.add("folder1")
-    val List(folderless, inFolder) = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
-    testApp.service.library.moveAssetsToFolder(Set(inFolder.persistedId), folder.persistedId)
-
-    testApp.service.library.sortAssets(Set(folderless.persistedId, inFolder.persistedId)) shouldBe 2
-
-    testApp.service.asset.getById(folderless.persistedId).folderId shouldBe testContext.repository.rootFolderId
-    testApp.service.asset.getById(inFolder.persistedId).folderId shouldBe folder.persistedId
-  }
-
   /** The names of the context repository's Triaged folders */
   private def triagedFolders: Set[String] = testApp.service.folder.getAll.filter(_.isTriaged).map(_.name).toSet
 
   /** The names of the context repository's Triaged Locations, Categories among them */
   private def triagedLocations: Set[String] = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
 
-  test(
-    "Sorting takes the folders and the Locations of the sorted assets into Browse, with the folders above and the Categories") {
+  test("Sorting brings the assets' folders, parent folders, Locations and Categories into Browse") {
 
     /**
      * Setup:
@@ -250,7 +151,7 @@ import altitude.core.util.Util
     triagedLocations shouldBe Set.empty
   }
 
-  test("A move of a sorted asset into a Triaged folder takes the folder and those above it into Browse") {
+  test("Moving a sorted asset into a Triaged folder brings that folder and its parent folders into Browse") {
 
     /**
      * Setup:
@@ -295,7 +196,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(sorted.persistedId).folderId shouldBe year.persistedId
   }
 
-  test("A sort skips an asset in the Trash, a sorted asset and an ID that is no asset of the Library") {
+  test("Sorting skips assets in the Trash, already sorted assets and unknown IDs") {
 
     /**
      * Setup:
@@ -349,7 +250,7 @@ import altitude.core.util.Util
     sortedAndRecycled shouldBe (2, 0, 1)
   }
 
-  test("A move of a whole search takes every asset it matches as it runs, and no other, into the folder") {
+  test("Moving a whole search moves only the assets matching at execution time") {
 
     /**
      * Setup:
@@ -364,8 +265,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The move is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay as
-     * they were (`NarrowedSearch.run`).
+     * With a description, the move is refused and writes nothing. The Exclusion, and the assets that each miss one filter, stay
+     * as they were (`NarrowedSearch.run`).
      */
     val search = new NarrowedSearch()
     val destination: Folder = testApp.service.folder.add("destination")
@@ -376,7 +277,7 @@ import altitude.core.util.Util
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
   }
 
-  test("A move of the whole of Browse or Triage leaves in the Trash an asset recycled while it runs") {
+  test("Moving all of Browse or Triage leaves concurrently recycled assets in the Trash") {
 
     /**
      * Setup:
@@ -416,8 +317,8 @@ import altitude.core.util.Util
   private def assetsIn(folder: Folder): Set[String] = testApp.service.asset.getIdsInFolders(Set(folder.persistedId))
 
   /**
-   * The two ways to move the asset from Browse to a new folder, each given the folder's name and its parent: the asset picked,
-   * and as what the whole of Browse matches, its triaged items shown
+   * The two ways to move the asset from Browse to a new folder, each given the folder's name and its parent: as a picked asset,
+   * and as a match of the whole of Browse with its triaged items shown
    */
   private def movesToNewFolder(asset: Asset): List[(String, (String, String) => (Added[Folder], MoveResult))] = {
     val library = testApp.service.library
@@ -429,13 +330,13 @@ import altitude.core.util.Util
     )
   }
 
-  test("A move to a new folder makes the folder under the one named and moves the assets into it") {
+  test("Moving assets to a new folder creates it under the chosen parent") {
 
     /**
      * Setup:
      *
      * The folders Trips and Work, with three sorted assets in Work. Two of them are moved from Browse to a new folder under
-     * Trips, its name Beach padded with spaces, with an ID there is no asset of among theirs.
+     * Trips, its name Beach padded with spaces, with an ID that no asset has among theirs.
      *
      * Assertions:
      *
@@ -472,14 +373,14 @@ import altitude.core.util.Util
     storedStats shouldBe statsBefore
   }
 
-  test("A move to a new folder whose name or parent is refused moves nothing and makes no folder") {
+  test("An invalid new folder name or parent prevents both folder creation and the move") {
 
     /**
      * Setup:
      *
      * The folder Work, a deleted folder and one sorted asset, with a folder in a second Library. The asset is moved to a new
      * folder, picked and then over a whole search, each time refused: under Work's name in another case, under a blank name, one
-     * holding a NUL and one of 251 characters, and, with a good name, under the deleted folder, under an ID there is no folder of
+     * holding a NUL and one of 251 characters, and, with a good name, under the deleted folder, under an ID that no folder has
      * and under the second Library's folder.
      *
      * Assertions:
@@ -519,7 +420,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A move to a new folder that fails leaves no folder, and one it adopted or restored as it was") {
+  test("A failed move rolls back folder creation, adoption or restoration") {
 
     /**
      * Setup:
@@ -550,7 +451,7 @@ import altitude.core.util.Util
     finally allowMoving()
   }
 
-  test("A move to a new folder made in Triage makes a Triaged folder, unless a sorted asset is moved into it") {
+  test("A new destination in Triage stays triaged unless the move includes a sorted asset") {
 
     /**
      * Setup:
@@ -602,7 +503,7 @@ import altitude.core.util.Util
     stillTriaged(first, second) shouldBe Set(first.persistedId, second.persistedId)
   }
 
-  test("A move to a new folder made in Browse adopts a Triaged folder of the name, and makes no Triaged folder") {
+  test("A move to a new folder in Browse adopts an existing Triaged folder with the same name") {
 
     /**
      * Setup:
@@ -657,7 +558,7 @@ import altitude.core.util.Util
     stillTriaged(held, asset) shouldBe Set(held.persistedId, asset.persistedId)
   }
 
-  test("A move to a new folder of a deleted folder's name restores that folder, its own assets staying in the Trash") {
+  test("A move to a new folder with a recycled folder's name restores the folder and leaves its former assets in the Trash") {
 
     /**
      * Setup:
@@ -697,13 +598,13 @@ import altitude.core.util.Util
     }
   }
 
-  test("Picked assets moved to a new folder leave one recycled since in the Trash, and the folder is made all the same") {
+  test("Moving selected assets to a new folder creates the folder even when a recycled asset is skipped") {
 
     /**
      * Setup:
      *
-     * Two sorted assets, the first recycled. Both are moved to a new folder, held to the assets out of the Trash, and then the
-     * recycled one alone to a second new folder.
+     * Two sorted assets, the first recycled. Both are moved to a new folder, the move limited to assets outside the Trash, and
+     * then the recycled one alone to a second new folder.
      *
      * Assertions:
      *
@@ -732,7 +633,7 @@ import altitude.core.util.Util
     storedStats shouldBe statsBefore
   }
 
-  test("A move of a whole search to a new folder takes every asset it matches as it runs, and no other, into the folder") {
+  test("Moving a whole search to a new folder moves only the assets matching at execution time") {
 
     /**
      * Setup:
@@ -747,9 +648,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The move is refused beside a description, making no folder and writing nothing. The Exclusion, and the assets that each
-     * miss one filter, stay as they were (`NarrowedSearch.run`). The search matches nothing once its assets are moved: moved
-     * again to a second new folder, it moves nothing and makes the folder, empty.
+     * With a description, the move is refused, makes no folder and writes nothing. The Exclusion, and the assets that each miss
+     * one filter, stay as they were (`NarrowedSearch.run`). The search matches nothing once its assets are moved: moved again to
+     * a second new folder, it moves nothing and makes the folder, empty.
      */
     val folders = testApp.service.folder
     val library = testApp.service.library
@@ -772,7 +673,7 @@ import altitude.core.util.Util
     (counts("new"), counts("empty")) shouldBe (search.matches.size, 0)
   }
 
-  test("A move of the whole of Browse to a new folder leaves in the Trash an asset recycled while it runs") {
+  test("Moving all of Browse to a new folder leaves concurrently recycled assets in the Trash") {
 
     /**
      * Setup:
@@ -802,7 +703,7 @@ import altitude.core.util.Util
     inTheTrash(Set(recycled.persistedId, other.persistedId)) shouldBe Set(recycled.persistedId)
   }
 
-  test("A move to a new folder waits for the tree's turn, holding no row, and reads its assets after it") {
+  test("Moving assets to a new folder waits for the folder tree lock before reading assets or locking rows") {
 
     /**
      * Setup:
@@ -814,8 +715,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The recycle ends without waiting, so neither move holds the asset's row while it waits for its turn. Once each has the
-     * turn, the move of the picked assets takes the one still out of the Trash, and the move of the whole search that one and the
-     * one that came while it waited. Both folders are there.
+     * turn, the move of the picked assets takes the one still out of the Trash, and the move of the whole search takes that one
+     * and the one that came while it waited. Both folders are there.
      */
     val library = testApp.service.library
     val root = testContext.repository.rootFolderId
@@ -834,7 +735,7 @@ import altitude.core.util.Util
     testApp.service.folder.getTree().children.map(_.name) shouldBe List("matching", "picked")
   }
 
-  test("Of two moves at once to a new folder of one name the second is refused and moves nothing") {
+  test("Of two concurrent moves to a new folder with the same name, only the first succeeds") {
 
     /**
      * Setup:
@@ -898,7 +799,7 @@ import altitude.core.util.Util
       library.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.moveMatchingToNewFolder(excluding(BROWSE), None, "Beach", folder.persistedId)._2.moved.size shouldBe 2
-      library.recycleMatching(excluding(BROWSE), None) shouldBe 2
+      library.recycleMatching(excluding(BROWSE), None).taken shouldBe 2
       val trash = excluding(TRASH, sorted)
       library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
 
@@ -958,7 +859,7 @@ import altitude.core.util.Util
   private def sortTriage(narrowedTo: SearchQuery = new SearchQuery(params = SearchQuery.TRIAGE_VIEW)): Int =
     testApp.service.library.sortMatching(narrowedTo, description = None)
 
-  test("Sorting a whole search takes every asset in Triage out of it, past the cap of a search's total") {
+  test("Sorting a whole Triage search includes assets beyond the search total cap") {
 
     /**
      * Setup:
@@ -1140,7 +1041,7 @@ import altitude.core.util.Util
     stillTriaged(all*) shouldBe Set(beach, alsoBeach).map(_.persistedId)
   }
 
-  test("Sorting a search narrowed by a Triage subset sorts the triaged assets of the subset") {
+  test("Sorting a search narrowed by a Triage subset sorts the assets in that subset") {
 
     /**
      * Setup:
@@ -1208,7 +1109,7 @@ import altitude.core.util.Util
     stillTriaged(excludedFrame, excludedInFolder) shouldBe Set(excludedInFolder.persistedId)
   }
 
-  test("A sort of a whole search is refused outside the Triage view") {
+  test("Sorting a whole search is refused outside Triage") {
 
     /**
      * Setup:
@@ -1238,7 +1139,7 @@ import altitude.core.util.Util
     testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 1
   }
 
-  test("A sort of a whole Describe search is refused") {
+  test("Sorting a whole Describe search is refused") {
 
     /**
      * Setup:
@@ -1269,7 +1170,7 @@ import altitude.core.util.Util
     stillTriaged(asset) shouldBe Set(asset.persistedId)
   }
 
-  test("An asset imported between a search's count and its sort is sorted too") {
+  test("Sorting includes assets imported after the search was counted") {
 
     /**
      * Setup:
@@ -1293,7 +1194,7 @@ import altitude.core.util.Util
     testApp.service.library.count(wholeOfTriage) shouldBe 0
   }
 
-  test("A sort of a whole search during a restore waits for the tree's turn and sorts what the restore brought back") {
+  test("Sorting a whole search waits for a concurrent restore and includes the restored assets") {
 
     /**
      * Setup:
@@ -1316,59 +1217,6 @@ import altitude.core.util.Util
 
     val sorted = testApp.service.asset.getById(asset.persistedId)
     (sorted.isRecycled, sorted.isTriaged) shouldBe (false, false)
-  }
-
-  test("Move asset to a different folder") {
-
-    /**
-     * Setup:
-     *
-     * Two folders with one asset in the first, which is moved into the second; then a second, empty repository is switched to.
-     *
-     * Assertions:
-     *
-     * The asset leaves the first folder's results and shows in the second's, and the second repository sees none of the first
-     * repository's assets, even filtered by the first repository's folder.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 1
-
-    testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder2.persistedId)
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .records
-      .length shouldBe 0
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder2.persistedId))
-      )
-      .records
-      .length shouldBe 1
-
-    val repo2 = testContext.persistRepository()
-    switchContextRepo(repo2)
-
-    testApp.service.library.query(new Query()).isEmpty shouldBe true
-
-    testApp.service.library
-      .query(
-        new Query(Map(FieldConst.Asset.FOLDER_ID -> folder1.persistedId))
-      )
-      .isEmpty shouldBe true
   }
 
 }

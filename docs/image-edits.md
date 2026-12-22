@@ -1,323 +1,293 @@
-# Image edits: the Edit, its math and its renderers
+# Image edits: the Edit, its two renderers and its edited images
 
-What an asset's Edit is, and how its two renderers draw it: the geometry, the per-pixel math, the edge rule, the sizes,
-auto-straighten, and the rule that keeps the two renderers drawing the same picture. For the words used here (Edit,
-Edit panel, Crop tool, Level tool, Display image, Show original) see [CONTEXT.md](../CONTEXT.md). The stored Edit, the
-render queue, the edited images and the routes are **Image edits** in [altitude/AGENTS.md](../altitude/AGENTS.md), and the
-Edit panel and Asset detail's stage are **Edit panel** in [views/AGENTS.md](../altitude/views/AGENTS.md).
+**Image edits.** How an asset's Edit is stored, how two renderers draw it alike, and how the server makes and serves the
+edited images. Read it before you change the Edit's format, its geometry or its per-pixel math on either side, the
+render queue, or the URL of an edited image. The words used here (Edit, Crop tool, Display image, Show original) are in
+[CONTEXT.md](../CONTEXT.md). The panel, its session, the stage and the tools are **Edit panel** (`docs/ui/detail.md`).
 
-Sources: the Edit, [EditRecipe.scala](../altitude/src/altitude/core/models/EditRecipe.scala) and its client twin
-[recipe.js](../altitude/static/js/edit/recipe.js); the server's renderer,
-[EditRenderer.scala](../altitude/src/altitude/core/util/EditRenderer.scala); the client's geometry, math and WebGL2
-renderer, [geometry.js](../altitude/static/js/edit/geometry.js), [tone.js](../altitude/static/js/edit/tone.js) and
-[renderer.js](../altitude/static/js/edit/renderer.js); the Crop tool's rules, [adjust.js](../altitude/static/js/edit/adjust.js);
-the shared vectors, [vectors.json](../altitude/test/resources/edit/vectors.json).
+## Do
+
+- **Never write to an original, and never let an Edit change what is measured.** The original's Preview, Image quality,
+  the Histogram, the hash, the Scene embeddings, and so Sequences and the duplicate check, stay the original's.
+- **Change the geometry or the math on both sides in one change**: `EditRenderer.scala` on the server; `geometry.js`,
+  `tone.js` and the shaders of `renderer.js` on the client; this doc; and the vectors (**Parity**). Otherwise the
+  picture changes as the server's render takes the canvas's place.
+- **Treat a vector that one side misses as a bug of that side.** Never widen a tolerance for it.
+- **After a change to a shader, compare the canvas with the Display image in a browser.** No test draws the shaders: the
+  vectors check the functions of `geometry.js` and `tone.js` that the shaders repeat or are fed by.
+- **Publish the edited images before the commit that names them, and delete them only after the commit that drops
+  them**, in both cases under the asset's lock. The other order has a page ask for files that are not there.
+- **Show the original in Curation**, which judges captures (`Urls.Content.item`). Everywhere else a Preview's URL comes
+  from `Urls.Content.preview` or `content-urls.js`, which know the revision.
+- **Never use a revision of edited images twice**, and never let a cache keep the bytes of one revision under another
+  (**Edited images and caching**).
+- **Read, decode and render an original outside any transaction.** On SQLite a write holds the one write connection.
+  Then compare the asset's checksum under its lock: an External asset may have become another picture meanwhile.
+- **Take an Edit in through `EditRecipe.parse` alone**, and give `recipe.js`'s `normalize` the same steps and ranges, so
+  what the client sends is what the server keeps. No test compares the two lists of sliders.
+- **Size a new effect from the output**, never in fixed pixels, or it looks different at each size it is drawn at. On
+  the client size it from `geometry.effectRegion` (**The two renderers**).
+- **Take the upright size from the server** where an Edit's geometry needs it. The stored size is the file header's, and
+  the client cannot tell from it how the original stands.
+- **Read an asset's `edit_rev` and its Edit in one snapshot**, as `AssetEditService.editOf` does. A render that commits
+  between two reads pairs the new rendered version with the old revision.
 
 ## The Edit
 
-An Edit is one JSON object, `version` 1 (the format's version), with every key always present: what `asset_edit.recipe`
-stores, what the client sends and what `EditRecipe.toJson` writes, `version` first.
+One JSON object with every control's value: what `asset_edit.recipe` stores, what the client sends and what both
+renderers read. The keys, ranges and steps are in `EditRecipe.scala` and `recipe.js`. What the names do not say:
 
-```json
-{
-  "version": 1,
-  "rotate": 0, "flipH": false, "flipV": false,
-  "straighten": 0,
-  "crop": null, "aspect": "original", "portrait": null, "keepInside": true, "cropFitted": true,
-  "exposure": 0, "contrast": 0, "highlights": 0, "shadows": 0, "whites": 0, "blacks": 0, "gamma": 0,
-  "curve": [[0, 0], [1, 1]],
-  "temperature": 0, "tint": 0, "vibrance": 0, "saturation": 0,
-  "sharpen": 0, "clarity": 0, "vignette": 0, "grain": 0
-}
-```
+| Key | Meaning |
+|---|---|
+| `version` | The format's, 1. Not the count of saves (**The stored Edit**) |
+| `rotate`, `flipH`, `flipV` | Clockwise quarter turns, then the mirrors, in the turned frame |
+| `straighten` | Degrees, positive clockwise |
+| `crop` | `{x, y, w, h}`, fractions of the frame (**Geometry**); `null` is the whole frame |
+| `aspect`, `portrait` | The Crop tool's lock, its ratio written landscape, and the lock's orientation; a `null` `portrait` follows the frame's |
+| `keepInside`, `cropFitted` | The crop may not reach past the image's outline; it was never set by hand, so it re-fits (**The crop's rules**) |
+| `gamma` | The slider's position, not γ |
+| `vignette` | Below 0 it darkens the corners |
 
-| Key | Range, step | Meaning |
-|---|---|---|
-| `rotate` | 0, 90, 180, 270 | Clockwise quarter turns. |
-| `flipH`, `flipV` | boolean | Mirrored after the turn, in the turned frame. |
-| `straighten` | −45 to 45, 0.1 | Degrees, positive clockwise. |
-| `crop` | `null`, or `{x, y, w, h}` in [0, 1] | A fraction of the frame (below); `null` is the whole frame. |
-| `aspect` | `original`, `free`, `1:1`, `5:4`, `7:5`, `3:2`, `16:9` | The Crop tool's lock, a ratio written landscape. |
-| `portrait` | `null`, `true`, `false` | The lock's orientation; `null` follows the frame's. |
-| `keepInside` | boolean | The crop may not reach past the image's outline. |
-| `cropFitted` | boolean | The crop was never set by hand, so it re-fits to the geometry. |
-| `exposure` | −5 to 5, 0.05 | EV. |
-| `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `gamma` | −100 to 100, 1 | `gamma` is the slider's position: γ = 2^(`gamma`/100), 0.5 to 2. |
-| `curve` | 2 to 16 points `[x, y]` in [0, 1], 0.001 | The master tone curve, x increasing. |
-| `temperature`, `tint`, `vibrance`, `saturation`, `clarity`, `vignette` | −100 to 100, 1 | A negative Vignette darkens the corners. |
-| `sharpen` | 0 to 150, 1 | |
-| `grain` | 0 to 100, 1 | |
+**The identity** is an Edit that changes no pixel. The Crop tool's four settings (`aspect`, `portrait`, `keepInside`,
+`cropFitted`) do not count. An asset is edited when its Edit is not the identity (`isIdentity`, on both sides).
 
-The Edit panel's sections (`SECTIONS` in `recipe.js`) group the keys: Crop & rotate (the turn, the flips,
-Straighten, the crop and the four Crop tool settings), Light (Exposure to Gamma, and the curve), Color
-(Temperature, Tint, Vibrance, Saturation) and Effects (Sharpen, Clarity, Vignette, Grain).
+**Refused or repaired.** The server refuses a missing key and what is out of shape or range, with a reason. The client's
+`normalize` fills in defaults and brings the rest into range, so what it gives always parses. Both round alike: a half
+goes up, a crop is rounded by its four edges and not by its width and height, and curve points are spaced as they come,
+before they are rounded.
 
-**The identity** is an Edit that changes no pixel: `rotate` 0, no flip, Straighten 0, no crop, every
-slider 0 and the curve `[[0, 0], [1, 1]]`. `aspect`, `portrait`, `keepInside` and `cropFitted` do not count. An asset is
-edited when its Edit is not the identity (`isIdentity`, on both sides).
+The server does not check that a crop stays inside the image's outline. Both renderers draw what lies outside the image
+as transparent.
 
-**Validation and rounding.** `EditRecipe.parse` is the server's one way in, and `recipe.js`'s `normalize` rounds as it
-does, so what the client sends is what the server keeps. It refuses, with a `ValidationException` saying why, an object
-that is no JSON object, an unknown or missing key (no default is filled in), a `version` other than 1, a value of the
-wrong type (a number that is NaN included), a `rotate` that is not a quarter turn, an `aspect` it does not list, a slider
-outside its range once rounded, a crop and a curve out of shape (below). Every number is rounded to its step,
-`Math.round` taking a half up, as the browser's does. A **crop** must be `null` or exactly `{x, y, w, h}`: its left and
-top edges and its right and bottom edges (x + w, y + h) are rounded to 4 decimals and its width and height are the
-differences, so a crop that reaches the frame's edge keeps reaching it, however its left or top rounds; an edge outside
-[0, 1] or a width or height under 0.01 (`MIN_CROP`) is refused. A **curve** must hold 2 to 16 points, each x at least
-0.001 (`MIN_CURVE_SPACING`) past the one before as sent, so rounding never puts two points on one x; then both
-coordinates are rounded to 3 decimals and a point outside [0, 1] is refused. Whether a crop stays inside the image's
-outline is not checked: that is the Crop tool's rule (**The crop's rules**), and a renderer draws what lies outside the
-image as transparent.
+**A new key** touches all of these:
+
+1. `EditRecipe`: the field, its slider or its check in `parse`, and `toJson`.
+2. `recipe.js`: `defaults`, its slider or its line in `normalize`, and the section in `SECTIONS`, by which a section's
+   Reset finds it. A slider changes nothing at 0, which `isIdentity` there takes for granted. A key that is no slider
+   joins `isIdentity`, or `CROP_TOOL_SETTINGS` if it changes no pixel, which `EditRecipe.isIdentity` then resets too.
+3. Both renderers, at the same place in the order of steps.
+4. The vectors: the key in every recipe, and entries that use it.
+
+`parse` fills in no default and the DAO reads a stored Edit through it, so an Edit stored without the key can no longer
+be read.
+
+## The stored Edit
+
+The server keeps one Edit per asset, in `asset_edit`, and no history. Undo and Redo live in the browser, and Revert to
+original saves the identity. An asset never edited has no row, and reads as edit version 0 with the identity. Three
+counters must not be confused:
+
+| Counter | Counts |
+|---|---|
+| `edit_version` (`editVersion`) | The saves, from 1. `rendered_version` is the one whose edited images are stored: NULL before the first render and again once the original is replaced |
+| `asset.edit_rev` (`rev`) | The revision of the edited images, the cache key of their URLs. 0 means none: show the original |
+| `last_rev` | The highest revision the asset has used, so the next is above it |
+
+- A save names the edit version it was built on (`base`). One built on another is a 409 that carries the current state,
+  which the client adopts. A save equal to the stored Edit writes nothing.
+- Only a still image outside the trash (`AssetEditService.whyNotEditable`) whose original is there can be edited. A save
+  checks the first two again under its locks.
+- A save locks its saver's account, the asset and the Edit, in that order (**Lock order**, `docs/concurrency.md`). A
+  first save has no Edit to lock, so the asset's lock is what makes a racing first save wait and then conflict.
+- Every route under `/api/edit/` needs Edit images. Seeing an edited asset, its edited images and its original takes
+  nothing beyond access to the asset.
+- An External asset whose file was rewritten keeps its Edit, as the geometry is in fractions. The refresh works out its
+  edited size anew and leaves it to be rendered (`AssetEditService.originalReplaced`; **A file that was rewritten**,
+  `docs/external-folders.md`).
 
 ## Geometry
 
-Coordinates are continuous pixels: the top-left corner at (0, 0), y down, a pixel's center at +0.5. Angles are positive
-clockwise. Everything starts from the **upright original**, the original turned by its EXIF orientation as a browser
-shows it and the Preview is made, W₀ × H₀ (`AssetService.uprightSize` on the server: the stored size swapped for the
-orientations 5 to 8; the decoded bitmap's size, or the server's `uprightWidth` and `uprightHeight`, on the client, which
-draws nothing live from a bitmap a quarter turn from the server's size: its geometry would be on the wrong frame).
+Coordinates are continuous pixels: (0, 0) is the top-left corner, y points down, and a pixel's center is at +0.5. Angles
+are positive clockwise. Everything starts from the **upright original**, W₀ × H₀: the original turned by its EXIF
+orientation, as a browser shows it. The boxes of Faces are in it too (`geometry.mapBox` takes one through the Edit). The
+server swaps the stored size for the orientations 5 to 8, and takes metadata it cannot read as upright.
 
-1. **Turn and mirror** (`turn`). The point (x, y) of the upright original turns clockwise by `rotate`: to (H₀ − y, x) at
-   90, (W₀ − x, H₀ − y) at 180, (y, W₀ − x) at 270. That is the **frame**, W × H, W₀ × H₀ swapped for a quarter turn
-   (`frameSize`). Then `flipH` mirrors x to W − x and `flipV` y to H − y, in the turned frame.
-2. **Warp** (`Warp` on the server, `createWarp` on the client): Straighten's turn about the frame's center, in
-   normalized coordinates around it: c = (W/2, H/2), s = max(W, H)/2, u = (p − c)/s, and p′ = R(θ)·u·s + c with
-   θ = `straighten`°, R(θ) = [[cos θ, −sin θ], [sin θ, cos θ]]. The warped image keeps the frame's size. Sampling reads
-   the inverse (`inverse`, `unwarp`): q = (p − c)/s and the source is R(−θ)·q · s + c. With Straighten at 0 the warp
-   moves nothing (`moves`).
-3. **Crop.** `crop` is a fraction of W × H. The **edited size** is round(w · W) × round(h · H), each at least 1
-   (`editedSize`), the whole frame with no crop.
+1. **Turn and mirror** (`turn`). A point (x, y) turns to (H₀ − y, x) at 90, (W₀ − x, H₀ − y) at 180 and (y, W₀ − x) at
+   270. That is the **frame**, W × H. Then `flipH` mirrors x to W − x, and `flipV` y to H − y.
+2. **Warp** (`Warp`, `createWarp`). Straighten turns the frame by θ about its center and keeps its size. Around the
+   center c, with s = max(W, H)/2 and u = (p − c)/s, the point goes to R(θ)·u·s + c, where
+   R(θ) = [[cos θ, −sin θ], [sin θ, cos θ]]. Sampling reads the inverse, with R(−θ).
+3. **Crop.** The **edited size** is round(w · W) × round(h · H), each at least 1.
 
-**The image's outline** in the frame (`outline`) is the frame's four corners, top left, top right, bottom right, bottom
-left, pushed through the warp, as fractions of W and H: the frame turned by Straighten (a convex quadrilateral in
-fractions), which "keep the crop inside the image" holds the crop's four corners in.
+**The image's outline** (`outline`) is the frame's four corners through the warp, clockwise from the top left, as
+fractions of W and H.
 
-**The output** is the cropped region rendered at `outputSize(editedWidth, editedHeight, longEdge)`: the edited size, or,
-when `longEdge` is shorter than its long edge, that long edge and the short side in step, round(short · longEdge / long),
-at least 1. The Display image is rendered at a 3840 px long edge at most (`Const.Edit.DISPLAY_LONG_EDGE`), the edited
-Preview from the same render; the Edit panel's canvas at the device pixels of the box it is shown in, at most the region
-it shows.
+**The output** has the edited size or, where `longEdge` is shorter than its long edge, that long edge and
+round(short · longEdge / long), at least 1 (`outputSize`). It is never scaled up. The Display image is drawn at 3840 px
+at most (`Const.Edit.DISPLAY_LONG_EDGE`), and the edited Preview is made from the same render. The Edit panel's canvas
+is drawn at the device pixels of its box.
 
-**Sampling and the edge rule.** Output pixel (i, j), integer column and row from the top left, shows the frame point
-(crop.x · W + (i + 0.5) · crop.w · W / outW, crop.y · H + (j + 0.5) · crop.h · H / outH), whose source the inverse warp
-gives, turned back into the upright original. Its color is the image sampled bilinearly there, the edge pixels repeated
-beyond the last pixel centers (OpenCV's `BORDER_REPLICATE`, a texture's `CLAMP_TO_EDGE`), so no color is ever mixed with
-a transparent border. The pixel is **covered** when its source lies within the frame, edges included (`Warp.covers`;
-every pixel when the warp moves nothing): a covered pixel keeps the image's alpha, and any other is fully transparent, a
-hard edge with no partial coverage.
+**Sampling and the edge rule.** The output pixel in column i and row j shows the frame point
+(crop.x · W + (i + 0.5) · crop.w · W / outW, crop.y · H + (j + 0.5) · crop.h · H / outH).
 
-**A box through the Edit** (`mapBox`, the Face highlights): the four corners and the center of a box of the upright
-original are turned, warped and taken into the crop as fractions of the edited image; the box drawn is the corners'
-bounding box cut to the edited image, and none when the center falls outside the crop.
+- Its color is the image sampled bilinearly at that point's source, the inverse warp's, with the edge pixels repeated
+  beyond the last pixel centers (OpenCV's `BORDER_REPLICATE`, a texture's `CLAMP_TO_EDGE`). So no color mixes with a
+  transparent border.
+- It is **covered** when the source lies within the frame, edges included, as every pixel's does with no warp. A covered
+  pixel keeps the image's alpha. Any other is fully transparent: a hard edge, with no partial coverage. It keeps its
+  color, which the blurs of step 8 read.
 
 ## Per-pixel math
 
-The steps run on sRGB-encoded values v in [0, 1]: an 8-bit input over 255, a 16-bit one over 65535 (the server decodes
-16 bits; a browser decodes 8). Alpha passes through to the coverage rule.
+The steps run in this order on sRGB-encoded values v in [0, 1]. Code and vectors cite them by number. Here clamp(v) is v
+held in [0, 1], and smoothstep(t) is x²(3 − 2x) of x = clamp(t).
 
-Steps 1 to 6 act on each channel alone, so both renderers bake them into a **table** per channel (`tables`): 4096 entries
-(`TABLE_SIZE`), entry i the steps run on i/4095, held as 32-bit floats. A value is read from its channel's table
-(`lookup`) at f = clamp(v) · 4095, i = ⌊f⌋: entry 4095 when i ≥ 4095, else entry i + (entry i+1 − entry i) · (f − i). The
-client lays the 4096 entries out as a 64 × 64 RGBA32F texture (rows of 64, since WebGL2 promises textures of 2048 a
-side), read with two texel fetches and a mix, so no float filtering is needed.
+Steps 1 to 6 act on each channel alone, so both sides bake them into a table per channel (`tables`): 4096 entries of
+32-bit floats, entry i the steps run on i/4095. A value is read at f = clamp(v) · 4095, linearly between entries ⌊f⌋ and
+⌊f⌋ + 1 (`lookup`).
 
-1. **To linear:** the sRGB EOTF, v/12.92 at v ≤ 0.04045, else ((v + 0.055)/1.055)^2.4.
-2. **White balance:** with t = `temperature`/100 and τ = `tint`/100, the gains are ((1 + 0.28t)(1 + 0.08τ), 1 − 0.2τ,
-   (1 − 0.28t)(1 + 0.08τ)), each divided by 0.2126·g_r + 0.7152·g_g + 0.0722·g_b, so a neutral gray keeps its luminance
-   (`whiteBalanceGains`).
+1. **To linear:** v/12.92 at v ≤ 0.04045, else ((v + 0.055)/1.055)^2.4.
+2. **White balance** (`whiteBalanceGains`): with t = `temperature`/100 and τ = `tint`/100, the gains are
+   ((1 + 0.28t)(1 + 0.08τ), 1 − 0.2τ, (1 − 0.28t)(1 + 0.08τ)), each divided by 0.2126·g_r + 0.7152·g_g + 0.0722·g_b, so
+   a neutral gray keeps its luminance.
 3. **Exposure:** × 2^`exposure`.
-4. **To sRGB:** the sRGB OETF, 12.92·l at l ≤ 0.0031308, else 1.055·l^(1/2.4) − 0.055, unclamped.
-5. **Tone** (`tone`), in this order on the value v:
-   - **Black and white points:** v ← (v − bp)/(wp − bp), bp = −0.1 · `blacks`/100, wp = 1 − 0.15 · `whites`/100.
-   - **Shadows:** v += 0.95 · (`shadows`/100) · x(1 − x)², x = clamp(v).
-   - **Highlights below 0:** v moves toward the shoulder v − u + u/(1 + 1.6u), u = max(0, v − 0.45), by the fraction
-     −`highlights`/100. **Above 0:** v += 0.3 · (`highlights`/100) · smoothstep((v − 0.35)/0.65), where smoothstep(t) is
-     x²(3 − 2x) of x = clamp(t).
-   - **Gamma:** v ← v^(1/γ), γ = 2^(`gamma`/100), for v > 0.
-   - **Contrast:** with c = `contrast`/100 and x = clamp(v), S = ½ − ½cos(πx) for c > 0 and acos(1 − 2x)/π for c < 0;
-     v ← x + 0.85 · |c| · (S − x).
-   - **Clamp** to [0, 1].
-6. **Curve** (`Curve`, `createCurve`): a monotone cubic Hermite through the points, held flat outside the first and last
-   x and clamped to [0, 1]. The secants are dy / max(10⁻⁶, dx). The tangents: the end ones the end secants, an inner one
-   the mean of its two secants, or 0 where they differ in sign or one is 0; then, segment by segment in order, both
-   tangents 0 on a flat segment, or, with α and β the tangents over the segment's secant, both scaled by 3/√(α² + β²)
-   when α² + β² > 9 (Fritsch–Carlson). Within a segment of width h at t = (x − x₀)/h, the value is
-   (2t³ − 3t² + 1)·y₀ + (t³ − 2t² + t)·h·m₀ + (−2t³ + 3t²)·y₁ + (t³ − t²)·h·m₁.
-7. **Saturation and vibrance** (`saturate`, skipped when both are 0): Y = 0.2126r + 0.7152g + 0.0722b, C = max − min,
-   k = (1 + `saturation`/100) · (1 + vib · (vib > 0 ? 1 − min(1, 1.6C) : 1)), vib = `vibrance`/100; each channel becomes
-   Y + (channel − Y) · k.
+4. **To sRGB:** 12.92·l at l ≤ 0.0031308, else 1.055·l^(1/2.4) − 0.055, not clamped.
+5. **Tone** (`tone`), in this order:
+   - Black and white points: v ← (v − bp)/(wp − bp), with bp = −0.1 · `blacks`/100 and wp = 1 − 0.15 · `whites`/100.
+   - Shadows: v += 0.95 · (`shadows`/100) · x(1 − x)², x = clamp(v).
+   - Highlights below 0: v moves toward the shoulder v − u + u/(1 + 1.6u), u = max(0, v − 0.45), by −`highlights`/100.
+     Above 0: v += 0.3 · (`highlights`/100) · smoothstep((v − 0.35)/0.65).
+   - Gamma: v ← v^(1/γ) for v > 0, with γ = 2^(`gamma`/100).
+   - Contrast: with c = `contrast`/100 and x = clamp(v), v ← x + 0.85 · |c| · (S − x), where S is ½ − ½cos(πx) for c > 0
+     and acos(1 − 2x)/π for c < 0.
+   - Clamp.
+6. **Curve** (`Curve`, `createCurve`): a monotone cubic Hermite through the points, flat outside the first and last x,
+   then clamped. The secants are dy / max(10⁻⁶, dx). The end tangents are the end secants. An inner one is the mean of
+   its two secants, or 0 where their product is not above 0. Then, segment by segment in order, both tangents become 0
+   on a flat segment; or, with α and β the tangents over the secant, both are scaled by 3/√(α² + β²) where α² + β² > 9
+   (Fritsch–Carlson).
+7. **Saturation and vibrance** (`saturate`): Y = 0.2126r + 0.7152g + 0.0722b, C = max − min, vib = `vibrance`/100 and
+   k = (1 + `saturation`/100) · (1 + vib · m), where m is 1 − min(1, 1.6C) for vib > 0, else 1. Each channel becomes
+   Y + (channel − Y) · k, not clamped.
 
-The uncovered pixels are made transparent here, and **L**, the Rec. 709 luminance of the step 7 result, is what the rest
-reads.
+**L** is the luminance (the weights of step 7) of what step 7 gave. Steps 8 and 10 both read it as it was then, not as
+the steps between have left the colors.
 
-8. **Clarity and Sharpen**, each a delta of L added to all three channels, each skipped at 0. Clarity: Lb = L blurred
-   by a Gaussian of σ = 0.015 · the output's short side; delta (L − Lb) · 1.4 · (`clarity`/100) · (1 − 0.7(2L − 1)²).
-   Sharpen: Ls = L blurred by σ = max(0.4, 0.8 · output long edge / 3840); delta (L − Ls) · 2.2 · (`sharpen`/100). The
-   blur is OpenCV's `GaussianBlur` of a float image with no size given: round(8σ + 1) | 1 taps, each exp(−x²/2σ²),
-   normalized (`gaussianHalfKernel`), the borders mirrored (`BORDER_REFLECT_101`).
-9. **Vignette**, at the integer column and row (i, j) of the output, with no +0.5, of the outW × outH output:
-   dx = (i − outW/2)/(outW/2), dy = (j − outH/2)/(outH/2), d = √((dx² + dy²)/2), s = smoothstep((d − 0.39375)/0.65625)
-   (0 up to d = 0.39375, reaching 1 over 0.65625 past it), v = `vignette`/100. A negative v
-   multiplies each channel by 1 + v·s; a positive one adds (1 − channel) · v · s.
-10. **Grain**, at (i, j) too: value noise over cells of max(1, c) px, c = 1.75 · output long edge / 3840 (`grainCell`).
-    The noise is the hash of the four corners of the cell (i/cell, j/cell) falls in, bilinearly between them, minus ½. The
-    hash is 32-bit integer arithmetic, every product wrapping (`Math.imul` in JavaScript, `uint` in GLSL, `Int` on the
-    JVM): h = x · 374761393 + y · 668265263; h = (h ^ (h >>> 13)) · 1274126177; (h ^ (h >>> 16)) read unsigned, over
-    4294967295. The delta is noise · 0.22 · (`grain`/100) · min(1, c) (`grainScale`) · (1 − 0.5 · |2L − 1|), added to all
-    three channels. The pattern is the same for a given output size, not across sizes. **The floor and the scale** keep
-    Grain as strong at the size it is seen: the Display image (c = 1.75 at 3840 px) shown in a box of a smaller long edge
-    is averaged over about 1/c′² of its cells per pixel shown, c′ its cell in the pixels shown, which takes the noise's
-    spread down by c′; an output drawn at that size (the Edit panel's canvas, at the box's device pixels) would have cells
-    of c′ < 1 px, each pixel then a point of the noise at its full spread, about twice as strong at 1000 px. Floored at a
-    pixel, its pixels are independent cells, and scaled by c′ they spread as the shown Display image does.
-11. **Clamp** each channel to [0, 1] and encode to 8 bits, round(v · 255).
+8. **Clarity and Sharpen** each add a delta of L to all three channels. The blurs are OpenCV's `GaussianBlur` of a float
+   image with no size given, the borders mirrored (`BORDER_REFLECT_101`); `gaussianHalfKernel` is that kernel.
+   - Clarity: (L − blur) · 1.4 · (`clarity`/100) · (1 − 0.7(2L − 1)²), σ = 0.015 · the output's short side.
+   - Sharpen: (L − blur) · 2.2 · (`sharpen`/100), σ = max(0.4, 0.8 · the output's long edge / 3840).
+9. **Vignette** (`vignetteWeight`) reads the integer column and row (i, j), with no +0.5: dx = (i − outW/2)/(outW/2), dy
+   likewise, d = √((dx² + dy²)/2), s = smoothstep((d − 0.39375)/0.65625) and v = `vignette`/100. Below 0, each channel
+   is multiplied by 1 + v·s. Above 0, it gains (1 − channel) · v · s.
+10. **Grain** reads (i, j) too. With c = 1.75 · the output's long edge / 3840, its cell is max(1, c) px. The noise is
+    the hash of the cell's four corners, bilinearly between them, minus ½ (`grainNoise`). All three channels gain
+    noise · 0.22 · (`grain`/100) · min(1, c) · (1 − 0.5 · |2L − 1|).
+    - The hash (`hash`) is 32-bit integer arithmetic in which every product wraps: `Int` on the JVM, `Math.imul` in
+      JavaScript, `uint` in GLSL.
+    - The factor min(1, c) (`grainScale`) keeps Grain as strong in a small drawing as in the Display image shown at that
+      size. The pattern repeats for one output size, not across sizes.
+11. **Clamp** each channel and encode it as round(v · 255).
 
-Step 10, like step 8, reads L as step 7 left it, before Clarity and Sharpen. Clarity, Sharpen and Grain are sized relative to the
-output (`REFERENCE_LONG_EDGE`, 3840), so the Edit panel's drawing, the Display image and a full-size render look alike
-at their own scales; Grain's strength follows its cell below a pixel (step 10). No color management is done: an original with an ICC profile other than sRGB is treated as sRGB by
-both renderers (OpenCV ignores the profile; the client decodes with `colorSpaceConversion: "none"` and uploads with
-`UNPACK_COLORSPACE_CONVERSION_WEBGL = NONE`), so a wide-gamut (Display P3, Adobe RGB) photo's Edit, the Display image
-and the canvas alike, is less saturated than the browser shows its original. Converting a profile to sRGB in both
-renderers is not done. What the stage does meanwhile: while the Edit panel's Edit is the identity, the canvas draws behind
-the original's color-managed `<img>` (**Edit panel** in [views/AGENTS.md](../altitude/views/AGENTS.md)), so only a change
-shows the renderers' colors.
+**Colors are read as sRGB whatever the original's ICC profile says.** OpenCV ignores the profile, so the client decodes
+and uploads with no color space conversion. A wide-gamut photo (Display P3, Adobe RGB) is therefore less saturated in
+its Edit than the browser shows its original. A conversion added to one side breaks the parity, so it goes into both.
 
 ## The two renderers
 
-**The server's** (`EditRenderer.render(original, recipe, longEdge)`, an 8-bit BGRA `Mat` the caller releases; None for
-`longEdge` is the edited size):
+The server draws with OpenCV in floats (`EditRenderer.render`), the client with WebGL2 shaders in passes over textures
+(`renderer.js`). The comments of each state its own order of work. What neither says of the other:
 
-- **Decode.** The original as stored, its EXIF orientation ignored (`ImageUtil.decodeUnchanged`: 8 or 16 bits, alpha
-  kept), and only an image of 8 or 16 bits and 1, 3 or 4 channels is rendered (an `ImageException` otherwise). A JPEG the
-  output samples at half its size or less (the lesser of the output's width and height over the crop's in frame pixels)
-  is decoded by the decoder at a half, a quarter or an eighth (`ImageUtil.decodeReduced`, `IMREAD_REDUCED_COLOR_*`), the
-  largest reduction that keeps a frame pixel per output pixel.
-- **Frame.** One EXIF orientation code turns the stored image straight into the Edit's frame: the one of the eight that
-  composes the stored orientation with `rotate` and the flips (`frameOrientation`, found by trying each on a 3 × 2 probe of
-  distinct values), applied by `ImageUtil.orient`.
-- **Shrink.** When the output scale is below a half, the frame is first brought down to twice the scale with
-  `INTER_AREA` (an 8-bit image in 16 bits, so the averages keep their fractions), so the warp never shrinks by more than
-  half.
-- **Warp and crop.** One `Imgproc.warpAffine` of the composed transform (OpenCV's pixel-center offset, the output
-  scale, the crop offset, Straighten's turn about the frame's center, and the source's reduction) into the output size,
-  `INTER_LINEAR`, `BORDER_REPLICATE`, in the source's own depth.
-- **Tone.** The result as 32-bit float BGRA over 255 or 65535, steps 1 to 7 per pixel through the tables, the coverage
-  applied to alpha, and L kept as a float image.
-- **Finish.** `Imgproc.GaussianBlur` of L for Clarity and Sharpen, then steps 8 to 11 per pixel into 8-bit BGRA.
+**The effects' region.** The Crop tool draws the whole frame, which the server never does. Steps 8 to 10 then take their
+sizes and positions from the crop's place in the output (`geometry.effectRegion`), so the crop looks there as Done draws
+it. Only the blurs still mirror at the output's edges and not at the crop's.
 
-Every intermediate image is released as the next is made, so a render holds at most two images of the original's size.
-The Display image is the result as a WebP at quality 90 (`ImageUtil.encodeWebp`); the edited Preview is
-`ImageUtil.makeImageThumbnail` of the same result, orientation 1, letterboxed into the 200 px box as every Preview is.
+**What agrees, and how far.** The pictures agree within a tolerance, not to the byte. These differences are expected:
 
-**The client's** (`renderer.js`, `createRenderer(canvas)`), four full-canvas passes:
-
-1. **Develop:** each output pixel's frame point, warped back and turned back into the upright original
-   (`geometry.frameToUpright`), sampled from the source texture: the upright original as the browser decodes it
-   (`createImageBitmap`, `imageOrientation: "from-image"`, no color conversion, no premultiplied alpha), fitted to the long
-   edge its caller asks for, at most `MAX_TEXTURE_SIZE`, mipmapped (`LINEAR_MIPMAP_LINEAR`), `CLAMP_TO_EDGE`. Then the
-   tables (steps 1 to 6) and step 7, and the coverage. With the tone off it draws the geometry alone (`renderBefore`,
-   Before/after's Before).
-2. **Blur:** Clarity's and Sharpen's blurs of L, separable, a horizontal and a vertical pass computing both at once,
-   with OpenCV's kernels and border; skipped when both are 0.
-3. **Finish:** steps 8 to 11 on integer columns and rows from the top left, into an 8-bit texture. Drawing the whole
-   frame (the Crop tool, which the server never renders), the steps' sizes and positions are the crop's in the output
-   (`geometry.effectRegion`, the crop's edges rounded to output pixels): Clarity's and Sharpen's σ and Grain's cell and
-   strength from its size, the vignette's center and extent and the grain's origin from its place, so what the crop shows
-   in the tool is what Done draws, at the tool's scale; only the blurs still mirror at the output's edges, not the crop's.
-4. **Present:** onto the canvas, its rows turned bottom up (the intermediate textures hold rows top down, so pixel (i, j)
-   is the spec's everywhere but on the canvas), straight alpha, the drawing buffer kept.
-
-`readHistogram` reads the last render as drawn at 256 px on its long edge (the crop alone, when the whole frame was drawn),
-over the covered pixels: 64 bins of 4 levels
-per channel, the luminance the Rec. 601 gray the import's measurement reads, as bytes over the tallest bin of the four.
-A lost context is rebuilt on `webglcontextrestored` and the last render drawn again.
-
-**What agrees, and how far.** The geometry, the tables, step 7, the kernels, the vignette's weight and the grain's hash
-and noise are the same functions on both sides, checked against the shared vectors (**Parity**). The pictures agree within
-a tolerance, not to the byte: the server resamples a pre-shrunk frame bilinearly, the client a mipmapped texture
-trilinearly; a reduced JPEG decode, a 16-bit original (8 bits in a browser), float precision in the shaders and the WebP
-encode each move a value a little. So do the client's intermediate targets: the developed colors and the blurs of L are
-half floats (`RGBA16F`, `RG16F`, with `EXT_color_buffer_half_float`), against the server's 32-bit floats, and where the
-context has no such extension, or cannot draw into a half-float target, the renderer falls back to 8-bit targets for
-good, which clamps the step 7 colors to [0, 1] and quantizes them and the blurs of L to 1/255 before steps 8 to 10 read
-them.
-
-## The crop's rules
-
-These are the client's (`geometry.js`, `adjust.js`); the server stores whatever crop the rounding leaves.
-
-- **Inside** (`validRect`): a crop is at least `MIN_CROP` each way, within the frame (with a hair of floating-point
-  slack) and, while the Edit keeps it inside, its four corners inside the outline (`insideQuad`: the same sign of the cross
-  product along every edge, edges included).
-- **A gesture** (`limitTransition`) goes from a valid crop toward the one it proposes as far as stays valid, found by
-  halving, so a move or a resize stops at the outline.
-- **A fitted crop** (`cropFitted`) re-fits, as Straighten or the aspect change, to the largest crop of the
-  lock's ratio centered on the frame and shrunk to stay valid (`fitMaxCentered`); **a crop the user set** shrinks around
-  its center only as much as it must (`shrinkToValid`, around the frame's center when its own lies outside the image),
-  and a new ratio reshapes it around its own center with its own area (`rectWithRatioAround`).
-- **The lock's ratio** (`aspectRatio`): none for Free; the frame's own for Original, turned when the lock's orientation is
-  not the frame's; a ratio landscape, or portrait when `portrait` says so or, while it is null, the frame is portrait.
-- **Stored** (`storedCrop`): rounded as the server rounds it, moved in by 0.0001 of the frame on each side when the
-  rounding takes a corner past the outline, and `null` when it is the whole frame, so an Edit whose crop covers the frame
-  is the identity again.
-- **A quarter turn and a flip** turn or mirror the edited image as shown: the crop and Straighten are carried into the
-  new frame, and with one flip on, a turn steps `rotate` the other way, since the mirror reverses
-  the turn's sense as shown.
-- **The Level tool** sets Straighten so the line drawn becomes level or plumb, whichever is nearer; a line under 12 px is a
-  click. **A drag around the crop** turns Straighten by the change of the pointer's angle around the crop's center, from
-  the Edit the drag started on.
-
-## Auto-straighten
-
-`EditRenderer.autoStraightenAngle(original, recipe)`: the Straighten that levels the image's lines, in tenths of a
-degree, or nothing when no lines agree on one.
-
-- **The frame:** the original turned and mirrored as the Edit's step 1 makes it (no Straighten), a JPEG
-  decoded reduced as far as keeps its long edge at 1280 px or more, then resized to a 1280 px long edge (`INTER_AREA` to
-  shrink), in gray (16 bits brought to 8).
-- **The lines:** a 3 × 3 Gaussian blur, `Canny` (50, 150), and `HoughLinesP` (ρ 1 px, θ 0.25°, threshold 60, the least
-  length 8 % of the long edge, gaps of 6 px). Each segment's lean is its angle folded into [−45°, 45°) from the nearer of
-  level and plumb; it counts when it is longer than the least length and leans within ±10°, weighted by its length, a plumb
-  one by half (verticals lean with the camera's tilt as well as its roll).
-- **The answer:** none unless the weights reach half the long edge. The leans go into a histogram of 0.2° bins from −10°
-  to 10°, smoothed by [1, 2, 1]/4; the leans within ±1° of its peak must hold 35 % of the weight, else none; the answer is
-  their weighted mean, negated so it turns them level, rounded to 0.1° (never −0).
+- The server samples bilinearly a frame it may have shrunk first, by a reduced JPEG decode and `INTER_AREA`. The client
+  samples a fitted and mipmapped texture trilinearly.
+- A browser decodes 8 bits, where the server reads the 16 of an original that has them.
+- The client keeps its colors between the passes in half floats. Where the context cannot draw into them it uses 8 bits,
+  which clamps the result of step 7 and quantizes it and the blurs.
+- The Display image is a lossy WebP.
 
 ## Parity
 
-**The rule.** The Edit has two renderers, and the geometry and the math above are written twice: in `EditRenderer.scala`,
-and in `geometry.js` and `tone.js` (DOM-free), which the shaders of `renderer.js` follow. A change to either is made on
-both sides, in this guide and in the vectors, in the same change, and both test suites pass: `EditRendererTests` and
-`EditRecipeTests` in the unit suite, and `scripts/test-js/edit.test.mjs` under `make test-js`.
+The geometry and the math are written twice, and the shaders repeat part of the client's once more.
+`altitude/test/resources/edit/vectors.json` is the contract that both sides are held to: by `EditRendererTests` and
+`EditRecipeTests` (`make test-unit`), and by `scripts/test-js/edit.test.mjs` (`make test-js`). Its `_doc` says what each
+group holds and its `tolerance` how far a value may stray. Every recipe in it is a whole Edit, as stored.
 
-**The vectors**, `altitude/test/resources/edit/vectors.json`, are the contract both sides are checked against. Every
-recipe in them is a whole Edit, as stored. Its groups, each with its `tolerance` (the absolute difference allowed):
+When either renderer changes:
 
-- `tone`: per recipe, the white balance gains, entries of the three tables and lookups between entries (10⁻⁵, the
-  tables being float32);
-- `curves`: curve samples (10⁻⁹);
-- `saturation`: step 7 on given colors (10⁻⁹);
-- `geometry`: per recipe and upright size, the frame and edited sizes, the outline, points turned into the frame, points
-  warped, and points sampled back with whether each is covered (10⁻⁶);
-- `effects`: the hash, the grain's noise, its cell and strength by output size, the vignette's weight and output sizes
-  (10⁻⁹).
+1. Change both implementations, the shader included, and the formula here.
+2. Write the affected entries again from the Scala functions, which are public for this. No generator is kept: a
+   throwaway unit test that prints the group as JSON in the file's shape will do.
+3. Work the new formula out by hand in `EditRendererTests` too. The vectors alone would only repeat an error of the
+   Scala side.
+4. Keep `_doc` true, and run both suites.
 
-`_doc` in the file says what each group holds and the conventions above. `EditRecipeTests` also parses every recipe of
-the vectors and checks the edited size they give.
+A new piece of the math is a public function on both sides, with entries of its own.
 
-**Regenerating them.** No generator is kept. The values are the Scala functions' output (`EditRenderer`'s public
-`whiteBalanceGains`, `tables`, `lookup`, `Curve`, `saturate`, `frameSize`, `turn`, `warp`, `unwarp`, `outline`, `hash`,
-`grainNoise`, `grainCell`, `grainScale`, `vignetteWeight` and `outputSize`, and the `editedSize` method of an `EditRecipe`), checked by hand where `EditRendererTests` checks the
-spec's formulas directly (exposure doubling linear light, Straighten at 90° against a quarter turn, the tone steps, the
-curve, the effects). To change them: change both implementations, write the affected entries again from the Scala
-functions (a throwaway unit test printing the group as JSON in the file's shape will do, removed afterwards), keep `_doc`
-true, and run both suites; an entry the client then misses is a parity bug, not a tolerance to widen.
+## The crop's rules
 
-## Tests
+The client alone keeps them: `geometry.js` has the shapes, and `adjust.js`, whose header states the rules, has every
+change of an Edit. The server stores whatever crop the rounding leaves.
 
-The renderer and the Edit are unit tests (`EditRendererTests`, `EditRecipeTests`), the stored Edit and the render queue
-integration tests on both engines (`AssetEditServiceTests`, `EditRenderServiceTests`), the routes controller tests
-(`EditControllerTests`, `ContentViewControllerTests`, `RouteTableTests`), and the client's modules Node tests
-(`scripts/test-js/`: the parity, the session, the Edit panel's changes, the content URLs, the Histogram's paths). What each
-covers and what is not covered is under **Image edits** in [test-coverage.md](test-coverage.md).
+- A crop stays within the frame and, while `keepInside` is on, with its four corners inside the image's outline
+  (`validRect`).
+- As the geometry changes, a fitted crop (`cropFitted`) becomes the largest of the lock's ratio, centered. One the user
+  set only shrinks, around its own center, as much as it must. So a new change of an Edit is a pure function in
+  `adjust.js` that ends in `refit` where it moves the outline.
+- A crop goes into the Edit through `storedCrop`. It makes one of the whole frame `null`, or the Edit would not be the
+  identity again, and moves in one that the rounding took past the outline, which would show a transparent sliver.
+- A turn and a flip are of the image as it is shown, so they carry the crop and Straighten along. With one flip on, a
+  turn steps `rotate` the other way, since the mirror comes after the turn.
+- A line drawn with the Level tool sets the Straighten that makes it level or plumb, whichever is nearer
+  (`levelStraighten`).
+
+## Auto-straighten
+
+`EditRenderer.autoStraightenAngle` finds the Straighten that levels the image's lines, as the Edit turns and mirrors it.
+It is the server's alone, so it has no twin and no vectors. Its answer takes the place of the Edit's Straighten and is
+not added to it. It is nothing, rather than a guess, where no lines agree, as in a portrait. It stores nothing, and
+never waits behind the renders: it has slots of its own (`autoStraightenSlots`), and with all taken it is a 503.
+
+## The render queue
+
+`EditRenderService` renders on the `edit-render` queue, with a small dispatcher apart from the import's, since a render
+decodes a whole original in floats. Whatever changes an Edit or its original calls `enqueue` once it has committed. The
+call is debounced per asset, so a run of saves renders once, at the last edit version.
+
+A render reads the Edit, stages both images with no transaction open, and then, under the locks of the asset and the
+Edit, publishes them if the edit version and the asset's checksum are still the ones it read. Otherwise it drops them
+and queues the asset again. The comments of `render`, `store` and `Outcome` have the rest. What it means elsewhere:
+
+- `edit_rev` is 0, and the asset shows its original, for the identity and for an Edit that cannot be rendered: its
+  original is missing from the store, undecodable or no still image any more. The edit version counts as rendered, so no
+  startup tries it again. The next save or refresh does. The WARN line says why, with the failure's stack trace where there
+  is one, and the Edit panel that waited for the render says the photo shows its original (`docs/ui/detail.md`).
+- An External asset whose file is away, or is not the one the asset was made from, waits and shows what it did. The
+  refresh queues it again, or the scan that finds the file as it was (`enqueueWaiting`).
+- A render that fails to store or to commit is tried again after a delay that doubles, and after `MAX_RETRIES` at the
+  next startup. Startup queues every Edit whose edit version is not rendered (`requeuePendingRenders`), so a stop drops
+  what is queued and waits only for the renders under way.
+- One render of an asset runs at a time, as its images are staged under one name each.
+
+**A fatal error must still complete the queue's future.** `Future.apply` leaves it pending on an `OutOfMemoryError`,
+which takes the slot for good, and Pekko's handler of a fatal error stops the JVM. So `renderedOnDispatcher` catches any
+`Throwable`. Work of another queue that can run out of memory needs the same.
+
+A test that renders an Edit itself lengthens `EditRenderService.debounce` first, or the queue races it.
+
+## Edited images and caching
+
+An asset has at most one edited Preview, for the grid and the map, and one Display image, for Asset detail. Each render
+replaces both whole. The file paths are fixed (`FileStoreService.editedImagePath`); the revision is in the URL alone.
+
+The content route (`ContentViewController`, `AssetEditService.editedImage`) answers `preview` and `display` by `v`:
+
+| `v` | Answer |
+|---|---|
+| None | The original's Preview (**Serving**, `docs/import.md`); a 400 for `display` |
+| The asset's `edit_rev` | The stored image, cached for good |
+| Below it | A `no-store` 302 to the current `v`, with a signed URL's `exp` and `sig`, which sign the path alone |
+| Above it, or 0 | A 404 that is not marked cacheable, since a later render may store other bytes there. It says no `no-store` either, so this relies on browsers not keeping it |
+
+- A render publishes before its commit, so for a moment the current `v` answers with the newer images. After a commit
+  that failed it does so until the retry. This is the one accepted case of a revision's URL with another's bytes, and
+  harmless, as the next revision has URLs of its own.
+- Every read of an asset carries `edit_rev` (`Asset.editRev`), and so does a map cell (`MapCell.editRev`), so a page of
+  results needs no further query for it. A new place that shows a Preview carries it, with the External asset's
+  `contentKey`.
+- A Guest is refused the edited images of an asset that Browse does not show, as they are refused its original.

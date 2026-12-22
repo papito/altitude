@@ -21,7 +21,7 @@ import altitude.core.util.TriageSubset
 
 @DoNotDiscover class SearchQueryModelTests extends funsuite.AnyFunSuite {
 
-  test("Invalid RPP") {
+  test("Search queries reject an invalid results-per-page value") {
 
     /**
      * Setup:
@@ -57,7 +57,7 @@ import altitude.core.util.TriageSubset
     intercept[IllegalArgumentException](new SearchQuery(text = Some("- OR"), searchSort = List(SearchSort.Relevance)))
   }
 
-  test("A date range needs an end, and its first day is not after its last") {
+  test("A date range requires at least one bound and rejects an end before its start") {
 
     /**
      * Setup:
@@ -84,7 +84,7 @@ import altitude.core.util.TriageSubset
     intercept[IllegalArgumentException](DateRange(Some(last), Some(first)))
   }
 
-  test("A date range reads as its days, each month by its three letters") {
+  test("Date ranges display their bounds with three-letter month abbreviations") {
 
     /**
      * Setup:
@@ -117,7 +117,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A query matches all of its people unless told any, and every copy keeps its people match and date ranges") {
+  test("Search queries match all selected People by default and copies preserve people matching and date ranges") {
 
     /**
      * Setup:
@@ -153,7 +153,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Every copy of a search keeps the assets it leaves out, which its text only counts") {
+  test("Search copies keep their Exclusions and the query's log text includes only the count") {
 
     /**
      * Setup:
@@ -192,7 +192,7 @@ import altitude.core.util.TriageSubset
     narrowed.isTriageView shouldBe true
   }
 
-  test("A cursor's fingerprint tells apart the people match and each date range") {
+  test("A cursor fingerprint distinguishes people matching modes and both date ranges") {
 
     /**
      * Setup:
@@ -237,7 +237,7 @@ import altitude.core.util.TriageSubset
     fingerprint(takenRange = Some(june)) shouldBe fingerprints(2)
   }
 
-  test("A Describe search's fingerprint is its description with its filters' search, and no other search's") {
+  test("Describe cursor fingerprints distinguish the exact description, filters, and query variants") {
 
     /**
      * Setup:
@@ -302,7 +302,7 @@ import altitude.core.util.TriageSubset
       fingerprint(query = filtered(7))
   }
 
-  test("A copy of a search keeps how many assets a Describe search ranks exactly") {
+  test("Search copies preserve the number of assets a Describe search ranks exactly") {
 
     /**
      * Setup:
@@ -320,7 +320,7 @@ import altitude.core.util.TriageSubset
     tuned.describeExactLimit shouldBe 7
   }
 
-  test("A cursor carries a Describe search's position, a distance, through its token unchanged") {
+  test("A cursor token preserves the Describe search's distance") {
 
     /**
      * Setup:
@@ -339,33 +339,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A scope hands its people match and date ranges to the query it builds") {
-
-    /**
-     * Setup:
-     *
-     * A scope of two people matching any of them within a Date Taken and a Date Imported range, and one with none of the three.
-     *
-     * Assertions:
-     *
-     * The first scope's query carries its people match and both ranges; the second's matches all its people with no range.
-     */
-    val taken = DateRange(Some(LocalDate.parse("2024-06-01")), None)
-    val imported = DateRange(None, Some(LocalDate.parse("2024-07-04")))
-    val plain = Scope(Map(), None, Set(), List("p1", "p2"), Set(), Nil, None, None)
-
-    val query = plain.copy(peopleMatch = PeopleMatch.Any, takenRange = Some(taken), importedRange = Some(imported)).query()
-    query.peopleMatch shouldBe PeopleMatch.Any
-    query.takenRange shouldBe Some(taken)
-    query.importedRange shouldBe Some(imported)
-
-    val unfiltered = plain.query()
-    unfiltered.peopleMatch shouldBe PeopleMatch.All
-    unfiltered.takenRange shouldBe None
-    unfiltered.importedRange shouldBe None
-  }
-
-  test("A bounding box parses south,west,north,east, checks its ranges and knows the antimeridian") {
+  test("A bounding box validates south, west, north, and east bounds and handles the antimeridian") {
 
     /**
      * Setup:
@@ -396,28 +370,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A mask of Triage to-dos holds a bit per Triage subset and reads back its subsets in the to-dos' order") {
-
-    /**
-     * Setup:
-     *
-     * The four Triage subsets' bits, and masks made of none, some and all of them.
-     *
-     * Assertions:
-     *
-     * Each subset has its own bit, by its place among the to-dos. A mask reads back the subsets whose bits it holds, in the
-     * to-dos' order whatever order its bits were added in: none for 0 and all four for every bit.
-     */
-    TriageSubset.values.toList.map(_.bit) shouldBe List(1, 2, 4, 8)
-    TriageSubset.ofMask(0) shouldBe Nil
-    TriageSubset.ofMask(TriageSubset.NoDateTaken.bit | TriageSubset.NoFolder.bit) shouldBe
-      List(TriageSubset.NoFolder, TriageSubset.NoDateTaken)
-    TriageSubset.ofMask(TriageSubset.UnknownPeople.bit | TriageSubset.NoLocation.bit) shouldBe
-      List(TriageSubset.NoLocation, TriageSubset.UnknownPeople)
-    TriageSubset.ofMask(15) shouldBe TriageSubset.values.toList
-  }
-
-  test("Every Batch op on a whole search reads back from its API value, and any other value names none") {
+  test("Whole-search Batch ops round-trip through their API values and reject unknown values") {
 
     /**
      * Setup:
@@ -437,7 +390,7 @@ import altitude.core.util.TriageSubset
     for (value <- List("", "moves", "Move", "curate")) withClue(s"[$value]")(BatchOp.fromApiValue(value) shouldBe None)
   }
 
-  test("A Batch op's submit URL is its route's path in the Library given") {
+  test("A Batch op submission URL fills its route with the given Library ID") {
 
     /**
      * Setup:

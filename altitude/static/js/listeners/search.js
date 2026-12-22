@@ -1,6 +1,6 @@
 import { Const } from "../constants.js"
 
-/** Asset detail's key events from `global.js`, and the Escape broadcast */
+/** Asset detail's key events from `global.js` */
 export function registerSearchListeners(app) {
     document.body.addEventListener(Const.events.showNext, () => {
         app.searchDetailCoordinator.handleShowNext()
@@ -24,9 +24,5 @@ export function registerSearchListeners(app) {
 
     document.body.addEventListener(Const.events.toggleFullscreen, () => {
         app.detailFullscreen.toggle()
-    })
-
-    document.body.addEventListener(Const.events.escapeKeyPressed, () => {
-        app.handleEscapeKeyPressed()
     })
 }

@@ -53,7 +53,6 @@ object LogSettings:
   /** The root logger's appender, by its name in `logback.xml` */
   val FORMAT: Setting = Setting("ALTITUDE_LOG_FORMAT", "log format", Seq("text", "json"), "text")
 
-  /** The root logger's level */
   val LEVEL: Setting = Setting("ALTITUDE_LOG_LEVEL", "log level", Seq("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "OFF"), "INFO")
 
   /** Throws when a logging variable has an unknown value, naming each such variable and its accepted values */

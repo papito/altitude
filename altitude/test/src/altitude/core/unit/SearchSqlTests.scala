@@ -52,7 +52,7 @@ import altitude.core.util.TriageSubset
 
   private val engines = List("postgres" -> PostgresSearchDialect, "sqlite" -> SqliteSearchDialect)
 
-  test("A cursor's sort value is checked for every sort field and both scored sorts, and an unknown field is refused") {
+  test("Cursors validate values for every supported sort and reject unknown sort fields") {
 
     /**
      * Setup:
@@ -72,7 +72,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Every search is scoped to its repository and to processed assets alone") {
+  test("Search SQL matches only processed assets in the current Library") {
 
     /**
      * Setup:
@@ -94,7 +94,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A flat page is a slice of narrow rows after its cursor, joined back to its assets") {
+  test("A flat page selects a bounded slice of IDs and sort values after its cursor and joins back to the assets") {
 
     /**
      * Setup:
@@ -152,7 +152,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A term's document source is a CTE at the head of the statement, matched in the engine's own dialect") {
+  test("A term's document source uses a leading CTE with engine-specific text matching") {
 
     /**
      * Setup:
@@ -181,7 +181,7 @@ import altitude.core.util.TriageSubset
     sqlite.contains("WHERE id IN (SELECT rowid FROM search_document_fts WHERE search_document_fts MATCH ?))") shouldBe true
   }
 
-  test("Each term tests membership in its sources: groups AND-ed, alternatives OR-ed, an excluded alternative negated") {
+  test("Term groups are joined with AND, alternatives with OR, and exclusions are negated") {
 
     /**
      * Setup:
@@ -209,7 +209,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A term is bound as one query string in the engine's syntax: a prefix on the last word unless it is a phrase") {
+  test("A term binds one engine-specific query string and treats its last word as a prefix unless quoted") {
 
     /**
      * Setup:
@@ -231,7 +231,7 @@ import altitude.core.util.TriageSubset
     textBinds(SqliteSearchDialect, text) shouldBe List("\"beach\" *", "\"img 12\" *", "\"golden gate\"", "\"lake\"")
   }
 
-  test("A term with a camelCase hump is bound as one query string, the OR of its readings") {
+  test("A camelCase term binds one query string with both readings joined by OR") {
 
     /**
      * Setup:
@@ -266,7 +266,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A term is the OR of the name sources it resolved to and the document, each ID set bound as one parameter") {
+  test("A term matches any resolved name source or the Search document, with one parameter per ID set") {
 
     /**
      * Setup:
@@ -306,7 +306,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A group of one excluded term is an anti-join on each of its sources") {
+  test("A single excluded term uses an anti-join for each source") {
 
     /**
      * Setup:
@@ -333,7 +333,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The probe is one statement: a branch per positive group, one row past the limit, every source within its repository") {
+  test("The text probe uses one branch per positive group, reads one row past the limit, and scopes documents to the Library") {
 
     /**
      * Setup:
@@ -370,7 +370,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("On the selective path the text is the candidate set, and what remains of it is tested on the asset's own row") {
+  test("A selective text search starts from candidate IDs and tests the remaining terms against each asset") {
 
     /**
      * Setup:
@@ -415,24 +415,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("An ID set is bound whole: an array on PostgreSQL, a JSON array on SQLite") {
-
-    /**
-     * Setup:
-     *
-     * A folder filter of two folder IDs.
-     *
-     * Assertions:
-     *
-     * The set is bound as one value on each engine: the set itself on PostgreSQL and its JSON array text on SQLite.
-     */
-    val query = new SearchQuery(folderIds = Set("f1", "f2"))
-
-    bound(PostgresSearchDialect, query) should contain(Set("f1", "f2"))
-    bound(SqliteSearchDialect, query) should contain("""["f1","f2"]""")
-  }
-
-  test("Text that was not resolved against the names is refused, not searched by the document alone") {
+  test("Text searches require name resolution before querying the Search document") {
 
     /**
      * Setup:
@@ -448,7 +431,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Metadata filters are one semi-join that counts the values an asset carries") {
+  test("Metadata filters use one semi-join that counts matching values per asset") {
 
     /**
      * Setup:
@@ -480,28 +463,18 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Person and album filters are semi-joins too") {
+  test("An album filter is a semi-join over the album memberships that binds its album IDs as one set") {
 
     /**
      * Setup:
      *
-     * A filter of any of two people rendered on SQLite, and a filter of one album rendered on PostgreSQL.
+     * A filter of one album rendered on PostgreSQL.
      *
      * Assertions:
      *
-     * Each filter is a subquery on the asset ID with its ID set bound as one parameter: the person filter reads the face's own
-     * person ID without joining people, and the album filter reads the album memberships.
+     * The filter reads the album memberships, with its album IDs bound as one parameter.
      */
-    val people =
-      matchingSql(SqliteSearchDialect, new SearchQuery(personIds = Set("p1", "p2"), peopleMatch = PeopleMatch.Any))
     val albums = matchingSql(PostgresSearchDialect, new SearchQuery(albumIds = Set("a1")))
-
-    withClue(people) {
-      people.contains("asset0.id IN (SELECT") shouldBe true
-      people.contains("FROM face face1") shouldBe true
-      people.contains("JOIN person") shouldBe false
-      people.contains("face1.person_id IN (SELECT value FROM json_each(?))") shouldBe true
-    }
 
     withClue(albums) {
       albums.contains("FROM album_asset album_asset1") shouldBe true
@@ -509,7 +482,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("People matched all are one semi-join per person, AND-ed; matched any, one semi-join over the set") {
+  test("Matching all People uses one semi-join per Person and matching any uses one semi-join for the set") {
 
     /**
      * Setup:
@@ -519,7 +492,7 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Matching all is one face subquery per person, AND-ed, each binding a set of one; matching any is one subquery binding both
-     * people as one set. Neither joins people.
+     * people as one set, which it reads the face's own person ID against as each engine binds a set. Neither joins people.
      *
      * Edge cases:
      *
@@ -546,6 +519,9 @@ import altitude.core.util.TriageSubset
       val any = matchingSql(dialect, people(Set("p1", "p2"), PeopleMatch.Any))
       withClue(any) {
         faceSubqueries(any) shouldBe 1
+        any should include(
+          if (dialect == PostgresSearchDialect) "face1.person_id = ANY(?)"
+          else "face1.person_id IN (SELECT value FROM json_each(?))")
         any.contains("JOIN person") shouldBe false
         // repository, pipeline flag and the set
         placeholders(any) shouldBe 3
@@ -606,7 +582,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A Date Imported range is a half-open range of instants on the import time, its days beginning in the server's zone") {
+  test("A Date Imported range is half-open and uses day boundaries in the server's time zone") {
 
     /**
      * Setup:
@@ -712,7 +688,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A count is one COUNT over the matching relation; a capped one stops one past its cap") {
+  test("A count uses one aggregate and a capped count reads one row past the cap") {
 
     /**
      * Setup:
@@ -741,7 +717,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The Triage summary is one pass over the matching relation, counted by the Triage to-dos each match has") {
+  test("The Triage summary counts each to-do in one pass over matching assets") {
 
     /**
      * Setup:
@@ -783,7 +759,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The TODO rows are read in one pass over the matching relation among the assets asked for, each with its mask") {
+  test("TODO rows use one pass over requested matching assets and return each asset's to-do mask") {
 
     /**
      * Setup:
@@ -814,7 +790,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The IDs of every match are read from the matching relation, with no count, order or limit") {
+  test("The query reads all matching IDs without counting, sorting, or limiting them") {
 
     /**
      * Setup:
@@ -842,7 +818,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The assets a search leaves out are one predicate beside its other filters, bound as one set whatever their number") {
+  test("A search binds all Exclusions as one set in one predicate") {
 
     /**
      * Setup:
@@ -905,7 +881,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A grouped page keeps its guarded null slices and its separately indexable day counts") {
+  test("A grouped page guards null slices and uses day counts that the index can serve") {
 
     /**
      * Setup:
@@ -974,7 +950,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A grouped slice reads in day-index order, with SQLite's planner hint on a non-grouping sort") {
+  test("A grouped slice uses day-index order and hints SQLite away from an unrelated sort index") {
 
     /**
      * Setup:
@@ -1004,7 +980,7 @@ import altitude.core.util.TriageSubset
       "ORDER BY date(asset0.original_created_at) DESC, asset0.original_created_at ASC, asset0.id ASC LIMIT 51") shouldBe true
   }
 
-  test("A cursor day is bound with a redundant inclusive bound, so the day index can seek to it") {
+  test("The cursor's day has an additional inclusive bound so the day index can seek to it") {
 
     /**
      * Setup:
@@ -1030,7 +1006,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Every branch of a grouped page selects from the same relation, so a count cannot drift from its rows") {
+  test("Every branch of a grouped page uses the same matching relation for rows and counts") {
 
     /**
      * Setup:
@@ -1059,7 +1035,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The grouped statement selects the asset columns its row class reads, in that order") {
+  test("The grouped statement selects the asset columns in row-class order") {
 
     /**
      * Setup:
@@ -1082,7 +1058,7 @@ import altitude.core.util.TriageSubset
         "d.n AS day_total") shouldBe true
   }
 
-  test("A Location page slices the located and the unlocated relation, guards the second, and binds every value") {
+  test("A Location page uses slices for located and unlocated assets, guards the unlocated slice, and binds all parameters") {
 
     /**
      * Setup:
@@ -1163,7 +1139,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A Location slice reads in path order, then the Location, the sort and the ID") {
+  test("A located slice orders by path, Location ID, sort value, and asset ID") {
 
     /**
      * Setup:
@@ -1191,7 +1167,7 @@ import altitude.core.util.TriageSubset
       true
   }
 
-  test("The Location statement selects the asset columns its row class reads, then the group columns") {
+  test("The Location statement selects asset columns in row-class order followed by group columns") {
 
     /**
      * Setup:
@@ -1216,7 +1192,7 @@ import altitude.core.util.TriageSubset
         "g.n AS group_total") shouldBe true
   }
 
-  test("Relevance is rendered only under its sort, once on a flat page: one CASE per scoring group, the best source first") {
+  test("A flat Relevance page scores once with one CASE per scoring group and tests the highest-scoring source first") {
 
     /**
      * Setup:
@@ -1256,7 +1232,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A grouped Relevance page scores every match once, then orders, slices and continues over the scores") {
+  test("A grouped Relevance page scores each match once and uses those scores for sorting and pagination") {
 
     /**
      * Setup:
@@ -1337,7 +1313,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The map's cells are one statement: the plotted points in the box, gridded, one window pass, the newest per cell") {
+  test("Map cells count plotted points in one window pass and select the newest asset per cell") {
 
     /**
      * Setup:
@@ -1374,7 +1350,7 @@ import altitude.core.util.TriageSubset
         text.contains("WINDOW w AS (PARTITION BY cell_x, cell_y)") shouldBe true
         // The cell's asset is read within the repository
         text.contains(
-          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
+          "SELECT cells.n, cells.latitude, cells.longitude, cells.asset_id, asset.edit_rev, CASE WHEN asset.external_folder_id IS NOT NULL THEN asset.checksum END FROM cells JOIN asset ON asset.id = cells.asset_id AND asset.repository_id = ? WHERE cells.rn = 1") shouldBe true
         text.contains("NULLS FIRST") shouldBe false
         text.contains("NULLS LAST") shouldBe false
         text.count(_ == '?') shouldBe binds(statement)
@@ -1382,7 +1358,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The map's bounds are one aggregate over the same plotted points, over the whole search") {
+  test("Map bounds aggregate the same plotted points over the entire search") {
 
     /**
      * Setup:
@@ -1411,7 +1387,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The map's Locations are one statement: the matches once, then the pinned Locations in the box joined to their members") {
+  test("A single map Locations query joins pins in the map area to assets matching the search") {
 
     /**
      * Setup:
@@ -1449,7 +1425,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A Location's group count is driven by its own members, not by a pass over the library") {
+  test("A Location group count starts from the Location's memberships") {
 
     /**
      * Setup:

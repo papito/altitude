@@ -4,8 +4,8 @@ import java.time.Duration
 
 import altitude.core.models.Asset
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.LibrarySettings
 import altitude.core.models.SceneModel
-import altitude.core.models.Settings
 
 /**
  * The rule that puts two still images in one Sequence: frames of one account's, of one scene, shot close together by the camera's
@@ -58,7 +58,7 @@ object SequenceRule:
    * camera is told by its model's name alone, so two accounts' bodies of one model at one scene would otherwise be one burst, and
    * under Curate own neither account would see the whole Sequence.
    */
-  def matches(asset: Asset, candidate: Asset, settings: Settings): Boolean =
+  def matches(asset: Asset, candidate: Asset, settings: LibrarySettings): Boolean =
     asset.ownerUserId == candidate.ownerUserId &&
       shotTogether(asset, candidate, settings) &&
       asset.width == candidate.width && asset.height == candidate.height &&
@@ -69,7 +69,7 @@ object SequenceRule:
    * Undated frames always, their camera not compared: a frame stripped of its time is stripped of its camera too. A dated and an
    * undated frame never: a Sequence across the two would have no first capture to order it by.
    */
-  private def shotTogether(asset: Asset, candidate: Asset, settings: Settings): Boolean =
+  private def shotTogether(asset: Asset, candidate: Asset, settings: LibrarySettings): Boolean =
     if isDated(asset) && isDated(candidate) then
       gapMs(asset, candidate) <= settings.sequenceMaxGapMs &&
       asset.publicMetadata.deviceModel == candidate.publicMetadata.deviceModel
@@ -79,9 +79,10 @@ object SequenceRule:
    * One model's likeness is enough, so a burst one model misses the other catches. The hashes decide only where no model embedded
    * both: at any usable distance the hash rejects a reframed or zoomed shot, which the embedding holds under. Each model has its
    * own threshold, as SigLIP 2's cosines are compressed toward 1. The size test in [[matches]] stays: a portrait and a landscape
-   * frame of one scene can embed alike.
+   * frame of one scene can embed alike, and a half-size copy of a frame scores 0.99. The sizes are the stored ones, so two frames
+   * that only their EXIF orientation turns apart pass it.
    */
-  private def lookAlike(asset: Asset, candidate: Asset, settings: Settings): Boolean =
+  private def lookAlike(asset: Asset, candidate: Asset, settings: LibrarySettings): Boolean =
     val similarities = SceneModel.values.toList.flatMap {
       model =>
         for

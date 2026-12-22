@@ -1,0 +1,262 @@
+# Organizing: names, albums, Triaged folders, Locations and the map
+
+The server side of how a Library is organized. Read it before you change how a name is stored, compared or listed, a
+write of a folder, an album, a Location or an asset's place in one, what Triage counts and reports, or what the map is
+given. The words used here (Triage, Browse, Triaged folder, Triage to-do, Plotted point) are in
+[CONTEXT.md](../CONTEXT.md).
+
+The browser's halves are **Albums tab** and **Locations tab** (`docs/ui/explorer.md`), and **Triage summary**,
+**TODO row** and **Map view** (`docs/ui/results.md`). Sorting, folder deletes and operations on a whole search are in
+[library-operations.md](library-operations.md), folders that an import makes in [import.md](import.md), and People in
+[faces.md](faces.md).
+
+## Do
+
+- **Let no Triaged folder or Triaged Location hold anything sorted or of Browse.** A new write of an asset's folder or
+  triage flag, of a Location membership, of a folder's parent or of a Location's Category takes the holder into Browse
+  in the same transaction, with `enterBrowse`, wherever it could break this (**Entering Browse**). No sweep repairs it:
+  Browse's explorer would leave the folder out, with the sorted assets in it, while "Show triaged items" is off.
+- **Never set the triaged flag on a row that exists.** Only an add made in Triage sets it, on the row it inserts.
+- **Read a list for a person with `FolderService.getTree`, `getDestinationTree` or `LocationService.getListed`**, and
+  ask it for the triaged rows only where triaged assets are in scope (**Who lists them**). `getAll` hides nothing.
+- **Fold a name with `NameKey.of` alone** to tell whether two names are one: never with `toLowerCase`, `lower()` or a
+  collation. SQLite folds ASCII only, and PostgreSQL as its collation says.
+- **Store the name that `Validators.validName` answers**, not the one typed, and write its `name_key` with it.
+- **Order every list of names by `SortKey.of` and then by ID**, in SQL by the `*_sort` column that holds it. Never order
+  by the name or its `name_key` (**Natural order**).
+- **Share-lock the assets (`AssetDao.shareLockLive`) before you write album or Location memberships**, unless you hold
+  their rows already. A recycle meanwhile then leaves no member in the Trash and meets no deadlock (**Lock order**,
+  `docs/concurrency.md`).
+- **Test a Triage to-do with `SearchQueries.subsetFilter` and nothing else**, so that a count, a badge and the results
+  behind it agree.
+- **Give a new search parameter to the map and to Triage's row.** `MapController.cells` and `bounds` each name what they
+  hand to the parser and drop the rest, so the map would plot more than the grid finds. `SearchResultsController` counts
+  it among what narrows the results (`isFiltered`, `isNarrowed`), or Triage shows the summary of all of Triage over
+  them. No test notices either.
+- **Send the map aggregates, never a list of assets**: a Library can hold millions.
+
+## Names
+
+A name can have two keys beside it, which do different things:
+
+| Key | Column | Says | Index |
+|---|---|---|---|
+| Name key, `NameKey.of(name)` | `name_key`, text | whether two names are one name; what a lookup compares | unique |
+| Sort key, `SortKey.of(name)` | `name_sort` (other `*_sort`), bytes | where the name stands in a list, and nothing else | none |
+
+**A new named thing** needs:
+
+1. The name from `Validators.validName`, under a limit in `Api.Constraints`, on every add and every rename.
+2. A `name_key TEXT NOT NULL` (`COLLATE "C"` on PostgreSQL) under a unique index, written by the insert and by every
+   rename. It is `TEXT` because a fold can lengthen a name: "ß" becomes "ss".
+3. No read before the write to see whether the name is taken: the index refuses it, and `BaseService.add` and
+   `updateById` answer that as a `DuplicateException`. Read the holder only to say more of it or to adopt it, as folders
+   and Locations do.
+4. A `name_sort` column if SQL orders or pages its list.
+
+Metadata values follow the same key. Two values of a field on one asset are one value when their keys are equal
+(`UserMetadataValue`), and a keyword's row in `metadata_parameter` holds its key, so whatever is compared with it is
+folded too (`SearchQueries.valueMatch`).
+
+`static/js/common/name-key.js` mirrors the fold for the browser, so a change to `NameKey.of` goes there too. The server
+decides.
+
+**Name length.** `validName` refuses a control character, counts code points after the name is brought to NFC, and
+bounds the key's bytes, so that every key fits a PostgreSQL index row. A request validator and the browser's `maxlength`
+count the name as typed, so a name can pass both and still be refused: a form shows the service's `ValidationException`
+at the name field too. A Library's name has a rule of its own with the same parts (**Libraries**,
+`docs/requests-and-access.md`).
+
+**Natural order.** One order for every list of names that a person sees, on both engines and in memory: "IMG_9" before
+"IMG_10", "Émile" beside "emile", in any script. `SortKey` says what it is made of.
+
+- A new `*_sort` column is `BYTEA` on PostgreSQL and `BLOB` on SQLite. Its DAO declares it in `BaseDao.sortKeyColumns`,
+  and then a generic write of the name writes the key too. The insert and any hand-written update of the name bind it
+  themselves. The `name_key` is always the caller's to write.
+- Never index a `*_sort` column, make it unique or look a row up by it. A long path's key can pass PostgreSQL's limit
+  for an index row, and a stale key must do no more than misplace a row.
+- Another ICU version in `build.mill`, or a change to `SortKey`, makes the stored keys stale: lists that SQL orders then
+  disagree with those ordered in memory until every `*_sort` column is written again. Nothing does that at a start.
+
+## Albums
+
+Albums and Locations hold assets in the same way, through `MembershipService` and `MembershipDao`, and these hold for
+both:
+
+- A membership only points at an asset. No write of an album, a Location or a membership writes an asset.
+- An add leaves out an asset that is recycled, unknown, another Library's or a member already, and answers how many were
+  new. So report what the server answers, never how many were picked.
+- A recycle takes its assets out of every album and Location until they leave the Trash (**What an operation leaves**,
+  `docs/library-operations.md`).
+- `numOfAssets` is counted by `getAll` alone. Any other read answers 0, not the number.
+
+## Triage summary and empty Triage results
+
+The four Triage to-dos are the cases of `TriageSubset`, whose order every list of them follows. The Triage summary's
+counts (`SearchQueries.todoCounts`), the badges of the TODO rows (`todoMasks`) and the results of a Triage subset all
+test an asset with the subset's one `subsetFilter`, in the scope of the Triage view.
+
+**A new Triage to-do** is a case in its place in the order, and with it:
+
+- its filter in `subsetFilter`, its sentence in `htmx/triage_summary` and its glyph in `glyph`. A case
+  left out of one of these matches is a warning of the compiler, not an error, and fails as it is rendered or searched
+- its API value in `Const.search.subsets` (`static/js/constants.js`)
+- the columns of `asset` its filter reads, in the index `asset_triage_date_taken` on both engines. The summary counts
+  all of Triage from that index alone, which a `Slow` plan test in `SearchServiceTests` checks
+- its name in the glossary.
+
+`SearchResultsController` decides what stands above Triage's results or in their place: whether they are narrowed, and
+where the grid is empty, whether the same search in Browse with the triaged assets shown finds any. Empty results of
+Browse ask that too while they hide the triaged assets. What each case shows is in **Results title**
+(`docs/ui/results.md`).
+
+**TODO rows.** `LibraryService.triageTodos` is the one source of the badges. A page of the grid reads its assets' to-dos
+in one call after its rows, in the Triage view only, and a route reads them again for the cells that a change touched.
+
+- A new fragment with cells of Triage hands each its `todos`. The parameter defaults to none, so a forgotten one shows
+  no row and no error.
+- The route's answer has an entry for each asset and not for each cell, since a grid grouped by Location holds an asset
+  in several. The client takes it apart and never swaps it in (**TODO row**, `docs/ui/results.md`).
+
+**Sorting a whole search.** `TriageController.sort` is the submit of the confirmation dialog, and follows
+**An operation on a whole search** (`docs/library-operations.md`). It refuses a request that does not name Triage as its
+view, with a 400: nothing puts a sorted asset back, so a request that lost its search must not sort all of Triage.
+Picked assets are sorted by the asset API, with no dialog.
+
+## Triaged folders and Locations
+
+A Triaged folder, and a Triaged Location (a Category can be one too), carries `is_triaged`. The flag goes one way: an
+add made in Triage sets it on the row it inserts, and entering Browse clears it for good.
+
+**The invariant.** A Triaged folder holds no sorted asset and no folder of Browse, in it or below it. A Triaged Location
+holds no sorted asset, and a triaged Category no Location of Browse. So nothing that is not triaged has anything triaged
+above it, and every row below a triaged one is triaged. The lists and the counts rely on it: each judges a row by its
+own flag alone.
+
+**An add in Triage or in Browse.** `FolderService.addOrAdopt` and `addAll`, and `LocationService.addOrAdoptLocation` and
+`addOrAdoptCategory`, take `fromTriage`, false by default. Whatever else makes a folder makes one of Browse: an import
+sorted on arrival, an External folder, a new Library.
+
+- The view of the page decides, never "Show triaged items". The explorer asks for a dialog with its view, and the form
+  carries it back in a hidden field (`includes/view_field`), so a new dialog that adds a folder, a Location or a
+  Category does both. Over a whole search the search's own view decides (`SearchQuery.isTriageView`).
+- Only Triage's name counts as Triage (`BaseController.openedInTriage`). A missing or mistyped view is Browse's, so that
+  nothing is marked as triaged by mistake.
+
+**Adoption.** Browse may not list a Triaged folder, so refusing its name there would give a reason the user cannot see.
+An add in Browse under the name of a live Triaged folder beside it, or of a Triaged Location of the same kind, therefore
+adds nothing: that row enters Browse and is the answer (`service.Added`). It stays as it is stored, with its own
+spelling, and a Location with its own pin and Category, whatever the add asked for.
+
+Any other holder of the name refuses it with a `DuplicateException`: for an add in Triage, which lists them all, every
+live one, and in Browse one that is not triaged or is of the other kind. A rename and a move of a folder adopt nothing.
+The exception says when the holder is triaged or an External folder, as the list on show may not have it.
+
+**A recycled folder of the name** is restored rather than refused, and one of an External folder moves aside for a new
+folder, so a deleted folder never keeps its name from a live one (**Sorted on arrival**, `docs/import.md`). An add in
+Triage leaves the flag as it was, even where the folder is one of Browse: its recycled assets may be sorted ones. An add
+in Browse takes it into Browse. It is not said to be adopted, as it was listed nowhere but in the Trash.
+
+**Several folders at once.** The Add folder dialog adds up to five, all of them or none (`FolderService.addAll`), and
+shows every refusal at its own field.
+
+- A new rule on where a folder may be added goes in `FolderService.parentOfAdd`, and one on the names that are free
+  there in `decided`. The Add folder dialog, the new folder of a move and the check of a form that is refused already
+  (`requireAddable`) then all follow it.
+- Both only read, since `requireAddable` runs them in a read that waits for no writer. The adds call them under the
+  tree's turn.
+- An import's `ensurePath` and an External folder's `addExternal` go through neither. A rule that must hold for them too
+  is added there.
+
+**The success detail.** An adoption is a success, and the client tells the user what happened
+(**Explorer action dialogs**, `docs/ui/dialogs.md`). The add of a Location or a Category answers `adopted`, `name` as
+stored, and a Location its own `categoryId`. An add of folders answers `adoptedNames`, as a move to a new folder does in
+its `newFolder` (**A move's own dialog**, `docs/library-operations.md`).
+
+**Who lists them.** A Triaged folder or Triaged Location is listed or offered only where triaged assets are in scope: in
+Triage, and in Browse while "Show triaged items" is on.
+
+- The folder tree and the Location list go by one request parameter, as the People list does: `triaged=true` lists them,
+  and anything else does not. The client sends it in both of those cases (`context.triagedVals()`). A route that takes
+  it asks `refusedView` first, as a Guest sees nothing triaged, unless it asks for Organize, which a Guest never holds
+  (**Accounts and access**, `docs/requests-and-access.md`).
+- The advanced search offers the folders and Locations that hold an asset in scope, by its `view` and `triaged`
+  (**Advanced search options**, `docs/search.md`).
+- A dialog that offers folders, Categories or Locations asks `BaseController.offersTriaged`, and carries the answer back
+  in `includes/triaged_field`, so that a refused submit offers the same again. Over a whole search, the search says it
+  (`WholeSearch.reachesTriaged`), and a target already chosen is offered whatever its flag: without it the select would
+  show another, and add to that.
+- A destination for an import or a Watch folder never offers a Triaged folder (`SearchService.destinationOptions`).
+- A folder is counted as the same parameter says: its sorted assets, or with `triaged=true` the triaged ones too. So a
+  count is what a click on the folder finds in Browse. It takes in the folders below it, listed or not. A Location's is
+  of every member, triaged or not, whatever the parameter.
+- What a write or another service works from leaves no triaged row out: `getAll`, `getChildrenRecursive`, the paths, a
+  read by ID, the name checks, and the names that a Search text resolves (`SearchDao.searchNames`), whose search has a
+  triage filter of its own. A read of a known ID, such as a results title or a filter chip, hides nothing either.
+
+### Entering Browse
+
+`FolderService.enterBrowse` clears the flag of the folders and of every folder above them, and
+`LocationService.enterBrowse` of the Locations and their Categories. Each runs in the transaction of the write that
+needs it:
+
+| The write | What enters Browse | When |
+|---|---|---|
+| A sort | The folders the assets were in, and the Locations that hold them | Always |
+| A move of assets into a folder | That folder | One of the assets is sorted, one taken out of the Trash included |
+| An import sorted on arrival, an External asset put where its file is (`ensurePath`) | The folder the file is in | Always, whatever the asset is |
+| Assets added to a Location | The Location | One of them is sorted |
+| A folder moved | The destination | The folder is one of Browse |
+| A Location moved into a Category | The Category | The Location is one of Browse |
+| An add in Browse of a folder, a Location or a Category | The parent or the Category it goes into, a folder it restores, a row it adopts | Always, where its flag is set |
+
+Triaged assets, a Triaged folder and a Triaged Location leave what they are put into as it is.
+
+These need no call:
+
+- What brings an asset back from the Trash to where it was: a restore and Curation's Undo, to its folder and Locations,
+  and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or Locations in
+  the Trash, so what it goes back to was in Browse already if the asset is sorted.
+- A recycle, a delete and a rename, which put nothing anywhere. A Category's delete moves its Locations to the top
+  level.
+- A new asset, which is triaged and in no folder.
+
+Two rules for a caller:
+
+- A row read as not triaged stays so. A caller that holds the row asks its flag first, and makes no call without it.
+- Hold the tree's turn for folders, and the assets' rows before you read whether they are sorted or which Locations hold
+  them. `location` rows come last, the Locations before the Categories (**Lock order**, `docs/concurrency.md`).
+
+## Locations
+
+A row of `location` is a Location (a pin, with or without a Category) or a Category (a name that Locations go under, one
+level deep, with no pin and no assets). The two kinds share one pool of names. Memberships are as in **Albums**.
+
+- **Path order** is the order of the Locations tab, of the dialogs' lists, of an asset's Locations and of results
+  grouped by Location (**Search results and date grouping**, `docs/search.md`): the top level in natural order, and each
+  Category directly followed by its own Locations. Order by the Category's sort key or else the row's own, then the
+  Category itself before its Locations, then the row's. By name alone "Alba" would come before its Category "Italy".
+- A Category's delete moves its Locations to the top level first, in the same transaction. `category_id` has no cascade
+  on purpose, so a delete that forgets the move fails.
+
+## Map
+
+The browser sends a viewport and a zoom and gets counts: the search's Plotted points by cell, and the Locations pinned
+in the viewport that hold a match. An asset with a position of its own is plotted there alone, and one without at the
+pin of each Location it is in. All of it reads the relation the grid reads (`matching`), so every filter holds on the
+map too.
+
+- **The rule is written twice**: `SearchQueries.plottedPoints` draws by it, and `bboxFilter` narrows a search to a Map
+  area by it. Change both, or a Crowded pin opens on other assets than it counted.
+- **So is the size of a cell**: `SearchService.cellDegrees`, and `cellDegreesAt` in `static/js/map/map-view.js`, from
+  which the client works out the Map area of a Crowded pin.
+- **`viewport` and `bbox` are two things.** `viewport` clips what is drawn and is no filter: a Location in it counts
+  every matching member, one with a position elsewhere included. `bbox` is the Map area of a Crowded pin's panel, which
+  the map's routes ignore, so that the map behind the panel keeps showing the whole search.
+
+**Place names.** The browser never talks to the geocoder. `GeocoderService` asks it, as its usage policy wants a
+`User-Agent` that names the app. Every query goes to a third party, so `map.geocoder.enabled` is off by default, and a
+search is refused while it is. `map.geocoder.url` can be any service that answers as Nominatim does. A search that fails,
+as where the geocoder cannot be reached, answers other than 200 or answers no list of places, is logged at WARN by the
+geocoder's host alone, as a provider's URL may hold its key, with the cause where there is one; the user reads only what
+failed.

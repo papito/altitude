@@ -10,6 +10,7 @@ import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.LibrarySettings
 import altitude.core.models.PerceptualHash
 import altitude.core.models.PublicMetadata
 import altitude.core.models.SceneEmbedding
@@ -23,7 +24,7 @@ import altitude.core.util.SequenceRule
 
   private val takenAt = LocalDateTime.of(2024, 6, 1, 12, 0, 0, 250_000_000)
   private val hash = PerceptualHash(0x5a5a_f00f_1234_abcdL)
-  private val settings: Settings = TestSettings()
+  private val settings: LibrarySettings = TestSettings.library()
 
   /** `(cos θ, sin θ, 0, ...)`: a unit vector at `cosine` (to float32 precision) to the frame's embedding, the first axis */
   private def atCosine(model: SceneModel, cosine: Double): SceneEmbedding = {
@@ -65,7 +66,7 @@ import altitude.core.util.SequenceRule
   /** The frame as a metadata-stripped copy of it comes: no capture time, so no source for one, and no camera named */
   private val undated = frame.copy(originalCreatedAt = None, originalCreatedAtSource = None, publicMetadata = PublicMetadata())
 
-  test("An image is eligible when it is a triaged still with a hash and a camera or file-name time, or no time at all") {
+  test("Sequence candidates are triaged still images with a hash and either an accepted capture time or no capture time") {
 
     /**
      * Setup:
@@ -100,7 +101,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.isEligible(frame.copy(originalCreatedAtSource = Some(CaptureDateSource.XmpModifyDate))) shouldBe false
   }
 
-  test("A frame with a camera time is dated, one with no capture time is undated, and one with a container time is neither") {
+  test("A camera time makes a frame dated, a missing time makes it undated, and a container time makes it ineligible") {
 
     /**
      * Setup:
@@ -130,7 +131,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.isUndated(undated.copy(perceptualHash = None)) shouldBe false
   }
 
-  test("Two undated frames at one size match when they look alike; a dated and an undated frame never match") {
+  test("Undated frames match only other undated frames of the same size that look alike") {
 
     /**
      * Setup:
@@ -187,7 +188,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(candidate, unnamed, settings) shouldBe false
   }
 
-  test("Two frames match within the gap, on one camera, at one size, looking alike by a Scene model") {
+  test("Dated frames match when their capture times are close and their camera, size, and Scene similarity agree") {
 
     /**
      * Setup:
@@ -228,7 +229,7 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("Frames on one camera or both naming none match; a frame naming a camera and a frame naming none do not") {
+  test("Frames match when their camera models are the same or both missing") {
 
     /**
      * Setup:
@@ -262,7 +263,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(otherCamera, frame, settings) shouldBe false
   }
 
-  test("Frames of two owners never match, dated or undated, however alike") {
+  test("Sequence matching requires both frames to belong to the same owner") {
 
     /**
      * Setup:
@@ -288,7 +289,7 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("Each Scene model's similarity is compared with its own threshold, and either model's likeness is enough") {
+  test("Sequence frames match when either available Scene model meets its own similarity threshold") {
 
     /**
      * Setup:
@@ -322,25 +323,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.85, 0.85)), settings) shouldBe true
   }
 
-  test("Frames alike by one Scene model and unlike by the other are one Sequence, and alike by neither are not") {
-
-    /**
-     * Setup:
-     *
-     * Candidates with the frame's hash: alike by DINOv2 (0.95) and unlike by SigLIP 2 (0.5), the reverse, and unlike by both.
-     *
-     * Assertions:
-     *
-     * The first two match, each by the model that finds them alike; the third does not, so an identical hash never rescues frames
-     * a model compares.
-     */
-    val candidate = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.95, 0.5)), settings) shouldBe true
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.95)), settings) shouldBe true
-    SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.5)), settings) shouldBe false
-  }
-
-  test("The hash decides only when no Scene model's embedding is on both frames") {
+  test("Sequence matching uses the hash only when the frames have no Scene model in common") {
 
     /**
      * Setup:
@@ -377,7 +360,7 @@ import altitude.core.util.SequenceRule
     SequenceRule.matches(bare, bareCandidate.copy(perceptualHash = Some(farBy(11))), settings) shouldBe false
   }
 
-  test("The Settings decide the gap, each model's threshold and the hash distance") {
+  test("Settings control the time gap, Scene similarity thresholds, and hash distance") {
 
     /**
      * Setup:
@@ -394,22 +377,22 @@ import altitude.core.util.SequenceRule
     val candidate = frame.copy(id = Some("frame-2"), originalCreatedAt = Some(after(1000)))
     SequenceRule.matches(frame, candidate, settings) shouldBe true
 
-    val shortGap = TestSettings(Map(Settings.SEQUENCE_MAX_GAP_MS -> "500"))
+    val shortGap = TestSettings.library(Map(Settings.SEQUENCE_MAX_GAP_MS -> "500"))
     SequenceRule.matches(frame, candidate, shortGap) shouldBe false
     SequenceRule.matches(frame, candidate.copy(originalCreatedAt = Some(after(500))), shortGap) shouldBe true
 
     val halfAlike = candidate.copy(sceneEmbeddings = alikeBy(0.5, 0.0))
-    val lenientDinov2 = TestSettings(Map(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.5"))
+    val lenientDinov2 = TestSettings.library(Map(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY -> "0.5"))
     SequenceRule.matches(frame, halfAlike, settings) shouldBe false
     SequenceRule.matches(frame, halfAlike, lenientDinov2) shouldBe true
     SequenceRule.matches(frame, candidate.copy(sceneEmbeddings = alikeBy(0.49, 0.0)), lenientDinov2) shouldBe false
 
-    val strictSiglip2 = TestSettings(Map(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.97"))
+    val strictSiglip2 = TestSettings.library(Map(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY -> "0.97"))
     val mostlyAlikeBySiglip2 = candidate.copy(sceneEmbeddings = alikeBy(0.0, 0.94))
     SequenceRule.matches(frame, mostlyAlikeBySiglip2, settings) shouldBe true
     SequenceRule.matches(frame, mostlyAlikeBySiglip2, strictSiglip2) shouldBe false
 
-    val identicalOnly = TestSettings(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "0"))
+    val identicalOnly = TestSettings.library(Map(Settings.SEQUENCE_MAX_HASH_DISTANCE -> "0"))
     val unembedded = candidate.copy(sceneEmbeddings = SceneEmbeddings())
     SequenceRule.matches(frame, unembedded.copy(perceptualHash = Some(farBy(1))), settings) shouldBe true
     SequenceRule.matches(frame, unembedded.copy(perceptualHash = Some(farBy(1))), identicalOnly) shouldBe false

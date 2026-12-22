@@ -26,6 +26,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
+import altitude.core.models.User
 import altitude.core.models.WatchFolder
 import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
@@ -74,7 +75,7 @@ import altitude.core.util.Sha256
       case Admin => accountType == AccountType.Admin
     }
 
-    /** What the route's decorators declare of this: nothing for a route anyone calls or that checks who calls it itself */
+    /** What the route's decorators declare of this: nothing for a public route or one that makes the check itself */
     def declared: Option[Access] = this match {
       case Public(_) | LoginInRoute(_) | HolderInRoute(_, _) => None
       case access => Some(access)
@@ -156,7 +157,8 @@ import altitude.core.util.Sha256
       face: String,
       sequence: String,
       anImport: String,
-      watchFolder: String) {
+      watchFolder: String,
+      externalFolder: String) {
 
     /** The other repository's IDs, which an answer may show only when the request sent them */
     def theirIds: List[String] =
@@ -172,6 +174,7 @@ import altitude.core.util.Sha256
         sequence,
         anImport,
         watchFolder,
+        externalFolder,
         theirs.rootFolderId) ++
         frames
 
@@ -190,7 +193,8 @@ import altitude.core.util.Sha256
         face = random,
         sequence = random,
         anImport = random,
-        watchFolder = random
+        watchFolder = random,
+        externalFolder = random
       )
     }
   }
@@ -201,7 +205,6 @@ import altitude.core.util.Sha256
    */
   private val MARK = "Quxtheirs"
 
-  // The part of a path that names its Library
   private val LIBRARY_PATH = "/r/:repoId"
 
   private val GET = "GET"
@@ -220,7 +223,7 @@ import altitude.core.util.Sha256
   private val publicRoute = Access.Public
 
   // An Admin's route refuses the probes' User before it reads an ID. An Admin naming another Library's Watch folder is
-  // WatchFolderControllerTests'
+  // WatchFolderControllerTests', and one naming its External folder ExternalFolderControllerTests'
   private val ADMIN_ROUTE = "an Admin's route, which refuses the probes' User before it reads an ID"
 
   /** A probe of a route that only an Admin calls, which answers the probes' User a 403 whatever IDs it is sent */
@@ -231,6 +234,23 @@ import altitude.core.util.Sha256
   private def watchFolderOf(fx: Fixtures): Map[String, String] = Map(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
 
   private def watchFolderBody(fx: Fixtures): Option[ujson.Value] = json(Api.Field.WatchFolder.WATCH_FOLDER_ID -> fx.watchFolder)
+
+  private def externalFolderOf(fx: Fixtures): Map[String, String] =
+    Map(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
+
+  /** The other repository's External folder as the one whose History dialog a request comes from */
+  private def historyOf(fx: Fixtures): Map[String, String] =
+    Map(Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder)
+
+  private def externalFolderBody(fx: Fixtures): Option[ujson.Value] =
+    json(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
+
+  // An entry of an External folder's history, and the file a page of its files starts after, which no fixture has: an Admin's
+  // route refuses the probes' User before it reads them, so nonexistent IDs suffice
+  private val ENTRY = Api.Field.ExternalFolder.ENTRY_ID
+  private val AFTER_PATH = Api.Field.ExternalFolder.AFTER_PATH
+  private val AFTER = Api.Field.ExternalFolder.AFTER_ID
+  private def randomId: String = UUID.randomUUID.toString
 
   // The filters that name a row, and the search a Batch op's probe starts from, by the names a request gives them
   private val FOLDER = Api.Field.Search.FOLDER_ID
@@ -320,7 +340,9 @@ import altitude.core.util.Sha256
     },
     probed(GET, "/r/:repoId/asset/:assetId")(fx => List(Probe(404, path = Map("assetId" -> fx.asset)))),
     none(GET, "/pipeline/r/:repoId").needs(Permission.Import),
-    none(GET, "/settings/r/:repoId").forAdmins,
+    none(GET, "/settings/defaults/r/:repoId").forAdmins,
+    none(GET, "/settings/library/r/:repoId").forAdmins,
+    none(GET, "/settings/preferences/r/:repoId"),
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
     }.needs(Permission.Import).ignoring(Api.Field.ID -> "the ID of the Import it opened, written into its answer"),
@@ -364,10 +386,71 @@ import altitude.core.util.Sha256
     probed(PUT, "/htmx/watch-folders/r/:repoId/retry")(fx => List(adminOnly(body = watchFolderBody(fx)))).forAdmins,
     probed(GET, "/htmx/watch-folders/r/:repoId/dialogs/remove")(fx => List(adminOnly(query = watchFolderOf(fx)))).forAdmins,
     probed(DELETE, "/htmx/watch-folders/r/:repoId/watch-folder")(fx => List(adminOnly(query = watchFolderOf(fx)))).forAdmins,
+    // External folders: every one an Admin's
+    none(GET, "/htmx/external-folders/r/:repoId/dialogs/add").forAdmins,
+    none(POST, "/htmx/external-folders/r/:repoId/add").forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/edit")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/edit")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/external-folder")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/scan")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/pause")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/resume")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/retry")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/remove-gone")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/remove-gone")(fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/accept-changes")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/accept-changes")(
+      fx => List(adminOnly(body = externalFolderBody(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/delete")(fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(DELETE, "/htmx/external-folders/r/:repoId/external-folder")(
+      fx => List(adminOnly(query = externalFolderOf(fx)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/history")(
+      fx =>
+        List(
+          adminOnly(query = historyOf(fx) ++ Map(
+            Api.Field.ExternalFolder.KIND -> "deleted",
+            Api.Field.ExternalFolder.BEFORE_AT -> "2024-06-01T10:15:30.123456",
+            Api.Field.ExternalFolder.BEFORE_ID -> randomId
+          )))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/history/files")(
+      _ => List(adminOnly(query = Map(ENTRY -> randomId, AFTER_PATH -> "a.png", AFTER -> randomId)))).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/purge-now")(
+      fx =>
+        List(
+          adminOnly(query =
+            externalFolderOf(fx) ++ historyOf(fx) ++ Map(ENTRY -> randomId, Api.Field.ASSET_ID -> fx.asset)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/purge-now")(
+      fx =>
+        List(
+          adminOnly(body = json(
+            Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder,
+            ENTRY -> randomId,
+            Api.Field.ASSET_ID -> fx.asset,
+            Api.Field.ExternalFolder.SHOWN -> "what was shown",
+            Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder
+          )))).forAdmins,
+    // Opened from an External folder's ⋯ menu, and from the root folder's, which names none
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/history")(
+      fx => List(adminOnly(query = externalFolderOf(fx)), adminOnly())).forAdmins,
+    probed(GET, "/htmx/external-folders/r/:repoId/dialogs/restore")(
+      fx => List(adminOnly(query = externalFolderOf(fx) ++ historyOf(fx) + (ENTRY -> randomId)))).forAdmins,
+    probed(PUT, "/htmx/external-folders/r/:repoId/restore")(
+      fx =>
+        List(
+          adminOnly(body = json(
+            Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder,
+            ENTRY -> randomId,
+            Api.Field.ExternalFolder.HISTORY_FOLDER_ID -> fx.externalFolder)))).forAdmins,
     probed(GET, "/content/r/:repoId/:dataType/:itemId") {
       fx =>
         List(
           Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset)),
+          // The edited images, at the revision the asset's Edit is rendered at
+          Probe(404, path = Map("dataType" -> Const.DataStore.PREVIEW, "itemId" -> fx.asset), query = Map("v" -> "1")),
+          Probe(404, path = Map("dataType" -> Const.DataStore.DISPLAY, "itemId" -> fx.asset), query = Map("v" -> "1")),
           Probe(404, path = Map("dataType" -> Const.DataStore.FILE, "itemId" -> fx.asset)),
           Probe(404, path = Map("dataType" -> Const.DataStore.FACE, "itemId" -> fx.face))
         )
@@ -666,6 +749,15 @@ import altitude.core.util.Sha256
     }.ignoring(Api.Field.Location.CATEGORY_ID -> SCRUBBED_CATEGORY).needs(Permission.Organize),
     probed(DELETE, "/htmx/location/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
+    probed(POST, "/htmx/location/r/:repoId/rows") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids((fx.asset :: fx.recycled :: fx.frames)*)),
+            why = "assets that are not the repository's are answered the hidden empty row (LocationActionControllerTests)"
+          ))
+    }.forMembers,
     // Map
     probed(GET, "/api/map/r/:repoId/cells") {
       fx =>
@@ -779,7 +871,7 @@ import altitude.core.util.Sha256
     }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/purge") {
       fx =>
-        // As a dialog that counted no asset hands it on, over every recycle: were another repository's asset matched, the purge
+        // As sent by a dialog that counted no assets, over every recycle: if another repository's asset matched, the purge
         // would be refused
         val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
         wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
@@ -801,9 +893,10 @@ import altitude.core.util.Sha256
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),
     none(POST, "/htmx/settings/r/:repoId").forAdmins,
+    none(POST, "/htmx/settings/r/:repoId/library").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
-    // Users and the own password
+    // Users, and an account's own password
     none(GET, "/users/r/:repoId").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/accounts").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/dialogs/add").forAccountCreators,
@@ -819,6 +912,12 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/account/dialogs/password"),
     none(PUT, "/htmx/account/password"),
     none(GET, "/htmx/account/r/:repoId/dialogs/info"),
+    none(GET, "/htmx/account/shortcuts"),
+    none(GET, "/htmx/account/dialogs/shortcut"),
+    none(PUT, "/htmx/account/shortcuts/change"),
+    none(PUT, "/htmx/account/shortcuts/reset"),
+    none(GET, "/htmx/account/dialogs/reset-shortcuts"),
+    none(DELETE, "/htmx/account/shortcuts"),
     // Curation
     none(GET, "/api/curation/r/:repoId/count").needs(Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/api/curation/r/:repoId/resolve") {
@@ -885,17 +984,11 @@ import altitude.core.util.Sha256
           Probe(404, path = Map("personId" -> fx.myPerson), query = Map("faceId" -> fx.face))
         )
     }.needs(Permission.Organize),
-    probed(GET, "/htmx/people/r/:repoId/p/:personId/name/edit")(fx => List(Probe(404, path = Map("personId" -> fx.person))))
-      .needs(Permission.EditMetadata),
-    probed(PUT, "/htmx/people/r/:repoId/p/:personId/name/edit") {
-      fx => List(Probe(404, path = Map("personId" -> fx.person), body = json(Api.Field.Person.NAME -> "Renamed")))
-    }.needs(Permission.EditMetadata),
     probed(GET, "/htmx/people/r/:repoId/dialogs/rename-person")(fx => List(Probe(404, query = Map("personId" -> fx.person))))
       .needs(Permission.EditMetadata),
     probed(PUT, "/htmx/people/r/:repoId/p/:personId/rename") {
       fx => List(Probe(404, path = Map("personId" -> fx.person), body = json(Api.Field.Person.NAME -> "Renamed")))
     }.needs(Permission.EditMetadata),
-    probed(GET, "/htmx/people/r/:repoId/p/:personId/name")(fx => List(Probe(404, path = Map("personId" -> fx.person)))),
     probed(GET, "/htmx/people/r/:repoId/modals/merge") {
       fx =>
         List(
@@ -952,7 +1045,7 @@ import altitude.core.util.Sha256
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are no parameter */
+    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are not parameters */
     def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
@@ -1056,11 +1149,12 @@ import altitude.core.util.Sha256
       face = id,
       sequence = id,
       anImport = id,
-      watchFolder = id
+      watchFolder = id,
+      externalFolder = id
     )
   }
 
-  test("Every route is in the table, and every ID parameter and ID field a route reads by name is probed") {
+  test("The table covers every route and probes every named ID parameter and field") {
 
     /**
      * Setup:
@@ -1083,7 +1177,7 @@ import altitude.core.util.Sha256
 
     table.map(_.key).diff(table.map(_.key).distinct) shouldBe empty
     withClue("Routes the table does not list: ")(routes.map(_.key).filterNot(rows.contains) shouldBe empty)
-    withClue("Rows that are no route: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
+    withClue("Rows that are not routes: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
 
     for (route <- routes; row <- rows.get(route.key)) withClue(s"[${route.method} ${route.path}]: ") {
       row.ignored.keySet.diff(route.namedIdFields) shouldBe empty
@@ -1133,8 +1227,44 @@ import altitude.core.util.Sha256
     }
   }
 
-  test(
-    "Every row says who may call its route as the route's decorators declare, and every route that changes a Library is gated") {
+  test("Bad JSON bodies never cause a server error") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in Admin's repository.
+     *
+     * Assertions:
+     *
+     * Every route of the table that takes a body, sent one that is not JSON and an empty JSON object, with random IDs as its path
+     * parameters, answers with a status below 500: the client's mistake is its own refusal, never the server's failure.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+
+    withServer(App) {
+      host =>
+        val failed = for {
+          row <- table if Set(POST, PUT, DELETE).contains(row.method)
+          body <- List("{", "{}")
+          values = pathParam.findAllMatchIn(row.path).map(_.group(1) -> UUID.randomUUID.toString).toMap
+          status = requests
+            .send(row.method)(
+              url(host, row.path, repoId, values),
+              headers = Map("Content-Type" -> "application/json", "Accept-Encoding" -> "identity"),
+              data = body,
+              cookies = testContext.cookies,
+              check = false,
+              maxRedirects = 0
+            )
+            .statusCode
+          if status >= 500
+        } yield s"${row.method} ${row.path} [$body]: $status"
+
+        failed shouldBe empty
+    }
+  }
+
+  test("The route table agrees with the access decorators, and every Library mutation requires an access gate") {
 
     /**
      * Setup:
@@ -1203,7 +1333,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Every Batch op on a whole search submits to a registered route that takes the op's Permissions") {
+  test("Every whole-search Batch op submits to a registered route with the required Permissions") {
 
     /**
      * Setup:
@@ -1213,9 +1343,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The path each op gives for its submit is a route's, a PUT for the adds and a POST for the rest, whose gate lets through a
-     * holder of any one of the op's Permissions and no one else. So the dialog, which is refused by the op's Permissions, and its
-     * submit never disagree on who may run the op.
+     * Each op's submit path belongs to a route, a PUT for the adds and a POST for the rest, whose gate lets through a holder of
+     * any one of the op's Permissions and no one else. So the dialog, which checks the op's Permissions, and its submit never
+     * disagree on who may run the op.
      */
     val routes = endpoints.map(route => route.key -> route).toMap
 
@@ -1224,7 +1354,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Every route answers 403 exactly the accounts its row refuses") {
+  test("Every route returns 403 for the accounts denied by its table entry") {
 
     /**
      * Setup:
@@ -1292,7 +1422,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An account with no grant in a Library is answered 404 on every route of the Library") {
+  test("An account with no grant in a Library gets 404 from every route for that Library") {
 
     /**
      * Setup:
@@ -1354,7 +1484,7 @@ import altitude.core.util.Sha256
     val recycled = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs)))
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
     val anImport = testApp.service.imports.open(ImportSource.Upload, name = Some(s"$MARK upload"))
-    // Written through the DAO, on a path that is on no disk, and paused: the server's own scans leave its row as it is
+    // Written through the DAO, on a nonexistent path, and paused: the server's own scans leave its row as it is
     val watchFolder = testApp.txManager.withTransaction {
       testApp.DAO.watchFolder.add(
         WatchFolder(
@@ -1363,6 +1493,10 @@ import altitude.core.util.Sha256
           isPaused = true,
           accountId = testContext.user.persistedId))
     }
+    // Paused as well, on a directory of its own
+    val owner = testContext.persistAdmin()
+    val externalFolder = RequestContext.account.withValue(Some(owner))(addExternalFolder(s"$MARK archive"))
+    testApp.service.externalFolder.pause(externalFolder.persistedId)
     testApp.service.repository.switchContextToRepository(mine)
 
     Fixtures(
@@ -1387,11 +1521,21 @@ import altitude.core.util.Sha256
       face = face.persistedId,
       sequence = sequence,
       anImport = anImport.persistedId,
-      watchFolder = watchFolder.persistedId
+      watchFolder = watchFolder.persistedId,
+      externalFolder = externalFolder.persistedId
     )
   }
 
-  test("Every route answers another repository's IDs as it answers unknown ones, naming nothing and changing nothing") {
+  private val uuid: Regex = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}".r
+
+  /** A 404's message is written for people, so it repeats no ID that the request sent */
+  private def notRepeatingIds(probe: Probe, response: requests.Response): Unit =
+    if (response.statusCode == 404) {
+      val text = response.text()
+      for (id <- uuid.findAllIn(probe.sent)) (text should not).include(id)
+    }
+
+  test("Every route treats IDs from another Library as unknown and neither discloses nor changes anything") {
 
     /**
      * Setup:
@@ -1403,7 +1547,8 @@ import altitude.core.util.Sha256
      *
      * Through the first repository, every probe answers the second repository's IDs with the table's status, a 404 unless the row
      * says why, and answers IDs that do not exist the same way. No answer carries the mark, the imported asset's file name, or an
-     * ID of the second repository the request did not send. No row of either repository changes.
+     * ID of the second repository the request did not send, and no 404 repeats an ID the request sent. No row of either
+     * repository changes.
      *
      * Edge cases:
      *
@@ -1431,14 +1576,84 @@ import altitude.core.util.Sha256
                 (text should not).include(MARK)
                 (text should not).include(fx.assetFileName)
                 for (id <- fx.theirIds if !probe.sent.contains(id)) (text should not).include(id)
+                notRepeatingIds(probe, response)
 
                 testContext.rowsOf(fx.mine) shouldBe mineBefore
                 testContext.rowsOf(fx.theirs) shouldBe theirsBefore
               }
               withClue(s"[${row.method} ${row.path}] unknown [${unknownProbe.sent}]: ") {
-                send(host, row, unknownProbe, mine.persistedId, testContext.cookies).statusCode shouldBe probe.status
+                val response = send(host, row, unknownProbe, mine.persistedId, testContext.cookies)
+                response.statusCode shouldBe probe.status
+                notRepeatingIds(unknownProbe, response)
                 testContext.rowsOf(fx.mine) shouldBe mineBefore
               }
+            }
+          case _ =>
+        }
+    }
+  }
+
+  /**
+   * Two Recoverable assets of an External folder of the context repository, as a removal leaves them, the first with a rendered
+   * Edit and a Face of a Person with its crop. In the probes of `fx` to the context repository, their IDs replace those of the
+   * other repository's asset, recycled asset and frames, and the Face replaces its Face; the other IDs are unknown ones. The Edit
+   * is `user`'s.
+   */
+  private def recoverableIn(fx: Fixtures, user: User): Fixtures = {
+    val externalFolder = addExternalFolder("Archive")
+    val List(first, second) = List.fill(2)(addExternalAsset(externalFolder)): @unchecked
+    testApp.service.assetEdit.save(first.persistedId, 0, EditRecipe.Identity.copy(exposure = 1), user)
+    testApp.service.editRender.render(first.persistedId)
+    val person = testApp.service.person.addPerson(Person())
+    val face = testContext.addTestFace(person, first, TestContext.unitVector(3), withFiles = true)
+    // Paused, so that no scan of the server's finds the files again while the probes compare the rows
+    testApp.service.externalFolder.pause(externalFolder.persistedId)
+    val assetIds = Set(first.persistedId, second.persistedId)
+    val files = testContext.externalMemory(externalFolder).filter(_.assetId.exists(assetIds.contains)).map(_.persistedId)
+    testApp.service.library.removeExternalAssets(externalFolder.persistedId)(assetIds)(
+      _ => testApp.DAO.externalFile.forget(files.toSet))
+    fx.unknown.copy(
+      asset = first.persistedId,
+      assetFileName = first.fileName,
+      recycled = second.persistedId,
+      frames = List(first.persistedId, second.persistedId),
+      face = face.persistedId
+    )
+  }
+
+  test("Every route treats Recoverable asset IDs as unknown and neither discloses nor changes anything") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in User holding every Permission in their repository, as above, which also holds two Recoverable assets of an
+     * External folder, the first with a rendered Edit and a Face with its crop.
+     *
+     * Assertions:
+     *
+     * Every probe sends the Recoverable assets' IDs where it sends an asset's, and the Face's where it sends a Face's, and is
+     * answered with the table's status, as it is for IDs that do not exist: Asset detail, its Preview, edited images, original
+     * and Face crop, its Edit, its Faces, its restore. No answer carries the first one's file name, or an ID of either that the
+     * request did not send, and no row of the repository changes.
+     */
+    val mine = testApp.service.repository.getById(loginAs(AccountType.User, Permissions.all))
+    val user = testContext.user
+
+    withServer(App) {
+      host =>
+        val fx = recoverableIn(fixtures(mine), user)
+        val recoverableIds = (fx.asset :: fx.face :: fx.frames).distinct
+        val before = testContext.rowsOf(fx.mine)
+
+        for (row <- table) row.ids match {
+          case Ids.Probed(probes) =>
+            for (probe <- probes(fx)) withClue(s"[${row.method} ${row.path}] [${probe.sent}]: ") {
+              val response = send(host, row, probe, mine.persistedId, testContext.cookies)
+              response.statusCode shouldBe probe.status
+              val text = response.text()
+              (text should not).include(fx.assetFileName)
+              for (id <- recoverableIds if !probe.sent.contains(id)) (text should not).include(id)
+              testContext.rowsOf(fx.mine) shouldBe before
             }
           case _ =>
         }

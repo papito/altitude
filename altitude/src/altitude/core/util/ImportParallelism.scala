@@ -34,7 +34,6 @@ object ImportParallelism:
   private val logger = LoggerFactory.getLogger(getClass)
 
   private val MB: Long = 1024L * 1024
-  private val GB: Long = 1024 * MB
 
   val MIN_THREADS = 2
 
@@ -70,8 +69,8 @@ object ImportParallelism:
     val memoryBudget = totalMemoryBytes / 2
     val affordable = math.min(cores / 2, (memoryBudget - FIXED_COST) / THREAD_COST).toInt
     // Without saying so, the floor would read as a contradiction of the halves on a small box
-    val floor = if affordable < MIN_THREADS then s", never fewer than $MIN_THREADS" else ""
-    val reason = s"automatic, half of ${counted(cores, "core")} or ${memoryBudget / GB} GB of ${totalMemoryBytes / GB} GB$floor"
+    val floor = if affordable < MIN_THREADS then s", with a minimum of $MIN_THREADS" else ""
+    val reason = s"chosen automatically from half the CPU cores or half the memory, whichever allows fewer$floor"
     Resolution(math.max(affordable, MIN_THREADS), reason)
 
   /**

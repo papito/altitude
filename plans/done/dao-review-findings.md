@@ -634,7 +634,7 @@ against the test container for a PostgreSQL guard, which is shown red on Postgre
 write connection hides it. A lock-order test is one two-thread PostgreSQL test per pair in the suite of the service that
 locks, built on `IntegrationTestCore.contend` (two writers), `whileHolding` (an interleaving of three; it fails a writer
 that ends without waiting and a holder never released), `ends` (a writer that must end) and `backendsWaitingOn` (the
-recipe is "Lock-order tests" in `docs/testing-cookbook.md`). Then `make test`; the `Slow` tests of items 3 and 18 run
+recipe is "Lock-order tests" in `docs/testing-patterns.md`). Then `make test`; the `Slow` tests of items 3 and 18 run
 under `make test-with-slow`.
 
 ## Open

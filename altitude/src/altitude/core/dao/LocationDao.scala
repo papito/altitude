@@ -4,8 +4,8 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 
 /**
- * Categories, Locations and memberships. `location_asset` has no model and is written only here. Rename and move go through
- * `updateById`.
+ * Categories, Locations and memberships. `location_asset` has no model; only this DAO and `AssetDao.returnMemberships` write it.
+ * Rename and move go through `updateById`.
  */
 trait LocationDao extends MembershipDao[Location]:
   /**
@@ -20,11 +20,10 @@ trait LocationDao extends MembershipDao[Location]:
 
   def getAssetIds(locationId: String): Set[String]
 
-  /** Those of the assets that some Location holds */
   def getAssetsInAnyLocation(assetIds: Set[String]): Set[String]
 
-  /** In path order, with category names and without asset counts */
-  def getLocationsOfAsset(assetId: String): List[Location]
+  /** Each asset's Locations in path order, with category names and without asset counts; an asset in none has no entry */
+  def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]]
 
   /** Moves the Category's Locations to the top level, locked in ID order before they are written; how many moved */
   def moveChildrenToRoot(categoryId: String): Int

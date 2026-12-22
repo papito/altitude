@@ -1,0 +1,5 @@
+# Copy all .idea settings and run configurations
+.idea/**
+
+# Exclude personal UI/window state
+!.idea/workspace.xml

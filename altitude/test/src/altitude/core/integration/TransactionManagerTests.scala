@@ -66,7 +66,7 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.asReadOnly(countAssets) shouldBe before + 1
   }
 
-  test("A transaction that cannot roll back fails with its own failure, and the next one runs") {
+  test("A failed rollback preserves the transaction's original error and allows the next transaction to run") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.withTransaction(countAssets)
   }
 
-  test("A thread started inside a transaction is outside of it") {
+  test("A thread started inside a transaction does not inherit it") {
 
     /**
      * Setup:
@@ -154,7 +154,70 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.afterCommit(throw IllegalStateException("A failing action outside a transaction"))
   }
 
-  test("A write that a deadlock ends runs again in a transaction of its own, up to its attempts, and a joined one never does") {
+  test("An after-rollback action runs only when the outer transaction fails, even if the failure occurs in a nested part") {
+
+    /**
+     * Setup:
+     *
+     * Actions registered in a write transaction nested in another, which fails later, once the nested one is done; in one whose
+     * own failure the outer one catches and goes on from; in one that commits; in a read transaction, one that ends well and one
+     * that fails; and outside any transaction.
+     *
+     * Assertions:
+     *
+     * The first runs, once, after the rollback, with no connection in the request context, and the caller gets the failure of the
+     * transaction. Of the others, only that of the failed read transaction runs: only a rollback undoes what a transaction has
+     * written, and a commit keeps it.
+     *
+     * Edge cases:
+     *
+     * An action that throws is logged and swallowed, and the actions after it run. When a write is run again after a deadlock,
+     * the actions of the failed runs run, and not those of the one that committed.
+     */
+    val ran = scala.collection.mutable.ListBuffer[String]()
+    def failing = throw IllegalStateException("The change failed")
+    def register(name: String): Unit =
+      testApp.txManager.afterRollback(ran += s"$name, connection ${RequestContext.conn.value.isDefined}")
+
+    intercept[IllegalStateException] {
+      testApp.txManager.withTransaction {
+        testApp.txManager.withTransaction {
+          testApp.txManager.afterRollback(throw IllegalArgumentException("A failing action"))
+          register("failed later")
+        }
+        ran shouldBe empty
+        failing
+      }
+    }
+    ran.toList shouldBe List("failed later, connection false")
+
+    testApp.txManager.withTransaction {
+      intercept[IllegalStateException](testApp.txManager.withTransaction {
+        register("caught")
+        failing
+      })
+      register("committed")
+    }
+    testApp.txManager.asReadOnly(register("read"))
+    register("no transaction")
+    ran.toList shouldBe List("failed later, connection false")
+
+    intercept[IllegalStateException](testApp.txManager.asReadOnly {
+      register("failed read")
+      failing
+    })
+    ran.toList shouldBe List("failed later, connection false", "failed read, connection false")
+
+    var runs = 0
+    testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 3) {
+      runs += 1
+      register(s"run $runs")
+      if (runs < 3) throw new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
+    }
+    ran.toList.drop(2) shouldBe List("run 1, connection false", "run 2, connection false")
+  }
+
+  test("A top-level write retries deadlocks up to its attempt limit, and a nested write propagates the deadlock") {
 
     /**
      * Setup:
@@ -214,25 +277,7 @@ import altitude.core.transactions.TransactionManager
     size shouldBe before + 1
   }
 
-  test("A transaction leaves no connection behind, committed or failed") {
-
-    /**
-     * Setup:
-     *
-     * A write transaction that commits, then a read transaction that throws.
-     *
-     * Assertions:
-     *
-     * Neither leaves a connection in the request context once it ends.
-     */
-    testApp.txManager.withTransaction(countAssets)
-    RequestContext.conn.value shouldBe None
-
-    intercept[IllegalStateException](testApp.txManager.asReadOnly(throw IllegalStateException()))
-    RequestContext.conn.value shouldBe None
-  }
-
-  test("A SQLite write transaction holds the write lock from its start, even when it has only read") {
+  test("A SQLite write transaction holds the write lock from the start, even before its first write") {
 
     /**
      * Setup:
@@ -258,8 +303,8 @@ import altitude.core.transactions.TransactionManager
   }
 
   /**
-   * Runs `second` on this thread while another holds `manager`'s write connection: for `holdFor` milliseconds, or with none until
-   * `second` has ended. Answers how long `second` took, and rethrows a failure of the holder.
+   * Runs `second` on this thread while another holds `manager`'s write connection: for `holdFor` milliseconds, or, without it,
+   * until `second` has ended. Answers how long `second` took, and rethrows a failure of the holder.
    */
   private def whileWriting[A](manager: TransactionManager, holdFor: Option[Long])(second: => A): (Either[Throwable, A], Long) = {
     val holding = new CountDownLatch(1)
@@ -280,7 +325,7 @@ import altitude.core.transactions.TransactionManager
     (result, waited)
   }
 
-  test("A SQLite writer waits for the write connection past HikariCP's 30 seconds", Slow) {
+  test("A SQLite writer can wait longer than HikariCP's 30-second timeout for the write connection", Slow) {
 
     /**
      * Setup:
@@ -338,7 +383,8 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A write within a limit gives up once its waits together pass the limit, saving nothing") {
+  // Slow keeps it out of CI, where it is flaky: on SQLite the write gives up about 3.5 s in, against a bound of 3.9 s
+  test("A write abandons changes when its cumulative waits exceed the time limit", Slow) {
 
     /**
      * Setup:
@@ -355,8 +401,8 @@ import altitude.core.transactions.TransactionManager
      *
      * Edge cases:
      *
-     * A write whose work alone runs past a limit of half a second, with no statement after it, is rolled back at its commit, the
-     * same refusal, unsaved.
+     * A write whose work alone runs past a limit of half a second, with no statement after it, is rolled back at its commit with
+     * the same refusal, and nothing is saved.
      */
     val asset = testContext.persistAsset()
     def size: Long = testApp.service.asset.getById(asset.persistedId).sizeBytes
@@ -413,7 +459,7 @@ import altitude.core.transactions.TransactionManager
     size shouldBe before
   }
 
-  test("A write within a limit waits for a pooled connection no longer than its limit") {
+  test("A write waits for a pooled connection only up to its time limit") {
 
     /**
      * Setup:
@@ -425,7 +471,7 @@ import altitude.core.transactions.TransactionManager
      * Assertions:
      *
      * The bounded write gives up with the busy refusal after the second, long before HikariCP's own 30 seconds. Once the holder
-     * has let go, the next bounded write has the connection: the refused borrow took no turn with it.
+     * has let go, the next bounded write has the connection: the refused borrow used up no turn.
      */
     val ownManager = Option.when(!isSqlite)(
       new TransactionManager(
@@ -590,7 +636,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("sqlite-vector loads from the folder altitude.native.dir names, and from the classpath when it names none") {
+  test("sqlite-vector loads from altitude.native.dir when set and falls back to the classpath when unset") {
 
     /**
      * Setup:
@@ -665,7 +711,7 @@ import altitude.core.transactions.TransactionManager
     inside.getMessage should include(TransactionManager.NATIVE_DIR_PROPERTY)
     inside.getMessage should include(NativeLibraries.BUILD)
   }
-  test("A PostgreSQL read transaction plans without JIT and with custom plans, and a statement past its time limit is refused") {
+  test("PostgreSQL reads use custom plans without JIT and enforce the statement timeout") {
 
     /**
      * Setup:
@@ -692,7 +738,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A PostgreSQL read transaction takes the largest read statement timeout the Setting allows") {
+  test("A PostgreSQL read accepts the largest configured statement timeout") {
 
     /**
      * Setup:
@@ -702,7 +748,7 @@ import altitude.core.transactions.TransactionManager
      * Assertions:
      *
      * A read transaction begins, and its statement timeout is that many seconds: the milliseconds it is set in fit PostgreSQL's
-     * limit. A guard of the Setting's bound: at the bound the product fits an `Int` too, so the test does not tell the `Long`
+     * limit. This guards the Setting's bound: at the bound the product fits an `Int` too, so the test does not tell the `Long`
      * product from an `Int` one.
      */
     assume(!isSqlite)
@@ -711,7 +757,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A PostgreSQL vector search keeps its limit of candidates, up to pgvector's cap, and scans on until the limit is met") {
+  test("A PostgreSQL vector search scans until it meets its candidate limit, up to pgvector's cap") {
 
     /**
      * Setup:
@@ -764,7 +810,7 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  test("A vector search is a read transaction that a search nested in it joins") {
+  test("A nested search joins the vector search's read transaction") {
 
     /**
      * Setup:

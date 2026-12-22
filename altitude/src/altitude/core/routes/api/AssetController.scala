@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -11,7 +10,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class AssetController(using logger: Logger) extends BaseController:
+class AssetController extends BaseController:
   private val prefix = "api/asset"
 
   // Each body is parsed inside `answeringJson`, so a malformed one, or an ID that is no UUID, is a JSON 400 and reaches no
@@ -26,8 +25,13 @@ class AssetController(using logger: Logger) extends BaseController:
       val assetIdSet = uuidsOf(jsonIn, Api.Field.ASSET_IDS)
       logger.trace(s"Moving assets ${assetIdSet.mkString(", ")} to $folderId")
 
-      // A move out of the trash leaves an asset whose content is live again, as a restore does
-      restoreResponse(App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId).fromTrash)
+      // A move out of the trash leaves an asset whose content is live again, as a restore does, and any move the External ones. It
+      // names both, so the page follows up the others alone, which need not have a cell in its grid
+      val result = App.altitude.service.library.moveAssetsToFolder(assetIdSet, folderId)
+      restoreResponse(
+        result.fromTrash,
+        Api.Field.Asset.MOVED -> result.moved.size,
+        Api.Field.Asset.EXTERNAL -> result.external.toSeq)
     }
 
   // A selection is sorted out of Triage as it is sent, with no confirmation. An ID that names no live triaged asset of the
@@ -51,8 +55,8 @@ class AssetController(using logger: Logger) extends BaseController:
       val assetIdSet = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
       logger.trace(s"Recycling assets ${assetIdSet.mkString(", ")}")
 
-      App.altitude.service.library.recycleAssets(assetIdSet)
-      jsonResponse(ujson.Obj())
+      val result = App.altitude.service.library.recycleAssets(assetIdSet)
+      jsonResponse(ujson.Obj(Api.Field.Asset.RECYCLED -> result.recycled.size, Api.Field.Asset.EXTERNAL -> result.external.toSeq))
     }
 
   // For API clients, as the purge below is: the page confirms a restore of picked assets first, whose dialog submits to

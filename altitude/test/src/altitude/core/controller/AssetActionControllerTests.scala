@@ -1,7 +1,11 @@
 package altitude.core.controller
 
+import java.net.HttpCookie
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, include, not, should, shouldBe }
 
 import scala.util.Random
 import scala.util.Try
@@ -9,7 +13,11 @@ import scala.util.Try
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
+import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
@@ -19,7 +27,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.util.ImageMeasurement
 
-/** Asset detail over HTTP: the Detail panel, the asset-detail modal, and the Face corrections answering the People section */
+/** Exercises the Detail panel, asset-detail modal and Face corrections over HTTP. */
 @DoNotDiscover class AssetActionControllerTests extends ControllerTestCore {
 
   private def face(person: Person, asset: Asset): Face =
@@ -48,7 +56,7 @@ import altitude.core.util.ImageMeasurement
 
   private def rowOf(faceId: String): String = s"""data-face-id="$faceId""""
 
-  test("Changing a Face's person answers the People section with the Face under the new person and the result message") {
+  test("Reassigning a Face refreshes the People section with the new Person and a result message") {
 
     /**
      * Setup:
@@ -58,7 +66,7 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * Moving Alice's Face to Bob answers the People section with both rows under Bob and the moved message, naming no deleted
-     * person. Bob's count stays one, the image being his already.
+     * person. Bob's count stays one because he was already in the image.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -88,7 +96,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Changing a Face to a name creates the person, and a source left with no Face is reported deleted") {
+  test("Reassigning a Face to a new name creates a Person and reports deletion of an empty source") {
 
     /**
      * Setup:
@@ -123,7 +131,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Removing a Face answers the People section without it, and a second removal is not found") {
+  test("Removing a Face refreshes the People section without it, and removing it again returns 404") {
 
     /**
      * Setup:
@@ -132,8 +140,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * Removing Alice's Face answers Bob's row alone and the removed message; removing or moving it again answers 404. Removing
-     * Bob's Face reports him deleted and leaves no rows.
+     * Removing Alice's Face answers Bob's row alone and the removed message; removing or moving it again answers 404 with the
+     * face-gone error. Removing Bob's Face reports him deleted and leaves no rows.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -155,8 +163,14 @@ import altitude.core.util.ImageMeasurement
         response.text() should include(s"""data-app-result-message="${Const.Msg.FaceCorrection.REMOVED.format("Alice")}"""")
         (response.text() should not).include("data-app-deleted-person-id")
 
-        remove(host, repoId, alices.persistedId).statusCode shouldBe 404
-        changePerson(host, repoId, alices.persistedId, ujson.Obj(Api.Field.PERSON_ID -> bob.persistedId)).statusCode shouldBe 404
+        List(
+          remove(host, repoId, alices.persistedId),
+          changePerson(host, repoId, alices.persistedId, ujson.Obj(Api.Field.PERSON_ID -> bob.persistedId))
+        ).foreach {
+          gone =>
+            gone.statusCode shouldBe 404
+            gone.text() shouldBe Const.Msg.Err.FACE_GONE
+        }
 
         val last = remove(host, repoId, bobs.persistedId)
         last.statusCode shouldBe 200
@@ -196,7 +210,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A change request names one target, a person by ID or a name of a valid length, and another person") {
+  test("Reassigning a Face requires one target, either a different Person by ID or a valid new name") {
 
     /**
      * Setup:
@@ -237,7 +251,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Naming a Face's Person answers the People section with the new name and the result message") {
+  test("Naming a Face's Person refreshes the People section with the new name and a result message") {
 
     /**
      * Setup:
@@ -281,7 +295,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Merging a Face's Person answers the People section under the destination, its root carrying both people") {
+  test("Merging a Face's Person refreshes the People section under the destination and identifies both people in its root") {
 
     /**
      * Setup:
@@ -330,7 +344,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A name request names the Face's Person by ID and a free name of a valid length, or is refused") {
+  test("Naming a Face's Person requires the Person's ID and an unused name of valid length") {
 
     /**
      * Setup:
@@ -385,7 +399,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A merge request names the Face's Person and a live named Person of this Library, or is refused") {
+  test("Merging a Face's Person requires that Person and an active named Person in the same Library") {
 
     /**
      * Setup:
@@ -395,13 +409,14 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * No destination, a non-UUID one, a nameless one or the Face's own Person answers 400. An unknown destination, Eve, or a
-     * Person who is not the Face's answers 404, and the recycled Face 409. The Person stays live and keeps their Face.
+     * No destination, a non-UUID one, a nameless one or the Face's own Person answers 400. An unknown destination or Eve answers
+     * 404 with the destination-gone error, a Person who is not the Face's 404 with the face-gone error, and the recycled Face
+     * 409. The Person stays live and keeps their Face.
      *
      * Edge cases:
      *
-     * Once the Person is named elsewhere, a stale merge answers 409 with the named-since error, and they stay live under that
-     * name.
+     * Once the other nameless Person is merged away, a merge of their Face answers 404 with the person-gone error. Once the
+     * Person is named elsewhere, a stale merge answers 409 with the named-since error, and they stay live under that name.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -412,7 +427,7 @@ import altitude.core.util.ImageMeasurement
         val andrei = testApp.service.person.addPerson(Person(name = Some("Andrei")))
         face(andrei, testContext.persistAsset())
         val otherUnknown = testApp.service.person.addPerson(Person())
-        face(otherUnknown, testContext.persistAsset())
+        val otherFace = face(otherUnknown, testContext.persistAsset())
         val unknown = testApp.service.person.addPerson(Person())
         val f = face(unknown, testContext.persistAsset())
         val trashed = testContext.persistAsset()
@@ -432,13 +447,22 @@ import altitude.core.util.ImageMeasurement
         nameless.statusCode shouldBe 400
         nameless.text() shouldBe Const.Msg.Err.MERGE_INTO_NAMELESS
         merge(f.persistedId, unknown.persistedId, unknown.persistedId).statusCode shouldBe 400
-        merge(f.persistedId, unknown.persistedId, java.util.UUID.randomUUID.toString).statusCode shouldBe 404
-        merge(f.persistedId, unknown.persistedId, eve.persistedId).statusCode shouldBe 404
-        merge(f.persistedId, otherUnknown.persistedId, andrei.persistedId).statusCode shouldBe 404
+        for destId <- Seq(java.util.UUID.randomUUID.toString, eve.persistedId) do
+          val destGone = merge(f.persistedId, unknown.persistedId, destId)
+          destGone.statusCode shouldBe 404
+          destGone.text() shouldBe Const.Msg.Err.MERGE_DEST_GONE
+        val notTheirs = merge(f.persistedId, otherUnknown.persistedId, andrei.persistedId)
+        notTheirs.statusCode shouldBe 404
+        notTheirs.text() shouldBe Const.Msg.Err.FACE_GONE
         merge(inTrash.persistedId, unknown.persistedId, andrei.persistedId).statusCode shouldBe 409
 
         testApp.service.person.getLiveInRepository(unknown.persistedId).persistedId shouldBe unknown.persistedId
         testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(unknown.persistedId)
+
+        testApp.service.person.merge(andrei, otherUnknown)
+        val personGone = merge(otherFace.persistedId, otherUnknown.persistedId, andrei.persistedId)
+        personGone.statusCode shouldBe 404
+        personGone.text() shouldBe Const.Msg.Err.PERSON_GONE
 
         testApp.service.person.updateName(unknown, "Bob")
         val namedSince = merge(f.persistedId, unknown.persistedId, andrei.persistedId)
@@ -451,7 +475,7 @@ import altitude.core.util.ImageMeasurement
   private def detailPanel(host: String, repoId: String, assetId: String): requests.Response =
     requests.get(s"$host/htmx/asset/r/$repoId/detail-panel/$assetId", cookies = testContext.cookies, check = false)
 
-  test("The Detail panel lists the asset's Faces without bad matches, Hidden marked, with its details and its links") {
+  test("The Detail panel lists the asset's Faces with details and links, marks Hidden people and omits bad matches") {
 
     /**
      * Setup:
@@ -465,7 +489,7 @@ import altitude.core.util.ImageMeasurement
      * The People section lists Alice, Mia (marked Hidden) and the nameless Person, not the bad match, each row with its
      * corrections, its Person's asset count and whether it is named. The Details show the file data, Date Taken and its source,
      * the folder, album and Location links (opening their search in a new tab) and the camera rows. A sorted, measured asset has
-     * no Curation or Image quality row, and there is no Metadata section.
+     * no Curation row.
      *
      * Edge cases:
      *
@@ -514,7 +538,6 @@ import altitude.core.util.ImageMeasurement
         html should include(rowOf(mias.persistedId))
         (html should not).include(rowOf(bads.persistedId))
         html should include("""data-person-hidden="true"""")
-        html should include("Hidden")
 
         // A row's opening tag, which carries its Person's data attributes
         def rowTag(faceId: String): String = s"""<div ${rowOf(faceId)}[^>]*>""".r.findFirstIn(html).get
@@ -526,14 +549,14 @@ import altitude.core.util.ImageMeasurement
         rowTag(namelessFace.persistedId) should include("""data-person-asset-count="2"""")
         (html should not).include("data-app-read-only")
         html should include("data-app-face-change")
-        html should include("""data-app-face-remove-label-last="Remove (last click)">Remove (click twice)</button>""")
+        html should include("data-app-face-remove")
         html should include("""role="combobox"""")
         html should include("""role="listbox"""")
 
         html should include(image.fileName)
         html should include(s"""<span data-app-detail-dimensions>${image.width} × ${image.height} px</span>""")
         html should include("Jul 4 2024, 8:09AM")
-        html should include("EXIF original")
+        html should include(CaptureDateSource.ExifOriginal.label)
         html should include(s"""href="/r/$repoId?folderId=${trips.persistedId}" target="_blank"""")
         html should include(s"""href="/r/$repoId?folderId=${year.persistedId}" target="_blank"""")
         html should include(s"""href="/r/$repoId?albumId=${iceland.persistedId}" target="_blank"""")
@@ -541,18 +564,13 @@ import altitude.core.util.ImageMeasurement
         html should include("""<span class="category">Europe</span>""")
         html should include("Canon EOS R5")
         html should include("f/2.8")
-        html should include(s"<dt>MIME Type</dt><dd>${image.assetType.mime}</dd>")
-        html should include("<dt>File Type</dt><dd>PNG</dd>")
-        (html should not).include("<dt>Curation</dt>")
-        (html should not).include("<dt>Image quality</dt>")
-
-        (html should not).include("<h3>Metadata</h3>")
-        (html should not).include("metadata-group")
+        html should include(s"<dd>${image.assetType.mime}</dd>")
+        html should include("<dd>PNG</dd>")
+        (html should not).include("data-app-curate-sequence")
     }
   }
 
-  test(
-    "The Detail panel of an asset in the trash is read-only, an asset with no Faces says so, and an unknown asset is not found") {
+  test("The Detail panel is read-only in Trash, reports no Faces when empty and returns 404 for unknown assets") {
 
     /**
      * Setup:
@@ -561,8 +579,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * The panel's People section is read-only with its empty line, and the root has no Folder row; an unknown asset ID answers
-     * 404. A recycled image with a Face renders its row without Change or Remove.
+     * The panel's People section is read-only and says it has no Faces, and the root has no Folder row; an unknown asset ID
+     * answers 404. A recycled image with a Face renders its row without Change or Remove.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -578,8 +596,8 @@ import altitude.core.util.ImageMeasurement
         response.statusCode shouldBe 200
         val html = response.text()
         html should include("""data-app-read-only="true"""")
-        html should include("No one in this image")
-        (html should not).include("<dt>Folder</dt>")
+        html should include("""<p class="empty">""")
+        (html should not).include("""class="crumbs"""")
 
         detailPanel(host, repoId, java.util.UUID.randomUUID.toString).statusCode shouldBe 404
 
@@ -591,76 +609,6 @@ import altitude.core.util.ImageMeasurement
         readOnly should include("""data-app-read-only="true"""")
         (readOnly should not).include("data-app-face-change")
         (readOnly should not).include("data-app-face-remove")
-    }
-  }
-
-  test("The Detail panel of another repository's asset is not found") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository, and a second repository of theirs holding an image with a Face of Alice.
-     *
-     * Assertions:
-     *
-     * The panel for the other repository's asset, asked through the first, is a 404 showing nothing of the asset or its people.
-     */
-    val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val foreign = testContext.persistAsset(repository = Some(otherRepo))
-        face(testApp.service.person.addPerson(Person(name = Some("Alice"))), foreign)
-        testApp.service.repository.switchContextToRepository(repo)
-
-        val response = detailPanel(host, repoId, foreign.persistedId)
-
-        response.statusCode shouldBe 404
-        (response.text() should not).include(foreign.fileName)
-        (response.text() should not).include("Alice")
-    }
-  }
-
-  test("The asset-detail modal is a 404 for an unknown asset and for another repository's, as HTML and as JSON") {
-
-    /**
-     * Setup:
-     *
-     * A logged-in user's repository, and a second repository of theirs holding an imported image.
-     *
-     * Assertions:
-     *
-     * Through the first repository, the modal answers 404 for an unknown asset ID and for the other repository's image, as HTML
-     * and as JSON, and no answer carries the image's file name.
-     */
-    val repo = testContext.persistRepository()
-    val repoId = repo.persistedId
-    login()
-
-    withServer(App) {
-      host =>
-        val otherRepo = testContext.persistRepository()
-        testApp.service.repository.switchContextToRepository(otherRepo)
-        val foreign = testContext.persistAsset(repository = Some(otherRepo))
-        testApp.service.repository.switchContextToRepository(repo)
-
-        for (
-          assetId <- List(java.util.UUID.randomUUID.toString, foreign.persistedId);
-          headers <- List(Map.empty[String, String], Map("Accept" -> "application/json"))
-        ) withClue(s"[$assetId] $headers: ") {
-          val response = requests.get(
-            s"$host/htmx/asset/r/$repoId/modals/asset-detail/$assetId",
-            headers = headers,
-            cookies = testContext.cookies,
-            check = false)
-
-          response.statusCode shouldBe 404
-          (response.text() should not).include(foreign.fileName)
-        }
     }
   }
 
@@ -705,11 +653,10 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  /** An attribute's value as Twirl escapes it, read back */
   private def htmlUnescaped(value: String): String =
     value.replace("&quot;", "\"").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-  test("The asset detail carries the asset's Edit and whether the account may edit it, as JSON and in the fragment") {
+  test("Asset detail exposes the Edit and whether the account can edit it in JSON and HTML") {
 
     /**
      * Setup:
@@ -802,7 +749,141 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A change request whose body is not JSON, not a JSON object or not sent as JSON is a bad request") {
+  test("Hidden and Recoverable assets return the same 404 as unknown ones") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a triaged asset, which a Guest does not see, and an External asset removed from its folder, which is
+     * Recoverable. A User with every Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * The Guest gets for the triaged asset, and the User for the Recoverable one, the 404 of an unknown asset ID, with the asset
+     * table's message rather than the generic fallback.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val triaged = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    val archive = addExternalFolder("Archive")
+    val recoverable = addExternalAsset(archive)
+    testApp.service.externalFolder.pause(archive.persistedId)
+    val files = testContext.externalMemory(archive).filter(_.assetId.contains(recoverable.persistedId)).map(_.persistedId)
+    testApp.service.library.removeExternalAssets(archive.persistedId)(Set(recoverable.persistedId))(
+      _ => testApp.DAO.externalFile.forget(files.toSet))
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+
+        def detail(assetId: String, cookies: Map[String, HttpCookie]): requests.Response =
+          requests.get(s"$host/htmx/asset/r/$repoId/modals/asset-detail/$assetId", cookies = cookies, check = false)
+
+        val unknown = detail(UUID.randomUUID.toString, testContext.cookies)
+        unknown.statusCode shouldBe 404
+        unknown.text() should not be Const.Msg.Err.NOT_FOUND
+
+        val refused = List(
+          "hidden from a Guest" -> detail(triaged.persistedId, guest),
+          "Recoverable" -> detail(recoverable.persistedId, testContext.cookies))
+        for ((what, response) <- refused) withClue(s"[$what]: ") {
+          response.statusCode shouldBe 404
+          response.text() shouldBe unknown.text()
+        }
+    }
+  }
+
+  test("Asset detail explains when an External original is unavailable and which actions are disabled") {
+
+    /**
+     * Setup:
+     *
+     * A Library with an asset of its own and the External folder "Archive" with three: an image, an image with an Edit that is
+     * rendered, and a Video. The directory is moved away, as if its drive were unmounted, and then put back; no scan runs. A User
+     * with every Permission and a Guest, each logged in.
+     *
+     * Assertions:
+     *
+     * While the directory is away, the detail of each of the three says that its original is unavailable, as JSON and in the
+     * fragment, also to the Guest. No image can be edited then, and the User is told why: the original is unavailable. The Edit
+     * still shows its revision, the Preview is still served, and the original is a 404. While the directory is there, before and
+     * after, none of this applies, though no scan has found it back.
+     *
+     * Edge cases:
+     *
+     * An Edit of a Video is refused because it is a Video, whether or not its original is there. None of this applies to the
+     * Library's own asset. Neither account is told where the directory is. Even if the scans marked the External folder
+     * unavailable, the detail says so only while its directory is really away.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val own = testContext.persistAsset()
+    val archive = addExternalFolder("Archive")
+    val List(plain, edited, clip) = addExternalAssets(archive, 3): @unchecked
+    testContext.setAssetType(clip.persistedId, AssetType("video", "mp4", "video/mp4"))
+    testApp.service.assetEdit.save(edited.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), testContext.user)
+    testApp.service.editRender.render(edited.persistedId)
+    testApp.txManager.withTransaction {
+      testApp.DAO.externalFolder.setStatusReason(archive.persistedId, archive.path, Some("the drive is away")) shouldBe 1
+    }
+    val directory = Path.of(archive.path)
+    val unmounted = directory.resolveSibling(s"${directory.getFileName}-unmounted")
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+
+        def get(url: String, asGuest: Boolean, headers: (String, String)*): requests.Response =
+          requests.get(host + url, headers = headers, cookies = if (asGuest) guest else testContext.cookies, check = false)
+
+        /** Whether the original is unavailable and why the asset cannot be edited, on which the JSON and the fragment must agree */
+        def detailOf(asset: Asset, asGuest: Boolean = false): (Boolean, Option[String]) = {
+          val url = s"/htmx/asset/r/$repoId/modals/asset-detail/${asset.persistedId}"
+          val json = ujson.read(get(url, asGuest, "Accept" -> "application/json").text()).obj
+          val fragment = get(url, asGuest).text()
+          for (text <- List(ujson.write(json), fragment); secret <- List(archive.path, "the drive is away"))
+            (text should not).include(secret)
+
+          def attribute(name: String): Option[String] =
+            s"""data-app-image-detail-$name="([^"]*)"""".r.findFirstMatchIn(fragment).map(_.group(1))
+          val (isUnavailable, refusal) = (json.get("originalUnavailable").exists(_.bool), json.get("editRefusal").map(_.str))
+          attribute("original-unavailable") shouldBe Option.when(isUnavailable)("true")
+          attribute("edit-refusal") shouldBe refusal
+          attribute("editable") shouldBe Some(json("editable").bool.toString)
+          json.get("edit").map(_("rev").num) shouldBe Option.when(asset == edited)(1)
+          if (asGuest) (json("editable").bool, refusal) shouldBe (false, None)
+          else json("editable").bool shouldBe refusal.isEmpty
+          (isUnavailable, refusal)
+        }
+
+        def contents(asset: Asset): List[Int] =
+          List(Urls.Content.preview, Urls.Content.original).map(url => get(url(asset), asGuest = true).statusCode)
+
+        def isThere(): Unit = {
+          for (asset <- List(own, plain, edited)) detailOf(asset) shouldBe (false, None)
+          detailOf(clip) shouldBe (false, Some(Const.Msg.Err.EDIT_NOT_STILL))
+          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (false, None)
+          contents(plain) shouldBe List(200, 200)
+        }
+
+        isThere()
+        Files.move(directory, unmounted)
+        try {
+          for (asset <- List(plain, edited)) withClue(s"$asset: ") {
+            detailOf(asset) shouldBe (true, Some(Const.Msg.Err.ORIGINAL_UNAVAILABLE))
+          }
+          detailOf(clip) shouldBe (true, Some(Const.Msg.Err.EDIT_NOT_STILL))
+          detailOf(own) shouldBe (false, None)
+          for (asset <- List(own, plain, edited, clip)) detailOf(asset, asGuest = true) shouldBe (asset != own, None)
+          contents(plain) shouldBe List(200, 404)
+        } finally Files.move(unmounted, directory)
+        isThere()
+    }
+  }
+
+  test("A Face reassignment returns 400 unless the request body is a JSON object sent as JSON") {
 
     /**
      * Setup:

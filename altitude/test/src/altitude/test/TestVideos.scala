@@ -98,13 +98,10 @@ object TestVideos {
     file
   }
 
-  /** One person for three seconds */
   lazy val oneFace: Path = clip(Seq(person("affleck.jpg", 3)))
 
-  /** Two people, one after the other, three seconds each */
   lazy val twoPeopleInSequence: Path = clip(Seq(person("bullock.jpg", 3), person("damon.jpg", 3)))
 
-  /** Two seconds of black, then one person for three seconds */
   lazy val blackLeader: Path = clip(Seq(black(2), person("affleck.jpg", 3)))
 
   /** A clip whose container records when it was made, as the UTC instant 2023-06-09 12:34:56 */

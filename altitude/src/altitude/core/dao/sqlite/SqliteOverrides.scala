@@ -22,9 +22,10 @@ object SqliteOverrides:
    * second is written only when there is one, with no trailing zeros, so a whole second is `yyyy-MM-dd HH:mm:ss` and `date()`
    * reads both. Every writer, test helpers included, must write this canonical form: hand-written statements compare the stored
    * text (`BETWEEN` on a capture-time window), which orders as the times do only while no row carries trailing zeros or a `.0`.
+   * The year is written with its sign (`uuuu`, where `yyyy` is the year of its era), so a time before the year 1 sorts first.
    */
   val DATETIME_FORMATTER: DateTimeFormatter = new DateTimeFormatterBuilder()
-    .appendPattern("yyyy-MM-dd HH:mm:ss")
+    .appendPattern("uuuu-MM-dd HH:mm:ss")
     .optionalStart()
     .appendFraction(ChronoField.NANO_OF_SECOND, 0, 9, true)
     .optionalEnd()
@@ -104,3 +105,12 @@ trait SqliteOverrides:
   override protected val inIdSet: String = "IN (SELECT value FROM json_each(?))"
 
   override protected def idSet(ids: Set[String]): Any = ujson.write(ids)
+
+  // An object element of the array is its JSON text, and the extract of an object or an array in it is that one's
+  override protected def jsonRows(alias: String, columns: List[String], json: Set[String]): String = s"json_each(?) AS $alias"
+
+  override protected def jsonRowColumn(alias: String, column: String): String = s"json_extract($alias.value, '$$.$column')"
+
+  // 128 random bits, spelled as a UUID is
+  override protected def newId: String =
+    List(4, 2, 2, 2, 6).map(bytes => s"hex(randomblob($bytes))").mkString("lower(", " || '-' || ", ")")

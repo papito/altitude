@@ -82,7 +82,7 @@ import altitude.core.service.UserService.TokenCheck
     adminClaims.permissionsIn(importOnly.persistedId) shouldBe Some(Permissions.all)
   }
 
-  test("The token's grants are what the gate reads: a grant removed behind the version map still shows in it") {
+  test("Authorization reads the token's grants while the account version is unchanged") {
 
     /**
      * Setup:
@@ -108,7 +108,7 @@ import altitude.core.service.UserService.TokenCheck
     }
   }
 
-  test("A token below the account's version is rebuilt from the database, keeping its expiry") {
+  test("A token older than the account version is rebuilt from the database with the same expiry") {
 
     /**
      * Setup:
@@ -142,7 +142,7 @@ import altitude.core.service.UserService.TokenCheck
     }
   }
 
-  test("A stale token of a deactivated or deleted account is refused") {
+  test("A stale token for a deactivated or deleted account is refused") {
 
     /**
      * Setup:
@@ -152,8 +152,8 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * Both tokens are refused, renewable as they are, and the refusal clears the session cookie: a rebuild finds no active
-     * account, and the token will never be good again.
+     * Both tokens are refused, though renewable, and the refusal clears the session cookie: a rebuild finds no active account,
+     * and the token will never be good again.
      *
      * Edge cases:
      *
@@ -175,7 +175,7 @@ import altitude.core.service.UserService.TokenCheck
     testApp.service.user.checkToken(deletedToken, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = true)
   }
 
-  test("A token below the revoked-below version is refused; one minted after the revocation is current") {
+  test("Tokens issued after revocation are current and those issued before it are refused") {
 
     /**
      * Setup:
@@ -185,7 +185,7 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * The earlier token is refused, renewable as it is, and a token from a new login checks as current. The refusal leaves the
+     * The earlier token is refused, though renewable, and a token from a new login checks as current. The refusal leaves the
      * session cookie alone, since by then the browser may hold the token the password change minted.
      *
      * Edge cases:
@@ -207,7 +207,7 @@ import altitude.core.service.UserService.TokenCheck
     testApp.service.user.checkToken(deactivatedToken, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = true)
   }
 
-  test("A stale token that cannot be replaced, a Bearer token's, is refused") {
+  test("A stale Bearer token is refused because it cannot be replaced") {
 
     /**
      * Setup:
@@ -228,7 +228,7 @@ import altitude.core.service.UserService.TokenCheck
     testApp.service.user.checkToken(token, renewable = false) shouldBe TokenCheck.Refused(clearsCookie = false)
   }
 
-  test("A token that is not one the server minted is refused") {
+  test("Changed and empty login tokens are refused") {
 
     /**
      * Setup:
@@ -248,7 +248,7 @@ import altitude.core.service.UserService.TokenCheck
     testApp.service.user.checkToken("", renewable = true) shouldBe TokenCheck.Refused(clearsCookie = true)
   }
 
-  test("Granting past the bound is refused with a message; a held grant at the bound still changes") {
+  test("The grant limit blocks new grants with an error and allows updates to existing grants") {
 
     /**
      * Setup:
@@ -257,7 +257,7 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * A grant in the extra Library fails with `IllegalOperationException`, saying the bound, and writes nothing. A grant set
+     * A grant in the extra Library fails with `IllegalOperationException`, naming the bound, and writes nothing. A grant set
      * again in a Library the User holds one in replaces its Permissions.
      */
     val user = testContext.persistUser()
@@ -273,7 +273,7 @@ import altitude.core.service.UserService.TokenCheck
     testContext.grantOf(user, libraries.head.persistedId) shouldBe Some(Permissions.all)
   }
 
-  test("Two grants racing at the bound leave the account at the bound") {
+  test("Concurrent grants cannot exceed the account's grant limit") {
 
     /**
      * Setup:
@@ -301,7 +301,7 @@ import altitude.core.service.UserService.TokenCheck
     } shouldBe RepositoryService.MAX_GRANTS_PER_ACCOUNT
   }
 
-  test("A token at the grant bound fits the session cookie") {
+  test("A token at the grant limit fits the session cookie") {
 
     /**
      * Setup:
@@ -338,7 +338,7 @@ import altitude.core.service.UserService.TokenCheck
     }
   }
 
-  test("A token rebuilt at the version read before a revocation is refused once the revocation lands") {
+  test("A token rebuilt against a version read before revocation is refused after revocation") {
 
     /**
      * Setup:
@@ -362,7 +362,7 @@ import altitude.core.service.UserService.TokenCheck
     testApp.service.user.checkToken(rebuilt, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = false)
   }
 
-  test("A token longer than the cookie's budget is logged at ERROR") {
+  test("A token too large for the session cookie is logged at ERROR") {
 
     /**
      * Setup:

@@ -125,17 +125,21 @@
     --nav-browse-min-width: min(18.5rem, 18vw);
 
     --snackbar-width: 31.25rem;
+    /* The least the successes and warnings narrow to beside the general modal's box, which they lie over where the window
+       leaves less */
+    --snackbar-min-width: 16rem;
     /* A snackbar message's entry and dismiss fade; the script reads it, in ms, to remove the message after the fade */
     --snackbar-exit-duration: 150ms;
-    --person-avatar-size: 4rem;
+    --person-avatar-size: 5rem;
     --detail-cover-size: 2.5rem;
     /* The most height a combobox's listbox takes before it scrolls */
     --listbox-max-height: 16rem;
-    /* The advanced search panel: its width, a Person's cover Face on a chip and in the options, and one calendar month */
+    /* The advanced search panel: its width, and a Person's cover Face on a chip and in the options */
     --search-panel-width: 26rem;
     --search-panel-chip-cover-size: 1.25rem;
     --search-panel-option-cover-size: 1.75rem;
-    --search-panel-month-width: 13.5625rem;
+    /* One month of a date range field's calendar, in the advanced search panel and the History dialog */
+    --calendar-month-width: 13.5625rem;
     /* The corners of a Face highlight's box over Asset detail's media */
     --face-highlight-radius: 0.875rem;
     --merge-arrow-column: 5rem;
@@ -166,6 +170,10 @@
     /* A Watch folder's card on the Import page, and the Watch folder dialog */
     --watch-folder-card-width: 16rem;
     --watch-folder-form-width: 32rem;
+    /* The tallest a list of paths in an External folder's dialog gets before it scrolls */
+    --external-paths-height: 12rem;
+    /* The least height the History dialog's entries keep in a low window, under which its whole body scrolls */
+    --external-history-min-height: 6rem;
     /* The Import history: an Import's node on the timeline and the height of its progress bar */
     --import-node-size: 0.625rem;
     --import-bar-height: 0.625rem;
@@ -194,7 +202,7 @@
     --histogram-green: light-dark(#6fbb63, #6fbb63);
     --histogram-blue: light-dark(#5879f7, #5879f7);
     /* The gradient tracks of the Edit panel's sliders: what each end does to the picture, the neutral at the middle
-       where the slider is 0. Tint's magenta end is `--theme-magenta`'s one use */
+       where the slider is 0 */
     --edit-track-exposure: linear-gradient(to right, var(--shadow-color), var(--theme-neutral-3), var(--theme-neutral-1));
     --edit-track-temperature: linear-gradient(to right, var(--info-color), var(--theme-neutral-3), var(--warning-color));
     --edit-track-tint: linear-gradient(to right, var(--success-color), var(--theme-neutral-3), var(--theme-magenta));
@@ -345,6 +353,27 @@ body {
     outline-offset: 2px;
 }
 
+/* The popover host and the general modal's box are no control: a dialog that names no field opens with the focus on
+   them, a screen reader announces its title, and the first Tab puts the ring on a control. Neither draws a ring on
+   itself, whether a key or the pointer put the focus there. */
+:is(#popoverDialog, #modalContainer > .modal-box):focus {
+    outline: none;
+}
+
+/* A key, in a list of keys or after the label of the button it presses */
+kbd {
+    padding: 0 var(--space-2);
+    border: var(--border-hairline) currentColor;
+    border-radius: var(--radius-small);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+}
+
+/* The "+" between the keys of a shortcut (`Shortcuts.html`) */
+.key-plus {
+    margin-inline: var(--space-3);
+}
+
 .action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
@@ -491,13 +520,17 @@ nav .menu[aria-current="page"] {
     font-weight: var(--font-weight-bold);
 }
 
-/* The Browse cell holds two targets, the Browse link and the Library menu's trigger. The cell's padding is theirs, so each
-   reaches the cell's top and bottom edge and glows on its own hover */
+/* A cell that holds a choice menu: the Browse cell, with two targets, the Browse link and the Library menu's trigger, and
+   Settings, whose trigger is the whole entry. The cell's padding is its targets', so each reaches the cell's top and
+   bottom edge and glows on its own hover */
 nav .menu:has(> [data-choice-menu]) {
     align-self: stretch;
-    min-width: var(--nav-browse-min-width);
     padding: 0;
     gap: 0;
+}
+
+nav .menu.repository {
+    min-width: var(--nav-browse-min-width);
 }
 
 nav .menu:has(> [data-choice-menu]) > a {
@@ -517,7 +550,7 @@ nav .menu > [data-choice-menu], nav .menu .choice-menu-ctrl {
     min-width: 0;
 }
 
-/* The current Library after a dot, cut with an ellipsis, and the caret */
+/* The current choice after a dot, cut with an ellipsis, and the caret: the Library, or the settings page shown */
 nav .nav-menu-trigger {
     display: flex;
     flex: 0 1 auto;
@@ -533,7 +566,7 @@ nav .nav-menu-trigger {
     cursor: pointer;
 }
 
-/* The name is the user's, so it keeps its case */
+/* A name, the user's Library's or a page's, keeps its case */
 nav .nav-menu-trigger .choice {
     max-width: var(--library-name-max-width);
     overflow: hidden;
@@ -606,12 +639,10 @@ nav .context-menu .actions a > span {
 }
 
 /* The quick search cell is as wide as every entry and holds the form at its own width. The rules target the cell's own
-   form, since the advanced search panel beside it holds a form too. The form is the panel's anchor, scoped to its cell
-   because the style guide holds a second nav */
+   form, since the advanced search panel beside it holds a form too. The form is the panel's anchor */
 nav .search {
     flex: 1 1 0;
     padding: 0 var(--space-3);
-    anchor-scope: --search-form;
 }
 
 nav .search > form {
@@ -710,11 +741,11 @@ nav .search > form .filters span:empty {
     display: none;
 }
 
-/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's, with the dev-only Style
-   Guide entry), rounded up to a rem. Below the first, the brand shows its chevron alone, at its content width, its name
-   hidden as `.visually-hidden` hides it, so the link keeps it; the account cell shows its icon alone, whose trigger's
-   name and title keep the username */
-@media (width < 98rem) {
+/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's on User Preferences, whose
+   Settings entry names the page, with the dev-only Style Guide entry), rounded up to a rem. Below the first, the brand
+   shows its chevron alone, at its content width, its name hidden as `.visually-hidden` hides it, so the link keeps it;
+   the account cell shows its icon alone, whose trigger's name and title keep the username */
+@media (width < 112rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -736,7 +767,7 @@ nav .search > form .filters span:empty {
 
 /* Below the second, an entry shows its icon and its count alone. The label stays in the entry's name, hidden as
    `.visually-hidden` hides it, and the entry's title shows it on hover */
-@media (width < 82rem) {
+@media (width < 97rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;
@@ -895,8 +926,8 @@ footer {
     box-shadow: var(--sheen-shadow), var(--lift-shadow);
 }
 
-/* A disabled button is dimmed whole, whatever its variant */
-.action-button:disabled {
+/* A disabled button is dimmed whole, whatever its variant, as one that reads as a link is */
+:is(.action-button, .link-button):disabled {
     opacity: 0.5;
     cursor: default;
 }
@@ -925,6 +956,7 @@ footer {
     color: var(--theme-on-accent);
 }
 
+/* After the variants, so its fill replaces theirs: a small button that keeps its variant's fill declares it again */
 .action-button.small {
     --button-fill: var(--theme-neutral-2);
     padding: var(--space-4) var(--space-5);
@@ -963,6 +995,18 @@ footer {
     background: var(--curate-face) padding-box;
 }
 
+/* A button that reads as a link */
+.link-button {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--theme-primary-text);
+    font-size: var(--font-size-base);
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+    cursor: pointer;
+}
+
 .toggle-group {
     display: flex;
     padding: var(--space-1);
@@ -989,6 +1033,7 @@ footer {
     box-shadow: var(--soft-shadow);
 }
 
+/* What moves, which reduced motion leaves out. The colors and the shadows above change either way */
 @media (prefers-reduced-motion: no-preference) {
     .action-button:hover:not(:disabled) {
         translate: 0 -1px;
@@ -1079,8 +1124,9 @@ footer {
 /* SWITCH */
 /*        */
 
-/* An on/off setting that applies as it is flipped: a `button[role="switch"]` with `aria-checked`, labelled by a
-   `<label for>` whose click flips it natively. The knob slides by the track's width less its height. The off track is a
+/* An on/off setting, applied as it is flipped or sent with its form by a hidden input: a `button[role="switch"]` with
+   `aria-checked`, labelled by a `<label for>` whose click flips it natively.
+   The knob slides by the track's width less its height. The off track is a
    veil of the neutral, which stays visible on the frosted popover surface, where a secondary veil would fade */
 .switch {
     display: inline-grid;
@@ -1338,7 +1384,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     background: hsl(from currentColor h s l / 0.12);
 }
 
-/* The frosted surface every floating panel wears, the popover dialog and the select picker included */
+/* The frosted surface every floating panel wears, the popover dialog and the select picker included. `margin` and
+   `inset` undo the browser's centering of a popover, so the coordinates js/common/anchored-panel.js sets apply */
 .context-menu {
     position: fixed;
     margin: 0;
@@ -1357,6 +1404,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     overflow-y: auto;
 }
 
+/* `display` is set on an open panel alone: a closed one is hidden by the browser's own `display: none`, which any other
+   rule that reaches the panel with a `display` would undo */
 .context-menu:popover-open {
     display: grid;
 }
@@ -1398,8 +1447,14 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     content: "✓";
 }
 
-.context-menu .actions :is(button, a):hover {
+.context-menu .actions :is(button, a):hover:not(:disabled) {
     background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+}
+
+/* Dimmed by its color: at an opacity the line above it, the menu's own, would fade with it */
+.context-menu .actions button:disabled {
+    color: hsl(from currentColor h s l / 0.5);
+    cursor: default;
 }
 
 .context-menu .actions :is(button, a) + :is(button, a) {
@@ -1507,10 +1562,14 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: auto;
 }
 
-/* Successes and warnings: bottom left, over the footer, growing upward */
+/* Successes and warnings: bottom left, over the footer, growing upward. While the general modal is open they keep to the room
+   on the left of its box, which is centered, so that a message after an action in a dialog that stays open, as the History
+   dialog does, hides none of it; down to --snackbar-min-width, at which they lie over its edge. Its box is an anchor only
+   while it is displayed: with no anchor, as in a browser without anchor-size(), the max-width is none */
 #snackbarNotices {
     left: var(--viewport-gap);
     bottom: var(--viewport-gap);
+    max-width: max(var(--snackbar-min-width), (100% - anchor-size(--general-modal-box width)) / 2 - 2 * var(--viewport-gap));
 }
 
 /* The message takes the rest of the row and wraps, a long unbroken path included */
@@ -1598,17 +1657,53 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     }
 }
 
-/* A notice: what a view holds rather than the outcome of an action */
+/* A notice: what a view holds rather than the outcome of an action. Its kind's glyph hangs in the left padding, on the
+   first line, so wrapped lines keep in line with the text: a notice padded otherwise sets the --notice-padding-* that
+   place it */
 .notice {
+    --notice-color: var(--info-color);
+    --notice-padding-block: var(--space-3);
+    --notice-padding-inline: var(--space-5);
+    /* The widest glyph's, the triangle's */
+    --notice-glyph-width: 1.125em;
+    position: relative;
     margin: 0;
-    padding: var(--space-3) var(--space-5);
+    padding: var(--notice-padding-block) var(--notice-padding-inline);
+    padding-left: calc(var(--notice-padding-inline) + var(--notice-glyph-width) + var(--space-4));
     line-height: var(--line-height-text);
     background-color: var(--info-background-color);
+    border: var(--border-hairline) hsl(from var(--notice-color) h s l / 0.6);
     border-radius: var(--radius);
 }
 
+.notice::before {
+    content: "\f05a" / "";
+    position: absolute;
+    top: var(--notice-padding-block);
+    left: var(--notice-padding-inline);
+    width: var(--notice-glyph-width);
+    text-align: center;
+    color: var(--notice-color);
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+}
+
 .notice.warning {
+    --notice-color: var(--warning-color);
     background-color: var(--warning-background-color);
+}
+
+.notice.warning::before {
+    content: "\f071" / "";
+}
+
+.notice.error {
+    --notice-color: var(--error-color);
+    background-color: var(--error-background-color);
+}
+
+.notice.error::before {
+    content: "\f057" / "";
 }
 
 /*             */
@@ -1661,14 +1756,88 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     text-shadow: var(--drop-shadow);
 }
 
+/* A status in words, on a tint of its color and inside an edge of it, which alone say nothing: a Watch folder's, an External
+   folder's, a hidden or discarded Person's. The words are in the text's color, as on any fill of a semantic color: its
+   own is too close to its tint */
+.status-chip {
+    --status-color: var(--theme-neutral-3);
+    padding: var(--chip-padding);
+    border: var(--border-hairline) hsl(from var(--status-color) h s l / 0.6);
+    border-radius: var(--chip-border-radius);
+    background-color: hsl(from var(--status-color) h s l / 0.16);
+    color: var(--theme-neutral-4);
+    font-size: var(--font-size-small);
+    white-space: nowrap;
+}
+
+.status-chip:is(.watching, .available) {
+    --status-color: var(--success-color);
+}
+
+.status-chip.scanning {
+    --status-color: var(--theme-accent);
+}
+
+.status-chip:is(.paused, .on_hold) {
+    --status-color: var(--warning-color);
+}
+
+.status-chip.unavailable {
+    --status-color: var(--error-color);
+}
+
+/* An External folder wherever it has a folder glyph: an eye over the glyph, as its files are only looked at, slashed while its
+   directory cannot be read. The eye lies on a disk of the page's surface, so it reads over the glyph, and out of the flow, so
+   the glyph stays in line with the others. It keeps its color whatever the glyph's says: a viewed scope, a Triaged folder.
+   An External asset's thumbnail has the same eye by itself, as a badge (.external-badge, placed by includes/search_results.css) */
+.external-icon {
+    position: relative;
+}
+
+.external-icon::after, .external-badge::before {
+    content: "\f06e" / "";
+    border-radius: 50%;
+    background-color: var(--theme-neutral-2);
+    color: var(--info-color);
+    font-family: "Font Awesome 5 Free";
+    font-weight: 900;
+    line-height: 1;
+}
+
+.external-icon::after {
+    position: absolute;
+    right: -0.65em;
+    bottom: -0.5em;
+    padding: 0.1em;
+    font-size: 0.55em;
+}
+
+.external-icon.unavailable::after, .external-badge.unavailable::before {
+    content: "\f070" / "";
+}
+
+/* What a screen reader hears of an original that cannot be read, or of the directory beside the icon of its folder */
+.external-badge:not(.unavailable) .away, .external-icon:not(.unavailable) + .visually-hidden .away {
+    display: none;
+}
+
 /*       */
 /* MODAL */
 /*       */
 
+/* The general modal: wider and more padded than the popover dialog, under a taller title bar, over a darker page. A dialog
+   that needs more room sets its own --modal-content-width on #modalContent, which wins over the one inherited from here. The
+   box is centered in the window by its auto margins, which a grid takes on both axes and drops from a box taller than it, so
+   that one starts at the top and scrolls */
 #modalContainer {
+    --modal-content-width: 28rem;
+    --modal-content-padding: var(--space-8);
+    --modal-toolbar-height: 2.75rem;
+    --scrim-color: hsl(from var(--shadow-color) h s l / 0.55);
     position: fixed;
     z-index: 4;
-    padding-top: 100px;
+    display: grid;
+    padding-block: var(--viewport-gap);
     left: 0;
     top: 0;
     width: 100%;
@@ -1686,12 +1855,63 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 
 /* A dialog whose buttons stand on a band of their own, after its body. The body's padding is the only room around it: the
    same under the title's line as over the band, and at the bottom of a dialog with no button. The band has no margin */
-#modalContent:has(.dialog-body) {
+:is(#modalContent, #popoverContent):has(.dialog-body) {
     padding: 0;
 }
 
 .dialog-body {
     padding: var(--modal-content-padding);
+}
+
+/* Cuts the band to the box's lower corners, which the box would do at the cost of the ×'s focus ring. The popover dialog's
+   own overflow cuts it there */
+#modalContent:has(> * > .actions) {
+    overflow: clip;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+}
+
+/* A dialog's color is that of its main action, the last button of its band: the accent, or the warning or the error color.
+   One with no band, or whose last button has no color, takes the accent */
+:is(#modalContainer, #popoverDialog) {
+    --action-color: var(--theme-accent);
+}
+
+:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.warning) {
+    --action-color: var(--warning-color);
+}
+
+:is(#modalContainer, #popoverDialog):has(:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child.error) {
+    --action-color: var(--error-color);
+}
+
+/* The band, a row of buttons that is a child of the dialog's root, from edge to edge in the dialog's color, its buttons in line
+   with the body. A row deeper in the dialog stays inline in its section */
+:is(#modalContent, #popoverContent) > * > .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    padding: var(--space-6) var(--modal-content-padding);
+    background: hsl(from var(--action-color) h s l / 0.1);
+}
+
+/* Equal shares, but for a label that needs more than its share, which stays on one line and takes the rest from the others.
+   Where they do not fit side by side the main action goes under the rest */
+:is(#modalContent, #popoverContent) > * > .actions > .action-button {
+    flex: 1 1 0;
+    white-space: nowrap;
+}
+
+/* The main action is solid, where a warning or an error button is elsewhere a tint of its color */
+:is(#modalContent, #popoverContent) > * > .actions > .action-button:last-child:is(.warning, .error) {
+    --button-fill: var(--action-color);
+    color: var(--theme-on-accent);
+}
+
+/* The popover dialog's ×, Escape and a click outside close it, so it shows no Cancel. The band renders one in either host
+   (includes/dialog_actions), as no dialog says which it opens in */
+#popoverContent > * > .actions > .cancel {
+    display: none;
 }
 
 .modal-box {
@@ -1705,6 +1925,17 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     box-shadow: var(--drop-shadow);
 }
 
+/* The general modal's box wears the popover dialog's frosted surface. The successes and warnings of the snackbar keep beside it,
+   by its anchor name */
+#modalContainer .modal-box {
+    anchor-name: --general-modal-box;
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+
 /* The title, then whatever controls the host adds, then the × */
 .modal-toolbar {
     display: grid;
@@ -1716,6 +1947,9 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     border-bottom: var(--border-hairline) var(--panel-border-color);
 }
 
+/* The ×, padded evenly so its focus ring sits evenly around it; the toolbar's end padding places it. Its negative margin
+   keeps that padding out of the toolbar's height. The glyph sits low in its line box, so the box is trimmed to the
+   x-height and the baseline, which centres it in the ring */
 .close-modal {
     background: none;
     border: 0;
@@ -1724,8 +1958,22 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     font-size: var(--font-size-xl);
     font-weight: var(--font-weight-bold);
     line-height: 1;
-    padding: 0 var(--space-4) 0 0;
+    text-box: trim-both ex alphabetic;
+    padding: var(--space-2);
+    margin-block: calc(-1 * var(--space-2));
     cursor: pointer;
+}
+
+/* The line under the title of either dialog host, in the dialog's color. The end padding puts the × in line with the
+   text of the body */
+:is(#modalContainer .modal-toolbar, #popoverDialog .popover-toolbar) {
+    padding-right: calc(var(--modal-content-padding) - var(--space-2));
+    background: none;
+    border-bottom: var(--border-hairline-dotted) hsl(from var(--action-color) h s l / 0.6);
+}
+
+#modalContainer .close-modal {
+    font-size: var(--font-size-large);
 }
 
 /* An icon toggle in a modal's toolbar, before its ×; it takes the accent while pressed, as the current nav entry does */
@@ -1753,11 +2001,21 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     cursor: default;
 }
 
+/* A title is shown as it is written, in sentence case: a name in it, as "Restore Old drive" has, keeps its own case and
+   letters, and so does a term such as External folder */
 .modal-title {
     padding-left: var(--space-5);
     font-size: var(--font-size-medium);
     font-weight: var(--font-weight-bold);
-    text-transform: capitalize;
+}
+
+/* The title of either dialog host, the general modal's in line with the text of its body */
+:is(#modalContainer, #popoverDialog) .modal-title {
+    font-size: var(--font-size-large);
+}
+
+#modalContainer .modal-title {
+    padding-left: var(--modal-content-padding);
 }
 
 /* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,
@@ -1810,6 +2068,16 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     border-radius: 0;
 }
 
+/* The ×'s place at the toolbar's end, less its own padding */
+#imageDetailModalContainer .modal-toolbar {
+    padding-right: var(--space-2);
+}
+
+/* Its toolbar is barely taller than the ×, and the box can touch the window's top, so the ring is drawn inside it */
+#imageDetailModalContainer .close-modal:focus-visible {
+    outline-offset: -2px;
+}
+
 /* With the Detail or Edit panel open the box fills the viewport, less the side gap, and the panels and the stage share it;
    in fullscreen the box is the whole screen regardless */
 #imageDetailModalContainer:not(:fullscreen) .modal-box:has(#imageDetailView:is([data-app-detail-panel-open], [data-app-edit-panel-open])) {
@@ -1858,7 +2126,6 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: var(--viewport-gap);
     position-try-fallbacks: flip-block, --popover-capped, --popover-capped-above;
     position-try-order: most-height;
-    position-visibility: anchors-visible;
     width: max-content;
     max-width: calc(100vw - 2 * var(--viewport-gap));
     overflow: auto;
@@ -1881,7 +2148,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     grid-template-rows: auto 1fr;
 }
 
-/* With no displayed trigger to anchor to, placed like the general modal host */
+/* With no displayed trigger to anchor to, centered across the window near its top */
 #popoverDialog[data-unanchored] {
     position-area: none;
     position-try-fallbacks: none;
@@ -1906,7 +2173,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    padding: var(--modal-content-padding) 0 0 var(--modal-content-padding);
+    padding-block: var(--space-5);
+    padding-left: var(--modal-content-padding);
 }
 
 /* The toolbar's padding lines the title up with the content, in place of the title's own */
@@ -1922,7 +2190,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 /* `anywhere`, unlike break-word, lowers the min-content width the popover's grid sizes the content by, so a long
    unbroken name wraps */
 #popoverContent {
-    padding: var(--space-4) var(--modal-content-padding) var(--modal-content-padding);
+    padding: var(--modal-content-padding);
     overflow-wrap: anywhere;
 }
 
@@ -1931,12 +2199,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     max-width: 100%;
 }
 
-#popoverContent :is(input, select) {
-    width: 100%;
+/* A form whose body is padded on its own is as wide as one in the padded host, so its fields keep their width */
+#popoverContent > form:has(> .dialog-body) {
+    width: calc(var(--popover-form-width) + 2 * var(--modal-content-padding));
 }
 
-#popoverContent form > button {
-    margin-top: var(--space-5);
+#popoverContent :is(input, select) {
+    width: 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {

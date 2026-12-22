@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -12,7 +11,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class AlbumController(using logger: Logger) extends BaseController:
+class AlbumController extends BaseController:
   private val prefix = "api/album"
 
   @requireLogin()
@@ -25,22 +24,24 @@ class AlbumController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.put(f"/$prefix/r/:repoId/assets")
   def addAssetsToAlbum(repoId: String)(using request: Request): Response[String] =
-    val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
-    logger.trace(s"Adding assets ${assetIds.mkString(", ")} to album $albumId")
-
-    answeringJson(jsonResponse(ujson.Obj("added" -> App.altitude.service.album.addAssets(albumId, assetIds))))
+    answeringJson {
+      val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
+      logger.trace(s"Adding assets ${assetIds.mkString(", ")} to album $albumId")
+      jsonResponse(ujson.Obj("added" -> App.altitude.service.album.addAssets(albumId, assetIds)))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.delete(f"/$prefix/r/:repoId/assets")
   def removeAssetsFromAlbum(repoId: String)(using request: Request): Response[String] =
-    val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
-    logger.trace(s"Removing assets ${assetIds.mkString(", ")} from album $albumId")
-
-    answeringJson(jsonResponse(ujson.Obj("removed" -> App.altitude.service.album.removeAssets(albumId, assetIds))))
+    answeringJson {
+      val (albumId, assetIds) = membershipRequest(unscrubbedJson.get)
+      logger.trace(s"Removing assets ${assetIds.mkString(", ")} from album $albumId")
+      jsonResponse(ujson.Obj("removed" -> App.altitude.service.album.removeAssets(albumId, assetIds)))
+    }
 
   private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =
-    (jsonIn(Api.Field.Album.ALBUM_ID).str, jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet)
+    (uuidOf(jsonIn, Api.Field.Album.ALBUM_ID), uuidsOf(jsonIn, Api.Field.ASSET_IDS))
 
   // Hand-built rather than the model codec: the API is camelCase
   private def toJson(album: Album): ujson.Obj =

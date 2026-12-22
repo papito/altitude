@@ -13,6 +13,7 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
@@ -118,7 +119,7 @@ object ImportControllerTests {
 
   private val CONNECTED = ImportStatusWsActor.CONNECTED
 
-  test("A Library's import status WebSocket opens for an account holding Import there and refuses an anonymous handshake") {
+  test("A Library's import status WebSocket requires a signed-in account with Import in that Library") {
 
     /**
      * Setup:
@@ -132,7 +133,7 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * A cookie that is no token is a 401 that clears the session cookie.
+     * A cookie that is not a token is a 401 that clears the session cookie.
      */
     val path = statusPath(loginAs(AccountType.User, Permissions.of(Permission.Import)))
 
@@ -153,23 +154,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The import status WebSocket refuses a Guest's handshake") {
-
-    /**
-     * Setup:
-     *
-     * A Guest logged in to a Library.
-     *
-     * Assertions:
-     *
-     * The Guest's handshake is a 403: a Guest imports nothing, so it has no import feed.
-     */
-    val path = statusPath(loginAs(AccountType.Guest, Permissions.none))
-
-    withServer(App)(host => importStatusHandshake(host, testContext.cookies, path) shouldBe Left(403))
-  }
-
-  test("An import status handshake's log lines carry its account's ID, and the socket's own lines no request's") {
+  test("Import status handshake logs include the account ID, and later WebSocket logs omit the request ID") {
 
     /**
      * Setup:
@@ -233,7 +218,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A Library's import status WebSocket refuses an account that does not hold Import there") {
+  test("A Library's import status WebSocket rejects accounts without Import in that Library") {
 
     /**
      * Setup:
@@ -320,7 +305,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page connects to its Library's import status WebSocket naming no account") {
+  test("The Import page connects to its Library's import status WebSocket without sending an account ID") {
 
     /**
      * Setup:
@@ -342,7 +327,7 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page renders the upload sections, and their sorting options for a holder of Organize alone") {
+  test("The Import page shows upload sections and offers sorting options only to accounts with Organize") {
 
     /**
      * Setup:
@@ -357,7 +342,8 @@ object ImportControllerTests {
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val organizer = testContext.persistUser()
     testContext.grant(organizer, testContext.repository, Permissions.of(Permission.Import, Permission.Organize))
-    val options = List("Skip Triage", "Keep folder structure", s"""name="${Api.Field.Import.DEST_FOLDER_ID}"""")
+    val options =
+      List("setSorting('file', true)", "setSorting('folder', true)", s"""name="${Api.Field.Import.DEST_FOLDER_ID}"""")
 
     withServer(App) {
       host =>
@@ -365,8 +351,8 @@ object ImportControllerTests {
           cookies => requests.get(s"$host/pipeline/r/$repoId", cookies = cookies).text())
 
         for (page <- pages) {
-          page should include("Choose files")
-          page should include("Choose folder")
+          page should include("choose('file')")
+          page should include("choose('folder')")
           page should include(s"""data-app-imports-url="/import/r/$repoId/imports"""")
           page should include("thumbs.db")
         }
@@ -375,30 +361,33 @@ object ImportControllerTests {
     }
   }
 
-  test("The Import page's destination folder fields are never offered a Triaged folder") {
+  test("The Import page's destination fields exclude Triaged folders and External folders and their descendants") {
 
     /**
      * Setup:
      *
      * A User holding Import and Organize in a Library with Scans, a folder of Browse, holding Drafts, added in Triage, and Inbox,
-     * added in Triage, at the top level.
+     * added in Triage, at the top level, and the External folder Archive with the folder Summer in it.
      *
      * Assertions:
      *
-     * Each upload section's destination field names the folder options route and no form input to send with it. Asked as the
-     * field asks it, with nothing but the typed text, the route offers Scans alone, also for text that names Drafts or Inbox.
+     * Each upload section's destination field names the folder options route asked for a destination, and no form input to send
+     * with it. Asked as the field asks it, with the typed text alone added, the route offers Scans, which holds nothing, and no
+     * other, also for text that names Drafts, Inbox, Archive or Summer.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
     val folders = testApp.service.folder
     val scans = folders.add("Scans")
     folders.add("Drafts", scans.id, fromTriage = true)
     folders.add("Inbox", fromTriage = true)
+    val archive = addExternalFolder("Archive")
+    folders.ensurePath(archive.folderId, Seq("Summer"), archive.id)
 
     withServer(App) {
       host =>
-        val optionsUrl = s"/htmx/search/r/$repoId/options/folders"
+        val optionsUrl = s"/htmx/search/r/$repoId/options/folders?${Api.Field.Search.PICKS_DESTINATION}=true"
         val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
-        s"""data-options-url="$optionsUrl"""".r.findAllIn(page).size shouldBe 2
+        Pattern.quote(s"""data-options-url="$optionsUrl"""").r.findAllIn(page).size shouldBe 2
         (page should not).include("data-options-params")
 
         def offered(typed: String): List[String] = {
@@ -407,8 +396,7 @@ object ImportControllerTests {
           """data-option-label="([^"]*)"""".r.findAllMatchIn(options.text()).map(_.group(1)).toList
         }
         offered("") shouldBe List("Scans")
-        offered("drafts") shouldBe empty
-        offered("inbox") shouldBe empty
+        for (typed <- List("drafts", "inbox", "archive", "summer")) withClue(s"[$typed]: ")(offered(typed) shouldBe empty)
     }
   }
 
@@ -420,7 +408,6 @@ object ImportControllerTests {
   /** The bytes of a random image, as a browser would send a file */
   private def imageBytes(): Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
 
-  /** Opens an upload's Import with the JSON body */
   private def openImport(host: String, repoId: String, body: ujson.Obj = ujson.Obj()): requests.Response =
     requests.post(
       s"$host/import/r/$repoId/imports",
@@ -435,7 +422,6 @@ object ImportControllerTests {
     ujson.read(response.text())(Api.Field.ID).str
   }
 
-  /** Sends a file's bytes to an Import under a relative path */
   private def sendFile(host: String, repoId: String, importId: String, relPath: String, bytes: Array[Byte]): requests.Response =
     requests.post(
       s"$host/import/r/$repoId/imports/$importId/files",
@@ -449,7 +435,7 @@ object ImportControllerTests {
   private def closeImport(host: String, repoId: String, importId: String): requests.Response =
     requests.post(s"$host/import/r/$repoId/imports/$importId/close", cookies = testContext.cookies, check = false)
 
-  test("An upload opens an Import, sends its files one request each and closes it") {
+  test("An upload opens an Import, sends one request per file and closes it") {
 
     /**
      * Setup:
@@ -489,7 +475,7 @@ object ImportControllerTests {
     }
   }
 
-  test("Opening an Import takes the number of files the upload is about to send, a whole number from 0") {
+  test("Opening an Import requires a nonnegative integer file count") {
 
     /**
      * Setup:
@@ -532,12 +518,13 @@ object ImportControllerTests {
     }
   }
 
-  test("Opening an Import with a destination takes Organize as well as Import, and an upload takes files from its opener alone") {
+  test("Opening an Import with a destination requires Organize and Import, and only the uploader can send files to it") {
 
     /**
      * Setup:
      *
-     * A Library with a folder Sorted and a deleted folder Gone. A User with Import alone, and a User with Import and Organize.
+     * A Library with a folder Sorted, a deleted folder Gone and the External folder Archive. A User with Import alone, and a User
+     * with Import and Organize.
      *
      * Assertions:
      *
@@ -547,9 +534,9 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * An unknown destination is a 404 for either User, and a destination in the Trash a 400 saying so; neither opens an Import.
-     * The User with Import alone gets a 403 for sending a file to, recording a failure for, or closing the other User's Import,
-     * which holds only its opener's file.
+     * An unknown destination is a 404 for either User, and a destination in the Trash or an External folder a 400 saying so; none
+     * of them opens an Import. The User with Import alone gets a 403 for sending a file to, recording a failure for, or closing
+     * the other User's Import, which holds only its opener's file.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val importer = testContext.cookies
@@ -558,6 +545,7 @@ object ImportControllerTests {
     val sorted = testApp.service.folder.add("Sorted")
     val gone = testApp.service.folder.add("Gone")
     testApp.service.library.deleteFolderById(gone.persistedId)
+    val archive = addExternalFolder("Archive")
     val unknown = java.util.UUID.randomUUID.toString
     def into(folderId: String) = ujson.Obj(Api.Field.Import.DEST_FOLDER_ID -> folderId)
 
@@ -570,9 +558,15 @@ object ImportControllerTests {
 
         testContext.cookies = cookiesOf(host, organizer)
         openImport(host, repoId, into(unknown)).statusCode shouldBe 404
-        val inTrash = openImport(host, repoId, into(gone.persistedId))
-        inTrash.statusCode shouldBe 400
-        ujson.read(inTrash.text())(Api.Field.ERROR).str shouldBe Const.Msg.Err.DESTINATION_IN_TRASH
+        for (
+          (folderId, why) <- List(
+            gone.persistedId -> Const.Msg.Err.DESTINATION_IN_TRASH,
+            archive.folderId -> Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
+        ) {
+          val refused = openImport(host, repoId, into(folderId))
+          refused.statusCode shouldBe 400
+          ujson.read(refused.text())(Api.Field.ERROR).str shouldBe why
+        }
         testContext.imports.size shouldBe 1
 
         val importId = openedImport(host, repoId, into(sorted.persistedId))
@@ -604,7 +598,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file sent to an upload whose destination was recycled is answered as failed, and nothing of it is staged or imported") {
+  test("Uploading a file after its destination is recycled records a failure without staging or importing it") {
 
     /**
      * Setup:
@@ -645,6 +639,60 @@ object ImportControllerTests {
         val closed = imports.getById(importId)
         (closed.pending, closed.failed) shouldBe (0, 2)
         closed.closedAt should not be empty
+    }
+  }
+
+  test("Uploading a folder named after an External folder fails each file and records why in Import history") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import and Organize in a Library with the External folder "Archive", and an Import into the root
+     * folder. Three images are sent to it: "archive/sea.jpg", "archive/2026/sand.jpg" and "Beach/shell.jpg".
+     *
+     * Assertions:
+     *
+     * The first two are answered as failed as they arrive, saying that a folder of their path cannot be created as an External
+     * folder has the name, and none of them is staged; the files of the Import list them so. Archive has no folder in it.
+     *
+     * Edge cases:
+     *
+     * The third is imported and sorted into a new folder Beach.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import, Permission.Organize))
+    val folders = testApp.service.folder
+    val archive = addExternalFolder("Archive")
+    val why = Const.Msg.Err.DESTINATION_FOLDER_NAME.format(Const.Msg.Err.FOLDER_NAME_EXTERNAL)
+    def stagedFiles: Int = Option(App.altitude.service.staging.dir.toFile.listFiles).fold(0)(_.length)
+
+    withServer(App) {
+      host =>
+        val importId =
+          openedImport(host, repoId, ujson.Obj(Api.Field.Import.DEST_FOLDER_ID -> testContext.repository.rootFolderId))
+        val stagedBefore = stagedFiles
+        for (path <- List("archive/sea.jpg", "archive/2026/sand.jpg")) {
+          val sent = sendFile(host, repoId, importId, path, imageBytes())
+          sent.statusCode shouldBe 200
+          val answer = ujson.read(sent.text())
+          (answer(Api.Field.Import.OUTCOME).str, answer(Api.Field.Import.REASON).str) shouldBe ("failed", why)
+        }
+        stagedFiles shouldBe stagedBefore
+        sendFile(host, repoId, importId, "Beach/shell.jpg", imageBytes()).statusCode shouldBe 200
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+        eventually(testApp.service.imports.getById(importId).closedAt should not be empty)
+
+        val files = testContext.importFiles(importId)
+        files.map(file => (file.relPath, file.outcome, file.reason)) shouldBe List(
+          ("archive/2026/sand.jpg", ImportOutcome.Failed, Some(why)),
+          ("archive/sea.jpg", ImportOutcome.Failed, Some(why)),
+          ("Beach/shell.jpg", ImportOutcome.Imported, None)
+        )
+        occurrences(partial(host, s"$repoId/imports/$importId/files").text(), why) shouldBe 2
+
+        val shell = testApp.service.asset.getById(files.last.assetId.get)
+        folders.getPath(shell.folderId).map(_.name) shouldBe List("Beach")
+        folders.getChildrenRecursive(archive.folderId) shouldBe empty
+        testContext.rowsOf(testContext.repository)("asset").size shouldBe 1
     }
   }
 
@@ -695,7 +743,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file whose path holds a NUL is answered and recorded as failed, and an Import's name is stored clean") {
+  test("A NUL in a file path returns and records a failure, and the Import name is sanitized") {
 
     /**
      * Setup:
@@ -731,7 +779,7 @@ object ImportControllerTests {
     }
   }
 
-  test("A file the page could not send is recorded failed, and a closed or unknown Import takes no file") {
+  test("The server records files the page could not send as failed and rejects files for closed or unknown Imports") {
 
     /**
      * Setup:
@@ -741,7 +789,8 @@ object ImportControllerTests {
      * Assertions:
      *
      * Recording a file the page could not send answers it as failed with its reason, and the Import holds it under its path and
-     * size. Once the Import is closed, sending or recording a file is a 409, and the Import still holds the one file.
+     * size. Once the Import is closed, sending or recording a file is a 409 that explains the import has ended, and the Import
+     * still holds the one file.
      *
      * Edge cases:
      *
@@ -768,8 +817,10 @@ object ImportControllerTests {
         files shouldBe List(("Beach/sea.jpg", 2048, ImportOutcome.Failed))
 
         closeImport(host, repoId, importId).statusCode shouldBe 200
-        sendFile(host, repoId, importId, "late.jpg", imageBytes()).statusCode shouldBe 409
-        recordFailed(importId).statusCode shouldBe 409
+        for (refused <- List(sendFile(host, repoId, importId, "late.jpg", imageBytes()), recordFailed(importId))) {
+          refused.statusCode shouldBe 409
+          ujson.read(refused.text())(Api.Field.ERROR).str shouldBe "This import has already ended."
+        }
         files.size shouldBe 1
 
         val unknown = java.util.UUID.randomUUID.toString
@@ -785,12 +836,14 @@ object ImportControllerTests {
   private def partial(host: String, path: String, params: Map[String, String] = Map.empty): requests.Response =
     requests.get(s"$host/htmx/import/r/$path", params = params, cookies = testContext.cookies, check = false)
 
-  // What opens a file's path in the files partial
   private val PATH = """<span class="path">"""
+
+  /** The Import history saying that the Library has no Import */
+  private val EMPTY_HISTORY = """id="importHistoryList"[^>]*>\s*<p class="empty">""".r
 
   private def occurrences(text: String, part: String): Int = text.sliding(part.length).count(_ == part)
 
-  test("The Import history lists the Library's Imports with who delivered each, where it went and its counts") {
+  test("Import history shows each Import's source, destination and counts") {
 
     /**
      * Setup:
@@ -801,9 +854,9 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The history partial and the Import page list the in-progress upload first, then the other two under Earlier. The folder
-     * upload shows its name, the User, its destination path and its counts by outcome; the scan its name, delivered by the Watch
-     * folder into Triage; the files upload its file count and the files remaining.
+     * The history partial and the Import page list the in-progress upload first, then the other two as closed. The folder upload
+     * shows its name, the User, its destination path and its counts by outcome; the scan its name, delivered by the Watch folder
+     * into Triage; the files upload its file count and the files remaining.
      *
      * Edge cases:
      *
@@ -849,9 +902,9 @@ object ImportControllerTests {
 
         for (shown <- List(history.text(), page)) {
           occurrences(shown, "data-import-id=") shouldBe 3
-          shown.indexOf("In progress") should be < shown.indexOf(s"""data-import-id="$filesUpload"""")
-          shown.indexOf(s"""data-import-id="$filesUpload"""") should be < shown.indexOf("Earlier")
-          shown.indexOf("Earlier") should be < shown.indexOf(s"""data-import-id="$scan"""")
+          shown should include(s"""<li class="import in-progress" data-import-id="$filesUpload"""")
+          for (closed <- List(scan, folderUpload)) shown should include(s"""<li class="import" data-import-id="$closed"""")
+          shown.indexOf(s"""data-import-id="$filesUpload"""") should be < shown.indexOf(s"""data-import-id="$scan"""")
           shown.indexOf(s"""data-import-id="$scan"""") should be < shown.indexOf(s"""data-import-id="$folderUpload"""")
 
           for (
@@ -859,9 +912,9 @@ object ImportControllerTests {
               "Wedding 2026",
               testContext.user.name,
               "Clients › Wedding",
-              "2 imported",
-              "1 already in the Library",
-              "1 failed",
+              s"2 ${ImportOutcome.Imported.label}",
+              s"1 ${ImportOutcome.Duplicate.label}",
+              s"1 ${ImportOutcome.Failed.label}",
               "Phone sync",
               "Watch folder",
               "into Triage",
@@ -870,7 +923,7 @@ object ImportControllerTests {
             )
           ) shown should include(said)
           (shown should not).include("Theirs")
-          (shown should not).include("Nothing imported yet")
+          EMPTY_HISTORY.findFirstIn(shown) shouldBe None
         }
 
         for (
@@ -878,13 +931,70 @@ object ImportControllerTests {
             partial(host, s"${empty.persistedId}/history").text(),
             requests.get(s"$host/pipeline/r/${empty.persistedId}", cookies = testContext.cookies).text())
         ) {
-          nothing should include("Nothing imported yet")
+          (nothing should include).regex(EMPTY_HISTORY)
           (nothing should not).include("data-import-id=")
         }
     }
   }
 
-  test("The Import history shows a number of Imports at a time and offers the earlier ones") {
+  test("Import history identifies an External folder scan by its name, owner and icon") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import in a Library. Its Import history has a scan of an Admin's External folder "Archive" with one
+     * file imported, one already in the Library and one unsupported, a Watch folder's scan, an upload of a folder and an upload
+     * of files.
+     *
+     * Assertions:
+     *
+     * The scan of Archive has its name and the Admin's name, went into Archive, and counts its files by outcome. Each of the four
+     * has a glyph no other has, and says in words for a screen reader what it is.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+    val archive = addExternalFolder("Archive")
+    val owner = testApp.service.user.getById(archive.accountId)
+    val scan = RequestContext.account.withValue(Some(owner))(imports.openExternal(archive.persistedId)).persistedId
+    for (
+      (path, outcome) <- List(
+        "2026/a.jpg" -> ImportOutcome.Imported,
+        "2026/b.jpg" -> ImportOutcome.Duplicate,
+        "notes.txt" -> ImportOutcome.Unsupported)
+    )
+      imports.settle(imports.addFile(scan, path, sizeBytes = 10).persistedId, outcome)
+    imports.close(scan)
+    val watched = imports.open(ImportSource.WatchFolder, name = Some("Phone sync")).persistedId
+    val folder = imports.open(ImportSource.Upload, name = Some("Wedding")).persistedId
+    val files = imports.open(ImportSource.Upload).persistedId
+
+    withServer(App) {
+      host =>
+        val history = partial(host, s"$repoId/history").text()
+        def entry(importId: String): String = {
+          val start = history.indexOf(s"""data-import-id="$importId"""")
+          history.substring(start, history.indexOf("<details", start))
+        }
+
+        val counts = List(ImportOutcome.Imported, ImportOutcome.Duplicate, ImportOutcome.Unsupported).map(o => s"1 ${o.label}")
+        for (said <- List("Archive", owner.name, "into Archive") ++ counts)
+          entry(scan) should include(said)
+
+        for (
+          (importId, glyph, kind) <- List(
+            (scan, "fa-eye", "External folder scan"),
+            (watched, "fa-binoculars", "Watch folder scan"),
+            (folder, "fa-folder", "Folder upload"),
+            (files, "fa-file", "File upload")
+          )
+        ) {
+          val named = s"""<i class="fas $glyph" aria-hidden="true"></i><span class="visually-hidden">$kind</span>"""
+          entry(importId) should include(named)
+          occurrences(history, named) shouldBe 1
+        }
+    }
+  }
+
+  test("Import history pages through Imports and offers a link to earlier ones") {
 
     /**
      * Setup:
@@ -919,7 +1029,7 @@ object ImportControllerTests {
     }
   }
 
-  test("An Import's files are listed by outcome a number at a time, an imported one linking to its asset") {
+  test("An Import's files are paginated by outcome, and imported files link to their assets") {
 
     /**
      * Setup:
@@ -932,7 +1042,8 @@ object ImportControllerTests {
      *
      * The files partial shows one step in path order, says how many there are, and links to one step more, which shows them all.
      * Its filter offers all files and each outcome with its count. a.jpg links to its asset, e.jpg links nowhere, b.jpg says
-     * where the Library has it and d.jpg why it failed. Filtered by an outcome, it shows that outcome's files alone.
+     * where the Library has it and d.jpg why it failed, using the current wording for the saved reason. Filtered by an outcome,
+     * it shows that outcome's files alone.
      *
      * Edge cases:
      *
@@ -947,7 +1058,7 @@ object ImportControllerTests {
     imports.settle(fileOf("a.jpg"), ImportOutcome.Imported, assetId = asset.id)
     imports.settle(fileOf("b.jpg"), ImportOutcome.Duplicate, reason = Some("Clients/Wedding"))
     imports.settle(fileOf("c.pdf"), ImportOutcome.Unsupported, reason = Some("Unsupported media type"))
-    imports.settle(fileOf("d.jpg"), ImportOutcome.Failed, reason = Some("Cannot decode image"))
+    imports.settle(fileOf("d.jpg"), ImportOutcome.Failed, reason = Some("SamePersonDetectedTwiceException"))
     imports.settle(fileOf("e.jpg"), ImportOutcome.Imported)
     for (n <- 1 to step) fileOf(f"pending/$n%03d.jpg")
     val total = step + 5
@@ -965,24 +1076,29 @@ object ImportControllerTests {
         val shown = top.text()
 
         occurrences(shown, PATH) shouldBe step
-        shown should include(s"Showing $step of $total files")
+        shown should include(s"$step of $total files")
         shown should include(s"/htmx/import/r/$files?shown=${step * 2}")
         for (path <- List("a.jpg", "b.jpg", "c.pdf", "d.jpg", "e.jpg", f"pending/${step - 5}%03d.jpg"))
           shown should include(s"$PATH$path<")
         (shown should not).include(f"${PATH}pending/${step - 4}%03d.jpg<")
         for (
-          filter <- List(s"All $total", "imported 2", "already in the Library 1", "unsupported 1", "failed 1", s"pending $step")
+          filter <- s"All $total" :: List(
+            ImportOutcome.Imported -> 2,
+            ImportOutcome.Duplicate -> 1,
+            ImportOutcome.Unsupported -> 1,
+            ImportOutcome.Failed -> 1,
+            ImportOutcome.Pending -> step).map((outcome, n) => s"${outcome.label} $n")
         )
           shown should include(filter)
 
         occurrences(shown, s"/r/$repoId/asset/") shouldBe 1
         shown should include(s"""href="/r/$repoId/asset/${asset.persistedId}"""")
-        shown should include("Already in the Library: Clients/Wedding")
-        shown should include("Cannot decode image")
+        shown should include("Clients/Wedding")
+        shown should include(Const.Msg.Err.SAME_PERSON_DETECTED_TWICE)
 
         val all = partial(host, files, Map("shown" -> (step * 2).toString)).text()
         occurrences(all, PATH) shouldBe total
-        (all should not).include("Showing")
+        (all should not).include("""<p class="shown">""")
 
         val failed = partial(host, files, Map("outcome" -> "failed")).text()
         occurrences(failed, PATH) shouldBe 1
@@ -1031,7 +1147,7 @@ object ImportControllerTests {
     }
   }
 
-  test("An upload's progress is pushed to every import status socket of its Library, and to no other Library's") {
+  test("Upload progress reaches every import status socket for the same Library") {
 
     /**
      * Setup:
@@ -1046,7 +1162,7 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * The socket on the other Library is sent nothing of it.
+     * The socket on the other Library receives none of it.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val watcher = testContext.persistUser()

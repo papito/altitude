@@ -11,7 +11,7 @@ import altitude.core.util.JsonCodec
 
 @DoNotDiscover class PermissionsTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Each Permission keeps its bit, in the order the UI lists them") {
+  test("Permission bit positions match the order shown in the UI") {
 
     /**
      * Setup:
@@ -36,7 +36,7 @@ import altitude.core.util.JsonCodec
     )
   }
 
-  test("A set of Permissions is the mask of their bits, and a mask with any other bit is refused") {
+  test("A Permission set encodes as a bitmask and rejects unknown bits") {
 
     /**
      * Setup:

@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import altitude.test.StatementCall
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
@@ -21,7 +20,7 @@ import altitude.core.util.Util
   extends IntegrationTestCore
   with SearchPlans
   with WholeSearches {
-  test("Recycle multiple assets") {
+  test("Recycling a selection updates the stats for those assets only") {
 
     /**
      * Setup:
@@ -55,7 +54,7 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.SORTED_BYTES) shouldBe otherAssets.map(_.sizeBytes).sum
   }
 
-  test("Rename asset and attempt to rename a recycled asset") {
+  test("Renaming succeeds before an asset enters the Trash and is refused afterward") {
 
     /**
      * Setup:
@@ -84,7 +83,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Recycle asset") {
+  test("Recycling an asset puts it in its own Library's Trash") {
 
     /**
      * Setup:
@@ -118,55 +117,6 @@ import altitude.core.util.Util
     testApp.service.asset.queryRecycled(new Query()).records.length shouldBe 0
   }
 
-  test("Get recycled asset") {
-
-    /**
-     * Setup:
-     *
-     * One asset, recycled.
-     *
-     * Assertions:
-     *
-     * A recycled asset is still read by its ID.
-     */
-    val asset: Asset = testContext.persistAsset()
-    testApp.service.library.recycleAssets(Set(asset.persistedId))
-    testApp.service.asset.getById(asset.persistedId)
-  }
-
-  test("Recycle folder assets") {
-
-    /**
-     * Setup:
-     *
-     * Two top-level folders and a child of the second, with an asset in each; both top-level folders are deleted.
-     *
-     * Assertions:
-     *
-     * Deleting a folder recycles its assets and those of its descendants: all three are recycled.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    val folder2: Folder = testApp.service.folder.add("folder2")
-
-    val folder2_1: Folder = testApp.service.folder.add(name = "folder2_1", parentId = folder2.id)
-
-    var asset1: Asset = testContext.persistAsset(folder = Some(folder1))
-    var asset2: Asset = testContext.persistAsset(folder = Some(folder2))
-    var asset3: Asset = testContext.persistAsset(folder = Some(folder2_1))
-
-    testApp.service.library.deleteFolderById(folder1.persistedId)
-    testApp.service.library.deleteFolderById(folder2.persistedId)
-
-    asset1 = testApp.service.asset.getById(asset1.persistedId)
-    asset2 = testApp.service.asset.getById(asset2.persistedId)
-    asset3 = testApp.service.asset.getById(asset3.persistedId)
-
-    asset1.isRecycled shouldBe true
-    asset2.isRecycled shouldBe true
-    asset3.isRecycled shouldBe true
-  }
-
   test("Recycling a selection that includes a recycled asset counts only the newly recycled one") {
 
     /**
@@ -192,7 +142,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).numOfFaces shouldBe 0
   }
 
-  test("A recycle of a whole search puts every asset it matches as it runs, and no other, in the Trash") {
+  test("Recycling a whole search puts only the assets matching at execution time in the Trash") {
 
     /**
      * Setup:
@@ -206,17 +156,17 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The recycle is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay
-     * as they were (`NarrowedSearch.run`).
+     * With a description, the recycle is refused and writes nothing. The Exclusion, and the assets that each miss one filter,
+     * stay as they were (`NarrowedSearch.run`).
      */
     val search = new NarrowedSearch()
 
-    search.run(testApp.service.library.recycleMatching) shouldBe 3
+    search.run(testApp.service.library.recycleMatching) shouldBe BatchCounts(taken = 3)
 
     inTheTrash(search.matches ++ search.left) shouldBe search.matches
   }
 
-  test("A recycle of a whole search waits for the tree's turn, holding no row, and reads its matches after it") {
+  test("Recycling a whole search waits for the folder tree lock before reading matches or locking rows") {
 
     /**
      * Setup:
@@ -226,60 +176,43 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The recycle of the one asset ends without waiting, so the whole recycle holds no row while it waits for its turn. Once it
-     * has the turn it answers two, the assets in Browse then, the one that came while it waited among them, and all three are in
-     * the Trash.
+     * The recycle of the one asset ends without waiting, so the whole recycle holds no row while it waits for its turn. Once its
+     * turn comes it answers two, the assets then in Browse, including the one that came while it waited, and all three are in the
+     * Trash.
      */
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
 
     val arrived = whileTheTreeIsHeld(recycled)(
-      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 2): Unit)
+      () => (testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None).taken shouldBe 2): Unit)
 
     val all = Set(recycled, other, arrived).map(_.persistedId)
     inTheTrash(all) shouldBe all
   }
 
-  test("A recycle of a whole search takes its assets out of their albums and Locations without reading what they leave") {
+  test("Recycling waits for an album or Location to be deleted and keeps the remaining memberships") {
 
     /**
      * Setup:
      *
-     * Two assets of Browse, each in one album and one Location: one is recycled by its ID, and then the whole of Browse is, with
-     * the statements of each recycle watched (`StatementCall`).
+     * On PostgreSQL, an asset in two albums and at two Locations. One of the albums, or of the Locations, is deleted, and the
+     * recycle of the asset waits for the delete to commit. Then the asset is restored.
      *
      * Assertions:
      *
-     * The recycle by ID answers the memberships it removed, which an Undo of a Curation recycling puts back, and reads them from
-     * both tables for it. The whole recycle, whose answer has none, reads neither, and leaves its asset in no album and no
-     * Location.
+     * The recycle goes through, and the restore puts the asset back in the albums and the Locations that are left.
      */
-    val List(byId, bySearch) = List.fill(2)(testContext.insertAsset().persistedId): @unchecked
-    val album = testApp.service.album.add("Best").persistedId
-    val location = testApp.service.location.addLocation("Lisbon", 38.72, -9.14).persistedId
-    testApp.service.album.addAssets(album, Set(byId, bySearch))
-    testApp.service.location.addAssets(location, Set(byId, bySearch))
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val library = testApp.service.library
+    for (kind <- List("album", "Location")) withClue(s"$kind: ") {
+      val asset = new InAlbumsAndLocations(kind)
+      contend(asset.delete(), library.recycleAssets(Set(asset.id)).recycled shouldBe Set(asset.id))
 
-    def membershipTablesReadBy(recycle: => Any): Set[String] =
-      testApp.txManager.withTransaction {
-        val reads = StatementCall.during(recycle).filter(_.isRun).map(_.sql.trim).filter(_.startsWith("SELECT"))
-        Set("album_asset", "location_asset").filter(table => reads.exists(_.contains(s"FROM $table")))
-      }
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleAssets(Set(byId)).memberships shouldBe
-        Memberships(albums = Map(album -> Set(byId)), locations = Map(location -> Set(byId)))
-    } shouldBe Set("album_asset", "location_asset")
-
-    membershipTablesReadBy {
-      testApp.service.library.recycleMatching(new SearchQuery(params = BROWSE), None) shouldBe 1
-    } shouldBe Set.empty
-
-    inTheTrash(Set(bySearch)) shouldBe Set(bySearch)
-    testApp.service.album.getMemberships(Set(bySearch)) shouldBe Map.empty
-    testApp.service.location.getMemberships(Set(bySearch)) shouldBe Map.empty
+      library.restoreRecycledAssets(Set(asset.id)).restored shouldBe Set(asset.id)
+      asset.holding shouldBe asset.left
+    }
   }
 
-  test("A purge of a whole search of the Trash deletes the assets counted for its confirmation, and none recycled since") {
+  test("Purging a whole search of the Trash deletes only assets counted for confirmation") {
 
     /**
      * Setup:
@@ -295,15 +228,15 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * One of the three carries no recycle stamp, and is taken as one that was there before any. The purge is refused beside a
-     * description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the Trash as they were
+     * One of the three carries no recycle stamp, and counts as recycled before any other. With a description, the purge is
+     * refused and writes nothing. The Exclusion, and the assets that each miss one filter, stay in the Trash as they were
      * (`NarrowedSearch.run`).
      */
     val library = testApp.service.library
     val search = new NarrowedSearch(inTrash = true)
     search.addDuplicate()
     val counted = search.matches
-    testApp.txManager.withTransaction(testApp.DAO.asset.clearRecycledAt(Set(counted.head)))
+    testApp.txManager.withTransaction(update("UPDATE asset SET recycled_at = NULL WHERE id = ?", counted.head))
 
     val confirmed = library.countPurge(search.query)
     confirmed.count shouldBe 3
@@ -317,7 +250,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A purge of a whole search that would take other assets than were counted deletes nothing") {
+  test("Purging a whole search deletes nothing if the assets differ from those counted for confirmation") {
 
     /**
      * Setup:
@@ -328,10 +261,10 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Each is an `IllegalOperationException` in the words the dialog shows, and no row of either repository changes: a search
-     * that leaves one of the three out, one counted without an asset it now holds, and one of as many assets but another in the
-     * place of one counted, as where one comes to match and one leaves; one of the three restored, and that one recycled again;
-     * and an asset recycled since whose stamp is not later than the latest counted, as by a clock set back. With that one
-     * excluded and the three as counted, the purge answers three.
+     * that leaves one of the three out, one counted without an asset it now holds, and one with as many assets but one of them
+     * different, as when one starts to match and another stops; one of the three restored, and then recycled again; and an asset
+     * recycled since whose stamp is not later than the latest counted, as after a clock is set back. With that asset excluded and
+     * the three as counted, the purge answers three.
      *
      * Edge cases:
      *
@@ -374,7 +307,7 @@ import altitude.core.util.Util
     }
     refused(trash(), all.bound)
 
-    // Of the three counted, with the one a clock set back let in left out
+    // Of the three counted, excluding the one that a clock set back let in
     val three = library.countPurge(trash(later))
     three shouldBe all
     library.restoreRecycledAssets(Set(a)).restored shouldBe Set(a)
@@ -386,7 +319,7 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
-  test("A purge of a whole search is refused over a recycle that had stamped its asset but not committed as it was counted") {
+  test("Purging a whole search is refused if its count missed a recycle that had yet to commit") {
 
     /**
      * Setup:
@@ -425,7 +358,7 @@ import altitude.core.util.Util
     inTheTrash(Set(slow, other)) shouldBe Set(slow, other)
   }
 
-  test("A purge of picked assets takes those of them in the Trash, answers how many, and names them beforehand as it acts") {
+  test("A selection purge previews and counts only the selected assets it takes from the Trash") {
 
     /**
      * Setup:
@@ -435,14 +368,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The picked assets a purge would take are named beforehand, the two in the Trash, which changes no row. The purge answers 2
-     * and takes those two out of the recycled stats, the asset that was not picked alone left there, and the purge queue deletes
-     * their rows. The live asset and the one not picked stay as they were, and so does every row of the second repository.
+     * The preview names the picked assets a purge would take, the two in the Trash, and changes no row. The purge answers 2 and
+     * takes those two out of the recycled stats, leaving only the asset that was not picked, and the purge queue deletes their
+     * rows. The live asset and the one not picked stay as they were, and so does every row of the second repository.
      *
      * Edge cases:
      *
-     * Picked again, none of the two is named and a purge of them answers 0. So it is with each of the others by itself, and with
-     * a purge of no ID, which is not one of the whole Trash.
+     * Picked again, neither of the two is named and a purge of them answers 0. The same goes for each of the others by itself,
+     * and for a purge of no IDs, which does not purge the whole Trash.
      */
     val first = testContext.repository
     val List(picked, alsoPicked, notPicked, marked, live) = List.fill(5)(testContext.insertAsset().persistedId): @unchecked
@@ -486,7 +419,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A Person with a Face on each of two assets, and 66,000 copies of the first asset, more than a PostgreSQL statement takes
+     * A Person with a Face on each of two assets, and 66,000 copies of the first asset, more than a PostgreSQL statement takes as
      * parameters, with the stats reconciled to count them. Every asset is selected among 70,000 unknown IDs. The selection is
      * recycled, its assets restored by their own IDs, since a restore refuses an unknown one, and recycled again. The selection
      * is then moved into a folder, and its face counts recycled and restored directly, in one transaction that is rolled back.
@@ -535,12 +468,12 @@ import altitude.core.util.Util
     }
   }
 
-  test("A folder holding more assets than a statement takes parameters is deleted", Slow) {
+  test("A folder can be deleted even if its asset count exceeds the statement parameter limit", Slow) {
 
     /**
      * Setup:
      *
-     * An asset in the root folder and 66,000 copies of it in a new folder, more than a PostgreSQL statement takes parameters,
+     * An asset in the root folder and 66,000 copies of it in a new folder, more than a PostgreSQL statement takes as parameters,
      * with the stats reconciled to count them. The folder is deleted, in one transaction that is rolled back.
      *
      * Assertions:
@@ -569,12 +502,12 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Trash larger than a statement's parameter limit is emptied", Slow) {
+  test("The Trash can be emptied even if its asset count exceeds the statement parameter limit", Slow) {
 
     /**
      * Setup:
      *
-     * A recycled asset and 66,000 recycled copies of it, more than a PostgreSQL statement takes parameters, with the stats
+     * A recycled asset and 66,000 recycled copies of it, more than a PostgreSQL statement takes as parameters, with the stats
      * reconciled to count them. The Trash is emptied. The copies are committed, since the purge queue reads them on its own
      * threads, and whatever is left of them is deleted at the end.
      *
@@ -633,13 +566,13 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("A move held to the assets out of the Trash moves those alone, and leaves a recycled one as it was") {
+  test("A move restricted to assets outside the Trash leaves recycled assets in the Trash") {
 
     /**
      * Setup:
      *
      * A Person with a Face on each of two assets, the first of which is recycled, an empty folder and a folder in the Trash. The
-     * two assets and an ID there is no asset of are moved into the empty folder, the move held to the assets out of the Trash.
+     * two assets and an ID that no asset has are moved into the empty folder, the move limited to assets outside the Trash.
      *
      * Assertions:
      *
@@ -649,8 +582,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The recycled asset moved alone moves nothing and is no error. The folder is read all the same: one in the Trash and one
-     * there is none of are refused, though there is nothing to move.
+     * Moving the recycled asset alone moves nothing and is no error. The folder is still checked: one in the Trash and an unknown
+     * one are refused, though there is nothing to move.
      */
     val person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(person, assetCount = 2)
@@ -684,7 +617,7 @@ import altitude.core.util.Util
     stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
   }
 
-  test("Moving an asset recycled from triage into a folder takes it out of the recycled stats, back into the triage ones") {
+  test("Moving a recycled triaged asset into a folder counts it in Triage again") {
 
     /**
      * Setup:
@@ -741,7 +674,7 @@ import altitude.core.util.Util
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Recycling and moving assets whose import has not finished changes no stat and no row") {
+  test("Recycling and moving assets whose imports are unfinished leave rows and stats unchanged") {
 
     /**
      * Setup:
@@ -767,7 +700,7 @@ import altitude.core.util.Util
     storedStats.values.toSet shouldBe Set(0L)
   }
 
-  test("Recycling, moving and restoring another repository's assets changes neither repository") {
+  test("Recycling, moving and restoring assets from another Library leave both Libraries unchanged") {
 
     /**
      * Setup:

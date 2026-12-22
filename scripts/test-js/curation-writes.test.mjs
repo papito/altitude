@@ -12,7 +12,7 @@ globalThis.window = globalThis
 
 const { Const } = await import("../../altitude/static/js/constants.js")
 
-test("A write with no answer, or a gateway's, may have been saved; an answer of the server's saved nothing", () => {
+test("A timeout or gateway error leaves a write's outcome uncertain, while a server rejection confirms no save", () => {
     // axios: a timeout, a dropped or reset connection
     assert.equal(isOutcomeUnknown({ code: "ECONNABORTED", message: "timeout of 60000ms exceeded" }), true)
     assert.equal(isOutcomeUnknown({ code: "ERR_NETWORK", message: "Network Error" }), true)
@@ -24,6 +24,6 @@ test("A write with no answer, or a gateway's, may have been saved; an answer of 
     }
 })
 
-test("The client waits longer than the server's write limit, 45 s", () => {
+test("The client waits longer than the server's 45-second write limit", () => {
     assert.ok(Const.http.requestTimeoutMs > 45_000)
 })

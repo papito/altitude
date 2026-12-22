@@ -10,6 +10,7 @@ import altitude.test.{
 }
 import java.util.HexFormat
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.{ CountDownLatch, TimeUnit }
 import java.util.concurrent.atomic.AtomicReference
 import org.apache.commons.dbutils.QueryRunner
@@ -72,9 +73,9 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Whether the suite's tests run the real Scene models. Off, a fixture import carries no Scene embedding, so its frames pair by
-   * the hash alone, sparing about 0.75 s an import. The models open when the switch is first turned on, so one that fails to open
-   * fails the suite or test with its own error.
+   * Whether the suite's tests run the real Scene models. When off, a fixture import carries no Scene embedding, so its frames
+   * pair by hash only, saving about 0.75 s per import. The models open when the switch is first turned on, so one that fails to
+   * open fails the suite or test with its own error.
    */
   protected def usesSceneModels: Boolean = false
 
@@ -88,7 +89,7 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Whether the suite's tests embed descriptions with the real SigLIP 2 text tower. Off, a description has no embedding. The
+   * Whether the suite's tests embed descriptions with the real SigLIP 2 text tower. When off, a description has no embedding. The
    * tower opens on the first description embedded with the switch on.
    */
   protected def usesDescribeModel: Boolean = false
@@ -102,7 +103,8 @@ abstract class IntegrationTestCore
           "with TestAltitudeApp.build")
   }
 
-  // The suites of a bundle run one after another, so the switches set here are this suite's alone until afterAll turns them off
+  // The suites of a bundle run one after another, so the switches set here affect only this suite until afterAll turns them
+  // off
   override def beforeAll(): Unit = {
     if (usesSceneModels) sceneModels.turnOn() else sceneModels.turnOff()
     if (usesDescribeModel) describeModel.turnOn() else describeModel.turnOff()
@@ -120,7 +122,7 @@ abstract class IntegrationTestCore
   /** Runs `f` with the real Scene models on, for one test of a suite that leaves them off, and puts the switch back as it was */
   def withSceneModels[T](f: => T): T = withSwitchOn(sceneModels)(f)
 
-  /** Runs `f` with the Scene embedder refusing every image as a closed one does, as during a stop whose drain ran out */
+  /** Runs `f` with the Scene embedder refusing every image as a closed one does, as during a stop whose drain timed out */
   def withSceneEmbedderClosed[T](f: => T): T = sceneModels.closedWhile(f)
 
   /** Runs `f` with the real Describe model on, for one test of a suite that leaves it off, and puts the switch back as it was */
@@ -163,19 +165,21 @@ abstract class IntegrationTestCore
   def amongManyUnknownIds(ids: Set[String]): Set[String] =
     ids ++ (1 to 70000).map(n => f"unknown-$n%028d")
 
-  /** Replaces the repository's `files` directory with a plain file, so storing any asset of the repository fails */
-  def breakFileStore(repository: Repository): Unit = {
-    val files =
-      java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, Const.DataStore.FILES)
+  /**
+   * Replaces the repository's `files` directory, or another `directory` of its store, with a plain file, so storing any file
+   * there fails
+   */
+  def breakFileStore(repository: Repository, directory: String = Const.DataStore.FILES): Unit = {
+    val files = java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory)
     org.apache.commons.io.FileUtils.deleteDirectory(files.toFile)
     java.nio.file.Files.createDirectories(files.getParent)
     java.nio.file.Files.createFile(files): Unit
   }
 
-  /** Puts the repository's `files` directory back after [[breakFileStore]] */
-  def restoreFileStore(repository: Repository): Unit =
-    java.nio.file.Files.delete(
-      java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, Const.DataStore.FILES))
+  /** Puts the directory of the repository's store back after [[breakFileStore]] */
+  def restoreFileStore(repository: Repository, directory: String = Const.DataStore.FILES): Unit =
+    java.nio.file.Files
+      .delete(java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory))
 
   def switchContextUser(user: User): Unit = {
     testApp.service.user.switchContextToUser(user)
@@ -186,7 +190,7 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Moves the assets into the folder, out of the trash too, and then sorts them out of triage: a fixture's sorted assets in a
+   * Moves the assets into the folder, out of the Trash too, and then sorts them out of triage: a fixture's sorted assets in a
    * folder of the test's choosing, which a sort alone never picks
    */
   def sortIntoFolder(assetIds: Set[String], folderId: String): Unit = {
@@ -223,8 +227,8 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * How long a test waits for a thread it started, or a holder for its release, before it fails rather than hang: the test
-   * database's `lock_timeout` is 0, so a lock wait has no end of its own
+   * How long a test waits for a thread it started, or a holder for its release, before it fails rather than hanging: the test
+   * database's `lock_timeout` is 0, so a lock wait never ends by itself
    */
   val THREAD_WAIT_SECONDS = 60
 
@@ -281,7 +285,7 @@ abstract class IntegrationTestCore
       }
 
       Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
-        // A second that failed before it waited is its own reason
+        // If the second failed before it waited, its failure is the reason
         if (!thread.isAlive) secondFailure.get.foreach(throw _)
         secondIsWaiting shouldBe true
       }
@@ -295,6 +299,26 @@ abstract class IntegrationTestCore
     }
     withClue("The first still runs: ")(firstThread.isAlive shouldBe false)
     firstFailure.get.foreach(throw _)
+  }
+
+  /** A new asset in two albums and at two Locations; [[delete]] deletes one of the `kind`, "album" or "Location" */
+  final class InAlbumsAndLocations(kind: String) {
+    val id: String = testContext.insertAsset().persistedId
+    private val albums =
+      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id))._1.persistedId)
+    private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
+    locations.foreach(testApp.service.location.addAssets(_, Set(id)))
+    private val gone = if (kind == "album") albums.head else locations.head
+
+    /** The albums and Locations that [[delete]] leaves */
+    val left: Set[String] = (albums ++ locations).toSet - gone
+
+    def delete(): Unit =
+      if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+
+    /** The albums and Locations that hold the asset now */
+    def holding: Set[String] =
+      testApp.service.album.getMemberships(Set(id)).keySet ++ testApp.service.location.getMemberships(Set(id)).keySet
   }
 
   /**
@@ -373,6 +397,65 @@ abstract class IntegrationTestCore
     holderFailure.get.foreach(throw _)
   }
 
+  /**
+   * On PostgreSQL, [[whileHolding]] for work whose transactions run on threads the test cannot name (a scan): runs `first` in a
+   * transaction of its own and holds it open while `work` starts and waits on a lock that `first` holds ([[backendsWaitingOn]]),
+   * then while each of `meanwhile` starts, on a thread of its own in a transaction of its own, and waits on a lock too. Then lets
+   * `first` commit. Returns what `work` came to and what each of `meanwhile` threw. One of `meanwhile` that ends without waiting
+   * fails the test.
+   */
+  def workWhileHolding[T](first: => Unit)(work: => scala.concurrent.Future[T])(
+      meanwhile: (() => Unit)*): (T, List[Option[Throwable]]) = {
+    require(testApp.dataSourceType == Const.DbEngineName.POSTGRES, "Row locks to wait on are PostgreSQL's")
+    val holding = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    val holderPid = new AtomicReference[AnyRef]()
+    val (holder, holderFailure) = onAnotherThread {
+      testApp.txManager.withTransaction {
+        first
+        holderPid.set(backendPid())
+        holding.countDown()
+        holdUntil(release)
+      }
+    }
+    val others = scala.collection.mutable.ListBuffer[(Thread, AtomicReference[Option[Throwable]])]()
+
+    try {
+      holding.await(30, TimeUnit.SECONDS) shouldBe true
+      val working = work
+      Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+        backendsWaitingOn(holderPid.get) shouldBe 1
+      }
+      meanwhile.zipWithIndex.foreach {
+        (other, index) =>
+          val backend = new AtomicReference[Option[AnyRef]](None)
+          val started = onAnotherThread {
+            testApp.txManager.withTransaction {
+              backend.set(Some(backendPid()))
+              other()
+            }
+          }
+          others += started
+          Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
+            (backend.get.exists(waitsOnLock) || !started._1.isAlive) shouldBe true
+          }
+          if (!backend.get.exists(waitsOnLock)) {
+            started._2.get.foreach(throw _)
+            fail(s"Writer ${index + 1} ended without waiting on a lock")
+          }
+      }
+      release.countDown()
+
+      others.foreach(other => joined(other._1))
+      (scala.concurrent.Await.result(working, 60.seconds), others.map(_._2.get).toList)
+    } finally {
+      release.countDown()
+      others.foreach(_._1.join(THREAD_WAIT_SECONDS * 1000L))
+      holder.join(THREAD_WAIT_SECONDS * 1000L)
+      holderFailure.get.foreach(throw _)
+    }
+  }
+
   /** The context repository's Faces whose Person is merged away: none, as no path leaves a Face on one */
   def facesOfPeopleMergedAway: List[Map[String, AnyRef]] =
     testApp.txManager.asReadOnly {
@@ -428,9 +511,10 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * On PostgreSQL, two of the context repository's assets, the first of a higher ID and a higher checksum but earlier in the
+   * On PostgreSQL, two of the context repository's assets, the first with a higher ID and a higher checksum but earlier in the
    * table's physical order, so a sequential scan reaches them in the opposite order of a read by an index, whether by ID (the
-   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two are so
+   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two qualify.
+   * Each writer of the test picks its read with `SET LOCAL enable_<scan> = off`.
    */
   def assetsOutOfIdOrder(): (Asset, Asset) = {
     val assets = scala.collection.mutable.ListBuffer[Asset]()
@@ -457,20 +541,24 @@ abstract class IntegrationTestCore
 
   /**
    * Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`, `UPDATE`) on the row of `table` with the ID until the
-   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, a new row's own not being known beforehand. On PostgreSQL
-   * the refusal can carry a `sqlState` (`40P01`, as a deadlock's victim fails) and hold for the first such statement only
-   * (`once`), so a transaction run again gets through. A run killed before its cleanup leaves the trigger behind in PostgreSQL's
-   * test database, which keeps its schema between runs, so the next call there replaces it.
+   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, since a new row's own ID is not known beforehand. A table
+   * whose rows have no `id` of their own is matched by their `key` column, as `recoverable_asset` by `asset_id`, and so is an
+   * `INSERT` given one, as `external_history` by `external_folder_id`. On PostgreSQL the refusal can carry a `sqlState` (`40P01`,
+   * as a deadlock's victim fails) and hold for the first such statement only (`once`), so a transaction run again gets through. A
+   * run killed before its cleanup leaves the trigger behind in PostgreSQL's test database, which keeps its schema between runs,
+   * so the next call there replaces it.
    */
   protected def refuse(
       event: String,
       table: String,
       rowId: String,
       sqlState: Option[String] = None,
-      once: Boolean = false): () => Unit = {
+      once: Boolean = false,
+      key: String = "id"): () => Unit = {
     val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
     require(isPostgres || (sqlState.isEmpty && !once), "Only PostgreSQL refuses with a SQLState or once")
-    val row = if (event == "INSERT") s"NEW.asset_id = '$rowId'" else s"OLD.id = '$rowId'"
+    val row =
+      if (event != "INSERT") s"OLD.$key = '$rowId'" else s"NEW.${if (key == "id") "asset_id" else key} = '$rowId'"
     val (create, drop) =
       if (isPostgres) {
         val raise = s"RAISE EXCEPTION 'Refused by the test'${sqlState.fold("")(state => s" USING ERRCODE = '$state'")};"
@@ -496,11 +584,40 @@ abstract class IntegrationTestCore
     () => testApp.txManager.withTransaction(drop.foreach(update(_)))
   }
 
+  /** Recycles the assets as a recycle by ID does, but leaves the covers on their Faces, as when moving the covers off them fails */
+  protected def recycledHoldingCovers(assetIds: Set[String]): Unit = {
+    val allowMovingCovers =
+      refuse("UPDATE OF cover_face_id", "person", testContext.repository.persistedId, key = "repository_id")
+    try testApp.service.library.recycleAssets(assetIds): Unit
+    finally allowMovingCovers()
+  }
+
+  /**
+   * The covers of the people that were moved off the Faces of assets in the Trash or of Recoverable assets: the Person, the cover
+   * they had, the one given
+   */
+  protected def coversMovedOf(people: Person*): Set[(String, String, Option[String])] = testApp.txManager.asReadOnly {
+    query(
+      "SELECT person_id, face_id, given_face_id FROM recoverable_cover WHERE repository_id = ?",
+      testContext.repository.persistedId)
+      .map(row => (row("person_id").toString, row("face_id").toString, Option(row("given_face_id")).map(_.toString)))
+      .filter((personId, _, _) => people.exists(_.id.contains(personId)))
+      .toSet
+  }
+
   /** Runs `f` with the Setting saved as `value`, and saves its default back afterwards, so the other suites see the seed */
   def withSetting[T](name: String, value: String)(f: => T): T = {
     testApp.settings.save(Map(name -> value))
     try f
-    finally testApp.settings.save(Map(name -> testApp.settings.current.default(name)))
+    finally testApp.settings.save(Map(name -> testApp.settings.defaults.default(name)))
+  }
+
+  /** Deletes the overrides of the test's Libraries from the database, then reloads the Settings from it */
+  def deleteOverrides(): Unit = {
+    testApp.txManager.withTransaction {
+      testContext.repositories.foreach(repo => update("DELETE FROM setting_override WHERE repository_id = ?", repo.persistedId))
+    }
+    testApp.settings.load()
   }
 
   /**

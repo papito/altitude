@@ -1,7 +1,8 @@
 /**
- * A combobox of the advanced search panel (folder, people, Locations), hand-built on the ARIA
- * combobox pattern as `face-combobox.js` is; focus stays in the input throughout. The fields differ
- * only in their markup's data attributes.
+ * A combobox of the advanced search panel (folder, people, Locations) and of a destination folder (the
+ * Import page's uploads, the Watch folder form), hand-built on the ARIA combobox pattern as
+ * `face-combobox.js` is; focus stays in the input throughout. The fields differ only in their markup's
+ * data attributes.
  *
  * The server matches and renders the options; the component only places them, minus the ones
  * already chosen, each with an element ID scoped to its listbox, since several comboboxes on a page
@@ -10,7 +11,7 @@
  */
 import { Const } from "../../constants.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
-import { getHttpErrorMessage, http } from "../../http/client.js"
+import { http } from "../../http/client.js"
 
 // How long typing pauses before the options are requested
 const LOAD_DELAY_MS = 150
@@ -19,7 +20,7 @@ const LOAD_DELAY_MS = 150
 const MORE_PLACEHOLDER = "add…"
 
 const NO_MATCH = "No matches"
-const NOTHING_TO_CHOOSE = "Nothing to choose"
+const NOTHING_TO_CHOOSE = "No options available."
 
 const OPTION = '[role="option"]'
 const CHIP = `[${Const.attributes.optionId}]`
@@ -257,7 +258,8 @@ export function filterCombobox() {
 
                     isLoading = false
                     console.error(
-                        `Error loading the options of ${this.optionsUrl}: ${getHttpErrorMessage(error)}`,
+                        `Error loading the options of ${this.optionsUrl}`,
+                        error,
                     )
                     showErrorSnackBar("Could not load the options")
                 }

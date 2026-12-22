@@ -4,7 +4,6 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
 
-/** Assets' Edits, in the context repository */
 trait AssetEditDao extends BaseDao[AssetEdit]:
 
   /** None when the asset was never edited */
@@ -14,8 +13,8 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
   def getForUpdate(assetId: String): Option[AssetEdit]
 
   /**
-   * The asset's first Edit. The caller holds the asset's lock (`AssetDao.lockUnpurged`), which every save takes first, so no
-   * other first save inserts it meanwhile.
+   * The asset's first Edit. The caller holds the asset's lock (`AssetDao.lockUnpurged`), which every save takes before the Edit,
+   * so no other first save inserts it meanwhile.
    */
   def insert(edit: AssetEdit, accountId: String): Unit
 
@@ -31,5 +30,14 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
   /** Records the edit version whose edited images are stored, and the highest image revision the asset has used */
   def setRendered(assetId: String, editVersion: Int, lastRev: Int): Unit
 
+  /**
+   * Has the asset's Edit be rendered again, as its original is another one now, whose edited size is that given, or not known for
+   * one that no Edit changes; how many rows changed
+   */
+  def setToRender(assetId: String, editedSize: Option[(Int, Int)]): Int
+
   /** The assets whose Edit's edit version is not rendered */
   def pendingRenders(): List[String]
+
+  /** Those of the assets whose Edit's edit version is not rendered, in one statement however many they are */
+  def pendingRendersOf(assetIds: Set[String]): List[String]

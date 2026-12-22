@@ -4,20 +4,25 @@
 
 @(location: Location, title: String)
 
-@* A deleted category leaves its Locations at the top level; neither kind owns the assets it points to. *@
+@* A deleted category leaves its Locations at the top level; neither kind owns the assets it points to. The bare x-data serves
+   Cancel's Alpine handler *@
 <div id="deleteLocation"
+     x-data
      data-app-fragment="modal"
      data-app-modal-title="@{title}"
      data-app-dialog-return-focus="#addLocationBtn"
      data-app-success-event="LOCATION_DELETED_EVENT"
      data-app-success-detail='@{ujson.Obj("id" -> location.persistedId)}'>
+  <div class="dialog-body">
   @if(location.kind == LocationKind.Category) {
-    <p>Its Locations move to the top level.</p>
+    <p>Delete category <strong>"@{location.name}"</strong>? Its Locations will move to the top level, and their assets will not
+      be affected.</p>
+  } else {
+    <p>Delete Location <strong>"@{location.name}"</strong>?</p>
   }
-  <button type="button" class="action-button error"
+  </div>
+  @includes.html.dialog_actions() {<button type="button" class="action-button error"
           hx-target="this" hx-swap="none"
           hx-delete="@Urls.Location.delete()"
-          hx-vals='@{ujson.Obj("id" -> location.persistedId)}'>
-    Delete "<strong>@{location.name}</strong>" (its assets are not affected)
-  </button>
+          hx-vals='@{ujson.Obj("id" -> location.persistedId)}'>Delete</button>}
 </div>

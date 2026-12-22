@@ -24,7 +24,7 @@ import altitude.core.service.FaceRecognitionService.meanNormalized
 
   private val threshold = 0.55
 
-  test("The normalized mean of two unit vectors is a unit vector equidistant from both, and of one vector is itself") {
+  test("The normalized mean is a unit vector equidistant from two inputs and equals a single input") {
 
     /**
      * Setup:
@@ -48,7 +48,7 @@ import altitude.core.service.FaceRecognitionService.meanNormalized
     meanNormalized(Seq(a)).toSeq shouldBe a.toSeq
   }
 
-  test("A detection joins the first cluster within the threshold, in descending quality, else starts one") {
+  test("Detections are processed in descending quality and join the first cluster within the threshold or start a new one") {
 
     /**
      * Setup:
@@ -86,7 +86,7 @@ import altitude.core.service.FaceRecognitionService.meanNormalized
     FaceRecognitionService.cluster(Seq(a, c, b), features, _.quality, threshold) shouldBe List(Cluster(b, List(b, c, a)))
   }
 
-  test("Clusters whose centroids are within the threshold are merged, the higher-quality one absorbing the other") {
+  test("When cluster centroids are within the threshold, the higher-quality cluster absorbs the other") {
 
     /**
      * Setup:

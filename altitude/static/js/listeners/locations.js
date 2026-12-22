@@ -8,6 +8,7 @@ import {
     reloadLocationList,
 } from "../common/location-list.js"
 import { showSuccessSnackBar } from "../common/snackbar.js"
+import { reloadLocationRows } from "../search-results/location-rows.js"
 import { runSearch } from "../search-results/search.js"
 
 /**
@@ -31,11 +32,11 @@ export function registerLocationListeners(app) {
             // In Browse, a name a Triaged Location holds adds nothing: that Location enters Browse
             // instead, where it was, so the pin and the Category the form asked for are dropped
             if (event.detail?.adopted) {
-                const kept = event.detail.categoryId
-                    ? "It kept its pin and Category."
-                    : "It kept its pin and stays at the top level."
+                const name = `“${event.detail.name}”`
                 showSuccessSnackBar(
-                    `Triaged Location "${event.detail.name}" already existed and is now in Browse. ${kept}`,
+                    event.detail.categoryId
+                        ? `${name} is now in Browse with the same pin and Category.`
+                        : `${name} is now in Browse at the top level, with the same pin.`,
                 )
             }
         },
@@ -49,17 +50,21 @@ export function registerLocationListeners(app) {
             // As a Location's add: a triaged Category of the name enters Browse instead
             if (event.detail?.adopted) {
                 showSuccessSnackBar(
-                    `Triaged Category "${event.detail.name}" already existed and is now in Browse`,
+                    `“${event.detail.name}” is now available in Browse.`,
                 )
             }
         },
     )
 
+    // Which cells name the Location or Category is not known here, so every loaded cell's Location
+    // row is read again
     document.body.addEventListener(Const.events.locationRenamed, async () => {
+        reloadLocationRows()
         await reloadLocationList(repoId())
     })
 
     document.body.addEventListener(Const.events.locationMoved, async () => {
+        reloadLocationRows()
         await reloadLocationList(repoId())
     })
 
@@ -70,9 +75,10 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets may now be in no Location, one of the Triage summary's counts and a TODO
-            // row's badge; which assets were in it is not known here, so every loaded cell's row is
-            // read again
+            // Its assets lose it, and may now be in no Location, one of the Triage summary's counts and
+            // a TODO row's badge; which assets were in it is not known here, so every loaded cell's
+            // rows are read again
+            reloadLocationRows()
             app.reloadTriage()
 
             await reloadLocationList(repoId())
@@ -142,7 +148,7 @@ export function registerLocationListeners(app) {
     )
 
     // What the dialog added: `added` is the server's count, and `assetIds` the picked assets it was of.
-    // Over a whole search it names none, so every loaded cell's TODO row is read again
+    // Over a whole search it names none, so every loaded cell's rows are read again
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {

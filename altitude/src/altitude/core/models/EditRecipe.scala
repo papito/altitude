@@ -11,7 +11,7 @@ final case class EditCrop(x: Double, y: Double, w: Double, h: Double)
 object EditRecipe:
   val VERSION = 1
 
-  // Before `Identity`, whose curve it is
+  // Initialize this before `Identity`, which uses it during construction.
   val IDENTITY_CURVE: List[(Double, Double)] = List((0.0, 0.0), (1.0, 1.0))
 
   /** The Edit that changes nothing, with the Crop tool's default settings; reverting to the original saves it */

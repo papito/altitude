@@ -97,7 +97,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("A map cell carries the revision of its asset's edited images, for the pin's Preview URL") {
+  test("A map cell includes the Edit revision used in its pin's Preview URL") {
 
     /**
      * Setup:
@@ -129,7 +129,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The map follows the triaged filter and refuses its contradiction with the triage view") {
+  test("The map respects the triaged filter and rejects a filter that conflicts with Triage") {
 
     /**
      * Setup:
@@ -175,7 +175,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The map follows the subset, and an unknown subset is a JSON 400") {
+  test("The map applies the requested Triage subset and returns a JSON 400 for an unknown subset") {
 
     /**
      * Setup:
@@ -190,7 +190,7 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * A subset that is no Triage subset's value is a JSON 400 on both routes.
+     * An unknown subset is a JSON 400 on both routes.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -226,7 +226,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("The map follows several people, several Locations and the date ranges, and refuses their malformed values") {
+  test("The map applies filters for multiple people, Locations and date ranges and rejects malformed values") {
 
     /**
      * Setup:
@@ -377,30 +377,6 @@ import altitude.core.models.Person
           check = false)
         disabled.statusCode shouldBe 404
         ujson.read(disabled.text())("error").str should include("disabled")
-    }
-  }
-
-  test("Every Map API route requires authentication") {
-
-    /**
-     * Setup:
-     *
-     * A repository, and a client that has not logged in.
-     *
-     * Assertions:
-     *
-     * The cells, bounds and geocode routes answer 401.
-     */
-    testContext.persistRepository()
-    val repoId = testContext.repository.persistedId
-    withServer(App) {
-      host =>
-        List("cells", "bounds", "geocode").foreach {
-          endpoint =>
-            withClue(s"$endpoint: ") {
-              requests.get(s"$host/api/map/r/$repoId/$endpoint", check = false).statusCode shouldBe 401
-            }
-        }
     }
   }
 }

@@ -1,6 +1,7 @@
 package altitude.core.util
 
 import java.io.InputStream
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -23,6 +24,9 @@ object Sha256:
     val digest = Digest()
     digest.update(stream)
     digest.hex()
+
+  /** One digest of a set of texts, as of the IDs of some assets, whatever the order they are read in */
+  def ofSet(texts: Iterable[String]): String = hex(texts.toList.sorted.mkString(",").getBytes(StandardCharsets.UTF_8))
 
   /** Fed its bytes in pieces, as they come; not thread-safe, as the `MessageDigest` under it is not */
   final class Digest:

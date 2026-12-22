@@ -92,11 +92,13 @@ export function createSelectedAssetsStore() {
             )
         },
 
-        /** "12 selected", "All 1234 selected", "All 1234 but 3 selected" */
         get label() {
-            return this.isAll
-                ? `All ${this.allLabel} selected`
-                : `${this.size} selected`
+            if (!this.isAll) {
+                return `${this.size} selected`
+            }
+            const except =
+                this.excludedCount > 0 ? ` except ${this.excludedCount}` : ""
+            return `All ${resultsTotal().label} selected${except}`
         },
 
         /**

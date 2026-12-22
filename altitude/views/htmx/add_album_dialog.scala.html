@@ -3,9 +3,10 @@
 
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj())
 
-@* A validation response replaces this form, keeping its values and errors. *@
+@* A validation response replaces this form, keeping its values and errors. The bare x-data serves Cancel's Alpine handler. *@
 <form action="#"
       id="addAlbum"
+      x-data
       data-app-fragment="modal"
       data-app-modal-title="Add album"
       data-app-dialog-autofocus-selector="#field@{ Api.Field.Album.NAME }"
@@ -16,7 +17,7 @@
       hx-trigger="submit"
       hx-json-enc>
 
-    <div>
+    <div class="dialog-body">
         <input type="text"
                id="field@{ Api.Field.Album.NAME }"
             @if(fieldErrors.contains(Api.Field.Album.NAME)) {
@@ -33,4 +34,5 @@
             <div class="error">@{ fieldErrors(Api.Field.Album.NAME) }</div>
         }
     </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Add</button>}
 </form>

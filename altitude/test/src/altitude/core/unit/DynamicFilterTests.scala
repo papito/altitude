@@ -43,7 +43,7 @@ import altitude.core.util.Query.QueryParam
     placeholders(sql) shouldBe 2
   }
 
-  test("An IN parameter of strings binds its set as one value") {
+  test("An IN filter binds a set of strings as one value") {
 
     /**
      * Setup:
@@ -65,16 +65,16 @@ import altitude.core.util.Query.QueryParam
     placeholders(postgres) shouldBe 1
   }
 
-  test("An IN parameter of other values binds every value") {
+  test("An IN filter binds each non-string value separately") {
 
     /**
      * Setup:
      *
-     * A query with an IN parameter of three widths, and one of a string and a number.
+     * Two IN queries, one with three widths and one with a string and a number.
      *
      * Assertions:
      *
-     * Each renders as an IN list with one placeholder per value.
+     * The rendered lists bind one placeholder per value.
      */
     val widths = render(new Query(params = Map("width" -> Query.IN(Set[Any](10, 20, 30)))))
     widths.contains("asset0.width IN (?, ?, ?)") shouldBe true
@@ -85,7 +85,7 @@ import altitude.core.util.Query.QueryParam
     placeholders(mixed) shouldBe 2
   }
 
-  test("A single-value IN collapses to an equality, as the query model defines it") {
+  test("An IN filter with one value becomes an equality filter") {
 
     /**
      * Setup:
@@ -134,16 +134,16 @@ import altitude.core.util.Query.QueryParam
     thrown.getMessage.contains("not_a_column") shouldBe true
   }
 
-  test("A negated parameter is an error rather than being silently dropped") {
+  test("Filter binding rejects negated parameters") {
 
     /**
      * Setup:
      *
-     * Two queries with a negated parameter: a NOT_EQUALS and a NOT_IN of two values.
+     * Queries using negated equality and membership.
      *
      * Assertions:
      *
-     * Both fail to render instead of quietly turning into their positive form.
+     * Both queries fail to render so callers cannot accidentally run the corresponding positive query.
      */
     intercept[IllegalArgumentException](render(new Query(params = Map("folder_id" -> Query.NOT_EQUALS("f1")))))
     intercept[IllegalArgumentException](render(new Query(params = Map("id" -> Query.NOT_IN(Set[Any]("a", "b"))))))

@@ -50,7 +50,7 @@ import altitude.core.util.ImageUtil
 
   private def near(expected: Double, tolerance: Double = 1e-4) = (be >= (expected - tolerance)).and(be <= (expected + tolerance))
 
-  test("The tone steps follow the spec: white balance, exposure, black and white points, shadows, highlights, gamma, contrast") {
+  test("Tone adjustments produce the expected sRGB values") {
 
     /**
      * Setup:
@@ -92,7 +92,7 @@ import altitude.core.util.ImageUtil
     channel(identity.copy(contrast = -100), 0.25) should near(0.25 + 0.85 * (1.0 / 3 - 0.25))
   }
 
-  test("The curve is a monotone cubic through its points, held flat outside them, and the tables read it between entries") {
+  test("The monotone cubic tone curve stays flat beyond its endpoints and interpolates between table entries") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.util.ImageUtil
     EditRenderer.lookup(tables(1), 2.0) shouldBe tables(1)(4095).toDouble
   }
 
-  test("Saturation, vibrance, vignette and grain follow the spec") {
+  test("Saturation, vibrance, vignette, and grain match the expected calculations") {
 
     /**
      * Setup:
@@ -161,7 +161,7 @@ import altitude.core.util.ImageUtil
     (0 until 50).map(i => EditRenderer.hash(i, i * 3)).foreach(h => h should ((be >= 0.0).and(be <= 1.0)))
   }
 
-  test("The geometry turns, mirrors, warps and inverts the warp as the spec says") {
+  test("The geometry rotates and mirrors points and the inverse warp recovers the original positions") {
 
     /**
      * Setup:
@@ -192,7 +192,7 @@ import altitude.core.util.ImageUtil
     }
   }
 
-  test("The renderer meets the shared vectors, which agree with the spec where it is checked by hand") {
+  test("The renderer matches the shared fixtures and their independently calculated values") {
 
     /**
      * Setup:
@@ -315,12 +315,12 @@ import altitude.core.util.ImageUtil
     }
   }
 
-  test("The identity Edit gives back the image, and the output is the edited size") {
+  test("An identity Edit returns the original image at its original size") {
 
     /**
      * Setup:
      *
-     * A 7 × 5 image of a color per pixel, rendered with the identity, and an Edit cropping it.
+     * A 7 × 5 image with a distinct color per pixel, rendered with the identity, and an Edit cropping it.
      *
      * Assertions:
      *
@@ -341,7 +341,7 @@ import altitude.core.util.ImageUtil
     List(source, output, croppedOutput).foreach(_.release())
   }
 
-  test("The composed warp samples the frame where the inverse warp says, and is transparent where that is outside it") {
+  test("The composed warp uses inverse coordinates and leaves areas outside the source frame transparent") {
 
     /**
      * Setup:
@@ -394,12 +394,12 @@ import altitude.core.util.ImageUtil
     outside should be > 5
   }
 
-  test("Rotate, flip and crop place each pixel where the frame has it") {
+  test("Rotate, flip, and crop place each pixel at the expected output position") {
 
     /**
      * Setup:
      *
-     * A 6 × 4 image of a color per pixel.
+     * A 6 × 4 image with a distinct color per pixel.
      *
      * Assertions:
      *
@@ -429,8 +429,7 @@ import altitude.core.util.ImageUtil
     same(quarter, source.submat(0, 2, 3, 6))
   }
 
-  test(
-    "A file renders as its upright image does, its EXIF orientation and the Edit's turn made one, and a JPEG decoded small for a small output") {
+  test("File rendering combines EXIF orientation with the Edit and can decode a JPEG at a smaller size") {
 
     /**
      * Setup:
@@ -449,7 +448,7 @@ import altitude.core.util.ImageUtil
     val upright = ImageUtil.orient(stored, 6)
     for (recipe <- List(identity, identity.copy(rotate = 90, flipH = true), identity.copy(rotate = 270, flipV = true)))
       withClue(s"[${recipe.rotate} ${recipe.flipH} ${recipe.flipV}]: ") {
-        val fromFile = EditRenderer.render(oriented, recipe, None)
+        val fromFile = EditRenderer.render(Files.readAllBytes(oriented), recipe, None)
         val fromImage = rendered(upright, recipe)
         (fromFile.width, fromFile.height) shouldBe (fromImage.width, fromImage.height)
         val difference = new Mat()
@@ -466,7 +465,7 @@ import altitude.core.util.ImageUtil
       ImageUtil.jpegSize(Files.readAllBytes(oriented)).map(_.swap) shouldBe Some((upright.width, upright.height))
       val decoded = Imgcodecs.imread(file.toString)
       val recipe = identity.copy(exposure = 0.2)
-      val small = EditRenderer.render(file, recipe, Some(300))
+      val small = EditRenderer.render(Files.readAllBytes(file), recipe, Some(300))
       val reference = rendered(decoded, recipe, Some(300))
       (small.width, small.height) shouldBe (300, 200)
       (reference.width, reference.height) shouldBe (300, 200)
@@ -481,7 +480,7 @@ import altitude.core.util.ImageUtil
     /**
      * Setup:
      *
-     * A 6 × 6 image of a color per pixel with Straighten 90, outside the slider's range but allowed by the case class.
+     * A 6 × 6 image with a distinct color per pixel and Straighten 90, outside the slider's range but allowed by the case class.
      *
      * Assertions:
      *
@@ -515,7 +514,7 @@ import altitude.core.util.ImageUtil
     }
   }
 
-  test("A long edge caps the output, and a scale below a half shrinks the image before the warp") {
+  test("The renderer caps the output's long edge and downsamples before warping below half scale") {
 
     /**
      * Setup:
@@ -546,7 +545,7 @@ import altitude.core.util.ImageUtil
     (whole.width, whole.height) shouldBe (4000, 100)
   }
 
-  test("Vignette darkens the corners and leaves the center, and grain is the same for a given output size") {
+  test("Vignette darkens the corners without affecting the center and grain is repeatable at a given output size") {
 
     /**
      * Setup:
@@ -580,7 +579,7 @@ import altitude.core.util.ImageUtil
     pixel(grained, 7, 3).head.toDouble shouldBe expected +- 1.0
   }
 
-  test("Auto-straighten answers the Straighten that levels lines drawn at 2.7°, and nothing where no lines agree") {
+  test("Auto-level corrects lines at 2.7° and returns no correction when lines disagree") {
 
     /**
      * Setup:
@@ -608,11 +607,11 @@ import altitude.core.util.ImageUtil
     try {
       Imgcodecs.imwrite(file.toString, drawing) shouldBe true
       Imgcodecs.imwrite(blank.toString, new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255))) shouldBe true
-      EditRenderer.autoStraightenAngle(file, identity).get should near(2.7, 0.2)
-      EditRenderer.autoStraightenAngle(blank, identity) shouldBe None
+      EditRenderer.autoStraightenAngle(Files.readAllBytes(file), identity).get should near(2.7, 0.2)
+      EditRenderer.autoStraightenAngle(Files.readAllBytes(blank), identity) shouldBe None
       for (portrait <- List("people/affleck.jpg", "people/bullock.jpg")) withClue(portrait) {
         val path = java.nio.file.Paths.get(getClass.getResource(s"/import/$portrait").toURI)
-        EditRenderer.autoStraightenAngle(path, identity) shouldBe None
+        EditRenderer.autoStraightenAngle(Files.readAllBytes(path), identity) shouldBe None
       }
     } finally {
       Files.deleteIfExists(file)

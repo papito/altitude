@@ -21,7 +21,7 @@ import altitude.core.models.MapCells
 import altitude.core.models.NamedPath
 import altitude.core.models.SceneModel
 import altitude.core.models.SearchFilterNames
-import altitude.core.models.Settings
+import altitude.core.models.SettingType
 import altitude.core.models.TriageSummary
 import altitude.core.models.UserMetadataField
 import altitude.core.transactions.TransactionManager
@@ -58,7 +58,11 @@ object SearchService:
   val MIN_ZOOM = 0
   val MAX_ZOOM = 20
 
-  /** A cell is a quarter of a tile's width at the zoom (about 64 screen pixels) on both axes; the zoom is clamped to the range */
+  /**
+   * A cell is a quarter of a tile's width at the zoom (about 64 screen pixels) on both axes; the zoom is clamped to the range.
+   * The client works out the same size, for the Map area of a Crowded pin (`cellDegreesAt`, static/js/map/map-view.js): change
+   * both.
+   */
   def cellDegrees(zoom: Int): Double = 360.0 / math.pow(2, zoom.max(MIN_ZOOM).min(MAX_ZOOM)) / 4
 
 class SearchService(val app: Altitude):
@@ -156,38 +160,66 @@ class SearchService(val app: Altitude):
       query.withFolderIds(allFolderIds)
 
   /**
-   * The folders offered for the typed text, each by its path, in folder-tree order; never the root or a recycled one, and a
-   * Triaged folder only when `showTriaged` asks for them ([[listed]]). A folder below a Triaged folder is one too, by the
-   * invariant, so leaving each out by its own flag leaves out every folder below it.
+   * The folders to search in offered for the typed text, each by its path, in folder-tree order: those a search finds one of the
+   * `counted` assets in, whether the folder holds it or one below it does. A Triaged folder holds no sorted asset, by the
+   * invariant, so it is offered only where triaged ones are counted. Only the folders that may be offered are asked whether they
+   * hold one, as many at a time as are offered (`SearchDao.foldersHolding`), so an option costs the same however many assets the
+   * Library has.
    */
-  def folderOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
-    txManager.asReadOnly {
-      val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
-      // Over every folder: a Triaged folder's path can go through folders of Browse
-      val path = folderPaths(folders)
-      offered(listed(folders, showTriaged), typed)(folder => path(folder.id)).map(folder => NamedPath(folder.id, path(folder.id)))
-    }
+  def folderOptions(typed: String, counted: CountedAssets): List[NamedPath] =
+    foldersOffered(typed)(folders => if counted == CountedAssets.Sorted then folders.filterNot(_.isTriaged) else folders)(
+      holding(_, _, counted))
+
+  /** Of `some` of the `folders`, those in which a search finds one of the `counted` assets, in their order */
+  private def holding(folders: Seq[SearchName], some: Seq[SearchName], counted: CountedAssets): Seq[SearchName] =
+    val reached = reachedBy(folders)
+    val holders = searchDao.foldersHolding(some.map(folder => folder.id -> reached(folder.id)), counted)
+    some.filter(folder => holders.contains(folder.id))
 
   /**
-   * The Locations offered for the typed text, by their own names, each with its Category's name before its own; a Triaged
-   * Location only when `showTriaged` asks for them ([[listed]]). Categories are not offered, and text naming one offers none of
-   * its Locations.
+   * The folders offered for the typed text as the destination of an import, each by its path, in folder-tree order: every one,
+   * since an empty folder is as good a destination, but the Triaged folders and those of an External folder, which refuses one
+   * (`FolderService.requireDestination`)
    */
-  def locationOptions(typed: String, showTriaged: Boolean = false): List[NamedPath] =
+  def destinationOptions(typed: String): List[NamedPath] =
+    foldersOffered(typed)(_.filterNot(folder => folder.isTriaged || folder.isExternal))((_, some) => some)
+
+  /**
+   * Of the folders `among` leaves, never the root or a recycled one, those offered for the typed text, each by its path, that
+   * `holding` keeps of the folders it is given in order, with every folder
+   */
+  private def foldersOffered(typed: String)(among: Seq[SearchName] => Seq[SearchName])(
+      holding: (Seq[SearchName], Seq[SearchName]) => Seq[SearchName]): List[NamedPath] =
+    txManager.asReadOnly {
+      val folders = searchDao.searchNames(Set(SearchSource.Folder))(SearchSource.Folder)
+      // Over every folder: the path of one offered can go through folders that are not
+      val path = folderPaths(folders)
+      offered(among(folders), typed)(folder => path(folder.id))(holding(folders, _))
+        .map(folder => NamedPath(folder.id, path(folder.id)))
+    }
+
+  /** The folders that a search of a folder reaches, by its ID: itself and every folder below it */
+  private def reachedBy(folders: Seq[SearchName]): String => Set[String] =
+    val children = folders.groupMap(_.parentId)(_.id)
+    def reached(id: String): Set[String] = children.getOrElse(Some(id), Nil).foldLeft(Set(id))(_ ++ reached(_))
+    reached
+
+  /**
+   * The Locations offered for the typed text, by their own names, each with its Category's name before its own: those a search
+   * finds one of the `counted` assets in, so a Triaged Location only where triaged ones are counted. Categories are not offered,
+   * and text naming one offers none of its Locations.
+   */
+  def locationOptions(typed: String, counted: CountedAssets): List[NamedPath] =
     txManager.asReadOnly {
       val names = searchDao.searchNames(Set(SearchSource.Location, SearchSource.Category))
       val categories = names(SearchSource.Category).map(category => category.id -> category.name).toMap
-      offered(listed(names(SearchSource.Location), showTriaged), typed)(location => List(location.name)).map(
+      // Only those that may be offered are asked whether they hold one, as for folders
+      def holding(some: Seq[SearchName]) =
+        val holders = searchDao.locationsHolding(some.map(_.id), counted)
+        some.filter(location => holders.contains(location.id))
+      offered(names(SearchSource.Location), typed)(location => List(location.name))(holding).map(
         location => NamedPath(location.id, location.parentId.flatMap(categories.get).toList :+ location.name))
     }
-
-  /**
-   * The candidates a list of options offers a person: the Triaged folders and Triaged Locations among them only with
-   * `showTriaged`, which a caller sets only where triaged assets are in scope. A Search text resolves against them all
-   * ([[resolveText]]).
-   */
-  private def listed(names: Seq[SearchName], showTriaged: Boolean): Seq[SearchName] =
-    if showTriaged then names else names.filterNot(_.isTriaged)
 
   /**
    * The people offered for the typed text, by name: those a Search text resolves names against, each with the number of `counted`
@@ -199,7 +231,7 @@ class SearchService(val app: Altitude):
         app.service.person.getListedSearchable(counted).map(listed => listed.person.persistedId -> listed).toMap
       // A searchable Person is named
       val names = listed.values.toSeq.map(listed => SearchName(listed.person.persistedId, listed.person.name.get))
-      offered(names, typed)(person => List(person.name)).map(person => listed(person.id))
+      offered(names, typed)(person => List(person.name))().map(person => listed(person.id))
     }
 
   /**
@@ -217,11 +249,9 @@ class SearchService(val app: Altitude):
         app.service.location.getLocationsByIds(locationIds.toSet).map(location => location.persistedId -> location).toMap
 
       val found = SearchFilterNames(
-        folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name))),
+        folder = folderPath.map(path => NamedPath(path.last.persistedId, path.map(_.name), path.last.externalFolderId)),
         people = personIds.flatMap(people.get),
-        locations = locationIds
-          .flatMap(locations.get)
-          .map(location => NamedPath(location.persistedId, location.categoryName.toList :+ location.name))
+        locations = locationIds.flatMap(locations.get).map(_.namedPath)
       )
       logger.debug(
         s"Search filters named: ${found.folder.size} of ${folderId.size} folders, ${found.people.size} of " +
@@ -230,12 +260,15 @@ class SearchService(val app: Altitude):
     }
 
   /**
-   * The first `Const.Search.MAX_FILTER_OPTIONS` names that have the typed text, ordered by `sortKey` segment by segment, compared
-   * in natural order (`SortKey`). The text is matched as a Search text matches a name ([[SearchTerm.isIn]]): every group must be
-   * in the name, an excluded term must not, and text with no usable term is in every name. The first are picked without sorting
-   * the rest ([[firstOf]]), so a Library's whole folder tree, which an empty text matches, costs one pass.
+   * The first `Const.Search.MAX_FILTER_OPTIONS` names that have the typed text and that `holding` keeps, ordered by `sortKey`
+   * segment by segment, compared in natural order (`SortKey`). The text is matched as a Search text matches a name
+   * ([[SearchTerm.isIn]]): every group must be in the name, an excluded term must not, and text with no usable term is in every
+   * name. The first are picked without sorting the rest ([[firstOf]]), so a Library's whole folder tree, which an empty text
+   * matches, costs one pass. `holding` is given the names that may be offered, as many at a time as are offered, in order: the
+   * first, and then, where it kept fewer, the next until there are enough or no more.
    */
-  private def offered(names: Seq[SearchName], typed: String)(sortKey: SearchName => List[String]): List[SearchName] =
+  private def offered(names: Seq[SearchName], typed: String)(sortKey: SearchName => List[String])(
+      holding: Seq[SearchName] => Seq[SearchName] = identity): List[SearchName] =
     val started = System.currentTimeMillis
     val matching = SearchText.parse(typed).fold(names) {
       expression =>
@@ -250,7 +283,18 @@ class SearchService(val app: Altitude):
     val keyed =
       matching.map(name => sortKey(name).map(segment => segmentKeys.getOrElseUpdate(segment, SortKey.of(segment))) -> name)
     val byKey = Ordering.by[(List[SortKey], SearchName), List[SortKey]](_._1)(using Ordering.Implicits.seqOrdering)
-    val options = firstOf(keyed, Const.Search.MAX_FILTER_OPTIONS)(using byKey).map(_._2)
+    val shown = Const.Search.MAX_FILTER_OPTIONS
+    val first = firstOf(keyed, shown)(using byKey).map(_._2)
+    val kept = holding(first)
+    val options =
+      if kept.size == first.size || keyed.size <= shown then kept.toList
+      else
+        // By what is not among the first, not by place: of names that compare equal, `firstOf` may have taken any
+        val firstOnes = first.toSet
+        val more = keyed.sorted(using byKey).iterator.map(_._2).filterNot(firstOnes.contains).grouped(shown)
+        val found = mutable.ListBuffer.from(kept)
+        while found.size < shown && more.hasNext do found ++= holding(more.next())
+        found.take(shown).toList
     logger.trace(
       s"Advanced search options: ${options.size} offered of ${matching.size} matching among ${names.size} names, " +
         s"in ${System.currentTimeMillis - started}ms")
@@ -494,7 +538,7 @@ class SearchService(val app: Altitude):
    * a cosine), the result limit and the weaker matches ratio. None when the embedder embeds nothing.
    */
   private def rankingBy(description: String): Option[DescribeRanking] =
-    val settings = app.settings.current
+    val settings = app.settings.library
     app.describeEmbedder
       .embed(description)
       .map(
@@ -512,7 +556,7 @@ class SearchService(val app: Altitude):
       total: Option[Int],
       weaker: Option[WeakerMatches],
       started: Long): Unit =
-    val settings = app.settings.current
+    val settings = app.settings.library
     logger.debug(
       s"Describe search [${Util.printable(description, Const.Search.MAX_DESCRIPTION_LENGTH)}]" +
         query.grouping.fold("")(grouping => s" grouped by ${grouping.by}") +
@@ -520,7 +564,7 @@ class SearchService(val app: Altitude):
         s": $assets assets" +
         total.map(total => s" of $total").getOrElse(", total not counted") +
         weaker.map(weaker => s", the ${weaker.count} weaker matches from place ${weaker.index} of the page").getOrElse("") +
-        s" at a probability of ${settings.value(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY)} or more, " +
+        s" at a probability of ${SettingType.plain(settings.searchDescribeMinProbability)} or more, " +
         s"limit ${settings.searchDescribeMaxResults}, in ${System.currentTimeMillis - started}ms")
 
   /**
@@ -555,6 +599,12 @@ class SearchService(val app: Altitude):
     logger.trace(s"Counted $count matching assets in ${System.currentTimeMillis - started}ms")
     count
 
+  /** How many of the search's matches are External assets, exactly */
+  def countExternal(query: SearchQuery): Int =
+    txManager.asReadOnly {
+      searchDao.countExternal(query)
+    }
+
   /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
   def triageSummary(query: SearchQuery): TriageSummary =
     val started = System.currentTimeMillis
@@ -577,9 +627,9 @@ class SearchService(val app: Altitude):
       s"Read the Triage to-dos of ${todos.size} of ${assetIds.size} matching assets in ${System.currentTimeMillis - started}ms")
     todos
 
-  def countByFolder(withTriaged: Boolean): Map[String, Int] =
+  def countByFolder(counted: CountedAssets): Map[String, Int] =
     txManager.asReadOnly {
-      searchDao.countByFolder(withTriaged)
+      searchDao.countByFolder(counted)
     }
 
   def cappedCount(query: SearchQuery): Int =

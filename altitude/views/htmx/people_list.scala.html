@@ -13,9 +13,9 @@
    pencil, Edit metadata's, sits outside the name link so it is no search trigger. *@
 
 @if(listed.leftOffByTriage) {
-<p class="empty">Everyone here is only in triaged items. Turn on Show triaged items to see them.</p>
+<p class="empty">Turn on Show triaged items to see people who appear only in Triage.</p>
 } else if(listed.people.isEmpty) {
-<p class="empty">No one in the buckets switched on</p>
+<p class="empty">No people match these filters.</p>
 } else {
 <div class="grid">
     @for(ListedPerson(person, visibleCount) <- listed.people) {

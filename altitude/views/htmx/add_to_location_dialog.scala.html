@@ -10,12 +10,12 @@
    search instead, and its Location is `targetId`, as `locationId` is a filter of the search. The search says by itself
    whether the Triaged Locations are offered, so only the form of picked assets carries the triaged field. A submit made while
    one is out is dropped over a search (`hx-sync`), its button disabled meanwhile, as in htmx/batch_confirm_dialog, and over
-   nothing to add its close searches again, as there. *@
+   nothing to add its close searches again, as there, with no band. The bare x-data serves Cancel's Alpine handler. *@
 @isOfNone = @{ over.exists(_.count == 0) }
 @locationField = @{ if (over.isDefined) Api.Field.TARGET_ID else Api.Field.Location.LOCATION_ID }
 @chosenId = @{ formJson.obj.get(locationField).flatMap(_.strOpt) }
 
-<form id="addToLocation" data-app-fragment="modal"
+<form id="addToLocation" x-data data-app-fragment="modal"
       data-app-modal-title="@{title}"
       data-app-dialog-kind="add-to-location"
       data-app-dialog-autofocus-selector="#field-@locationField"
@@ -23,7 +23,8 @@
       @if(isOfNone) {data-app-dialog-search-again="true"}
       hx-target="this" hx-swap="none" hx-json-enc @if(over.isDefined) {hx-sync="drop" hx-disable="findAll button"}
       hx-put="@{BatchOp.AddToLocation.submitUrl()}">
-  @over.map(includes.html.added_assets(_))
+  <div class="dialog-body">
+  @over.map(includes.html.added_assets(_, "the Location"))
   @if(!isOfNone) {
   @* The client fills the selection, so its error is a general one *@
   @if(fieldErrors.contains(Api.Field.ASSET_IDS)) {<div class="error">@{fieldErrors(Api.Field.ASSET_IDS)}</div>}
@@ -31,7 +32,7 @@
   <div>
     <select id="field-@locationField" name="@locationField" aria-label="Location">
       @for(location <- locations) {
-        <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.categoryName.map(_ + " › ").getOrElse("") + location.name}</option>
+        <option value="@{location.persistedId}" data-name="@{location.name}" @if(chosenId.contains(location.persistedId)) {selected}>@{location.namedPath.label}</option>
       }
     </select>
     @if(fieldErrors.contains(locationField)) {<div class="error">@{fieldErrors(locationField)}</div>}
@@ -40,6 +41,9 @@
   <input type="hidden" name="@{Api.Field.ASSET_IDS}" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
   @includes.html.triaged_field(offersTriaged)
   }
-  <button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Add</button>
+  }
+  </div>
+  @if(!isOfNone) {
+  @includes.html.dialog_actions() {<button type="submit" class="action-button primary" @if(locations.isEmpty) {disabled}>Add</button>}
   }
 </form>

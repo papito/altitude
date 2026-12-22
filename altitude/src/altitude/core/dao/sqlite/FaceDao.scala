@@ -24,7 +24,8 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
 
   /**
    * The nearest Faces to a vector by an exact scan of every Face, filtered afterwards. `excludedPersonId` holds at most one
-   * Person, whose Faces are left out.
+   * Person, whose Faces are left out. Not sqlite-vector's quantized scan: that misses the rows added since the table was last
+   * quantized, such as the previous Face of the same image.
    */
   private def nearest(
       features: Array[Float],

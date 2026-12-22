@@ -8,7 +8,7 @@ import scala.util.matching.Regex
 
 /**
  * Scans the style sources for the dev-only style guide and the design tweaks panel: the design tokens (CSS custom properties) and
- * where they are declared and referenced, the color and length literals written instead of tokens, and the icons in use.
+ * where they are declared and referenced, and the color and length literals written instead of tokens.
  *
  * A location is `<root directory name>/<path under the root>:<line>`.
  */
@@ -33,7 +33,6 @@ object StyleGuideScan:
       references: Map[String, Int],
       literals: Seq[Literal],
       lengthLiterals: Seq[LengthLiteral],
-      icons: Map[String, Int],
       filesScanned: Int):
 
     def toJson: ujson.Obj =
@@ -56,8 +55,7 @@ object StyleGuideScan:
         "literals" -> literals.map(l => ujson.Obj("value" -> l.value, "locations" -> l.locations)),
         "lengthLiterals" -> lengthLiterals.map {
           l => ujson.Obj("property" -> l.property, "value" -> l.value, "locations" -> l.locations)
-        },
-        "icons" -> ujson.Obj.from(icons.view.mapValues(ujson.Num(_)))
+        }
       )
 
   private val EXTENSIONS = Seq(".css", ".js", ".html")
@@ -73,6 +71,8 @@ object StyleGuideScan:
   private val TOKEN_NAME = """(?<![\w-])--[a-zA-Z][\w-]*""".r
   private val SET_OR_REMOVE = """(?:set|remove)Property\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
   private val SET_PROPERTY = """setProperty\(\s*["'](--[a-zA-Z][\w-]*)["']""".r
+  // A named color and an `hsl()` written out pass unseen. `rgb(from var(…) …)` is no literal and is found, cut at its first `)`,
+  // so the stylesheets write a relative color as `hsl(from …)`
   private val COLOR_LITERAL = """#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|rgba?\([^)]*\)""".r
   // The properties whose px, rem and em values should be tokens. The lookbehind keeps `-width` inside `border-width` or a
   // token name from matching
@@ -80,8 +80,6 @@ object StyleGuideScan:
   private val SIZING_DECLARATION = s"""(?<=^|[;{"'\\s])($SIZING_PROPERTY)\\s*:\\s*([^;}]+)""".r
   // A length with a unit a token could hold; `0` has none, and a number inside a name or a decimal is no length
   private val LENGTH_LITERAL = """(?<![\w.-])\d*\.?\d+(?:px|rem|em)(?![\w-])""".r
-  private val ICON = """(?<![\w-])fa-[a-z0-9-]+""".r
-  private val ICON_MODIFIER = """fa-(?:spin|pulse|fw|lg|xs|sm|\d+x)""".r
 
   /** One scanned file: its text with the comments blanked out (offsets and lines kept), and what locates a match in it */
   private case class Source(label: String, original: String, text: String):
@@ -125,12 +123,6 @@ object StyleGuideScan:
       .sortBy(_._1)
       .map((key, locations) => LengthLiteral(key._1, key._2, locations))
 
-    val icons = sources
-      .filterNot(_.isStylesheet)
-      .flatMap(source => ICON.findAllIn(source.text))
-      .filterNot(ICON_MODIFIER.matches)
-      .groupMapReduce(identity)(_ => 1)(_ + _)
-
     Result(
       rootTokens = declarations.collect { case (declaration, true) => declaration },
       scopedTokens = declarations.collect { case (declaration, false) => declaration },
@@ -138,7 +130,6 @@ object StyleGuideScan:
       references = references,
       literals = literals,
       lengthLiterals = lengthLiterals,
-      icons = icons,
       filesScanned = sources.length
     )
 

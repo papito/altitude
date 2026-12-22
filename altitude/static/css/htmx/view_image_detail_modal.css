@@ -90,6 +90,20 @@
 #imageDetailView[data-edit-dock-side="top"] #editPanel { border-bottom: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-edit-dock-side="bottom"] #editPanel { border-top: var(--border-hairline) var(--panel-border-color); }
 
+/* Over the top of the stage, whatever stands in for an original that is away. It takes no pointer, so a Face highlight under it can
+   be pressed */
+#originalUnavailable {
+    grid-area: 1 / 1;
+    place-self: start center;
+    z-index: 2;
+    margin: var(--space-6);
+    pointer-events: none;
+}
+
+#originalUnavailable[hidden] {
+    display: none;
+}
+
 /* A size container, so the media fits it in container units. `--stage-gutter` is zero except while the Crop tool is
    open: a drag in the gutter around the frame then turns the image, and the stage clips the crop's dimming */
 #imageDetailStage {
@@ -193,6 +207,11 @@
 /* `contain` keeps a picture whose decoded ratio differs from the stored one undistorted */
 #imageDetailStage img {
     object-fit: contain;
+}
+
+/* A Preview is square, with the picture fitted into it and clear around it. Covering a box of the picture's ratio it fills that */
+#imageDetailStage:has(> #originalUnavailable:not([hidden])) img {
+    object-fit: cover;
 }
 
 #imageDetailStage media-controller {
@@ -480,14 +499,6 @@
     padding: 0 var(--space-3);
     color: var(--theme-neutral-3);
     font-family: var(--font-nav);
-    font-size: var(--font-size-xs);
-}
-
-#editBar kbd {
-    padding: 0 var(--space-2);
-    border: var(--border-hairline) currentColor;
-    border-radius: var(--radius-small);
-    font-family: inherit;
     font-size: var(--font-size-xs);
 }
 

@@ -43,10 +43,13 @@ object Environment:
     "PRODUCTION" -> Name.PROD
   )
 
-  /** The values that name an environment */
   val ACCEPTED: Seq[String] = SPELLINGS.map(_._1)
 
-  /** The process's `ALTITUDE_` variables: all of the process environment that the application reads */
+  /**
+   * The process's `ALTITUDE_` variables: all of the process environment that the config is read from. Besides the config,
+   * `LogSettings` reads the logging variables, `UserCache` is given `XDG_CACHE_HOME`, and `OnnxEnvironment` looks whether ONNX
+   * Runtime's telemetry is off.
+   */
   def variables: Map[String, String] = sys.env.filter((name, _) => name.startsWith(Variable.PREFIX))
 
   /**

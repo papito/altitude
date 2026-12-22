@@ -4,6 +4,7 @@ import cask.Request
 import cask.model.Response
 import java.util.Locale
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -38,7 +39,8 @@ object BaseController:
     ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
     ids
 
-abstract class BaseController(using logger: Logger) extends cask.Routes:
+abstract class BaseController extends cask.Routes:
+  protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * The request body as a JSON object, `{}` when empty. A wrong content type, or a body that is not a JSON object, is a
@@ -58,6 +60,9 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     parsed match
       case obj: ujson.Obj => Some(obj)
       case _ => throw ValidationException(C.Msg.Err.MALFORMED_JSON)
+
+  /** A body field's text: empty where the field is missing or is no string */
+  def fieldText(json: ujson.Obj, field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
 
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))
@@ -81,23 +86,24 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    */
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
 
-  /** The shape the client reads to report duplicates, wherever assets leave the trash */
-  def restoreResponse(result: RestoreResult): Response[String] =
-    jsonResponse(
-      ujson.Obj(
-        Api.Field.Asset.RESTORED -> result.restored.toSeq,
-        Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
-      ))
+  /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
+  def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =
+    val answer = ujson.Obj(
+      Api.Field.Asset.RESTORED -> result.restored.toSeq,
+      Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
+    )
+    answer.value ++= more
+    jsonResponse(answer)
 
   /**
    * A batch dialog's hidden `ASSET_IDS` field is comma-separated, unlike the JSON API's array. Every ID must be a UUID
    * (`BaseController.uuidsIn`), and an empty selection is an error on that field.
    */
-  def selectionIds(json: ujson.Obj): Set[String] =
-    val ids = BaseController.uuidsIn(json.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse(""), Api.Field.ASSET_IDS)
+  def selectionIds(json: ujson.Obj, emptyMessage: String = C.Msg.Err.VALUE_REQUIRED): Set[String] =
+    val ids = BaseController.uuidsIn(fieldText(json, Api.Field.ASSET_IDS), Api.Field.ASSET_IDS)
     if ids.isEmpty then
       val errors = ValidationException()
-      errors.errors += Api.Field.ASSET_IDS -> C.Msg.Err.VALUE_REQUIRED
+      errors.errors += Api.Field.ASSET_IDS -> emptyMessage
       errors.trigger()
     ids
 
@@ -123,8 +129,9 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     submittedInTriage(json) || json.obj.get(Api.Field.Search.TRIAGED).flatMap(_.strOpt).contains(true.toString)
 
   /**
-   * An add dialog's success detail: whether the add adopted a Triaged folder or Triaged Location of the name instead of adding
-   * one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the one typed
+   * The success detail of the dialog that adds a Location or a Category: whether the add adopted a triaged one of the name
+   * instead of adding one (`service.Added`), and the name the row is stored under, which for an adopted row is its own, not the
+   * one typed. An add of folders says it by `FolderForm.adoptedNames`.
    */
   def addedDetail(adopted: Boolean, name: String): ujson.Obj =
     ujson.Obj(Api.Field.ADOPTED -> adopted, Api.Field.ADDED_NAME -> name)
@@ -137,6 +144,17 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     json.value.get(field).flatMap(_.arrOpt) match
       case None => throw invalid(field, s"Expected $field, an array of UUIDs")
       case Some(values) => values.map(value => uuidIn(value, field)).toSet
+
+  /**
+   * The asset IDs a request for rows of cells names, as [[uuidsOf]] reads them. More than `MAX_ROW_ASSETS` are refused, with the
+   * rows named `what` ("TODO rows").
+   */
+  def rowAssetIds(what: String)(using request: Request): Set[String] =
+    val assetIds = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+    if assetIds.size > C.Search.MAX_ROW_ASSETS then
+      logger.debug(s"Refused the $what of ${assetIds.size} assets")
+      throw ValidationException(s"$what are read for at most ${C.Search.MAX_ROW_ASSETS} assets at a time")
+    assetIds
 
   /** A JSON body's UUID under `field`, refused as [[uuidsOf]] refuses an entry */
   def uuidOf(json: ujson.Obj, field: String): String =
@@ -159,7 +177,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     catch
       case ex: ValidationException => textError(whyInvalid(ex), 400)
       case ex: ForbiddenException => forbidden(ex.getMessage, json = false)
-      case ex: NotFoundException => textError(ex.getMessage, 404)
+      case ex: NotFoundException => textError(ex.userMessage, 404)
       case ex: IllegalOperationException => textError(ex.getMessage, 409)
       case ex: LibraryBusyException => textError(ex.getMessage, 409)
       case _: QueryTimeoutException => timedOut()
@@ -173,7 +191,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     catch
       case ex: ValidationException => jsonError(whyInvalid(ex), 400)
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
-      case ex: NotFoundException => jsonError(ex.getMessage, 404)
+      case ex: NotFoundException => jsonError(ex.userMessage, 404)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
 
@@ -204,16 +222,28 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * non-ASCII character.
    */
   def dialogSuccessResponse(detail: ujson.Obj): Response[String] =
-    cask.Response(
-      "",
-      200,
-      Seq(("Content-Type", "text/html"), (Api.Field.SUCCESS_DETAIL_HEADER, ujson.write(detail, escapeUnicode = true))))
+    cask.Response("", 200, Seq(("Content-Type", "text/html"), successDetail(detail)))
+
+  private def successDetail(detail: ujson.Obj): (String, String) =
+    Api.Field.SUCCESS_DETAIL_HEADER -> ujson.write(detail, escapeUnicode = true)
 
   /**
-   * The answer of a confirmed Batch op's submit: both numbers for every op, so the page reads every answer one way, and what only
-   * its op has to say (`more`), as a move does of its folder
+   * For a dialog operation that was carried out and left something to say, which no message has room for: the rendered dialog
+   * replaces the submitting form, as [[dialogFormValidationResponse]]'s does, so it stays open. `detail` announces the success
+   * all the same, as [[dialogSuccessResponse]]'s does.
+   */
+  def dialogOutcomeResponse(payload: String, detail: ujson.Obj): Response[String] =
+    val replacement = dialogFormValidationResponse(payload)
+    replacement.copy(headers = replacement.headers :+ successDetail(detail))
+
+  /**
+   * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what
+   * only its op has to say (`more`), as a move does of its folder
    */
   def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
-    val detail = ujson.Obj(Api.Field.Batch.TAKEN -> counts.taken, Api.Field.Batch.DUPLICATES -> counts.duplicates)
+    val detail = ujson.Obj(
+      Api.Field.Batch.TAKEN -> counts.taken,
+      Api.Field.Batch.DUPLICATES -> counts.duplicates,
+      Api.Field.Batch.EXTERNAL -> counts.external)
     detail.value ++= more
     dialogSuccessResponse(detail)

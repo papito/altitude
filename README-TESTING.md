@@ -124,12 +124,12 @@ image imported test after test is embedded once.
 ### On every system
 
 The unit and SQLite suites and the JS tests also run on Linux, macOS and Windows, in the jars workflow
-(`.github/workflows/jars.yml`). A test resource's path comes from its URL's URI (`Path.of(url.toURI)`), never
-`URL.getPath`, which is wrong on Windows.
+(`.github/workflows/jars.yml`). What a test must do for that is in **Tests on every system**
+(`docs/testing-patterns.md`).
 
 ## Writing a test
 
-The rules for a test (the comment that opens every test, the fixtures, the helpers) are in
-[altitude/AGENTS.md](altitude/AGENTS.md), under **Tests** and **Test Structure**. Recipes for common checks and
-fixtures are in [docs/testing-cookbook.md](docs/testing-cookbook.md): assertions, raw SQL, fixtures and media, accounts and Permissions,
-controller requests, Settings, waiting, concurrency, failure injection and log capture.
+The comment that opens every test is described in [altitude/AGENTS.md](altitude/AGENTS.md), under **Tests**. The rules for
+a Scala test, what it starts from and recipes are in [docs/testing-patterns.md](docs/testing-patterns.md): raw SQL,
+fixtures and media, accounts and Permissions, controller requests, Settings, concurrency, failure injection and log
+capture. Those for a JS test are in [scripts/test-js/README.md](scripts/test-js/README.md).

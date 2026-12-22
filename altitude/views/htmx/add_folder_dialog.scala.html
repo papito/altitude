@@ -1,44 +1,90 @@
 @import altitude.core.Api
 @import altitude.core.Urls
 
+@* The dialog that adds folders in the folder `parentId`. It opens with the field of one name, and the link under that brings the
+   additional ones, by which several folders are added at once, all or none. Its title says "Add folders" from then on; its
+   main action reads "Add" with one field or several.
+
+   A validation response replaces this form, keeping its values and errors. `formJson` is the form as it was sent, so it says
+   whether that had the additional fields: all of them then come back, filled or not. The focus goes to the first refused name.
+
+   While an add is out the link and the band's buttons are disabled (`hx-disable`), since the answer would replace the fields
+   that the link brings and what was typed in them. Return submits nothing more (`hx-sync`): htmx would otherwise queue it, and
+   send it once the add had failed. *@
 @(fieldErrors: Map[String, String] = Map.empty, formJson: ujson.Obj = ujson.Obj(), parentId: String, fromTriage: Boolean = false)
 
-@* A validation response replaces this form, keeping its values and errors. *@
+@hasAdditional = @{ Api.Field.Folder.ADDITIONAL_NAMES.exists(formJson.value.contains) }
+
+@* The title of the dialog with one field and with several *@
+@oneTitle = @{ "Add folder" }
+@severalTitle = @{ "Add folders" }
+
+@focusField = @{
+  (Api.Field.Folder.NAME :: Api.Field.Folder.ADDITIONAL_NAMES).find(fieldErrors.contains).getOrElse(Api.Field.Folder.NAME)
+}
+
+@* The field of one name, and its error under it. Every field keeps a placeholder: the styles and the component tell an
+   empty one by `:placeholder-shown` *@
+@nameField(field: String, label: String) = {
+        <div class="name">
+            <input type="text"
+                   id="field@{ field }"
+                @if(fieldErrors.contains(field)) {
+                   class="error"
+                }
+                   name="@{ field }"
+                   autocomplete="off"
+                   aria-label="@{ label }"
+                   value="@{ formJson.value.get(field).flatMap(_.strOpt).getOrElse("") }"
+                   placeholder="New folder name"
+                   maxlength="@{ Api.Constraints.MAX_FOLDER_NAME_LENGTH }"
+                   minlength="@{ Api.Constraints.MIN_FOLDER_NAME_LENGTH }">
+            @for(why <- fieldErrors.get(field)) {<div class="error">@why</div>}
+        </div>
+}
+
+@* What comes with the additional fields: in the form from the start where it was sent with them, else once the link brings it.
+   Until then it is no part of the form, which sends none of those fields *@
+@withAdditional(part: Html) = {
+    @if(hasAdditional) { @part } else { <template x-if="hasAdditional">@part</template> }
+}
+
 <form action="#"
       id="addFolder"
+      x-data="addFolderDialog(@hasAdditional)"
       data-app-fragment="modal"
-      data-app-modal-title="Add folder"
-      data-app-dialog-autofocus-selector="#field@{ Api.Field.Folder.NAME }"
+      data-app-modal-title="@{ if (hasAdditional) severalTitle else oneTitle }"
+      data-app-dialog-autofocus-selector="#field@{ focusField }"
       data-app-success-event="FOLDER_ADDED_EVENT"
       data-app-success-detail='{"@{ Api.Field.Folder.PARENT_ID }":"@{ parentId }"}'
       hx-target="this"
       hx-swap="none"
       hx-post="@Urls.Folder.add()"
       hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
       hx-json-enc>
 
-    <div>
-        <input type="text"
-               id="field@{ Api.Field.Folder.NAME }"
-            @if(fieldErrors.contains(Api.Field.Folder.NAME)) {
-               class="error"
-            }
-               name="@{ Api.Field.Folder.NAME }"
-               autocomplete="off"
-               aria-label="Folder name"
-               value='@{ formJson.obj.get(Api.Field.Folder.NAME).flatMap(_.strOpt).getOrElse("") }'
-               placeholder="New folder name"
-               maxlength="@{ Api.Constraints.MAX_FOLDER_NAME_LENGTH }"
-               minlength="@{ Api.Constraints.MIN_FOLDER_NAME_LENGTH }">
-        @if(fieldErrors.contains(Api.Field.Folder.NAME)) {
-            <div class="error">@{ fieldErrors(Api.Field.Folder.NAME) }</div>
+    <div class="dialog-body">
+        @nameField(Api.Field.Folder.NAME, "Folder name")
+        @withAdditional {
+            <div class="additional">
+                @for((field, place) <- Api.Field.Folder.ADDITIONAL_NAMES.zipWithIndex) {
+                    @nameField(field, s"Folder name ${place + 2}")
+                }
+            </div>
         }
 
         <input type="hidden" name="@{ Api.Field.Folder.PARENT_ID }" value="@{ parentId }">
         @includes.html.view_field(fromTriage)
-        @* A parent that is no folder of the repository cannot be fixed in the form, so its error shows under the name *@
-        @if(fieldErrors.contains(Api.Field.Folder.PARENT_ID)) {
-            <div class="error">@{ fieldErrors(Api.Field.Folder.PARENT_ID) }</div>
+        @* A parent that is no folder of the repository cannot be fixed in the form, so its error shows once, under the names *@
+        @for(why <- fieldErrors.get(Api.Field.Folder.PARENT_ID)) {<div class="error">@why</div>}
+
+        @if(!hasAdditional) {
+            <button type="button" class="link-button" x-show="!hasAdditional" x-on:click="bringAdditional('@severalTitle')">Add multiple</button>
         }
     </div>
+    @includes.html.dialog_actions() {
+        <button type="submit" class="action-button primary">Add</button>
+    }
 </form>

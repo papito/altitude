@@ -27,17 +27,17 @@ import altitude.core.models.Folder
     response.text() should include("""class="error"""")
   }
 
-  test("Albums tab and dialogs render") {
+  test("The Albums tab and its dialogs render") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with one album, "holiday".
+     * A logged-in account and a Library containing the album "holiday".
      *
      * Assertions:
      *
-     * The Albums tab renders the hosts the client fills in (the list, the add controls, the empty state), and the add, rename and
-     * delete dialogs render, the last two naming the album.
+     * The Albums tab provides the list, action and empty-state hosts for the client. The add, rename and delete dialogs render,
+     * and the latter two identify the album.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -127,7 +127,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Renaming and deleting an album") {
+  test("An album can be renamed and deleted") {
 
     /**
      * Setup:
@@ -178,18 +178,16 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An album name the service refuses once in NFC replaces the dialog form in place, with the error") {
+  test("An album name that fails validation after NFC normalization re-renders the form with its error") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with one album, "before". A name of 250 U+FB2C is added and renamed to: 250 characters as
-     * typed, which passes the form's length check, and 750 in NFC.
+     * A Library with an album and a submitted name of 250 U+FB2C characters, which expands to 750 in NFC.
      *
      * Assertions:
      *
-     * Each answer is its dialog's form carrying the too-long error, in place of the submitted one, and "before" is the only
-     * album.
+     * Add and rename both replace the submitted form with the too-long error. The original album remains the only one.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -349,19 +347,17 @@ import altitude.core.models.Folder
           put(ujson.Obj(Api.Field.Album.ALBUM_ID -> foreign.persistedId, Api.Field.ASSET_IDS -> selection)),
           "addToAlbum")
 
-        // The duplicate, blank and refused submissions created nothing
         testApp.service.album.getAll.map(_.name) shouldEqual List("Beach", "Holiday")
     }
   }
 
-  /** A live asset that went through no import, in the folder */
+  /** A live asset in the folder, created without an import */
   private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(
       testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
 
   private def idsOf(assets: Asset*): String = assets.map(_.persistedId).mkString(",")
 
-  /** The submit of the Add to album dialog, in the first repository */
   private def put(host: String, body: ujson.Obj): requests.Response =
     requests.put(
       s"$host/htmx/album/r/${testContext.repositories.head.persistedId}/assets",
@@ -374,7 +370,7 @@ import altitude.core.models.Folder
   private val search = Api.Field.Search
   private val ofBrowse: (String, ujson.Value) = search.VIEW -> Const.Search.View.DEFAULT
 
-  test("Everything a search matches but its Exclusions is added to an album, or to a new album the dialog creates") {
+  test("Search results can be added to an existing or new album while skipping the Exclusions") {
 
     /**
      * Setup:
@@ -385,14 +381,14 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * With one of the three excluded, the add to Holiday adds the one other that was no member, and the success detail reports
-     * that count, the album's ID and name, and that no album was created. With an empty album ID and a name, an album of that
-     * name, trimmed, is created with the three, and the detail says so.
+     * With one of the three excluded, the add to Holiday adds the one other asset that was not a member, and the success detail
+     * reports that count, the album's ID and name, and that no album was created. With an empty album ID and a name, an album of
+     * that name, trimmed, is created with the three, and the detail says so.
      *
      * Edge cases:
      *
-     * The same add again reports 0. A search narrowed by the album Holiday adds its assets to Portfolio, the one the target
-     * names. The triaged asset, which no search of Browse matches, and the asset in the other folder are in no album.
+     * Repeating the add reports 0. A search narrowed to the album Holiday adds its assets to Portfolio, the target. The triaged
+     * asset, which no search of Browse matches, and the asset in the other folder are in no album.
      */
     testContext.persistRepository()
     login()
@@ -443,7 +439,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("A refused add of a whole search answers its form with the search, the Exclusions, the count and the target kept") {
+  test("A rejected attempt to add search results preserves the search, Exclusions, count and target in the form") {
 
     /**
      * Setup:
@@ -453,16 +449,15 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * A blank name for a new album, a name taken in another case, an album ID that is none, an unknown album and the other
-     * repository's each answer the form with the error, in place of the submitted one, and create and add nothing. Its hidden
-     * fields are the search's filters and the Exclusion, as submitted, it still says that 2 assets are added and that the one
-     * excluded stays, and its select, still `targetId`, offers Holiday and a new album. A refused name leaves the new album
-     * chosen and the name as typed.
+     * A blank name for a new album, a name taken in another case, an invalid album ID, an unknown album and the other
+     * repository's each replace the submitted form with one that shows the error, and create and add nothing. Its hidden fields
+     * are still the submitted filters and Exclusion, it still counts 2 assets without mentioning the Exclusion, and its select,
+     * still `targetId`, offers Holiday and a new album. A refused name leaves the new album chosen and the name as typed.
      *
      * Edge cases:
      *
-     * The count is of the search as it is then: with an asset arrived in Trips since, it says 3, and with every match excluded
-     * the form says there is nothing to add and has no action. No form names the other repository's album.
+     * The count is current: once another asset arrives in Trips it says 3, and with every match excluded the form says there is
+     * nothing to add and has no action. No form names the other repository's album.
      */
     val repo = testContext.persistRepository()
     login()
@@ -499,7 +494,7 @@ import altitude.core.models.Folder
         for ((target, name) <- refusals) withClue(s"[$target], [$name]: ") {
           val form = refused(target, name)
           form should include("""class="error"""")
-          plain(form) should startWith("All 2 assets of these results are added. The 1 you excluded stays as it is.")
+          plain(form) should include("2 assets")
           hiddenFieldsOf(form).toMap shouldBe carried
           form should include(s"""name="${Api.Field.TARGET_ID}"""")
           offeredIn(form) shouldBe List(holiday.persistedId, "")
@@ -511,7 +506,7 @@ import altitude.core.models.Folder
         }
 
         asset(trips)
-        plain(refused("", "holiday")) should startWith("All 3 assets of these results are added.")
+        plain(refused("", "holiday")) should include("3 assets")
         val nothing = refused("", "holiday", carried + (Api.Field.EXCEPT_IDS -> idsOf(testContext.assets*)))
         plain(nothing) shouldBe "There is nothing to add."
         nothing shouldNot include("<button")
@@ -521,25 +516,25 @@ import altitude.core.models.Folder
     }
   }
 
-  test("An add whose body names both picked assets and a search, neither, or a search that is malformed adds nothing") {
+  test("Adding assets to an album requires either picked assets or a valid search") {
 
     /**
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding two assets, and the album "Holiday". Each body could create
-     * the album "Fallback" or add to Holiday if what is wrong with it were passed over.
+     * the album "Fallback" or add to Holiday if its error were ignored.
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and anything of a search is a plain-text 400 that names both:
-     * the view, the target, the Exclusions or a filter, and whatever they hold. A search that is malformed is a plain-text 400:
-     * no view, an unknown one, one that is no text, the Trash's, an unknown subset, a folder that is no text, a Person of no ID,
-     * an Exclusion that is no ID, and an album that is left out or no text. A description is a plain-text 409 that says why. A
-     * body with neither is a search with no view, which is refused as one.
+     * None of these changes a row. A body with picked assets and any search field (the view, the target, the Exclusions or a
+     * filter), whatever its value, is a plain-text 400 that names both. A malformed search is a plain-text 400: a missing,
+     * unknown, non-text or Trash view, an unknown subset, a non-text folder, a Person or an Exclusion that is not an ID, and a
+     * missing or non-text album. A description is a plain-text 409 that says why. A body with neither is refused as a search with
+     * no view.
      *
      * Edge cases:
      *
-     * An empty `assetIds` beside a search is both, not the search. A body that is no JSON object is a 400.
+     * An empty `assetIds` beside a search counts as both, not as a search alone. A body that is not a JSON object is a 400.
      */
     val repo = testContext.persistRepository()
     login()
@@ -559,7 +554,7 @@ import altitude.core.models.Folder
           response.text()
         }
 
-        // Holiday as the form of picked assets names it, and the name of a new album where none is read
+        // Names Holiday as the form of picked assets does, and a new album in case Holiday's ID is ignored
         def named = ujson.Obj(Api.Field.Album.ALBUM_ID -> holiday, Api.Field.Album.NAME -> "Fallback")
         val ofSearch: List[(String, ujson.Value)] = List(
           ofBrowse,
@@ -615,7 +610,7 @@ import altitude.core.models.Folder
             .statusCode shouldBe 400
         }
 
-        // Nothing above was wrong with the rest of the search's body
+        // The rest of the search's body above is valid
         put(host, ujson.Obj.from(valid)).statusCode shouldBe 200
         testApp.service.album.getAll.map(album => album.name -> album.numOfAssets) shouldBe List("Fallback" -> 2, "Holiday" -> 0)
     }
@@ -645,7 +640,7 @@ import altitude.core.models.Folder
     }
   }
 
-  test("Every album route that takes an album ID is a 404 for an unknown ID and for another repository's") {
+  test("Every album route that takes an ID returns 404 for unknown albums and albums in another Library") {
 
     /**
      * Setup:

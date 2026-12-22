@@ -1,5 +1,7 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
+import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -53,7 +55,6 @@ import altitude.core.service.EditRenderService.Outcome
 
   private val BOTH = Set(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
 
-  /** The bytes of the asset's edited image of `kind` on disk */
   private def bytesOf(assetId: String, kind: String): Array[Byte] =
     Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
 
@@ -77,7 +78,7 @@ import altitude.core.service.EditRenderService.Outcome
     val staged = testApp.service.staging.stage(bytes.toArray)
     testApp.service.library.addAsset(AssetWithData(testContext.makeAsset(), staged))
 
-  test("A render of an edited Edit stores both edited images under the next revision, replacing the ones before") {
+  test("Rendering an Edit replaces both edited images at the next revision") {
 
     /**
      * Setup:
@@ -91,7 +92,7 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Edge cases:
      *
-     * A render of an Edit rendered already stores nothing: the state stays as it is.
+     * Rendering an already rendered Edit stores nothing: the state stays as it is.
      */
     withDebounce {
       val asset = testContext.persistAsset()
@@ -117,7 +118,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render of the identity sets the revision to 0 and deletes the edited images, and no revision is used twice") {
+  test("Rendering an identity Edit clears the revision and removes its images without reusing a prior revision") {
 
     /**
      * Setup:
@@ -127,8 +128,8 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Assertions:
      *
-     * The identity's render sets `edit_rev` to 0 with version 2 rendered and deletes both edited images, while `last_rev` keeps
-     *   1. The Edit saved again is rendered as revision 2, never 1 again, so no URL of the old images ever names the new ones.
+     * The identity's render sets `edit_rev` to 0 with version 2 rendered and deletes both edited images, while `last_rev` stays
+     * at 1, so the Edit saved again is rendered as revision 2 and no URL of the old images ever names the new ones.
      */
     withDebounce {
       val assetId = testContext.persistAsset().persistedId
@@ -149,7 +150,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("The identity's render leaves the edited images a later render stored before its delete") {
+  test("Rendering an identity Edit preserves images already stored by a newer render") {
 
     /**
      * Setup:
@@ -180,12 +181,12 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("An Edit saved during a render throws the render away and queues the asset again") {
+  test("Saving an Edit during rendering discards the stale render and queues the asset again") {
 
     /**
      * Setup:
      *
-     * An imported image saved once, whose render sees a second save between its read and its write.
+     * An imported image saved once, and saved again between its render's read and write.
      *
      * Assertions:
      *
@@ -208,7 +209,7 @@ import altitude.core.service.EditRenderService.Outcome
     editedImages(assetId) shouldBe BOTH
   }
 
-  test("A render's write waits for a save under way, and then stores nothing of the Edit before it") {
+  test("Storing a render waits for a concurrent save and discards the stale Edit's images") {
 
     /**
      * Setup:
@@ -238,7 +239,7 @@ import altitude.core.service.EditRenderService.Outcome
   /**
    * Runs `firstLocks` in a transaction on its own thread, then `second` in a transaction on another, and once `second` waits for
    * the first (a lock on PostgreSQL, the write connection on SQLite) or has ended, `firstThen` in the first's transaction, which
-   * then commits. What either throws, a deadlock the database broke included, is rethrown here.
+   * then commits. What either throws, including a deadlock the database broke, is rethrown here.
    */
   private def interleave(firstLocks: => Unit, second: => Unit, firstThen: => Unit): Unit = {
     val held = new java.util.concurrent.CountDownLatch(1)
@@ -282,7 +283,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render's write and a save take the asset's and the Edit's locks in one order, so neither deadlocks") {
+  test("Render writes and Edit saves acquire the asset and Edit locks in the same order") {
 
     /**
      * Setup:
@@ -309,7 +310,7 @@ import altitude.core.service.EditRenderService.Outcome
     edits.get(assetId).editVersion shouldBe 2
   }
 
-  test("Saves in quick succession are rendered once, at the version they end on") {
+  test("Quick successive saves render once using the latest version") {
 
     /**
      * Setup:
@@ -331,13 +332,13 @@ import altitude.core.service.EditRenderService.Outcome
     lastRev(assetId) shouldBe 1
   }
 
-  test("The startup queues every Edit whose version is not rendered") {
+  test("Startup queues every Edit with an unrendered version") {
 
     /**
      * Setup:
      *
-     * An imported image saved and rendered by the queue, its rendered version then cleared as a stop before the render leaves it,
-     * and the startup's requeue.
+     * An imported image saved and rendered by the queue, its rendered version then cleared, as if the server had stopped before
+     * the render, and the startup's requeue.
      *
      * Assertions:
      *
@@ -356,7 +357,50 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("The Display image is the edited size up to a 3840 px long edge, and the edited Preview a letterboxed 200 px square") {
+  test("Startup stops offering Edits and logs once when the render queue rejects the first one") {
+
+    /**
+     * Setup:
+     *
+     * Three imported images, each saved and rendered, their rendered versions then cleared, as if the server had stopped before
+     * the renders, and the test's own render service, already shut down, queueing what is pending.
+     *
+     * Assertions:
+     *
+     * Of the three, the queue refuses the first, and the rest are not offered. Two WARN lines cover this Library's Edits: the
+     * refusal, and how many of the three are not queued, naming the Library.
+     */
+    val assetIds = List.fill(3)(testContext.persistAsset().persistedId)
+    assetIds.foreach(edits.save(_, 0, brighter, testContext.user))
+    eventually(assetIds.map(edits.status(_).rev) shouldBe List(1, 1, 1))
+    val pending = assetIds.map(_ => "?").mkString(", ")
+    testApp.txManager.withTransaction(
+      update(s"UPDATE asset_edit SET rendered_version = NULL WHERE asset_id IN ($pending)", assetIds*))
+    val stopped = new EditRenderService(testApp)
+    stopped.shutdown()
+    val repository = testContext.repository.name
+
+    try
+      LoggedLine.capturing {
+        lines =>
+          stopped.requeuePendingRenders()
+          def ofThese = lines().filter(
+            line =>
+              line.level.isGreaterOrEqual(Level.WARN) &&
+                (assetIds.exists(line.message.contains) || line.message.contains(s"Repo: $repository")))
+          eventually(ofThese should not be empty)
+          // Anything else would be logged by now, as a closed queue refuses each offer at once
+          Thread.sleep(500)
+          ofThese.map(_.level) shouldBe List(Level.WARN, Level.WARN)
+          ofThese.head.message should include("edit-render queue refused the Edit of asset")
+          ofThese.last.message should include("3 of 3 offered to the edit-render queue are not queued")
+      }
+    finally
+      testApp.txManager.withTransaction(
+        update(s"UPDATE asset_edit SET rendered_version = edit_version WHERE asset_id IN ($pending)", assetIds*))
+  }
+
+  test("Rendering caps the Display image at 3840 px on its long edge and letterboxes the Preview to 200 px square") {
 
     /**
      * Setup:
@@ -389,18 +433,19 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render of a purged asset stores nothing, and an original gone or undecodable is recorded rendered as the original") {
+  test("Rendering skips purged assets and resets the render revision for missing or unreadable originals") {
 
     /**
      * Setup:
      *
-     * Three imported images saved once each: one recycled and purged; one, rendered once, then saved again and its stored
-     * original deleted; and one whose stored original is overwritten with bytes no decoder reads.
+     * Three imported images saved once each: one recycled and purged; one rendered, saved again, and its stored original deleted;
+     * and one whose stored original is overwritten with bytes no decoder reads.
      *
      * Assertions:
      *
      * The purged asset's render stores nothing. The others are each recorded rendered at their version with revision 0, so they
-     * show their original, keep no edited image (the first render's are deleted) and are not queued again at the next start.
+     * show their original, keep no edited image (the first render's are deleted) and are not queued again at the next start. The
+     * WARN line of the original no decoder reads carries the decoder's failure, so its stack trace is in the log.
      */
     val purged = testContext.persistAsset().persistedId
     val gone = testContext.persistAsset().persistedId
@@ -419,7 +464,9 @@ import altitude.core.service.EditRenderService.Outcome
       Files.delete(testApp.service.fileStore.assetFile(gone))
       Files.write(testApp.service.fileStore.assetFile(corrupt), "not an image".getBytes): Unit
       renders.render(gone) shouldBe Outcome.Unrenderable(2)
-      renders.render(corrupt) shouldBe Outcome.Unrenderable(1)
+      val corruptLines = LoggedLine.during(renders.render(corrupt) shouldBe Outcome.Unrenderable(1))
+      corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.cause.isDefined) shouldBe
+        Seq(true)
       for ((assetId, version) <- List(gone -> 2, corrupt -> 1)) {
         val state = edits.status(assetId)
         (state.editVersion, state.renderedVersion, state.rev) shouldBe (version, Some(version), 0)
@@ -429,13 +476,13 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("Edited images a failed render left behind are replaced by the next render") {
+  test("The next render replaces images left by a failed render") {
 
     /**
      * Setup:
      *
-     * An imported image saved once, never rendered, with non-image bytes at its edited images' paths, as a render whose
-     * transaction failed after storing them leaves them; then the Edit rendered.
+     * An imported image saved once, never rendered, with non-image bytes at its edited images' paths, as if a render's
+     * transaction had failed after storing them; then the Edit rendered.
      *
      * Assertions:
      *
@@ -456,7 +503,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render that fails is tried again after a delay, and stores its images once the cause is gone") {
+  test("A failed render retries after a delay and stores its images once the failure clears") {
 
     /**
      * Setup:
@@ -490,19 +537,19 @@ import altitude.core.service.EditRenderService.Outcome
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("A fatal error in a queued render fails that render alone, and the queue renders on") {
+  test("A fatal error in one queued render leaves the queue running") {
 
     /**
      * Setup:
      *
      * As many imported images as the queue renders at once, saved with the render delay at 10 ms, whose queued renders throw an
-     * `OutOfMemoryError`, as a render of a huge original may. Then one more image saved, and one of the first saved again with
-     * nothing thrown.
+     * `OutOfMemoryError`, as a render of a huge original may. Then one more image is saved, and one of the first is saved again,
+     * with nothing thrown.
      *
      * Assertions:
      *
-     * The new image and the one saved again are rendered, so no render that threw kept its place in the queue. The others are
-     * left unrendered, for the next startup.
+     * The new image and the one saved again are rendered, so no render that threw kept its place in the queue. The others stay
+     * unrendered until the next startup.
      */
     val doomed = (1 to testApp.editRenderParallelism).map(_ => testContext.persistAsset().persistedId).toSet
     val healthy = testContext.persistAsset().persistedId
@@ -533,7 +580,7 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("A render service that has stopped queues nothing more") {
+  test("A stopped render service accepts no new work") {
 
     /**
      * Setup:

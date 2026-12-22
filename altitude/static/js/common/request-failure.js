@@ -7,25 +7,31 @@ import {
 import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar, showWarningSnackBar } from "./snackbar.js"
 
-/** A failed htmx request, reported as `reportFailure` says */
+export const NO_RESPONSE_MESSAGE =
+    "The server did not respond. Please try again."
+const FAILED_MESSAGE =
+    "The server could not complete the request. Please try again."
+
 export function reportRequestFailure(event) {
-    reportFailure({
+    reportFailure(requestFailureOf(event))
+}
+
+/** A failed htmx request, as `reportFailure` takes it */
+export function requestFailureOf(event) {
+    return {
         status: getResponseStatus(event),
         contentType: getResponseHeader(event, "Content-Type"),
         text: getResponseText(event),
         path: getRequestPath(event),
-    })
+    }
 }
 
 /**
- * The one rule for a failed answer, whichever client sent the request (htmx, or axios for the TODO
- * rows). A plain-text 403, 409 or 503 is worded by the server for the user and is shown as its text:
- * a 403 or 409 is a refusal (`BaseController.answering`), a conflict shown as a warning, and a 503 a
- * read past the time limit (`BaseController.timedOut`, "The search took too long"). Any other
- * failure, a 503 with no text among them (a stopping server's), names the request's path and its
- * status. A 401 is not reported: the window is already on its way to the login.
+ * Plain-text refusals and timeouts carry a message written for the user. The clients handle login
+ * redirects on 401, so a snackbar is unnecessary. Any other failure shows a caller's `fallback`, or
+ * plain words, and leaves its path and status to the console.
  */
-export function reportFailure({ status, contentType, text, path }) {
+export function reportFailure({ status, contentType, text, path }, fallback) {
     if (isUnauthorized(status)) {
         return
     }
@@ -38,7 +44,11 @@ export function reportFailure({ status, contentType, text, path }) {
         showWarningSnackBar(reason)
     } else if (plainText && reason && (status === 403 || status === 503)) {
         showErrorSnackBar(reason)
+    } else if (status === undefined) {
+        console.error(`No response from the server for ${path}`)
+        showErrorSnackBar(fallback || NO_RESPONSE_MESSAGE)
     } else {
-        showErrorSnackBar(`Error for request to ${path}. HTTP ${status}`)
+        console.error(`Request to ${path} failed (HTTP ${status})`)
+        showErrorSnackBar(fallback || FAILED_MESSAGE)
     }
 }

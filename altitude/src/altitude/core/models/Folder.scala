@@ -15,14 +15,18 @@ case class Folder(
     name: String,
     children: List[Folder] = List(),
     isRecycled: Boolean = false,
-    // Whether it is a Triaged folder (`CONTEXT.md`)
     isTriaged: Boolean = false,
+    // The External folder it is in, as its top folder or a mirrored one (`CONTEXT.md`); none for a folder of the Library's own
+    externalFolderId: Option[String] = None,
     numOfChildren: Int = 0,
     numOfAssets: Int = 0)
   extends BaseModel
   with NoDates:
 
   if name.isEmpty then throw ValidationException("Folder name cannot be empty")
+
+  /** Whether it is in an External folder, which no write but that External folder's own may change (`requireManaged`) */
+  def isExternal: Boolean = externalFolderId.isDefined
 
   /** The key `folder_02` keeps unique among a folder's siblings */
   val nameKey: String = NameKey.of(name)

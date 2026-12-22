@@ -2,8 +2,8 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
+import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.GeocoderException
@@ -25,7 +25,7 @@ import altitude.core.util.BoundingBox
  * while the map behind it keeps showing the whole search. `viewport` is the map's own clipping box. A visible Location keeps its
  * full matching count even when a member's own GPS point is outside the viewport.
  */
-class MapController(using logger: Logger) extends BaseController:
+class MapController extends BaseController:
   private val prefix = "api/map"
 
   // viewport and zoom are strings, so a missing or bad value (a non-integer zoom too) gets our JSON error
@@ -92,7 +92,9 @@ class MapController(using logger: Logger) extends BaseController:
                 "latitude" -> cell.latitude,
                 "longitude" -> cell.longitude,
                 "assetId" -> cell.assetId,
-                "editRev" -> cell.editRev))),
+                "editRev" -> cell.editRev,
+                Api.Field.Asset.CONTENT_KEY -> cell.contentKey.map(ujson.Str(_)).getOrElse(ujson.Null)
+              ))),
         "locations" -> ujson.Arr.from(
           result.locations.map(
             location =>

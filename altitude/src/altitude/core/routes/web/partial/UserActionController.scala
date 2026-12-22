@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -225,7 +224,7 @@ object UserActionController:
  * The Users page's dialogs and writes. The account rules and the ceiling are `UserService`'s; a refused field comes back as the
  * form with the error under it, a refusal above the ceiling as a 403.
  */
-class UserActionController(using logger: Logger) extends BaseController:
+class UserActionController extends BaseController:
   import UserActionController.*
 
   private def users = App.altitude.service.user
@@ -321,11 +320,11 @@ class UserActionController(using logger: Logger) extends BaseController:
       val admin = RequestContext.getAccount
       val json = unscrubbedJson.get
       val accountId = accountIdOf(json)
-      val password = json.obj.get(Api.Field.User.PASSWORD).flatMap(_.strOpt).getOrElse("")
+      val password = fieldText(json, Api.Field.User.PASSWORD)
       val account = users.getById(accountId)
       try
         users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
-        val answer = dialogSuccessResponse(ujson.Obj("message" -> s"The password of ${account.name} is set"))
+        val answer = dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
         if accountId == admin.persistedId then answer.copy(cookies = OwnPasswordController.renewedSession(accountId))
         else answer
       catch

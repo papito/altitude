@@ -7,8 +7,9 @@ import {
 } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
+import { isExternalAsset } from "../search-results/cells.js"
+import { NONE } from "../search-results/row-refresh.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
-import { NONE } from "../search-results/todo-refresh.js"
 
 /**
  * A single-asset drop escalates to a batch when the asset is in the Selection; an excluded one is not,
@@ -134,6 +135,10 @@ export function registerAssetListeners(app) {
      * matched as after any op on it, whose detail names the op and the folder. This one names no op, since the dialog is of no
      * other, and the folder by its path.
      *
+     * The move left the External assets among those picked. The header it answers in says how many and cannot hold their IDs, which
+     * may be thousands, so here their cells say which they are: those stay as they are, picked too. One with no cell in the grid is
+     * not told from the rest, and is unpicked with them.
+     *
      * The path of a folder the move added ends at its parent, as the dialog had no ID for it. The one the server answers is put
      * on it here, before anything reads it, so the path of any move ends in the folder the assets are in. The page announces that
      * folder as the explorer's Add folder does, and last: the count refresh that follows a move stands down for the reload of the
@@ -150,7 +155,12 @@ export function registerAssetListeners(app) {
             }
 
             if (moved.assetIds) {
-                app.assetActions.assetsMoved(moved)
+                app.assetActions.assetsMoved({
+                    ...moved,
+                    assetIds: moved.assetIds.filter(
+                        (assetId) => !isExternalAsset(assetId),
+                    ),
+                })
             } else {
                 const detail = {
                     ...moved,
@@ -164,8 +174,7 @@ export function registerAssetListeners(app) {
             if (newFolder) {
                 app.dispatch(Const.events.folderAdded, {
                     parentId,
-                    name: moved.name,
-                    adopted: newFolder.adopted,
+                    adoptedNames: newFolder.adoptedNames,
                 })
             }
         },
@@ -203,10 +212,10 @@ export function registerAssetListeners(app) {
      * Runs the search on show again after an op whose cells the page cannot take off the grid: it shows what is left, or what
      * arrived meanwhile. The Selection goes at once, as picked assets are unpicked once an action has taken them. The new results
      * clear it too, but until they land it would say that everything is selected, over the old cells, and a second op could be
-     * started from it. Every count reloads, with no TODO row read again (`NONE`): the search renders every cell anew.
+     * started from it. Every count reloads, with no row read again (`NONE`): the search renders every cell anew.
      *
      * The op has no time limit, and its dialog can be closed while it runs. What the user has selected since is then theirs, and
-     * a search would clear it, so the grid stays as it is and every loaded cell's TODO row is read again. With a search out it
+     * a search would clear it, so the grid stays as it is and every loaded cell's rows are read again. With a search out it
      * would be cleared as that one lands, so there it is as if nothing were selected.
      */
     function showWhatIsLeft({ isSelectedSince }) {
@@ -220,7 +229,7 @@ export function registerAssetListeners(app) {
         app.assetActions.refreshCounts({ assetIds: NONE })
     }
 
-    // Purge recycle bin puts its message in place of the results, so nothing is left to be selected. The counts exclude
+    // Empty Trash puts its message in place of the results, so nothing is left to be selected. The counts exclude
     // recycled assets, but every asset mutation refreshes them, so the rule has no exceptions
     document.body.addEventListener(Const.events.trashPurged, () => {
         selectedAssets().reset()

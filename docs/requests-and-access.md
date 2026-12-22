@@ -1,0 +1,329 @@
+# Requests, accounts and access
+
+What happens to a request between its thread and its answer, how routes are laid out and refuse, and who may do what:
+accounts, Libraries, Permissions, the login token and the audit log. Read it before you add or change a route, a
+decorator, an account write, or anything that decides access. This is the security boundary of the app.
+
+The words used here (Admin, Guest, Library, Permission, Browse, Triage) are in [CONTEXT.md](../CONTEXT.md). In the code
+an Account is a `User` and a row of `account`, and a Library is a `Repository` and a row of `repository`. The decorators
+are in [decorators.scala](../altitude/src/altitude/core/routes/decorators.scala), what a controller answers with in
+[BaseController.scala](../altitude/src/altitude/core/routes/BaseController.scala), and the account writes in
+[UserService.scala](../altitude/src/altitude/core/service/UserService.scala).
+
+## Do
+
+Who may do what:
+
+- **Every route says who may call it.** `@requireLogin()` comes first, then at most one gate, then
+  `@rememberRepository()` on a full page of a Library. A route that changes a Library (any method but GET under
+  `/r/:repoId`) needs a gate past the login, and every new route a row in `RouteTableTests` (**Permissions on routes**).
+- **What an account cannot reach is a 404, never a 403**: a Library it has no access to, another Library's ID, an asset
+  Browse does not show a Guest. Answer it as one that does not exist, or the two can be told apart. So read every ID
+  scoped to the Library first, and check a Permission only over the rows found.
+- **A refusal for lack of a Permission is the one 403**, `decorators.forbidden`, logged at WARN and never a redirect. A
+  service or a route gives it by throwing a `ForbiddenException` inside `answering` or `answeringJson`.
+- **A rule that depends on the asset belongs in `AssetRules`**, called by the service in the transaction of its write.
+  One refused asset rolls the whole operation back.
+- **A Guest sees Browse alone.** A route that takes the view or `triaged` as a parameter asks `refusedView` first; one
+  that takes an asset's ID passes the asset it read through `visibleOnly`.
+- **A gate reads the login token alone; an account write reads the database.** No gate makes a query. A write that
+  changes an account, gives access or makes its actor an owner reads the actor under a lock in its own transaction, and
+  refuses one that was deactivated, demoted or stripped of the right since its token was made. It never trusts the
+  account in `RequestContext` for that.
+- **A write that changes an account or its grants makes its tokens stale**: `bump` its version in
+  `TransactionManager.afterCommit`, or `revoke` it where its sessions must end (**Account versions**).
+- **Never reuse or renumber a Permission's bit.** The bitmask is stored and carried in tokens; a new one takes the next
+  bit.
+- **Keep the login token within its cookie.** A new claim, a longer limit in `User.valid` or a higher
+  `MAX_GRANTS_PER_ACCOUNT` must leave `LoginTokenTests` green: it fails once the longest account with the most grants
+  makes a cookie over the 4096 bytes a browser keeps.
+- **Never let an unknown login, a wrong password and a deactivated account be told apart**, by the answer, its status or
+  the time it takes.
+- **Every way to sign in ends in `UserService.switchContextToUser`**, the one place a request gets its account and its
+  log lines their user. Every session cookie is built by `SessionController.authCookie`.
+
+What is never logged or sent:
+
+- **Never log a password or a signed URL's `sig`.** `requestResponseLogger` logs a request's query, so a path that takes
+  signed URLs is among those it writes no START or END line for, as `/content` is.
+- **The log context's user is the account's ID**, never a name, a username or an email address, and so is the account a
+  log line names.
+- **Text a client typed goes into a log line or an audit event through `Util.printable`**, or a line break in it forges
+  a line.
+- **Never send an asset's owner or importer record to the browser**, as they name an account to anyone who can see the
+  Library: use `Asset.toBrowserJson`, not `toJson`.
+- **Record an account event with `AuditService.record` in the transaction of its write.** No row of `audit_event` is
+  ever updated or deleted.
+
+Requests and their bodies:
+
+- **Read a form with `@formPost` and a JSON body with `BaseController.unscrubbedJson`**, never with `@cask.postForm` or
+  `@cask.postJson`: cask's endpoints write the parser's exception and its stack trace into their 400 in every
+  environment.
+- **Read the JSON body, and its IDs, inside `answering` or `answeringJson`.** Outside them a malformed body is a 500.
+- **Check that every ID a request names is a UUID before it reaches a statement or a log line**: `uuidsOf`, `uuidOf`,
+  `uuidsIn` or `Validators.isUuid`. On PostgreSQL a text longer than `CHAR(36)` can fail the statement, and a comparison
+  ignores trailing spaces, so one ID would have many spellings.
+- **Limit a body that anyone can send.** A route with no login that reads its body whole into memory is a `@formPost`,
+  which limits it by itself, or takes `@smallBody()` above its endpoint. Without a limit one request of gigabytes
+  exhausts the heap and ends the server.
+- **Take every URL of a route from `Urls`**, in a template and in a controller's answer, and never write its path there
+  (**Route Layout**).
+- **`@cachedForever` is for content-hashed names alone.** A file whose name stays when its content changes is
+  `@revalidated`.
+
+## Request Lifecycle
+
+`App.mainDecorators` wraps every request in `compress`, then `requestResponseLogger`, then `repoContext`; the route's
+own decorators follow. They run on WebSocket handshakes too, so a new global decorator passes a `WsHandler` and a
+`WebsocketResult.Response` through, not only a `Raw`.
+
+- Request threads are pooled, so `repoContext` clears `RequestContext`, and `requestResponseLogger` the log context,
+  before and after every request. A value kept on the thread anywhere else reaches the next request on it.
+- `repoContext` sets `RequestContext.repository` from the path's `/r/:repoId/`, so a route scoped to a Library has that
+  in its path. An unknown ID, or one that is no UUID, sets none.
+- `requireLogin` sets the account, its Permissions in that Library, its grants and the session's expiry, all from the
+  token. It answers a path whose Library was not found, or is not the account's to see, with the same 404.
+- The account in the context is only what a token carries. Its last active Library, its creator and its new-Library
+  grant read as unset, and `isActive` as true, whatever is stored: where one of them matters, read the account from the
+  database.
+- Work handed to another thread binds what it reads of it: **Thread handoffs** (`docs/concurrency.md`). The log context
+  stays behind, so what runs there logs no request ID and no user.
+
+**What is logged of a request** (`requestResponseLogger`), under its request ID and, once it has one, its account's ID:
+
+| Request | Lines |
+|---|---|
+| Any but a file | START and END, with the path and the query, at DEBUG |
+| An exception the route lets out | ERROR, with the stack trace. cask's own report of it is dropped (`App.handleEndpointError`) |
+| One cask cannot bind | WARN, naming the arguments it got wrong but not their values: the client's mistake |
+| A file, under `/static/`, `/assets/` or `/content` | Its failure alone, with no request ID |
+
+A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
+search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
+`App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
+reaches only cask's own handler, which prints it to stderr.
+
+A request with no login is answered by its kind:
+
+| Request | Answer |
+|---|---|
+| A page | 302 to the login, with the page as `redirect` |
+| An API request: a path under `/api/`, or one that accepts JSON | a JSON 401 |
+| An htmx request | 401 with `HX-Redirect`, since htmx's fetch would follow a 302 and swap the login page in as the partial (**Requests and a refused session**, `docs/ui/wiring.md`) |
+
+**The session cookie on an answer.** A rebuilt token (**Account versions**) becomes the answer's cookie, unless the
+answer sets a session cookie itself, whose token is newer. A refused token's cookie is cleared only when the token can
+never be good again: unreadable, expired, or of an account deactivated or gone. One only revoked stays, since the
+browser may hold a newer cookie by now.
+
+**A signed URL** opens the content route without a login (`@requireLoginOrSignature()`; **Signed URLs**,
+`docs/import.md`). A request with both `exp` and `sig` is judged by its signature alone: a 403 when it is bad or
+expired, never the login. It has no account, so nothing that route calls may need one.
+
+**A WebSocket endpoint checks everything itself**, since no `RawDecorator` can wrap it.
+`ImportController.pipelineStatus` is the pattern, in this order: the Origin (`isSameOriginOrNone`, 403), the login
+(401), the Library (404), the Permission (403, a Guest's too). Without the first, a page of another site could open the
+socket with the visitor's session. The socket closes when the account's versions change
+(`ImportStatusWsActor.CloseAllFor`), or it would outlive the Permission that opened it.
+
+The log's formats are **Logging** (`docs/runtime.md`), and the content route's caching headers **Serving**
+(`docs/import.md`).
+
+## Route Layout
+
+| Directory | What it answers |
+|---|---|
+| `routes/web/` | Full pages, the upload and status routes of an Import, and stored content |
+| `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype; `noContentResponse` is a 204 with nothing to swap |
+| `routes/api/` | The JSON API, under `/api/` |
+
+**Refusals and their statuses.** `answering` answers in plain text and `answeringJson` as `{"error": ...}`. The page
+shows the text of a plain 403, 409 or 503 alone; any other failure reads as its path and status (**Event Flow**,
+`docs/ui/wiring.md`):
+
+| Thrown | `answering` | `answeringJson` |
+|---|---|---|
+| `ValidationException` | 400 | 400 |
+| `ForbiddenException` | 403 | 403 |
+| `NotFoundException` | 404 | 404 |
+| `IllegalOperationException` | 409, which the client shows as a warning | 400 |
+| `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
+| `QueryTimeoutException`, a read past its time limit | 503 | left to the route |
+| Anything else, a `DuplicateException` too | left to the route | left to the route |
+
+A `NotFoundException` carries two messages: its own, for the log, which may name a table, a column, an ID or a path,
+and the one a person reads (`userMessage`). A missing row of a table a route reads by ID reads as its kind does
+(`NotFoundException.Row`), and so does a refusal that hides a row, a Guest's of an asset Browse does not show or one of a
+Recoverable asset, so it tells nothing an unknown ID does not. A raiser whose message is written for people uses
+`NotFoundException.forUser`; any other reads "Not found."
+
+What a route lets out is cask's to answer: with the status line alone (`Error 500: Internal Server Error`), and only in
+dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.
+
+**A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
+500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON
+body.
+
+**URLs the server builds.** `Urls` declares each route that the server links to, once. The controller's annotation takes
+its `path` (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or an `HX-` header calls it
+(`Urls.Person.rename(id)`), in the request's Library unless another's ID is given. A query string goes through
+`Urls.withQuery`, which encodes the values. A route that only the client modules call is declared by its annotation
+alone, until the server links to it.
+
+## Accounts and access
+
+An Admin reaches every Library by its type and holds every Permission, with no grant. A User or a Guest reaches the
+Libraries it holds a `repository_grant` in: a User's carries its Permissions there, a Guest's carries none. Grants are
+written only through `RepositoryService.setGrant` and `replaceGrants`, which hold those rules and the bound on their
+number.
+
+An account's email address and its username are each unique by name key (`account_01`, `account_02`; **Names**,
+`docs/organizing.md`), the column a login compares.
+
+**Setup** (`POST /htmx/setup`) needs no login and makes the first Admin and Library. Never decide by
+`Altitude.isInitialized` alone whether it may run: the `system` row decides, marked by the first statement of the
+transaction, so of two submissions at once the second is refused.
+
+### Permissions on routes
+
+| Decorator | Who passes | Routes |
+|---|---|---|
+| none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
+| `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
+| `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
+| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op |
+| `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
+| `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, cover, hide, show and delete |
+| `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face |
+| `@requirePermission(EditImages)` | Its holder | The Edit (`/api/edit/`) |
+| `@requirePermission(CurateOwn, CurateAll)` | The holder of either | Curation |
+| `@requirePermission(Recycle, CurateOwn, CurateAll)` | The holder of any; then `AssetRules` per asset | Recycle and restore |
+| `@requirePermission(Purge)` | Its holder | Purge, and emptying the Trash |
+| `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
+| `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
+| `@requireAdmin()` | An Admin | Settings; Watch folders but their cards; External folders; every other write of another's account |
+
+An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
+`@rememberRepository()`, so that a refused page records nothing.
+
+**What `RouteTableTests` asks of a new route.** Its table is the exact list: a row for every route of `App.allRoutes`. A
+row is `none(METHOD, path)` for a route that takes no entity ID, or `probed(METHOD, path)(fx => List(Probe(404, ...)))`,
+then its access (`.needs(Permission...)`, `.forMembers`, `.forAccountCreators`, `.forLibraryCreators`, `.forAdmins`). It
+fails:
+
+- a route with no row, and a row with no route;
+- a row whose access is not what the decorators declare, and a route that changes a Library with no gate. A route that
+  checks access itself has a `LoginInRoute` or `HolderInRoute` row with the reason;
+- an ID parameter (`id`, `...Id`) or an ID field of the body that no probe sends, unless the row says why it names no
+  row of a Library (`Ids.NotEntity`) or why the route ignores it (`.ignoring`); and a probe that expects other than a
+  404 without a `why`;
+- a route that answers another Library's ID otherwise than an unknown one, names anything of that Library, or changes a
+  row of either;
+- a route that is not `Public` and lets in a request with no login, one that answers a 403 to other accounts than its
+  row refuses, and one of a Library that answers an account with no grant there other than a 404;
+- a route in `Urls` that is not registered, and a Batch op whose submit route takes other Permissions than its
+  `BatchOp.anyOf`.
+
+It finds the body's ID fields by the `Api.Field` names in the controllers' sources, so never read one by a string
+literal, which it cannot see. Its probes are sent by a User, whom an Admin's route refuses before it reads an ID: test
+the scoping of an Admin's route in its own controller's tests. The style guide's routes exist in dev alone and are not
+in the table.
+
+### Rules past the decorators
+
+| Rule | Where it is checked |
+|---|---|
+| The dialog that confirms a Batch op takes the Permissions of the op its body names | `decorators.requireAnyOf` with the op's `BatchOp.anyOf`, which its submit route's gate takes too |
+| An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
+| Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too |
+| Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
+| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees | `refusedView`, `visibleOnly` |
+
+With Curate own alone, Curation shows the account its own frames and no others. A new read of Curation takes
+`AssetRules.curatedOwner` too, so that a set never holds a frame its outcome would be refused for (**Curation**,
+`docs/sequences.md`).
+
+A template offers an action only where the account may take it, by the same values: **Controls follow Permissions**
+(`docs/ui/pages.md`).
+
+### Login and the token
+
+The session is a PASETO token in a cookie, encrypted under a key that each process makes anew, so a restart logs
+everyone out. Its claims (`TokenClaims`) are the account, its grants, its version and its expiry, 7 days on, and
+`PasetoService.readToken` is the one place they are read. The server keeps nothing, so a logout only clears the cookie:
+a copy of the token stays good until it expires or the account's tokens are revoked.
+
+### Account versions
+
+`AccountVersions` holds a current version and a revoked-below version per account, in memory, as the token key is. It is
+what lets a gate trust a token with no query:
+
+| A token's version | Answer |
+|---|---|
+| Current | Holds as it is |
+| Below current, in a cookie | Rebuilt from the database with its old expiry, and replaced by the answer. Refused when the account is deactivated or gone |
+| Below current, in a Bearer header | Refused, since the answer cannot replace it |
+| Below revoked-below | Refused |
+
+- `revoke` is for a password change and a deactivation, so that a reactivated account logs in again. Every other account
+  write bumps.
+- Whoever makes a token reads the version before the account. A change committed in between then leaves the token stale,
+  never wrong.
+- An answer to a write that revokes the caller's own session carries a new one (`OwnPasswordController.renewedSession`).
+
+### Account management
+
+`UserService` holds the account writes, each one transaction with its audit event. What hangs off an account follows it.
+The owner of a Watch folder or an External folder must be an active Admin (**Status and owner**,
+`docs/watch-folders.md`), and the database refuses to delete an account that still owns an asset.
+
+| Write | Tokens | Assets and their importer records | Watch folders and External folders |
+|---|---|---|---|
+| Edit | Bumped | The records are rewritten in every Library when the name, username or email address changed | Paused by a demotion from Admin |
+| Password | Revoked | | |
+| Deactivation | Revoked | | Paused, and still so after a reactivation |
+| Delete | Bumped, then refused as gone | The assets go to the acting Admin; the records stay as they are | Go to the acting Admin |
+
+- **One active Admin is always left.** Every write but a create and the change of one's own password or keyboard
+  shortcuts is an Admin's. It
+  locks the active Admins' rows first, its actor must be among them, and it may not deactivate, delete or demote that
+  actor. A new write that can take an Admin away needs all three (**Lock order**, `docs/concurrency.md`).
+- **A creator who is no Admin stays within its ceiling** (`withinCeiling`): a User only where it holds Create Users, a
+  Guest only where it holds Create Guests, with no Permission it lacks there; never an Admin, the Create Libraries flag
+  or the new-Library grant. A Library it holds nothing in is refused in the same words whether or not it exists. The
+  form offers nothing above the ceiling (`UserActionController.ceilingOf`), and a request above it is a 403.
+- A creator who is no Admin sees only the non-Admin accounts it created, and of their grants those in Libraries it holds
+  one in itself (`accountsVisibleTo`).
+- **An edit is refused over a change since its form opened.** A field that the form comes to show is added to
+  `UserService.editState`, or a stale form overwrites another Admin's change of it.
+
+### New-Library grants
+
+`RepositoryService.addRepository` gives access to the Library it adds in the same transaction: to each non-Admin account
+whose new-Library switch is on, the Permissions it names, and to a creator who is no Admin, every Permission. An account
+at its bound of grants is skipped with a WARN, but the creator's refusal fails the whole add, so that no Library is left
+that its creator cannot open.
+
+### Audit log
+
+`audit_event` holds logins, failed ones too, every write of **Account management**, a change of one's own password
+refused for a wrong one, the Admin that Setup makes and each grant a new Library gives. Its actors and targets are
+snapshots, since accounts change and are deleted, and an event's type is stored by `AuditEventType.dbValue`.
+
+## Libraries
+
+A Library belongs to the server, not to an account, so deleting an account never deletes one.
+
+**The name rule.** `Repository.validName` is the one rule for a Library's name, applied by
+`RepositoryService.addRepository` for Setup and the New library dialog alike. The name is stored normalized, and is
+unique on the server by its name key (`repository_01`). Do not trim or scrub a name before the rule: a trim hides the
+control characters at its ends that the rule refuses.
+
+**Where a login lands.** A login with no page to come back to, and `/`, open the account's last active Library while it
+can still see it, else the first it can see by name (`landingRepositoryOf`). `@rememberRepository()` records it once a
+full page of it has answered 200. Never put that on a partial or an API route: a nav reload or a search would move where
+the user lands.
+
+**The Library cache.** `RepositoryService.getById` caches every Library it has found and never drops one, as nothing
+changes a Library once it is created. A change that edits or deletes one must drop it from `Altitude.repositoriesById`.

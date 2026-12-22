@@ -1,9 +1,10 @@
 package altitude.core.routes.web
 
 import cask.model.Response
-import org.slf4j.Logger
+import play.twirl.api.Html
 
 import altitude.core.App
+import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
@@ -11,15 +12,33 @@ import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.partial.SettingsFormController
 
-class SettingsController(using logger: Logger) extends BaseController:
+/**
+ * The settings pages: Defaults, the Settings of the whole server; Library overrides, the current Library's own values of some of
+ * them; and User Preferences, every account's own
+ */
+class SettingsController extends BaseController:
 
   @requireLogin()
   @requireAdmin()
   @rememberRepository()
-  @cask.get(Urls.Page.settings.path)
-  def page(repoId: String): Response[String] =
-    val stats = App.altitude.service.stats.getStats
-    val payload = "<!doctype html>" + html.settings(stats = stats, form = SettingsFormController.form())
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+  @cask.get(Urls.Page.defaults.path)
+  def defaults(repoId: String): Response[String] =
+    settingsPage("Defaults", Const.NavEntry.DEFAULTS, SettingsFormController.form())
+
+  @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.libraryOverrides.path)
+  def libraryOverrides(repoId: String): Response[String] =
+    settingsPage("Library overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
+
+  @requireLogin()
+  @rememberRepository()
+  @cask.get(Urls.Page.preferences.path)
+  def preferences(repoId: String): Response[String] =
+    htmlResponse(html.preferences(App.altitude.service.stats.getStats))
+
+  private def settingsPage(title: String, current: String, form: Html): Response[String] =
+    htmlResponse(html.settings(App.altitude.service.stats.getStats, title, current, form))
 
   initialize()

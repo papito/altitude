@@ -11,6 +11,7 @@ case class FolderRow[T[_]](
     parentId: T[String],
     isRecycled: T[Boolean],
     isTriaged: T[Boolean],
+    externalFolderId: T[Option[String]],
     createdAt: T[Option[OffsetDateTime]])
 
 object FolderRow extends Table[FolderRow]:

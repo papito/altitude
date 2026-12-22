@@ -5,6 +5,7 @@
 # `./mill` fails in the image's build (`env: 'sh\r': No such file or directory`).
 mill text eol=lf
 *.sh text eol=lf
+scripts/git-hooks/* text eol=lf
 
 # cmd.exe reads a batch file's labels reliably with CRLF alone
 mill.bat text eol=crlf

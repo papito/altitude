@@ -1,0 +1,217 @@
+# Library operations: stats, the Trash and whole searches
+
+The Library stats and the operations that change them: what moving, recycling, restoring, sorting and purging assets
+must keep to, how any of them runs on everything a search matches, as a Batch op after Select all does, and how deleted
+folders go for good. Read it before you change or add an operation on assets, a stat, a step of the purge, or a dialog
+or route of a Batch op.
+
+The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), the routes of
+the Batch ops in [BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), and
+the reader of their forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page
+does is in `docs/ui/batch-ops.md`.
+
+## Do
+
+Which assets an operation may reach:
+
+- **Never read a broken request as one for more assets.** A search that lost its view, a filter or an Exclusion matches
+  more, so one with no view or with a malformed part is refused (**A whole search's parameters**, `docs/search.md`).
+- **Ask `BatchOpForm.namesPickedAssets` before you read anything else** in a route that takes picked assets or a search
+  (**Picked assets or a whole search**).
+- **Hold a purge of a search to the assets its dialog counted**, and give that bound no default. Nothing brings a purged
+  asset back (**A purge is held to its count**).
+- **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
+  operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
+  keeps every rule the operation has for assets given by ID.
+- **Exclude Recoverable assets from Library operations.** Treat their IDs as unknown. A statement that writes
+  without reading its target first must exclude them itself. See [Who reads and writes
+  one](external-recovery.md#who-reads-and-writes-one).
+- **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
+- **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
+  each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,
+  `docs/requests-and-access.md`).
+
+How an operation writes:
+
+- **Lock the assets first, then count and write exactly the rows the lock returned** (`AssetDao.getAssetsTo…`,
+  `lockCompleted`). The IDs of a request or a search only say where to look: another Library's asset, one still
+  importing, one marked for purging and one that a second request has just taken are not among the rows.
+- **Write the stats through `StatsService.transition` alone**, in the operation's own transaction, from those rows.
+- **Write sets, never asset by asset.** A search can match a whole Library, and as long as the statements run the
+  transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
+  restore's statements grow with its assets.
+- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, write it inside
+  `refusingAContentImportedMeanwhile`, and give it back its Faces, memberships and covers (`rejoinEverything`), as a
+  membership left kept can refuse its next recycle (`recoverable_membership_02`, `_03`). A Library holds one live copy
+  of a content (the index `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer,
+  while the rest go on.
+- **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
+  (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
+  marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the
+  operation handed to it.
+- **Never delete a folder for good at a user's request**, and have `FolderDao.getSpent` ask about a new table that
+  refers to a folder (**Spent folders**). `FolderServiceTests` fails on a reference it does not know.
+
+## Library stats and purging
+
+Six counters per Library, in `stats`, hold the number and the bytes of the assets that are sorted, in Triage and in the
+Trash. An asset counts from the completion of its import until it is marked for purging, in one bucket: the Trash if it
+is recycled, else Triage if it is triaged, else sorted. An asset recycled from Triage keeps its triaged flag, so it
+counts in the Trash, and in Triage again once it is out.
+
+- The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
+  startup. Change both. A repair is logged at WARN, and means that some operation did not count what it did.
+- The bytes are those of the originals, an External asset's included, which the store does not hold. Previews and edited
+  images count nowhere. So the stats do not say how much of the disk the app fills.
+- A change below zero, or of a counter with no row, is a `ConstraintException` that fails the whole operation. A new
+  counter needs its row in `RepositoryService.addRepository`.
+
+**What an operation leaves.** An ID that an operation cannot take is left out, not refused, but for a restore, which
+answers an ID of no asset of the Library with a 404. What the user has to hear of is named in the answer: the External
+assets that a move or a recycle leaves (**What a user does with its assets**, `docs/external-folders.md`), and the
+duplicates that a restore or a move does. What each operation does to a Sequence is in **Assignment**
+(`docs/sequences.md`).
+
+A recycle takes the assets out of their albums and Locations but keeps the memberships aside (`recoverable_membership`),
+and once it has committed moves the covers off their Faces, each move kept (`recoverable_cover`, **Covers and people with
+no Face**, `docs/faces.md`). Every way out of the Trash puts the memberships back in those still there, and the covers
+where nobody changed them: a restore, a move out of the Trash, and Curation's Undo through the restore it runs
+(**Outcomes**, `docs/sequences.md`). A duplicate held back in the Trash keeps both until it leaves. A purge's delete of
+the asset takes them, as an album's or a Location's delete takes its own.
+
+**Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
+Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.
+An asset recycled from Triage stays triaged in the Trash, and is sorted only once it is out. The folders and Locations
+that then hold a sorted asset enter Browse with it (**Entering Browse**, `docs/organizing.md`).
+
+**The purge queue.** An asset marked for purging (`is_purged`) is **purge-pending**: in no library operation, no stat
+and no results, while its row, files and Faces are still there. So a new read of the Trash leaves it out by that flag.
+The queue (`PurgePipelineService`) then goes in this order:
+
+1. The covers move off the asset's Faces, those that a failure left there after its recycle. Were the row to go first,
+   the key would empty the cover, and nothing would pick another.
+2. The files of the Faces go, then those of the asset, its edited images too.
+3. The row goes, with the Faces, the Edit and the unnamed people left with no Face.
+
+An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
+purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
+
+An External asset is never found in the Trash: its removal recycles it and marks it for purging in one statement, as
+the schema refuses one that is in the Trash unmarked, and it is a Recoverable asset from then on. It is not purged
+while it is one: no start queues it, the first step drops it before any cover moves or file goes, and the last locks no
+row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it once that has
+committed, and the queue then purges it as any asset (**The end of the window**, `docs/external-recovery.md`).
+
+## An operation on a whole search
+
+After Select all a Batch op names a search and its Exclusions, not assets. `LibraryService.onMatching` takes the tree's
+turn, resolves the search, reads the ID of every match and hands the IDs to the operation, all in one transaction that
+rolls back whole. What follows from it:
+
+- **It takes the assets that match as it runs**, in a page of the results or not and past the cap of their total. One
+  imported since the dialog counted is taken too, so the number a dialog states is a promise for a purge alone.
+- **The Exclusions are part of the query** (`SearchQuery.exceptIds`). `WholeSearch.query` puts them in, and both the
+  dialog's count and the operation use that query. Never take them off a count or a set of IDs afterwards.
+- **A Describe search is refused**: its ranking ends where a threshold and a limit say, so only assets picked among its
+  results are acted on. A count knows nothing of a description, so a route that counts calls
+  `WholeSearch.refuseDescription` first.
+- **The services do not check the view**, but for the sort. A move of a search of the Trash would go through and restore
+  the assets. `BatchOp.actsIn` says which views an op acts in, and the reader of the form refuses any other, in the
+  dialog and in the submit.
+- **An operation that takes live and recycled assets alike is held to the state its search is of**, as `moveMatching`
+  hands on `SearchQuery.isRecycled`. A recycle by ID takes no turn, so one under way can leave its assets among the
+  matches, and the move would bring them back out of the Trash.
+- A caller with a transaction of its own calls `onMatching` before it locks a row (**Lock order**,
+  `docs/concurrency.md`).
+
+### From the dialog to the operation
+
+| Step | What it carries | What it rests on |
+|---|---|---|
+| The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
+| The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
+| The submit | Those fields | The op's twin, which resolves the search again |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds | What was done, which can differ from the dialog's number |
+
+- A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
+- The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
+  With none in the dialog's request it is still to be picked there; an empty one is refused. A removal's target is the
+  one album or Location its search is narrowed to, and a search of none or of several is a 400.
+- The dialog and the submit both read the target, scoped, even if the search matches nothing: unknown or another
+  Library's it is a 404, and a folder in the Trash or of an External folder, or a Category in a Location's place, is a
+  409. The submit of an add shows these as errors of its form.
+
+**A new Batch op** takes:
+
+1. A case in `BatchOp`: its API value, which `Const.batchOps` in `static/js/constants.js` repeats; its submit route; and
+   in `anyOf` the Permissions its route for picked assets takes, which `RouteTableTests` compares with the gate of the
+   submit.
+2. Its views in `BatchOp.actsIn`, and a place in `leavesExternal` if it leaves External assets where they are.
+3. A twin over `onMatching`, and a submit that reads its form with `BatchOpForm.wholeSearch(form, op)`.
+4. Its words in `htmx/batch_confirm_dialog`. `BatchOp.Confirmed`, the type of the ops that dialog takes, leaves out the
+   two adds, which the dialogs their target is picked in confirm.
+
+### A purge is held to its count
+
+An asset that lands in the Trash while the dialog is open has to stay there. So the dialog hands on what `countPurge`
+read from one snapshot (`PurgeBound`): a digest of the IDs counted, and when the latest recycle in the Trash had run.
+`purgeMatching` holds the rows it locked to both:
+
+- An asset recycled later than that time is left in the Trash, and stops nothing.
+- Where the rest are not the very assets counted, the purge is refused whole (`PURGE_CHANGED`), and the search has to be
+  run and confirmed again.
+
+The time alone would not do: an asset that was in the Trash all along can come to match, as its folder is moved or its
+Person merged, and a recycle can commit after the count with an earlier stamp. Emptying the whole Trash has no bound,
+and neither has a purge of picked assets, which are named.
+
+### Picked assets or a whole search
+
+The submits of a move, a purge, a restore and the two adds take either, and so does the dialog of a purge and of a
+restore. The field `assetIds` decides by being there, whatever it holds: an empty or malformed list is refused as a
+list, never read as a search. Beside it any field of a search is a 400, but for those the op's form of picked assets has
+for a reason of its own (`fieldsBesidePickedAssets`).
+
+- **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
+  it would be a move of that whole view.
+- **The page confirms a purge and a restore of picked assets too.** Their dialog counts those in the Trash now
+  (`LibraryService.idsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
+  submit, and would be purged beyond the number confirmed. The asset API's purge and restore ask nothing and are for API
+  clients. Never call them from the page.
+
+**A move's own dialog.** A move whose folder is not named yet is confirmed where the folder is chosen,
+`htmx/move_to_folder_dialog`, over a search as for picked assets. Which Triaged folders it lists is **Who lists them**
+(`docs/organizing.md`). Its submit, `BatchController.move`, holds picked assets to those out of the Trash, where the
+dialog is not offered, so one recycled since it was picked stays there. A drop of picked assets on a folder has no
+dialog: it is the asset API's move, which takes them out of the Trash too.
+
+**A new folder.** A move's form that has the field `name`, whatever it holds, asks for a new folder, and its `targetId`
+is then the folder to make it in. An empty name is refused as a name, never read as a move into the parent.
+
+- The folder is added as Add folder adds one (**Triaged folders and Locations**, `docs/organizing.md`), in the
+  transaction of the move: both or neither. It is added even where nothing is left to move, but not for External assets
+  alone.
+- A refused name or parent answers the form again, over a search with a new count. Any other refusal is plain text.
+- `FolderForm` is the one place of the rules for a folder's name in a form, and a new form reads the name through it.
+- The success detail names the folder as `newFolder`, with its `adoptedNames` (**The success detail**,
+  `docs/organizing.md`).
+
+**The adds.** Add to album and Add to location have one submit each for both forms, on the album's and the Location's
+own routes (`WholeSearchAdds`). An error of a field answers the form again, with a new count, so that it states what the
+next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty `targetId` asks
+Add to album for a new album, and a missing one must never be read so.
+
+## Spent folders
+
+A folder's delete only marks it recycled, so that restoring one of its assets brings it back. A spent folder (the code's
+word: no page shows one) is a recycled folder that nothing needs any more: no asset is in it, a purge-pending one
+included, no Watch folder, Import in progress or External folder refers to it, and every folder below it is spent too.
+`FolderService.deleteSpent` deletes them for good, at startup and once a day.
+
+- Keep it a sweep, not the last step of a purge. Each purged asset would need a second transaction, under the tree's
+  turn, and a folder that was empty when it was deleted, or that a Watch folder let go of later, would still be missed.
+- A closed Import does not hold its folder: it keeps the folder's path instead (**Import history and the status feed**,
+  `docs/import.md`). An Import in progress does hold it, since with no destination its remaining files would go to
+  Triage, where now they fail.
+- The sweep also takes a folder that mirrors a directory of an External folder, once it is recycled as empty and stays
+  so. The folders of a removed External folder go with it instead (`FolderService.deleteExternal`).

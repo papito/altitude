@@ -42,7 +42,7 @@ import altitude.core.util.SearchText
     appender.list.asScala.toSeq.filter(_.getLevel == Level.DEBUG).map(_.getFormattedMessage)
   }
 
-  test("Terms separated by spaces are AND-ed") {
+  test("Spaces combine search terms with AND") {
 
     /**
      * Setup:
@@ -56,7 +56,7 @@ import altitude.core.util.SearchText
     SearchText.parse("alice  paris\tbeach") shouldBe expression(Seq(bare("alice")), Seq(bare("paris")), Seq(bare("beach")))
   }
 
-  test("A bare term is its words in sequence") {
+  test("A bare term preserves the order of the words separated by punctuation") {
 
     /**
      * Setup:
@@ -70,7 +70,7 @@ import altitude.core.util.SearchText
     SearchText.parse("IMG_1234 beach.sunset") shouldBe expression(Seq(bare("img", "1234")), Seq(bare("beach", "sunset")))
   }
 
-  test("A term with a camelCase hump, bare or a phrase, is both of its readings") {
+  test("A camelCase term or phrase is read both with and without splitting at case changes") {
 
     /**
      * Setup:
@@ -87,7 +87,7 @@ import altitude.core.util.SearchText
     )
   }
 
-  test("OR makes alternatives of its neighbours and binds tighter than AND") {
+  test("OR joins adjacent alternatives and binds more tightly than AND") {
 
     /**
      * Setup:
@@ -107,7 +107,7 @@ import altitude.core.util.SearchText
       expression(Seq(bare("rome")), Seq(bare("alice"), bare("bob"), bare("carol")))
   }
 
-  test("Only an upper-case, bare OR is the operator") {
+  test("Only unquoted uppercase OR acts as an operator") {
 
     /**
      * Setup:
@@ -180,7 +180,7 @@ import altitude.core.util.SearchText
     SearchText.parse("-alice OR bob") shouldBe expression(Seq(not(bare("alice")), bare("bob")))
   }
 
-  test("A quoted phrase is one term of whole words, spaces included") {
+  test("A quoted phrase preserves its ordered words, including words separated by spaces") {
 
     /**
      * Setup:
@@ -200,7 +200,7 @@ import altitude.core.util.SearchText
     SearchText.parse("\"alice OR -bob\"") shouldBe expression(Seq(phrase("alice", "or", "bob")))
   }
 
-  test("A quote opens a phrase wherever it is") {
+  test("A quote starts a phrase even in the middle of a term") {
 
     /**
      * Setup:
@@ -215,7 +215,7 @@ import altitude.core.util.SearchText
       expression(Seq(bare("beach")), Seq(phrase("new", "york")), Seq(bare("pizza")))
   }
 
-  test("An unbalanced quote is closed at the end of the text") {
+  test("An unmatched quote closes at the end of the text") {
 
     /**
      * Setup:
@@ -261,7 +261,7 @@ import altitude.core.util.SearchText
     SearchText.parse("alice *** \"\" -\"..\" bob") shouldBe expression(Seq(bare("alice")), Seq(bare("bob")))
   }
 
-  test("Text with no usable term is no text") {
+  test("Search text without usable terms is treated as empty") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.util.SearchText
     SearchText.parse("- OR \"\" ...") shouldBe None
   }
 
-  test("Terms past the sixteenth are dropped, and that is logged at DEBUG") {
+  test("Terms after the first 16 are dropped and logged at DEBUG") {
 
     /**
      * Setup:
@@ -298,7 +298,7 @@ import altitude.core.util.SearchText
     logged.head should (include("18").and(include("16")))
   }
 
-  test("Alternatives and exclusions count towards the sixteen, and an OR left dangling by the cap is dropped") {
+  test("Alternatives and exclusions count toward the 16-term limit, which also drops a trailing OR") {
 
     /**
      * Setup:
@@ -316,7 +316,7 @@ import altitude.core.util.SearchText
       expression((words.map(word => Seq(bare(word))) :+ Seq(not(bare("x"))))*)
   }
 
-  test("Sixteen terms are kept and nothing is logged") {
+  test("Exactly 16 search terms are kept without logging") {
 
     /**
      * Setup:
@@ -336,7 +336,7 @@ import altitude.core.util.SearchText
     logged shouldBe empty
   }
 
-  test("A term is in a name that has its words consecutively and in order, the last one as a prefix") {
+  test("A term matches consecutive words in order and can match the final word by prefix") {
 
     /**
      * Setup:
@@ -365,7 +365,7 @@ import altitude.core.util.SearchText
     bare("beach").isIn(Seq()) shouldBe false
   }
 
-  test("A phrase is in a name that has its words whole") {
+  test("A phrase matches only consecutive whole words in order") {
 
     /**
      * Setup:
@@ -389,7 +389,7 @@ import altitude.core.util.SearchText
     phrase("golden", "gate", "bridge", "park").isIn(name) shouldBe false
   }
 
-  test("A term is in a name when any of its readings is within one reading of the name") {
+  test("A term matches a name when any term reading matches any name reading") {
 
     /**
      * Setup:

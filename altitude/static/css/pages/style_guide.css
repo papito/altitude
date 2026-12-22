@@ -26,7 +26,8 @@
   text-decoration: none;
 }
 
-:where(body.style-guide) main section {
+/* The page's own sections: a dialog opens inside main too, and one of its own can have a section */
+:where(body.style-guide) main > :where(div) > section {
   display: grid;
   row-gap: var(--control-vertical-space);
   padding-bottom: var(--section-vertical-space);
@@ -36,12 +37,12 @@
   scroll-margin-top: var(--section-vertical-space);
 }
 
-:where(body.style-guide) main section h2, :where(body.style-guide) main section h3, :where(body.style-guide) main section p {
+:where(body.style-guide) main > :where(div) > section h2, :where(body.style-guide) main > :where(div) > section h3, :where(body.style-guide) main > :where(div) > section p {
   margin: 0;
 }
 
 /* Usage notes */
-:where(body.style-guide) main section p {
+:where(body.style-guide) main > :where(div) > section p {
   color: var(--theme-neutral-3);
 }
 
@@ -51,6 +52,48 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--control-vertical-space) var(--control-horizontal-space);
+}
+
+/* The dialog specimens, each as wide as its dialog, its button under it */
+.sg-dialogs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--section-vertical-space) var(--control-horizontal-space);
+}
+
+.sg-dialog {
+  display: grid;
+  row-gap: var(--control-vertical-space);
+  justify-items: start;
+}
+
+/* Inside a specimen's shadow root, whose body element lets the form rules, scoped by the body, apply. The copy of a host
+   lies in the flow, where the real general modal is fixed over the window and the popover dialog is in the top layer */
+body.sg-specimen {
+  display: block;
+  min-height: 0;
+  background: none;
+}
+
+.sg-specimen #modalContainer {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: var(--viewport-gap);
+  border-radius: var(--radius-large);
+}
+
+/* The snackbar's stacks size by the real box's anchor name */
+.sg-specimen #modalContainer .modal-box {
+  anchor-name: none;
+}
+
+.sg-specimen #popoverDialog {
+  position: static;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  opacity: 1;
 }
 
 .sg-tokens {
@@ -65,8 +108,7 @@
   grid-template-columns: 1fr;
 }
 
-/* The one column never grows past the card, so a sample wider than the card (a 400px length bar) is clamped by its
-   max-width instead */
+/* The one column never grows past the card, however wide its content */
 .sg-token, .sg-token > button {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -78,6 +120,11 @@
   padding: var(--panel-padding);
   border: 1px solid var(--theme-secondary);
   overflow-wrap: anywhere;
+}
+
+/* A shadow's card clips it: the crop's dimming shadow spreads 200vmax and would darken the whole page */
+.sg-token:has(.sg-sample.shadow) {
+  overflow: clip;
 }
 
 .sg-token > button {
@@ -100,7 +147,6 @@
 
 .sg-sample.length {
   background-color: var(--theme-primary);
-  max-width: 100%;
 }
 
 /* Several lengths (a padding) pad the sample's text instead of setting its width, so it hugs the text */
@@ -140,18 +186,6 @@
   color: var(--warning-color);
 }
 
-.sg-icons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--modal-content-width) * 0.4), 1fr));
-  gap: var(--control-vertical-space);
-}
-
-.sg-icons > div {
-  display: grid;
-  grid-template-columns: var(--control-horizontal-space) 1fr;
-  align-items: center;
-}
-
 :where(body.style-guide) main table {
   border-collapse: collapse;
 }
@@ -164,155 +198,6 @@
   overflow-wrap: anywhere;
 }
 
-.sg-swatch {
-  display: inline-block;
-  width: var(--control-horizontal-space);
-  height: var(--control-vertical-space);
-  border: 1px solid var(--theme-secondary);
-}
-
-.sg-panel {
-  border: var(--border-hairline) var(--panel-border-color);
-  box-shadow: var(--box-shadow);
-  text-shadow: var(--text-shadow);
-  padding: var(--panel-padding);
-}
-
-/* The vertical divider needs a height to run down, the horizontal one a width to run across */
-.sg-dividers {
-  align-items: stretch;
-  height: var(--space-9);
-}
-
-.sg-dividers .horizontal {
-  flex: 1;
-  align-self: center;
-}
-
-/* The Detail panel's specimen at a panel's width; a cover stands in for a Face's crop */
-.sg-detail-panel {
-  width: var(--modal-content-width);
-  padding: var(--panel-padding);
-  background: var(--theme-neutral-2);
-}
-
-/* The legend sits in the padded specimen, not a panel's footer row, so it bleeds to the specimen's edges */
-.sg-detail-panel .sg-panel-keys {
-  margin: 0 calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
-}
-
-.sg-detail-panel .sg-cover {
-  display: block;
-  width: var(--detail-cover-size);
-  height: var(--detail-cover-size);
-  border-radius: 25%;
-  background: var(--theme-secondary);
-}
-
-/* A stand-in for a cover face in the People cell specimens */
-#people .sg-cover {
-  display: block;
-  width: var(--face-box);
-  height: var(--face-box);
-  border-radius: 25%;
-  background: var(--theme-secondary);
-}
-
-/* A stand-in for a thumbnail in the grid cell specimens, as wide as the Preview box, and for its box, which places the
-   check and the minus */
-#assets .sg-thumbnail {
-  position: relative;
-  display: block;
-  width: var(--preview-box);
-  aspect-ratio: 4 / 3;
-  background: var(--theme-secondary);
-}
-
-/* The combobox's listbox specimen is no popover: it sits in the flow under its field, at the field's width */
-.sg-face-listbox {
-  margin-top: var(--space-2);
-}
-
-.sg-face-listbox .sg-cover {
-  background: var(--theme-secondary);
-}
-
-/* A stand-in for the photo the Face highlights are placed on */
-.sg-face-highlights {
-  position: relative;
-  width: var(--modal-content-width);
-  aspect-ratio: 3 / 2;
-  background: linear-gradient(in oklch 160deg, var(--theme-neutral-3), var(--theme-neutral-4));
-}
-
-/* The error form holds its message under its field; line the fields up on their tops */
-#forms .sg-row {
-  align-items: start;
-}
-
-/* The labelled fields specimen's dialog stacks its fields as the Add location dialog does */
-#styleGuideLabelledFields {
-  display: grid;
-  row-gap: var(--control-vertical-space);
-}
-
-/* The summary at about the width it has beside Curate All; it and the row's notice in the results' text color rather than
-   a usage note's */
-.sg-triage-summary {
-  width: var(--modal-content-width);
-}
-
-.sg-triage-summary .triage-summary, .sg-triage-row .triage-only-notice {
-  color: var(--theme-neutral-4);
-}
-
-/* The results toolbar in place, where the app sticks it to the top, with a line for each of its leads */
-.sg-results-toolbar #searchControl {
-  position: static;
-}
-
-.sg-results-toolbar #searchControl .lead {
-  flex-basis: 100%;
-}
-
-/* Triage's row in place, where the app sticks it under the toolbar. Relative, not static, so the row stays the containing
-   block of its line (::before) */
-.sg-triage-row #triageRow {
-  position: relative;
-}
-
-/* The folder tree and the Location list side by side, each as tall as its rows */
-.sg-explorer-lists {
-  align-items: start;
-}
-
-/* The empty state's specimen in columns laid out as the results grid's */
-.sg-empty-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, calc(var(--cell-box) + var(--space-2) * 2));
-  justify-content: center;
-}
-
-/* Its headline takes the message's faint color, not a usage note's */
-.sg-empty-grid p {
-  color: inherit;
-}
-
-/* A Bundle's row takes the width of Curation's rail */
-.sg-curation-bundle {
-  width: var(--curation-rail-width);
-}
-
-/* The Sequence rail's rows side by side, where the rail (#curationQueue) stacks them */
-.sg-curation-queue {
-  display: grid;
-  grid-auto-flow: column;
-  justify-content: start;
-  column-gap: var(--space-5);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
 /* The drag count badge positions itself absolutely over the dragged thumbnail */
 .sg-badge-host {
@@ -320,31 +205,4 @@
   width: var(--section-vertical-space);
   height: var(--section-vertical-space);
   border: var(--border-hairline) var(--theme-neutral-3);
-}
-
-/* The account menu's icon in each account type's color */
-.sg-account-types {
-  display: flex;
-  gap: var(--space-7);
-}
-
-.sg-account-types i {
-  font-size: var(--font-size-large);
-  color: var(--account-type-color);
-}
-
-/* The sliders at the width of a column of the Edit panel docked top or bottom */
-.sg-edit-sliders .edit-slider {
-  width: var(--edit-column-width);
-}
-
-/* At a panel's width, in a box that is no grid, so the panel's own grid area names nothing here */
-.sg-edit-panel {
-  width: var(--modal-content-width);
-}
-
-/* The warning's specimen, open in place rather than in the top layer */
-.sg-edit-leave #editLeaveDialog {
-  position: static;
-  margin: 0;
 }

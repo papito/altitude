@@ -1,31 +1,63 @@
+@import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.models.SettingDef
 @import altitude.core.models.SettingGroup
+@import altitude.core.models.SettingScope
 @import altitude.core.models.SettingType
 @import altitude.core.service.PendingRestart
 
-@* The Settings screen's form. `values` are the saved values, or the submitted ones under a validation replacement; a Restart
-   setting saved but not yet running carries `pending`. Reset fills a field with its default; only Save writes. *@
+@* The Settings form: of Defaults, or, given the Library's `overrides`, of Library overrides. `values` are the saved values,
+   or the submitted ones under a validation replacement; a Restart setting saved but not yet running carries `pending`. The
+   reset button fills a field with its entry of `defaults`; only Save writes. On Library overrides a row carries its saved
+   value, so the page sends only the fields edited and shows the reset button only on a row overridden or edited
+   (js/settings-page.js). *@
 @(settings: List[SettingDef], values: Map[String, String], defaults: Map[String, String], errors: Map[String, String],
-  pending: Map[String, PendingRestart], notes: Map[String, String])
+  pending: Map[String, PendingRestart], notes: Map[String, String], overrides: Option[Map[String, String]])
+
+@onOverridesPage = @{ overrides.isDefined }
+@systemWide = {<span class="system-wide">System-wide</span>}
+@isServer(setting: SettingDef) = @{ setting.scope == SettingScope.Server }
+@* A group whose every Setting is system-wide says so once, on its heading *@
+@allServer(group: SettingGroup) = @{ settings.filter(_.group == group).forall(isServer) }
+@overridden(setting: SettingDef) = @{ overrides.exists(_.contains(setting.name)) }
+@saved(setting: SettingDef) = @{ overrides.map(_.getOrElse(setting.name, defaults(setting.name))) }
+@resetLabel = @{ if (onOverridesPage) "Revert to default" else "Reset" }
 
 <form action="#"
       id="settingsForm"
       data-app-success-event="SETTINGS_SAVED_EVENT"
       hx-target="this"
       hx-swap="outerHTML settle:0"
-      hx-post="@Urls.Settings.save()"
+      hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
       hx-trigger="submit"
       hx-json-enc>
 
+  @for(own <- overrides) {
+    <header>
+      <h1>Library overrides <span class="library">· @RequestContext.getRepository.name</span></h1>
+      @* The box outlives Save's swap; its count is the new answer's *@
+      <label><input type="checkbox" id="onlyOverridden" hx-preserve> Show only overridden (@own.size)</label>
+    </header>
+
+    @if(own.isEmpty) {
+      <p class="none-overridden">No overrides.</p>
+    }
+  }
+
   @for(group <- SettingGroup.values.toList if settings.exists(_.group == group)) {
-    <section>
-      <h2>@group.label</h2>
+    <section class="form-group">
+      <h2>@group.label@if(allServer(group)) { @systemWide}</h2>
 
       @for(setting <- settings.filter(_.group == group)) {
         <div class="setting@{ setting.valueType match { case _: (SettingType.Decimal | SettingType.Integer) => " number"; case _ => "" } }"
-             data-setting-default="@{ defaults(setting.name) }">
-          <label for="field-@{ setting.name }">@setting.label</label>
+             data-setting-default="@{ defaults(setting.name) }"
+             @for(value <- saved(setting)) { data-setting-saved="@value" }
+             @if(overridden(setting)) { data-setting-overridden }>
+          <label for="field-@{ setting.name }">
+            @setting.label
+            @if(isServer(setting) && !allServer(group)) { @systemWide }
+            @if(overridden(setting)) { <span class="status-chip overridden">Overridden</span> }
+          </label>
 
           <div class="control">
             @setting.valueType match {
@@ -46,21 +78,28 @@
               }
             }
 
-            <button type="button" class="action-button small" data-app-reset-setting>Reset</button>
+            <button type="button"
+                    class="action-button small"
+                    data-app-reset-setting
+                    @if(!overridden(setting) && saved(setting).contains(values(setting.name))) { hidden }>@resetLabel</button>
+
+            @if(overridden(setting)) {
+              <span class="default-chip">Default: @defaults(setting.name)</span>
+            }
 
             @if(errors.contains(setting.name)) {
               <div class="error">@errors(setting.name)</div>
             }
 
             @for(p <- pending.get(setting.name)) {
-              <div class="pending">Saved @p.saved, running @p.running until the server restarts</div>
+              <div class="pending">@p.saved after restart · @p.running now</div>
             }
 
             @for(note <- notes.get(setting.name)) {
               <div class="note">@note</div>
             }
 
-            <div class="help">@setting.help Default: @{ defaults(setting.name) }</div>
+            <div class="help">@setting.help@if(!onOverridesPage) { Default: @defaults(setting.name)}</div>
           </div>
         </div>
       }

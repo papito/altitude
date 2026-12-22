@@ -10,7 +10,6 @@ import scala.util.Try
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
-import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.ValidationException
@@ -57,7 +56,7 @@ import altitude.core.service.PersonService.FaceTarget
 
   private def personExists(personId: String): Boolean = Try(getPerson(personId)).isSuccess
 
-  /** Whether the Face's four images are in the file store; a Face with some of them is a failure of its own */
+  /** Whether the Face's four images are in the file store; a Face with only some of them fails the test */
   private def hasFiles(faceId: String): Boolean = {
     val store = testApp.service.fileStore
     val present = List(
@@ -70,7 +69,7 @@ import altitude.core.service.PersonService.FaceTarget
     present == 4
   }
 
-  test("Removing a Face takes the asset from the person's count only when they have no other Face on it") {
+  test("Removing a Face decreases the Person's asset count only if it was their last Face on the asset") {
 
     /**
      * Setup:
@@ -103,7 +102,7 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getAssetFaces(a2.persistedId).map(_.persistedId) shouldBe List(f3.persistedId)
   }
 
-  test("Removing the cover Face repicks the cover by detection score, and the removed cover's files go") {
+  test("Removing a cover Face deletes its files and selects the new cover by detection score") {
 
     /**
      * Setup:
@@ -129,31 +128,30 @@ import altitude.core.service.PersonService.FaceTarget
     hasFiles(higher.persistedId) shouldBe true
   }
 
-  test("Removing the cover Face repicks no Face on an asset marked for purging") {
+  test("Removing a cover Face excludes assets in Trash from cover selection") {
 
     /**
      * Setup:
      *
-     * A Person with a cover Face scored 0.5, one scored 0.9 on an asset marked for purging, and one scored 0.3.
+     * A Person with a cover Face scored 0.5, one scored 0.9 on an asset in the Trash, and one scored 0.3.
      *
      * Assertions:
      *
      * Removing the cover makes the 0.3 Face the cover.
      */
     val p = person()
-    val purging = testContext.insertAsset()
+    val recycled = testContext.insertAsset()
     val cover = face(p, testContext.insertAsset(), detectionScore = 0.5)
-    face(p, purging, detectionScore = 0.9)
+    face(p, recycled, detectionScore = 0.9)
     val left = face(p, testContext.insertAsset(), detectionScore = 0.3)
-    testApp.service.library.recycleAssets(Set(purging.persistedId))
-    testApp.service.asset.updateById(purging.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+    testApp.service.library.recycleAssets(Set(recycled.persistedId))
 
     testApp.service.person.removeFace(cover.persistedId)
 
     getPerson(p.persistedId).coverFaceId shouldBe Some(left.persistedId)
   }
 
-  test("Removing a person's last Face deletes the person, named or not, and their cover's files") {
+  test("Removing the last Face deletes the Person and their cover files, regardless of whether they are named") {
 
     /**
      * Setup:
@@ -182,16 +180,18 @@ import altitude.core.service.PersonService.FaceTarget
     hasFiles(unnamedFace.persistedId) shouldBe false
   }
 
-  test("A Face on a trashed asset keeps its person when their last live Face is removed") {
+  test("A Face in Trash keeps its Person alive after their last live Face is removed and becomes their cover when restored") {
 
     /**
      * Setup:
      *
-     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled.
+     * A Person with the cover Face on one asset and another Face on a second asset, which is recycled. The live Face is removed,
+     * and then the second asset is restored.
      *
      * Assertions:
      *
-     * Removing the live Face lowers the count to zero but keeps the Person, whose Face in the trash becomes the cover.
+     * Removing the live Face lowers the count to zero but keeps the Person, with no cover, as none rests on a Face in the Trash.
+     * Once the second asset is restored, the Person counts it and their Face on it is their cover.
      */
     val p = person()
     val live = face(p, testContext.persistAsset(), withFiles = true)
@@ -204,12 +204,15 @@ import altitude.core.service.PersonService.FaceTarget
 
     removal.personDeleted shouldBe false
     val kept = getPerson(p.persistedId)
-    kept.numOfFaces shouldBe 0
-    kept.coverFaceId shouldBe Some(inTrash.persistedId)
+    (kept.numOfFaces, kept.coverFaceId) shouldBe (0, None)
     hasFiles(live.persistedId) shouldBe false
+
+    testApp.service.library.restoreRecycledAssets(Set(trashed.persistedId))
+    val restored = getPerson(p.persistedId)
+    (restored.numOfFaces, restored.coverFaceId) shouldBe (1, inTrash.id)
   }
 
-  test("A Face of a recycled asset is neither removed nor moved") {
+  test("A Face on a recycled asset cannot be removed or moved") {
 
     /**
      * Setup:
@@ -237,7 +240,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(other.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A Face already gone is not found by either correction") {
+  test("Both Face corrections return not found for a Face that was already removed") {
 
     /**
      * Setup:
@@ -258,7 +261,7 @@ import altitude.core.service.PersonService.FaceTarget
     intercept[NotFoundException](testApp.service.person.moveFace(gone.persistedId, FaceTarget.ExistingPerson(other.persistedId)))
   }
 
-  test("Moving a Face adjusts both counts, each only when the asset is gained or lost, and repicks the source's cover") {
+  test("Moving a Face updates counts when either Person gains or loses the asset and reselects the source cover") {
 
     /**
      * Setup:
@@ -296,7 +299,7 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getAssetFaces(shared.persistedId).map(_.personId.get).toSet shouldBe Set(target.persistedId)
   }
 
-  test("Moving a person's last Face deletes them, and the Face keeps its files") {
+  test("Moving a Person's last Face deletes the Person and preserves the Face's files") {
 
     /**
      * Setup:
@@ -322,7 +325,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(target.persistedId).numOfFaces shouldBe 2
   }
 
-  test("On an image, a move may give a person a second Face, counting the asset once") {
+  test("Moving a second Face on the same image to a Person counts the asset once") {
 
     /**
      * Setup:
@@ -351,7 +354,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(source.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A Hidden person takes a moved Face and stays hidden") {
+  test("Assigning a Face to a Hidden person keeps them hidden") {
 
     /**
      * Setup:
@@ -380,7 +383,7 @@ import altitude.core.service.PersonService.FaceTarget
       List((f.persistedId, hidden.persistedId, true))
   }
 
-  test("On a Video, a move onto a person already in it keeps the better Face, whichever it is, and the cover follows") {
+  test("Moving a Face to a Person already in a Video keeps the better Face and uses it for the cover") {
 
     /**
      * Setup:
@@ -432,7 +435,7 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getAssetFaces(worseVideo.persistedId).map(_.persistedId) shouldBe List(targetBetter.persistedId)
   }
 
-  test("Two concurrent moves of a person's two Faces on one asset count the asset once for the target") {
+  test("Concurrently moving two Faces on one asset counts the asset once for the destination Person") {
 
     /**
      * Setup:
@@ -466,7 +469,7 @@ import altitude.core.service.PersonService.FaceTarget
       target.persistedId)
   }
 
-  test("A move of a Face removed by a concurrent request is not found") {
+  test("Moving a Face returns not found if another request removed it first") {
 
     /**
      * Setup:
@@ -494,7 +497,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(source.persistedId).numOfFaces shouldBe 1
   }
 
-  test("Recycling an asset while a removal of a Face on it holds its person counts the asset once") {
+  test("Recycling an asset concurrently with removing one of its Faces adjusts the asset count once") {
 
     /**
      * Setup:
@@ -526,7 +529,7 @@ import altitude.core.service.PersonService.FaceTarget
     faceExists(f.persistedId) shouldBe false
   }
 
-  test("A Face is not moved onto its own person, a merged-away person or a bad match") {
+  test("A Face cannot be moved to its own Person, a merged Person or a bad match") {
 
     /**
      * Setup:
@@ -582,7 +585,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(source.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A name in any case resolves to the live person holding it, and a reserved name is refused") {
+  test("Assigning a Face by name ignores case, finds the live Person and rejects reserved names") {
 
     /**
      * Setup:
@@ -612,7 +615,7 @@ import altitude.core.service.PersonService.FaceTarget
     intercept[ValidationException](testApp.service.person.moveFace(f.persistedId, FaceTarget.Named("Unknown 7")))
   }
 
-  test("Two concurrent moves to one new name make one person") {
+  test("Concurrent moves to the same new name create one Person") {
 
     /**
      * Setup:
@@ -647,7 +650,7 @@ import altitude.core.service.PersonService.FaceTarget
   private def faceOwners(assets: List[Asset]): Set[String] =
     assets.flatMap(asset => testApp.service.person.getAssetFacesWithPeople(asset.persistedId)).map(_._2.persistedId).toSet
 
-  test("Naming a Face's Person names them as a whole, every asset of theirs following") {
+  test("Naming a Face's Person updates the name on all their assets") {
 
     /**
      * Setup:
@@ -657,7 +660,7 @@ import altitude.core.service.PersonService.FaceTarget
      * Assertions:
      *
      * Naming them "Andreea" through one Face names the same Person, name key included, and all three Faces stay theirs. The
-     * answer holds the Face and the Person before and after.
+     * result holds the Face and the Person before and after.
      */
     val p = person()
     val assets = List.fill(3)(testContext.persistAsset())
@@ -679,7 +682,7 @@ import altitude.core.service.PersonService.FaceTarget
     faceOwners(assets) shouldBe Set(p.persistedId)
   }
 
-  test("Naming a Face's Person is refused when they have a name by now, or the name is held or reserved") {
+  test("Naming a Face's Person fails if the Person already has a name or the requested name is taken or reserved") {
 
     /**
      * Setup:
@@ -709,7 +712,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(nameless.persistedId).isNamed shouldBe false
   }
 
-  test("A Face given to someone else, or on an asset in the trash, has its Person neither named nor merged") {
+  test("Naming and merging are refused if the Face changed hands or its asset is in Trash") {
 
     /**
      * Setup:
@@ -744,7 +747,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(andrei.persistedId).numOfFaces shouldBe 1
   }
 
-  test("Merging a Face's Person gives every Face of theirs to a named Person, whose name and Hidden state stay") {
+  test("Merging a Face's Person transfers all their Faces and preserves the destination's name and hidden state") {
 
     /**
      * Setup:
@@ -754,7 +757,7 @@ import altitude.core.service.PersonService.FaceTarget
      * Assertions:
      *
      * Merging the Person into Andrei through one Face merges them away and gives Andrei every Face, counting five; he keeps his
-     * name and stays hidden. The answer holds the Face, the Person before and Andrei after.
+     * name and stays hidden. The result holds the Face, the Person before and Andrei after.
      */
     val source = person()
     val sourceAssets = List.fill(3)(testContext.persistAsset())
@@ -781,7 +784,7 @@ import altitude.core.service.PersonService.FaceTarget
     after.isHidden shouldBe true
   }
 
-  test("A Face's Person is not merged when they have a name by now, into a Person with no name, or into themselves") {
+  test("Merging rejects a source with a name, an unnamed destination or a self-merge") {
 
     /**
      * Setup:
@@ -821,7 +824,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(andrei.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A Face's Person is not merged into a Person merged away, discarded or of another Library") {
+  test("Merging rejects a merged or discarded destination and one in another Library") {
 
     /**
      * Setup:
@@ -856,7 +859,7 @@ import altitude.core.service.PersonService.FaceTarget
     testApp.service.person.getFaceById(f.persistedId).personId shouldBe Some(p.persistedId)
   }
 
-  test("A Face's Person who is a bad match by now is neither named nor merged") {
+  test("Naming and merging are refused if the Face's Person is now a bad match") {
 
     /**
      * Setup:
@@ -882,7 +885,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(andrei.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A Hidden Person with no name is named and merged as any other") {
+  test("An unnamed Hidden person can be named or merged") {
 
     /**
      * Setup:
@@ -919,7 +922,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(andrei.persistedId).isHidden shouldBe false
   }
 
-  test("Merging a Face's Person into a Person on one of the same images counts that image once") {
+  test("Merging two People who share an image counts that image once") {
 
     /**
      * Setup:
@@ -947,7 +950,7 @@ import altitude.core.service.PersonService.FaceTarget
       andrei.persistedId)
   }
 
-  test("A merge keeps one Face per Person per Video, the better one or the destination's on a tie, and the cover follows") {
+  test("A merge keeps the better Face per Person per Video, favors the destination on ties and updates the cover") {
 
     /**
      * Setup:
@@ -1002,22 +1005,22 @@ import altitude.core.service.PersonService.FaceTarget
     after.numOfFaces shouldBe 4
   }
 
-  test("A name or a merge of a Face's Person waits for a concurrent move of that Face, and finds it gone") {
+  test("Naming or merging waits for a concurrent Face move and returns not found after it moves") {
 
     /**
      * Setup:
      *
      * A Person with no name with three Faces, and Tom and Andrei with a Face each. A move of one Face to Tom holds its
-     * transaction until a name of the Person through that Face waits; then the same with another Face and a merge into Andrei.
+     * transaction until naming the Person through that Face waits; then the same with another Face and a merge into Andrei.
      *
      * Assertions:
      *
-     * The name and the merge are not found, as the Face is Tom's by then: the Person keeps no name, stays live with their last
+     * The naming and the merge are not found, as the Face is Tom's by then: the Person keeps no name, stays live with their last
      * Face, and Andrei counts one asset.
      *
      * Edge cases:
      *
-     * Without the people's lock before the Face is re-read, the name or merge would act through a Face no longer theirs.
+     * Without the people's lock before the Face is re-read, the naming or merge would act through a Face no longer theirs.
      */
     val p = person()
     val named = face(p, testContext.persistAsset())
@@ -1048,7 +1051,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(andrei.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A move of a Face during a merge of its Person moves it only from the Person who has it once the merge is done") {
+  test("A Face move that follows a concurrent merge moves the Face from its new Person") {
 
     /**
      * Setup:
@@ -1095,7 +1098,7 @@ import altitude.core.service.PersonService.FaceTarget
     }
   }
 
-  test("Two concurrent merges of a Face's Person into different people merge them into the first alone") {
+  test("Concurrent merges into different destinations merge the source only into the first destination") {
 
     /**
      * Setup:
@@ -1133,7 +1136,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(bob.persistedId).numOfFaces shouldBe 1
   }
 
-  test("A move to a new name waits for a concurrent name of a Face's Person to it, and joins them") {
+  test("Moving a Face to a new name joins the Person given that name by a concurrent assignment") {
 
     /**
      * Setup:
@@ -1165,7 +1168,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(first.persistedId).numOfFaces shouldBe 2
   }
 
-  test("A move to a new name waits for a concurrent rename of a Person to it, and joins them") {
+  test("Moving a Face to a new name joins the Person given that name by a concurrent rename") {
 
     /**
      * Setup:
@@ -1197,7 +1200,7 @@ import altitude.core.service.PersonService.FaceTarget
     getPerson(first.persistedId).numOfFaces shouldBe 2
   }
 
-  test("The Detail panel's Faces of an asset leave out bad matches and come in reading order, or by Frame time") {
+  test("The Detail panel excludes bad matches and orders Faces by reading order or Frame time") {
 
     /**
      * Setup:
@@ -1232,7 +1235,7 @@ import altitude.core.service.PersonService.FaceTarget
       List(earlier.persistedId, later.persistedId)
   }
 
-  test("The assignable people are the live people who are not a bad match, named first, then by sort name") {
+  test("Assignable People exclude bad matches and list named People first, then sort by name") {
 
     /**
      * Setup:
@@ -1269,7 +1272,7 @@ import altitude.core.service.PersonService.FaceTarget
     (assignable.map(_.persistedId) should not).contain(badMatch.persistedId)
   }
 
-  test("The suggested people of a Face are the first three distinct people among its nearest Faces, closest first") {
+  test("A Face's suggestions show the three nearest distinct People, closest first") {
 
     /**
      * Setup:

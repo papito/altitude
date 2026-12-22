@@ -1,4 +1,4 @@
-#faceSelector {
+#faceSelector .dialog-body {
     display: grid;
     grid-template-rows: auto 1fr;
     row-gap: var(--control-vertical-space);

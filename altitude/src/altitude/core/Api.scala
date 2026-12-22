@@ -39,10 +39,8 @@ object Api:
     val ASSET_IDS = "assetIds"
     // The Exclusions of an operation on a whole search, separated by commas as a batch dialog's hidden `ASSET_IDS` is
     val EXCEPT_IDS = "exceptIds"
-    // The folder, album or Location an operation on a whole search acts with. The search's own filters hold `FOLDER_ID` and the
-    // like, so a target under one of those names would be read as a filter. The success detail of a move's confirmation dialog
-    // names its folder by it too, and so does the Move to folder dialog's form of picked assets. With a new folder, either form
-    // of that dialog names by it the folder the new one is made in
+    // Keep the operation's target separate from search filters such as `FOLDER_ID`. For a move into a new folder, this identifies
+    // the new folder's parent.
     val TARGET_ID = "targetId"
     // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
     val CONFIRMED_DIGEST = "confirmedDigest"
@@ -62,10 +60,16 @@ object Api:
     val REPO_TEST_HEADER_ID = "TEST-repo-id"
     // JSON a dialog's operation adds to its declared success detail (`BaseController.dialogSuccessResponse`)
     val SUCCESS_DETAIL_HEADER = "App-Success-Detail"
-    // An add dialog's success detail (`BaseController.addedDetail`): whether the add took a Triaged folder or Triaged Location
-    // of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
+    // The search parameter whose ID a search's 404 found nothing by, where the page can search again without it: `folderId`, of
+    // a folder that is no longer in the Library (`SearchResultsController`)
+    val NOT_FOUND_HEADER = "App-Not-Found"
+    // The success detail of the dialog that adds a Location or a Category (`BaseController.addedDetail`): whether the add took a
+    // triaged one of the name into Browse instead of adding one (`service.Added`), and the name the row is stored under
     val ADOPTED = "adopted"
     val ADDED_NAME = "name"
+    // What an add of folders says in its success detail (`FolderForm.adoptedNames`), by the Add folder dialog or with a move
+    // (`Batch.NEW_FOLDER`): the Triaged folders it took into Browse instead of adding some of their names, as they are stored
+    val ADOPTED_NAMES = "adoptedNames"
 
     val ID = "id"
     val DATA = "data"
@@ -92,7 +96,6 @@ object Api:
       val USERNAME = "username"
       val EMAIL = "email"
       val PASSWORD = "password"
-      // The password typed again, which must match it
       val PASSWORD2 = "password2"
       val ACCOUNT_TYPE = "accountType"
       val LIBRARY_IDS = "libraryIds"
@@ -122,19 +125,27 @@ object Api:
       val METADATA_VALUE_ID = "metadataValueId"
       val RESTORED = "restored"
       val DUPLICATES = "duplicates"
-      // How many assets a sort of a selection took out of Triage
+      // How many assets a move, a recycle and a sort of a selection took, and which External ones the first two left
+      val MOVED = "moved"
+      val RECYCLED = "recycled"
       val SORTED = "sorted"
+      val EXTERNAL = "external"
+      // What the URLs of an External asset's original and unedited Preview carry of its content (`Asset.contentKey`)
+      val CONTENT_KEY = "contentKey"
+      // In the asset detail of an External asset whose original cannot be read now, and of no other
+      val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
-    // What a confirmed Batch op did, in its success detail (`BaseController.batchOpResponse`), the same for every op: how many
-    // assets it took, and how many of those it was to take out of the Trash stayed there as duplicates
+    // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
+    // in place.
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
+      val EXTERNAL = "external"
       // What the folder, album or Location of the op is called, which its confirmation dialog declares beside those; a move's
       // submit answers it too, as the folder is called by then. The root folder has none
       val TARGET_NAME = "name"
-      // The folder a move's submit added to move the assets into, beside those: its `ID` and whether it was `ADOPTED`. A move to
-      // a folder that was there answers none
+      // The folder a move's submit added to move the assets into, beside those: its `ID`, and its name among the
+      // `ADOPTED_NAMES` where it was adopted. A move to a folder that was there answers none
       val NEW_FOLDER = "newFolder"
 
     object Curation:
@@ -143,18 +154,16 @@ object Api:
       val SEQUENCE_OF = "sequenceOf"
       // The Sequence a set was read as; a selection's resolve has none
       val SEQUENCE_ID = "sequenceId"
-      // The frames a resolve or a recycling recycled
       val RECYCLED = "recycled"
       // An outcome's Undo, sealed: what a reopen puts back
       val UNDO = "undo"
       val COUNT = "count"
 
-    // The Edit's JSON API: a save's body and the state it answers
     object Edit:
       // The edit version a save was built on
       val BASE = "base"
       val RECIPE = "recipe"
-      // The count of the Edit's saves (not its format's `version`), and the one whose edited images are stored
+      // Counts saves independently of the Edit recipe's format version.
       val EDIT_VERSION = "editVersion"
       val RENDERED_VERSION = "renderedVersion"
       // The revision of the edited images, their URLs' cache key
@@ -167,7 +176,6 @@ object Api:
       val UPRIGHT_HEIGHT = "uprightHeight"
       // A 409's current state, beside its error
       val STATE = "state"
-      // Auto-straighten's answer: the Straighten angle that levels the image's lines
       val ANGLE = "angle"
       // The asset detail's Edit, whether the account may edit the asset, and, for a holder of Edit images, why it cannot
       val EDIT = "edit"
@@ -181,6 +189,8 @@ object Api:
       val ASSET_IDS = "assetIds"
       val PATH = "path"
       val NAME = "name"
+      // Additional folder names on the same form as `NAME`. Keep the names in field order.
+      val ADDITIONAL_NAMES: List[String] = List("name2", "name3", "name4", "name5")
       val EXISTING_NAME = "existingName"
       val PARENT_ID = "parentId"
       val MOVED_FOLDER_ID = "movedFolderId"
@@ -207,13 +217,20 @@ object Api:
       val MERGE_DEST_ID = "mergeDestId"
       val MERGE_SOURCE_PERSON = "mergeSourcePerson"
       val MERGE_DEST_PERSON = "mergeDestPerson"
-      // The Person a Face's Person is merged into
+      // The ID of the person, of the two merged, whose name the merged person keeps
+      val KEEP_NAME_OF = "keepNameOf"
       val DEST_PERSON_ID = "destPersonId"
+
+    object Shortcut:
+      // The keys a Change shortcut dialog sends; in the dialog's URL, the keys it opens on as pressed
+      val KEYS = "keys"
+      val MESSAGE = "message"
+      // The shortcut a change was of, in its success detail, whose keys take the focus back
+      val SHORTCUT = "shortcut"
 
     object Search:
       val PERSON = "person"
       val QUERY_TEXT = "q"
-      // The words of a Describe search
       val DESCRIBE = "describe"
       val RESULTS_PER_PAGE = "rpp"
       val RESULTS = "results"
@@ -233,6 +250,8 @@ object Api:
       val LAYOUT = "layout"
       val VIEW = "view"
       val TRIAGED = "triaged"
+      // Of a request for the folder options: the field picks a destination folder, not a folder to search in
+      val PICKS_DESTINATION = "picksDestination"
       val SORT = "sort"
       val IS_CONTINUOUS_SCROLL = "isContinuousScroll"
       val GROUP_BY = "groupBy"
@@ -264,7 +283,6 @@ object Api:
     object Import:
       val NAME = "name"
       val DEST_FOLDER_ID = "destFolderId"
-      // How many files an upload is about to send to the Import it opens
       val EXPECTED_FILES = "expectedFiles"
       val REL_PATH = "relPath"
       val SIZE_BYTES = "sizeBytes"
@@ -279,6 +297,38 @@ object Api:
       val KEEPS_STRUCTURE = "keepsStructure"
       val DEST_FOLDER_ID = "destFolderId"
       val DELETES_IMPORTED = "deletesImported"
+
+    object ExternalFolder:
+      val EXTERNAL_FOLDER_ID = "externalFolderId"
+      val NAME = "name"
+      val PATH = "path"
+      // What a Removal hold held as the Admin who decides on it was shown it (`RemovalHold.bound`)
+      val SHOWN = "shown"
+      // In the success detail of a write: assets have left the Library, so the page reads its results and every count again
+      val ASSETS_LEFT = "assetsLeft"
+      // There too: assets have come back to the Library, as a Restore brings them, so the page reads them again as well
+      val ASSETS_CAME = "assetsCame"
+      val KEPT = "kept"
+      val ENTRY_ID = "entryId"
+      // "true" where Purge now is of the deleted External folder that an entry of its deletion stands for
+      // (`PurgeNowTarget.Deleted`)
+      val DELETED = "deleted"
+      // Where a page of an entry's files begins: after the file of this path and ID (`ExternalHistoryFiles.After`)
+      val AFTER_PATH = "afterPath"
+      val AFTER_ID = "afterId"
+      // What the History dialog shows, which its reads and its confirmations carry (`HistoryState`): the External folder that
+      // opened it, none where the root folder's ⋯ menu did, "true" in `all` where it shows the whole Library's history rather than
+      // that External folder's alone, a kind of change by its `ExternalHistoryKind.dbValue`, once for each kind kept, and the
+      // first and the last day of a range, as 2024-06-01
+      val HISTORY_FOLDER_ID = "historyFolderId"
+      val ALL = "all"
+      val KIND = "kind"
+      val FROM = "from"
+      val TO = "to"
+      // Where a page of the history begins: before the entry of this time, as `LocalDateTime` writes it, and ID
+      // (`ExternalHistoryPage.Before`)
+      val BEFORE_AT = "beforeAt"
+      val BEFORE_ID = "beforeId"
 
     // A message of the import status feed, as `hx-ws` reads it: markup, its target and swap, and the Import it is about; or,
     // alone, that the socket is connected

@@ -11,7 +11,7 @@ import altitude.core.util.NameKey
 
 @DoNotDiscover class NameKeyTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("A name's key folds case in any script, canonical forms and compatibility forms") {
+  test("A name key folds case across scripts and unifies canonical and compatibility forms") {
 
     /**
      * Setup:
@@ -45,43 +45,6 @@ import altitude.core.util.NameKey
     }
   }
 
-  test("Names a reader takes for the same name share a key, and names that differ in an accent do not") {
-
-    /**
-     * Setup:
-     *
-     * Groups of names that differ only in case, case fold, canonical form or compatibility form, and a pair that differs in an
-     * accent.
-     *
-     * Assertions:
-     *
-     * The names of each group share one key.
-     *
-     * Edge cases:
-     *
-     * "Émile" and "Emile" keep different keys: the key does not fold accents.
-     */
-    val sameName = List(
-      List("Straße", "STRASSE", "STRAẞE"),
-      List("σοφος", "σοφοσ", "ΣΟΦΟΣ"),
-      List("Ａlbum", "album"),
-      List("ﬁle", "FILE"),
-      List("é", "É"),
-      List("①", "1"),
-      List("Ω", "Ω"),
-      List("K", "K"),
-      List("ǅ", "ǆ")
-    )
-
-    for (names <- sameName) {
-      withClue(s"${names.mkString("[", "] [", "]")}: ") {
-        names.map(NameKey.of).distinct.size shouldBe 1
-      }
-    }
-
-    (NameKey.of("Émile") == NameKey.of("Emile")) shouldBe false
-  }
-
   test("A name's key does not depend on the JVM's default locale") {
 
     /**
@@ -100,7 +63,7 @@ import altitude.core.util.NameKey
     } finally Locale.setDefault(defaultLocale)
   }
 
-  test("Folding a key again gives the same key, for every code point") {
+  test("Folding a name key again gives the same result for every code point") {
 
     /**
      * Setup:

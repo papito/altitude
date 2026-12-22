@@ -133,25 +133,46 @@ class FaceRecognitionService(val app: Altitude):
    */
   def recognizeAndStore(asset: Asset, detected: DetectedFaces): Unit =
     logger.trace(s"Face rec on asset $asset")
-    val recognition = currentRecognition
-
-    withFaceFiles {
-      store =>
-        val owners = lockedOwners(detected.faces.map(_._1), recognition, oneFacePerPerson = asset.assetType.mediaType == "video")
-        val started = scala.collection.mutable.Map.empty[Int, String]
-
-        detected.faces.zip(owners).foreach {
-          case ((face, faceImages), Some(owner)) =>
-            val personId = owner match
-              case Owner.Known(personId) => personId
-              case Owner.Started(n) => started.getOrElseUpdate(n, startPerson().persistedId)
-            // Read again for each Face: `addFace` reads the count and the cover the Face before it left
-            store(face, faceImages, asset, app.service.person.getPersonById(personId))
-          case ((face, _), None) =>
-            logger.trace(s"$face matches nobody, or a Person already given a Face of Video $asset; dropped")
-        }
-    }
+    withFaceFiles(store(asset, detected, ownersOf(asset, detected), _))
     logger.trace(s"Face rec DONE: $asset")
+
+  /**
+   * Has the asset's Faces be those detected in its file as that is now, in place of the ones it has, in one transaction, and
+   * answers the former, whose files are to go once it has committed (`PersonService.purgeFaceFiles`).
+   *
+   * The detected faces are matched while the former are there to be matched with, so a person who is in the picture still has the
+   * new Face, whether or not they have any on another asset, and with a name, or a Face given to them by hand, as the nearest one
+   * votes. The former then go as an asset's do in a purge: covers move off them, they leave the counts, and an unnamed person who
+   * is left with no Face goes too. The people of both are locked at once, in ID order ([[lockedOwners]]).
+   */
+  def replaceFaces(asset: Asset, detected: DetectedFaces): List[Face] =
+    withFaceFiles {
+      storeFace =>
+        val owners = ownersOf(asset, detected, replaced = Some(asset.persistedId))
+        val former = app.service.person.deleteAssetFaces(asset.persistedId)
+        store(asset, detected, owners, storeFace)
+        app.service.person.deleteUnnamedPeopleWithoutFaces(former.map(_.personId.get).toSet): Unit
+        logger.debug(s"Replaced ${former.size} faces of $asset by ${detected.faces.size} detected ones")
+        former
+    }
+
+  private def ownersOf(asset: Asset, detected: DetectedFaces, replaced: Option[String] = None): List[Option[Owner]] =
+    val oneFacePerPerson = asset.assetType.mediaType == "video"
+    lockedOwners(detected.faces.map(_._1), currentRecognition, oneFacePerPerson, replaced)
+
+  private def store(asset: Asset, detected: DetectedFaces, owners: List[Option[Owner]], storeFace: StoreFace): Unit =
+    val started = scala.collection.mutable.Map.empty[Int, String]
+
+    detected.faces.zip(owners).foreach {
+      case ((face, faceImages), Some(owner)) =>
+        val personId = owner match
+          case Owner.Known(personId) => personId
+          case Owner.Started(n) => started.getOrElseUpdate(n, startPerson().persistedId)
+        // Read again for each Face: `addFace` reads the count and the cover the Face before it left
+        storeFace(face, faceImages, asset, app.service.person.getPersonById(personId))
+      case ((face, _), None) =>
+        logger.trace(s"$face matches nobody, or a Person already given a Face of Video $asset; dropped")
+    }
 
   private def startPerson(): Person =
     logger.debug("No match. Adding new person")
@@ -183,7 +204,7 @@ class FaceRecognitionService(val app: Altitude):
     logger.debug(s"Detected ${detections.size} faces across ${times.size} Sampled frames of ${dataAsset.asset}")
 
     // Settings, read once per Video
-    val settings = app.settings.current
+    val settings = app.settings.library
     val distanceThreshold = settings.faceRecognitionCosineDistanceThreshold
     val minClusterFrames = settings.videoFacesMinClusterFrames
 
@@ -206,27 +227,25 @@ class FaceRecognitionService(val app: Altitude):
   private type StoreFace = (Face, FaceImages, Asset, Person) => Unit
 
   /**
-   * Stores an asset's Faces in one transaction, writing each Face's files as it is stored. On rollback the files written are
-   * deleted, so a stored Face always has its files and an unstored one leaves none.
+   * Stores an asset's Faces in one transaction, writing each Face's files as it is stored. Where that is rolled back, be it the
+   * caller's and for what comes later in it, the files written are deleted, so a stored Face always has its files and an unstored
+   * one leaves none.
    */
   private def withFaceFiles[A](f: StoreFace => A): A =
-    val written = scala.collection.mutable.ListBuffer.empty[String]
-
     val store: StoreFace = (face, faceImages, asset, person) =>
       val persistedFace = app.service.person.addFace(face, asset, person)
-      written += persistedFace.persistedId
+      // Before they are written, as a write that fails may have written some of them
+      txManager.afterRollback {
+        logger.trace(s"The transaction that stored face [${persistedFace.persistedId}] was rolled back; deleting its files")
+        app.service.fileStore.purgeFaceById(persistedFace.persistedId)
+      }
       app.service.fileStore.addFace(persistedFace, faceImages)
 
-    try txManager.withFaceVector(f(store))
-    catch
-      case ex: Exception =>
-        logger.trace(s"Face rec rolled back; deleting the files of ${written.size} faces")
-        written.foreach(app.service.fileStore.purgeFaceById)
-        throw ex
+    txManager.withFaceVector(f(store))
 
   /** The recognition Settings, read once per asset */
   private def currentRecognition: Recognition =
-    val settings = app.settings.current
+    val settings = app.settings.library
     Recognition(settings.faceRecognitionMatchCount, settings.faceRecognitionCosineDistanceThreshold)
 
   /**
@@ -250,8 +269,16 @@ class FaceRecognitionService(val app: Altitude):
    * locked was merged away, discarded, deleted or marked a bad match while the search ran: the locks are given back, the
    * detections that matched them are searched again, by when a merge has given their Faces to the destination, and the vote and
    * the locks are taken again, in ID order, over the whole new set.
+   *
+   * With `replaced`, an asset whose Faces these are to take the place of, the people of its Faces are locked along with them.
+   * Those Faces are candidates themselves, so where a correction has moved or removed one meanwhile every detection is searched
+   * again.
    */
-  private def lockedOwners(faces: List[Face], recognition: Recognition, oneFacePerPerson: Boolean): List[Option[Owner]] =
+  private def lockedOwners(
+      faces: List[Face],
+      recognition: Recognition,
+      oneFacePerPerson: Boolean,
+      replaced: Option[String] = None): List[Option[Owner]] =
     faces.foreach {
       face =>
         require(face.id.isEmpty, "Face object must not be persisted yet")
@@ -261,17 +288,33 @@ class FaceRecognitionService(val app: Altitude):
     def search(face: Face): List[FaceMatch] =
       faceDao.searchClosestFaceMatches(face.features, recognition.matchCount, recognition.distanceThreshold)
 
+    // Whose each Face of the asset is that is to be replaced
+    def former: Map[String, String] =
+      replaced.toList
+        .flatMap(app.service.person.getAllAssetFaces)
+        .map(face => face.persistedId -> face.personId.get)
+        .toMap
+
     @tailrec
-    def settled(matches: List[List[FaceMatch]]): List[Option[Owner]] =
+    def settled(before: Map[String, String], matches: List[List[FaceMatch]]): List[Option[Owner]] =
       val owners = assign(faces, matches, recognition, oneFacePerPerson)
       val winners = owners.flatten.collect { case Owner.Known(personId) => personId }.toSet
-      val gone = txManager.undoingIf(winners -- app.service.person.lockLive(winners))(_.nonEmpty)
+      val (gone, now) = txManager.undoingIf {
+        val live = app.service.person.lockLive(winners ++ before.values)
+        (winners -- live, former)
+      }((gone, now) => gone.nonEmpty || now != before)
 
-      if gone.isEmpty then owners
+      if gone.isEmpty && now == before then owners
       else
-        logger.debug(s"People [${gone.mkString(",")}] voted for are no longer live once locked; searching again")
-        settled(faces.zip(matches).map {
-          case (face, found) => if found.exists(m => gone.contains(m.personId)) then search(face) else found
-        })
+        logger.debug(
+          s"People [${gone.mkString(",")}] voted for are no longer live once locked, or a Face to be replaced was " +
+            "corrected; searching again")
+        settled(
+          now,
+          faces.zip(matches).map {
+            case (face, found) => if now != before || found.exists(m => gone.contains(m.personId)) then search(face) else found
+          })
 
-    settled(faces.map(search))
+    // The Faces are read before the search that they are candidates of, so that any change of them since is seen
+    val before = former
+    settled(before, faces.map(search))

@@ -17,7 +17,7 @@ import altitude.core.util.ImageUtil.matFromBytes
 
 @DoNotDiscover class FaceDetectionTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Face is detected in an image (1)") {
+  test("The detector finds one Face in the first fixture image") {
 
     /**
      * Setup:
@@ -28,109 +28,49 @@ import altitude.core.util.ImageUtil.matFromBytes
      *
      * Detection keeps exactly one face.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
+    detectedIn("people/meme-ben.jpg") should be(1)
   }
 
-  test("Small face image is detected (1)") {
+  test("The detector finds a Face in a small image cropped close to it") {
 
     /**
      * Setup:
      *
-     * `people/small-face1.jpg`, a 75x90 image that is little more than the face.
+     * `people/small-face1.jpg` (75x90) and `people/small-face2.jpg` (79x111), each little more than the face, detected directly
+     * rather than imported.
      *
      * Assertions:
      *
-     * Detection keeps exactly one face.
+     * Detection keeps exactly one face in each.
      *
      * Edge cases:
      *
-     * The whole image is barely larger than the 50 px minimum face box.
+     * Each whole image is barely larger than the 50 px minimum face box.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/small-face1.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
+    for (file <- List("people/small-face1.jpg", "people/small-face2.jpg")) withClue(s"[$file] ") {
+      detectedIn(file) should be(1)
+    }
   }
 
-  test("Small face image is detected (2)") {
+  test("The detector finds a Face in a large portrait") {
 
     /**
      * Setup:
      *
-     * `people/small-face2.jpg`, a 79x111 image that is little more than the face.
+     * The portraits `people/affleck.jpg` (1280x1786), `people/bullock.jpg` (1000x1500) and `people/damon.jpg` (1280x1665),
+     * detected directly rather than imported.
      *
      * Assertions:
      *
-     * Detection keeps exactly one face.
+     * Detection keeps exactly one face in each.
      *
      * Edge cases:
      *
-     * The whole image is barely larger than the 50 px minimum face box.
+     * Each image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/small-face2.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
-  }
-
-  test("Large portrait face image is detected (1)") {
-
-    /**
-     * Setup:
-     *
-     * `people/affleck.jpg`, a 1280x1786 portrait.
-     *
-     * Assertions:
-     *
-     * Detection keeps exactly one face.
-     *
-     * Edge cases:
-     *
-     * The image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/affleck.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
-  }
-
-  test("Large portrait face image is detected (2)") {
-
-    /**
-     * Setup:
-     *
-     * `people/bullock.jpg`, a 1000x1500 portrait.
-     *
-     * Assertions:
-     *
-     * Detection keeps exactly one face.
-     *
-     * Edge cases:
-     *
-     * The image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/bullock.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
-  }
-
-  test("Large portrait face image is detected (3)") {
-
-    /**
-     * Setup:
-     *
-     * `people/damon.jpg`, a 1280x1665 portrait.
-     *
-     * Assertions:
-     *
-     * Detection keeps exactly one face.
-     *
-     * Edge cases:
-     *
-     * The image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/damon.jpg")
-    val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName))
-    faces.length should be(1)
+    for (file <- List("people/affleck.jpg", "people/bullock.jpg", "people/damon.jpg")) withClue(s"[$file] ") {
+      detectedIn(file) should be(1)
+    }
   }
 
   test("A blurred copy of a portrait has a lower embedding norm than the sharp one") {
@@ -161,7 +101,7 @@ import altitude.core.util.ImageUtil.matFromBytes
      * Its face is enrolled, its quality at or above the enroll threshold.
      */
     val face = testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/affleck.jpg").bytes).head._1
-    face.quality should be >= testApp.settings.current.faceQualityEnrollThreshold
+    face.quality should be >= testApp.settings.library.faceQualityEnrollThreshold
     face.isEnrolled should be(true)
   }
 
@@ -184,7 +124,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     faces.head._1.isEnrolled should be(false)
   }
 
-  test("A heavily blurred face is detected but not kept") {
+  test("A heavily blurred Face is detected and discarded") {
 
     /**
      * Setup:
@@ -244,6 +184,11 @@ import altitude.core.util.ImageUtil.matFromBytes
     embedded.size should be(threads * 20)
     embedded.foreach { case (face, features) => maxDifference(features, expected(face)) should be < 1e-5f }
   }
+
+  /** How many faces detection keeps in the test resource at `relPath`, read as bytes and detected directly */
+  private def detectedIn(relPath: String): Int =
+    val importAsset = IntegrationTestUtil.getImportAsset(relPath)
+    testApp.service.faceDetection.extractFaces(importAsset.bytes, Some(importAsset.fileName)).length
 
   /** The first face YuNet finds in the image, aligned for ArcFace */
   private def alignedFace(image: Mat): Mat =

@@ -13,7 +13,6 @@ object IgnoredFiles:
   private val PREFIXES: List[String] = List(".")
   private val SUFFIXES: List[String] = List(".part", ".tmp", ".crdownload")
 
-  /** A file's or a directory's name */
   def ignores(name: String): Boolean =
     val folded = name.toLowerCase(Locale.ROOT)
     NAMES.contains(folded) || PREFIXES.exists(folded.startsWith) || SUFFIXES.exists(folded.endsWith)

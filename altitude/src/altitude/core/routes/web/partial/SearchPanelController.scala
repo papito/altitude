@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Const
@@ -17,19 +16,25 @@ import altitude.core.routes.decorators.requireLogin
  * The advanced search panel: its comboboxes' options and its form filled in from a search. An options route matches `q` as the
  * Search text matches a name, up to `Const.Search.MAX_FILTER_OPTIONS`; with no usable term, the first names unfiltered.
  */
-class SearchPanelController(using logger: Logger) extends BaseController:
+class SearchPanelController extends BaseController:
   /**
-   * In the folder tree's order; the root is no option. A Triaged folder is one only where the panel's `view` and `triaged` put
-   * triaged assets in scope ([[scopeOf]]); a field that sends neither, as a destination folder's does, is offered none.
+   * In the folder tree's order; the root is no option. A folder is one where a search of it in the panel's `view` and `triaged`
+   * scope finds something, as a Person is. A field that picks a destination folder, which no scope bears on, says so
+   * (`picksDestination`) and is offered every folder but the Triaged ones and those of an External folder.
    */
   @requireLogin()
   @cask.get(Urls.Search.folderOptions.path)
-  def folderOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
-      using request: Request): Response[String] =
+  def folderOptions(
+      repoId: String,
+      q: String = "",
+      view: String = Const.Search.View.DEFAULT,
+      triaged: Option[Boolean] = None,
+      picksDestination: Boolean = false)(using request: Request): Response[String] =
     scopeOf(view, triaged) match
       case Left(refusal) => refusal
       case Right(counted) =>
-        val options = App.altitude.service.search.folderOptions(q, showTriaged = counted != CountedAssets.Sorted)
+        val search = App.altitude.service.search
+        val options = if picksDestination then search.destinationOptions(q) else search.folderOptions(q, counted)
         htmlResponse(htmx.html.search_options_folders(options))
 
   /**
@@ -44,7 +49,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
       case Left(refusal) => refusal
       case Right(counted) => htmlResponse(htmx.html.search_options_people(App.altitude.service.search.peopleOptions(q, counted)))
 
-  /** A Category is no option, and a Triaged Location is one only where triaged assets are in scope, as a Triaged folder is */
+  /** A Category is no option, and a Location is one where a search of it in the scope finds something, as a folder is */
   @requireLogin()
   @cask.get(Urls.Search.locationOptions.path)
   def locationOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
@@ -52,7 +57,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
     scopeOf(view, triaged) match
       case Left(refusal) => refusal
       case Right(counted) =>
-        val options = App.altitude.service.search.locationOptions(q, showTriaged = counted != CountedAssets.Sorted)
+        val options = App.altitude.service.search.locationOptions(q, counted)
         htmlResponse(htmx.html.search_options_locations(options))
 
   /**
@@ -114,9 +119,9 @@ class SearchPanelController(using logger: Logger) extends BaseController:
 
   /**
    * The assets an options request's `view` and `triaged` put in scope: the triaged alone in the Triage view, every asset with
-   * `triaged=true`, and the sorted alone otherwise, which is what a request naming neither gets. The options follow it: a
-   * Person's count is of those assets, and a Triaged folder or Triaged Location is offered only where they hold the triaged. Or
-   * the refusal: a Guest's of triaged assets (a 403), and the pair a search refuses (a 400).
+   * `triaged=true`, and the sorted alone otherwise, which is what a request naming neither gets, as a Guest's panel asks. The
+   * options follow it: a Person's count is of those assets, and a Person, a folder or a Location is offered where it holds one.
+   * Or the refusal: a Guest's of triaged assets (a 403), and the pair a search refuses (a 400).
    */
   private def scopeOf(view: String, triaged: Option[Boolean])(using request: Request): Either[Response[String], CountedAssets] =
     val searched = viewOf(view)
@@ -129,8 +134,7 @@ class SearchPanelController(using logger: Logger) extends BaseController:
           .map(message => textError(message, 400)))
       .toLeft {
         if searched == Const.Search.View.TRIAGE then CountedAssets.Triaged
-        else if triaged.contains(true) then CountedAssets.All
-        else CountedAssets.Sorted
+        else CountedAssets.inBrowse(showTriaged = triaged.contains(true))
       }
 
   /** The Triage view when named, else the repository view, since the panel searches no trash */

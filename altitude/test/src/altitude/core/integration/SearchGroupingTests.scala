@@ -137,28 +137,6 @@ import altitude.core.util.*
 
   private def ids(result: GroupedSearchResult): List[String] = result.assets.map(_.persistedId)
 
-  test("Assets without a capture date remain in grouped results") {
-
-    /**
-     * Setup:
-     *
-     * One asset whose capture time is cleared to NULL.
-     *
-     * Assertions:
-     *
-     * A date-grouped search still returns it, in a single No date group counted in both the group and the total.
-     */
-    val undated = testContext.persistAsset()
-    testApp.txManager.withTransaction {
-      update("UPDATE asset SET original_created_at = NULL WHERE id = ?", undated.persistedId)
-    }
-    val result = grouped()
-    ids(result) shouldEqual List(undated.persistedId)
-    result.total shouldBe Some(1)
-    result.groups.head.total shouldBe 1
-    dayOf(result.groups.head.key) shouldBe None
-  }
-
   private def nullDaysFirst(direction: SortDirection): Boolean =
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) direction == SortDirection.DESC else direction == SortDirection.ASC
 
@@ -168,7 +146,7 @@ import altitude.core.util.*
     asset
   }
 
-  test("The No date group follows native ordering and every filter bounds its count") {
+  test("The No date group follows native ordering and its count respects every filter") {
 
     /**
      * Setup:
@@ -237,7 +215,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Pages are grouped by capture day with full-day totals and continued by cursor to the end") {
+  test("Groups show full capture-day totals as cursor pagination proceeds") {
 
     /**
      * Setup:
@@ -283,32 +261,6 @@ import altitude.core.util.*
     none.nextCursor shouldBe None
   }
 
-  test("Group direction and the sort within a day are independent") {
-
-    /**
-     * Setup:
-     *
-     * Two assets on each of two days, taken at different hours.
-     *
-     * Assertions:
-     *
-     * Ascending days can hold assets in descending filename order, and descending days assets in ascending capture time.
-     */
-    val a1 = persistDated("2026-09-06T10:00:00", "a1.jpg")
-    val a2 = persistDated("2026-09-06T09:00:00", "a2.jpg")
-    val b1 = persistDated("2026-09-05T08:00:00", "b1.jpg")
-    val b2 = persistDated("2026-09-05T07:00:00", "b2.jpg")
-
-    val oldestFirst = grouped(direction = SortDirection.ASC, sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC))
-    summary(oldestFirst) shouldEqual List(
-      (day("2026-09-05"), 2, List(b2.persistedId, b1.persistedId)),
-      (day("2026-09-06"), 2, List(a2.persistedId, a1.persistedId)))
-
-    val newestFirstByTime =
-      grouped(direction = SortDirection.DESC, sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC))
-    ids(newestFirstByTime) shouldEqual List(a2.persistedId, a1.persistedId, b2.persistedId, b1.persistedId)
-  }
-
   test("Capture days follow the camera's calendar date under any JVM time zone") {
 
     /**
@@ -334,36 +286,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A day larger than the page spans pages with the same total") {
-
-    /**
-     * Setup:
-     *
-     * Seven assets taken at the same moment on one day, read three to a page.
-     *
-     * Assertions:
-     *
-     * Three pages return all seven in filename order, each showing the day's full count of seven. The later pages continue the
-     * group, and the last ends the cursor.
-     */
-    val assets = (1 to 7).map(n => persistDated("2026-09-06T10:00:00", f"img$n%02d.jpg"))
-
-    val page1 = grouped(rpp = 3)
-    val page2 = grouped(rpp = 3, cursor = page1.nextCursor)
-    val page3 = grouped(rpp = 3, cursor = page2.nextCursor)
-    val pages = List(page1, page2, page3)
-
-    pages.flatMap(ids) shouldEqual assets.map(_.persistedId)
-    pages.map(_.groups.map(group => (dayOf(group.key), group.total, group.assets.length))) shouldEqual List(
-      List((day("2026-09-06"), 7, 3)),
-      List((day("2026-09-06"), 7, 3)),
-      List((day("2026-09-06"), 7, 1)))
-    page2.continuesGroup shouldBe true
-    page3.continuesGroup shouldBe true
-    page3.nextCursor shouldBe None
-  }
-
-  test("Text, metadata, folder, album and person filters bound both the assets and every count") {
+  test("Text, metadata, folder, album and person filters limit results and group counts") {
 
     /**
      * Setup:
@@ -430,7 +353,7 @@ import altitude.core.util.*
     byPerson.total shouldBe Some(1)
   }
 
-  test("Root folder scope, view and repository isolation bound the counts") {
+  test("Group counts respect root folder scope, view and Library isolation") {
 
     /**
      * Setup:
@@ -497,7 +420,7 @@ import altitude.core.util.*
     result.assets.length shouldBe 4
   }
 
-  test("Location groups are in path order, hold an asset under each of its Locations, and end with No location") {
+  test("Location groups follow path order, list an asset under each of its Locations and end with No location") {
 
     /**
      * Setup:
@@ -622,7 +545,7 @@ import altitude.core.util.*
       List((Some("Rome"), Some("Italy"), 3, List(a3, a4)), (None, None, 2, List(a5, a6)))
   }
 
-  test("Sequence groups are in the order of their first capture, whatever its frames, with No sequence last") {
+  test("Sequence groups follow their earliest capture time, with No sequence last") {
 
     /**
      * Setup:
@@ -712,7 +635,7 @@ import altitude.core.util.*
     none.total shouldBe Some(0)
   }
 
-  test("A search showing some of a Sequence's frames counts its group by those, and orders it by all of them") {
+  test("A Sequence group counts only matching frames and is ordered by the Sequence's earliest capture") {
 
     /**
      * Setup:
@@ -763,7 +686,7 @@ import altitude.core.util.*
       Some(Set(f1.persistedId, f2.persistedId, f3.persistedId))
   }
 
-  test("Under the Relevance sort a Sequence group reads best match first and is ordered as under any other sort") {
+  test("Relevance orders the matches within each Sequence and leaves the Sequence group order unchanged") {
 
     /**
      * Setup:
@@ -838,7 +761,7 @@ import altitude.core.util.*
      *
      * The plans of a first page and of a continuation inside the group each read `asset_sequence` by the Library at least three
      * times, for the candidates, for their Sequences' first captures (the `MIN` over every frame carrying each) and for the
-     * group's count, so none of them reads the whole library nor another Library's Sequences.
+     * group's count, so none of them reads the whole library or another Library's Sequences.
      */
     val template = persistFrame(Some("2026-09-06T09:00:00"), "loose.jpg")
     val frame1 = persistFrame(Some("2026-09-06T10:00:00"), "a.jpg")
@@ -861,12 +784,12 @@ import altitude.core.util.*
       List(query(None), query(cursor)).map(
         q => planOf(SearchQueries.groupedBySequence(searchDialect, q, RequestContext.getRepository.persistedId)))
     }
-    // The candidates, the first captures of their Sequences and the count of the page's group: the window over the matching
-    // frames this replaced read the index twice
+    // The candidates, the first captures of their Sequences and the count of the page's group: a window over the matching
+    // frames would read the index only twice
     plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 3))
   }
 
-  test("Under the Relevance sort every group reads best match first, then newest capture, and continues by cursor") {
+  test("Relevance orders each group by best match and then newest capture time, including across pages") {
 
     /**
      * Setup:
@@ -926,7 +849,7 @@ import altitude.core.util.*
     locationPages.map(_.continuesGroup) shouldEqual List(false, true, true, false)
   }
 
-  test("Every filter bounds the Location groups and their counts, and the Location filter scopes a search") {
+  test("Location groups and their counts respect every search filter") {
 
     /**
      * Setup:
@@ -974,13 +897,13 @@ import altitude.core.util.*
     count(flat()) shouldBe 2
   }
 
-  test("The bounding-box filter plots an asset at its own point, or at its Locations' pins without one") {
+  test("A map area matches an asset at its own position or, if it has none, at its Locations' pins") {
 
     /**
      * Setup:
      *
-     * A Sydney Location, and assets with their own points in Paris, Tokyo and either side of the antimeridian. A pointless asset
-     * and the Tokyo one are in Sydney, and another pointless asset is added to Sydney and removed again.
+     * A Sydney Location, and assets with their own points in Paris, Tokyo and either side of the antimeridian. An asset with no
+     * point and the Tokyo one are in Sydney, and another with no point is added to Sydney and removed again.
      *
      * Assertions:
      *

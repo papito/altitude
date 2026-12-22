@@ -1,0 +1,194 @@
+/* Shares the window height constraint from move_to_folder_dialog.css and the width from external_folder_dialog.css.
+   The Changes chips reuse the Recent destinations styles, and the date box reuses search_panel.css. */
+
+/* Allow the entries to scroll under the filters. Scroll the whole body when the viewport cannot fit both. */
+#modalContent:has(#externalHistoryDialog) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+#externalHistoryDialog {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+#externalHistoryDialog > .dialog-body {
+  grid-template-rows: auto minmax(auto, 1fr);
+  overflow: auto;
+}
+
+#externalHistoryDialog .filters {
+  display: grid;
+  row-gap: var(--control-vertical-space);
+}
+
+#externalHistoryDialog .toggle-group {
+  justify-self: start;
+}
+
+/* Give the Changes legend the same typography as the Dates label in core.css. */
+#externalHistoryDialog .changes {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#externalHistoryDialog .changes legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: hsl(from currentColor h s l / 0.6);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+/* Keep one Changes chip selected because the history query requires at least one kind. */
+#externalHistoryDialog .changes :is(label:has(:disabled), :disabled) {
+  color: var(--theme-neutral-3);
+  cursor: default;
+}
+
+/* Keep a fixed minimum so the scroller cannot collapse in a short viewport or depend on calc-size() support
+   in grid track sizing. The padding leaves room for focus rings. */
+#externalHistoryDialog .middle {
+  display: grid;
+  align-content: start;
+  row-gap: var(--space-6);
+  min-height: var(--external-history-min-height);
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  overflow: auto;
+}
+
+/* The empty state needs only one line, so drop the scroller's minimum height. */
+#externalHistoryDialog .middle:has(> #externalHistory > .empty) {
+  min-height: auto;
+  overflow: visible;
+}
+
+/* Draw the focus ring inside the scroller so overflow does not clip it. */
+#externalHistoryDialog .middle:focus-visible {
+  outline-offset: -2px;
+}
+
+#externalHistory {
+  display: grid;
+  row-gap: var(--space-4);
+}
+
+#externalHistory .entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#externalHistory .entry {
+  display: grid;
+  row-gap: var(--space-3);
+  padding-block: var(--space-5);
+}
+
+#externalHistory .entry + .entry {
+  border-top: var(--border-hairline) var(--popover-border-color);
+}
+
+#externalHistory .glyph {
+  display: inline-block;
+  width: var(--space-6);
+  margin-right: var(--space-2);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+#externalHistory .glyph.error {
+  color: var(--error-color);
+}
+
+#externalHistory .glyph.warning {
+  color: var(--warning-color);
+}
+
+#externalHistory .glyph.success {
+  color: var(--success-color);
+}
+
+#externalHistory .glyph.accent {
+  color: var(--theme-accent);
+}
+
+#externalHistory .glyph.neutral {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory .what strong {
+  font-weight: normal;
+}
+
+#externalHistory .folder {
+  --folder-color: var(--theme-accent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+#externalHistory .folder.hue-1 {
+  --folder-color: var(--info-color);
+}
+
+#externalHistory .folder.hue-2 {
+  --folder-color: var(--theme-magenta);
+}
+
+#externalHistory .dot {
+  align-self: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: 50%;
+  background-color: var(--folder-color);
+}
+
+#externalHistory .folder .name {
+  font-weight: var(--font-weight-semibold);
+}
+
+#externalHistory .folder .path {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory .tag {
+  padding: 0 var(--space-3);
+  border: var(--border-hairline) hsl(from var(--error-color) h s l / 0.5);
+  border-radius: var(--chip-border-radius);
+  color: var(--error-color);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+#externalHistory .folder .meta {
+  margin-left: auto;
+}
+
+#externalHistory .path {
+  font-family: var(--font);
+}
+
+#externalHistory :is(.empty, .meta, .why, .deletion, summary) {
+  color: var(--theme-neutral-3);
+}
+
+#externalHistory :is(.meta, .why, .deletion, summary) {
+  font-size: var(--font-size-small);
+}
+
+#externalHistory summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+#externalHistory .more {
+  justify-self: start;
+}

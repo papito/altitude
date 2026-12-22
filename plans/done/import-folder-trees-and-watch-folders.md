@@ -246,7 +246,7 @@ and daily. Staged files are not resumed; a Watch folder's files are read again b
 ### E. Docs
 
 13. `altitude/AGENTS.md` (**Import Pipeline**, **Watch folders**), `altitude/views/AGENTS.md` (**Import page**),
-    `CONTEXT.md` (**Import**, **Import file**, **Watch folder**), `docs/READINESS.md`, `docs/test-coverage.md`.
+    `CONTEXT.md` (**Import**, **Import file**, **Watch folder**), `docs/READINESS.md`.
 
 ## Verification
 

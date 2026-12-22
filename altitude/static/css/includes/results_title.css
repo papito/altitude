@@ -36,6 +36,11 @@
   font-size: var(--font-size-xl);
 }
 
+/* The eye of an External folder reaches past the folder, over the gap: the name starts as far from it as from a plain folder */
+.results-title .kind-icon.external-icon {
+  margin-right: var(--space-4);
+}
+
 /* A kind's icon struck through (No folder, No Location), here and over empty results: Font Awesome 5 Free has no
    slashed folder or marker, so its slash glyph (fa-slash) is centered over the plain glyph */
 .results-title .kind-icon.slashed,
@@ -132,6 +137,10 @@
   font-size: var(--font-size-xs);
 }
 
+.results-title .chip > .external-icon {
+  margin-right: var(--space-2);
+}
+
 /* How several people combine, before their chips */
 .results-title .chips .match {
   color: var(--theme-neutral-3);
@@ -139,8 +148,8 @@
 }
 
 .results-title .actions {
-  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-5);
 }

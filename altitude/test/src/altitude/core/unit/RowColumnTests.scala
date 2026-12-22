@@ -37,6 +37,12 @@ import altitude.core.dao.sql.tables._
       AssetRow -> DbApi.renderSql(AssetRow.select, Db.config, dialect),
       AssetEditRow -> DbApi.renderSql(AssetEditRow.select, Db.config, dialect),
       AuditEventRow -> DbApi.renderSql(AuditEventRow.select, Db.config, dialect),
+      ExternalClosedDirectoryRow -> DbApi.renderSql(ExternalClosedDirectoryRow.select, Db.config, dialect),
+      ExternalFileRow -> DbApi.renderSql(ExternalFileRow.select, Db.config, dialect),
+      ExternalFolderRow -> DbApi.renderSql(ExternalFolderRow.select, Db.config, dialect),
+      ExternalHistoryRow -> DbApi.renderSql(ExternalHistoryRow.select, Db.config, dialect),
+      ExternalHistoryFileRow -> DbApi.renderSql(ExternalHistoryFileRow.select, Db.config, dialect),
+      ExternalRemovalRow -> DbApi.renderSql(ExternalRemovalRow.select, Db.config, dialect),
       FaceRow -> DbApi.renderSql(FaceRow.select, Db.config, dialect),
       FolderRow -> DbApi.renderSql(FolderRow.select, Db.config, dialect),
       ImportRow -> DbApi.renderSql(ImportRow.select, Db.config, dialect),
@@ -46,9 +52,13 @@ import altitude.core.dao.sql.tables._
       MetadataFieldRow -> DbApi.renderSql(MetadataFieldRow.select, Db.config, dialect),
       MetadataParameterRow -> DbApi.renderSql(MetadataParameterRow.select, Db.config, dialect),
       PersonRow -> DbApi.renderSql(PersonRow.select, Db.config, dialect),
+      RecoverableAssetRow -> DbApi.renderSql(RecoverableAssetRow.select, Db.config, dialect),
+      RecoverableCoverRow -> DbApi.renderSql(RecoverableCoverRow.select, Db.config, dialect),
+      RecoverableMembershipRow -> DbApi.renderSql(RecoverableMembershipRow.select, Db.config, dialect),
       RepositoryRow -> DbApi.renderSql(RepositoryRow.select, Db.config, dialect),
       RepositoryGrantRow -> DbApi.renderSql(RepositoryGrantRow.select, Db.config, dialect),
       SearchDocumentRow -> DbApi.renderSql(SearchDocumentRow.select, Db.config, dialect),
+      SettingOverrideRow -> DbApi.renderSql(SettingOverrideRow.select, Db.config, dialect),
       SettingRow -> DbApi.renderSql(SettingRow.select, Db.config, dialect),
       StatRow -> DbApi.renderSql(StatRow.select, Db.config, dialect),
       SystemRow -> DbApi.renderSql(SystemRow.select, Db.config, dialect),
@@ -64,7 +74,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 23 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 33 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:
@@ -87,7 +97,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Both schemas declare the same tables with the same columns, but where an engine has one of its own") {
+  test("The schemas declare the same tables and columns apart from engine-specific definitions") {
 
     /**
      * Setup:
@@ -118,7 +128,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("The names the filter and update paths resolve are the names the rendered SQL uses") {
+  test("Filter and update paths resolve to the column names rendered in SQL") {
 
     /**
      * Setup:
@@ -142,7 +152,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("The asset row covers every column its model is built from") {
+  test("The asset row includes every column needed to build an asset") {
 
     /**
      * Setup:
@@ -173,6 +183,7 @@ import altitude.core.dao.sql.tables._
       "public_metadata",
       "user_metadata",
       "folder_id",
+      "external_folder_id",
       "is_recycled",
       "is_triaged",
       "is_pipeline_processed",
@@ -194,7 +205,7 @@ import altitude.core.dao.sql.tables._
     modelColumns.diff(selected) shouldBe Set()
   }
 
-  test("The asset's column list keeps, leaves out or nulls the two bulky metadata columns, and nothing else") {
+  test("Only the two bulky metadata columns can be omitted or replaced with NULL in the asset column list") {
 
     /**
      * Setup:
@@ -246,7 +257,7 @@ import altitude.core.dao.sql.tables._
     sql.contains("asset0.original_created_at") shouldBe true
   }
 
-  test("Each column is nullable on both engines or on neither, as its row class types it") {
+  test("Column nullability matches across both engines and their row types") {
 
     /**
      * Setup:
@@ -290,7 +301,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Both schemas name the same indexes on the same tables, but where an engine's index has no twin") {
+  test("The schemas declare the same indexes apart from engine-specific indexes") {
 
     /**
      * Setup:
@@ -318,7 +329,7 @@ import altitude.core.dao.sql.tables._
     postgres.keySet.intersect(sqlite.keySet).foreach(name => withClue(s"$name: ")(postgres(name) shouldBe sqlite(name)))
   }
 
-  test("Every column that references an account leads an index, so an account delete seeks its rows") {
+  test("Every account foreign key leads an index so account deletion can find referencing rows") {
 
     /**
      * Setup:
@@ -348,7 +359,7 @@ import altitude.core.dao.sql.tables._
     }
   }
 
-  test("Every PostgreSQL text column an index holds or a list orders by is COLLATE \"C\"") {
+  test("PostgreSQL text columns used for indexing or sorting use COLLATE \"C\"") {
 
     /**
      * Setup:
@@ -414,7 +425,7 @@ import altitude.core.dao.sql.tables._
     } withClue(s"$engine $table.${column.name}: ")(column.declaration should startWith(s"${column.name.toUpperCase} $binary "))
   }
 
-  test("The scoped tables a test compares repositories by are every table that carries repository_id") {
+  test("The test's scoped table list includes every table with a repository_id column") {
 
     /**
      * Setup:
@@ -496,11 +507,16 @@ import altitude.core.dao.sql.tables._
     finally source.close()
   }
 
+  /**
+   * The columns a `CREATE TABLE` body declares: its lines at the top level, as the lines inside a constraint that spans several
+   * (a `CHECK (` and its terms) declare none
+   */
   private def columnsOf(body: String): List[Column] =
     body
       .split("\n")
       .map(_.replaceAll("--.*", "").trim)
-      .filter(_.nonEmpty)
+      .scanLeft((0, "")) { case ((depth, previous), line) => (depth + previous.count(_ == '(') - previous.count(_ == ')'), line) }
+      .collect { case (0, line) if line.nonEmpty => line }
       .map(line => (line.takeWhile(c => c.isLetterOrDigit || c == '_'), line.toUpperCase))
       .filter(_._1.nonEmpty)
       .filterNot((word, _) => Set("FOREIGN", "PRIMARY", "UNIQUE", "CHECK", "CONSTRAINT").contains(word.toUpperCase))

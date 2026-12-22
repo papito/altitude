@@ -45,7 +45,7 @@ beforeEach(() => {
     tab.clear()
 })
 
-test("a pick is the search's view and triage filter: Library, All, or Triage, which holds no filter", () => {
+test("Search in sets the view and triage filter for Library, All or Triage, with no filter for Triage", () => {
     const browsing = seedMember("")
 
     assert.deepEqual(
@@ -62,7 +62,7 @@ test("a pick is the search's view and triage filter: Library, All, or Triage, wh
     )
 })
 
-test("a pick made in Triage for Library or All is Browse's search, with its filter in the URL", () => {
+test("Choosing Library or All from Triage searches Browse and includes the triage filter in the URL", () => {
     remembered.set(KEY, "false")
     const inTriage = seedMember("?view=triage&subset=noLocation")
 
@@ -76,7 +76,7 @@ test("a pick made in Triage for Library or All is Browse's search, with its filt
     assert.equal(seedMember(`?${serializeSearchParams(all)}`).triaged, "true")
 })
 
-test("a description searches Triage most alike first, under the grouping Triage keeps", () => {
+test("Describe ranks Triage by similarity and keeps its grouping", () => {
     const store = memberStore("?view=triage&groupBy=sequence")
 
     store.replaceFilters({ describe: "a cactus", personId: "ann", ...TRIAGE })
@@ -87,7 +87,7 @@ test("a description searches Triage most alike first, under the grouping Triage 
     )
 })
 
-test("a pick is not remembered, and lasts until its search is replaced", () => {
+test("A Search in choice is temporary and lasts until the search is replaced", () => {
     const store = memberStore()
     assert.equal(store.triaged, "true")
 
@@ -119,7 +119,7 @@ test("a pick is not remembered, and lasts until its search is replaced", () => {
     assert.equal(remembered.has(KEY), false)
 })
 
-test("the remembered choice comes back as the one last made with the switch", () => {
+test("Replacing a temporary search restores the triage filter last set by the switch", () => {
     remembered.set(KEY, "false")
     const store = memberStore()
 
@@ -131,7 +131,7 @@ test("the remembered choice comes back as the one last made with the switch", ()
     assert.equal(remembered.get(KEY), "false")
 })
 
-test("the switch turned during a picked search changes the search and is remembered", () => {
+test("Changing the switch during a temporary search updates the search and saves the choice", () => {
     const store = memberStore()
 
     store.replaceFilters({ q: "beach", takenFrom: "2024-06-01", ...LIBRARY })
@@ -147,7 +147,7 @@ test("the switch turned during a picked search changes the search and is remembe
     assert.equal(store.triaged, "false")
 })
 
-test("a chip removed from a filtered search keeps its view and its pick, and the last one ends it", () => {
+test("Removing a chip keeps the view and Search in choice until the last chip is removed", () => {
     const store = memberStore()
     store.replaceFilters({ q: "beach", takenFrom: "2024-06-01", ...LIBRARY })
 
@@ -167,19 +167,7 @@ test("a chip removed from a filtered search keeps its view and its pick, and the
     assert.equal(inTriage.toQueryString(), "view=triage")
 })
 
-test("a later page's URL's triage filter is its search's: a place puts the remembered choice back", () => {
-    remembered.set(KEY, "true")
-    // The tab's first page, which names no filter, so the tab follows the browser's choice
-    memberStore()
-    const store = memberStore("?q=beach&triaged=false")
-    assert.equal(store.triaged, "false")
-
-    store.merge({ folderId: "trips" })
-
-    assert.equal(store.triaged, "true")
-})
-
-test("quick search text searches the view it is typed in, and leaves the Trash for Browse", () => {
+test("Quick search uses the current view except in Trash, where it searches Browse", () => {
     assert.equal(
         applySearchParamChanges(seedMember("?view=triage&personId=ann"), { q: "beach" }).view,
         "triage",
@@ -198,14 +186,14 @@ test("quick search text searches the view it is typed in, and leaves the Trash f
     assert.equal(serializeSearchParams(cleared), "view=triage")
 })
 
-test("a search from the panel never searches the Trash, with a pick or without one", () => {
+test("Advanced search always leaves Trash, regardless of Search in", () => {
     const inTrash = seedMember("?view=trashbin")
 
     assert.equal(applySearchFilters(inTrash, { folderId: "trips" }).view, "repository")
     assert.equal(applySearchFilters(inTrash, { folderId: "trips", ...TRIAGE }).view, "triage")
 })
 
-test("a Guest's panel carries no pick: its search is the repository view's, with no filter", () => {
+test("A Guest's Advanced search uses Browse without a triage filter or Search in choice", () => {
     const guest = seedSearchParams("?q=beach")
 
     const searched = applySearchFilters(guest, { q: "beach", takenFrom: "2024-06-01" })

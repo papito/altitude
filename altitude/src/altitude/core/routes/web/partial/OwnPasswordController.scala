@@ -3,7 +3,6 @@ package altitude.core.routes.web.partial
 import cask.Request
 import cask.model.Cookie
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -28,7 +27,7 @@ object OwnPasswordController:
       .toSeq
 
 /** Changing one's own password. The routes name no Library, since a password is the account's. */
-class OwnPasswordController(using logger: Logger) extends BaseController:
+class OwnPasswordController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Account.passwordDialog.path)
   def showDialog()(using request: Request): Response[String] =
@@ -41,7 +40,7 @@ class OwnPasswordController(using logger: Logger) extends BaseController:
     answering {
       val account = RequestContext.getAccount
       val json = unscrubbedJson.get
-      def text(field: String) = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
+      def text(field: String) = fieldText(json, field)
       val (current, chosen, repeated) =
         (text(Api.Field.User.CURRENT_PASSWORD), text(Api.Field.User.NEW_PASSWORD), text(Api.Field.User.NEW_PASSWORD2))
 
@@ -59,7 +58,7 @@ class OwnPasswordController(using logger: Logger) extends BaseController:
           clientIp = BaseController.clientIpOf(request)
         )
         logger.info(s"Account [${account.persistedId}] changed its password")
-        dialogSuccessResponse(ujson.Obj("message" -> "Your password is changed"))
+        dialogSuccessResponse(ujson.Obj("message" -> "Your password has been changed."))
           .copy(cookies = OwnPasswordController.renewedSession(account.persistedId))
       catch
         case ex: ValidationException if ex.errors.nonEmpty =>

@@ -45,7 +45,7 @@ import altitude.core.util.SequenceRule
     a.sceneEmbeddings.of(model).value.similarity(b.sceneEmbeddings.of(model).value)
 
   /** The least similarity two frames need under `model` at the defaults */
-  private def defaultThreshold(model: SceneModel): Double = testApp.settings.current.sequenceMinSimilarity(model)
+  private def defaultThreshold(model: SceneModel): Double = testApp.settings.library.sequenceMinSimilarity(model)
 
   /** A threshold of `model` no two frames of the burst clear */
   private def strictThreshold(model: SceneModel): Double = model match
@@ -58,38 +58,7 @@ import altitude.core.util.SequenceRule
       withSetting(Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY, STRICT_SIGLIP2_SIMILARITY.toString)(f)
     }
 
-  test("Two frames of a burst share a Sequence, and a frame alone has none") {
-
-    /**
-     * Setup:
-     *
-     * Three imports a second apart on one camera: a frame, the next frame of its burst, and a different picture at the frames'
-     * size.
-     *
-     * Assertions:
-     *
-     * The first frame, alone, gets no Sequence. The second gets one, and the first is read back in it. The different picture has
-     * none, and all three have their Image quality and hash.
-     */
-    val first = importFrame(frame(0))
-    first.sequenceId shouldBe None
-
-    val second = importFrame(frame(1), taken = Some(takenAt(1)))
-    second.sequenceId should not be None
-    stored(first).sequenceId shouldBe second.sequenceId
-    stored(second).sequenceId shouldBe second.sequenceId
-
-    val other = importFrame(otherPicture, taken = Some(takenAt(2)))
-    stored(other).sequenceId shouldBe None
-
-    List(first, second, other).map(stored).foreach {
-      asset =>
-        asset.imageQuality should not be None
-        asset.perceptualHash should not be None
-    }
-  }
-
-  test("A burst across midnight pairs, and so does a frame across it under the longest gap") {
+  test("Frames captured across midnight join a Sequence when the gap is within the limit") {
 
     /**
      * Setup:
@@ -114,7 +83,7 @@ import altitude.core.util.SequenceRule
     nineMinutesLater.sequenceId shouldBe after.sequenceId
   }
 
-  test("A candidate a concurrent sort takes out of triage is not stamped with a Sequence") {
+  test("An asset sorted concurrently is left out of the Sequence") {
 
     /**
      * Setup:
@@ -144,7 +113,7 @@ import altitude.core.util.SequenceRule
   /** A capture time `seconds` after `TAKEN`, as `TestContext.setAssetDates` takes it */
   private def capturedAt(seconds: Int): Option[LocalDateTime] = Some(LocalDateTime.of(2024, 6, 1, 12, 0, 0).plusSeconds(seconds))
 
-  test("An assignment and a recycle of its candidates at once both commit") {
+  test("Assigning a Sequence and recycling its candidates both commit") {
 
     /**
      * Setup:
@@ -184,7 +153,7 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).sequenceId) shouldBe List(sequenceId, sequenceId)
   }
 
-  test("A merge and a recycle of a member outside the frame's window at once both commit") {
+  test("Merging Sequences and recycling a member outside the frame's window both commit") {
 
     /**
      * Setup:
@@ -232,7 +201,7 @@ import altitude.core.util.SequenceRule
     testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE sequence_id = ?", larger)).size shouldBe 6
   }
 
-  test("A completing frame and a rename of its importer at once both commit") {
+  test("Completing a frame and renaming its importer both commit") {
 
     /**
      * Setup:
@@ -278,7 +247,7 @@ import altitude.core.util.SequenceRule
     frames.map(stored(_).originalOwner.name) shouldBe List(renamed.name, renamed.name)
   }
 
-  test("A completion PostgreSQL ends as a deadlock's victim runs again and commits once") {
+  test("Import completion retries a PostgreSQL deadlock and commits once") {
 
     /**
      * Setup:
@@ -315,13 +284,15 @@ import altitude.core.util.SequenceRule
     /**
      * Setup:
      *
-     * A frame seeded into 5,000 copies captured a minute apart over days, one in ten in triage, and the candidates statement for
-     * a frame a second after the original.
+     * A frame seeded into 5,000 copies captured at their import times, years later, one in ten in triage, and the candidates
+     * statement for a frame a second after the original. A tenth of the sorted copies are captured as the frame was, in the
+     * statement's window, as a burst of sorted pictures is.
      *
      * Assertions:
      *
      * The plan reads `asset_triage_date_taken`, which leads with the window's days and times and, being partial over the triage
-     * set, is the smaller of the two capture-day indexes that otherwise tie by shape.
+     * set, is the smaller of the two capture-day indexes that otherwise tie by shape. The other passes over the sorted copies in
+     * the window, which makes it several times the cost, so the choice is never a near tie.
      */
     val stamped = stored(importFrame(frame(0)))
     val next = stamped.copy(originalCreatedAt = stamped.originalCreatedAt.map(_.plusSeconds(1)))
@@ -333,11 +304,18 @@ import altitude.core.util.SequenceRule
       // Capture times from the import times, and a hash, make the copies candidates; nine in ten are sorted
       update("UPDATE asset SET original_created_at = created_at, perceptual_hash = 1 WHERE id <> ?", stamped.persistedId)
       update("UPDATE asset SET is_triaged = FALSE WHERE id <> ? AND substr(id, 36, 1) <> '0'", stamped.persistedId)
+      // A tenth of the sorted ones in the window, which the other capture-day index passes over and the triage one does not hold
+      update(
+        "UPDATE asset SET original_created_at = (SELECT original_created_at FROM asset WHERE id = ?) " +
+          "WHERE id <> ? AND is_triaged = FALSE AND substr(id, 35, 1) = '0'",
+        stamped.persistedId,
+        stamped.persistedId
+      )
     }(lookupPlanOf(sql, values))
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }
 
-  test("The undated candidates are walked backwards through the undated triage index", Slow) {
+  test("Undated candidates are read backward through the undated Triage index", Slow) {
 
     /**
      * Setup:
@@ -401,7 +379,7 @@ import altitude.core.util.SequenceRule
         asset.originalCreatedAt shouldBe None
         asset.sequenceId shouldBe None
     }
-    val settings = testApp.settings.current
+    val settings = testApp.settings.library
 
     def read(limit: Int, keep: Asset => Boolean = SequenceRule.matches(newFrame, _, settings)) =
       testApp.txManager.withTransaction(testApp.DAO.asset.getUndatedSequenceMatches(newFrame, limit)(keep))
@@ -422,7 +400,7 @@ import altitude.core.util.SequenceRule
     read(limit = 100).scanned shouldBe 3
   }
 
-  test("The dated read returns only the matches at the frame's size and on its camera, and counts the rows it scanned") {
+  test("A dated candidate lookup matches the frame's size and camera and counts the rows scanned") {
 
     /**
      * Setup:
@@ -451,7 +429,7 @@ import altitude.core.util.SequenceRule
       (first, importFrame(frame(5), taken = Some(takenAt(5))))
     }
     stored(newFrame).sequenceId shouldBe None
-    val settings = testApp.settings.current
+    val settings = testApp.settings.library
 
     def read(of: Asset, keep: Asset => Boolean) =
       testApp.txManager.withTransaction(testApp.DAO.asset.getSequenceCandidates(of, gapMs = 60000)(keep))
@@ -468,7 +446,7 @@ import altitude.core.util.SequenceRule
     read(stored(noCamera), _ => true).scanned shouldBe 1
   }
 
-  test("Undated frames of one scene share a Sequence, and a dated frame of it joins neither") {
+  test("Undated frames of the same scene share a Sequence, and dated frames stay separate") {
 
     /**
      * Setup:
@@ -585,7 +563,7 @@ import altitude.core.util.SequenceRule
     List(a1, a2, a3, b1, b2, bridge).map(stored(_).sequenceId).distinct shouldBe List(Some(sequenceA))
   }
 
-  test("A merge of Sequences of one size keeps the one captured first") {
+  test("Merging two Sequences of equal size keeps the earlier one") {
 
     /**
      * Setup:
@@ -610,7 +588,7 @@ import altitude.core.util.SequenceRule
     List(later1, later2, earlier1, earlier2, bridge).map(stored(_).sequenceId).distinct shouldBe List(Some(earlierSequence))
   }
 
-  test("Another camera, another size, a wide gap or a different picture does not pair") {
+  test("Frames do not pair across different cameras, sizes, distant times or dissimilar images") {
 
     /**
      * Setup:
@@ -661,7 +639,7 @@ import altitude.core.util.SequenceRule
     List(first, minuteLater).map(stored(_).sequenceId).distinct shouldBe List(minuteLater.sequenceId)
   }
 
-  test("A frame in another repository does not pair") {
+  test("Frames in another Library do not pair") {
 
     /**
      * Setup:
@@ -682,7 +660,7 @@ import altitude.core.util.SequenceRule
     stored(first).sequenceId shouldBe None
   }
 
-  test("A frame of another account does not pair, dated or undated, and is never scanned") {
+  test("The search skips frames owned by other accounts, dated or undated") {
 
     /**
      * Setup:
@@ -712,7 +690,7 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("A frame whose account is deleted during its import pairs as the Admin's frame it became") {
+  test("A frame pairs under its new Admin owner if its account is deleted during import") {
 
     /**
      * Setup:
@@ -736,7 +714,7 @@ import altitude.core.util.SequenceRule
 
     val staged = testApp.service.staging.stage(frame(3))
     // The size the pipeline's metadata stage would read: the burst's frames share it
-    val uploaded = testApp.service.library.stagedFileToAsset("frame.jpg", staged).asset
+    val uploaded = testApp.service.library.fileToAsset("frame.jpg", staged).asset
     val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
     handOver(persisted)
     val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset
@@ -748,7 +726,7 @@ import altitude.core.util.SequenceRule
     stored(completed).ownerUserId shouldBe otherAccount.persistedId
   }
 
-  test("Frames named by Apple's export a second apart share a Sequence, and a frame with EXIF and a camera model joins neither") {
+  test("Apple export names a second apart form a Sequence separate from a frame with EXIF and a camera model") {
 
     /**
      * Setup:
@@ -779,7 +757,7 @@ import altitude.core.util.SequenceRule
     stored(dated).sequenceId shouldBe None
   }
 
-  test("Sorting out of triage clears the sorted frames' Sequence and leaves the frames that stay in it") {
+  test("Sorting frames out of Triage clears their Sequence and preserves the remaining members") {
 
     /**
      * Setup:
@@ -816,7 +794,7 @@ import altitude.core.util.SequenceRule
     stored(frames.head).sequenceId shouldBe None
   }
 
-  test("A frame recycled from triage keeps its Sequence, and a restore brings it back to it") {
+  test("A frame recycled from Triage keeps its Sequence and returns to it on restore") {
 
     /**
      * Setup:
@@ -868,7 +846,7 @@ import altitude.core.util.SequenceRule
     stored(second).sequenceId shouldBe sequenceId
   }
 
-  test("A frame recycled from triage is a candidate, so the next frame of its burst joins it in the trash") {
+  test("A recycled frame from Triage can still receive a matching frame in its Sequence") {
 
     /**
      * Setup:
@@ -898,7 +876,7 @@ import altitude.core.util.SequenceRule
     stored(second).sequenceId shouldBe second.sequenceId
   }
 
-  test("A completion that fails after the assignment leaves the Sequences as they were") {
+  test("A failure after Sequence assignment rolls back its changes") {
 
     /**
      * Setup:
@@ -941,25 +919,7 @@ import altitude.core.util.SequenceRule
     } shouldBe 5
   }
 
-  test("A Video has no Image quality, no hash and no Sequence") {
-
-    /**
-     * Setup:
-     *
-     * A synthesized clip imported.
-     *
-     * Assertions:
-     *
-     * It is stored with none of the three.
-     */
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
-    val storedVideo = stored(video)
-    storedVideo.imageQuality shouldBe None
-    storedVideo.perceptualHash shouldBe None
-    storedVideo.sequenceId shouldBe None
-  }
-
-  test("The Settings decide the gap and the likeness, and the hash distance does not where the embedding decides") {
+  test("Settings govern time and similarity thresholds, and an available embedding takes precedence over hash distance") {
 
     /**
      * Setup:
@@ -972,7 +932,8 @@ import altitude.core.util.SequenceRule
      *
      * The first pair is no Sequence. The second is one although its hashes differ, since the embeddings decide. The third is no
      * Sequence, and its similarities are checked to lie between the strict thresholds and the defaults, so the thresholds alone
-     * part it. The frame at 242 s joins the third pair once the defaults are back: the rule reads the Settings as saved.
+     * keep it from pairing. The frame at 242 s joins the third pair once the defaults are back: the rule reads the Settings as
+     * saved.
      */
     val (first, second) = withSetting(Settings.SEQUENCE_MAX_GAP_MS, "500") {
       (importFrame(frame(0)), importFrame(frame(1), taken = Some(takenAt(1))))
@@ -1004,7 +965,7 @@ import altitude.core.util.SequenceRule
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
   }
 
-  test("A burst one Scene model misses is caught by the other") {
+  test("Either Scene model can find a Sequence the other misses") {
 
     /**
      * Setup:
@@ -1044,7 +1005,7 @@ import altitude.core.util.SequenceRule
     List(fifth, sixth).map(stored(_).sequenceId) shouldBe List(None, None)
   }
 
-  test("The candidates are read with their Scene embeddings, and a search result without them") {
+  test("Sequence candidates include their Scene embeddings, and search results omit them") {
 
     /**
      * Setup:

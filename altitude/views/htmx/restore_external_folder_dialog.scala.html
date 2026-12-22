@@ -1,0 +1,47 @@
+@import java.time.LocalDateTime
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.ToRestore
+@import altitude.core.routes.web.partial.ExternalFolderController.HistoryState
+@import altitude.core.util.Util
+
+@* Keep focus on Restore after a refusal so the Admin can hear the reason and retry if the conflict is resolved. *@
+@(shown: ToRestore, entryId: String, state: HistoryState, refused: List[String] = Nil)
+
+@F = @{ Api.Field.ExternalFolder }
+@assets = @{ shown.assets }
+
+@day(time: LocalDateTime) = @{ Html(includes.html.local_time(Util.instantOf(time), withTime = false).body.trim) }
+
+<form id="restoreExternalFolder"
+      class="external-folder"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.RESTORE_EXTERNAL_FOLDER_DIALOG_TITLE.format(shown.name)"
+      data-app-dialog-return-focus="#folderMenuCtrl-@state.menuFolderId"
+      @if(refused.nonEmpty) {data-app-dialog-autofocus-selector="#restoreExternalFolderBtn"}
+      data-app-success-event="EXTERNAL_FOLDERS_CHANGED_EVENT"
+      hx-target="this"
+      hx-swap="none"
+      hx-put="@Urls.ExternalFolder.restore()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        <input type="hidden" name="@F.EXTERNAL_FOLDER_ID" value="@shown.externalFolder.persistedId">
+        <input type="hidden" name="@F.ENTRY_ID" value="@entryId">
+        @includes.html.external_history_state(state)
+
+        <p>
+            Restore <strong>@shown.name</strong>@for(at <- shown.externalFolder.removedAt) {, deleted on <strong>@day(at)</strong>}@if(assets == 0) {?} else {@if(assets == 1) {, with its <strong>1 asset</strong> and its albums, Locations, Edit and Faces?} else {, with its <strong>@Util.counted(assets, "asset")</strong> and their albums, Locations, Edits and Faces?}}
+            @if(shown.isPaused) {Scanning will stay paused. Select Resume to scan again.}
+        </p>
+        @if(refused.nonEmpty) {
+        <div id="restoreExternalFolderRefused" class="error">@for(why <- refused) {@Html(includes.html.error_words(why.stripSuffix(".")).body.trim). }</div>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button id="restoreExternalFolderBtn" type="submit" class="action-button primary"@if(refused.nonEmpty) { aria-describedby="restoreExternalFolderRefused"}>Restore</button>}
+</form>

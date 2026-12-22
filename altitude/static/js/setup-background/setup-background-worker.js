@@ -3,6 +3,9 @@
  * clouds and farmland that scroll down the screen. Sizes are CSS px; the context is scaled by the pixel ratio, capped at 2,
  * so a 3× phone does not triple the fill rate. The scene is random and never repeats: what scrolls off the bottom is
  * dropped, and new ground and clouds are generated above the top edge.
+ *
+ * Drawing builds no gradient: a cloud's are made with the cloud and the jet's with the jet, at the origin or in units
+ * of its length, and are drawn under a translate or a scale. Nor does it use `ctx.filter`, which is slow in Safari.
  */
 import { buildFieldTextures } from "./setup-background-textures.js"
 

@@ -19,7 +19,7 @@ import altitude.core.service.UserService
   private val on = ConfigFactory.parseString("dev.switch = true")
   private val off = ConfigFactory.parseString("dev.switch = false")
 
-  test("The environment is the altitude.env property, then ALTITUDE_ENV, then prod") {
+  test("Environment selection tries the altitude.env property, ALTITUDE_ENV, and prod in that order") {
 
     /**
      * Setup:
@@ -33,8 +33,8 @@ import altitude.core.service.UserService
      *
      * Edge cases:
      *
-     * An empty property or variable counts as unset, so the next source is read, and an empty variable beside a property is no
-     * misspelled one.
+     * An empty property or variable counts as unset, so the next source is read, and an empty variable beside a property does not
+     * count as misspelled.
      */
     val asTest = Map(Environment.Variable.ENV -> "test")
 
@@ -49,7 +49,7 @@ import altitude.core.service.UserService
     Environment.resolve(Some("dev"), Map(Environment.Variable.ENV -> "")) shouldBe Environment.Name.DEV
   }
 
-  test("ALTITUDE_ENV and the property name an environment in each of its accepted spellings") {
+  test("ALTITUDE_ENV and altitude.env accept every supported environment spelling") {
 
     /**
      * Setup:
@@ -84,7 +84,7 @@ import altitude.core.service.UserService
     Environment.ACCEPTED.toSet shouldBe spellings.keySet
   }
 
-  test("A value that names no environment fails, naming the accepted ones") {
+  test("An unknown environment is rejected with a list of accepted values") {
 
     /**
      * Setup:
@@ -142,7 +142,7 @@ import altitude.core.service.UserService
     Environment.resolve(None, Map("ENV" -> "dev", Environment.Variable.ENV -> "test")) shouldBe Environment.Name.TEST
   }
 
-  test("The process's own variables are those named ALTITUDE_ alone") {
+  test("The application reads only its own ALTITUDE_ environment variables") {
 
     /**
      * Setup:
@@ -158,7 +158,7 @@ import altitude.core.service.UserService
     Environment.CURRENT shouldBe Environment.resolve(Option(System.getProperty(Environment.PROPERTY)), Environment.variables)
   }
 
-  test("The application's own location is read through its URI, a jar on a Windows share's included") {
+  test("The application resolves its location from a URI, including jars on Windows shares") {
 
     /**
      * Setup:
@@ -207,7 +207,7 @@ import altitude.core.service.UserService
     Environment.devSwitch(off, "dev.switch", Environment.Name.PROD) shouldBe false
   }
 
-  test("A development-only setting is read only in the dev environment, and the dev login with it") {
+  test("Development-only settings and credentials are read only in the dev environment") {
 
     /**
      * Setup:

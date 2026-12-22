@@ -79,9 +79,9 @@ html[data-dock-side="top"] #content { border-top: var(--border-hairline) var(--p
 html[data-dock-side="bottom"] #explorer { border-top: var(--border-hairline) var(--panel-border-color); }
 html[data-dock-side="bottom"] #content { border-bottom: var(--border-hairline) var(--panel-border-color); }
 
-/* The growing tab list and the Dock side menu, under the Triage summary in Triage. The tab list's bottom edge moves to
-   the header so it spans the whole row. The summary wraps, so the header's min-content, the explorer's minimum width,
-   stays the tabs and the Dock side control in full */
+/* The growing tab list and the Dock side menu. The tab list's bottom edge moves to the header so it spans the whole
+   row. The header's min-content is the explorer's minimum width, the tabs and the Dock side control in full: anything
+   else put in here has to wrap */
 #explorerHeader {
   display: grid;
   grid-template-columns: 1fr auto;

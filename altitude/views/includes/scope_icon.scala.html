@@ -1,0 +1,9 @@
+@import altitude.core.models.ExternalFolderStatus
+
+@* The icon of what results are narrowed to: in the results title, on a filter's chip and over empty results. `classes` are the
+   place's own. `external` is the status of the External folder that a folder is in, none for one of the Library's own: the icon
+   then has the eye, slashed while the directory is unavailable, and a label is spoken before the name that follows. The label
+   says both, and the stylesheet hides the second part (`.away`) without the slash, so js/search-results/folder-paths.js changes
+   the icon by that one class. *@
+@(icon: String, classes: String = "", external: Option[ExternalFolderStatus] = None)
+<i class="fas @icon@if(classes.nonEmpty) { @classes}@if(external.isDefined) { external-icon}@if(external.contains(ExternalFolderStatus.Unavailable)) { unavailable}" aria-hidden="true"></i>@if(external.isDefined) {<span class="visually-hidden">External folder<span class="away">, unavailable</span>: </span>}

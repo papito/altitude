@@ -12,6 +12,7 @@ import scala.concurrent.duration.Duration
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.EditConflictException
+import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
@@ -39,7 +40,7 @@ import altitude.core.util.Util
     query("SELECT * FROM asset_edit WHERE asset_id = ?", assetId).headOption
   }
 
-  test("A first save stores the Edit as version 1, with its edited size and whether it is edited") {
+  test("The first save stores version 1, the edited dimensions and the edited flag") {
 
     /**
      * Setup:
@@ -49,8 +50,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Before any save the asset has no Edit and reads as the original: version 0, the identity, not edited, no edited size. A
-     * first save cropping half its width answers version 1 with that Edit, edited, 75 × 150, not rendered yet and at revision 0.
-     * The same state reads back, and the asset's one `asset_edit` row holds it.
+     * first save cropping half its width returns version 1 with that Edit, marked edited, at 75 × 150, not rendered yet and at
+     * revision 0. The same state reads back, and the asset's one `asset_edit` row holds it.
      */
     val asset = testContext.persistAsset()
     val assetId = asset.persistedId
@@ -79,7 +80,7 @@ import altitude.core.util.Util
     EditRecipe.parse(row("recipe").toString) shouldBe halfCrop
   }
 
-  test("The Edit an asset's detail carries reads its revision and its versions in one snapshot") {
+  test("Asset detail reads the Edit revision and versions from one snapshot") {
 
     /**
      * Setup:
@@ -89,7 +90,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * `editOf` given the asset as read before the render answers the rendered state (edit version 1, rendered at 1, revision 1),
+     * Given the asset as read before the render, `editOf` returns the rendered state (edit version 1, rendered at 1, revision 1),
      * never the stale revision mixed with the current versions.
      */
     val asset = testContext.persistAsset()
@@ -101,12 +102,12 @@ import altitude.core.util.Util
     (state.editVersion, state.renderedVersion, state.rev) shouldBe (1, Some(1), 1)
   }
 
-  test("Each save replaces the Edit and moves its version on, keeping no earlier Edit") {
+  test("Each save replaces the previous Edit and increments its version") {
 
     /**
      * Setup:
      *
-     * An imported image saved three times, each save built on the version the one before answered: Exposure +0.4, then Contrast
+     * An imported image saved three times, each save built on the version the previous one returned: Exposure +0.4, then Contrast
      * +20 with it, then Temperature +15 with both.
      *
      * Assertions:
@@ -129,7 +130,7 @@ import altitude.core.util.Util
     rows.head("updated_by_account_id") shouldBe testContext.user.persistedId
   }
 
-  test("A save built on a stale version is a conflict carrying the current state, and writes nothing") {
+  test("Saving with a stale version returns a conflict with the current state and changes nothing") {
 
     /**
      * Setup:
@@ -157,7 +158,7 @@ import altitude.core.util.Util
     storedRow(assetId) shouldBe before
   }
 
-  test("A save equal to the current Edit writes nothing") {
+  test("Saving an unchanged Edit writes nothing") {
 
     /**
      * Setup:
@@ -166,7 +167,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Saving the current Edit again answers the current state, still at version 1, and leaves the row as it was.
+     * Saving the current Edit again returns the current state, still at version 1, and leaves the row as it was.
      *
      * Edge cases:
      *
@@ -184,7 +185,7 @@ import altitude.core.util.Util
     storedRow(untouched) shouldBe None
   }
 
-  test("Revert to original saves the identity as the next version, and the Edit before it can be saved again") {
+  test("Revert to original saves an identity Edit as the next version and allows the earlier Edit to be saved again") {
 
     /**
      * Setup:
@@ -193,8 +194,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Saving the identity is version 3: not edited, with the original's size. Saving the second Edit again, as the browser's Undo
-     * of the revert does, is version 4, edited and turned again.
+     * Saving the identity creates version 3: not edited, with the original's size. Saving the second Edit again, as the browser's
+     * Undo of the revert does, creates version 4, edited and turned again.
      */
     val asset = testContext.persistAsset()
     val assetId = asset.persistedId
@@ -212,12 +213,12 @@ import altitude.core.util.Util
     (undone.editVersion, undone.edited, undone.recipe) shouldBe (4, true, turned)
   }
 
-  test("An animated image, a Video and an asset in the trash cannot be edited") {
+  test("An animated image, a Video and an asset in the Trash cannot be edited") {
 
     /**
      * Setup:
      *
-     * An imported animated GIF of two frames, an imported Video, and an imported image in the trash, each never edited; and an
+     * An imported animated GIF of two frames, an imported Video, and an imported image in the Trash, each never edited; and an
      * imported still GIF.
      *
      * Assertions:
@@ -226,7 +227,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The still GIF, a format with animated relatives, is saved.
+     * The still GIF's Edit is saved, though GIFs can be animated.
      */
     val animated = imported("images/animated.gif")
     animated.durationMs should not be empty
@@ -245,7 +246,7 @@ import altitude.core.util.Util
     edits.save(still.persistedId, 0, brighter, testContext.user).editVersion shouldBe 1
   }
 
-  test("The edited size is measured in the original turned upright by its EXIF orientation") {
+  test("Edited dimensions use the original after applying its EXIF orientation") {
 
     /**
      * Setup:
@@ -256,6 +257,11 @@ import altitude.core.util.Util
      *
      * Its upright size is 724 × 640. A save with Exposure alone has the edited size 724 × 640, and one that also turns it a
      * quarter has 640 × 724.
+     *
+     * Edge cases:
+     *
+     * With each of the two Edits, Asset detail gets the upright size even if the original is unavailable, without reading it: the
+     * edited size shows which way it is turned.
      */
     val asset = imported("images/exif/orientation-6.jpg")
     (asset.width, asset.height) shouldBe (640, 724)
@@ -263,8 +269,11 @@ import altitude.core.util.Util
 
     val state = edits.save(asset.persistedId, 0, brighter, testContext.user)
     (state.width, state.height) shouldBe (Some(724), Some(640))
+    def uprightUnread = edits.editOf(asset, isOriginalUnavailable = true).flatMap(_.upright)
+    uprightUnread shouldBe Some((724, 640))
     val turned = edits.save(asset.persistedId, 1, brighter.copy(rotate = 90), testContext.user)
     (turned.width, turned.height) shouldBe (Some(640), Some(724))
+    uprightUnread shouldBe Some((724, 640))
   }
 
   test("Another Library's asset is not found") {
@@ -272,11 +281,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An imported image saved once in a second repository; the context in the first.
+     * An imported image saved once in a second repository; the context is the first.
      *
      * Assertions:
      *
-     * Reading its Edit, its render status and saving it are each not found, as for an unknown asset, and its Edit is unchanged.
+     * Reading its Edit or its render status and saving an Edit each fail as not found, as for an unknown asset, and its Edit is
+     * unchanged.
      */
     val first = testContext.repository
     val second = testContext.persistRepository()
@@ -292,7 +302,7 @@ import altitude.core.util.Util
     storedRow(theirs) shouldBe before
   }
 
-  test("Two saves built on the same version take turns, and the second is a conflict") {
+  test("Concurrent saves based on the same version are serialized, and the second returns a conflict") {
 
     /**
      * Setup:
@@ -303,11 +313,11 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The second waits for the first (on the asset's row lock on PostgreSQL, the one write connection on SQLite), then is refused
-     * with a conflict carrying the first's Edit, which is the one stored, one version on.
+     * with a conflict carrying the first's Edit, which is the one stored, one version higher.
      *
      * Edge cases:
      *
-     * The image never edited has no Edit row to lock: the asset's lock alone makes the second wait for the first's insert.
+     * The never-edited image has no Edit row to lock: the asset's lock alone makes the second wait for the first's insert.
      */
     val fresh = testContext.persistAsset().persistedId
     val saved = testContext.persistAsset().persistedId
@@ -328,7 +338,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An Edit save and an Admin's change of the saving account at once both commit") {
+  test("Saving an Edit and updating its author's account can commit concurrently") {
 
     /**
      * Setup:
@@ -371,8 +381,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two imported images, each saved and rendered; one of them recycled and run through the purge pipeline, with temporary files
-     * beside its edited images, as a write cut off by a crash leaves them.
+     * Two imported images, each saved and rendered; one of them recycled, marked for purging and run through the purge pipeline,
+     * with temporary files beside its edited images, as a write cut off by a crash leaves them.
      *
      * Assertions:
      *
@@ -397,6 +407,7 @@ import altitude.core.util.Util
       java.nio.file.Files.write(leftover, Array[Byte](1))
     }
     testApp.service.library.recycleAssets(Set(purged))
+    testApp.service.asset.updateById(purged, Map(FieldConst.Asset.IS_PURGED -> true))
     val toPurge = testApp.service.asset.getById(purged)
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
@@ -411,13 +422,13 @@ import altitude.core.util.Util
     editedFiles(kept) shouldBe List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
   }
 
-  test("An image whose original is gone is refused, and one whose metadata cannot be read is taken as upright") {
+  test("An Edit requires the original image and assumes it is upright when its metadata is unreadable") {
 
     /**
      * Setup:
      *
-     * Two imported 150 × 150 images: the stored original of the first deleted, and that of the second overwritten with bytes no
-     * metadata reader takes.
+     * Two imported 150 × 150 images: the stored original of the first deleted, and that of the second overwritten with bytes that
+     * no metadata reader accepts.
      *
      * Assertions:
      *

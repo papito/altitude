@@ -33,7 +33,6 @@ class SwitchableSceneEmbedder(models: ModelFiles) extends SceneEmbedder with Mod
   // Read on the import dispatcher's threads, set on the test's (`closedWhile`)
   @volatile private var refusing = false
 
-  // By `pixelKey`
   private val embedded = new ConcurrentHashMap[String, SceneEmbeddings]()
 
   override def on: Boolean = switchedOn

@@ -15,7 +15,7 @@ import altitude.core.transactions.SqlExplainer.Frame
 
 @DoNotDiscover class SqlExplainerTests extends AnyFunSuite with OptionValues with TestFocus {
 
-  test("Statements that differ in whitespace, placeholder count of a list or numeric literals have one shape") {
+  test("Whitespace, list placeholder counts, and numeric literals do not affect statement shape") {
 
     /**
      * Setup:
@@ -42,7 +42,7 @@ import altitude.core.transactions.SqlExplainer.Frame
     SqlExplainer.shapeKey("SELECT 'it''s  2' FROM t") shouldBe "SELECT 'it''s  2' FROM t"
   }
 
-  test("Only prepared DML is explainable, and a statement that may write is a write") {
+  test("The explainer accepts prepared DML and detects statements that may write") {
 
     /**
      * Setup:
@@ -75,7 +75,7 @@ import altitude.core.transactions.SqlExplainer.Frame
     SqlExplainer.isWrite("INSERT INTO t VALUES (?)") shouldBe true
   }
 
-  test("A bound value is rendered as the literal the engine reads back as the same value") {
+  test("Bound values render as SQL literals that the engine reads back unchanged") {
 
     /**
      * Setup:
@@ -118,7 +118,7 @@ import altitude.core.transactions.SqlExplainer.Frame
       "SELECT 'why?' FROM t WHERE a = 'x' AND b = '[1,2]'::vector AND c = ?"
   }
 
-  test("A statement that names a secret column shows its text values masked in the runnable form") {
+  test("The runnable SQL masks text values in statements that name secret columns") {
 
     /**
      * Setup:
@@ -141,7 +141,7 @@ import altitude.core.transactions.SqlExplainer.Frame
       "UPDATE account SET name = 'Jane' WHERE id = 'x'"
   }
 
-  test("The origin is the innermost application frame, and a DAO statement also names its first caller outside the DAOs") {
+  test("The SQL explanation identifies the innermost application frame and the first caller outside the DAOs") {
 
     /**
      * Setup:
@@ -183,7 +183,7 @@ import altitude.core.transactions.SqlExplainer.Frame
     stack(5).toString shouldBe "FolderService.scala:91 (getTree)"
   }
 
-  test("An entry is a ruled block: header, origin, the statement without its indentation, the runnable form and the plan") {
+  test("The explanation formats the header, origin, dedented SQL, runnable form, and plan as one block") {
 
     /**
      * Setup:

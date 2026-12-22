@@ -5,17 +5,21 @@
 @import play.twirl.api.StringInterpolation
 
 @* The confirmation of a Batch op on everything a search matches but its Exclusions, or of a purge or a restore of picked
-   assets. `count` is how many assets the op takes now. `assets` are the fields that say which they are, by name: the search's
+   assets. `count` is how many assets the op takes now, written with no
+   thousands separator, as the results' total is. `assets` are the fields that say which they are, by name: the search's
    filters, which the submit sends back with the Exclusions (`exceptIds`), so the server acts on what the search matches by then,
    a purge's with what holds it to the assets counted here (`BatchOpForm.fieldsOf`); or the IDs (`assetIds`) of the picked assets
    the op takes, which have no Exclusions. `target` is the folder, album or Location the op names; a move sends its folder back too, while a
    removal's album or Location is one of the filters. `picked` is how many assets were picked, none over a search: more than
-   `count` where some are no longer in the Trash, which a purge's dialog then says.
+   `count` where some are no longer in the Trash; over none, it tells whether the one picked or all of them left. `external` is
+   how many External assets a move or a recycle leaves where they are, which `count` is without and the dialog says beside it,
+   over none to take too.
 
    Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
-   dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js).
+   dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js). Not where the op leaves External assets: those
+   are what the results hold, and a search would clear what is selected for nothing.
 
-   The dialog names no field to focus: initial focus is on the close control, and opening it, from a drop or a key as well,
+   The dialog names no field to focus: initial focus is on the dialog itself, and opening it, from a drop or a key as well,
    cannot press the action. A submit made while one is out is dropped (`hx-sync`): htmx would otherwise queue it, and a double
    click on the action would ask for the op again once the first was refused. The action and Cancel are disabled meanwhile
    (`hx-disable`), since an op has no time limit and no way to stop it, and Cancel would look like one; the × and Escape still
@@ -27,7 +31,8 @@
   assets: Seq[(String, String)],
   exceptIds: Set[String],
   target: Option[BatchOp.Target] = None,
-  picked: Option[Int] = None
+  picked: Option[Int] = None,
+  external: Int = 0
 )
 
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
@@ -42,20 +47,13 @@
 @nameOf = {<strong>"@named.name"</strong>}
 
 @* Where a move goes *@
-@destination = @{ if (isRoot(named)) html"the root folder" else html"folder $nameOf" }
-
-@* What a purge says besides of the picked assets it leaves out, and nothing otherwise *@
-@leftOut = @{
-  picked.map(_ - count).filter(_ > 0).fold("") {
-    left => s" $left of the ${picked.get} you picked ${if (left == 1) "is" else "are"} no longer in the Trash."
-  }
-}
+@destination = @{ if (isRoot(named)) html"the root folder" else nameOf }
 
 @* What a purge or a restore says over no asset: `ofSearch` of a search, and of picked assets that none of them is there *@
 @noneInTrash(ofSearch: String) = @{ picked match {
   case None => ofSearch
-  case Some(1) => "The asset you picked is not in the Trash any more."
-  case _ => "None of the assets you picked is in the Trash any more."
+  case Some(1) => "This asset is no longer in the Trash."
+  case _ => "None of the selected assets are still in the Trash."
 } }
 
 @* The success detail the dialog declares, which the submit's answer adds its numbers to, and a move's what its folder is called
@@ -69,12 +67,9 @@
   detail
 }
 
-@* How many the action takes, as its label says it *@
-@all = @{ BatchOp.allOf(count) }
-
-@* The dialog from its op's words: over no asset `none` and no action, else what it says of `one` or of `many` assets and the
-   action's label and color. `saysExclusions` is off where it only asks its question *@
-@worded(title: String, none: String, one: Html, many: Html, action: String, color: String, saysExclusions: Boolean = true) = {
+@* The dialog from its op's words: over no asset `none` and no action, else the question it asks of `one` or of `many` assets
+   and the action's label and color. A move and a recycle name what they leave beside it (`BatchOp.leavesExternal`) *@
+@worded(title: String, none: String, one: Html, many: Html, action: String, color: String) = {
 <form action="#"
       id="batchConfirm"
       x-data
@@ -83,7 +78,7 @@
       data-app-dialog-kind="batch-confirm"
       data-app-success-event="BATCH_OP_DONE_EVENT"
       data-app-success-detail='@successDetail'
-      @if(count == 0) {data-app-dialog-search-again="true"}
+      @if(count == 0 && external == 0) {data-app-dialog-search-again="true"}
       hx-target="this"
       hx-swap="none"
       hx-post="@{ op.submitUrl() }"
@@ -93,19 +88,16 @@
       hx-json-enc>
     <div class="dialog-body">
         @if(count == 0) {
-        <p>@none</p>
+        <p>@if(external > 0) {@BatchOp.externalStay(op, external)} else {@none}</p>
         } else {
-        @includes.html.batch_assets(count, one, many, assets, exceptIds, saysExclusions)
+        @includes.html.batch_assets(count, one, many, assets, exceptIds, op.leavesExternal, external)
         @if(op == BatchOp.Move) {
         <input type="hidden" name="@{ Api.Field.TARGET_ID }" value="@{ named.id }">
         }
         }
     </div>
     @if(count > 0) {
-    <div class="actions">
-        <button type="button" class="action-button" x-on:click="$store.modal.close()">Cancel</button>
-        <button type="submit" class="action-button @color">@action</button>
-    </div>
+    @includes.html.dialog_actions() {<button type="submit" class="action-button @color">@action</button>}
     }
 </form>
 }
@@ -116,17 +108,17 @@
     worded(
       title = Const.UI.MOVE_ASSETS_DIALOG_TITLE,
       none = Const.UI.NOTHING_TO_MOVE,
-      one = html"$oneAsset moves to $destination.",
-      many = html"$assetsOf move to $destination.",
-      action = s"Move $all",
+      one = html"Move $oneAsset to $destination?",
+      many = html"Move $assetsOf to $destination?",
+      action = "Move",
       color = "primary")
   case BatchOp.Recycle =>
     worded(
       title = Const.UI.RECYCLE_ASSETS_DIALOG_TITLE,
-      none = "There is nothing to recycle.",
-      one = html"$oneAsset goes to the Trash. It leaves its albums and Locations, and a restore does not put it back there.",
-      many = html"$assetsOf go to the Trash. They leave their albums and Locations, and a restore does not put them back there.",
-      action = s"Recycle $all",
+      none = "There is nothing to move to Trash.",
+      one = html"Move $oneAsset to Trash?",
+      many = html"Move $assetsOf to Trash?",
+      action = "Move to Trash",
       color = "warning")
   case BatchOp.Restore =>
     worded(
@@ -134,39 +126,38 @@
       none = noneInTrash("There is nothing to restore."),
       one = html"Restore $oneAsset?",
       many = html"Restore $assetsOf?",
-      action = s"Restore $all",
-      color = "primary",
-      saysExclusions = false)
+      action = "Restore",
+      color = "primary")
   case BatchOp.Purge =>
     worded(
       title = Const.UI.PURGE_ASSETS_DIALOG_TITLE,
       none = noneInTrash("There is nothing to delete."),
-      one = html"$oneAsset is deleted permanently. Nothing brings it back.$leftOut",
-      many = html"$assetsOf are deleted permanently. Nothing brings them back.$leftOut",
-      action = s"Delete $all permanently",
+      one = html"Delete $oneAsset permanently?",
+      many = html"Delete $assetsOf permanently?",
+      action = "Delete",
       color = "error")
   case BatchOp.RemoveFromAlbum =>
     worded(
       title = Const.UI.REMOVE_FROM_ALBUM_DIALOG_TITLE,
       none = "There is nothing to remove.",
-      one = html"$oneAsset leaves album $nameOf. The asset itself stays.",
-      many = html"$assetsOf leave album $nameOf. The assets themselves stay.",
-      action = s"Remove $all",
+      one = html"Remove $oneAsset from the album $nameOf? The asset will remain in the Library.",
+      many = html"Remove $assetsOf from the album $nameOf? The assets will remain in the Library.",
+      action = "Remove",
       color = "warning")
   case BatchOp.RemoveFromLocation =>
     worded(
       title = Const.UI.REMOVE_FROM_LOCATION_DIALOG_TITLE,
       none = "There is nothing to remove.",
-      one = html"$oneAsset leaves Location $nameOf. The asset itself stays.",
-      many = html"$assetsOf leave Location $nameOf. The assets themselves stay.",
-      action = s"Remove $all",
+      one = html"Remove $oneAsset from Location $nameOf? The asset will remain in the Library.",
+      many = html"Remove $assetsOf from Location $nameOf? The assets will remain in the Library.",
+      action = "Remove",
       color = "warning")
   case BatchOp.Sort =>
     worded(
       title = Const.UI.SORT_ASSETS_DIALOG_TITLE,
       none = "There is nothing to move out of Triage.",
-      one = html"$oneAsset leaves Triage. Nothing puts it back.",
-      many = html"$assetsOf leave Triage. Nothing puts them back.",
-      action = s"Move $all out of Triage",
+      one = html"Move $oneAsset out of Triage?",
+      many = html"Move $assetsOf out of Triage?",
+      action = "Move out of Triage",
       color = "primary")
 } }

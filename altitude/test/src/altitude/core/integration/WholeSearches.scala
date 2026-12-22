@@ -16,7 +16,7 @@ import altitude.core.util.SearchQuery
 /**
  * What the tests of the operations on a whole search share (the services' methods named `…Matching`, each over
  * `LibraryService.onMatching`): a search with assets in it and around it, a run of an operation on it, and the proof of the turn
- * the operations take. A test is left with what its own operation does to the assets.
+ * the operations take. Each test then covers only what its own operation does to the assets.
  */
 trait WholeSearches { self: IntegrationTestCore =>
 
@@ -26,13 +26,12 @@ trait WholeSearches { self: IntegrationTestCore =>
   /** The Trash's view, as `SearchRequestParser` reads it */
   protected val TRASH: Map[String, Any] = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false)
 
-  /** The assets among these that are in the Trash */
   protected def inTheTrash(assetIds: Set[String]): Set[String] = assetIds.filter(testApp.service.asset.getById(_).isRecycled)
 
   /**
-   * A search narrowed by a folder, a Person and Search text, or in the Trash, which no text searches, by the first two. `matches`
-   * starts with two assets, one of them in a folder below the folder. `left` is never the search's: an Exclusion, which meets
-   * every filter, and for each filter an asset that misses that one alone.
+   * A search narrowed by a folder, a Person and Search text, or, in the Trash, which text search does not cover, by only the
+   * first two. `matches` starts with two assets, one of them in a folder below the folder. `left` never matches the search: an
+   * Exclusion, which meets every filter, and for each filter an asset that misses only that one.
    */
   protected class NarrowedSearch(inTrash: Boolean = false) {
     private val folder: Folder = testApp.service.folder.add(s"Trips ${UUID.randomUUID()}")
@@ -71,8 +70,8 @@ trait WholeSearches { self: IntegrationTestCore =>
     }
 
     /**
-     * Runs the operation on the search and answers what it answers. Of any operation it checks that it is refused beside a
-     * description, writing no row; and that it changes nothing about the assets in `left`, the Exclusion among them. Between the
+     * Runs the operation on the search and returns its result. For any operation it checks that it is refused if given a
+     * description, writing no row, and that it changes nothing about the assets in `left`, including the Exclusion. Between the
      * count and the operation one more asset comes to match the search: `matches` holds it from then on, so a test that finds all
      * of `matches` taken shows the operation took what its search matched as it ran, not what was counted. A purge leaves it.
      */
@@ -103,7 +102,7 @@ trait WholeSearches { self: IntegrationTestCore =>
    * for it. Then come two writes that take no turn and must end at once. `recycled` is recycled by its ID: an operation that
    * waited with the asset's row locked would hold it up. And a new asset comes to Browse, which `arriving` may put where an
    * operation looks for it: an operation that had read its matches before its turn would leave it out. Once the delete commits,
-   * each operation finds the first asset in the Trash and takes the second, which this answers.
+   * each operation finds the first asset in the Trash and takes the second, which this returns.
    */
   protected def whileTheTreeIsHeld(recycled: Asset, arriving: Asset => Unit = _ => ())(operations: (() => Unit)*): Asset = {
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)

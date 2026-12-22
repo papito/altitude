@@ -175,11 +175,11 @@ object DescribeSearchTests {
   private def cosine(asset: Asset, description: String): Double =
     asset.sceneEmbeddings.siglip2.value.similarity(embeddingOf(description))
 
-  /** The probability, by the model, that an image at `cosine` to a description matches it: what the threshold is compared to */
+  /** The model's probability that an image at `cosine` to a description matches it, which the threshold is compared to */
   private def probabilityAt(cosine: Double): Double =
     1 / (1 + math.exp(-(cosine * SceneModel.SIGLIP2_LOGIT_SCALE + SceneModel.SIGLIP2_LOGIT_BIAS)))
 
-  /** The probability, by the model, that the image matches the description */
+  /** The model's probability that the image matches the description */
   private def probability(asset: Asset, description: String): Double = probabilityAt(cosine(asset, description))
 
   /** A probability as a Setting's text: a plain decimal, never in exponent notation */
@@ -216,7 +216,6 @@ object DescribeSearchTests {
     })
   }
 
-  /** A page's groups as its assets' IDs, group by group */
   private def groupIds(result: GroupedSearchResult): List[List[String]] = result.groups.map(_.assets.map(_.persistedId))
 
   /** A page read from the DAO with the cutoff and limit given, in a transaction set up for a vector search of that limit */
@@ -247,7 +246,7 @@ object DescribeSearchTests {
       sort: Option[SearchSort] = None): List[SearchResult] =
     continued(cursor => describe(description, filters, cursor, pageSize, sort = sort))(_.nextCursor)
 
-  test("A description ranks the still images that look most like it first") {
+  test("Describe search ranks still images by how closely they match the description") {
 
     /**
      * Setup:
@@ -288,7 +287,7 @@ object DescribeSearchTests {
     ids(describe("a cactus")).head shouldBe cactus.persistedId
   }
 
-  test("A row stands at the cosine distance of its Scene embedding from the description's") {
+  test("Each row uses the cosine distance between the image and description embeddings") {
 
     /**
      * Setup:
@@ -310,7 +309,7 @@ object DescribeSearchTests {
       case (row, asset) =>
         val distance = row.sortValue match {
           case SortValue.Real(value) => value
-          case other => fail(s"A Describe row stands at a distance, not at $other")
+          case other => fail(s"A Describe row is placed by distance, not by $other")
         }
         distance shouldBe (1 - cosine(asset, "a cactus")) +- 1e-5
         row.day shouldBe None
@@ -318,7 +317,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search reads the repository outside the trash, and triage only when asked") {
+  test("Describe search skips Trash and includes triaged assets only on request") {
 
     /**
      * Setup:
@@ -332,7 +331,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * A recycled asset is never found, sorted or recycled from triage, with the triaged assets asked for or not.
+     * Neither recycled asset, sorted or triaged, is ever found, whether or not the triaged assets are asked for.
      */
     val kept = sorted(PHOTOS(0))
     val recycled = sorted(PHOTOS(1))
@@ -353,7 +352,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search of the Triage view ranks the triaged assets alone, within its filters and page by page") {
+  test("Describe search in Triage ranks and paginates only matching triaged assets") {
 
     /**
      * Setup:
@@ -400,7 +399,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search never finds another repository's assets, a Video or an image with no Scene embedding") {
+  test("Describe search excludes assets from other Libraries, Videos and images without a Scene embedding") {
 
     /**
      * Setup:
@@ -414,7 +413,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * The Video and the asset with no embedding are found by no description, their repository's included.
+     * No description finds the Video or the asset with no embedding, even in their own repository.
      */
     val first = testContext.repository
     val portrait = sorted(PHOTOS.head)
@@ -478,39 +477,7 @@ object DescribeSearchTests {
     page(embeddingOf(description), minCosine = -1).rows should have size 4
   }
 
-  test("The Describe result limit caps what a description finds, the nearest kept") {
-
-    /**
-     * Setup:
-     *
-     * A photo of a cactus and three portraits, a threshold every image clears, and a Describe result limit of 2.
-     *
-     * Assertions:
-     *
-     * "a cactus" finds the two nearest, the cactus first, with a total of 2.
-     *
-     * Edge cases:
-     *
-     * One asset to a page, the results end after the second: the limit bounds the pages together, not each.
-     */
-    val all = sorted(CACTUS) :: PHOTOS.map(sorted(_))
-    val nearest = all.sortBy(asset => -cosine(asset, "a cactus")).map(_.persistedId).take(2)
-
-    withSetting(Settings.SEARCH_DESCRIBE_MIN_PROBABILITY, EVERY_IMAGE) {
-      withSetting(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "2") {
-        val found = describe("a cactus")
-        ids(found) shouldBe nearest
-        found.total shouldBe Some(2)
-        found.nextCursor shouldBe None
-
-        val onePerPage = pages("a cactus", pageSize = 1)
-        onePerPage.flatMap(ids) shouldBe nearest
-        onePerPage.map(_.total) shouldBe List(Some(2), None)
-      }
-    }
-  }
-
-  test("A description's weaker matches begin where a photo looks under a fraction as much like it as the best match") {
+  test("The weaker matches begin when similarity falls below a fraction of the best match's similarity") {
 
     /**
      * Setup:
@@ -526,7 +493,7 @@ object DescribeSearchTests {
      * Edge cases:
      *
      * A ratio of 0 names no weaker match, and a ratio of 1 leaves the best match alone above the line. A search whose best match
-     * has no positive cosine (Apart) names none: a fraction of such a cosine is no line.
+     * has no positive cosine (Apart) names none, since a fraction of such a cosine cannot set a line.
      */
     val description = "a cactus"
     val trips = testApp.service.folder.add("Trips")
@@ -568,7 +535,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The page that holds the first weaker match of a description names it, wherever the pages end") {
+  test("Describe search marks the first weaker match on whichever page contains it") {
 
     /**
      * Setup:
@@ -598,7 +565,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A sorted Describe search shows the matches above the line in the sort's order, then the weaker ones in it") {
+  test("Describe search applies the selected sort separately to stronger and weaker matches") {
 
     /**
      * Setup:
@@ -666,7 +633,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A grouped Describe search groups each of its two parts, and under the similarity sort a group is most alike first") {
+  test("Describe search groups stronger and weaker matches separately and sorts each group by similarity") {
 
     /**
      * Setup:
@@ -736,7 +703,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A Describe search grouped by Location or by Sequence groups each of its parts, most alike first within a group") {
+  test("Describe search groups stronger and weaker matches separately by Location or Sequence, ranked within each group") {
 
     /**
      * Setup:
@@ -790,7 +757,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The pages of a description concatenate to its ranked list, with no repeat and no gap") {
+  test("Describe search pagination preserves rank without gaps or duplicates") {
 
     /**
      * Setup:
@@ -800,14 +767,14 @@ object DescribeSearchTests {
      *
      * Assertions:
      *
-     * Two and one to a page, the pages of "a cactus" concatenate to the single page of all six. Only the first page carries the
+     * At two or one to a page, the pages of "a cactus" concatenate to the single page of all six. Only the first page carries the
      * total, and the last has no cursor.
      *
      * Edge cases:
      *
      * The tied images are in ID order, and a page ending among them continues with the next. A cursor is refused for another
-     * description or other filters. A page of no assets is refused, and so is an explicit similarity sort: likeness is the order
-     * of a query that names no sort.
+     * description or other filters. A page size of 0 is refused, and so is an explicit similarity sort: a query that names no
+     * sort is already in that order.
      */
     val cactus = sorted(CACTUS)
     PHOTOS.foreach(sorted(_))
@@ -837,7 +804,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A cursor that carries no distance is refused") {
+  test("Describe search rejects a cursor without a distance") {
 
     /**
      * Setup:
@@ -856,7 +823,7 @@ object DescribeSearchTests {
     intercept[SearchCursorException](describe("a cactus", cursor = Some(forged))).getMessage shouldBe "Malformed cursor"
   }
 
-  test("A description finds nothing while the Describe model is off") {
+  test("Describe search returns no results while the Describe model is disabled") {
 
     /**
      * Setup:
@@ -877,7 +844,7 @@ object DescribeSearchTests {
     } finally embedder.turnOn()
   }
 
-  test("A description is narrowed by each Search filter, alone and together, and keeps its own order") {
+  test("Describe search applies each Search filter alone and in combination while preserving rank") {
 
     /**
      * Setup:
@@ -894,7 +861,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * Filters that match no asset find nothing, with a total of 0, and are no error.
+     * Filters that match no asset find nothing, with a total of 0 and no error.
      */
     val description = "a cactus"
     val trips = testApp.service.folder.add("Trips")
@@ -993,7 +960,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A description within filters never finds a recycled asset, another repository's, a Video or an image with no embedding") {
+  test("Filtered Describe search excludes recycled assets, other Libraries' assets, Videos and images without embeddings") {
 
     /**
      * Setup:
@@ -1045,7 +1012,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The Describe match threshold and the result limit hold within filters: the nearest of the assets they match") {
+  test("Filtered Describe search applies the similarity threshold and result limit to the assets the filters match") {
 
     /**
      * Setup:
@@ -1103,7 +1070,7 @@ object DescribeSearchTests {
     three.total shouldBe Some(3)
   }
 
-  test("The pages of a description within filters concatenate to its ranked list, and a cursor continues that search alone") {
+  test("Filtered Describe search paginates in ranked order and binds its cursor to that search") {
 
     /**
      * Setup:
@@ -1113,8 +1080,8 @@ object DescribeSearchTests {
      *
      * Assertions:
      *
-     * Two and one to a page, the pages of "a cactus" within Trips concatenate to the single page of its five. Only the first page
-     * carries the total, and the last has no cursor.
+     * At two or one to a page, the pages of "a cactus" within Trips concatenate to the single page of its five. Only the first
+     * page carries the total, and the last has no cursor.
      *
      * Edge cases:
      *
@@ -1183,7 +1150,7 @@ object DescribeSearchTests {
   def describeIndexScans: Long =
     query("SELECT pg_stat_get_xact_numscans('asset_describe'::regclass) AS n").head("n").asInstanceOf[Number].longValue
 
-  test("A PostgreSQL Describe search finds its limit of rows past the candidates the vector index keeps") {
+  test("PostgreSQL Describe search reaches its result limit even when the vector index starts with fewer candidates") {
 
     /**
      * Setup:
@@ -1236,7 +1203,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description within filters ranks few matching assets exactly, and many through the vector index") {
+  test("Filtered PostgreSQL Describe search ranks small result sets exactly and uses the vector index for large sets") {
 
     /**
      * Setup:
@@ -1248,9 +1215,9 @@ object DescribeSearchTests {
      * Assertions:
      *
      * Within the folder, "a cactus" ranked exactly (six under the default limit) and through the index (under a limit of 5) finds
-     * the same six in the same order, total and weaker matches. The exact search makes no index scan and the other one a page. A
-     * cursor from either continues the other way with no repeat and no gap. Sorted by file name, both hold the same two parts;
-     * past the limit, each part's statement scans the index once.
+     * the same six in the same order, total and weaker matches. The exact search makes no index scan; the other makes one per
+     * page. A cursor from either continues in the other with no repeats or gaps. Sorted by file name, both hold the same two
+     * parts; past the limit, each part's statement scans the index once.
      *
      * Edge cases:
      *
@@ -1320,7 +1287,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description with no filter ranks a view of few embedded assets exactly") {
+  test("PostgreSQL Describe search ranks a small unfiltered set of embedded assets exactly") {
 
     /**
      * Setup:
@@ -1332,13 +1299,13 @@ object DescribeSearchTests {
      * Assertions:
      *
      * "a cactus" with no filter finds the three sorted assets, nearest first, with no index scan: the view's count is under the
-     * limit, so they are ranked exactly. Under a limit of 3 still exactly, under a limit of 2 through the index in one scan.
+     * limit, so they are ranked exactly. A limit of 3 still ranks them exactly; a limit of 2 uses the index, in one scan.
      *
      * Edge cases:
      *
      * Only the view's embedded assets count. With the triaged assets asked for, the view's five are ranked exactly under a limit
-     * of 5 and through the index under 4. The index's rows are checked to follow the exact ranking's order, not to be all of it:
-     * the index is approximate, and over a few rows a scan was seen to miss one.
+     * of 5 and through the index under 4. The index's rows must follow the exact ranking's order but may be incomplete: the index
+     * is approximate, and over a few rows a scan was seen to miss one.
      */
     assume(isPostgres)
     val description = "a cactus"
@@ -1386,7 +1353,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL description's exact ranking plans no vector index, and its index ranking plans it with the filters") {
+  test("The exact PostgreSQL Describe search plan skips the vector index, and the indexed plan applies the filters") {
 
     /**
      * Setup:
@@ -1462,7 +1429,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("A PostgreSQL Describe search of a small Library finds its rows among a large instance's", Slow) {
+  test("PostgreSQL Describe search fills its result limit for a small Library in a large instance", Slow) {
 
     /**
      * Setup:

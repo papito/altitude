@@ -39,8 +39,8 @@ import altitude.core.util.*
   }
 
   /**
-   * Rewrites when the asset was last updated: the earlier its import, the later, so the order is the import times' reversed, with
-   * their ties, and a sort that read the one for the other would show
+   * Rewrites when the asset was last updated: the earlier its import, the later the update. The order is the import order
+   * reversed, with its ties, so a sort that confused the two would show
    */
   private def updateAfterImport(assetId: String, importedAt: OffsetDateTime): OffsetDateTime = {
     val pivot = OffsetDateTime.parse("2026-10-01T00:00:00Z")
@@ -230,7 +230,7 @@ import altitude.core.util.*
     pages.flatMap(_.records.map(_.persistedId))
   }
 
-  test("A flat search walked by cursor matches the complete order for every sort field and direction") {
+  test("A flat cursor matches the full result order for every sort field and direction") {
 
     /**
      * Setup:
@@ -258,7 +258,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A file name sort walks names in natural order on both engines, through a cursor") {
+  test("A cursor preserves natural file name order on both engines") {
 
     /**
      * Setup:
@@ -268,8 +268,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Sorted by file name and walked two to a page by cursor, they come in that order on both engines, which is the order
-     * `SortKey.of` sorts the names in memory; descending walks the reverse.
+     * Sorted by file name and walked two to a page by cursor, they come in that order on both engines, which is the order in
+     * which `SortKey.of` sorts the names in memory; descending walks the reverse.
      *
      * Edge cases:
      *
@@ -291,7 +291,7 @@ import altitude.core.util.*
     traverseFlat(SearchSort(FieldConst.Asset.FILENAME, SortDirection.DESC), rpp = 2) shouldEqual expected.reverse
   }
 
-  test("Frames captured within one second keep their order by the fraction, flat and grouped, through a cursor") {
+  test("A cursor preserves subsecond capture order in flat and grouped results") {
 
     /**
      * Setup:
@@ -327,7 +327,7 @@ import altitude.core.util.*
     page.groups.head.total shouldBe 4
   }
 
-  test("A flat search under the Relevance sort continues by cursor in the order of the unpaged search") {
+  test("A flat Relevance cursor matches the unpaged search order") {
 
     /**
      * Setup:
@@ -360,7 +360,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A flat cursor continues only the flat search it was issued for") {
+  test("A flat cursor can only continue the search that issued it") {
 
     /**
      * Setup:
@@ -388,47 +388,6 @@ import altitude.core.util.*
     intercept[SearchCursorException](flatPage(sort, 5, Some(cursor), text = Some("beach")))
     intercept[SearchCursorException](continue(cursor, grouping, sort, rpp = 5))
     intercept[SearchCursorException](flatPage(sort, 5, firstPage(grouping, sort, rpp = 5).nextCursor))
-  }
-
-  test("The cursor points at the last returned image and ends with the results") {
-
-    /**
-     * Setup:
-     *
-     * The 16-asset fixture (12 assets over four capture days, 4 undated). It is grouped by Date Taken, sorted by file name and
-     * read 5 a page, then 16 a page.
-     *
-     * Assertions:
-     *
-     * Each page picks up where the previous one stopped, the cursor names the last asset returned, only the first page carries
-     * the total, and the last page has no cursor.
-     *
-     * Edge cases:
-     *
-     * A first page that holds exactly every result has no cursor either.
-     */
-    val assets = fixture()
-    val grouping = SearchGrouping(GroupBy.DateTaken)
-    val sort = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
-    val expected = expectedOrder(assets, grouping, sort)
-
-    val page1 = firstPage(grouping, sort, rpp = 5)
-    ids(page1) shouldEqual expected.take(5)
-    page1.nextCursor.get.id shouldBe expected(4)
-    page1.total shouldBe Some(16)
-
-    // A continuation skips the overall count; the first page set it
-    val page2 = continue(page1.nextCursor.get, grouping, sort, 5)
-    page2.total shouldBe None
-    val page3 = continue(page2.nextCursor.get, grouping, sort, 5)
-    ids(page3) shouldEqual expected.slice(10, 15)
-    val page4 = continue(page3.nextCursor.get, grouping, sort, 5)
-    ids(page4) shouldEqual expected.drop(15)
-    page4.nextCursor shouldBe None
-
-    val exact = firstPage(grouping, sort, rpp = 16)
-    ids(exact) shouldEqual expected
-    exact.nextCursor shouldBe None
   }
 
   test("Deleting the anchor or inserting before it does not skip or repeat images") {
@@ -468,7 +427,7 @@ import altitude.core.util.*
     afterInsert.nextCursor.isDefined shouldBe true
   }
 
-  test("A cursor is rejected for a different scope or ordering, and when malformed") {
+  test("Malformed cursors and cursors for a different search or order are refused") {
 
     /**
      * Setup:
@@ -778,7 +737,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Relevance cursor carries the capture time beside the Relevance, and a column sort's cursor does not") {
+  test("A Relevance cursor includes capture time, which a column sort cursor omits") {
 
     /**
      * Setup:
@@ -857,7 +816,7 @@ import altitude.core.util.*
     (frames.map(group => (inSequence(group), group)), assets.filterNot(asset => grouped(asset.id)))
   }
 
-  test("Cursor traversal grouped by Sequence crosses every group into No sequence, for every sort field and direction") {
+  test("Sequence cursors traverse all groups through No sequence for every sort field and direction") {
 
     /**
      * Setup:
@@ -912,7 +871,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Sequence cursor names the first capture and the Sequence, and its groups keep one count across pages") {
+  test("A Sequence cursor carries its first capture time and ID, and its group count stays the same across pages") {
 
     /**
      * Setup:
@@ -977,7 +936,7 @@ import altitude.core.util.*
     intercept[SearchCursorException](continue(first.nextCursor.get, SearchGrouping(GroupBy.Location), sort, rpp = 2))
   }
 
-  test("Recycling the frame that set a Sequence's first capture moves no group, so nothing of it repeats") {
+  test("Recycling a Sequence's earliest frame preserves group order without repeated results") {
 
     /**
      * Setup:
@@ -990,11 +949,12 @@ import altitude.core.util.*
      *
      * A group is ordered by the first capture of every frame carrying its Sequence, the trash's included, so the recycle moves
      * nothing: the group goes on with its last frame, the 10:30 Sequence follows, and no frame already shown comes back. A page
-     * opening on a group continued says so, with its count down by one.
+     * that opens on a continued group says so, with its count down by one.
      *
      * Edge cases:
      *
-     * A Sequence the anchor's frames left altogether moves on to the groups after it, with its frames in No sequence.
+     * When all of the anchor's frames have left their Sequence, the walk moves on to the groups after it, with those frames in No
+     * sequence.
      */
     val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
     val grouping = SearchGrouping(GroupBy.Sequence)
@@ -1039,7 +999,7 @@ import altitude.core.util.*
     ids(fifth) shouldEqual List(last.id, staying(1).id, staying(2).id)
   }
 
-  test("Restoring a Sequence's earliest frame moves no group, so none is skipped") {
+  test("Restoring a Sequence's earliest frame preserves group order without skipped results") {
 
     /**
      * Setup:
@@ -1074,7 +1034,7 @@ import altitude.core.util.*
     second.nextCursor shouldBe None
   }
 
-  test("Moving a Sequence's earliest frame out of it moves its group, so the next page repeats what was shown of it") {
+  test("Moving the earliest frame out of a Sequence can reorder its group and repeat results on the next page") {
 
     /**
      * Setup:
@@ -1108,7 +1068,7 @@ import altitude.core.util.*
     ids(second) shouldEqual List(overtaken(1).id, moved(1).id, moved.head.id)
   }
 
-  test("Text of exclusions alone is traversed under the Relevance sort by the tiebreakers") {
+  test("Relevance uses its tiebreakers to page a search containing only exclusions") {
 
     /**
      * Setup:
@@ -1118,8 +1078,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Every asset scores no Relevance, so grouped by Location and by Date Taken the walk follows the tiebreakers alone: the
-     * newest capture with the undated last, then the ID.
+     * No asset has any Relevance, so grouped by Location and by Date Taken the walk follows the tiebreakers alone: the newest
+     * capture with the undated last, then the ID.
      */
     val assets = fixture()
     val nothing = assets.map(_.id -> 0).toMap

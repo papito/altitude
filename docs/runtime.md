@@ -1,0 +1,249 @@
+# Runtime: config, Settings, start and stop
+
+How the server is configured, what an Admin tunes while it runs, and the order in which it starts and stops. Read it
+before you add a config key, an environment variable or a Setting, or change the logging, the model files, a startup
+task or `Altitude.cleanup`. What a person who installs Altitude may set is in
+[README-DOCKER.md](../README-DOCKER.md) and [README-NATIVE.md](../README-NATIVE.md).
+
+## Do
+
+- **Make what an Admin may tune a Setting, never a config key.** A config key is for what the process needs before its
+  database is open, or what the machine alone decides.
+- **Read a Setting when it is needed, never in a constructor**, and all those of one operation from one snapshot. A
+  value that is kept goes stale with no error (**Reading a Setting**).
+- **Seed a new Setting in both `all.sql` files**, even one of a single engine: the start fails on a Setting with no row
+  (**Adding a Setting**).
+- **Refuse a bad value by throwing, before anything is opened**, with a message that names the variable and the key.
+  `App.main` logs it and exits with status 1. Never log a bad value and go on.
+- **Read the process environment nowhere new.** A key takes its variable through `environment.conf`, so a test can pass
+  its own variables to `Altitude.loadConfig`.
+- **Never let `compose.yaml` pass a variable empty**: that is an empty value, not the default. The PostgreSQL password
+  alone is passed so, for the start to refuse it.
+- **Put what the server must finish or close into `Altitude.cleanup`, at its place in the order**, never into a JVM
+  shutdown hook: all hooks run at once, beside the drain of the queues (**Shutdown**).
+- **Hand the instance to whatever runs during the start or the stop.** `App.altitude` waits there for the start itself.
+- **Read a development-only key through `Environment.devSwitch` or `devSetting`**, and gate whatever else exists in dev
+  alone by `Environment.isDev`.
+- **Before you reword a log line of the start, the stop or a queue, search `scripts/smoke-*.sh` for its text.** The
+  smoke tests find lines by it, and no Scala test tells you.
+
+## Config & Environments
+
+The environment is the `altitude.env` system property, else `ALTITUDE_ENV`, else prod (`Environment.resolve`). A new
+`Makefile` target that starts the server or the tests sets `ALTITUDE_ENV`: without it, `./mill altitude.run` is a prod
+start, which ignores `application-dev.conf` and keeps its data under `out/`, beside the compiled classes.
+
+| Environment | Its config, the first that has a key winning | A relative path is under |
+|---|---|---|
+| dev | the `ALTITUDE_` variables, `application-dev.conf`, `reference.conf` | the working directory |
+| prod | the `ALTITUDE_` variables, the file `ALTITUDE_CONFIG` names or else `application.conf` beside the jar, `reference.conf` | the jar's folder |
+| test | the values of `Altitude.testConfig`, `CONFIG_FORCE_` variables, `reference.conf` | the working directory |
+
+- A value that must differ in tests goes into `Altitude.testConfig`. The test `reference.conf` cannot override a key,
+  since the main one is ahead of it on the classpath.
+- **A config key and a Setting never share a path**, such as `a.b` and `a.b.max`. HOCON holds a value or an object at a
+  path, so a number left in a config file for the Setting hides the key. `import.parallelism.max`, the one key that caps
+  a Setting (for a machine no Admin tunes), has this trap, and is read through `ImportParallelism.configuredCap` alone.
+- `make clear-db` reads `application-dev.conf` and no variable. It does not clear a dev server that was started with
+  `ALTITUDE_DATA_DIR` or an `ALTITUDE_DB_` variable.
+
+**Environment variables.** The lines of `environment.conf` are those that set a key. The others:
+
+| Variable | Read by | To know |
+|---|---|---|
+| `ALTITUDE_ENV`, `ALTITUDE_CONFIG` | `Environment.resolve`, `Altitude.configFile` | Empty counts as unset. The image passes the property, so the variable cannot change its environment, but a misspelled one still stops the start |
+| `ALTITUDE_LOG_FORMAT`, `ALTITUDE_LOG_LEVEL` | `LogSettings` | Empty counts as unset (**Logging**) |
+| `ALTITUDE_PLATFORM`, `ALTITUDE_VERSION` | `build.mill` | **Packaging** (`docs/packaging.md`) |
+| `ALTITUDE_SOURCE_DIR` | the tests that read the sources | Set by the test module's `forkEnv` |
+| `ALTITUDE_PUBLISH_PORT` | `compose.yaml` | The host's port, which the container never sees |
+| `ORT_DISABLE_TELEMETRY` | ONNX Runtime's library as it loads | Set by `forkEnv`, the `Dockerfile` and the launcher, as the JVM cannot (**Scene embedding**, `docs/sequences.md`) |
+
+### Adding a config key
+
+1. `altitude/resources/reference.conf`: the default, and a comment with its meaning and its variable. People who install
+   the jar are sent to this file.
+2. `Const.Conf`: the constant that the code reads it by.
+3. A check, where a bad or empty value would pass for a good one: a function in the `Altitude` companion beside
+   `serverPortOf`, called in the constructor ahead of `txManager`.
+4. A key that gives the server a directory to empty or write into: `OwnDirectories.of`, so that no Watch folder or
+   External folder can be that directory. In the image only `/data`, `/models` and `/tmp` can be written.
+
+With an environment variable, also:
+
+1. `altitude/resources/environment.conf`: `key=${?ALTITUDE_…}` and no default. Tests do not read this file, so a key
+   that a test run takes from the environment has the line in `reference.conf` too, as `models.dir` does.
+2. `StartupConfigTests`: the test that each variable sets its key, and one for what the check refuses.
+3. Where a person may set it under Docker: `compose.yaml`, with a default or with no value (it is then passed only when
+   set), a commented line in `.env.example`, and `README-DOCKER.md`.
+
+### Development-only keys
+
+The `dev.*` keys are set in `application-dev.conf`, which is not in git. `application-dev.conf.example` lists them.
+
+- They are read once, at the start, and `make watch` does not watch the file: a change waits for the restart that an
+  edit of a watched source brings.
+- `dev.user` and `dev.password` skip the login. Never repeat their values in a doc, a log, a commit or an answer.
+- `dev.sql_explain`: **SQL explain log** (`docs/database.md`). `dev.restart_pipeline`: **Import Pipeline**
+  (`docs/import.md`).
+
+The controller tests run as `test`, where `App` has no dev route. They reach one through a `cask.Main` of their own
+(`DevApp`, in the controller tests' package).
+
+## Logging
+
+Which file a JVM logs by is decided outside the application:
+
+| File | Who logs by it |
+|---|---|
+| `logback.xml` | Whatever names no other: the image, the platform jars, a dev start outside Mill |
+| `logback-dev.xml` | What Mill runs, by `forkArgs` in `build.mill`. The two variables change nothing in it |
+| `logback-test.xml` | The tests, by the test module's `forkArgs`. It silences the application |
+
+- Logging can have no config key: logback configures itself at the first logger, before any config is read. Hence the
+  two variables of `LogSettings`, which is part of logback's own start: nothing in it may log, or touch an object that
+  does.
+- A new logging variable is a `LogSettings.Setting` that `requireValid` checks, with a definer and a `<define>` in
+  `logback.xml`. `compose.yaml` passes it with no value.
+- **A new appender in `logback.xml` also joins the logger `altitude.core.LogSettings.unselected`.** Otherwise logback
+  warns of it, and one warning makes it print its whole status ahead of the first line of every start.
+
+What is logged of a request: **Request Lifecycle** (`docs/requests-and-access.md`).
+
+## Model files
+
+`ModelFile` pins the name, URL, size and SHA-256 of each model, and a start downloads the missing ones before anything
+can need one (`ModelFiles.ensure`).
+
+- **The pins are the trust anchor.** A new set is a new release tag of `renegade-otter/altitude-models`
+  (`ModelFile.TAG`) with new pins, never a changed release. ArcFace alone is no part of it: its licence forbids
+  re-hosting, so it comes from `maze/faceX` at `ModelFile.FACEX_REVISION`. A file in place is checked by its size alone,
+  so a server that has the old one would keep it.
+- Read a model from `ModelFiles.path`, never from the classpath.
+- One Models directory serves the dev server, every worktree and every test bundle. Whatever writes there holds its lock
+  file (`LockFile.locked`).
+- The tag, the number of files and their sizes are also written in **Models** of [README.md](../README.md), in
+  `README-DOCKER.md` and, as about 1.6 GB, in `README-NATIVE.md`, `README-TESTING.md`, `reference.conf` and the
+  `Dockerfile`.
+
+## Settings
+
+A **Setting** is a row of the `setting` table, which an Admin edits on the Defaults page. The companion of
+`models/Settings.scala` is the registry. A Setting's scope is Server, one value for the whole server, or Library: each
+Library follows the saved value, the Default, unless it has a Library override, a row of `setting_override` saved on
+its Library overrides page. Saving the Default's value there deletes the row, and so does a null, which follows the
+Default as it is at the save. `SettingsService` (`Altitude.settings`) holds the Defaults and every Library's overrides
+as one immutable state, replaced whole by a load or a save.
+
+- A Live setting is used from the next operation that reads it: an import under way takes a change at its next stage. A
+  Restart setting waits for the next start. `import.parallelism` is the only one, as it sizes a dispatcher that the
+  actor system is built with. Nothing already stored is computed again: Faces keep their tier, and People and
+  Sequences their members.
+- A Setting is stored and shown as the text that was saved. So write a number as a plain decimal everywhere, `0.00009`
+  and never `9.0E-5`, and compare two values by `SettingType.same`.
+- The Defaults save takes a Flag that the body leaves out as `false`, since a browser sends nothing for an unchecked
+  box. So a request that saves only some Defaults still sends every Flag.
+- **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved: the
+  Defaults, with its overrides over them. It is reported on its `field`, or on its `other` where only that one's value
+  changes and the rule has words for it. The changed ones are those whose value differs, as Defaults sends every field
+  and Library overrides sends a reverted one even at the value it has. A Default that would break a rule against
+  a Library's override of the other Setting is refused under that Default, naming the Library with the tightest bound,
+  unless the new Defaults break that rule too with a tighter bound: their own error shows then. On Library overrides, a rule between a Library setting and a Server setting is reported on the Library setting, as
+  the page shows no Server setting. The External folder history is held so to 0 or at least the recovery window
+  (**The Settings**, `docs/external-recovery.md`).
+
+The page is **Settings screen** (`docs/ui/pages.md`).
+
+### Reading a Setting
+
+A Server setting is read from `ServerSettings`, a Library setting from `LibrarySettings`: the values of the Library
+bound to the thread. Reading one where no Library is bound throws (**Thread handoffs**, `docs/concurrency.md`).
+
+| Reader | Takes it from |
+|---|---|
+| A service or a controller | `app.settings.server` or `app.settings.library`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
+| A class built without `app`; a timeout or an interval | a function, called each time: `() => LibrarySettings` (`VideoService`), `() => ServerSettings` (`GeocoderService`), `() => app.settings.server…` (the queues, the rounds of scans) |
+| `TransactionManager` | `() => Option[ServerSettings]` (`settings.serverIfLoaded`), as the migration runs transactions before the Settings are loaded |
+| A DAO | its caller, as an argument (`FaceDao.searchClosestFaceMatches`) |
+| The reader of a Restart setting | `settings.atStartup.server`. `settings.defaults` holds the saved value, which is not running yet |
+
+### Adding a Setting
+
+1. `models/Settings.scala`: the name, a `SettingDef` in `all`, whose order is the screen's, and the typed accessor in
+   the class of its scope, `ServerSettings` or `LibrarySettings`: one in the other fails at the first load. A Setting
+   is Library unless no Library is bound where it is read (a transaction as it opens, a queue, a schedule of every
+   Library) or it is the server's policy, such as where the map sends its requests. Those, and a Restart setting, are
+   `scope = Server`. Its bounds are its `SettingType` (an `Integer` is 32 bits, so a size in bytes ends at 2 GB), and a
+   rule between two Settings is a `CrossRule` of a `Relation`. The help says what 0 means and whether what is already
+   stored changes.
+2. Its row in both `all.sql` files, `value` and `default_value` alike. One of a single `engine` has its row on both: the
+   other engine neither shows nor saves it.
+3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
+   (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
+   in a test**, `docs/testing-patterns.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
+   row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a Library's
+   stored override invalid, and the start then fails until it is fixed.
+4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.
+
+The forms render whatever the registry holds, the notice of a Restart setting included. A new `SettingType` needs its
+input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormController.text`.
+
+## Startup
+
+`App.start` builds the instance and runs the startup tasks, and only then does `App.main` start the HTTP server, so no
+request arrives before they are done. What decides where a new step goes:
+
+1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
+   bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
+   Then OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
+2. The constructor checks the config before it opens a database or starts a download.
+3. The Settings load after the migration, so whatever reads one is built after that.
+4. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
+5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
+6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
+
+The startup tasks, in order:
+
+1. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
+   `pruneDanglingAssets` discards their unfinished assets. The External folder history is pruned next
+   (`ExternalFolderService.pruneHistory`), as the Import history is in `startup`, so a server restarted more often than
+   daily keeps both within their Settings.
+2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
+   `docs/library-operations.md`).
+3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
+   work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep.
+4. `reconcileStats`.
+5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
+   for an interrupted one.
+6. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
+   windows have ended are purged in every Library where nothing holds them up
+   (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders: not before, as until a
+   scan of this server has walked a directory, a file may have come back to it while the server was down (**The end of
+   the window**, `docs/external-recovery.md`).
+
+- A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
+  and the next start has to put right what it left.
+- A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
+  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
+  scheduler, which never runs again once it has thrown.
+
+## Shutdown
+
+A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown. `ServerShutdown` gives it three tasks:
+new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
+HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
+
+1. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
+2. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+3. The embedders, which those threads ran.
+4. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+
+What a limit cuts off is put right by the next start's tasks, or by its first scan.
+
+- **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
+- **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds: 120 seconds by default. The places are the Setting's
+  help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in
+  `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+
+After a change to the stop, run `make smoke-docker` or `make smoke-jar`: the one stops the image in the middle of an
+import, the other a platform jar through its launcher.

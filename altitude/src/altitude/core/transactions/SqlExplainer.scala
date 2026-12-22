@@ -78,7 +78,6 @@ object SqlExplainer:
         NUMBER.replaceAllIn(collapsed, "N")
     }.trim
 
-  /** The value as a literal of either engine */
   def literal(value: Any): String = value match
     case null => "NULL"
     case v: (java.lang.Number | java.lang.Boolean) => v.toString

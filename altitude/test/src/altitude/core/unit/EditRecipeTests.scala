@@ -34,7 +34,7 @@ import altitude.core.models.EditRecipe
 
   private def refused(json: ujson.Value): ValidationException = intercept[ValidationException](EditRecipe.parse(json))
 
-  test("A full Edit parses, rounds each number to its step, and writes every key back") {
+  test("A complete Edit rounds each numeric value to its step and writes every key back") {
 
     /**
      * Setup:
@@ -70,7 +70,7 @@ import altitude.core.models.EditRecipe
     EditRecipe.parse(ujson.write(offStep.toJson)) shouldBe offStep
   }
 
-  test("An Edit with a key missing, an unknown key, another version or a value of the wrong type is refused") {
+  test("Edit parsing rejects missing or unknown keys, unsupported versions, and wrong value types") {
 
     /**
      * Setup:
@@ -108,7 +108,7 @@ import altitude.core.models.EditRecipe
     intercept[ValidationException](EditRecipe.parse("{not json"))
   }
 
-  test("A value outside its range, a crop outside the frame and a curve out of shape are refused") {
+  test("Edit parsing rejects out-of-range values, crops outside the frame, and invalid curves") {
 
     /**
      * Setup:
@@ -178,7 +178,7 @@ import altitude.core.models.EditRecipe
     ).foreach(recipe => withClue(recipe.toJson)(recipe.isIdentity shouldBe false))
   }
 
-  test("The edited size is the crop's share of the turned frame, in whole pixels") {
+  test("The edited dimensions are the crop's share of the rotated frame, rounded to whole pixels") {
 
     /**
      * Setup:
@@ -205,7 +205,7 @@ import altitude.core.models.EditRecipe
     EditRecipe.Identity.copy(crop = Some(EditCrop(0, 0, 0.01, 0.01))).editedSize(20, 20) shouldBe (1, 1)
   }
 
-  test("A crop is normalized by its edges, so one that reaches the frame's edge stays within it") {
+  test("Normalizing a crop by its edges keeps it within the frame") {
 
     /**
      * Setup:
@@ -227,7 +227,7 @@ import altitude.core.models.EditRecipe
       Some(EditCrop(0.1235, 0, 0.5, 1))
   }
 
-  test("Two curve points closer than 0.001 in x are refused") {
+  test("An Edit rejects curve points with x coordinates less than 0.001 apart") {
 
     /**
      * Setup:
@@ -245,7 +245,7 @@ import altitude.core.models.EditRecipe
     EditRecipe.parse(apart).curve shouldBe List((0.0, 0.0), (0.5, 0.4), (0.501, 0.6), (1.0, 1.0))
   }
 
-  test("Every Edit of the shared vectors parses as written, and has the edited size they give") {
+  test("The shared Edit fixtures round-trip and give the expected image dimensions") {
 
     /**
      * Setup:

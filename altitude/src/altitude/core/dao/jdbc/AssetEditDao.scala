@@ -106,6 +106,21 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
     val updated = updateByBySql(sql, List(editVersion, lastRev, repositoryId, assetId))
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
 
+  override def setToRender(assetId: String, editedSize: Option[(Int, Int)]): Int =
+    val size = if editedSize.isDefined then s", ${F.WIDTH} = ?, ${F.HEIGHT} = ?" else ""
+    val sql = s"UPDATE $tableName SET ${F.RENDERED_VERSION} = NULL$size WHERE $byAsset"
+    updateByBySql(sql, editedSize.toList.flatMap((width, height) => List(width, height)) ::: List(repositoryId, assetId))
+
   override def pendingRenders(): List[String] =
     val sql = s"SELECT ${F.ASSET_ID} FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND $versionNotRendered"
     manyBySqlQuery(sql, List(repositoryId)).map(_(F.ASSET_ID).toString)
+
+  override def pendingRendersOf(assetIds: Set[String]): List[String] =
+    if assetIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT ${F.ASSET_ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ? AND ${F.ASSET_ID} $inIdSet AND $versionNotRendered
+    """
+    manyBySqlQuery(sql, List(repositoryId, idSet(assetIds))).map(_(F.ASSET_ID).toString)

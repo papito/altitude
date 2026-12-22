@@ -1,18 +1,17 @@
 /**
- * The URLs of an asset's content (`ContentViewController`). DOM-free, so the tests run it under Node.
- *
- * Edited images carry their revision (`?v=<rev>`, `asset.edit_rev`) as a cache key: each render
- * writes a revision never used before for the asset, so a page never builds a URL whose bytes it
- * has seen change. The original's Preview is at revision 0, as in `Urls.Content.preview`.
+ * The content URLs mirror `Urls.Content`. Edited images get a new revision on each render to invalidate
+ * cached bytes. External assets also need a content key because replacing their original keeps the asset ID.
  */
 
-function contentUrl(repoId, dataType, assetId) {
-    return `/content/r/${repoId}/${dataType}/${assetId}`
+function contentUrl(repoId, dataType, assetId, contentKey = null) {
+    const url = `/content/r/${repoId}/${dataType}/${assetId}`
+    return contentKey ? `${url}?c=${contentKey}` : url
 }
 
-export function previewUrl(repoId, assetId, rev = 0) {
-    const url = contentUrl(repoId, "preview", assetId)
-    return rev > 0 ? `${url}?v=${rev}` : url
+export function previewUrl(repoId, assetId, rev = 0, contentKey = null) {
+    return rev > 0
+        ? `${contentUrl(repoId, "preview", assetId)}?v=${rev}`
+        : contentUrl(repoId, "preview", assetId, contentKey)
 }
 
 /** The Display image exists only for an edited asset, so `rev` is above 0 */
@@ -20,14 +19,30 @@ export function displayUrl(repoId, assetId, rev) {
     return `${contentUrl(repoId, "display", assetId)}?v=${rev}`
 }
 
-export function originalUrl(repoId, assetId) {
-    return contentUrl(repoId, "file", assetId)
+export function originalUrl(repoId, assetId, contentKey = null) {
+    return contentUrl(repoId, "file", assetId, contentKey)
 }
 
 /**
- * Sets the `data-src` the lazy loader reads, and `src` only when the image is loaded rather than
- * released to the placeholder. Answers whether anything changed.
+ * Probe the first byte to distinguish a missing original from a format the browser cannot display.
+ * A server that does not answer leaves the original's availability unknown.
  */
+export async function isOriginalGone(url) {
+    try {
+        const response = await fetch(url, {
+            credentials: "same-origin",
+            // What the browser kept of it says nothing of the file
+            cache: "no-store",
+            headers: { Range: "bytes=0-0" },
+        })
+        response.body?.cancel()
+        return response.status === 404
+    } catch {
+        return false
+    }
+}
+
+/** Returns whether the URL changed. Keeps the placeholder if the lazy loader released the image. */
 export function repointImage(imgEl, url) {
     if (imgEl.dataset.src === url) {
         return false

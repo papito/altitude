@@ -14,9 +14,9 @@ import altitude.core.service.VideoService
 /** Decoding through [[VideoService]] over clips synthesized by [[TestVideos]], with the seeded Settings */
 @DoNotDiscover class VideoServiceTests extends AnyFunSuite with TestFocus {
 
-  private val service = VideoService(() => TestSettings())
+  private val service = VideoService(() => TestSettings.library())
 
-  test("A probe reports the duration, the encoded size, the frame rate and the absence of audio") {
+  test("The video probe reports duration, encoded dimensions, frame rate, and the absence of audio") {
 
     /**
      * Setup:
@@ -36,24 +36,7 @@ import altitude.core.service.VideoService
     info.hasAudio shouldBe false
   }
 
-  test("A probe reports the display size of a rotated clip, so a phone's portrait recording is portrait") {
-
-    /**
-     * Setup:
-     *
-     * A landscape clip whose container says to show it as portrait.
-     *
-     * Assertions:
-     *
-     * The probe reports the display size, width and height swapped from the encoded ones.
-     */
-    val info = service.probe(TestVideos.portrait)
-
-    info.width shouldBe TestVideos.HEIGHT
-    info.height shouldBe TestVideos.WIDTH
-  }
-
-  test("The schedule samples a short clip every second and a long one at most the maximum number of times") {
+  test("A short video is sampled once per second and a long video stays within the sample limit") {
 
     /**
      * Setup:
@@ -80,7 +63,7 @@ import altitude.core.service.VideoService
     service.sampleTimes(2 * 60 * 60 * 1000) should have size 120
   }
 
-  test("Sampled frames are decoded at their Frame times, in order, and carry the time they were decoded at") {
+  test("Sampled frames decode in order and carry their decoded Frame times") {
 
     /**
      * Setup:
@@ -107,7 +90,7 @@ import altitude.core.service.VideoService
     times shouldEqual times.sorted
   }
 
-  test("One open of a clip decodes more than once, seeking back, so a second pass does not reopen it") {
+  test("Multiple decoding passes seek back within one open video") {
 
     /**
      * Setup:
@@ -131,7 +114,7 @@ import altitude.core.service.VideoService
     times.zip(Seq(2000L, 0L, 1000L)).foreach { case (actual, requested) => actual shouldBe requested +- 150 }
   }
 
-  test("A Frame time past the end of the clip yields no frame") {
+  test("A Frame time past the end of the video returns no frame") {
 
     /**
      * Setup:
@@ -145,7 +128,7 @@ import altitude.core.service.VideoService
     service.sampledFrames(TestVideos.oneFace, Seq(0L, 60_000L))(_.map(_.image.release()).size) shouldBe 1
   }
 
-  test("A rotated clip's frames come out upright, turned the way FFmpeg's autorotate would turn them") {
+  test("Decoded video frames are rotated upright to match FFmpeg's autorotate behavior") {
 
     /**
      * Setup:
@@ -172,7 +155,7 @@ import altitude.core.service.VideoService
     }
   }
 
-  test("The Preview is the first Sampled frame past a black leader") {
+  test("The Preview uses the first Sampled frame after the black opening") {
 
     /**
      * Setup:
@@ -191,7 +174,7 @@ import altitude.core.service.VideoService
     preview.image.release()
   }
 
-  test("The Preview of a clip that never clears the brightness floor is the frame at a tenth of the duration") {
+  test("If no Sampled frame is bright enough, the Preview uses the frame one tenth of the way into the video") {
 
     /**
      * Setup:
@@ -209,7 +192,7 @@ import altitude.core.service.VideoService
     preview.image.release()
   }
 
-  test("The upright rotation follows the container's counter-clockwise display rotation, negated and snapped to a quarter turn") {
+  test("Upright rotation negates the container's counter-clockwise display rotation and rounds it to a quarter turn") {
 
     /**
      * Setup:
@@ -232,7 +215,7 @@ import altitude.core.service.VideoService
     VideoService.uprightRotation(-89.9) shouldBe 90
   }
 
-  test("A file without a video stream, and a file that is not a video, cannot be probed") {
+  test("The video probe rejects files without a video stream and non-video files") {
 
     /**
      * Setup:

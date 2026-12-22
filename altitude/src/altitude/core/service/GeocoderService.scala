@@ -15,7 +15,7 @@ import scala.util.Try
 import altitude.core.GeocoderException
 import altitude.core.IllegalOperationException
 import altitude.core.models.GeocoderResult
-import altitude.core.models.Settings
+import altitude.core.models.ServerSettings
 
 object GeocoderService:
   private val TIMEOUT: Duration = Duration.ofSeconds(5)
@@ -29,7 +29,7 @@ object GeocoderService:
  * set in one place. Off unless `map.geocoder.enabled`, since every query goes to a third party. The endpoint (`map.geocoder.url`)
  * must be Nominatim-compatible.
  */
-class GeocoderService(settings: () => Settings):
+class GeocoderService(settings: () => ServerSettings):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private lazy val client: HttpClient =
@@ -54,15 +54,20 @@ class GeocoderService(settings: () => Settings):
       .GET()
       .build()
 
+    // Logged by the host alone, as a provider's URL may hold its key
+    def failed(what: String, cause: Option[Throwable] = None): GeocoderException =
+      logger.warn(s"Place search at [${uri.getHost}] failed: $what", cause.orNull)
+      GeocoderException(what)
+
     logger.debug(s"Geocoding [$query]")
     val response =
       try client.send(request, HttpResponse.BodyHandlers.ofString())
-      catch case e: Exception => throw GeocoderException(s"The geocoder could not be reached: ${e.getMessage}")
+      catch case e: Exception => throw failed("The geocoder could not be reached", Some(e))
 
-    if response.statusCode != 200 then throw GeocoderException(s"The geocoder answered ${response.statusCode}")
+    if response.statusCode != 200 then throw failed(s"The geocoder answered ${response.statusCode}")
 
     val places = Try(ujson.read(response.body).arr.toList)
-      .getOrElse(throw GeocoderException("The geocoder did not answer with a list of places"))
+      .getOrElse(throw failed("The geocoder did not answer with a list of places"))
 
     // A place without coordinates cannot be pinned; skip it rather than fail the search
     val results = places.flatMap {

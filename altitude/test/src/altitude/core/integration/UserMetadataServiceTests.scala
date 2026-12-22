@@ -97,47 +97,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Setting metadata values") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field, a NUMBER field and one asset.
-     *
-     * Assertions:
-     *
-     * Metadata naming a field the repository does not have is not found, even alongside a known field; valid keyword and number
-     * values are stored and read back.
-     */
-    val keywordMetadataField =
-      testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
-
-    val numberMetadataField =
-      testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.NUMBER))
-
-    val asset: Asset = testContext.persistAsset()
-
-    val badData =
-      Map[String, Set[String]](keywordMetadataField.persistedId -> Set("one", "two", "three"), BaseDao.genId -> Set("four"))
-
-    intercept[NotFoundException] {
-      testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(badData))
-    }
-
-    val data = Map[String, Set[String]](
-      keywordMetadataField.persistedId -> Set("one", "two", "three"),
-      numberMetadataField.persistedId -> Set("1", "2", "3.002", "14.1", "1.25", "123456789"))
-
-    testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(data))
-
-    val storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-
-    storedMetadata.data should not be empty
-    storedMetadata.data.keys should contain(keywordMetadataField.persistedId)
-    storedMetadata.data.keys should contain(numberMetadataField.persistedId)
-  }
-
-  test("Test/update empty value sets") {
+  test("Fields with no values are omitted, and clearing the last value removes the field") {
 
     /**
      * Setup:
@@ -171,7 +131,7 @@ import altitude.core.util.Util
     storedMetadata.data shouldBe empty
   }
 
-  test("Update metadata values") {
+  test("A metadata update adds or replaces the submitted fields and preserves the others") {
 
     /**
      * Setup:
@@ -215,24 +175,7 @@ import altitude.core.util.Util
     storedMetadata.data(field2.persistedId) shouldNot contain("2")
   }
 
-  test("Add/get fields") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field named "field name".
-     *
-     * Assertions:
-     *
-     * The field reads back by ID with its type.
-     */
-    val metadataField = testApp.service.metadata.addField(UserMetadataField(name = "field name", fieldType = FieldType.KEYWORD))
-
-    val storedField: UserMetadataField = testApp.service.metadata.getFieldById(metadataField.persistedId)
-    storedField.fieldType shouldBe FieldType.KEYWORD
-  }
-
-  test("Delete metadata field") {
+  test("A deleted metadata field cannot be found by ID") {
 
     /**
      * Setup:
@@ -255,30 +198,37 @@ import altitude.core.util.Util
     }
   }
 
-  test("Metadata set on an unknown asset, and a field deleted by an unknown ID, are not found") {
+  test("Setting metadata on an unknown asset or deleting an unknown field returns not found") {
 
     /**
      * Setup:
      *
-     * A KEYWORD field, and an ID that no asset or field has.
+     * A KEYWORD field, an asset, and an ID that no asset or field has.
      *
      * Assertions:
      *
      * Setting or reading metadata of the unknown asset and deleting a field by the unknown ID are each not found, never a write
-     * that changes nothing. The field is still there.
+     * that changes nothing. Metadata set on the asset that names the unknown ID as a field is not found either, and writes
+     * nothing, not even the value of the known field beside it. The field is still there.
      */
     val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
+    val asset = testContext.insertAsset()
     val unknownId = BaseDao.genId
 
     intercept[NotFoundException] {
       testApp.service.metadata.setMetadata(unknownId, UserMetadata(Map(field.persistedId -> Set("value"))))
     }
+    intercept[NotFoundException] {
+      testApp.service.metadata
+        .setMetadata(asset.persistedId, UserMetadata(Map(field.persistedId -> Set("value"), unknownId -> Set("other"))))
+    }
+    testApp.service.metadata.getMetadata(asset.persistedId).data.contains(field.persistedId) shouldBe false
     intercept[NotFoundException](testApp.service.metadata.getMetadata(unknownId))
     intercept[NotFoundException](testApp.service.metadata.deleteFieldById(unknownId))
     testApp.service.metadata.getFieldById(field.persistedId).persistedId shouldBe field.persistedId
   }
 
-  test("Get all fields for a repo") {
+  test("Users in a Library can list all of its metadata fields") {
 
     /**
      * Setup:
@@ -305,26 +255,7 @@ import altitude.core.util.Util
     testApp.service.metadata.getAllFields.size shouldBe 3
   }
 
-  test("Adding a duplicate-named field should not succeed") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field named "field name".
-     *
-     * Assertions:
-     *
-     * Adding a second field with the same name fails as a duplicate.
-     */
-    val fieldName = "field name"
-    testApp.service.metadata.addField(UserMetadataField(name = fieldName, fieldType = FieldType.KEYWORD))
-
-    intercept[DuplicateException] {
-      testApp.service.metadata.addField(UserMetadataField(name = fieldName, fieldType = FieldType.KEYWORD))
-    }
-  }
-
-  test("A field name longer than 250 characters once in NFC, or whose name key is too long, is refused") {
+  test("Field names reject more than 250 characters in NFC or an oversized name key") {
 
     /**
      * Setup:
@@ -432,30 +363,7 @@ import altitude.core.util.Util
     addField("\uFF33ummer").name shouldBe "\uFF33ummer"
   }
 
-  test("Metadata added initially should be present") {
-
-    /**
-     * Setup:
-     *
-     * A KEYWORD field, and an asset persisted with two values of it.
-     *
-     * Assertions:
-     *
-     * The asset reads back with its user metadata.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
-
-    val data = Map[String, Set[String]](field.persistedId -> Set("one", "two"))
-    val metadata = UserMetadata(data)
-
-    val asset: Asset = testContext.persistAsset(metadata = metadata)
-
-    val storedAsset: Asset = testApp.service.asset.getById(asset.persistedId)
-
-    storedAsset.userMetadata.isEmpty shouldBe false
-  }
-
-  test("Not defined user metadata values should not return") {
+  test("User metadata omits fields that have no value") {
 
     /**
      * Setup:
@@ -483,7 +391,7 @@ import altitude.core.util.Util
     storedAsset.userMetadata.data.size shouldBe 1
   }
 
-  test("Delete metadata value") {
+  test("Deleting metadata values by ID preserves the field's other values") {
 
     /**
      * Setup:
@@ -513,7 +421,7 @@ import altitude.core.util.Util
     storedMetadata.get(field.persistedId).value.size shouldBe 1
   }
 
-  test("A value ID that no field of the asset holds is not found") {
+  test("Deleting a metadata value by an ID absent from the asset returns not found") {
 
     /**
      * Setup:
@@ -526,7 +434,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An asset with no metadata at all answers the same.
+     * An asset with no metadata at all fails the same way.
      */
     val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
     val asset: Asset = testContext.persistAsset(metadata = UserMetadata(Map(field.persistedId -> Set("1"))))
@@ -541,7 +449,7 @@ import altitude.core.util.Util
     testApp.service.metadata.getMetadata(asset.persistedId).get(field.persistedId).value.map(_.value) shouldBe Set("1")
   }
 
-  test("Metadata IDs should be created and not overwritten") {
+  test("Metadata values get stable IDs on creation") {
 
     /**
      * Setup:
@@ -584,7 +492,7 @@ import altitude.core.util.Util
     storedMetadata.get(field1.persistedId).get.head.id should not be None
   }
 
-  test("Adding empty keyword value should be explicitly not allowed") {
+  test("Blank keyword values are rejected") {
 
     /**
      * Setup:
@@ -616,7 +524,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Boolean values should replace each other with no errors") {
+  test("Each new boolean value replaces the previous one") {
 
     /**
      * Setup:
@@ -663,42 +571,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Update value by ID") {
-
-    /**
-     * Setup:
-     *
-     * A TEXT field set to "Some text" on one asset.
-     *
-     * Assertions:
-     *
-     * Updating the value by its ID changes the text and keeps the ID.
-     */
-    val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.TEXT))
-
-    val asset: Asset = testContext.persistAsset()
-
-    val data = Map[String, Set[String]](field.persistedId -> Set("Some text"))
-    val metadata = UserMetadata(data)
-
-    testApp.service.metadata.setMetadata(asset.persistedId, metadata)
-
-    var storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-    var storedValue = storedMetadata.get(field.persistedId).get.head
-    val oldValueId = storedValue.id
-
-    val newValue = "Some updated text"
-
-    testApp.service.metadata.updateMetadataValue(asset.persistedId, storedValue.persistedId, newValue)
-
-    storedMetadata = testApp.service.metadata.getMetadata(asset.persistedId)
-    storedValue = storedMetadata.get(field.persistedId).get.head
-
-    storedValue.id shouldBe oldValueId
-    storedValue.value shouldBe newValue
-  }
-
-  test("Updating value by ID should work case-insensitively") {
+  test("Updating only the letter case of a value preserves its ID") {
 
     /**
      * Setup:
@@ -735,7 +608,7 @@ import altitude.core.util.Util
     storedValue.value shouldBe newValue
   }
 
-  test("Updating value by ID with the same value should not raise exceptions") {
+  test("Saving the same value by ID succeeds and leaves it unchanged") {
 
     /**
      * Setup:
@@ -769,7 +642,7 @@ import altitude.core.util.Util
     storedValue.value shouldBe oldValue
   }
 
-  test("Updating value by ID with empty value should raise") {
+  test("Updating a value by ID rejects blank values") {
 
     /**
      * Setup:

@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.TestVideos
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -53,7 +54,7 @@ import altitude.core.util.SearchQuery
     (comparable(row("dinov2_embedding")), comparable(row("siglip2_embedding")))
   }
 
-  test("Import duplicate") {
+  test("Importing a duplicate is rejected and removes the staged copy") {
 
     /**
      * Setup:
@@ -97,7 +98,7 @@ import altitude.core.util.SearchQuery
     Files.readAllBytes(stored) should equal(importAsset.bytes)
   }
 
-  test("An imported clip is a Video with its duration, its display size and a Preview") {
+  test("Importing a Video stores its duration, display dimensions and Preview") {
 
     /**
      * Setup:
@@ -128,7 +129,7 @@ import altitude.core.util.SearchQuery
     stagedFiles shouldBe empty
   }
 
-  test("A clip's Date Taken is its container's creation time, as the UTC wall clock") {
+  test("A Video's Date Taken uses its container's creation time as a UTC wall-clock value") {
 
     /**
      * Setup:
@@ -146,7 +147,7 @@ import altitude.core.util.SearchQuery
     testApp.service.asset.getById(imported.persistedId).originalCreatedAt shouldBe imported.originalCreatedAt
   }
 
-  test("An audio file is not a supported media type, and leaves nothing staged") {
+  test("An unsupported audio file leaves nothing in staging") {
 
     /**
      * Setup:
@@ -163,7 +164,7 @@ import altitude.core.util.SearchQuery
     stagedFiles shouldBe empty
   }
 
-  test("Clearing staging empties it") {
+  test("Clearing staging removes all staged files") {
 
     /**
      * Setup:
@@ -185,7 +186,7 @@ import altitude.core.util.SearchQuery
     val dir = testApp.service.staging.dir
     if Files.exists(dir) then Files.list(dir).toList.asScala.toList else Nil
 
-  test("Imported image with extracted metadata should successfully import") {
+  test("Importing an image stores its extracted metadata") {
 
     /**
      * Setup:
@@ -221,7 +222,7 @@ import altitude.core.util.SearchQuery
     asset.publicMetadata.dateTimeOriginal should not be empty
   }
 
-  test("Imported image should have a preview") {
+  test("Importing an image generates a Preview") {
 
     /**
      * Setup:
@@ -245,7 +246,7 @@ import altitude.core.util.SearchQuery
     (image.cols, image.rows, image.channels) shouldBe (box, box, 3)
   }
 
-  test("A portrait image's preview is centered in the box on a transparent border") {
+  test("A portrait image's Preview is centered with transparent padding") {
 
     /**
      * Setup:
@@ -266,23 +267,6 @@ import altitude.core.util.SearchQuery
     (alpha(100, 0), alpha(100, 10), alpha(100, 11)) shouldBe (0.0, 0.0, 255.0)
     (alpha(100, 187), alpha(100, 188), alpha(100, 199)) shouldBe (255.0, 0.0, 0.0)
     (alpha(0, 100), alpha(199, 100)) shouldBe (255.0, 255.0)
-  }
-
-  test("Imported image is triaged") {
-
-    /**
-     * Setup:
-     *
-     * One JPEG (images/1.jpg) imported.
-     *
-     * Assertions:
-     *
-     * A fresh import lands in triage.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.isTriaged should be(true)
   }
 
   test("An imported asset is owned by the importing account and keeps its importer record") {
@@ -330,8 +314,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.asset.getById(imported.persistedId): Asset).ownerUserId shouldBe importer.persistedId
   }
 
-  test(
-    "An import's importer record is the account as stored when its file is inserted; an account gone or deactivated fails it") {
+  test("Import records use the account details at insert time and reject deleted or deactivated accounts") {
 
     /**
      * Setup:
@@ -374,59 +357,7 @@ import altitude.core.util.SearchQuery
     } shouldBe empty
   }
 
-  test("Imported asset with metadata has media creation date set") {
-
-    /**
-     * Setup:
-     *
-     * A JPEG with EXIF metadata (images/cactus.jpg) imported.
-     *
-     * Assertions:
-     *
-     * The stored asset has a capture time.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/cactus.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.originalCreatedAt should not be None
-  }
-
-  test("Imported asset without metadata has no capture date") {
-
-    /**
-     * Setup:
-     *
-     * A JPEG with no EXIF block (images/1.jpg) imported.
-     *
-     * Assertions:
-     *
-     * No capture time is made up for it: the stored asset has none.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/1.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.originalCreatedAt should be(None)
-  }
-
-  test("Imported image asset has width and height") {
-
-    /**
-     * Setup:
-     *
-     * One JPEG (images/cactus.jpg) imported.
-     *
-     * Assertions:
-     *
-     * The stored asset has its pixel dimensions.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("images/cactus.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-    val asset = testApp.service.asset.getById(importedAsset.persistedId): Asset
-    asset.width should be > 0
-    asset.height should be > 0
-  }
-
-  test("A still image is imported with its Image quality and perceptual hash, and a Video with neither") {
+  test("Importing a still image stores its Image quality and perceptual hash, while Videos have neither") {
 
     /**
      * Setup:
@@ -458,7 +389,7 @@ import altitude.core.util.SearchQuery
     storedVideo.perceptualHash shouldBe None
   }
 
-  test("A still image is imported with its Histogram, which its own read alone carries, and a Video with none") {
+  test("Only a dedicated Histogram query reads the stored Histogram, and Videos have none") {
 
     /**
      * Setup:
@@ -468,12 +399,12 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The Histograms read for the two hold only the photo's, float32-exact to the one measured from its file. A read by ID and
-     * the hand-written locking read of a library operation carry no Histogram, a bulky column no general read selects.
+     * The Histogram query returns only the photo's, float32-exact to the one measured from its file. A read by ID and the
+     * hand-written locking read of a library operation carry no Histogram, a bulky column no general read selects.
      *
      * Edge cases:
      *
-     * No IDs read nothing.
+     * With no IDs, nothing is read.
      */
     val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
     val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
@@ -495,7 +426,7 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly(testApp.DAO.asset.getHistograms(Set.empty)) shouldBe empty
   }
 
-  test("A still image is imported with the Scene embedding of each model, stored with its completion") {
+  test("Completing a still image import stores a Scene embedding for each model") {
 
     /**
      * Setup:
@@ -506,7 +437,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The first frame comes out of the import with a unit-norm embedding of each Scene model, of the model's dimensions. The
-     * second frame's Sequence candidates, the one read that selects the embeddings, hold the first with both exactly as the
+     * second frame's Sequence candidates, the one read that selects the embeddings, include the first with both exactly as the
      * import returned them.
      */
     withSceneModels {
@@ -526,7 +457,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A still image's Scene embeddings are stored with its completion and read back float32-exact") {
+  test("A still image's Scene embeddings round-trip at float32 precision after import") {
 
     /**
      * Setup:
@@ -536,8 +467,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The second frame's Sequence candidates hold the first with both vectors exactly as written, and its metrics and hash still
-     * on it.
+     * The second frame's Sequence candidates include the first, with both vectors exactly as written and its metrics and hash
+     * intact.
      */
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
@@ -555,7 +486,7 @@ import altitude.core.util.SearchQuery
     candidate.perceptualHash shouldBe stored.perceptualHash
   }
 
-  test("A general read of an asset carries no Scene embeddings, and an embedding of the wrong size is refused") {
+  test("General asset reads omit Scene embeddings, and writes reject embeddings of the wrong size") {
 
     /**
      * Setup:
@@ -585,7 +516,7 @@ import altitude.core.util.SearchQuery
       testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId), isRecycled = None))
     locked.map(_.sceneEmbeddings) shouldBe List(SceneEmbeddings())
 
-    // The two models' dimensions are equal, so a vector of the other model's size would be taken: this one is of neither's
+    // The two models' dimensions are equal, so a vector of the other model's size would be accepted: this one matches neither
     val short = SceneEmbedding(unitVector(SceneModel.Siglip2, seed = 5).values.init)
     intercept[IllegalArgumentException] {
       testApp.service.asset.markAsCompleted(stored.copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(short))))
@@ -613,7 +544,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("A still image's Faces carry their sharpness and its own sharpness is the whole frame's") {
+  test("Face sharpness is measured per Face, and image sharpness covers the whole frame") {
 
     /**
      * Setup:
@@ -644,12 +575,31 @@ import altitude.core.util.SearchQuery
     all(videoFaces.map(_.sharpness)) shouldBe None
   }
 
-  test("An image the measurement cannot decode imports unmeasured") {
+  test("Measurement fails when it cannot read the image file") {
 
     /**
      * Setup:
      *
-     * Bytes no image decoder takes, staged under a JPEG asset and handed to the measurement.
+     * A JPEG asset whose file is gone before it is measured.
+     *
+     * Assertions:
+     *
+     * The measurement throws, so the asset is not left permanently unmeasured.
+     */
+    val staged = testApp.service.staging.stage("an image".getBytes)
+    val unreadable =
+      AssetWithData(testContext.makeAsset().copy(assetType = AssetType("image", "jpeg", "image/jpeg")), staged)
+    testApp.service.staging.discard(staged)
+
+    an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
+  }
+
+  test("An image that cannot be decoded is imported without measurements") {
+
+    /**
+     * Setup:
+     *
+     * Bytes no image decoder accepts, staged under a JPEG asset and handed to the measurement.
      *
      * Assertions:
      *

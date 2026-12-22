@@ -1,6 +1,7 @@
-/* The advanced search panel and the form it loads, scoped by `.search-panel` so the style guide's specimen gets the
-   same rules. Those of a box and of the line in place of the options also draw the filter box of the dialog a move's folder
-   is chosen in, and its tree where nothing matches (htmx/move_to_folder_dialog) */
+/* The advanced search panel and the form it loads, scoped by `.search-panel`. Those of a box and of the line in place of
+   the options also draw the filter box of the dialog a move's folder is chosen in, and its tree where nothing matches
+   (htmx/move_to_folder_dialog); those of a box, the box of the History dialog's Dates (htmx/external_history_dialog). The
+   date range field's own rules, its calendar's among them, are in includes/date_range_field.css */
 
 /* Frosted glass of its own, clearer and more blurred than the popover dialog's. Its listboxes and calendars are
    top-layer popovers of their own, so nothing it holds is clipped */
@@ -109,7 +110,8 @@
 /* The box wears the field style in place of the input or textarea inside it, with the accent edge and ring while
    focus is anywhere in it. Its icon, chips and input wrap */
 .search-panel .box,
-#moveToFolder .box {
+#moveToFolder .box,
+#externalHistoryDialog .box {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -128,18 +130,21 @@
 }
 
 .search-panel .box:focus-within,
-#moveToFolder .box:focus-within {
+#moveToFolder .box:focus-within,
+#externalHistoryDialog .box:focus-within {
     border-color: var(--theme-accent);
     box-shadow: var(--field-focus-shadow);
 }
 
 .search-panel .box > i,
-#moveToFolder .box > i {
+#moveToFolder .box > i,
+#externalHistoryDialog .box > i {
     color: var(--theme-neutral-3);
 }
 
 .search-panel .box :is(input, textarea),
-#moveToFolder .box input {
+#moveToFolder .box input,
+#externalHistoryDialog .box input {
     flex: 1 1 var(--space-9);
     min-width: var(--space-9);
     padding: var(--space-2) 0;
@@ -153,12 +158,14 @@
 
 /* The box draws the focus indicator */
 .search-panel .box :is(input, textarea):focus-visible,
-#moveToFolder .box input:focus-visible {
+#moveToFolder .box input:focus-visible,
+#externalHistoryDialog .box input:focus-visible {
     outline: none;
 }
 
 .search-panel .box :is(input, textarea)::placeholder,
-#moveToFolder .box input::placeholder {
+#moveToFolder .box input::placeholder,
+#externalHistoryDialog .box input::placeholder {
     color: var(--theme-neutral-3);
 }
 
@@ -167,24 +174,6 @@
     field-sizing: content;
     resize: none;
     line-height: var(--line-height-text);
-}
-
-.search-panel .box input[readonly] {
-    cursor: pointer;
-}
-
-/* A date range's clear control */
-.search-panel .box > button {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--theme-neutral-3);
-    line-height: 1;
-    cursor: pointer;
-}
-
-.search-panel .box > button:hover {
-    color: var(--theme-neutral-4);
 }
 
 /* The chip list takes no box, so the chips wrap beside the input */
@@ -276,167 +265,4 @@
     display: flex;
     justify-content: space-between;
     margin-top: var(--space-7);
-}
-
-/* Flatpickr's calendar in the theme's tokens. flatpickr.css sits in a cascade layer of its own, so every rule here
-   outranks it whatever its selector. A manual top-layer popover from the left edge of its field's box, flipped to end at
-   its right edge or to sit above when there is no room. Flatpickr writes the width of its months (from the month width
-   token) as the content's, hence content-box */
-.search-panel .flatpickr-calendar {
-    position: fixed;
-    inset: auto;
-    position-anchor: --search-field-box;
-    position-area: bottom span-right;
-    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
-    box-sizing: content-box;
-    margin: var(--space-1) 0;
-    padding: var(--space-4) 0;
-    border: var(--border-hairline) var(--popover-border-color);
-    border-radius: var(--radius-large);
-    color: var(--theme-neutral-4);
-    background: var(--popover-background-color);
-    backdrop-filter: var(--popover-backdrop-filter);
-    box-shadow: var(--sheen-shadow), var(--float-shadow);
-    font-size: var(--font-size-small);
-    line-height: var(--line-height-text);
-    overflow: visible;
-}
-
-/* Flatpickr's arrows pointing toward its field */
-.search-panel .flatpickr-calendar::before,
-.search-panel .flatpickr-calendar::after {
-    display: none;
-}
-
-/* A month's name and year, and the two arrows that turn the months */
-.search-panel .flatpickr-months .flatpickr-month {
-    color: inherit;
-    fill: currentColor;
-}
-
-.search-panel .flatpickr-current-month {
-    font-size: var(--font-size-base);
-    font-weight: var(--font-weight-semibold);
-}
-
-.search-panel .flatpickr-current-month .cur-month {
-    font-weight: inherit;
-}
-
-.search-panel .flatpickr-current-month .cur-month:hover,
-.search-panel .numInputWrapper:hover,
-.search-panel .numInputWrapper span:hover {
-    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
-}
-
-.search-panel .flatpickr-current-month input.cur-year {
-    padding: 0 0 0 var(--space-2);
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: inherit;
-    font: inherit;
-}
-
-/* The year's two steppers */
-.search-panel .numInputWrapper span {
-    border-color: var(--popover-border-color);
-}
-
-.search-panel .flatpickr-current-month .numInputWrapper span.arrowUp::after {
-    border-bottom-color: var(--theme-neutral-3);
-}
-
-.search-panel .flatpickr-current-month .numInputWrapper span.arrowDown::after {
-    border-top-color: var(--theme-neutral-3);
-}
-
-.search-panel .flatpickr-months .flatpickr-prev-month,
-.search-panel .flatpickr-months .flatpickr-next-month {
-    color: var(--theme-neutral-3);
-    fill: currentColor;
-}
-
-.search-panel .flatpickr-months .flatpickr-prev-month:hover,
-.search-panel .flatpickr-months .flatpickr-next-month:hover {
-    color: var(--theme-neutral-4);
-}
-
-.search-panel .flatpickr-months .flatpickr-prev-month:hover svg,
-.search-panel .flatpickr-months .flatpickr-next-month:hover svg {
-    fill: currentColor;
-}
-
-/* Each month carries its own inset, since Flatpickr sizes the calendar from a month's width */
-.search-panel .flatpickr-weekdays .flatpickr-weekdaycontainer,
-.search-panel .dayContainer {
-    padding: 0 var(--space-4);
-}
-
-.search-panel .dayContainer {
-    width: calc(var(--search-panel-month-width) + 2 * var(--space-4));
-    min-width: calc(var(--search-panel-month-width) + 2 * var(--space-4));
-    max-width: calc(var(--search-panel-month-width) + 2 * var(--space-4));
-}
-
-.search-panel .dayContainer + .dayContainer {
-    box-shadow: none;
-}
-
-.search-panel span.flatpickr-weekday {
-    color: var(--theme-neutral-3);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-medium);
-}
-
-/* A day: a seventh of its month, a tinted pill under the pointer or with focus */
-.search-panel .flatpickr-day {
-    max-width: none;
-    height: auto;
-    padding: var(--space-2) 0;
-    border-radius: var(--chip-border-radius);
-    color: var(--theme-neutral-4);
-    line-height: var(--line-height-text);
-}
-
-.search-panel .flatpickr-day:hover,
-.search-panel .flatpickr-day:focus {
-    border-color: hsl(from var(--theme-neutral-4) h s l / 0);
-    background: hsl(from var(--theme-neutral-4) h s l / 0.08);
-    color: var(--theme-neutral-4);
-}
-
-.search-panel .flatpickr-day.today {
-    border-color: hsl(from var(--theme-neutral-3) h s l / 0.45);
-}
-
-/* The range: a tinted accent band between its two ends, which are solid accent and rounded outward; a day picked alone
-   is solid accent too */
-.search-panel .flatpickr-day.inRange {
-    border-color: hsl(from var(--theme-accent) h s l / 0);
-    border-radius: 0;
-    background: hsl(from var(--theme-accent) h s l / 0.2);
-    box-shadow: none;
-}
-
-.search-panel .flatpickr-day.selected,
-.search-panel .flatpickr-day.startRange,
-.search-panel .flatpickr-day.endRange {
-    border-color: var(--theme-accent);
-    background: var(--theme-accent);
-    box-shadow: none;
-    color: var(--theme-on-accent);
-    font-weight: var(--font-weight-bold);
-}
-
-.search-panel .flatpickr-day.startRange {
-    border-radius: var(--chip-border-radius) 0 0 var(--chip-border-radius);
-}
-
-.search-panel .flatpickr-day.endRange {
-    border-radius: 0 var(--chip-border-radius) var(--chip-border-radius) 0;
-}
-
-.search-panel .flatpickr-day.startRange.endRange {
-    border-radius: var(--chip-border-radius);
 }

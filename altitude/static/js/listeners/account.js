@@ -7,7 +7,9 @@ import { showSuccessSnackBar } from "../common/snackbar.js"
  */
 export function registerAccountListeners() {
     document.body.addEventListener(Const.events.passwordChanged, (event) => {
-        showSuccessSnackBar(event.detail?.message ?? "Your password is changed")
+        showSuccessSnackBar(
+            event.detail?.message ?? "Your password has been changed.",
+        )
         reconnectSockets()
     })
 }
@@ -37,4 +39,33 @@ export function registerUsersListeners() {
             htmx.ajax("GET", url, { target: "#accounts", swap: "outerHTML" })
         }
     })
+}
+
+/**
+ * User Preferences' list of shortcuts is read again after a change. A morph keeps the focused keys in place, where
+ * replacing the list would let the browser's scroll anchoring follow them to the bottom of the page. Focus lost with
+ * a row's Reset goes to the keys of the shortcut changed, or after Reset all to the first's.
+ */
+export function registerShortcutListeners() {
+    document.body.addEventListener(
+        Const.events.shortcutsChanged,
+        async (event) => {
+            showSuccessSnackBar(event.detail.message)
+            const target = document.getElementById("shortcuts")
+            const url = target?.dataset.appShortcutsUrl
+            if (!url) {
+                return
+            }
+            const hadFocus = target.contains(document.activeElement)
+            await htmx.ajax("GET", url, { target, swap: "outerMorph" })
+            if (hadFocus || document.activeElement === document.body) {
+                const keysEl = event.detail.shortcut
+                    ? document.getElementById(
+                          `shortcut-${event.detail.shortcut}`,
+                      )
+                    : document.querySelector("[data-app-shortcut-keys]")
+                keysEl?.focus()
+            }
+        },
+    )
 }

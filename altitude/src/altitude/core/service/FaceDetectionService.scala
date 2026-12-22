@@ -1,6 +1,7 @@
 package altitude.core.service
 
-import java.io.File
+import com.typesafe.config.Config
+import java.nio.file.Path
 import org.apache.commons.io.FilenameUtils
 import org.apache.commons.io.FileUtils
 import org.bytedeco.javacpp.Loader
@@ -26,7 +27,7 @@ import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
-import altitude.core.models.Settings
+import altitude.core.models.LibrarySettings
 import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.determineImageScale
 import altitude.core.util.ImageUtil.makeImageThumbnail
@@ -40,13 +41,18 @@ object FaceDetectionService:
 
   val faceDetectionBoxPx = 80
 
+  /** `debug/` under the root, which the service empties as it starts and writes debug images into, where face debug is on */
+  def debugDir(config: Config): Option[Path] =
+    Option.when(config.getBoolean(Const.Conf.FACE_DEBUG_ENABLED))(Path.of(Environment.ROOT_PATH, "debug"))
+
   /** Dimensionality of the ArcFace (w600k_r50) embedding vector. */
   val EMBEDDING_DIMENSIONS = 512
 
   /**
    * An ArcFace embedding: the L2-normalized features, compared by cosine distance, and the raw output's norm. Under the ArcFace
    * loss the norm tracks how recognizable the face was (AdaFace, Kim et al. 2022, uses it as a quality proxy), so it is the
-   * Face's quality.
+   * Face's quality. It drops with blur and occlusion but not with low resolution, and sharp faces differ by identity. Blur counts
+   * relative to the face: the 112 px alignment hides any that is small against a large one.
    */
   case class Embedding(features: Array[Float], norm: Float)
 
@@ -151,13 +157,13 @@ class FaceDetectionService(app: Altitude):
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val faceDebugEnabled: Boolean = app.config.getBoolean(Const.Conf.FACE_DEBUG_ENABLED)
-
-  private val debugDir: String = FilenameUtils.concat(Environment.ROOT_PATH, "debug")
-  if faceDebugEnabled then
-    FileUtils.forceMkdir(new File(debugDir))
-    FileUtils.cleanDirectory(new File(debugDir))
-    logger.debug(s"Cleared debug directory: $debugDir")
+  private val debugDir: Option[Path] = FaceDetectionService.debugDir(app.config)
+  debugDir.foreach {
+    dir =>
+      FileUtils.forceMkdir(dir.toFile)
+      FileUtils.cleanDirectory(dir.toFile)
+      logger.debug(s"Cleared debug directory: $dir")
+  }
 
   // Model files, in place before any service is built (`Altitude.models`); OpenCV reads them by their path
   private val YUNET_MODEL_PATH = app.models.path(ModelFile.YuNet).toString
@@ -189,10 +195,10 @@ class FaceDetectionService(app: Altitude):
   private val yuNetLocal: ThreadLocal[FaceDetectorYN] =
     ThreadLocal.withInitial(() => FaceDetectorYN.create(YUNET_MODEL_PATH, "", new Size()))
 
-  /** The YuNet detections in an image, one row each, with the detection Settings as they stand now */
-  def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.current)
+  /** The YuNet detections in an image, one row each, with the context Library's detection Settings as they stand now */
+  def detectFacesWithYunet(image: Mat): List[Mat] = detectFacesWithYunet(image, app.settings.library)
 
-  private def detectFacesWithYunet(image: Mat, settings: Settings): List[Mat] =
+  private def detectFacesWithYunet(image: Mat, settings: LibrarySettings): List[Mat] =
     if image.empty then
       logger.warn("No data in image")
       return List()
@@ -260,7 +266,7 @@ class FaceDetectionService(app: Altitude):
   def extractFaces(imageMat: Mat, fileName: Option[String]): List[(Face, FaceImages)] =
     // One snapshot per extraction: the detection and the two quality tiers (on the embedding norm: at least enroll to start a
     // Person, at least keep to be stored at all) read the same Settings
-    val settings = app.settings.current
+    val settings = app.settings.library
     val results: List[Mat] = detectFacesWithYunet(imageMat, settings)
 
     val enrollThreshold = settings.faceQualityEnrollThreshold
@@ -309,10 +315,9 @@ class FaceDetectionService(app: Altitude):
         FaceEntry(face, faceImages, res, faceImage, alignedFaceImage)
     }
 
-    if faceDebugEnabled && fileName.isDefined then
-      val baseName = FilenameUtils.getBaseName(fileName.get)
+    for dir <- debugDir; name <- fileName do
       val debugData = entries.map(e => (e.face, e.detectionRow, e.rawCrop, e.alignedColor))
-      FaceDetectionService.dumpDebugArtifacts(imageMat, debugData, baseName, debugDir)
+      FaceDetectionService.dumpDebugArtifacts(imageMat, debugData, FilenameUtils.getBaseName(name), dir.toString)
 
     entries.foreach {
       e =>

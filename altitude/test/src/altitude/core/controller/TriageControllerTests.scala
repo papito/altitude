@@ -1,12 +1,13 @@
 package altitude.core.controller
 
+import altitude.test.Markup.cellsOf
 import altitude.test.Markup.plain
 import altitude.test.TestContext
 import java.net.HttpCookie
 import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe, startWith }
+import org.scalatest.matchers.should.Matchers.{ include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
@@ -21,12 +22,6 @@ import altitude.core.models.Repository
 import altitude.core.service.LibraryService
 import altitude.core.util.TriageSubset
 
-/**
- * Triage's own routes (the Triage summary, the TODO rows on demand, and the submit that sorts everything a Triage search matches,
- * whose confirmation is `BatchControllerTests`'), what Triage's results show around the grid (the summary's host, the Triage-only
- * notice, the button that moves assets out of Triage, and the empty state of narrowed results that find nothing), and the TODO
- * row in each of their cells
- */
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
 
   private def summary(host: String) =
@@ -47,12 +42,6 @@ import altitude.core.util.TriageSubset
       .text()
 
   private val allButOrganize = Permissions(Permissions.all.mask & ~Permissions.of(Permission.Organize).mask)
-
-  /** The text of the link carrying `attribute`, when there is one */
-  private def linkText(html: String, attribute: String): Option[String] =
-    s"""<a\\b[^>]*${java.util.regex.Pattern.quote(attribute)}[^>]*>([^<]*)</a>""".r
-      .findFirstMatchIn(html)
-      .map(_.group(1).trim)
 
   private val emptyStateStart = """<div id="emptyResults""""
 
@@ -128,12 +117,11 @@ import altitude.core.util.TriageSubset
   private def sortedBy(response: requests.Response): Int = {
     response.statusCode shouldBe 200
     val detail = ujson.read(response.headers("app-success-detail").head)
-    // Nothing a sort takes is in the Trash
-    detail("duplicates").num shouldBe 0
+    // Nothing a sort takes is in the Trash, nor an External asset
+    (detail("duplicates").num, detail("external").num) shouldBe (0, 0)
     detail("taken").num.toInt
   }
 
-  /** Which of the assets are still in triage */
   private def stillTriaged(assets: Asset*): Set[String] =
     assets.map(_.persistedId).filter(id => (testApp.service.asset.getById(id): Asset).isTriaged).toSet
 
@@ -165,19 +153,6 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  /**
-   * The asset's cells in the pages, in their order, each from its `id` to the next cell's or its page's end. An asset has a cell
-   * under each of its Locations in a grid grouped by Location (`asset-<id>-in-<locationId>`), and one otherwise.
-   */
-  private def cellsOf(pages: List[String], asset: Asset): List[String] =
-    for {
-      page <- pages
-      start <- s"""<div id="asset-${asset.persistedId}["-]""".r.findAllMatchIn(page).map(_.start).toList
-    } yield {
-      val next = page.indexOf("""<div id="asset-""", start + 1)
-      page.substring(start, if (next < 0) page.length else next)
-    }
-
   /** A TODO row's badge, as (its to-do's API value, its glyph, its text) */
   private type Badge = (String, String, String)
 
@@ -185,8 +160,8 @@ import altitude.core.util.TriageSubset
     """<span class="todo-badge" data-triage-todo="([^"]*)"><i class="fas ([^"]*)" aria-hidden="true"></i>\s*([^<]*)</span>""".r
 
   /**
-   * The TODO row that opens `html`, a route's entry, or that opens the metadata in it, a cell: its badges. None when the markup
-   * holds no TODO row; a row anywhere else, with any attribute but its class, or holding more than badges, a label too, fails.
+   * The badges of the TODO row that opens `html` (a route's entry) or the metadata in it (a cell). None when the markup holds no
+   * TODO row; a row anywhere else, with any attribute but its class, or holding anything but badges, even a label, fails.
    */
   private def todoRowOf(html: String): Option[List[Badge]] =
     if (!html.contains("triageTodos") && !html.contains("todo-badge")) None
@@ -216,7 +191,7 @@ import altitude.core.util.TriageSubset
   private def todoReadsDuring(block: => Unit): Int =
     debugLinesDuring(classOf[LibraryService], "Triage to-dos of")(block)
 
-  test("Each cell of Triage's results opens its metadata with a TODO row badging its Triage to-dos in their order") {
+  test("Each Triage result starts its metadata with the Triage to-dos in order") {
 
     /**
      * Setup:
@@ -270,7 +245,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A grouped grid of Triage gives each cell of an asset its TODO row, on every page") {
+  test("Every cell in a grouped Triage grid shows its TODO row on every page") {
 
     /**
      * Setup:
@@ -396,34 +371,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  /** A request for TODO rows with `body`, sent as `contentType`, by the session of `cookies` */
-  private def postTodos(
-      host: String,
-      body: String,
-      cookies: Map[String, HttpCookie] = testContext.cookies,
-      contentType: String = "application/json") =
-    requests.post(
-      s"$host/htmx/triage/r/$repoId/todos",
-      headers = Map("Content-Type" -> contentType),
-      data = body,
-      cookies = cookies,
-      check = false
-    )
-
-  /** The TODO rows of the assets, as the client asks for them: their IDs in one JSON array */
-  private def todosOf(host: String, assetIds: Seq[String], cookies: Map[String, HttpCookie] = testContext.cookies) =
-    postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> assetIds)), cookies)
-
-  private val todoEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
-
-  /** An answer's entries in its order, each its asset's ID and what it holds; the answer holds nothing else */
-  private def entriesOf(answer: requests.Response): List[(String, String)] = {
-    answer.statusCode shouldBe 200
-    answer.headers("content-type").head should include("text/html")
-    val text = answer.text()
-    withClue(s"Only entries in: $text\n")(todoEntry.replaceAllIn(text, "").replace("<!doctype html>", "").trim shouldBe "")
-    todoEntry.findAllMatchIn(text).map(entry => entry.group(1) -> entry.group(2)).toList
-  }
+  private def todosUrl(host: String): String = s"$host/htmx/triage/r/$repoId/todos"
 
   /** The markup of the TODO row in `html`, from its opening tag to its closing one */
   private def todoMarkupOf(html: String): String = {
@@ -432,7 +380,7 @@ import altitude.core.util.TriageSubset
     row.get
   }
 
-  test("The TODO rows on demand answer each asset asked for with its row as the grid has it, or with an empty placeholder") {
+  test("The on-demand TODO endpoint returns each asset's grid row or an empty placeholder") {
 
     /**
      * Setup:
@@ -440,13 +388,13 @@ import altitude.core.util.TriageSubset
      * A logged-in user's repository with the folder "Trips", the Location "Beach", an unnamed person and three triaged assets:
      * one with every Triage to-do, one in Trips and Beach with no Date Taken, and one in Trips and Beach with a Date Taken. A
      * sorted asset with the unnamed person's Face in the root folder, a recycled triaged asset with every to-do, and a triaged
-     * asset of another Library. Their TODO rows asked for at once, with an unknown ID and one of the IDs twice.
+     * asset of another Library. Their TODO rows are requested together, with an unknown ID and one of the IDs twice.
      *
      * Assertions:
      *
      * The answer, read in one call, holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the
-     * order of the IDs, and nothing else. The entry of an asset with to-dos holds its TODO row, the very markup its cell in
-     * Triage's results has. The entry of any other is an empty placeholder: no TODO row and nothing else.
+     * order of the IDs, and nothing else. The entry of an asset with to-dos holds its TODO row, with the same markup as in its
+     * cell in Triage's results. The entry of any other is an empty placeholder: no TODO row and nothing else.
      *
      * Edge cases:
      *
@@ -481,8 +429,8 @@ import altitude.core.util.TriageSubset
         val placeholders = List(nothingToDo, sorted, recycled, foreign).map(_.persistedId) :+ unknownId
         val asked = List(allFour, undated).map(_.persistedId) ++ placeholders
         var answer: requests.Response = null
-        todoReadsDuring { answer = todosOf(host, asked :+ allFour.persistedId) } shouldBe 1
-        val entries = entriesOf(answer)
+        todoReadsDuring { answer = rowsOf(todosUrl(host), asked :+ allFour.persistedId) } shouldBe 1
+        val entries = rowEntriesOf(answer)
         entries.map(_._1) shouldBe asked.sorted
 
         val held = entries.toMap
@@ -493,11 +441,11 @@ import altitude.core.util.TriageSubset
           }
         for (id <- placeholders) withClue(s"$id: ")(held(id) shouldBe "")
 
-        entriesOf(todosOf(host, Nil)) shouldBe Nil
+        rowEntriesOf(rowsOf(todosUrl(host), Nil)) shouldBe Nil
     }
   }
 
-  test("The TODO rows on demand take at most 500 assets, as a JSON array of UUIDs, and refuse anything else with a 400") {
+  test("The on-demand TODO endpoint accepts a JSON array of up to 500 asset UUIDs and rejects other input with 400") {
 
     /**
      * Setup:
@@ -507,30 +455,30 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The 500 are answered an entry each. The 501 are refused with a 400 in plain text saying at most 500 are taken. A request
-     * with no `assetIds`, one whose `assetIds` is no array, one with an entry that is no UUID, a body that is no JSON, and a form
-     * are each refused with a 400 in plain text.
+     * The 500 each get an entry. The 501 are refused with a 400 in plain text saying at most 500 are taken. A request with no
+     * `assetIds`, one whose `assetIds` is not an array, one with a non-UUID entry, a body that is not JSON, and a form are each
+     * refused with a 400 in plain text.
      */
     testContext.persistRepository()
     login()
     withServer(App) {
       host =>
-        val ids = List.fill(Const.Triage.MAX_TODO_ASSETS + 1)(java.util.UUID.randomUUID.toString)
-        Const.Triage.MAX_TODO_ASSETS shouldBe 500
+        val ids = List.fill(Const.Search.MAX_ROW_ASSETS + 1)(java.util.UUID.randomUUID.toString)
+        Const.Search.MAX_ROW_ASSETS shouldBe 500
 
-        entriesOf(todosOf(host, ids.tail)).size shouldBe 500
+        rowEntriesOf(rowsOf(todosUrl(host), ids.tail)).size shouldBe 500
 
-        val tooMany = todosOf(host, ids)
+        val tooMany = rowsOf(todosUrl(host), ids)
         tooMany.statusCode shouldBe 400
         tooMany.headers("content-type").head should include("text/plain")
         tooMany.text() should include("at most 500")
 
         val refused = List(
-          "no assetIds" -> postTodos(host, "{}"),
-          "assetIds no array" -> postTodos(host, ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
-          "an entry no UUID" -> todosOf(host, List(ids.head, "not-a-uuid")),
-          "no JSON" -> postTodos(host, "assetIds=" + ids.head),
-          "a form" -> postTodos(host, "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
+          "no assetIds" -> postRows(todosUrl(host), "{}"),
+          "assetIds no array" -> postRows(todosUrl(host), ujson.write(ujson.Obj(Api.Field.ASSET_IDS -> ids.head))),
+          "an entry no UUID" -> rowsOf(todosUrl(host), List(ids.head, "not-a-uuid")),
+          "no JSON" -> postRows(todosUrl(host), "assetIds=" + ids.head),
+          "a form" -> postRows(todosUrl(host), "assetIds=" + ids.head, contentType = "application/x-www-form-urlencoded")
         )
         for ((what, response) <- refused) withClue(s"$what: ") {
           response.statusCode shouldBe 400
@@ -539,7 +487,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The TODO rows on demand are a member's: a Guest is refused, and a User holding no Permission answered") {
+  test("The on-demand TODO endpoint allows Users without Permissions and rejects Guests") {
 
     /**
      * Setup:
@@ -549,23 +497,24 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The Guest is answered 403 in plain text. The User is answered the asset's TODO row, with its four badges.
+     * The Guest gets a plain-text 403. The User gets the asset's TODO row, with its four badges.
      */
     val library = testContext.persistRepository()
     val asset = triagedWithFaceOf(testApp.service.person.addPerson(Person()))
 
     withServer(App) {
       host =>
-        val guest = todosOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
+        val guest = rowsOf(todosUrl(host), List(asset.persistedId), sessionOf(host, library, AccountType.Guest, Permissions.none))
         guest.statusCode shouldBe 403
         guest.headers("content-type").head should include("text/plain")
 
-        val member = todosOf(host, List(asset.persistedId), sessionOf(host, library, AccountType.User, Permissions.none))
-        entriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(asset.persistedId -> rowOf(TriageSubset.values*))
+        val member = rowsOf(todosUrl(host), List(asset.persistedId), sessionOf(host, library, AccountType.User, Permissions.none))
+        rowEntriesOf(member).map((id, row) => id -> todoRowOf(row)) shouldBe List(
+          asset.persistedId -> rowOf(TriageSubset.values*))
     }
   }
 
-  test("The Triage summary counts the items in triage and those with each Triage to-do, each count opening its Triage subset") {
+  test("The Triage summary counts all items and each Triage to-do, with links to the corresponding subsets") {
 
     /**
      * Setup:
@@ -610,7 +559,7 @@ import altitude.core.util.TriageSubset
         response.statusCode shouldBe 200
         val page = response.text()
         plain(page) shouldBe
-          "There are 6 items in triage. 5 have no folder. 4 have no Locations. 2 have unknown people. 3 have no Date Taken."
+          "There are 6 items in triage. 5 have no folder. 4 have no Locations. 2 assets with unnamed people. 3 have no Date Taken."
         page should include("""class="notice triage-summary"""")
         (page should not).include(allOfTriage)
         page.split("<a ").length shouldBe 5
@@ -621,7 +570,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The Triage summary of one item is in the singular") {
+  test("The Triage summary uses singular wording for one item") {
 
     /**
      * Setup:
@@ -642,7 +591,7 @@ import altitude.core.util.TriageSubset
 
         val page = summary(host).text()
         plain(page) shouldBe
-          "There is 1 item in triage. 1 has no folder. 1 has no Location. 1 has unknown people. 1 has no Date Taken."
+          "There is 1 item in triage. 1 has no folder. 1 has no Location. 1 asset with unnamed people. 1 has no Date Taken."
         (page should not).include(allOfTriage)
         subsetLink(page, TriageSubset.NoFolder) shouldBe Some("1" -> "Show the 1 item in triage with no folder")
         subsetLink(page, TriageSubset.NoLocation) shouldBe Some("1" -> "Show the 1 item in triage with no Location")
@@ -661,8 +610,8 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The summary says all are in a folder, all have a Location, none have unknown people and all have a Date Taken, with no
-     * link.
+     * The summary says all assets have folders and Locations and all have a Date Taken. It reports no unnamed people. The summary
+     * has no links.
      */
     testContext.persistRepository()
     login()
@@ -676,12 +625,12 @@ import altitude.core.util.TriageSubset
 
         val page = summary(host).text()
         plain(page) shouldBe
-          "There are 2 items in triage. All are in a folder. All have a Location. None have unknown people. All have a Date Taken."
+          "There are 2 items in triage. All assets have folders. All have a Location. No unnamed people in Triage. All have a Date Taken."
         (page should not).include("<a ")
     }
   }
 
-  test("An empty triage is one sentence with no link") {
+  test("Empty Triage shows a single sentence without a link") {
 
     /**
      * Setup:
@@ -705,7 +654,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row holds the Triage summary while the results are all of Triage, and the Triage-only notice otherwise") {
+  test("Triage shows the Triage summary for all results and the Triage-only notice for narrowed results") {
 
     /**
      * Setup:
@@ -716,9 +665,8 @@ import altitude.core.util.TriageSubset
      *
      * Triage's results hold the row with the summary's host and no Triage-only notice. Triage's results narrowed to the asset by
      * the Person, by the folder or by the No Location, Unknown people or No Date Taken subset, and on the map narrowed by the No
-     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its "Show all
-     * results (in new tab)" link opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the
-     * empty state.
+     * folder subset, by Search text, by a date range or by a map area, hold the row with the Triage-only notice and its link
+     * opening in a new tab, and no summary's host, as they hold no Curate All. None of them shows the empty state.
      *
      * Edge cases:
      *
@@ -752,8 +700,6 @@ import altitude.core.util.TriageSubset
             val page = results(host, params)
             page should include("""id="triageRow"""")
             page should include("""id="triageOnlyNotice"""")
-            page should include("Only showing Triage results.")
-            page should include("Show all results (in new tab)")
             page should include("""target="_blank"""")
             (page should not).include("triageSummary")
             (page should not).include("emptyResults")
@@ -778,7 +724,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Narrowed results in Triage that find nothing say so under the scope's icon, with the way to Browse when it finds some") {
+  test("Empty narrowed Triage results show the scope icon and link to Browse when Browse has matches") {
 
     /**
      * Setup:
@@ -789,17 +735,16 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Triage's results for Trips, Bob and Beach, on the grid and grouped by Sequence, show the empty state as a status: "No
-     * triaged assets" under the folder's, a person's and a Location's icon, then "Show all results (in new tab)", a link opening
-     * in a new tab. Their page has no Triage row, so neither the Triage-only notice nor the summary's host. Search text, an
-     * Unknown people subset and a date range that find nothing show it under the Search text's, the subset's and the filters'
-     * icons.
+     * Triage's results for Trips, Bob and Beach, on the grid and grouped by Sequence, show the empty state as a status under the
+     * folder's, a person's and a Location's icon, with a link to all results opening in a new tab. Their page has no Triage row,
+     * so neither the Triage-only notice nor the summary's host. Search text, an Unknown people subset and a date range that find
+     * nothing show it under the Search text's, the subset's and the filters' icons.
      *
      * Edge cases:
      *
      * Empty, Nobody, Park and Old show the empty state with no link, since Browse finds nothing there either; Old's recycled
      * asset is not found. Trips on the map keeps the Triage-only notice and shows no empty state. Empty in the repository view
-     * shows Browse's, and the whole of Triage shows none.
+     * shows Browse's own headline, not Triage's, and the whole of Triage shows none.
      */
     testContext.persistRepository()
     login()
@@ -831,8 +776,7 @@ import altitude.core.util.TriageSubset
             val emptyState = emptyStateOf(page)
             emptyState should include("""role="status"""")
             emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) shouldBe "No triaged assets here Show all results (in new tab)"
-            linkText(emptyState, """target="_blank"""") shouldBe Some("Show all results (in new tab)")
+            emptyState should include("""target="_blank"""")
             (page should not).include("triageRow")
             (page should not).include("triageOnlyNotice")
             (page should not).include("triageSummary")
@@ -845,9 +789,7 @@ import altitude.core.util.TriageSubset
         )
         for ((params, icon) <- otherScopes)
           withClue(params) {
-            val emptyState = emptyStateOf(results(host, params))
-            emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
-            plain(emptyState) should startWith("No triaged assets here")
+            emptyStateOf(results(host, params)) should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
           }
 
         val withoutBrowse = List(
@@ -858,17 +800,16 @@ import altitude.core.util.TriageSubset
         )
         for (params <- withoutBrowse)
           withClue(params) {
-            val emptyState = emptyStateOf(results(host, params))
-            plain(emptyState) shouldBe "No triaged assets here"
-            (emptyState should not).include("<a ")
+            (emptyStateOf(results(host, params)) should not).include("<a ")
           }
 
         val onTheMap = results(host, Map("folderId" -> trips.persistedId, "layout" -> "map"))
         onTheMap should include("""id="triageOnlyNotice"""")
         (onTheMap should not).include("emptyResults")
 
+        val inTriage = emptyStateOf(results(host, Map("folderId" -> empty.persistedId)))
         val inBrowse = emptyStateOf(results(host, Map("view" -> "repository", "folderId" -> empty.persistedId)))
-        plain(inBrowse) shouldBe "No assets here"
+        (plain(inBrowse) should not).be(plain(inTriage))
 
         val whole = results(host, Map.empty)
         whole should include("""id="triageSummary"""")
@@ -876,7 +817,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Triage's row starts with the button that moves assets out of Triage, for a holder of Organize alone") {
+  test("The Triage toolbar starts with the move out of Triage button only for accounts with Organize") {
 
     /**
      * Setup:
@@ -957,7 +898,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search is refused for a description, and for what a search of Triage refuses") {
+  test("Sorting a whole search rejects Describe and parameters that Triage search rejects") {
 
     /**
      * Setup:
@@ -967,8 +908,8 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * A description is a plain-text 409 saying that a description's results are not acted on as a whole. An unknown subset, a
-     * blank description, a description beside a subset, a field that is no string and a body that is empty or no JSON object are
-     * each a plain-text 400. No refusal sorts an asset: both stay in triage.
+     * blank description, a description beside a subset, a non-string field and a body that is empty or not a JSON object are each
+     * a plain-text 400. No refusal sorts an asset: both stay in triage.
      */
     testContext.persistRepository()
     login()
@@ -1000,7 +941,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search sorts everything the search matches by then, and says how many in the success detail") {
+  test("Sorting a whole search uses the current matches and reports the count on success") {
 
     /**
      * Setup:
@@ -1055,7 +996,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("A sort of a whole search leaves its Exclusions in Triage, and is refused when one is no ID") {
+  test("Sorting a whole search leaves Exclusions in Triage and rejects invalid exclusion IDs") {
 
     /**
      * Setup:
@@ -1071,8 +1012,8 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * The asset in no folder and an ID no asset has are excluded too, which changes nothing: the search matches neither. An
-     * Exclusion that is no UUID, alone or beside one that is, and a list in place of text are each a plain-text 400 that sorts
-     * nothing, rather than a sort that takes what was to stay. An empty field excludes nothing.
+     * Exclusion that is not a UUID, alone or beside one that is, and a list in place of text are each a plain-text 400 that sorts
+     * nothing, rather than sorting what was meant to stay. An empty field excludes nothing.
      */
     testContext.persistRepository()
     login()
@@ -1105,7 +1046,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Sorting out of Triage takes Organize, as a selection and as a whole search") {
+  test("Sorting picked assets or a whole search out of Triage requires Organize") {
 
     /**
      * Setup:

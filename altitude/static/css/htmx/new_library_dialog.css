@@ -1,5 +1,0 @@
-#newLibrary .actions {
-  display: flex;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-}

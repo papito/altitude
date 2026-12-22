@@ -1,0 +1,39 @@
+@import altitude.core.App
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.Stats
+
+@* User Preferences, every account's own. Its one tab is the list of the keyboard shortcuts (`htmx/shortcut_list`), each
+   account's own too; SHORTCUTS.md says where each is handled. *@
+@(stats: Stats)
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("User Preferences"))
+
+    @includes.html.header_common()
+    <script src="/static/js/lib/json-enc.js" defer></script>
+  </head>
+
+  <body class="settings">
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.PREFERENCES)
+    </nav>
+
+    <main>
+      <div role="tablist" aria-label="User Preferences">
+        <a id="shortcutsTab" role="tab" aria-selected="true" aria-controls="shortcuts" href="@Urls.Page.preferences()">Keyboard shortcuts</a>
+      </div>
+
+      @htmx.html.shortcut_list(App.altitude.service.shortcuts.ofRequest)
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/preferences-page.js"></script>
+  </body>
+</html>

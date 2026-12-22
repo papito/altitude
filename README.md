@@ -69,15 +69,15 @@ The files of the pinned set are in `<Models directory>/v1/`. The Models director
 The Docker image sets `ALTITUDE_MODELS_DIR=/models`, and `compose.yaml` mounts a volume there, so the files outlive
 the container.
 
-| File | Size | What it is |
-|---|---|---|
-| `dinov2_vitb14.onnx` | 346 MB | DINOv2 ViT-B/14, a Scene model |
-| `siglip2_b16_256_image.onnx` | 372 MB | The SigLIP 2 ViT-B/16 image tower at 256 pixels, a Scene model |
-| `siglip2_b16_256_text.onnx` | 343 MB | The same checkpoint's text tower, which embeds a description |
-| `siglip2_token_embeddings.f16` | 393 MB | The text tower's token-embedding table |
-| `siglip2_tokenizer.tsv` | 6 MB | The text tower's tokenizer |
-| `face_detection_yunet_2023mar.onnx` | 233 kB | YuNet, the face detector |
-| `w600k_r50.onnx` | 174 MB | ArcFace (InsightFace `w600k_r50`), the face embedding net |
+| File | What it is |
+|---|---|
+| `dinov2_vitb14.onnx` | DINOv2 ViT-B/14, a Scene model |
+| `siglip2_b16_256_image.onnx` | The SigLIP 2 ViT-B/16 image tower at 256 pixels, a Scene model |
+| `siglip2_b16_256_text.onnx` | The same checkpoint's text tower, which embeds a description |
+| `siglip2_token_embeddings.f16` | The text tower's token-embedding table |
+| `siglip2_tokenizer.tsv` | The text tower's tokenizer |
+| `face_detection_yunet_2023mar.onnx` | YuNet, the face detector |
+| `w600k_r50.onnx` | ArcFace (InsightFace `w600k_r50`), the face embedding net |
 
 The models live on [renegade-otter/altitude-models](https://github.com/renegade-otter/altitude-models), at
 `https://github.com/renegade-otter/altitude-models/releases/download/v1/<file>`.
@@ -94,6 +94,27 @@ of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22d
 * Define dev user and disable login gate after each hot reload cycle.
 
 To enable, copy or rename the file as `application-dev.conf`
+
+### Worktrees
+
+Run `sh scripts/worktree.sh` inside the worktree to generate its dev server config.
+
+* `sqlite`: the database and the Library files are in the worktree's own `data/` folder.
+* `server.port -> 0`, the server picks a free port and logs it at startup.
+* Dev account that does not need login
+
+Git runs `scripts/git-hooks/post-checkout` to set up new worktrees.
+
+* Runs `scripts/worktree.sh` if the worktree has no `application-dev.conf`.
+* Copies `node_modules` from the main checkout if needed and available, using APFS cloning when possible.
+
+Enable the hook for new worktrees by running this command once from the main checkout.
+
+```sh
+git config core.hooksPath "$PWD/scripts/git-hooks"
+```
+
+The path is absolute, so git runs the main checkout's hook even for a branch that does not have it.
 
 ### Build & Run
 
@@ -128,6 +149,10 @@ Linting configurations are in:
 * `.prettierrc.json`
 * `eslint.config.js`
 * `.prettierignore`
+
+Git runs `scripts/git-hooks/pre-commit` before each commit, once `core.hooksPath` is set ([Worktrees](#worktrees)). If
+JavaScript or Scala files are staged, it checks their formatting, and ESLint's rules for JavaScript. It does not run
+scalafix, and it changes no files: on a failure, run `make lint` and stage the result.
  
 ### Testing
 
@@ -149,8 +174,8 @@ The native jars, one per platform:
     make dist-jars
 
 A push to `trunk` starts the "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`). On each of the four
-platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar. It keeps no jar:
-the jars are published with a release ([Releases](#releases)).
+platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar. The jars are not kept:
+the jars are only published with a release ([Releases](#releases)).
 
 To skip the workflow for one push, put `[skip ci]` in the message of the last commit pushed:
 

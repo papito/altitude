@@ -1,14 +1,8 @@
 package altitude.core.util
 
 /**
- * A Triage subset as a search scope (`subset`): the assets with one Triage to-do. The cases are the four to-dos in their order,
- * which every list of them follows (the Triage summary's counts and sentences, a TODO row's badges), each with its name as shown
- * wherever it is (`label`, the subset's Results title, a badge's text) and its glyph (`glyph`, a badge's and the Results
- * title's). Only Triage offers a subset, but it narrows any view like a folder, Person, album or Location does.
- * `Const.search.subsets` in `static/js/constants.js` repeats the API values.
- *
- * The statements that read the to-dos of many assets at once (the Triage summary's counts, the TODO rows' badges) give each a
- * mask of them (`SearchQueries.todoMask`), with the subset's `bit` set for each it is in; [[TriageSubset.ofMask]] reads one back.
+ * Keep the API values in sync with `Const.search.subsets` in `static/js/constants.js`. Declaration order determines the display
+ * order and the mask bits consumed by [[TriageSubset.ofMask]].
  */
 enum TriageSubset(val apiValue: String, val label: String):
   /** In no folder or in the root folder, which counts as none */
@@ -27,11 +21,16 @@ enum TriageSubset(val apiValue: String, val label: String):
   def bit: Int = 1 << ordinal
 
   /**
-   * The to-do's glyph, its Font Awesome classes to follow `fas` in a `class` attribute: plain on a TODO row's badge, `slashed` on
-   * its Triage subset's Results title and empty state. `includes/todo_glyph` chooses them, a template so the style guide's scan
-   * counts their icons; the line breaks the template writes around them are left out here, so no caller handles them.
+   * Font Awesome 5 Free lacks slashed folder and marker glyphs, so the Results title overlays the slash from
+   * `css/includes/results_title.css`. The incognito glyph represents an unnamed Person.
    */
-  def glyph(slashed: Boolean = false): String = includes.html.todo_glyph(this, slashed).body.trim
+  def glyph(slashed: Boolean = false): String =
+    val slash = if slashed then " slashed" else ""
+    this match
+      case NoFolder => "fa-folder" + slash
+      case NoLocation => "fa-map-marker-alt" + slash
+      case UnknownPeople => "fa-user-secret"
+      case NoDateTaken => "fa-calendar-times"
 
 object TriageSubset:
   def fromApiValue(value: String): Option[TriageSubset] = TriageSubset.values.find(_.apiValue == value)

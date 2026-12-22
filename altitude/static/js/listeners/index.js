@@ -1,4 +1,5 @@
 import { registerFolderListeners } from "./folders.js"
+import { registerExternalFolderListeners } from "./external-folders.js"
 import { registerAlbumListeners } from "./albums.js"
 import { registerLocationListeners } from "./locations.js"
 import { registerPeopleListeners } from "./people.js"
@@ -14,6 +15,7 @@ import { registerEditListeners } from "./edit.js"
 
 export function registerAppEventListeners(app) {
     registerFolderListeners(app)
+    registerExternalFolderListeners(app)
     registerAlbumListeners(app)
     registerLocationListeners(app)
     registerPeopleListeners(app)

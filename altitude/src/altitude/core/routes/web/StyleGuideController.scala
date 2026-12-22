@@ -1,28 +1,17 @@
 package altitude.core.routes.web
 
-import cask.Request
 import cask.model.Response
 import java.nio.file.Path
-import org.slf4j.Logger
 
-import altitude.core.{ Const => C }
-import altitude.core.Api
 import altitude.core.App
-import altitude.core.DataScrubber
 import altitude.core.Environment
-import altitude.core.FieldConst
 import altitude.core.Urls
-import altitude.core.ValidationException
-import altitude.core.Validators.ApiRequestValidator
-import altitude.core.models.Repository
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.StyleGuideScan
 
 object StyleGuideController:
-  object Field:
-    val NAME = "name"
 
   /** Where styles are written, under the `altitude` module directory */
   def scanRoots(moduleDir: Path): Seq[Path] =
@@ -43,16 +32,11 @@ object StyleGuideController:
   )
 
 /** The style guide page and the source scan behind it. `App` registers these routes in dev only. */
-class StyleGuideController(using logger: Logger) extends BaseController:
-  import StyleGuideController.{ excludedFiles, scanRoots, Field }
-
-  private val prefix = "htmx/style-guide"
+class StyleGuideController extends BaseController:
+  import StyleGuideController.{ excludedFiles, scanRoots }
 
   // The working directory of a dev run is the repository root
   private val moduleDir = Path.of(Environment.ROOT_PATH, "altitude")
-
-  private val nameScrubber = DataScrubber(trim = List(Field.NAME))
-  private val nameValidator = ApiRequestValidator(required = List(Field.NAME))
 
   /** Scans the source tree on every request, so an edit shows on reload */
   @requireLogin()
@@ -78,55 +62,5 @@ class StyleGuideController(using logger: Logger) extends BaseController:
     val scan = StyleGuideScan.scan(scanRoots(moduleDir), excludedFiles)
     logger.debug(s"Style guide scanned ${scan.filesScanned} source files for the design tweaks panel")
     cask.Response(ujson.write(scan.toJson), 200, Seq(("Content-Type", "application/json")))
-
-  @requireLogin()
-  @cask.get(f"/$prefix/r/:repoId/dialogs/sample")
-  def showSampleDialog(repoId: String): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.style_guide_sample_dialog()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
-
-  /** The New library dialog in its name-taken error state, posting to the sample operation below rather than the create route */
-  @requireLogin()
-  @cask.get(Urls.StyleGuide.newLibraryDialog.path)
-  def showNewLibrarySample(repoId: String): Response[String] =
-    htmlResponse(
-      htmx.html.new_library_dialog(
-        fieldErrors = Map(Api.Field.Library.NAME -> C.Msg.Err.LIBRARY_NAME_TAKEN.format("client smith")),
-        formJson = ujson.Obj(Api.Field.Library.NAME -> "client  smith"),
-        postUrl = Urls.StyleGuide.newLibrary()
-      ))
-
-  /** Validates the name as the create route does, except for whether it is taken, and creates nothing */
-  @requireLogin()
-  @cask.post(Urls.StyleGuide.newLibrary.path)
-  def htmxSubmitNewLibrarySample(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = unscrubbedJson.get
-    val name = jsonIn.obj.get(Api.Field.Library.NAME).flatMap(_.strOpt).getOrElse("")
-
-    try Repository.validName(name)
-    catch
-      case ex: ValidationException =>
-        return dialogFormValidationResponse(
-          "<!doctype html>" + htmx.html.new_library_dialog(
-            fieldErrors = Map(Api.Field.Library.NAME -> ex.errors.getOrElse(FieldConst.Repository.NAME, ex.message)),
-            formJson = jsonIn,
-            postUrl = Urls.StyleGuide.newLibrary()
-          ))
-
-    cask.Response("", 200, Seq(("Content-Type", "text/html")))
-
-  /** Validates as a real dialog does and persists nothing */
-  @requireLogin()
-  @cask.post(Urls.StyleGuide.sample.path)
-  def htmxSubmitSample(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-
-    try nameValidator.validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        val payload = "<!doctype html>" + htmx.html.style_guide_sample_dialog(fieldErrors = validationException.errors.toMap)
-        return dialogFormValidationResponse(payload)
-
-    cask.Response("", 200, Seq(("Content-Type", "text/html")))
 
   initialize()

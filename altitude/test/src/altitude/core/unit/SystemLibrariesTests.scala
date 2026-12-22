@@ -17,7 +17,7 @@ import altitude.core.SystemLibraries
   private def linkError(library: String, missing: String): UnsatisfiedLinkError =
     UnsatisfiedLinkError(s"$cache/$library: $missing: cannot open shared object file: No such file or directory")
 
-  test("A GTK, ALSA or XCB library that OpenCV or FFmpeg cannot load is reported with the packages to install") {
+  test("Missing GTK, ALSA, or XCB libraries reported by OpenCV or FFmpeg come with installation instructions") {
 
     /**
      * Setup:
@@ -63,7 +63,7 @@ import altitude.core.SystemLibraries
     SystemLibraries.DEBIAN_T64_PACKAGES shouldBe "libgtk2.0-0t64 libasound2t64 libxcb1 libxcb-shm0"
   }
 
-  test("Any other failure, and any failure off Linux, is left to the start's own reason") {
+  test("Other errors and errors outside Linux keep their original startup messages") {
 
     /**
      * Setup:

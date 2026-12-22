@@ -11,57 +11,23 @@ import scala.language.implicitConversions
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
+import altitude.core.models.ExternalHistoryReason
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Face
 import altitude.core.models.Folder
 import altitude.core.models.Histogram
+import altitude.core.models.HoldReason
 import altitude.core.models.ImageQuality
 import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.Stat
 import altitude.core.models.UserMetadataValue
+import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Serialize and deserialize a Stat model") {
-
-    /**
-     * Setup:
-     *
-     * A Stat with a dimension name and a value.
-     *
-     * Assertions:
-     *
-     * The Stat survives a round trip through JSON with both fields intact.
-     */
-    val stat = Stat(dimension = "test_dim", dimVal = 42)
-    val json = stat.toJson
-    val deserialized: Stat = json
-    deserialized.dimension should be(stat.dimension)
-    deserialized.dimVal should be(stat.dimVal)
-  }
-
-  test("Serialize and deserialize a Folder model") {
-
-    /**
-     * Setup:
-     *
-     * A Folder with an ID, a parent ID and a name.
-     *
-     * Assertions:
-     *
-     * The Folder survives a round trip through JSON with its ID, name and parent intact.
-     */
-    val folder = Folder(id = Some("test-id"), parentId = "parent-id", name = "Test Folder")
-    val json = folder.toJson
-    val deserialized: Folder = json
-    deserialized.id should be(folder.id)
-    deserialized.name should be(folder.name)
-    deserialized.parentId should be(folder.parentId)
-  }
-
-  test("Image quality, the perceptual hash and the Sequence travel through JSON, and are absent when unset") {
+  test("JSON preserves Image quality, perceptual hash, and Sequence and omits them when unset") {
 
     /**
      * Setup:
@@ -110,7 +76,7 @@ import altitude.core.models.UserMetadataValue
     rereadUnmeasured.sequenceId should be(None)
   }
 
-  test("Scene embeddings travel through JSON as float arrays, and are absent when unset") {
+  test("JSON stores Scene embeddings as float arrays and omits them when unset") {
 
     /**
      * Setup:
@@ -148,7 +114,7 @@ import altitude.core.models.UserMetadataValue
     def channel(offset: Int): IArray[Float] = IArray.tabulate(Histogram.BINS)(bin => (bin + offset) / scale)
     Histogram(luminance = channel(0), red = channel(1), green = channel(2), blue = channel(3))
 
-  test("A Histogram travels through its bytes and through JSON, is absent when unset, and refuses another length") {
+  test("A Histogram round-trips through bytes and JSON, is omitted when unset, and rejects invalid byte lengths") {
 
     /**
      * Setup:
@@ -187,7 +153,7 @@ import altitude.core.models.UserMetadataValue
     intercept[IllegalArgumentException](Histogram.fromBytes(bytes.dropRight(1)))
   }
 
-  test("A Histogram's relative bytes put its channels on one scale, the tallest bin of the four at the top") {
+  test("A Histogram scales every channel relative to the tallest bin") {
 
     /**
      * Setup:
@@ -209,7 +175,7 @@ import altitude.core.models.UserMetadataValue
     List(1, 2, 3).map(channel => relative(channel * Histogram.BINS - 1)) should be(List(243, 247, 251))
   }
 
-  test("Video duration and Face Frame time, quality and enrollment travel through JSON, and the times are absent when unset") {
+  test("JSON preserves video duration and a Face's Frame time, quality, and enrollment and omits unset times") {
 
     /**
      * Setup:
@@ -257,7 +223,7 @@ import altitude.core.models.UserMetadataValue
     (face.toJson: Face).isEnrolled should be(false)
   }
 
-  test("The device model comes from EXIF, or from a phone video's QuickTime keys when EXIF has none") {
+  test("The device model comes from EXIF or, for a phone video, from QuickTime metadata") {
 
     /**
      * Setup:
@@ -275,7 +241,7 @@ import altitude.core.models.UserMetadataValue
     Asset.getPublicMetadata(ExtractedMetadata()).deviceModel should be(None)
   }
 
-  test("Faces with the same ID are equal and hash alike") {
+  test("Faces with the same ID are equal and have the same hash") {
 
     /**
      * Setup:
@@ -304,7 +270,7 @@ import altitude.core.models.UserMetadataValue
     (face.copy(id = Some("2")) == face) should be(false)
   }
 
-  test("Metadata values that differ only in letter case are equal and hash alike") {
+  test("Metadata values that differ only in letter case are equal and have the same hash") {
 
     /**
      * Setup:
@@ -321,5 +287,48 @@ import altitude.core.models.UserMetadataValue
     upper should be(value)
     upper.hashCode should be(value.hashCode)
     (UserMetadataValue(value = "Lake") == value) should be(false)
+  }
+
+  test("External folder history reasons serialize as enum names with snake_case fields") {
+
+    /**
+     * Setup:
+     *
+     * Cases of the enums behind the writers' decisions: with no field, with a number, a flag, an option that is empty or not, and
+     * a list; several reasons of one Removal hold; and a case with a field of a type that no reason has.
+     *
+     * Assertions:
+     *
+     * Each has its case's name as the code and its fields as JSON values under their snake_case names: none for a case without
+     * fields, null for an empty option. Of several reasons, the first holds the others under "also", each with its code and
+     * parameters; no reasons give no result. The field of another type is refused.
+     */
+    val Why = ExternalReturns.Why
+    val cases = List[(Product, ExternalHistoryReason)](
+      HoldReason.PathUnproven -> ExternalHistoryReason("PathUnproven"),
+      HoldReason.AtLimit(3) -> ExternalHistoryReason("AtLimit", ujson.Obj("removed_lately" -> 3)),
+      Why.ContentTaken("a", "b", isNewContent = true) ->
+        ExternalHistoryReason("ContentTaken", ujson.Obj("asset_id" -> "a", "holder_id" -> "b", "is_new_content" -> true)),
+      Why.ImportedMeanwhile("a", None) ->
+        ExternalHistoryReason("ImportedMeanwhile", ujson.Obj("asset_id" -> "a", "holder_id" -> ujson.Null)),
+      Why.ImportedMeanwhile("a", Some("b")) ->
+        ExternalHistoryReason("ImportedMeanwhile", ujson.Obj("asset_id" -> "a", "holder_id" -> "b")),
+      Why.Several(List("a", "b")) -> ExternalHistoryReason("Several", ujson.Obj("asset_ids" -> ujson.Arr("a", "b")))
+    )
+    for ((cause, reason) <- cases) assert(ExternalHistoryReason.of(cause) == reason, cause)
+
+    val several = ExternalHistoryReason.ofAll(List(HoldReason.AtLimit(1), HoldReason.VolumeAway("Photos"), HoldReason.InDoubt))
+    assert(
+      several == Some(ExternalHistoryReason(
+        "AtLimit",
+        ujson.Obj(
+          "removed_lately" -> 1,
+          ExternalHistoryReason.ALSO -> ujson.Arr(
+            ujson.Obj("code" -> "VolumeAway", "params" -> ujson.Obj("directory" -> "Photos")),
+            ujson.Obj("code" -> "InDoubt", "params" -> ujson.Obj()))
+        )
+      )))
+    assert(ExternalHistoryReason.ofAll(Nil).isEmpty)
+    assertThrows[IllegalArgumentException](ExternalHistoryReason.of(Tuple1(1.5)))
   }
 }

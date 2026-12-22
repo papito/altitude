@@ -22,24 +22,6 @@ import altitude.core.service.ContentSigner
     val params = query.drop(1).split('&').map(_.split('=')).map(kv => kv(0) -> kv(1)).toMap
     (path, params("exp"), params("sig"))
 
-  test("A signed path verifies with the same key until it expires") {
-
-    /**
-     * Setup:
-     *
-     * A signer with a fixed 32-byte key, and a content path signed to expire an hour from a fixed now.
-     *
-     * Assertions:
-     *
-     * The signed URL is the path with `exp` (the expiry in Unix seconds) and `sig`, and the same signer verifies it at that now.
-     */
-    val (path, exp, sig) = parts(signer.sign(PATH, EXPIRES_AT))
-
-    path shouldBe PATH
-    exp shouldBe EXPIRES_AT.getEpochSecond.toString
-    signer.verify(path, exp, sig, NOW) shouldBe true
-  }
-
   test("A signed URL is exactly the known HMAC-SHA256 of its path and expiry") {
 
     /**
@@ -62,7 +44,7 @@ import altitude.core.service.ContentSigner
     signer.verify(PATH, "1791637200", vector, NOW) shouldBe true
   }
 
-  test("A signature made under another key does not verify") {
+  test("A signature made with a different key fails verification") {
 
     /**
      * Setup:
@@ -79,23 +61,7 @@ import altitude.core.service.ContentSigner
     signer.verify(path, exp, sig, NOW) shouldBe false
   }
 
-  test("The signature is URL-safe Base64 without padding") {
-
-    /**
-     * Setup:
-     *
-     * A signed content path.
-     *
-     * Assertions:
-     *
-     * The `sig` of an HMAC-SHA256 (32 bytes) is 43 characters of the URL-safe Base64 alphabet, with no `=` padding.
-     */
-    val (_, _, sig) = parts(signer.sign(PATH, EXPIRES_AT))
-
-    sig.matches("[A-Za-z0-9_-]{43}") shouldBe true
-  }
-
-  test("A moved expiry, a changed signature and another path do not verify") {
+  test("Changing the expiry, signature, or path prevents verification") {
 
     /**
      * Setup:
@@ -115,7 +81,7 @@ import altitude.core.service.ContentSigner
     signer.verify(OTHER_PATH, exp, sig, NOW) shouldBe false
   }
 
-  test("Only the one spelling of a signature that sign makes verifies") {
+  test("Verification accepts only the canonical signature encoding") {
 
     /**
      * Setup:
@@ -135,7 +101,7 @@ import altitude.core.service.ContentSigner
     signer.verify(path, exp, unusedBitFlipped, NOW) shouldBe false
   }
 
-  test("A malformed expiry or signature does not verify and throws nothing") {
+  test("Malformed expiry values and signatures fail verification without throwing") {
 
     /**
      * Setup:

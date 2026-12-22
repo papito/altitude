@@ -1,10 +1,7 @@
 package altitude.core.models
 
-import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.LocalDateTime
-
-import altitude.core.Const
 
 /**
  * A directory on the server (`path`, absolute) scanned for one Library, importing the files that arrive. Files are sorted into
@@ -26,20 +23,11 @@ case class WatchFolder(
     createdAt: Option[LocalDateTime] = None,
     updatedAt: Option[LocalDateTime] = None)
   extends BaseModel
-
-object WatchFolder:
-  /**
-   * Whether a path, a Watch folder's or a file's under it, passes `Const.WatchFolder.MAX_PATH_BYTES` in UTF-8, past what its
-   * unique index takes on PostgreSQL. A UTF-16 unit is at most 3 bytes, so a short path is not encoded to tell.
-   */
-  def isPathTooLong(path: String): Boolean =
-    path.length * 3 > Const.WatchFolder.MAX_PATH_BYTES &&
-      path.getBytes(StandardCharsets.UTF_8).length > Const.WatchFolder.MAX_PATH_BYTES
+  with ScannedDirectory
 
 /** What an Admin enters to add or edit a Watch folder */
 case class WatchFolderSpec(name: String, path: String, destFolderId: Option[String] = None, deletesImported: Boolean = false)
 
-/** The status chip on a Watch folder's card */
 enum WatchFolderStatus(val label: String, val cssClass: String):
   case Watching extends WatchFolderStatus("Watching", "watching")
   case Paused extends WatchFolderStatus("Paused", "paused")
@@ -47,7 +35,9 @@ enum WatchFolderStatus(val label: String, val cssClass: String):
 
 /**
  * A Watch folder as the Import page's card shows it. `destination` is a folder path, none for Triage; `imported` and `failed`
- * count the files of its Imports in the Import history.
+ * count the files of its Imports in the Import history. `isKeeping` is whether it keeps for now imported files that it is to
+ * delete, as it cannot be told whether an External folder has them, and `heldUpBy` the deleted External folders among those, as
+ * no Library shows them any more.
  */
 case class WatchFolderCard(
     watchFolder: WatchFolder,
@@ -57,20 +47,43 @@ case class WatchFolderCard(
     lastScanAt: Option[Instant],
     isScanning: Boolean,
     imported: Int,
-    failed: Int)
+    failed: Int,
+    isKeeping: Boolean,
+    heldUpBy: List[DeletedExternalFolder])
+
+/**
+ * A deleted External folder, of any Library, that a Watch folder keeps imported files for: its `name`, its Library's where that
+ * is another one than the card's (`library`), and `restorableUntil` when its Recovery window ends, until which it can hold them
+ * up unless an Admin purges it now. None once it can be restored no more, as it was purged now or its window has ended: it holds
+ * them up only until its purge is done.
+ */
+case class DeletedExternalFolder(name: String, library: Option[String], restorableUntil: Option[LocalDateTime])
 
 /** What a Watch folder's memory holds of a file. Persist `dbValue`, never the enum name. */
 enum WatchFileState(val dbValue: String):
   /** Not read yet, or changed since: read once a scan finds the size and modified time a scan saw a rest period before */
   case Seen extends WatchFileState("seen")
 
-  /** Imported, or a duplicate: not read again */
+  /** Imported, or a duplicate: not read again until the file changes, or the Watch folder is told to delete */
   case Handled extends WatchFileState("handled")
 
-  /** Of an unsupported type, or an image or video that cannot be decoded: not read again until the file changes */
+  /**
+   * Imported, or a duplicate, and to be deleted from the directory once it is known that no External folder has it. Each scan has
+   * it looked at again until then, and before it goes whether the Library has its content still
+   */
+  case Imported extends WatchFileState("imported")
+
+  /**
+   * Of an unsupported type, or an image or video that cannot be decoded; or a file never to be deleted, as an External folder may
+   * have it, only an External asset has its content, or it is the matched asset's stored file itself. Not read again until the
+   * file changes or an Admin retries the failed files
+   */
   case Final extends WatchFileState("final")
 
-  /** Failed, with attempts left: read again by a later scan */
+  /**
+   * Failed, with attempts left: read again by a later scan. One whose folder has the name of an External folder is not counted an
+   * attempt, and waits for the name to be free.
+   */
   case Retry extends WatchFileState("retry")
 
   /** Out of attempts: left alone until the file changes or an Admin retries the failed files */
@@ -95,3 +108,6 @@ case class WatchFolderFile(
     lastSeenAt: Option[LocalDateTime] = None,
     createdAt: Option[LocalDateTime] = None)
   extends BaseModel
+  with ScannedFile:
+
+  override def directoryId: String = watchFolderId

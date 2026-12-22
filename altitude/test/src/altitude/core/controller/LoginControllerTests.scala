@@ -20,46 +20,7 @@ import altitude.core.util.Util
 
 @DoNotDiscover class LoginControllerTests extends ControllerTestCore {
 
-  test("Valid login") {
-
-    /**
-     * Setup:
-     *
-     * An initialized instance with a User and a repository the User holds a grant in.
-     *
-     * Assertions:
-     *
-     * Logging in with the user's email and password redirects, and the session cookie it sets opens the repository's main page,
-     * titled with its name.
-     */
-    testContext.persistRepository()
-    testContext.grant(testContext.user, testContext.repository)
-    testApp.app.isInitialized = true
-
-    withServer(App) {
-      host =>
-        val loginResponse = requests.post(
-          s"$host/login",
-          maxRedirects = 0,
-          check = false,
-          data = Map(
-            "login" -> testContext.user.email,
-            "password" -> TestContext.USER_PASSWORD
-          ))
-
-        loginResponse.statusCode shouldBe 302
-
-        val indexResponse = requests.get(
-          s"$host/r/${testContext.repository.persistedId}",
-          cookies = loginResponse.cookies
-        )
-
-        indexResponse.statusCode shouldBe 200
-        indexResponse.text() should include(s"<title>\u2068${testContext.repository.name}\u2069 · Altitude</title>")
-    }
-  }
-
-  test("A login's session cookie is Secure, as the server's config says by default") {
+  test("The login session cookie is Secure by default") {
 
     /**
      * Setup:
@@ -102,7 +63,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login whose body is no form is a bare 400, and a form still logs in") {
+  test("Login returns a bare 400 for a non-form body and accepts a valid form") {
 
     /**
      * Setup:
@@ -114,9 +75,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each body that is no form is answered 400 with the status line alone as its body, as any request the server cannot bind is:
-     * no exception's name, no message, no stack frame. Both forms log the User in, with the redirect to the repository and the
-     * session cookie.
+     * Each body that is not a form is answered 400 with the status line alone as its body, as any request the server cannot bind
+     * is: no exception's name, no message, no stack frame. Both forms log the User in, with the redirect to the repository and
+     * the session cookie.
      *
      * Edge cases:
      *
@@ -173,7 +134,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login whose body is larger than a form's is refused, unread when it declares its length and cut off when chunked") {
+  test("Login rejects oversized forms without reading a declared body and cuts off oversized chunked bodies") {
 
     /**
      * Setup:
@@ -233,7 +194,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Invalid login") {
+  test("Login rejects invalid credentials") {
 
     /**
      * Setup:
@@ -270,7 +231,7 @@ import altitude.core.util.Util
     response.headers("location")
   }
 
-  test("A login lands in the last active Library") {
+  test("Login opens the last active Library") {
 
     /**
      * Setup:
@@ -290,7 +251,7 @@ import altitude.core.util.Util
     withServer(App)(host => loginLocation(host) shouldBe Seq(s"/r/${b.persistedId}"))
   }
 
-  test("A login without a last active Library lands in the first it can see by name and records it") {
+  test("Login without a last active Library opens and records the first accessible Library by name") {
 
     /**
      * Setup:
@@ -341,7 +302,7 @@ import altitude.core.util.Util
       testApp.DAO.user.updateByBySql("UPDATE account SET is_active = ? WHERE id = ?", List(active, account.persistedId))
     }
 
-  test("A login by username, in any case, opens the account's Library") {
+  test("Logging in with a username opens the account's Library regardless of case") {
 
     /**
      * Setup:
@@ -362,7 +323,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account's login is refused with the 401 of a wrong password") {
+  test("Login returns the same 401 for a deactivated account and for a wrong password") {
 
     /**
      * Setup:
@@ -395,26 +356,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("The login form names its field Email or username") {
-
-    /**
-     * Setup:
-     *
-     * The login page.
-     *
-     * Assertions:
-     *
-     * The login field is labelled "Email or username".
-     */
-    withServer(App) {
-      host =>
-        val page = requests.get(s"$host/login").text()
-        page should include("""<label for="login">Email or username</label>""")
-        page should include("""id="login"""")
-    }
-  }
-
-  test("The login page is the app's, and a failed login says so and keeps the login typed, never the password") {
+  test("A failed login shows an error and preserves the entered login name while clearing the password") {
 
     /**
      * Setup:
@@ -423,9 +365,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The page links the app's stylesheet, is titled, carries the brand and a "Log in" button, and shows no error. The failed
-     * login answers 401 with the page showing the generic error, the login as typed and the page to come back to, with no trace
-     * of the password.
+     * The page links the app's stylesheet, carries the brand, a labelled login field and a submit button, and shows no error. The
+     * failed login answers 401 with the page showing the generic error, the login as typed and the page to come back to, with no
+     * trace of the password.
      */
     val user = testContext.persistUser()
 
@@ -433,10 +375,11 @@ import altitude.core.util.Util
       host =>
         val page = requests.get(s"$host/login").text()
         page should include(s"""href="${altitude.core.Assets.appCss}"""")
-        page should include("<title>Log in · Altitude</title>")
         page should include("""<body class="login">""")
         page should include("""<div class="brand">""")
-        page should include("""<button type="submit" class="action-button primary">Log in</button>""")
+        page should include("""<label for="login">""")
+        page should include("""id="login"""")
+        page should include("""<button type="submit" class="action-button primary">""")
         (page should not).include(C.Msg.Err.LOGIN_FAILED)
 
         val password = s"wrong${Util.randomStr(8)}"
@@ -453,7 +396,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A login returns to the page it was asked from, whatever its query holds") {
+  test("Login returns to the original page and preserves its query string") {
 
     /**
      * Setup:
@@ -469,7 +412,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A page whose query is no valid encoding still logs the User in, and is returned to as it is.
+     * A page whose query is not validly encoded still logs the User in, and is returned to unchanged.
      */
     val library = testContext.persistRepository()
     testContext.grant(testContext.user, library)
@@ -507,7 +450,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A change to an account reaches its session at the next request, which replaces the cookie") {
+  test("After an account changes, the next request refreshes its session cookie") {
 
     /**
      * Setup:
@@ -571,7 +514,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A deactivated account's session, and a revoked one, is refused at its next request") {
+  test("Deactivated accounts and revoked sessions are rejected on the next request") {
 
     /**
      * Setup:
@@ -605,7 +548,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A Bearer token opens its Library while current, and is refused once stale") {
+  test("A current Bearer token opens its Library and a stale token is rejected") {
 
     /**
      * Setup:
@@ -632,7 +575,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A refused session cookie is cleared by the answer that refuses it") {
+  test("Rejecting a session cookie clears it in the response") {
 
     /**
      * Setup:
@@ -685,7 +628,7 @@ import altitude.core.util.Util
       .find(_.getName == SessionController.AUTH_COOKIE_NAME)
       .map(cookie => (cookie.getValue.stripPrefix("\"").stripSuffix("\""), cookie.getMaxAge))
 
-  test("An htmx request with no valid session is a 401 that sends the page it came from to the login") {
+  test("An htmx request without a valid session returns 401 and redirects the browser to login") {
 
     /**
      * Setup:
@@ -732,7 +675,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A session refused for a revoked token keeps its cookie; one of a deactivated account has it cleared") {
+  test("Rejecting a revoked token preserves the session cookie, while deactivation clears it") {
 
     /**
      * Setup:

@@ -1,7 +1,7 @@
 /**
  * The TODO rows on the client: which metadata fields this browser shows, the TODO row's on until turned off
  * (`altitude/static/js/search-results/metadata-fields.js`), and when rows are read again, of which assets, in how many
- * requests (`altitude/static/js/search-results/todo-refresh.js`). The modules load behind a `window` stand-in, as
+ * requests (`altitude/static/js/search-results/row-refresh.js`). The modules load behind a `window` stand-in, as
  * `constants.js` sets `window.Const`, and the fields are remembered in a stand-in for `localStorage`. Run by
  * `make test-js`.
  */
@@ -14,8 +14,8 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { readShownFields, writeShownFields, TRIAGE_TODOS_FIELD } = await import(
     "../../altitude/static/js/search-results/metadata-fields.js"
 )
-const { ALL, NONE, batchesOf, createTodoRefresh } = await import(
-    "../../altitude/static/js/search-results/todo-refresh.js"
+const { ALL, NONE, createRowRefresh } = await import(
+    "../../altitude/static/js/search-results/row-refresh.js"
 )
 
 /** A stand-in for `localStorage`, holding `entries` */
@@ -32,7 +32,7 @@ function storage(entries = {}) {
 const LIST = Const.localStore.gridMetadataFields
 const HIDDEN = Const.localStore.hideTriageTodos
 
-test("With nothing kept, the TODO row's field is the one shown", () => {
+test("The TODO row is visible by default", () => {
     assert.deepEqual(readShownFields(storage()), [TRIAGE_TODOS_FIELD])
 })
 
@@ -51,13 +51,13 @@ test("A list saved before the TODO row existed leaves it on, and an older comma-
     assert.deepEqual(readShownFields(storage({ [LIST]: "42" })), [TRIAGE_TODOS_FIELD])
 })
 
-test("The TODO row turned off stays off, whatever the list names", () => {
+test("The TODO row stays hidden regardless of the field list when its switch is off", () => {
     assert.deepEqual(readShownFields(storage({ [LIST]: '["fileName"]', [HIDDEN]: "true" })), ["fileName"])
     // The key alone decides: a list naming the row's field does not turn it on
     assert.deepEqual(readShownFields(storage({ [LIST]: `["${TRIAGE_TODOS_FIELD}"]`, [HIDDEN]: "true" })), [])
 })
 
-test("Writing keeps the TODO row's field out of the list and sets its key only while it is off", () => {
+test("Saving preferences omits the TODO row from the field list and records its separate key only while hidden", () => {
     const kept = storage()
 
     writeShownFields(kept, new Set(["fileName"]))
@@ -71,12 +71,6 @@ test("Writing keeps the TODO row's field out of the list and sets its key only w
     assert.deepEqual(readShownFields(kept), ["fileName", TRIAGE_TODOS_FIELD])
 })
 
-test("Batches keep the order and hold at most the size", () => {
-    assert.deepEqual(batchesOf([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
-    assert.deepEqual(batchesOf([1, 2], 2), [[1, 2]])
-    assert.deepEqual(batchesOf([], 2), [])
-})
-
 // Lets the microtasks and promise callbacks queued so far run
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -88,7 +82,7 @@ function setUp({ loaded = [], batchSize = 3, on = true } = {}) {
     const reads = []
     const failures = []
     const state = { on }
-    const todoRefresh = createTodoRefresh({
+    const todoRefresh = createRowRefresh({
         isOn: () => state.on,
         assetIdsOf: (asked) => [...new Set(asked === ALL ? loaded : asked.filter((id) => loaded.includes(id)))],
         refresh: (assetIds) =>
@@ -101,7 +95,7 @@ function setUp({ loaded = [], batchSize = 3, on = true } = {}) {
     return { todoRefresh, reads, failures, state }
 }
 
-test("The asks of one task are one read of their assets together", async () => {
+test("Requests made in the same task are combined into one read", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b", "c"] })
 
     todoRefresh.ask(["a"])
@@ -112,7 +106,7 @@ test("The asks of one task are one read of their assets together", async () => {
     assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b"]])
 })
 
-test("An ask for every loaded cell takes in the others, each asset once", async () => {
+test("A request for every loaded cell absorbs narrower requests and reads each asset once", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b", "a", "c"], batchSize: 10 })
 
     todoRefresh.ask(["b"])
@@ -123,7 +117,7 @@ test("An ask for every loaded cell takes in the others, each asset once", async 
     assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b", "c"]])
 })
 
-test("Only assets with a cell are read, and with none left nothing is", async () => {
+test("Only assets with visible cells are read, and an empty grid sends no request", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a"] })
 
     todoRefresh.ask(["gone", "a"])
@@ -154,7 +148,7 @@ test("Many assets are read in batches, one request at a time, in order", async (
     assert.deepEqual(reads.at(-1).assetIds, ["g"])
 })
 
-test("An ask made while a read is out is read once that one lands, joined with every other ask made meanwhile", async () => {
+test("Requests made during a read are grouped into one read after it finishes", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b", "c"] })
 
     todoRefresh.ask(["a"])
@@ -170,7 +164,7 @@ test("An ask made while a read is out is read once that one lands, joined with e
     assert.deepEqual(reads.map((read) => read.assetIds), [["a"], ["b", "c"]])
 })
 
-test("A failed read is reported and the asks go on", async () => {
+test("A failed read is reported and queued refreshes continue", async () => {
     const { todoRefresh, reads, failures } = setUp({ loaded: ["a", "b", "c", "d"], batchSize: 2 })
 
     todoRefresh.ask()
@@ -191,7 +185,7 @@ for (const [name, none] of [
     ["NONE", NONE],
     ["An empty list", []],
 ]) {
-    test(`${name} asks for nothing, beside an ask for every loaded cell too`, async () => {
+    test(`${name} adds no IDs to a request, even alongside a request for every loaded cell`, async () => {
         const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
 
         todoRefresh.ask(none)
@@ -210,7 +204,7 @@ for (const [name, none] of [
     })
 }
 
-test("NONE keeps the assets asked for in the same task", async () => {
+test("NONE keeps requests for individual assets made in the same task", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
 
     todoRefresh.ask(["a"])
@@ -220,7 +214,7 @@ test("NONE keeps the assets asked for in the same task", async () => {
     assert.deepEqual(reads.map((read) => read.assetIds), [["a"]])
 })
 
-test("A read that gets no answer, as one whose time ran out, lets the asks made meanwhile go out", async () => {
+test("A timed-out read lets queued refresh requests continue", async () => {
     const { todoRefresh, reads, failures } = setUp({ loaded: ["a", "b"] })
 
     todoRefresh.ask(["a"])
@@ -236,7 +230,7 @@ test("A read that gets no answer, as one whose time ran out, lets the asks made 
     assert.deepEqual(reads.map((read) => read.assetIds), [["a"], ["b"]])
 })
 
-test("Nothing is asked while the refresh is off", async () => {
+test("Turning refresh off prevents new requests", async () => {
     const { todoRefresh, reads, state } = setUp({ loaded: ["a"], on: false })
 
     todoRefresh.ask(["a"])

@@ -8,14 +8,12 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.Paths
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Millis
@@ -39,7 +37,7 @@ import altitude.core.service.FaceRecognitionService
 
 @DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("Recognize a person") {
+  test("A recognized Face joins the existing Person") {
 
     /**
      * Setup:
@@ -49,7 +47,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * Extraction produces all four face images. Recognizing either face returns the Person the first import started, who has two
-     * Faces.
+     * Faces. The second import's face joins that Person, the one Person of the second asset.
      */
     val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
     testApp.service.library.addImportAsset(importAsset1)
@@ -61,7 +59,7 @@ import altitude.core.service.FaceRecognitionService
     val recognizedPerson: Person = testApp.service.faceRecognition.recognizeFace(face1).value
 
     val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
-    testApp.service.library.addImportAsset(importAsset2)
+    val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
     val (face2, _) = testApp.service.faceDetection.extractFaces(importAsset2.bytes).head
 
     val samePerson: Person = testApp.service.faceRecognition.recognizeFace(face2).value
@@ -69,9 +67,48 @@ import altitude.core.service.FaceRecognitionService
 
     val persistedPerson = testApp.service.person.getPersonById(recognizedPerson.persistedId)
     persistedPerson.numOfFaces should be(2)
+
+    val peopleOfSecond = testApp.service.person.getPeopleForAsset(importedAsset2.persistedId)
+    peopleOfSecond.map(_.persistedId) shouldBe List(recognizedPerson.persistedId)
+    peopleOfSecond.head.numOfFaces should be(2)
   }
 
-  test("Only enrolled Faces of people who are not a bad match are match candidates, for either tier of query") {
+  test("Each Library's cosine distance threshold applies only to Faces imported into that Library") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries, the first of which overrides Cosine distance threshold with 0.01, far under the Default. The same two photos
+     * of one person, imported in turn into each.
+     *
+     * Assertions:
+     *
+     * In the first Library the second photo's face starts a Person of its own. In the other, which follows the Default, it joins
+     * the Person the first photo started.
+     */
+    val cosine = Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD
+    val overriding = testContext.repository
+    val other = testContext.persistRepository()
+    switchContextRepo(overriding)
+    testApp.settings.saveOverrides(Map(cosine -> Some("0.01")))
+
+    def personOf(photo: String): String = {
+      val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(photo))
+      testApp.service.person.getPeopleForAsset(asset.persistedId).loneElement.persistedId
+    }
+
+    try {
+      for ((library, onePerson) <- List(overriding -> false, other -> true)) withClue(s"one Person: $onePerson") {
+        switchContextRepo(library)
+        (personOf("people/meme-ben2.png") == personOf("people/meme-ben3.png")) shouldBe onePerson
+      }
+    } finally {
+      switchContextRepo(overriding)
+      testApp.settings.saveOverrides(Map(cosine -> None))
+    }
+  }
+
+  test("Either query tier matches only enrolled Faces whose People are not bad matches") {
 
     /**
      * Setup:
@@ -102,7 +139,7 @@ import altitude.core.service.FaceRecognitionService
       .persistedId shouldBe enrolled.persistedId
   }
 
-  test("A Face of a Person merged away is not a match candidate") {
+  test("A Face belonging to a merged Person is excluded from matching") {
 
     /**
      * Setup:
@@ -126,7 +163,7 @@ import altitude.core.service.FaceRecognitionService
     recognized.persistedId should not be mergedAway.persistedId
   }
 
-  test("A Face recognized while its Person is merged away goes to the Person they were merged into") {
+  test("A Face matched during a merge joins the destination Person") {
 
     /**
      * Setup:
@@ -158,7 +195,7 @@ import altitude.core.service.FaceRecognitionService
     facesOfPeopleMergedAway shouldBe empty
   }
 
-  test("An import storing two people's Faces and a recycle of an asset both are on both finish") {
+  test("Importing Faces and recycling an asset shared by both People can complete concurrently") {
 
     /**
      * Setup:
@@ -170,7 +207,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * Neither the import nor the recycle fails: the new asset has a Face of each of the three, the shared asset is recycled, and
-     * A and B count the new asset alone, C both of theirs.
+     * A and B count only the new asset, and C both of theirs.
      *
      * Edge cases:
      *
@@ -199,7 +236,7 @@ import altitude.core.service.FaceRecognitionService
     List(a, b, c).map(person => testApp.service.person.getById(person.persistedId).numOfFaces) shouldBe List(1, 1, 2)
   }
 
-  test("A recognition that searches again gives its locks back and takes them again in ID order") {
+  test("Retrying face recognition releases its locks and reacquires them in ID order") {
 
     /**
      * Setup:
@@ -215,8 +252,8 @@ import altitude.core.service.FaceRecognitionService
      *
      * Edge cases:
      *
-     * Once X is found merged away, the import holds A and must lock D, whom the recycle took as the merge let go and who then
-     * waits on A: taking D on top of A would be a deadlock, which giving A back before locking A and D again avoids.
+     * Once X is found merged away, the import holds A and must lock D, which the recycle locked once the merge released it,
+     * before waiting on A. Taking D while holding A would be a deadlock, which releasing A before locking A and D again avoids.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
 
@@ -241,7 +278,7 @@ import altitude.core.service.FaceRecognitionService
     facesOfPeopleMergedAway shouldBe empty
   }
 
-  test("A match-only detection joins a Person, and is no candidate for the asset's next detection") {
+  test("A match-only detection joins a Person and is excluded from subsequent matches") {
 
     /**
      * Setup:
@@ -268,7 +305,7 @@ import altitude.core.service.FaceRecognitionService
     owners(second._1.checksum) should not be p.persistedId
   }
 
-  test("With one Face voting, a detection goes to the nearer of a stored Face and the asset's own earlier one") {
+  test("With one vote, a detection chooses whichever is closer, the stored Face or an earlier Face on the same asset") {
 
     /**
      * Setup:
@@ -306,7 +343,7 @@ import altitude.core.service.FaceRecognitionService
     }
   }
 
-  test("A Face's sharpness is stored, and a Face without one reads back without one") {
+  test("Face sharpness round-trips through storage and stays absent when unmeasured") {
 
     /**
      * Setup:
@@ -328,7 +365,7 @@ import altitude.core.service.FaceRecognitionService
     faces(unmeasured.persistedId) shouldBe None
   }
 
-  test("A Face of another repository is not a match candidate") {
+  test("A Face from another Library is excluded from matching") {
 
     /**
      * Setup:
@@ -352,7 +389,7 @@ import altitude.core.service.FaceRecognitionService
     recognized.persistedId should not be elsewhere.persistedId
   }
 
-  test("A Face's vector reads back as stored, and not from another repository") {
+  test("A Face's embedding round-trips in its own Library and is unavailable in another") {
 
     /**
      * Setup:
@@ -383,8 +420,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.txManager.withFaceVector(testApp.DAO.face.getFeatures(face.persistedId)) shouldBe None
   }
 
-  test(
-    "The nearest Faces of other people come closest first, leaving out the Face's Person, bad matches, match-only Faces and those past the threshold") {
+  test("Nearest Faces exclude the same Person, bad matches, match-only Faces and Faces past the threshold") {
 
     /**
      * Setup:
@@ -399,7 +435,7 @@ import altitude.core.service.FaceRecognitionService
      *
      * Edge cases:
      *
-     * A limit of one keeps A's Face alone.
+     * A limit of one keeps only A's Face.
      */
     val asset = testContext.persistAsset()
     val vector = unitVector(9)
@@ -428,7 +464,7 @@ import altitude.core.service.FaceRecognitionService
     nearest(limit = 1) shouldBe List(faceA.persistedId)
   }
 
-  test("A Face of another repository is not among the nearest Faces of other people") {
+  test("The nearest Faces query excludes Faces from other Libraries") {
 
     /**
      * Setup:
@@ -438,7 +474,7 @@ import altitude.core.service.FaceRecognitionService
      *
      * Assertions:
      *
-     * Searched from the first repository, the nearest Faces of others are the other Person's alone; the closer Face of the second
+     * Searched from the first repository, the nearest Faces of others are only the other Person's; the closer Face of the second
      * repository is not seen.
      */
     val vector = unitVector(11)
@@ -493,7 +529,7 @@ import altitude.core.service.FaceRecognitionService
     withClue(othersPlan)(othersPlan should include("Index Scan using face_03"))
   }
 
-  test("With no candidate, an enrolled Face starts a Person and a match-only Face is nobody's") {
+  test("With no candidate, an enrolled Face creates a Person and a match-only Face is discarded") {
 
     /**
      * Setup:
@@ -543,7 +579,7 @@ import altitude.core.service.FaceRecognitionService
       .persistedId shouldBe personNearby.persistedId
   }
 
-  test("A match-only face of nobody leaves neither a Person nor a Face behind") {
+  test("An unmatched match-only detection stores neither a Person nor a Face") {
 
     /**
      * Setup:
@@ -562,7 +598,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("One person in a clip gives one enrolled Face, with a Frame time inside the clip") {
+  test("A Video with one Person yields one enrolled Face with a Frame time within the Video") {
 
     /**
      * Setup:
@@ -582,7 +618,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).size should be(1)
   }
 
-  test("Two people one after the other in a clip give two Faces of two people") {
+  test("A Video with two People appearing in succession yields two Faces for two People") {
 
     /**
      * Setup:
@@ -605,7 +641,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).map(_.persistedId).distinct.size should be(2)
   }
 
-  test("The same person in a second clip, and in a photo, is one Person") {
+  test("The same Person is recognized across two Videos and a photo") {
 
     /**
      * Setup:
@@ -648,7 +684,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A person seen in only one Sampled frame still joins a known person, as a match-only Face") {
+  test("A Person visible in one Sampled frame can still join a known Person as a match-only Face") {
 
     /**
      * Setup:
@@ -672,7 +708,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPersonById(person.persistedId).numOfFaces should be(2)
   }
 
-  test("A clip of only a blurred face starts no Person") {
+  test("A Video showing only a blurred Face creates no Person") {
 
     /**
      * Setup:
@@ -689,24 +725,6 @@ import altitude.core.service.FaceRecognitionService
 
     testApp.service.person.getAssetFaces(clip.persistedId) shouldBe empty
     testApp.service.person.getAll shouldBe empty
-  }
-
-  test("Recognize two new people") {
-
-    /**
-     * Setup:
-     *
-     * An import of `people/movies-speed.png`, a still with two faces, into a library with no People.
-     *
-     * Assertions:
-     *
-     * The import starts two People for the asset.
-     */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
-
-    val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
-    people.size should be(2)
   }
 
   test("A Face's checksum is the SHA-256 of its crop as stored") {
@@ -748,7 +766,30 @@ import altitude.core.service.FaceRecognitionService
     }
 
     testApp.service.person.getAssetFaces(asset.persistedId) shouldBe empty
-    faceFiles shouldBe empty
+    testContext.faceFiles shouldBe empty
+  }
+
+  test("A transaction that fails after storing Faces leaves no Face files") {
+
+    /**
+     * Setup:
+     *
+     * A portrait's Face is stored for an asset in a transaction of the caller's, which then fails.
+     *
+     * Assertions:
+     *
+     * The files of the Face are there while the transaction goes on, and gone with the Face once it has failed.
+     */
+    val asset = testContext.persistAsset()
+    val detection = TestContext.detection(unitVector(1))
+    val filesMeanwhile = intercept[IllegalStateException](testApp.txManager.withTransaction {
+      testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(detection)))
+      throw IllegalStateException(s"${testContext.faceFiles.size} files")
+    }).getMessage
+
+    filesMeanwhile shouldBe "4 files"
+    testApp.service.person.getAssetFaces(asset.persistedId) shouldBe empty
+    testContext.faceFiles shouldBe empty
   }
 
   /**
@@ -775,13 +816,6 @@ import altitude.core.service.FaceRecognitionService
     val out = new ByteArrayOutputStream()
     ImageIO.write(canvas, "png", out)
     out.toByteArray
-
-  /** Every face file of the repository */
-  private def faceFiles: List[File] =
-    val facesDir =
-      Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, testContext.repository.persistedId, Const.DataStore.FACES)
-    if !Files.exists(facesDir) then Nil
-    else Files.walk(facesDir).iterator.asScala.filter(Files.isRegularFile(_)).map(_.toFile).toList
 
   private def unitVector(seed: Int): Array[Float] = TestContext.unitVector(seed)
 

@@ -61,7 +61,7 @@ import altitude.core.util.ImportParallelism
     appender.list.asScala.toSeq.filter(_.getLevel == Level.WARN).map(_.getFormattedMessage)
   }
 
-  test("Prod reads the config file ALTITUDE_CONFIG names") {
+  test("Production reads the config file specified by ALTITUDE_CONFIG") {
 
     /**
      * Setup:
@@ -95,7 +95,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A config file ALTITUDE_CONFIG names that does not exist fails the start") {
+  test("Startup fails when ALTITUDE_CONFIG specifies a missing file") {
 
     /**
      * Setup:
@@ -122,7 +122,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("With no ALTITUDE_CONFIG, prod reads application.conf in the jar's folder, and the defaults when there is none") {
+  test("Without ALTITUDE_CONFIG, production reads application.conf next to the jar or falls back to defaults") {
 
     /**
      * Setup:
@@ -163,7 +163,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("Dev reads application-dev.conf in its root, whatever ALTITUDE_CONFIG says") {
+  test("Development reads application-dev.conf from its root regardless of ALTITUDE_CONFIG") {
 
     /**
      * Setup:
@@ -192,7 +192,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A variable wins over a key of the config file, and a key of the file over reference.conf") {
+  test("Environment variables override the config file, which overrides reference.conf") {
 
     /**
      * Setup:
@@ -229,7 +229,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("Each variable of the configuration sets its key") {
+  test("Each configuration variable sets its corresponding key") {
 
     /**
      * Setup:
@@ -295,7 +295,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A variable that is not set leaves the file's key as the file has it") {
+  test("An unset environment variable preserves the config file value") {
 
     /**
      * Setup:
@@ -336,7 +336,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A config file that cannot be parsed fails the start") {
+  test("An invalid config file stops startup") {
 
     /**
      * Setup:
@@ -356,7 +356,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("An absolute fs.data.dir is the Data directory as it is, and a relative one is under the jar's folder") {
+  test("Relative Data directory paths resolve beside the jar and absolute paths are used as given") {
 
     /**
      * Setup:
@@ -385,7 +385,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("PostgreSQL with an empty password fails the start, naming ALTITUDE_DB_POSTGRES_PASSWORD") {
+  test("An empty PostgreSQL password stops startup and names ALTITUDE_DB_POSTGRES_PASSWORD") {
 
     /**
      * Setup:
@@ -419,7 +419,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("A server port that is no port number fails the start, naming ALTITUDE_PORT") {
+  test("An invalid server port stops startup and names ALTITUDE_PORT") {
 
     /**
      * Setup:
@@ -429,12 +429,12 @@ import altitude.core.util.ImportParallelism
      *
      * Assertions:
      *
-     * A number from 1 to 65535 is the port, the variable's text read as a number. Every other value throws, naming the config
+     * A number from 0 to 65535 is the port, the variable's text read as a number. Every other value throws, naming the config
      * key, the value as it was given and the variable to set.
      *
      * Edge cases:
      *
-     * The ends of the range pass. 0, which would have the server pick a port nobody knows, is refused, as is 65536.
+     * The ends of the range pass: 0 asks the system for any free port. -1 and 65536 are refused.
      */
     withRoot {
       root =>
@@ -442,11 +442,11 @@ import altitude.core.util.ImportParallelism
           Altitude.serverPortOf(Altitude.loadConfig(PROD, Map("ALTITUDE_PORT" -> value), root.toString))
 
         portOf("9090") shouldBe 9090
-        portOf("1") shouldBe 1
+        portOf("0") shouldBe 0
         portOf("65535") shouldBe 65535
         Altitude.serverPortOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe 8080
 
-        Seq("eighty-eighty", "", "80.5", "0", "-1", "65536").foreach {
+        Seq("eighty-eighty", "", "80.5", "-1", "65536").foreach {
           value =>
             withClue(s"[$value]: ") {
               val failure = the[IllegalStateException] thrownBy portOf(value)
@@ -458,7 +458,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("An empty host or Data directory fails the start, naming its variable") {
+  test("An empty host or Data directory stops startup and names the environment variable") {
 
     /**
      * Setup:
@@ -504,7 +504,7 @@ import altitude.core.util.ImportParallelism
     }
   }
 
-  test("SQLite on a network share, a host folder shared into a container or a FUSE mount is warned about") {
+  test("SQLite warns about network shares, host directories mounted into containers, and FUSE mounts") {
 
     /**
      * Setup:

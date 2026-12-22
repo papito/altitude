@@ -14,7 +14,7 @@ import altitude.core.models.CurationSet
 import altitude.core.models.ExposureMeasure
 import altitude.core.models.Face
 import altitude.core.models.ImageQuality
-import altitude.core.models.Settings
+import altitude.core.models.LibrarySettings
 
 /**
  * Sorts the frames of a Curation set into Bundles, notices and Contenders. Pure, and run when a set is read: nothing is stored,
@@ -32,7 +32,7 @@ object CurationRule:
    */
   private val SIMILAR_SIZE_FACTOR = 2.0
 
-  def assess(frames: List[CurationFrame], settings: Settings): CurationSet =
+  def assess(frames: List[CurationFrame], settings: LibrarySettings): CurationSet =
     val inCaptureOrder = frames.sorted(captureOrder)
     val darkNotice = noticeOf(BundleKind.TooDark, inCaptureOrder.map(absoluteDark(_, settings)))
     val brightNotice = noticeOf(BundleKind.TooBright, inCaptureOrder.map(absoluteBright(_, settings)))
@@ -74,7 +74,8 @@ object CurationRule:
 
   /**
    * Capture order, undated frames last, then import time and ID, so the order is stable and an undated Sequence shows as uploaded
-   * rather than by random IDs. `AssetDao.sequenceFramesStatement` must sort the same way, since it cuts a window.
+   * rather than by random IDs. `AssetDao.sequenceFramesStatement`, which cuts a window, and the queue's cover in
+   * `sequencesToCurateStatement` must sort the same way.
    */
   private val captureOrder: Ordering[CurationFrame] =
     given Ordering[LocalDateTime] = Ordering.fromLessThan(_.isBefore(_))
@@ -90,7 +91,7 @@ object CurationRule:
       frame: CurationFrame,
       others: List[CurationFrame],
       sequenceMates: List[CurationFrame],
-      settings: Settings): List[CurationReason] =
+      settings: LibrarySettings): List[CurationReason] =
     val belowBest = for
       (person, faces) <- facesByPerson(frame)
       quality = faces.map(_.quality).max
@@ -119,7 +120,7 @@ object CurationRule:
       frame: CurationFrame,
       others: List[CurationFrame],
       sequenceMates: List[CurationFrame],
-      settings: Settings): List[CurationReason] =
+      settings: LibrarySettings): List[CurationReason] =
     val ratio = settings.curationBlurRatio
     val comparablePeople = for
       (person, faces) <- facesByPerson(frame)
@@ -143,7 +144,7 @@ object CurationRule:
         if quality.sharpness < ratio * sharpest
       yield FrameSharpness(quality.sharpness, sharpest)).toList
 
-  private def absoluteDark(frame: CurationFrame, settings: Settings): List[Exposure] =
+  private def absoluteDark(frame: CurationFrame, settings: LibrarySettings): List[Exposure] =
     exposureReadings(frame) {
       quality =>
         List(
@@ -154,7 +155,7 @@ object CurationRule:
         )
     }
 
-  private def absoluteBright(frame: CurationFrame, settings: Settings): List[Exposure] =
+  private def absoluteBright(frame: CurationFrame, settings: LibrarySettings): List[Exposure] =
     exposureReadings(frame) {
       quality =>
         List(
@@ -169,7 +170,10 @@ object CurationRule:
     frame.asset.imageQuality.toList.flatMap(tests(_).flatten)
 
   /** The frame's luminance when it is at least the gap farther from the target than its Sequence's nearest frame */
-  private def luminanceGap(frame: CurationFrame, sequenceMates: List[CurationFrame], settings: Settings): Option[LuminanceGap] =
+  private def luminanceGap(
+      frame: CurationFrame,
+      sequenceMates: List[CurationFrame],
+      settings: LibrarySettings): Option[LuminanceGap] =
     for
       quality <- frame.asset.imageQuality
       nearest <- sequenceMates.flatMap(_.asset.imageQuality).map(_.luminance).minByOption(distanceFromTarget)

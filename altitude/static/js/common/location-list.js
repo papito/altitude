@@ -24,7 +24,8 @@ import {
     buildModalTriggerCtrl,
     buildNoMenuCell,
 } from "./context-menu-markup.js"
-import { ModalHost } from "./modal.js"
+import { focusBack, keepFocusWithin } from "./focus.js"
+import { isDialogOpenedByPointer, ModalHost } from "./modal.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { markTriagedRow } from "./triaged-row.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
@@ -125,11 +126,12 @@ export function focusAddLocationControlIfFocusLost() {
         return
     }
 
-    document
-        .querySelector(
+    focusBack(
+        document.querySelector(
             "#locationActions:not([hidden]) button, #noLocations:not([hidden]) button",
-        )
-        ?.focus()
+        ),
+        isDialogOpenedByPointer(),
+    )
 }
 
 // ─── rendering ──────────────────────────────────────────────────────────────
@@ -156,7 +158,7 @@ function _render(locations, repoId) {
     // Snapshot only now: expansion or focus may have changed while the fetch was in flight (a
     // dialog returns focus to a menu control as its operation completes)
     const expandedIds = _getExpandedCategoryIds(container)
-    const focusedId = _getFocusedListControlId(container)
+    const refocus = keepFocusWithin(container)
 
     container.replaceChildren(..._buildNodes(locations, repoId))
     _ensureAddControls(repoId)
@@ -175,9 +177,7 @@ function _render(locations, repoId) {
 
     _applyViewedLocation()
 
-    if (focusedId) {
-        document.getElementById(focusedId)?.focus()
-    }
+    refocus()
 }
 
 /**
@@ -266,12 +266,6 @@ function _getExpandedCategoryIds(container) {
     return [...container.querySelectorAll(`.location.category[${EXPANDED}]`)]
         .map((el) => el.dataset.locationId)
         .filter(Boolean)
-}
-
-function _getFocusedListControlId(container) {
-    const activeEl = document.activeElement
-
-    return container.contains(activeEl) && activeEl.id ? activeEl.id : null
 }
 
 function _applyViewedLocation() {

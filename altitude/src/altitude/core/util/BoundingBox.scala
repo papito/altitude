@@ -20,6 +20,8 @@ case class BoundingBox(south: Double, west: Double, north: Double, east: Double)
 
 object BoundingBox:
 
+  val WORLD: BoundingBox = BoundingBox(south = -90, west = -180, north = 90, east = 180)
+
   /** Parses `south,west,north,east`; an `IllegalArgumentException` says what is wrong with it */
   def parse(text: String): BoundingBox =
     val parts = text.split(",", -1).map(_.trim)

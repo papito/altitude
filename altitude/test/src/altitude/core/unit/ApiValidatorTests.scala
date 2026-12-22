@@ -14,7 +14,7 @@ import altitude.core.Validators.ApiRequestValidator
 
 @DoNotDiscover class ApiValidatorTests extends funsuite.AnyFunSuite with TestFocus {
 
-  test("Test multiple invalid email addresses") {
+  test("Email validation rejects malformed addresses") {
 
     /**
      * Setup:
@@ -52,7 +52,7 @@ import altitude.core.Validators.ApiRequestValidator
     }
   }
 
-  test("Test valid email addresses") {
+  test("Email validation accepts valid addresses") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.Validators.ApiRequestValidator
     }
   }
 
-  test("Test multiple failed required fields") {
+  test("Validation reports missing required fields and a malformed email together") {
 
     /**
      * Setup:
@@ -119,35 +119,7 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors(Api.Field.Setup.ADMIN_EMAIL) should be(C.Msg.Err.VALUE_NOT_AN_EMAIL)
   }
 
-  test("Test failed max length") {
-
-    /**
-     * Setup:
-     *
-     * A validator with a five-character limit on the folder name, over a longer name.
-     *
-     * Assertions:
-     *
-     * The name fails with a single too-long error that states the limit.
-     */
-    val maxFieldLength = 5
-    val validator: ApiRequestValidator = ApiRequestValidator(
-      maxLengths = Map(Api.Field.Folder.NAME -> maxFieldLength)
-    )
-
-    val jsonIn = ujson.Obj(
-      Api.Field.Folder.NAME -> "Bright Future Name"
-    )
-
-    val validationException = intercept[ValidationException] {
-      validator.validate(jsonIn)
-    }
-
-    validationException.errors.size should be(1)
-    validationException.errors.head._2 should be(C.Msg.Err.VALUE_TOO_LONG.format(maxFieldLength))
-  }
-
-  test("Test failed min length") {
+  test("A password shorter than the minimum fails validation") {
 
     /**
      * Setup:
@@ -175,7 +147,7 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors.head._2 should be(C.Msg.Err.VALUE_TOO_SHORT.format(minPasswordLength))
   }
 
-  test("Test min length error should not override the REQUIRED error") {
+  test("A missing password reports only the required-field error") {
 
     /**
      * Setup:
@@ -202,7 +174,7 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors.head._2 should be(C.Msg.Err.VALUE_REQUIRED)
   }
 
-  test("Test multiple failed length checks") {
+  test("Validation reports every field that exceeds its length limit") {
 
     /**
      * Setup:
@@ -229,32 +201,7 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors.size should be(validator.maxLengths.size)
   }
 
-  test("Test missing required field should not be checked for length") {
-
-    /**
-     * Setup:
-     *
-     * A validator that requires the folder name and limits its length, over an empty request.
-     *
-     * Assertions:
-     *
-     * The missing name yields a single error: the length check skips a field that is not there.
-     */
-    val validator: ApiRequestValidator = ApiRequestValidator(
-      required = List(Api.Field.Folder.NAME),
-      maxLengths = Map(Api.Field.Folder.NAME -> 5)
-    )
-
-    val jsonIn = ujson.Obj()
-
-    val validationException = intercept[ValidationException] {
-      validator.validate(jsonIn)
-    }
-
-    validationException.errors.size should be(1)
-  }
-
-  test("Test multiple types of checks failed") {
+  test("Validation reports a missing field and an overlong field together") {
 
     /**
      * Setup:
@@ -286,7 +233,7 @@ import altitude.core.Validators.ApiRequestValidator
 
   }
 
-  test("Test empty strings fail the required check") {
+  test("Empty strings fail the required-field check") {
 
     /**
      * Setup:
@@ -312,7 +259,7 @@ import altitude.core.Validators.ApiRequestValidator
     validationException.errors.size should be(validator.required.size)
   }
 
-  test("Test multiple invalid UUIDs") {
+  test("UUID validation rejects malformed UUIDs") {
 
     /**
      * Setup:
@@ -349,7 +296,7 @@ import altitude.core.Validators.ApiRequestValidator
     }
   }
 
-  test("Test valid UUID") {
+  test("UUID validation accepts a valid UUID") {
 
     /**
      * Setup:

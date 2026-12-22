@@ -1,5 +1,6 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { Const } from "../../constants.js"
+import { dropRepeat } from "../../common/held-key.js"
 
 /**
  * The button that moves assets out of Triage (`#sortOutOfTriage`, first in Triage's row): what it
@@ -59,15 +60,7 @@ export function sortOutOfTriage() {
             this.$dispatch(Const.events.sortOutOfTriageRequested)
         },
 
-        /**
-         * A held key presses the button once: each repeat of its key down is cancelled, so a held
-         * Enter clicks nothing more, for the same reason as a double click's later clicks are
-         * dropped. Every key press counts no clicks, so `request` cannot tell a repeat by itself.
-         */
-        dropRepeat(event) {
-            if (event.repeat) {
-                event.preventDefault()
-            }
-        },
+        // A held Enter clicks once, for the same reason as a double click's later clicks are dropped
+        dropRepeat,
     }
 }
