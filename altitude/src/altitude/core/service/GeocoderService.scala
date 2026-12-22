@@ -57,7 +57,10 @@ class GeocoderService(settings: () => ServerSettings):
     logger.debug(s"Geocoding [$query]")
     val response =
       try client.send(request, HttpResponse.BodyHandlers.ofString())
-      catch case e: Exception => throw GeocoderException(s"The geocoder could not be reached: ${e.getMessage}")
+      catch
+        case e: Exception =>
+          logger.warn(s"The geocoder at [$url] could not be reached", e)
+          throw GeocoderException("The geocoder could not be reached")
 
     if response.statusCode != 200 then throw GeocoderException(s"The geocoder answered ${response.statusCode}")
 

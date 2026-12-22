@@ -566,7 +566,7 @@ Opens from "Add location" in the Locations tab, or "Add your first location" whe
 - Under Category: the reason the category is refused, or that it is no longer there.
 - Under the map: Place the pin on the map
 
-**Snackbar:** "Place search failed: {error}". Where the name was a Triaged Location's: "“{name}” is now in Browse with the same pin and Category." or "“{name}” is now in Browse at the top level, with the same pin."
+**Snackbar:** "Place search failed: {error}", where {error} is "The geocoder could not be reached", "The geocoder answered {status}" or "The geocoder did not answer with a list of places". Where the name was a Triaged Location's: "“{name}” is now in Browse with the same pin and Category." or "“{name}” is now in Browse at the top level, with the same pin."
 
 ### Add category
 

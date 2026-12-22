@@ -1,7 +1,11 @@
 package altitude.core.unit
 
+import altitude.test.LogCapture
 import altitude.test.NominatimStub
+import altitude.test.TestFocus
 import altitude.test.TestSettings
+import ch.qos.logback.classic.Level
+import java.net.ServerSocket
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.DoNotDiscover
 import org.scalatest.OptionValues
@@ -19,7 +23,7 @@ import altitude.core.service.GeocoderService
  * The geocoder proxy against a local Nominatim-compatible stub, with no network: the Setting gate, the request it sends (with the
  * identifying `User-Agent` Nominatim's policy asks for), and what it makes of the answer.
  */
-@DoNotDiscover class GeocoderServiceTests extends AnyFunSuite with BeforeAndAfterAll with OptionValues {
+@DoNotDiscover class GeocoderServiceTests extends AnyFunSuite with BeforeAndAfterAll with OptionValues with TestFocus {
 
   private val stub = NominatimStub()
 
@@ -142,5 +146,30 @@ import altitude.core.service.GeocoderService
     intercept[GeocoderException] {
       GeocoderService(settings(enabled = true)).search("Paris")
     }
+  }
+
+  test("An unreachable geocoder fails the search in fixed words and logs the cause at WARN") {
+
+    /**
+     * Setup:
+     *
+     * A geocoder URL on a port nothing listens on.
+     *
+     * Assertions:
+     *
+     * The search fails with a GeocoderException whose message, which the map shows, holds nothing of the cause; the cause is
+     * logged at WARN with its stack.
+     */
+    val closedPort = { val socket = ServerSocket(0); try socket.getLocalPort finally socket.close() }
+    val unreachable =
+      TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> s"http://localhost:$closedPort")).server
+
+    val (error, logged) = LogCapture.capturing(classOf[GeocoderService]) {
+      intercept[GeocoderException](GeocoderService(() => unreachable).search("Paris"))
+    }
+
+    val warned = logged.filter(_.getLevel == Level.WARN).flatMap(event => Option(event.getThrowableProxy))
+    warned should have size 1
+    (error.getMessage should not).include(String.valueOf(warned.head.getMessage))
   }
 }
