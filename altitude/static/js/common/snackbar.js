@@ -1,11 +1,13 @@
 /**
  * The snackbar: short plain-text outcome messages in two stacks. Errors (top center) stay until
- * dismissed; successes and warnings (bottom left) dismiss themselves after 3 s and 6 s, with timers
- * that pause while the pointer or focus is in the stack or the document is hidden.
+ * dismissed; successes and warnings (bottom left) dismiss themselves after 3 s and 6 s, or 10 s with
+ * an action, such as Undo, with timers that pause while the pointer or focus is in the stack or the
+ * document is hidden.
  *
  * Each stack holds three messages; a fourth dismisses the oldest. A message equal to one in its
- * stack is not added: that one counts it (`×n`) and restarts its timer. Stacks are
- * `popover="manual"` so they paint in the top layer, above the modal hosts and the map.
+ * stack is not added: that one counts it (`×n`) and restarts its timer. Where either has an action
+ * the new one replaces it, so the action shown is the latest. Stacks are `popover="manual"` so they
+ * paint in the top layer, above the modal hosts and the map.
  *
  * Screen readers hear messages through hidden live regions, not the stacks. `x-trap.inert` hides
  * everything outside an active trapped host, so while one is active the message goes into that
@@ -21,6 +23,8 @@ const lifetimes = {
     warning: 6000,
     error: null,
 }
+
+const ACTION_LIFETIME_MS = 10000
 
 // The icon of each type, so a message's type is not given by its color alone
 const icons = {
@@ -54,7 +58,7 @@ document.addEventListener("visibilitychange", syncTimers)
 
 export function createSnackbarStore() {
     return {
-        // Every message, in arrival order: { id, type, message, count, leaving }
+        // Every message, in arrival order: { id, type, message, action, count, leaving }
         items: [],
 
         get errors() {
@@ -65,7 +69,7 @@ export function createSnackbarStore() {
             return this.items.filter((item) => !isError(item.type))
         },
 
-        add(type, message) {
+        add(type, message, action = null) {
             console.debug(`Snackbar ${type}: ${message}`)
 
             const repeat = this.items.find(
@@ -74,17 +78,21 @@ export function createSnackbarStore() {
                     item.message === message &&
                     !item.leaving,
             )
-            if (repeat) {
+            if (repeat && !repeat.action && !action) {
                 repeat.count++
                 startTimer(repeat, () => this.dismiss(repeat.id))
                 announce(type, message, repeat.count)
                 return
+            }
+            if (repeat) {
+                this.dismiss(repeat.id)
             }
 
             const item = {
                 id: ++lastId,
                 type,
                 message,
+                action,
                 count: 1,
                 leaving: false,
             }
@@ -99,12 +107,27 @@ export function createSnackbarStore() {
                 this.dismiss(staying[0].id)
             }
 
-            announce(type, message, 1)
+            announce(
+                type,
+                action ? `${message}. ${action.label} is available` : message,
+                1,
+            )
+        },
+
+        /** Runs the message's action and dismisses it. A second press, as it fades out, does nothing */
+        act(id, button = null) {
+            const item = this.items.find((other) => other.id === id)
+            if (!item || item.leaving) {
+                return
+            }
+
+            this.dismiss(id, button)
+            item.action.run()
         },
 
         /**
-         * Fades the message out, then removes it. `button` is the clicked dismiss button: if it has
-         * focus, focus moves to a neighbour so a keyboard user stays in the stack.
+         * Fades the message out, then removes it. `button` is its clicked button: if it has focus,
+         * focus moves to a neighbour so a keyboard user stays in the stack.
          */
         dismiss(id, button = null) {
             const item = this.items.find((other) => other.id === id)
@@ -168,6 +191,10 @@ export function createSnackbarStore() {
             return `×${item.count}`
         },
 
+        actionLabelOf(item) {
+            return item.action?.label
+        },
+
         // A stack's `x-effect`: a leaving message keeps the stack shown
         syncStack(el, messages) {
             const isOpen = el.matches(":popover-open")
@@ -209,7 +236,7 @@ function isError(type) {
 
 /** Starts the full lifetime over; while timers are held, the new one waits for them to resume */
 function startTimer(item, onExpire) {
-    const lifetime = lifetimes[item.type]
+    const lifetime = item.action ? ACTION_LIFETIME_MS : lifetimes[item.type]
     if (!lifetime) {
         return
     }
@@ -272,11 +299,13 @@ function releaseStaleHolds(noticeCount) {
     syncTimers()
 }
 
-// The next staying message's button, else the previous one's; with neither, focus stays put
+// The dismiss button of the next staying message, else of the previous one; with neither, focus stays put
 function focusNeighbourOf(button) {
     const stack = button.closest(".snackbar-stack")
     const buttons = [...stack.querySelectorAll(STAYING_DISMISS_SELECTOR)]
-    const index = buttons.indexOf(button)
+    const index = buttons.indexOf(
+        button.closest(".snackbar").querySelector(".snackbar-dismiss"),
+    )
 
     const neighbour = buttons[index + 1] ?? buttons[index - 1]
     neighbour?.focus()
@@ -319,7 +348,7 @@ function findAnnouncer(politeness) {
     return regions.find((el) => !isInModalHost(el)) ?? null
 }
 
-function _showSnackbar({ type = "success", message }) {
+function _showSnackbar({ type = "success", message, action }) {
     const store = Alpine.store(Const.state.snackbar)
     if (!store) {
         console.warn(
@@ -328,7 +357,7 @@ function _showSnackbar({ type = "success", message }) {
         return
     }
 
-    store.add(type, message)
+    store.add(type, message, action)
 }
 
 /** For a message that shows no snackbar, such as what Select all selected */
@@ -336,8 +365,9 @@ export function announcePolitely(message) {
     announce("success", message, 1)
 }
 
-export function showSuccessSnackBar(message) {
-    _showSnackbar({ message: message })
+/** Optional `action`: its button's `label`, and `run()`, called at most once */
+export function showSuccessSnackBar(message, action) {
+    _showSnackbar({ message, action })
 }
 
 export function showWarningSnackBar(message) {

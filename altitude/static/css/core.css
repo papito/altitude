@@ -1629,6 +1629,19 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     white-space: nowrap;
 }
 
+/* A link's underline on the message's own color, which reads on each type's fill */
+.snackbar-action {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--font-weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: var(--space-1);
+    cursor: pointer;
+}
+
 /* The close control's look (.close-modal), a step smaller */
 .snackbar-dismiss {
     padding: 0 var(--space-2);

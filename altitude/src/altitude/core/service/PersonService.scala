@@ -53,6 +53,20 @@ object PersonService:
   /** The nearest Faces read to find them: more than the people wanted, as one Person's Faces come several deep */
   private val SUGGESTION_CANDIDATES = 20
 
+  /** The most people suggested for a merge at once */
+  private val MERGE_SUGGESTIONS = 5
+
+  /** How many nearest Faces supply the people to compare, instead of the whole Library */
+  private val MERGE_SUGGESTION_CANDIDATES = 200
+
+  /** The most Faces that show a compared person, the cover among them */
+  private val FACES_COMPARED = 3
+
+  /** A person as shown beside another, with their best Faces besides the cover */
+  case class ComparedPerson(person: Person, otherFaces: List[Face])
+
+  case class MergeSuggestions(viewed: ComparedPerson, suggested: List[ComparedPerson])
+
   /** A live Person by ID, or a name, which may create the Person */
   enum FaceTarget:
     case ExistingPerson(personId: String)
@@ -560,6 +574,59 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       val leftOut = suggested.map(_.persistedId).toSet ++ face.map(_.personId.get)
       AssignablePeople(suggested, getAssignable.filterNot(person => leftOut.contains(person.persistedId)))
     }
+
+  /**
+   * The person and those who may be the same one, closest first by their average faces. Who may be suggested at all is
+   * `FaceDao.searchNearestMergeableFaces`'s. A hidden or a discarded person has none.
+   */
+  def mergeSuggestions(personId: String): MergeSuggestions =
+    txManager.withVectorSearch(MERGE_SUGGESTION_CANDIDATES) {
+      val person = peopleByIds(Set(personId), FieldConst.Person.IS_DELETED -> false).headOption
+        .getOrElse(throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Person [$personId] not found"))
+      val suggested =
+        if person.isHidden || person.isBadMatch then Nil
+        else faceDao.getAverageFaces(Set(personId)).get(personId).fold(Nil)(mergeSuggestionsFor(person, _))
+
+      MergeSuggestions(compared(person), suggested.map(compared))
+    }
+
+  private def mergeSuggestionsFor(person: Person, averageFace: Array[Float]): List[Person] =
+    val nearest = faceDao.searchNearestMergeableFaces(averageFace, person, MERGE_SUGGESTION_CANDIDATES)
+    val candidates = faceDao.getAverageFaces(nearest.map(_.personId.get).toSet)
+    val suggested = FaceRecognitionService.mergeSuggestions(
+      averageFace,
+      candidates,
+      app.settings.library.faceSuggestionCosineDistanceThreshold,
+      MERGE_SUGGESTIONS)
+    logger.debug(s"Person [${person.persistedId}]: ${suggested.size} merge suggestions among ${candidates.size} people")
+
+    val people = peopleByIds(suggested.toSet).map(other => other.persistedId -> other).toMap
+    suggested.map(people)
+
+  private def compared(person: Person): ComparedPerson =
+    val best = getPersonFaces(person.persistedId, limit = FACES_COMPARED)
+    ComparedPerson(person, best.filterNot(face => person.coverFaceId.contains(face.persistedId)).take(FACES_COMPARED - 1))
+
+  /**
+   * Keeps two live people as different, so that neither is suggested to the other ([[mergeSuggestions]]) until
+   * [[unmarkAsDistinct]]. A merge does not pass on the source's answers.
+   */
+  def markAsDistinct(personId: String, otherId: String): Unit =
+    if personId == otherId then throw ValidationException(C.Msg.Err.DISTINCT_FROM_THEMSELVES)
+
+    val isNew = txManager.withTransaction {
+      val pair = Set(personId, otherId)
+      (pair -- lockLive(pair)).foreach {
+        gone => throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Live person [$gone] not found")
+      }
+      dao.addDistinct(personId, otherId)
+    }
+    if isNew then logger.info(s"People [$personId] and [$otherId] are kept as different")
+
+  /** Undoes [[markAsDistinct]]; does nothing if there is no such pair */
+  def unmarkAsDistinct(personId: String, otherId: String): Unit =
+    val isGone = txManager.withTransaction(dao.deleteDistinct(personId, otherId))
+    if isGone then logger.info(s"People [$personId] and [$otherId] are no longer kept as different")
 
   /**
    * Removes a Face of an asset outside the trash and settles its Person ([[settleAfterFaceLeft]]). Under the Person's lock, so a

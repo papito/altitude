@@ -1007,6 +1007,25 @@ import altitude.core.util.Sha256
       .needs(Permission.Organize),
     probed(PUT, "/htmx/people/r/:repoId/p/:personId/show")(fx => List(Probe(404, path = Map("personId" -> fx.person))))
       .needs(Permission.Organize),
+    probed(GET, "/htmx/people/r/:repoId/p/:personId/merge-suggestions") {
+      fx => List(Probe(404, path = Map("personId" -> fx.person)))
+    }.needs(Permission.Organize),
+    probed(PUT, "/htmx/people/r/:repoId/p/:personId/distinct/:otherId") {
+      fx =>
+        List(
+          Probe(404, path = Map("personId" -> fx.person, "otherId" -> fx.myPerson)),
+          Probe(404, path = Map("personId" -> fx.myPerson, "otherId" -> fx.person))
+        )
+    }.needs(Permission.Organize),
+    probed(DELETE, "/htmx/people/r/:repoId/p/:personId/distinct/:otherId") {
+      fx =>
+        List(
+          Probe(
+            204,
+            path = Map("personId" -> fx.myPerson, "otherId" -> fx.person),
+            why = "an undo with no pair to delete in this repository succeeds"
+          ))
+    }.needs(Permission.Organize),
     probed(DELETE, "/htmx/people/r/:repoId/p/:personId")(fx => List(Probe(404, path = Map("personId" -> fx.person))))
       .needs(Permission.Organize)
   )

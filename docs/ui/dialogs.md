@@ -317,6 +317,9 @@ The FORMS section of `core.css` gives every text-like field one style on every p
 conflict, and `showErrorSnackBar` for a failure, which stays until dismissed. The module's comment has the stacks, the
 timers and how a repeat is counted.
 
+- A success may carry one action, `{ label, run }`, such as Undo. It runs once and dismisses the message, which stays
+  longer than others. Such a message replaces an equal one rather than being counted into it, so its Undo is always the
+  latest action's. The page may have changed by then, so `run` looks up its elements again.
 - The stacks are in the top layer, above the modal hosts. What enters that layer after a stack covers it, and
   `raiseSnackbarStacks()` puts the stacks on top again, as on entering fullscreen.
 - Successes and warnings keep to the left of the general modal's box while it is open, by its anchor name, so that the

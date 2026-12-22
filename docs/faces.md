@@ -23,7 +23,9 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Keep one rule for who can be matched**, in every search of near Faces and on both engines: enrolled Faces, in the
   context's Library, of people neither a bad match nor merged away. Hidden people stay in: hiding changes only what is
   shown. Filter in the SQL, since a filter after the limit leaves too few candidates: the Suggested people of the Change
-  combobox leave out the Face's own Person there, whose many Faces would take every place.
+  combobox leave out the Face's own Person there, whose many Faces would take every place, and the merge suggestions
+  everybody who is never suggested. Each search passes such a rule of its own as a `PeopleFilter` (`dao/jdbc/FaceDao`),
+  which both engines' statements take.
 - **Detect outside a transaction.** Detection is slow, and a transaction would hold SQLite's one write connection.
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
@@ -124,8 +126,8 @@ The search (`FaceDao`) is hand-written for each engine, and each has a trap:
 | Finds | nearly the nearest, so it takes more than it needs and sorts them by their exact distance | exactly the nearest |
 | Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it |
 
-Run either under `withFaceVector`, or `withFaceVectorReadOnly` when nothing is stored (**Vector search wrappers**,
-`docs/database.md`).
+Run either under `withFaceVector`, or `withFaceVectorReadOnly` when nothing is stored. The merge suggestions, which read
+more Faces than the few of a match, run under `withVectorSearch` (**Vector search wrappers**, `docs/database.md`).
 
 ## Videos
 
@@ -249,6 +251,26 @@ destination takes the source's name if the source is named, and either the desti
 for it, as the Merge people modal does when the user keeps the source's name; it takes the source's cover only if it
 has none. Either person no longer live is not found, and nothing changes: a stale view may still offer them, and a
 merge of a source already gone would move nothing yet answer as a success.
+
+### Merge suggestions
+
+Recognition never looks back at people who already exist: a person whose early Faces were too far apart stays two people,
+even once later Faces fill the gap. `PersonService.mergeSuggestions` finds up to five when a Person's page opens,
+closest first. Only the answers are stored.
+
+- **Average faces are compared**, each the mean of a Person's enrolled Faces at unit length. Comparing every Face of the
+  one with every Face of the other finds about the same people, for far more work.
+- **How near** is the Setting `face.suggestion.cosine_distance_threshold`. It is looser than recognition's, since a user
+  answers each suggestion.
+- **Never suggested**: a named Person to a named one; a hidden or discarded Person, or one with no photo outside the
+  Trash; two people in one still image, which rules out siblings photographed together (a Video may show one person as
+  two); two people kept as different. A hidden or discarded Person has no suggestions of their own.
+- **Not everyone is averaged**: of those who may be suggested, only the people of the 200 Faces nearest to the Person's
+  average face. So one of them with very many Faces can crowd out a match.
+
+`person_distinct` holds each pair kept as different ("Not the same person") in one row, whichever of the two was asked
+about. A merge does not pass the source's answers on, as that would mean locking the other people of those pairs. They
+may be asked about again.
 
 ### The Faces of a refreshed asset
 

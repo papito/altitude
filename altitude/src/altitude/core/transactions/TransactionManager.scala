@@ -328,7 +328,10 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    */
   def withFaceVectorReadOnly[A](f: => A): A = asReadOnly(settingUpVectorSearch(limit = 0)(f))
 
-  /** A read transaction set up to find the `limit` nearest rows that pass the statement's filters (a Describe search) */
+  /**
+   * A read transaction set up to find the `limit` nearest rows that pass the statement's filters (Describe search, merge
+   * suggestions)
+   */
   def withVectorSearch[A](limit: Int)(f: => A): A = asReadOnly(settingUpVectorSearch(limit)(f))
 
   /**
@@ -356,8 +359,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    *
    * A search with a limit must not stop short while matching rows remain, as pgvector's scan caps would have it (20,000 tuples,
    * which a wide search's candidates alone can pass, and `work_mem`): it lifts the first and raises the second
-   * ([[TransactionManager.HNSW_SCAN_MEM_MULTIPLIER]]). A face vector search (`limit` 0) keeps the caps. SQLite's scans are exact
-   * and need nothing.
+   * ([[TransactionManager.HNSW_SCAN_MEM_MULTIPLIER]]). A search with none (`limit` 0), for the few nearest Faces, keeps the caps.
+   * SQLite's scans are exact and need nothing.
    */
   private def vectorSearchSetup(limit: Int): List[String] = engine match
     case Const.DbEngineName.SQLITE => Nil

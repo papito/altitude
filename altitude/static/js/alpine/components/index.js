@@ -10,6 +10,7 @@ import { faceCombobox } from "./face-combobox.js"
 import { filterCombobox } from "./filter-combobox.js"
 import { initDateGroupSelectable } from "./date-group-selectable.js"
 import { localTime } from "./local-time.js"
+import { mergeSuggestions } from "./merge-suggestions.js"
 import { peopleTab } from "./people-tab.js"
 import { searchPanel } from "./search-panel.js"
 import { sortOutOfTriage } from "./sort-out-of-triage.js"
@@ -25,6 +26,8 @@ Alpine.data("localTime", localTime)
 Alpine.data("viewSettings", viewSettings)
 
 Alpine.data("peopleTab", peopleTab)
+
+Alpine.data("mergeSuggestions", mergeSuggestions)
 
 Alpine.data("curation", curation)
 

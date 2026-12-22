@@ -181,7 +181,8 @@ The comments of `Const.events` say what each event means and carries. These have
 
 | Event | Announce it when | What follows |
 |---|---|---|
-| `peopleChanged` | A Person's count, name or People bucket may have changed. Of an action on assets, `refreshCounts()` does it | The People tab reloads its panes, and Triage its summary and TODO rows. `detail.assetIds` limits the rows read to those assets. Leave it out where any asset may be concerned, as after a change of a Person |
+| `peopleChanged` | A Person's count, name or People bucket may have changed. Of an action on assets, `refreshCounts()` does it | The People tab reloads its panes, and Triage its summary and TODO rows. `detail.assetIds` limits the rows read to those assets. Leave it out where any asset may be concerned, as after a change of a Person: without the key, the merge suggestions are read again too |
+| `mergeSuggestionBack` | The Undo of a "Not the same person", on the merge suggestions' host | The suggestions are read again, and `detail.personId`'s is shown |
 | `personNameEdited` | A Person was renamed in the Results title or the People tab | `peopleChanged`, since a name can move the Person to another bucket. No cell's text is patched |
 | `personMerged` | The Merge people modal's merge is done | `peopleChanged`. Only results that name one of the two are searched again, with the destination in the source's place |
 | `folderAdded` | Folders were added in `detail.parentId`, by the explorer's Add folder, or by a move that made one, which announces it last | The tree reloads and opens down to that parent. The Triaged folders adopted instead (`adoptedNames`, empty for none) are named |
@@ -223,8 +224,11 @@ Pass `isUnasked` in axios for background reads such as folder-tree polling. The 
 - The progress of the request matters, as an upload's does.
 - A dialog only reads something. An htmx request from inside a dialog is its submit, and its success closes the dialog.
 
+`readPartial` (`js/http/client.js`) answers a partial's root element.
+
 Such a caller reports its own failure: a JSON refusal (`{"error": …}`) by `getHttpErrorMessage`, and a plain-text one by
-`reportFailure` (`js/common/request-failure.js`), which is the rule of the table above. For any other failure,
+`reportHttpFailure` (`js/common/request-failure.js`), which is the rule of the table above, or by
+`reportUnaskedReadFailure` for a read the user did not ask for. For any other failure,
 `getHttpErrorMessage` answers plain words for its kind (an answer with no reason, a timeout, no connection, a script
 error) and writes the details to the console. Override `validateStatus`, with
 `allowHttpStatuses`, only on a call that handles the status itself.

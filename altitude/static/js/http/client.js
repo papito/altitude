@@ -22,6 +22,15 @@ http.interceptors.response.use(
     },
 )
 
+/** The root element of a route's partial, not yet in the page; null if empty */
+export async function readPartial(url, signal = undefined) {
+    const { data } = await http.get(url, { responseType: "text", signal })
+    // Parsing in a template leaves out the doctype before the partial
+    const template = document.createElement("template")
+    template.innerHTML = data
+    return template.content.firstElementChild
+}
+
 const defaultValidateStatus =
     http.defaults.validateStatus ?? ((status) => status >= 200 && status < 300)
 

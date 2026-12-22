@@ -79,6 +79,7 @@ import altitude.core.models.SettingType
     library.faceRecognitionCosineDistanceThreshold shouldBe 0.55
     library.faceRecognitionMatchCount shouldBe 5
     server.faceRecognitionHnswEfSearch shouldBe 100
+    library.faceSuggestionCosineDistanceThreshold shouldBe 0.6
     library.faceQualityEnrollThreshold shouldBe 18.0
     library.faceQualityKeepThreshold shouldBe 15.0
     library.videoFacesSampleIntervalMs shouldBe 1000

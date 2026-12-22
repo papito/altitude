@@ -29,8 +29,12 @@ object FaceRecognitionService:
   def meanNormalized(vectors: Seq[Array[Float]]): Array[Float] =
     val sum = new Array[Double](vectors.head.length)
     vectors.foreach(v => v.indices.foreach(i => sum(i) += v(i)))
-    val norm = Math.sqrt(sum.map(x => x * x).sum)
-    if norm == 0 then vectors.head else sum.map(x => (x / norm).toFloat)
+    if sum.forall(_ == 0) then vectors.head else normalized(sum)
+
+  /** The vector at unit length; a zero vector stays as it is */
+  def normalized(vector: Array[Double]): Array[Float] =
+    val norm = Math.sqrt(vector.map(x => x * x).sum)
+    if norm == 0 then vector.map(_.toFloat) else vector.map(x => (x / norm).toFloat)
 
   /**
    * Greedy leader clustering in descending quality: an item joins the first cluster whose best member is within the threshold, or
@@ -107,6 +111,19 @@ object FaceRecognitionService:
             case None => (assigned, started, owners :+ None)
       }
     owners
+
+  /** The candidates who may be this person, closest first, by their average faces */
+  def mergeSuggestions(
+      averageFace: Array[Float],
+      candidates: Map[String, Array[Float]],
+      distanceThreshold: Double,
+      limit: Int): List[String] =
+    candidates.toList
+      .map { case (personId, average) => personId -> cosineDistance(averageFace, average) }
+      .filter { case (_, distance) => distance < distanceThreshold }
+      .sortBy { case (_, distance) => distance }
+      .take(limit)
+      .map { case (personId, _) => personId }
 
 class FaceRecognitionService(val app: Altitude):
   import FaceRecognitionService.*

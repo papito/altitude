@@ -76,6 +76,8 @@ export const Const = {
         personCoverFaceSet: "PERSON_COVER_FACE_SET_EVENT",
         // Any change to a Person or to a Face's Person; the People tab reloads its panes
         peopleChanged: "PEOPLE_CHANGED_EVENT",
+        // The Undo of a "Not the same person", on the merge suggestions' host: `detail.personId` is suggested again
+        mergeSuggestionBack: "MERGE_SUGGESTION_BACK_EVENT",
         // The Change combobox picked a Person (`detail.personId`) or a new name (`detail.name`) for `detail.faceId`;
         // `detail.byPointer` says whether a pointer opened the Change
         facePersonPicked: "FACE_PERSON_PICKED_EVENT",

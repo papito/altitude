@@ -180,7 +180,7 @@ one transition rule, at the top of `core.css`. A new control joins its selector.
 - A button variant declares `--button-fill` and not `background`: one hover rule lightens the fill of them all. `.small`
   comes after the variants and sets a fill of its own, so a small button that must keep its variant's declares it again,
   as Done in the crop's bar does.
-- `.primary`, the accent, is a dialog's or a form's main action. A destructive one is `.error`. Semantic colors say an
+- `.primary`, the accent, is the main action of a dialog, a form or a panel. A destructive one is `.error`. Semantic colors say an
   outcome, not emphasis.
 - A disabled control has neither the hover nor the press look (`:hover:not(:disabled)`). A button is dimmed whole, once:
   not again in a container that dims. A menu's action is dimmed by its text's color, or its line would fade too.

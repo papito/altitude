@@ -1,6 +1,6 @@
-import { reportFailure } from "../../common/request-failure.js"
+import { reportHttpFailure } from "../../common/request-failure.js"
 import { announcePolitely } from "../../common/snackbar.js"
-import { http } from "../../http/client.js"
+import { readPartial } from "../../http/client.js"
 
 export function externalHistory() {
     // Kept outside Alpine data because the pending read has no UI binding.
@@ -43,10 +43,11 @@ export function externalHistory() {
             reading = asked
             let answer
             try {
-                answer = await answerOf(url, asked.signal)
+                // An htmx request would close the dialog once it succeeded
+                answer = await readPartial(url, asked.signal)
             } catch (error) {
                 if (!asked.signal.aborted) {
-                    reportReadFailure(error, url)
+                    reportHttpFailure(error)
                     putBack(
                         filters,
                         this.$root.querySelector("[data-app-history-state]"),
@@ -175,10 +176,10 @@ export function externalHistory() {
             }
             source.setAttribute("aria-busy", "true")
             try {
-                const answer = await answerOf(url)
+                const answer = await readPartial(url)
                 return source.isConnected ? answer : null
             } catch (error) {
-                reportReadFailure(error, url)
+                reportHttpFailure(error)
                 return null
             } finally {
                 source.removeAttribute("aria-busy")
@@ -251,24 +252,4 @@ function putBack(filters, list) {
                 new CustomEvent("date-range-put", { detail: shown }),
             ),
         )
-}
-
-// Use axios because a successful htmx operation would close the dialog.
-// Parsing in a template leaves out the doctype before each partial.
-async function answerOf(url, signal = undefined) {
-    const response = await http.get(url, { responseType: "text", signal })
-    const template = document.createElement("template")
-    template.innerHTML = response.data
-    return template.content.firstElementChild
-}
-
-// Report network failures too, since each read follows a user action.
-function reportReadFailure(error, url) {
-    const { status, headers, data } = error?.response ?? {}
-    reportFailure({
-        status,
-        contentType: headers?.["content-type"],
-        text: data,
-        path: url,
-    })
 }

@@ -274,6 +274,12 @@ A Person with no name that is neither hidden nor discarded, whatever its
 bucket: an Unmatched person, or a Matched one whose faces made it established.
 _Avoid_: Unnamed person, Stranger, Unidentified.
 
+**Merge suggestion**:
+A Person whose average face is close enough to the viewed Person's that they
+may be the same. The panel under the Results title offers one at a time, to
+merge or to keep as different.
+_Avoid_: Duplicate, Candidate.
+
 **Hidden person**:
 A Person taken off the People list by the user; its Faces still match. Being
 hidden overrides the tier: a hidden person is neither Matched nor Unmatched in

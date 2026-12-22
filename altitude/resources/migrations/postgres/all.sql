@@ -70,6 +70,7 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('face.recognition.cosine_distance_threshold', '0.55', '0.55'),
   ('face.recognition.match_count', '5', '5'),
   ('face.recognition.hnsw_ef_search', '100', '100'),
+  ('face.suggestion.cosine_distance_threshold', '0.60', '0.60'),
   ('face.quality.enroll_threshold', '18.0', '18.0'),
   ('face.quality.keep_threshold', '15.0', '15.0'),
   ('video.faces.sample_interval_ms', '1000', '1000'),
@@ -453,6 +454,23 @@ CREATE INDEX person_03 ON person (repository_id, is_bad_match, num_of_faces, is_
     WHERE is_deleted = FALSE;
 -- Every person whose cover is a Face, a merged-away one included, for the cover's key when the Face is deleted
 CREATE INDEX person_04 ON person (cover_face_id);
+
+-- Two people marked as different, so never suggested for a merge (PersonService.mergeSuggestions). The lesser ID is always
+-- person_id, so a pair has one row
+CREATE TABLE person_distinct (
+  repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
+  person_id CHAR(36) COLLATE "C" NOT NULL,
+  other_person_id CHAR(36) COLLATE "C" NOT NULL,
+  CHECK (person_id < other_person_id),
+  FOREIGN KEY (repository_id, person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (repository_id, other_person_id) REFERENCES person (repository_id, id) ON DELETE CASCADE
+) INHERITS (_core);
+
+CREATE TRIGGER person_distinct_updated_at BEFORE UPDATE ON person_distinct FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- One row per pair; with the next index, serves the cascade from a deleted Person
+CREATE UNIQUE INDEX person_distinct_01 ON person_distinct (person_id, other_person_id);
+CREATE INDEX person_distinct_02 ON person_distinct (other_person_id);
 
 CREATE TABLE face (
   id CHAR(36) COLLATE "C" PRIMARY KEY,

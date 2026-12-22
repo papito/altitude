@@ -194,6 +194,12 @@ object Urls:
     val show: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/show")
     val delete: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId")
 
+    /** The people who may be the same person as this one */
+    val mergeSuggestions: OfItem = OfItem("/htmx/people/r/:repoId/p/:personId/merge-suggestions")
+
+    /** Keeps the two people as different, or no longer */
+    val distinct: OfTwo = OfTwo("/htmx/people/r/:repoId/p/:personId/distinct/:otherId")
+
     /** Merges the first Person into the second */
     val merge: OfTwo = OfTwo("/htmx/people/r/:repoId/src/:srcPersonId/dest/:destPersonId")
 

@@ -15,6 +15,7 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
@@ -248,6 +249,33 @@ class PeopleActionController extends BaseController:
       val merged = App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
       logger.info(s"Merged person [$srcPersonId] [${srcPerson.name.get}] into [$destPersonId] [${merged.name.get}]")
 
+      noContentResponse
+    }
+
+  /** The Person's merge suggestions panel; empty when there are none */
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.get(Urls.Person.mergeSuggestions.path)
+  def showMergeSuggestions(repoId: String, personId: String)(using request: Request): Response[String] =
+    answering {
+      htmlResponse(htmx.html.merge_suggestions(App.altitude.service.person.mergeSuggestions(uuid(personId))))
+    }
+
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.put(Urls.Person.distinct.path)
+  def markAsDistinct(repoId: String, personId: String, otherId: String)(using request: Request): Response[String] =
+    answering {
+      App.altitude.service.person.markAsDistinct(uuid(personId), uuid(otherId))
+      noContentResponse
+    }
+
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.delete(Urls.Person.distinct.path)
+  def unmarkAsDistinct(repoId: String, personId: String, otherId: String)(using request: Request): Response[String] =
+    answering {
+      App.altitude.service.person.unmarkAsDistinct(uuid(personId), uuid(otherId))
       noContentResponse
     }
 
