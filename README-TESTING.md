@@ -11,7 +11,6 @@ How the tests are organized, how to run them, and what to know before writing on
 * The first test run downloads the model files (about 1.6 GB) into the Models directory, the same one the dev server
   uses ([Models](README.md#models)), so a machine downloads them once. The download is logged, so the run does not look
   hung.
-* The controller tests start a server on port 8081, which must be free.
 
 ## Running the tests
 
@@ -102,7 +101,7 @@ concurrent writes has to fail on Postgres first (`make test-focused-psql`).
 
 ### Controller tests
 
-The controller tests run once, under SQLite. Each test starts a real HTTP server (Undertow, on port 8081) that serves
+The controller tests run once, under SQLite. Each test starts a real HTTP server (Undertow, on a free port) that serves
 the app, and makes its requests to it over HTTP (`ControllerTestCore.withServer`).
 
 The server has an app instance of its own, over the same SQLite file as the test's instance. Before each test, the

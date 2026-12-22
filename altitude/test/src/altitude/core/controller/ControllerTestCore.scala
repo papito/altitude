@@ -323,20 +323,20 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   /**
    * Runs `f` against `app` served at the address it is given. With `requestThreads`, the server answers on that many threads:
    * with one, every request runs on the thread the request before it ran on.
+   *
+   * The system picks the port, so test runs in several worktrees do not collide.
    */
   def withServer[T](app: cask.main.Main, requestThreads: Option[Int] = None)(f: String => T): T = {
     val builder = Undertow.builder
-      .addHttpListener(8081, "localhost")
+      .addHttpListener(0, "localhost")
       .setHandler(app.defaultHandler)
     requestThreads.foreach(builder.setWorkerThreads)
     val server = builder.build
 
     server.start()
 
-    val res =
-      try f("http://localhost:8081")
-      finally server.stop()
-    res
+    try f(IntegrationTestUtil.addressOf(server))
+    finally server.stop()
   }
 
 }

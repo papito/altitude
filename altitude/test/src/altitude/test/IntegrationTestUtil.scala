@@ -1,10 +1,12 @@
 package altitude.test
 
+import io.undertow.Undertow
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -73,6 +75,10 @@ object IntegrationTestUtil {
       case e @ (_: UnsupportedOperationException | _: FileSystemException) =>
         Assertions.cancel(s"No symbolic link can be made here: $e")
     }
+
+  /** The base URL of a started server that listens on localhost, at the port the system picked for it */
+  def addressOf(server: Undertow): String =
+    s"http://localhost:${server.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort}"
 
   /** A file system resource as an import asset; the pipeline stages a copy, so the resource is never touched */
   def fileToImportAsset(file: File): ImportAsset =

@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigFactory
@@ -8,7 +9,6 @@ import io.undertow.UndertowOptions
 import io.undertow.server.HttpHandler
 import io.undertow.server.handlers.BlockingHandler
 import io.undertow.server.handlers.GracefulShutdownHandler
-import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -77,8 +77,7 @@ import altitude.core.ServerShutdown
       .build
     server.start()
 
-    val host: String =
-      s"http://localhost:${server.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort}"
+    val host: String = IntegrationTestUtil.addressOf(server)
 
     // In `App`'s order: the cleanup as soon as the instance exists, the requests' tasks once there is a server
     ServerShutdown.registerCleanup(
