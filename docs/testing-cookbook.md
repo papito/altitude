@@ -37,6 +37,11 @@ reach for.
 - **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
 - **Put a read that only tests need into `TestContext`**, never into a service.
 - **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
+- **Search for a helper before you write one**: `TestContext`, `IntegrationTestCore` and the traits. Keep a new one
+  private to its suite. Move it up only when a second suite needs it: to the feature's trait, or to
+  `IntegrationTestCore` or `TestContext` when a second feature does. Give it a Scaladoc then.
+- **Add to this guide only what earns a place** (**What earns a place here**). A new helper adds nothing here by
+  default.
 
 ## Test Structure
 
@@ -369,3 +374,26 @@ the failure it was logged with.
   level of their own, which a logger set up by hand misses. Filter by `level` for the WARN lines alone.
 - `LoggedLine.tracedDuring` has the TRACE lines too, for what `ALTITUDE_LOG_LEVEL=TRACE` would write, such as a check
   that no line holds a password hash.
+
+## What earns a place here
+
+A helper's Scaladoc tells what it does, what it takes and why. This guide gets an entry only when all three hold:
+
+1. The neighbouring tests and the Scaladoc do not show it: an author would miss the helper, or use it wrongly.
+2. Getting it wrong costs: a test that passes falsely, hangs, flakes, runs slow or fails on another system.
+3. Suites of more than one feature need it. What one feature's suites need goes in its trait's Scaladoc or in the
+   feature's guide.
+
+Never add:
+
+- how ScalaTest, Node's runner or another library works;
+- a helper's parameters, or a second copy of a rule that `README-TESTING.md` or a feature guide holds;
+- a code sample of what a signature or a named test shows. A sample is for an interleaving or a shape that no
+  signature shows;
+- a row for each helper of a family. Name the trait and one or two of its helpers.
+
+An entry is one line by default: when to reach for the helper, and its name. Delete an entry in the change that
+removes its helper or its trap.
+
+Keep this guide under 24 KB and `scripts/test-js/README.md` under 4 KB. Over the budget, cut an entry that fails the
+test before you add one.
