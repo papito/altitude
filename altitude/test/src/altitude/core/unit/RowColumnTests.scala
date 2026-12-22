@@ -51,6 +51,7 @@ import altitude.core.dao.sql.tables._
       LocationAssetRow -> DbApi.renderSql(LocationAssetRow.select, Db.config, dialect),
       MetadataFieldRow -> DbApi.renderSql(MetadataFieldRow.select, Db.config, dialect),
       MetadataParameterRow -> DbApi.renderSql(MetadataParameterRow.select, Db.config, dialect),
+      PersonDistinctRow -> DbApi.renderSql(PersonDistinctRow.select, Db.config, dialect),
       PersonRow -> DbApi.renderSql(PersonRow.select, Db.config, dialect),
       RecoverableAssetRow -> DbApi.renderSql(RecoverableAssetRow.select, Db.config, dialect),
       RecoverableCoverRow -> DbApi.renderSql(RecoverableCoverRow.select, Db.config, dialect),
@@ -74,7 +75,7 @@ import altitude.core.dao.sql.tables._
     /**
      * Setup:
      *
-     * The rendered `SELECT` of each of the 33 row classes on both engines, and the `CREATE TABLE` columns parsed from each
+     * The rendered `SELECT` of each of the 34 row classes on both engines, and the `CREATE TABLE` columns parsed from each
      * engine's `all.sql`, with PostgreSQL's inherited `_core` columns folded in.
      *
      * Assertions:

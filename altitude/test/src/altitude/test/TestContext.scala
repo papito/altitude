@@ -169,6 +169,7 @@ object TestContext {
     "location",
     "location_asset",
     "person",
+    "person_distinct",
     "face",
     "metadata_field",
     "metadata_parameter",

@@ -56,6 +56,15 @@ trait PersonDao extends BaseDao[Person]:
   /** Gives each Person the cover of their move, in one batch */
   def moveCovers(moves: List[PersonDao.MovedCover]): Unit
 
+  /** Keeps two people as different (`person_distinct`), once however often and whichever way round they are given */
+  def addDistinct(personId: String, otherId: String): Unit
+
+  /** Undoes [[addDistinct]]; two people not kept as different stay so */
+  def deleteDistinct(personId: String, otherId: String): Unit
+
+  /** The people kept as different from the person ([[addDistinct]]) */
+  def getDistinctFrom(personId: String): Set[String]
+
   /**
    * Keeps the covers moved off Faces of assets in the Trash or of Recoverable assets (`recoverable_cover`), for the assets' way
    * out of the Trash or return to give back

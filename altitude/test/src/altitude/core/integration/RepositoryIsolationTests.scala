@@ -57,10 +57,10 @@ import altitude.core.util.Util
 
   /**
    * A second repository with a row of every scoped table: an asset (with its Search document), a folder, an album and a Location
-   * holding the asset, a Person with a Face on it, a metadata field with a value on it, an Import with a pending file, a Watch
-   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), an imported image with a saved Edit, a stat of its own, and an
-   * override of a Setting. The context is the first repository again when it returns.
+   * holding the asset, a Person with a Face on it who is answered to be different from another, a metadata field with a value on
+   * it, an Import with a pending file, a Watch folder and an External folder that each remember a file, a Recoverable asset of
+   * that External folder ([[recoverableAsset]]), an entry of its history with a file ([[historyEntry]]), an imported image with a
+   * saved Edit, a stat of its own, and an override of a Setting. The context is the first repository again when it returns.
    */
   private def twoRepositories(): TwoRepositories = {
     val first = testContext.repository
@@ -77,6 +77,7 @@ import altitude.core.util.Util
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(1))
     val field = testApp.service.metadata.addField(UserMetadataField(name = "theirs", fieldType = FieldType.KEYWORD))
     testApp.service.metadata.setMetadata(asset.persistedId, UserMetadata(Map(field.persistedId -> Set("value"))))
+    testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
     val opened = testApp.service.imports.open(ImportSource.Upload)
     val importFile = testApp.service.imports.addFile(opened.persistedId, "theirs.jpg", sizeBytes = 1)
     val (watchFolder, watchFolderFile) = rememberingWatchFolder("theirs")
@@ -948,6 +949,8 @@ import altitude.core.util.Util
     intercept[NotFoundException](testApp.service.person.setFaceAsCover(theirId, myFace.persistedId))
     intercept[NotFoundException](testApp.service.person.merge(dest = mine, source = theirs))
     intercept[NotFoundException](testApp.service.person.merge(dest = theirs, source = mine))
+    intercept[NotFoundException](testApp.service.person.mergeSuggestions(theirId))
+    intercept[NotFoundException](testApp.service.person.markAsDistinct(mine.persistedId, theirId))
     testApp.service.person.recycleFacesForAssets(Set(idOf(repos, "asset")))
     testContext.rowsOf(repos.second) shouldEqual secondBefore
     testApp.service.person.restoreFacesForAssets(Set(idOf(repos, "asset")))
@@ -1035,10 +1038,10 @@ import altitude.core.util.Util
 
   /**
    * In the first repository, a row of every scoped table: an asset with its Search document in a folder, an album and a Location
-   * holding it, a Person with a Face on it, a metadata field with an indexed value on it, an Import with a pending file, a Watch
-   * folder and an External folder that each remember a file, a Recoverable asset of that External folder ([[recoverableAsset]]),
-   * an entry of its history with a file ([[historyEntry]]), a saved Edit of the asset, and an override of a Setting. Its IDs by
-   * table.
+   * holding it, a Person with a Face on it who is answered to be different from another, a metadata field with an indexed value
+   * on it, an Import with a pending file, a Watch folder and an External folder that each remember a file, a Recoverable asset of
+   * that External folder ([[recoverableAsset]]), an entry of its history with a file ([[historyEntry]]), a saved Edit of the
+   * asset, and an override of a Setting. Its IDs by table.
    */
   private def rowsInFirst(repos: TwoRepositories): Map[String, String] = {
     // Imported, as an Edit reads the original's orientation
@@ -1050,6 +1053,7 @@ import altitude.core.util.Util
     testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
     val person = testApp.service.person.addPerson(Person())
     val face = testContext.addTestFace(person, asset, TestContext.unitVector(3))
+    testApp.service.person.markAsDistinct(person.persistedId, testApp.service.person.addPerson(Person()).persistedId)
     val field = testApp.service.metadata.addField(UserMetadataField(name = "mine", fieldType = FieldType.KEYWORD))
     // Indexed, unlike `setMetadata`'s value, so it has a `metadata_parameter` row
     testApp.service.metadata.addMetadataValue(asset.persistedId, field.persistedId, "value")
@@ -1098,9 +1102,9 @@ import altitude.core.util.Util
      * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
      * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
      * asset, and what a Recoverable asset keeps: where its file was by its asset and its External folder, a membership's asset,
-     * album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A file of the External
-     * folder history, whose rows are written once, is refused as it is written into the second repository's entry. Every row of
-     * both repositories is as it was.
+     * album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A pair of different
+     * people is refused as it is written with one of each repository. A file of the External folder history, whose rows are
+     * written once, is refused as it is written into the second repository's entry. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1162,6 +1166,10 @@ import altitude.core.util.Util
       idOf(repos, "location"),
       first)
     foreignKey("UPDATE recoverable_cover SET person_id = ? WHERE repository_id = ?", idOf(repos, "person"), first)
+    // In their IDs' order, which the table's check would refuse first otherwise
+    foreignKey(
+      "INSERT INTO person_distinct (repository_id, person_id, other_person_id) VALUES (?, ?, ?)",
+      first :: List(mine("person"), idOf(repos, "person")).sorted*)
     for (column <- List("face_id", "given_face_id"))
       foreignKey(s"UPDATE recoverable_cover SET $column = ? WHERE repository_id = ?", idOf(repos, "face"), first)
     foreignKey(

@@ -569,8 +569,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /**
    * The visible people with a photo outside the Trash who may be this same person, closest first
-   * (`FaceRecognitionService.mergeSuggestions`), less those who share a still image with them. A hidden or a discarded person has
-   * none.
+   * (`FaceRecognitionService.mergeSuggestions`), less those who share a still image with them and those answered to be somebody
+   * else ([[markAsDistinct]]). A hidden or a discarded person has none.
    */
   def mergeSuggestions(personId: String): List[Person] =
     txManager.withFaceVectorReadOnly {
@@ -599,9 +599,31 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       candidates,
       app.settings.library.faceSuggestionCosineDistanceThreshold,
       MERGE_SUGGESTIONS
-    )(faceDao.getPeopleInStillsWith(person.persistedId, _))
+    )(near => dao.getDistinctFrom(person.persistedId) ++ faceDao.getPeopleInStillsWith(person.persistedId, near))
     logger.debug(s"Person [${person.persistedId}]: ${suggested.size} merge suggestions among ${candidates.size} people")
     suggested.map(people)
+
+  /**
+   * Keeps two live people as different, so that neither is suggested to the other ([[mergeSuggestions]]) until
+   * [[unmarkAsDistinct]]. An answer stays with its person: a merge carries none over to the destination.
+   */
+  def markAsDistinct(personId: String, otherId: String): Unit =
+    if personId == otherId then throw ValidationException(C.Msg.Err.DISTINCT_FROM_THEMSELVES)
+
+    txManager.withTransaction {
+      // Before the insert, whose foreign keys lock the same rows but in no order
+      val pair = Set(personId, otherId)
+      (pair -- lockLive(pair)).foreach {
+        gone => throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Live person [$gone] not found")
+      }
+      dao.addDistinct(personId, otherId)
+    }
+    logger.info(s"People [$personId] and [$otherId] are kept as different")
+
+  /** Undoes [[markAsDistinct]]; changes nothing for two people not kept as different, whoever of them is still there */
+  def unmarkAsDistinct(personId: String, otherId: String): Unit =
+    txManager.withTransaction(dao.deleteDistinct(personId, otherId))
+    logger.info(s"People [$personId] and [$otherId] are no longer kept as different")
 
   /**
    * Removes a Face of an asset outside the trash and settles its Person ([[settleAfterFaceLeft]]). Under the Person's lock, so a

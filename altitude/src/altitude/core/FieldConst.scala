@@ -270,6 +270,10 @@ object FieldConst:
     val SIZE_BYTES = "size_bytes"
     val VOLUME = "volume"
 
+  object PersonDistinct:
+    val PERSON_ID = "person_id"
+    val OTHER_PERSON_ID = "other_person_id"
+
   object RecoverableMembership:
     val ASSET_ID = "asset_id"
     val ALBUM_ID = "album_id"
