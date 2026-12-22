@@ -108,8 +108,7 @@ body.sg-specimen {
   grid-template-columns: 1fr;
 }
 
-/* The one column never grows past the card, so a sample wider than the card (a 400px length bar) is clamped by its
-   max-width instead */
+/* The one column never grows past the card, however wide its content */
 .sg-token, .sg-token > button {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -148,7 +147,6 @@ body.sg-specimen {
 
 .sg-sample.length {
   background-color: var(--theme-primary);
-  max-width: 100%;
 }
 
 /* Several lengths (a padding) pad the sample's text instead of setting its width, so it hugs the text */
@@ -198,13 +196,6 @@ body.sg-specimen {
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
-}
-
-.sg-swatch {
-  display: inline-block;
-  width: var(--control-horizontal-space);
-  height: var(--control-vertical-space);
-  border: 1px solid var(--theme-secondary);
 }
 
 /* The folder tree and the Location list side by side, each as tall as its rows */

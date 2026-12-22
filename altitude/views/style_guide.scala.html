@@ -94,7 +94,7 @@
         </div>
         <a href="#colors">Colors</a>
         <a href="#typography">Typography</a>
-        <a href="#spacing">Spacing &amp; sizing</a>
+        <a href="#spacing">Spacing</a>
         <a href="#borders-shadows">Borders &amp; shadows</a>
         <a href="#buttons">Buttons</a>
         <a href="#navigation-tabs">Navigation &amp; tabs</a>
@@ -164,18 +164,15 @@
         </section>
 
         <section id="spacing">
-          <h2>Spacing &amp; sizing</h2>
+          <h2>Spacing</h2>
           <p>Gaps (paddings, margins, gaps and insets) use a step of the <code>--space-*</code> scale, or a role token
              over it. Use the section space between large areas, such as panels and page paddings, and the control
-             spaces between individual elements and list rows. A role card names the step it takes; the sizes are the
-             lengths that are no gap, such as widths and heights. The scale and the sizes are in rem, so they follow
-             the browser's default font size.</p>
+             spaces between individual elements and list rows. A role card names the step it takes. The scale is in
+             rem, so it follows the browser's default font size.</p>
           <h3>Scale</h3>
           @tokenCards("length", "scale")
           <h3>Roles</h3>
           @tokenCards("length", "role")
-          <h3>Sizes</h3>
-          @tokenCards("length", "size")
         </section>
 
         <section id="borders-shadows">
@@ -565,50 +562,6 @@
                 <td x-text="token.locations.join(', ')"></td>
                 <td x-text="referencesOf(token.name)"></td>
                 <td>Set at runtime from JavaScript</td>
-              </tr>
-            </template>
-          </table>
-
-          <h3>Color literals</h3>
-          <p>Colors written as literals instead of tokens, grouped by the color they resolve to. A literal equal to a
-             token should use it.</p>
-          <table>
-            <tr><th></th><th>Literal</th><th>Uses</th><th>Token to use instead</th></tr>
-            <template x-for="literal in literals">
-              <tr>
-                <td><span class="sg-swatch" :style="{ backgroundColor: literal.color }"></span></td>
-                <td x-text="literal.spellings.join(', ')"></td>
-                <td>
-                  <details>
-                    <summary x-text="literal.locations.length"></summary>
-                    <template x-for="location in literal.locations">
-                      <div x-text="location"></div>
-                    </template>
-                  </details>
-                </td>
-                <td x-text="literal.tokens.join(', ')"></td>
-              </tr>
-            </template>
-          </table>
-
-          <h3>Length literals</h3>
-          <p>Sizes written as px, rem or em literals in a font size, a width or height, a bound, a grid's tracks or an
-             inset, which no token reaches: the glyph sizes that stay in their rules, and anything that should be a step
-             or a size token. The design tweaks panel lists the same under Not reachable.</p>
-          <table>
-            <tr><th>Property</th><th>Literal</th><th>Uses</th></tr>
-            <template x-for="literal in lengthLiterals">
-              <tr>
-                <td x-text="literal.property"></td>
-                <td x-text="literal.value"></td>
-                <td>
-                  <details>
-                    <summary x-text="literal.locations.length"></summary>
-                    <template x-for="location in literal.locations">
-                      <div x-text="location"></div>
-                    </template>
-                  </details>
-                </td>
               </tr>
             </template>
           </table>

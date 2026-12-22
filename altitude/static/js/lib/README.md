@@ -103,7 +103,7 @@ time.
    whose look the application restates in its tokens). It is never `@import`ed into `static/css/app.css`: the
    bundle is served from `/assets/`, where the stylesheet's relative URLs (fonts, images under `static/`) would
    not resolve, and it would no longer match its source. Its file name goes in `StyleGuideController.excludedFiles`,
-   so the style guide's token audit does not list its color literals as the app's.
+   so the design tweaks panel does not list its color literals as the app's.
 5. Caching needs nothing: files under `/static/` keep their upstream names and are revalidated on every use, so a
    replaced file is picked up on the next load.
 6. Add the library to the list under **Stack** in `altitude/views/AGENTS.md`.

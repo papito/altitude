@@ -25,8 +25,8 @@ createTokenTweaks({
     stylesheet: "/assets/",
     shortcut: "Ctrl+Alt+T",
     sources: "/style-guide/scan.json",
-    // The style guide's sections, in its order, whose patterns repeat those of common/token-kinds.js; what none claims
-    // goes to the automatic Other
+    // The style guide's sections, in its order, and Sizes, which it does not show. The patterns repeat those of
+    // common/token-kinds.js; what none claims goes to the automatic Other
     sections: [
         { id: "theme", title: "Theme colors", match: /^--theme-/ },
         {

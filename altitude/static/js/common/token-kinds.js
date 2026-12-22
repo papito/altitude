@@ -2,7 +2,7 @@
  * The kind of value a `:root` token of `core.css` holds and the style guide group it is shown in.
  * A color is a theme color (the palette), a standalone one (semantic, shadow ink, Histogram
  * channels) or derived from those. A length is a spacing step, a role that references a step, or a
- * size.
+ * size, which the style guide does not show.
  */
 
 const BORDER_STYLES =

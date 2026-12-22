@@ -27,7 +27,7 @@ under `altitude/views/`.
 - **In a script, take a token's color from a computed `color` or `border-color`**, never from the custom property, which
   comes back as the unresolved pair. Read it at each draw, or paint again on `Const.events.themeChanged`.
 - **Write a color at an alpha as `hsl(from var(--token) h s l / alpha)`**, whatever an older rule beside yours does. The
-  style guide's audit takes `rgb(from …)` in a rule for a literal.
+  source scan (`StyleGuideScan`) takes `rgb(from …)` in a rule for a literal.
 - **Put what moves in a `@media (prefers-reduced-motion: no-preference)` block**, and leave changes of color and shadow
   out of it.
 - **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.**
@@ -241,8 +241,8 @@ palette" (a color literal in a token that should be derived) and "Same value as"
 hosts, each copy in a shadow root of its own, and opened in the real host by its button. The copies are taken from
 `includes/html_common` as the page loads, so a change to the hosts or the dialog base shows in both.
 
-**The Token audit** lists the scoped and runtime tokens and the literals. No test fails on a literal, so read the audit
-after a change.
+**The Token audit** lists the scoped and runtime tokens. The color and length literals are listed in the Design tweaks
+panel alone, under Not reachable, and no test fails on one.
 
 ## Design tweaks
 

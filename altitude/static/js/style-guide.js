@@ -97,8 +97,6 @@ function styleGuide() {
         // The tokens declared outside `:root`, and the ones only set from JavaScript
         scopedTokens: scan.scopedTokens,
         runtimeTokens: scan.runtimeTokens,
-        literals: groupLiterals(scan.literals, rootTokens),
-        lengthLiterals: scan.lengthLiterals ?? [],
         fontInput: "",
         init() {
             drawDialogSpecimens(this.$root)
@@ -123,7 +121,6 @@ function styleGuide() {
         followTheme(theme) {
             this.theme = theme
             this.rootTokens = resolveRootTokens(scan)
-            this.literals = groupLiterals(scan.literals, this.rootTokens)
         },
 
         /** One kind after another, in source order within a kind, so kinds sharing a grid are not interleaved */
@@ -272,8 +269,6 @@ function resolveRootTokens(scan) {
         const referencedNames = referencedNamesOf(declaration)
         const references = referencesOf(scan, name)
         const isColor = kind === "color"
-        // The color in the theme shown
-        const color = isColor ? resolveColor(resolved) : undefined
 
         return {
             name,
@@ -293,8 +288,8 @@ function resolveRootTokens(scan) {
             // What two tokens must share to be duplicates of each other; a color's is set below
             identity: resolved,
             colorSources: colorSources.get(name).toSorted().join(" "),
-            color,
-            alpha: isColor ? alphaOfColor(color) : undefined,
+            // The alpha in the theme shown
+            alpha: isColor ? alphaOfColor(resolveColor(resolved)) : undefined,
             hasAlphaSlider: isColor && name === ALPHA_SLIDER_TOKEN,
             draggedAlpha: undefined,
             draggedValue: undefined,
@@ -386,34 +381,6 @@ function holdsColorLiteral(text) {
 /** Whether `text` writes a color: a literal, or a color function computing one from others */
 function holdsColor(text) {
     return COLOR_FUNCTION.test(text) || holdsColorLiteral(text)
-}
-
-/**
- * One entry per color, its spellings grouped by what they resolve to, most used first. A color a
- * `:root` token already holds in the theme shown names that token as the replacement.
- */
-function groupLiterals(literals, rootTokens) {
-    const colorTokens = rootTokens.filter(({ kind }) => kind === "color")
-    const byColor = new Map()
-
-    literals.forEach(({ value, locations }) => {
-        const color = resolveColor(value)
-        const group = byColor.get(color) ?? {
-            color,
-            spellings: [],
-            locations: [],
-            tokens: colorTokens
-                .filter((token) => token.color === color)
-                .map(({ name }) => name),
-        }
-        group.spellings.push(value)
-        group.locations.push(...locations)
-        byColor.set(color, group)
-    })
-
-    return Array.from(byColor.values()).sort(
-        (a, b) => b.locations.length - a.locations.length,
-    )
 }
 
 /**
