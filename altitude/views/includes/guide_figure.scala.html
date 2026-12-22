@@ -1,0 +1,17 @@
+@import altitude.core.ShortcutHints
+@import altitude.core.models.GuideFigures
+@(name: String)
+
+@* A figure of the user guide, made by scripts/guide-figures (its README): an image per theme, only the page theme's shown
+   (css/includes/guide_figure.css), under a shortcut hint in the account's keys *@
+
+@defining(GuideFigures.of(name)) { figure =>
+<figure class="guide-figure">
+    @for(theme <- Seq("light", "dark")) {
+    <img class="@theme" src="/static/images/guide/@{figure.name}.@{theme}.svg" width="@figure.width" height="@figure.height" loading="lazy" alt="@figure.description">
+    }
+    @for(hint <- figure.hint) {
+    <figcaption>@ShortcutHints.hint(hint)</figcaption>
+    }
+</figure>
+}

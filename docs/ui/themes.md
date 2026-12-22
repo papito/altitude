@@ -39,7 +39,8 @@ The app ships in the dark theme, whatever the system prefers: `color-scheme: dar
 - `js/theme-boot.js` shows the remembered theme before the first paint. It is a plain blocking script and can import
   nothing, so its `data-key` repeats `Const.localStore.theme`, and it writes `color-scheme` and `data-theme` on `<html>`
   as `applyTheme` does. Change the two together.
-- `data-theme` serves what no pair of colors can say: the icon of the nav's switch (**Nav**, `docs/ui/pages.md`).
+- `data-theme` serves what no pair of colors can say: the icon of the nav's switch (**Nav**, `docs/ui/pages.md`) and
+  which of a guide figure's two images shows (**Guide figures**).
 - The setup page alone has no theme to follow (`themed = false`): it keeps its look in both (**Setup background**,
   `docs/ui/pages.md`).
 
@@ -273,9 +274,11 @@ type scale, and the tokens that the server sets inline, with their containers (`
 The user guide's figures are animated SVGs in `altitude/static/images/guide/`, one per scene and theme
 (`select-drag.dark.svg`). They are generated: never edit one, change its scene and run `make guide-figures`.
 [scripts/guide-figures/README.md](../../scripts/guide-figures/README.md) owns the tool: how a figure is made, how to add
-a scene, and the markup and CSS that show the figure of the app's theme.
+a scene, and how a template shows one. `includes/guide_figure` shows the figure of the app's theme with its shortcut
+hint, which the server writes in the account's keys. The style guide shows every figure.
 
 - A change to the look of what a figure shows (the results grid, its toolbar, the theme colors) makes it out of date.
   Nothing rebuilds it, so run the target in the same change.
-- `stage.mjs` uses three of the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS`), and `helpers.mjs` has
-  those the scenes share. Renaming one breaks the figure's build, not the app's.
+- `stage.mjs` uses the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS`, `ACCOUNT_KEY_STYLES`,
+  `shortcutKeys`, `stylesheet`), and `helpers.mjs` has those the scenes share. Renaming one breaks the figure's build, not the app's. Renaming
+  `.account-keys` breaks neither: figures then show keys that their reader may have changed.

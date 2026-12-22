@@ -165,6 +165,9 @@ object Shortcuts:
 
   def get(id: String): Option[Shortcut] = byId.get(id)
 
+  /** The shortcut a template or a guide figure's hint names. Throws on an unknown ID, which is a mistake in the code */
+  def of(id: String): Shortcut = byId.getOrElse(id, throw IllegalArgumentException(s"No shortcut [$id]"))
+
   /** The screens in the order of the list */
   val screens: List[ShortcutScreen] = rows.map(_.screen).distinct
 
@@ -301,6 +304,18 @@ final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
           val outcome = if keys == shortcut.keys then ShortcutChange.Reset(keys) else ShortcutChange.Changed(keys)
           Right(withKeys(shortcut -> keys) -> outcome)
 
+  /**
+   * The shortcut's keys as [[Shortcuts.html]] writes them, in an element of their own. Hidden while a guide figure is captured
+   * (`scripts/guide-figures/stage.mjs`): its reader may have other keys.
+   */
+  def html(shortcut: Shortcut): String = s"""<span class="account-keys">${Shortcuts.html(keysOf(shortcut))}</span>"""
+
+  /** A guide figure's hint as markup: `{id}` becomes that shortcut's keys, [[Shortcuts.ticksHtml]] writes the rest */
+  def hintHtml(text: String): String =
+    val words = ShortcutKeys.NAMED_SHORTCUT.pattern.split(text, -1).map(Shortcuts.ticksHtml)
+    val keys = ShortcutKeys.NAMED_SHORTCUT.findAllMatchIn(text).map(named => html(Shortcuts.of(named.group(1))))
+    words.head + keys.zip(words.tail).map(_ + _).mkString
+
   /** Each shortcut's live keys, as the key handlers of a page read them: its keys first, which a hint writes, then its alias */
   def toBrowserJson: ujson.Obj =
     ujson.Obj.from(
@@ -310,6 +325,8 @@ final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
   def toJson: String = ujson.write(ujson.Obj.from(changes.toList.sorted.map((id, keys) => id -> ujson.Str(keys))))
 
 object ShortcutKeys:
+  private val NAMED_SHORTCUT = """\{([a-z-]+)\}""".r
+
   /**
    * The keys stored for an account. What no longer fits the registry is dropped: an unknown shortcut, keys of another form, a
    * default, and changes whose keys other shortcuts have by now, as a default added since may: then the changes are taken in the

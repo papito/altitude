@@ -26,7 +26,8 @@ control" is the template's own, and none of its keys can change.
 - An account's changes are the `shortcuts` column of `account`, JSON of ID to keys, the defaults left out. Reading drops
   what no longer fits the registry (`ShortcutKeys.parse`). `ShortcutService` writes it.
 - A page gets the account's keys as JSON in `#shortcutKeys` (`html_common`), and the server writes the hints
-  (`ShortcutHints`).
+  (`ShortcutHints`). A guide figure's hint names a shortcut by its ID, and the server writes it the same way
+  ([scripts/guide-figures/README.md](scripts/guide-figures/README.md)).
 - `altitude/static/js/common/shortcut-keys.js` reads a press as keys (`keysOf`), by the letter's place where Alt or a
   layout of another script changes it, and by the digit's where Shift does. `common/shortcuts.js` matches a press to
   the account's shortcuts (`pressedShortcut`).

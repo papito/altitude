@@ -374,6 +374,12 @@ kbd {
     margin-inline: var(--space-3);
 }
 
+/* The keys of a shortcut that an account can change (`ShortcutKeys.html`): the element has no box, so it does not affect
+   the layout. Hidden while a guide figure is captured */
+.account-keys {
+    display: contents;
+}
+
 .action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;

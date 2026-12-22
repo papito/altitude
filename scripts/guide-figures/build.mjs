@@ -1,6 +1,7 @@
 /**
  * Makes the user guide's figures (`make guide-figures`; README.md): starts Altitude on a copy of a seeded Library, performs each
- * scene of scenes/ in a browser, once per theme, and writes it as one animated SVG per theme.
+ * scene of scenes/ in a browser, once per theme, and writes it as one animated SVG per theme. figures.json, beside them, gives
+ * the server each figure's description, size and hint.
  *
  *   SCENE  the one scene to make, by its file's name without the extension; every scene when unset
  *   FRESH  set to 1 to seed the Library anew rather than take the one an earlier run left
@@ -20,7 +21,7 @@ import {
     setUp,
     signIn,
 } from "./library.mjs"
-import { loadScene, sceneNames } from "./scenes.mjs"
+import { hintMarkup, loadScene, manifestWith, sceneNames } from "./scenes.mjs"
 import { findJar, startServer } from "./server.mjs"
 import { launchBrowser, openStage } from "./stage.mjs"
 
@@ -31,6 +32,7 @@ const repoRoot = path.resolve(here, "../..")
 const outFolder = path.join(repoRoot, "out/guide-figures")
 const reviewFolder = path.join(outFolder, "review")
 const figuresFolder = path.join(repoRoot, "altitude/static/images/guide")
+const manifestFile = path.join(figuresFolder, "figures.json")
 
 /** A Data directory that holds the imported photos, made once and never run on again: `{ dataDir, libraryId }` */
 async function seededLibrary(jar) {
@@ -96,9 +98,16 @@ async function scenesToMake() {
 /** Performs a scene and writes its figure in one theme, once it passes every check; the pictures to review come first */
 async function makeFigure(browser, { session, scene, theme }) {
     const name = `${scene.name}.${theme}`
-    const { title, description, hint, play } = scene
+    const { title, description, play } = scene
 
     const stage = await openStage(browser, { session, theme })
+    // A hint that names no shortcut ends the build here, before the figure is made
+    const hint =
+        scene.hint && hintMarkup(scene.hint, await stage.shortcutKeys())
+    await writeFile(
+        path.join(reviewFolder, "app.css"),
+        await stage.stylesheet(),
+    )
     await play(stage).catch((error) => {
         throw new Error(`${name}: ${error.message}`, { cause: error })
     })
@@ -106,7 +115,6 @@ async function makeFigure(browser, { session, scene, theme }) {
     const { svg, duration, moments } = await stage.compose({
         title,
         description,
-        hint,
     })
     await stage.close()
 
@@ -148,23 +156,53 @@ async function makeFigure(browser, { session, scene, theme }) {
         `${name}.svg: ${Math.round(Buffer.byteLength(svg) / 1000)} kB, ${duration / 1000} s, at most ${worst} of 255 from the page`,
     )
 
-    return { name, theme, title, width: clip.width }
+    return {
+        name,
+        theme,
+        title,
+        hint,
+        width: clip.width,
+        height: clip.height,
+    }
 }
 
-/** Every figure made, each on its theme's background, as a page shows it: through an <img> */
+/** Lists a scene in figures.json once its figures are written. Every theme's <img> gets the same size, so the figures must match */
+async function listFigures({ name, description, hint }, figures) {
+    const [{ width, height }] = figures
+    if (
+        figures.some(
+            (figure) => figure.width !== width || figure.height !== height,
+        )
+    ) {
+        throw new Error(`${name} differs in size between themes`)
+    }
+
+    const manifest = JSON.parse(
+        await readFile(manifestFile, "utf8").catch(() => "{}"),
+    )
+    const listed = manifestWith(
+        manifest,
+        { [name]: { description, width, height, hint } },
+        await sceneNames(),
+    )
+    await writeFile(manifestFile, `${JSON.stringify(listed, null, 4)}\n`)
+}
+
+/**
+ * Every figure made, each in its theme, as the app shows it (`includes/guide_figure`): through an <img>, its hint over it in the
+ * default keys, styled by the app's stylesheet
+ */
 function previewPage(figures) {
     const items = figures.map(
-        ({ name, theme, title, width }) =>
-            `<figure class="${theme}"><img src="${name}.svg" width="${width}" alt="${title}"><figcaption>${name}</figcaption></figure>`,
+        ({ name, theme, title, hint, width, height }) =>
+            `<section style="color-scheme: ${theme}"><figure class="guide-figure"><img src="${name}.svg" width="${width}" height="${height}" alt="${title}">${hint ? `<figcaption>${hint}</figcaption>` : ""}</figure><p>${name}</p></section>`,
     )
 
     return `<!doctype html><meta charset="utf-8"><title>Guide figures</title>
+<link rel="stylesheet" href="app.css">
 <style>
-body { margin: 0; font: 14px system-ui; }
-figure { margin: 0; padding: 32px; }
-figcaption { margin-top: 8px; }
-.light { background: #fdfdfe; color: #12161f; }
-.dark { background: #353639; color: #f7f8fa; }
+body { display: block; }
+section { padding: 32px; background: var(--theme-neutral-2); color: var(--theme-neutral-4); }
 </style>
 ${items.join("\n")}
 `
@@ -189,6 +227,7 @@ async function main() {
                     ),
                 )
             }
+            await listFigures(scene, figures.slice(-THEMES.length))
         }
     } finally {
         await browser.close()

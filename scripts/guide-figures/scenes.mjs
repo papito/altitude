@@ -7,6 +7,8 @@ import { readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { labelsOf } from "../../altitude/static/js/common/shortcut-keys.js"
+
 const folder = path.join(path.dirname(fileURLToPath(import.meta.url)), "scenes")
 
 export async function sceneNames() {
@@ -39,6 +41,42 @@ export function titleAndDescription(prose) {
         title: heading.slice(2),
         description: paragraph.replaceAll("\n", " "),
     }
+}
+
+/** `manifest` updated with the entries of `made`, limited to `names` and in their order. The server reads it (`GuideFigures`) */
+export function manifestWith(manifest, made, names) {
+    const entries = { ...manifest, ...made }
+
+    return Object.fromEntries(
+        names
+            .filter((name) => entries[name])
+            .map((name) => [name, entries[name]]),
+    )
+}
+
+/**
+ * A hint as the app writes it (`ShortcutKeys.hintHtml`), for the review page. `keys` are a page's `#shortcutKeys`: each
+ * shortcut's keys by its ID. Throws if the hint names a shortcut that is not among them
+ */
+export function hintMarkup(hint, keys) {
+    const escaped = (text) =>
+        text.replace(/[&<>]/g, (character) => `&#${character.charCodeAt()};`)
+    const ticked = hint.replace(/\{([a-z-]+)\}/g, (_, id) => {
+        if (!keys[id]) {
+            throw new Error(`The hint "${hint}" names no shortcut: ${id}`)
+        }
+
+        return labelsOf(keys[id][0])
+            .map((label) => `\`${label}\``)
+            .join("+")
+    })
+
+    return ticked
+        .split("`")
+        .map((part, index) =>
+            index % 2 ? `<kbd>${escaped(part)}</kbd>` : escaped(part),
+        )
+        .join("")
 }
 
 /**

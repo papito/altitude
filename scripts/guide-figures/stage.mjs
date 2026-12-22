@@ -4,11 +4,15 @@
  * into one SVG. The one module that knows domotion-svg, which captures the page as vectors.
  */
 import { readFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { fontBytes, fontFile, interLettering } from "./lettering.mjs"
-import { HINT_WEIGHTS, hintText, overlay } from "./overlay.mjs"
+import wawoff2 from "wawoff2"
+
+import { overlay } from "./overlay.mjs"
+
+const require = createRequire(import.meta.url)
 
 // domotion downloads a glyph extractor and an ICU build at the first text it renders. Without them it reads the same fonts in
 // JavaScript, which is all the figures' fonts need. Read when it loads, so set before
@@ -54,6 +58,9 @@ const CAPTURE_STYLES = `
 // alone: they get real elements in their place
 const DRAWN_BY_PSEUDO_ELEMENTS = "#assets .checkmark"
 
+// The keys an account can change, as `ShortcutHints.html` writes them. Hidden: a figure's reader may have other keys
+const ACCOUNT_KEY_STYLES = ".account-keys { display: none !important; }"
+
 // How often the figure's clock samples a drag
 const DRAG_STEP_MS = 60
 
@@ -85,7 +92,9 @@ export async function openStage(browser, { session, theme, path: view = "" }) {
 
     const page = await context.newPage()
     await page.goto(`${session.url}/r/${session.libraryId}${view}`)
-    await page.addStyleTag({ content: await fontStyles() })
+    await page.addStyleTag({
+        content: `${await fontStyles()}\n${ACCOUNT_KEY_STYLES}`,
+    })
     await page.evaluate(() => document.fonts.ready)
 
     return new Stage(page)
@@ -195,11 +204,8 @@ class Stage {
         this.#frames.push({ at: this.#now, tree, screenshot })
     }
 
-    /**
-     * The figure, with the moments its captures can be compared with the page at: `{ svg, duration, moments }`. `hint` is the
-     * shortcut it shows, if any (overlay.mjs)
-     */
-    async compose({ title, description, hint }) {
+    /** The figure, and when to compare its captures with the page: `{ svg, duration, moments }` */
+    async compose({ title, description }) {
         const { width, height } = this.clip
         const duration = this.#now
         const colors = await this.#colors()
@@ -223,9 +229,7 @@ class Stage {
             width,
             height,
             title,
-            desc: hint
-                ? `${description} A hint at the bottom says: ${hintText(hint)}.`
-                : description,
+            desc: description,
             background: colors.background,
             fontFaceCss: domotion.getEmbeddedFontFaceCss(),
             frames,
@@ -239,9 +243,6 @@ class Stage {
                 rect: rect && this.#inClip(rect),
             })),
             frameCount: frames.length,
-            hint,
-            lettering: await interLettering(HINT_WEIGHTS),
-            size: { width, height },
             duration,
             colors,
         })
@@ -256,6 +257,21 @@ class Stage {
                 screenshot,
             })),
         }
+    }
+
+    /** The account's keys by their shortcut's ID, as the page's key handlers read them */
+    shortcutKeys() {
+        return this.page.evaluate(() =>
+            JSON.parse(document.getElementById("shortcutKeys").textContent),
+        )
+    }
+
+    /** The app's stylesheet */
+    stylesheet() {
+        return this.page.evaluate(async () => {
+            const { href } = document.querySelector('link[href^="/assets/"]')
+            return (await fetch(href)).text()
+        })
     }
 
     close() {
@@ -399,9 +415,6 @@ class Stage {
                 // `.selection-area`'s border
                 box: resolved("var(--theme-neutral-3)"),
                 held: resolved("var(--theme-primary)"),
-                hint: resolved("var(--theme-magenta)"),
-                text: resolved("var(--theme-neutral-4)"),
-                muted: resolved("var(--theme-neutral-3)"),
             }
             probe.remove()
             return colors
@@ -440,6 +453,18 @@ async function registerFonts() {
         "Font Awesome 5 Free",
         900,
         await readFile(path.join(staticFolder, "webfonts/fa-solid-900.ttf")),
+    )
+}
+
+/** A font of @fontsource by its package's name, uncompressed */
+async function fontBytes(name, weight) {
+    const compressed = await readFile(fontFile(name, weight))
+    return Buffer.from(await wawoff2.decompress(compressed))
+}
+
+function fontFile(name, weight) {
+    return require.resolve(
+        `@fontsource/${name}/files/${name}-latin-${weight}-normal.woff2`,
     )
 }
 

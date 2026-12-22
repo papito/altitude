@@ -1,0 +1,8 @@
+{
+    "select-drag": {
+        "description": "The pointer presses in the empty space beside the first photo and drags a box across four photos. When it lets go, the four photos have a check mark and the buttons for selected photos appear above the grid.",
+        "width": 752,
+        "height": 640,
+        "hint": "`Shift`+`Click` to select one photo"
+    }
+}

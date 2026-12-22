@@ -25,12 +25,14 @@ Write `scenes/<name>.md` in the sections the README names.
 - Explain any step whose reason is not obvious, such as where the pointer has to start.
 - Write one check for each thing the figure or its hint claims about the app.
 - If there is a hint, keep what matters clear of the figure's bottom 80 pixels.
+- Keep app text that names a key out of the figure: the reader may have changed the key.
 
 Show the user the prose and get their go-ahead before you write the script.
 
 ## 3. Write the script
 
-Write `scenes/<name>.mjs` from the prose. It does what the prose says and nothing else.
+Write `scenes/<name>.mjs` from the prose. It does what the prose says and nothing else. In the hint, name a shortcut that an
+account can change by its ID (`Shortcuts.scala`), never by its keys.
 
 `scripts/guide-figures/helpers.mjs` holds what scenes share. Maintain it:
 
@@ -50,7 +52,7 @@ Then run `make test-js`: it gives the hash to set as `proseHash`.
 
 Build the scene as the README says. Then look at the pictures in `out/guide-figures/review/`, in both themes: the figure at
 eight moments of its loop, and each captured state as shown by the page and by the figure. If the figure is not as intended,
-change the prose first.
+change the prose first. The pictures do not show the hint: look at it in `preview.html`.
 
 Send the user the pictures of both themes.
 

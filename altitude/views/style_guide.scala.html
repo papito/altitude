@@ -1,5 +1,6 @@
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.models.GuideFigures
 @import altitude.core.models.Stats
 
 @* The style guide (dev only). `scanJson` is the source scan (StyleGuideScan), which the `styleGuide` Alpine component
@@ -100,6 +101,7 @@
         <a href="#navigation-tabs">Navigation &amp; tabs</a>
         <a href="#feedback">Feedback</a>
         <a href="#badges-states">Badges &amp; states</a>
+        <a href="#guide-figures">Guide figures</a>
         <a href="#token-audit">Token audit</a>
       </div>
 
@@ -374,6 +376,15 @@
             <i class="fas fa-folder external-icon unavailable" aria-hidden="true"></i>
             <span>.external-icon.unavailable</span>
           </div>
+        </section>
+
+        <section id="guide-figures">
+          <h2>Guide figures</h2>
+          <p>The user guide's figures, from <code>includes/guide_figure</code>: in the page's theme, with hints in your
+             keys.</p>
+          @for(figure <- GuideFigures.all) {
+          @includes.html.guide_figure(figure.name)
+          }
         </section>
 
         <section id="token-audit">

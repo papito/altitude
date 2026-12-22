@@ -146,6 +146,37 @@ import altitude.core.models.Shortcuts.Id
     intercept[NotFoundException](shortcuts.change(accountId, "no-such-shortcut", "d"))
   }
 
+  test("A guide figure's hint shows the keys of its reader's account") {
+
+    /**
+     * Setup:
+     *
+     * The context's account changes Select all to Ctrl/Cmd+E; a second account changes nothing.
+     *
+     * Assertions:
+     *
+     * A hint that names Select all gives the first account Ctrl/Cmd+E and the second Ctrl/Cmd+A, each key a `kbd`, in the element
+     * that a guide figure's stage hides. Keys in backticks are written as they are, and the hint's words are escaped.
+     *
+     * Edge cases:
+     *
+     * A hint that names a shortcut the registry does not have is refused.
+     */
+    val other = testContext.persistUser()
+    shortcuts.change(accountId, Id.SELECT_ALL, "mod e")
+
+    def keys(letter: String) =
+      s"""<span class="account-keys"><kbd>Ctrl/Cmd</kbd><span class="key-plus">+</span><kbd>$letter</kbd></span>"""
+
+    shortcuts.keysOf(accountId).hintHtml("Or {select-all} to select every photo") shouldBe
+      s"Or ${keys("E")} to select every photo"
+    shortcuts.keysOf(other.persistedId).hintHtml("{select-all}") shouldBe keys("A")
+    ShortcutKeys().hintHtml("`Shift`+`Click` to select <one> photo") shouldBe
+      """<kbd>Shift</kbd><span class="key-plus">+</span><kbd>Click</kbd> to select &lt;one&gt; photo"""
+
+    intercept[IllegalArgumentException](ShortcutKeys().hintHtml("{no-such-shortcut} to select"))
+  }
+
   test("Reset restores a shortcut's default unless it is in use, and Reset all clears every change") {
 
     /**

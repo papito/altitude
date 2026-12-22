@@ -19,6 +19,7 @@
 @import "includes/histogram.css";
 @import "includes/external_history_reason.css";
 @import "includes/date_range_field.css";
+@import "includes/guide_figure.css";
 @import "htmx/folders.css";
 @import "htmx/albums.css";
 @import "htmx/locations.css";

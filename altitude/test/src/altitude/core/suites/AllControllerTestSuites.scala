@@ -15,6 +15,7 @@ import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExternalFolderControllerTests
 import altitude.core.controller.FolderActionControllerTests
 import altitude.core.controller.FolderControllerTests
+import altitude.core.controller.GuideFigureControllerTests
 import altitude.core.controller.HealthControllerTests
 import altitude.core.controller.ImportControllerTests
 import altitude.core.controller.IndexControllerTests
@@ -64,6 +65,7 @@ abstract class AllControllerTestSuites
     new SearchPanelControllerTests(),
     new SettingsControllerTests(),
     new ShortcutControllerTests(),
+    new GuideFigureControllerTests(),
     new SetupFormControllerTests(),
     new StaticControllerTests(),
     new TriageControllerTests(),

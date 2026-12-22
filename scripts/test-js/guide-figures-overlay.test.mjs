@@ -1,7 +1,6 @@
 /**
  * The layer over a guide figure (`scripts/guide-figures/overlay.mjs`): when the pointer's button shows as held, when the selection
- * box comes and goes, where the hint of a shortcut is and how it pulses, and that all of it loops with the figure's frames. Run by
- * `make test-js`.
+ * box comes and goes, and that all of it loops with the figure's frames. Run by `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -9,9 +8,7 @@ import assert from "node:assert/strict"
 import {
     animation,
     boxKeyframes,
-    haloKeyframes,
     heldKeyframes,
-    hintText,
     overlay,
     pointerKeyframes,
 } from "../guide-figures/overlay.mjs"
@@ -34,34 +31,10 @@ const DRAG = {
     frameCount: 2,
     duration: DURATION,
     colors: {
-        background: "white",
         box: "gray",
         held: "blue",
-        hint: "magenta",
-        text: "black",
-        muted: "gray",
     },
 }
-
-// The drag with a shortcut under it. Every letter is 10 wide here, and its outline is its text
-const HINTED = {
-    ...DRAG,
-    hint: { keys: ["Shift", "Click"], after: "to select one photo" },
-    lettering: (text) => ({ width: 10 * text.length, path: text }),
-    size: { width: 752, height: 640 },
-}
-
-const rectsOf = (markup) =>
-    [...markup.matchAll(/<rect ([^>]*)\/>/g)].map(([, attributes]) =>
-        Object.fromEntries(
-            [...attributes.matchAll(/([\w-]+)="([^"]*)"/g)].map(
-                ([, name, value]) => [
-                    name,
-                    Number.isNaN(Number(value)) ? value : Number(value),
-                ],
-            ),
-        ),
-    )
 
 test("The pointer keeps its first and last places to the loop's ends", () => {
     assert.deepEqual(pointerKeyframes(DRAG.pointer, DURATION), [
@@ -147,83 +120,4 @@ test("A scene with no drag has no box, and a pointer all the same", () => {
 
     assert.doesNotMatch(layer, /class="box"|NaN|undefined/)
     assert.match(layer, /class="pointer"/)
-})
-
-test("The hint's panel is centered, 16 pixels above the figure's bottom edge", () => {
-    const panel = rectsOf(overlay(HINTED)).find(
-        (rect) => rect["fill-opacity"] === 0.88,
-    )
-
-    assert.ok(Math.abs(panel.x - (752 - panel.x - panel.width)) < 0.01)
-    assert.ok(Math.abs(640 - (panel.y + panel.height) - 16) < 0.01)
-    assert.equal(panel.fill, "white")
-})
-
-test("The hint reads keys, plus sign and words, from the left with one gap between them", () => {
-    const layer = overlay(HINTED)
-    const line = layer.slice(layer.indexOf('<g class="hint">'))
-    const outlines = [
-        ...line.matchAll(/translate\(([\d.]+) [\d.]+\)" d="([^"]+)"/g),
-    ].map(([, x, text]) => [text, Number(x)])
-
-    // A key is its word and 12 on either side: 0 to 74, then 10, "+", 10, 104 to 178, and 10
-    assert.deepEqual(outlines, [
-        ["Shift", 12],
-        ["+", 84],
-        ["Click", 116],
-        ["to select one photo", 188],
-    ])
-    assert.equal(
-        hintText({ before: "Or", ...HINTED.hint }),
-        "Or Shift + Click to select one photo",
-    )
-})
-
-test("The halo takes a whole number of pulses to the loop, near three seconds each, and is out at both ends", () => {
-    assert.deepEqual(haloKeyframes(6050), [
-        { at: 0, style: "opacity: 0" },
-        { at: 1512.5, style: "opacity: 0.7" },
-        { at: 3025, style: "opacity: 0" },
-        { at: 4537.5, style: "opacity: 0.7" },
-        { at: 6050, style: "opacity: 0" },
-    ])
-
-    // A loop too short for one still has one
-    assert.equal(haloKeyframes(1000).length, 3)
-    assert.equal(haloKeyframes(9500).length, 7)
-})
-
-test("Each key has a halo, which animates by opacity alone and lasts as long as the loop", () => {
-    const layer = overlay(HINTED)
-    const halos = rectsOf(layer).filter((rect) => rect.class === "hint-halo")
-    const keyframes = layer.match(/@keyframes hint-halo { (.*) }/)[1]
-
-    assert.equal(halos.length, 2)
-    assert.ok(halos.every(({ fill }) => fill === "magenta"))
-    assert.doesNotMatch(keyframes.replaceAll(/opacity: [\d.]+/g, ""), /[a-z]/)
-    assert.match(layer, /animation: hint-halo 1000ms ease-in-out infinite/)
-})
-
-test("With motion turned off, the hint shows and its halo does not", () => {
-    const layer = overlay(HINTED)
-    const still = layer.match(/prefers-reduced-motion: reduce\) {(.*)}/)[1]
-
-    assert.match(still, /\.hint-halo { animation: none; }/)
-    // What is left without the animation
-    assert.ok(
-        rectsOf(layer)
-            .filter((rect) => rect.class === "hint-halo")
-            .every(({ opacity }) => opacity === 0),
-    )
-})
-
-test("A hint wider than the figure is refused, naming it", () => {
-    assert.throws(
-        () => overlay({ ...HINTED, size: { width: 300, height: 640 } }),
-        /"Shift \+ Click to select one photo" is \d+ pixels wide, and the figure 300/,
-    )
-})
-
-test("A figure with no hint has nothing of one", () => {
-    assert.doesNotMatch(overlay(DRAG), /hint/)
 })

@@ -32,11 +32,11 @@ On one machine the same sources give the same bytes, so a figure that changed in
 2. `server.mjs` runs this machine's native jar on a copy of it: as prod, on SQLite and a free port of localhost.
 3. `stage.mjs` opens the page in one theme and records the scene on the figure's own clock. domotion-svg captures the page's
    states as vectors.
-4. `overlay.mjs` draws what no capture holds: the pointer, the ring around it while its button is held, the selection box, in the
-   sizes the app gave it, and the hint of a shortcut. `lettering.mjs` turns the hint's words into outlines, since the fonts in a
-   figure hold only the letters the page shows.
+4. `overlay.mjs` draws what no capture holds: the pointer, the ring around it while its button is held, and the selection box, in
+   the sizes the app gave it.
 5. `check.mjs` refuses a figure that is over its size limit, points at anything outside itself, or differs from the page's
    screenshots.
+6. `build.mjs` writes the scene's description, size and hint to `figures.json`, beside its figures, for the app to read.
 
 ## Adding a scene
 
@@ -51,15 +51,22 @@ Write or change the prose first, then the script; the `design-guide-scene` skill
 the two together: the build and `make test-js` refuse a script whose prose has changed, and give the hash to record once the
 script matches it.
 
-A `hint` is a shortcut that replaces or complements the gesture:
+A `hint` is a shortcut that replaces or complements the gesture. Write fixed keys in backticks, as the registry does
+(`SHORTCUTS.md`), and a shortcut that an account can change as its ID in braces:
 
 ```js
-export const hint = { keys: ["Shift", "Click"], after: "to select one photo" }
+export const hint = "`Shift`+`Click` to select one photo"
+export const hint = "{select-all} to select every photo"
 ```
 
-It shows over the bottom of the figure for the whole loop, with a slow pulse around its keys. The words may go before the keys too
-(`before`), and either may be left out. Every figure's hint looks the same: its sizes, color and pace are `HINT` in `overlay.mjs`
-and the colors of `stage.mjs`. It covers what is behind it, so keep what matters in the figure clear of its bottom 80 pixels.
+The figure does not hold its hint. The app writes it over the figure's bottom edge, in the reader's own keys, with a slow pulse
+around them. Every figure's hint looks the same (`css/includes/guide_figure.css`). It covers what is behind it, so keep what
+matters in the figure clear of its bottom 80 pixels. `preview.html` draws it too, in the default keys and with the app's
+stylesheet; the pictures beside it do not. A hint that names no shortcut of the app's ends the build.
+
+A figure shows no key that its reader may have changed. The stage hides the keys that the app writes beside a button or in a
+list of keys (`.account-keys`). It does not hide keys within sentences, such as Curation's "Press 1 or 2 to keep a frame":
+keep those out of the figure.
 
 What `play` has to work with:
 
@@ -85,25 +92,16 @@ needs copies that do. The browser loads nothing from outside, so a map has no ti
 
 ## Showing a figure
 
-A figure is an `<img>`, in both themes, of which the app's theme shows one. The hidden one is lazy, so it is not downloaded:
+A template shows a figure by its scene's name:
 
 ```html
-<img class="guide-figure light" src="/static/images/guide/select-drag.light.svg" width="752" height="640" loading="lazy" alt="…">
-<img class="guide-figure dark" src="/static/images/guide/select-drag.dark.svg" width="752" height="640" loading="lazy" alt="…">
+@includes.html.guide_figure("select-drag")
 ```
 
-```css
-.guide-figure.light,
-:root[data-theme="light"] .guide-figure.dark {
-    display: none;
-}
+This writes an `<img>` per theme, showing only the app theme's, with the hint over it. The hidden image is lazy, so it is not
+downloaded. The size and the description come from `figures.json`.
 
-:root[data-theme="light"] .guide-figure.light {
-    display: revert;
-}
-```
-
-With motion turned off in the reader's system, a figure shows its last state and does not move.
+With motion turned off in the reader's system, a figure shows its last state and does not move, and its hint does not pulse.
 
 ## domotion-svg
 
