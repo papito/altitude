@@ -25,6 +25,8 @@ Write `scenes/<name>.md` in the sections the README names.
 - Explain any step whose reason is not obvious, such as where the pointer has to start.
 - Write one check for each thing the figure or its hint claims about the app.
 - If there is a hint, keep what matters clear of the figure's bottom 80 pixels.
+- In `Hint`, name a shortcut that an account can change by what it does ("the Select all shortcut"), never by its keys.
+  Write fixed keys, such as Shift + Click, as keys.
 - Keep app text that names a key out of the figure: the reader may have changed the key.
 
 Show the user the prose and get their go-ahead before you write the script.

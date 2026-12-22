@@ -6,19 +6,19 @@ import {
     pickedIds,
     previewAt,
     previewsOf,
-    showResults,
+    showGrid,
     waitForPickedCount,
 } from "../helpers.mjs"
 
 // The hash of the select-drag.md this was written from: the build fails once that file changes
-export const proseHash = "161881f5ec46"
+export const proseHash = "fd8932008b96"
 
 export const hint = "`Shift`+`Click` to select one photo"
 
 export async function play(stage) {
     const { page } = stage
     const previews = await previewsOf(page)
-    await showResults(stage, { height: 640 })
+    await showGrid(stage, { height: 640 })
 
     const columns = columnsOf(previews)
     const first = previews[0]

@@ -2,19 +2,21 @@
  * What scenes share: finding things on the page, the gestures and the checks. Move here whatever a second scene needs.
  */
 
-const PREVIEWS = "#assets .drag-drop"
+const GRID = "#assets"
+const PREVIEWS = `${GRID} .drag-drop`
 
 // The pace of every drag: how long the button is held before the pointer moves, and how long the pointer rests at the end
 const DRAG_LEAD_MS = 250
 const DRAG_REST_MS = 400
 
-/** Makes the figure show the top `height` pixels of the results: toolbar and grid */
-export async function showResults(stage, { height }) {
+/** Makes the figure show the top `height` pixels of the grid, without the toolbar over it */
+export async function showGrid(stage, { height }) {
     const content = await stage.page.locator("#content").boundingBox()
+    const grid = await stage.page.locator(GRID).boundingBox()
     // Skips the divider line at the left edge
     stage.clip = {
         x: content.x + 1,
-        y: content.y,
+        y: grid.y,
         width: content.width - 1,
         height,
     }

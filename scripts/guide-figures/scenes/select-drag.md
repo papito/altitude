@@ -5,7 +5,7 @@ photos have a check mark and the buttons for selected photos appear above the gr
 
 ## Shows
 
-The top 640 pixels of the Library's results: toolbar and grid. The last row is cut off to show that the grid goes on.
+The top 640 pixels of the Library's results: just the grid. The last row is cut off to show that the grid goes on.
 
 ## Hint
 

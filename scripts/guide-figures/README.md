@@ -59,6 +59,10 @@ export const hint = "`Shift`+`Click` to select one photo"
 export const hint = "{select-all} to select every photo"
 ```
 
+No code reads the prose's `Hint`; only the ID in the script shows the reader's own keys. In the prose, name a shortcut that an
+account can change by what it does ("the Select all shortcut"), never by its keys: they could be copied into the script as
+fixed keys.
+
 The figure does not hold its hint. The app writes it over the figure's bottom edge, in the reader's own keys, with a slow pulse
 around them. Every figure's hint looks the same (`css/includes/guide_figure.css`). It covers what is behind it, so keep what
 matters in the figure clear of its bottom 80 pixels. `preview.html` draws it too, in the default keys and with the app's
@@ -80,7 +84,7 @@ What `play` has to work with:
 | `wait(ms)` | Lets the figure's clock run |
 | `capture()` | The figure shows the page as it is now, from this moment on |
 
-`helpers.mjs` adds what scenes share: finding what a figure shows (the results, the grid's Previews, the picked assets), the
+`helpers.mjs` adds what scenes share: finding what a figure shows (the grid, its Previews, the picked assets), the
 drag and `expect`. Read it before you write a script, and move into it whatever a second scene needs.
 
 Have the scene check what it shows, as `select-drag` checks that the photos the app selected are the ones under the box, and then, once
