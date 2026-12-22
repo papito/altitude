@@ -8,14 +8,16 @@ import path from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { promisify } from "node:util"
 
+import { ALBUMS, FOLDERS, LOCATIONS, ROAD_TRIP } from "./example-library.mjs"
+
 const run = promisify(execFile)
 
 const PHOTOS_REPOSITORY =
     "https://github.com/renegade-otter/altitude-doc-images.git"
 // Git checks what it fetches against the commit's hash, so the photos are these or none
 export const PHOTOS_COMMIT = "23fba28dd032262b5cf4432230de9ebc21aa7f6f"
-// Its subfolders become the Library's folders
 const PHOTOS_FOLDER = "images"
+const CARS_FOLDER = "vintage-cars"
 
 const IMPORT_TIMEOUT_MS = 600_000
 
@@ -34,9 +36,15 @@ export const LIBRARY_KEY = JSON.stringify([
     PHOTOS_FOLDER,
     ADMIN,
     LIBRARY_NAME,
+    FOLDERS,
+    LOCATIONS,
+    ALBUMS,
 ])
 
-/** The sample photos in the order to import them, each `{ file, relPath }`; fetched once into `folder` */
+/**
+ * The sample photos in the order to import them, each `{ file, relPath }`, where `relPath` puts it in one of `FOLDERS`; fetched
+ * once into `folder`
+ */
 export async function fetchPhotos(folder) {
     await mkdir(folder, { recursive: true })
     const git = (...args) => run("git", ["-C", folder, ...args])
@@ -60,24 +68,32 @@ export async function fetchPhotos(folder) {
     }
 
     const photosFolder = path.join(folder, PHOTOS_FOLDER)
-    const relPaths = (await readdir(photosFolder, { recursive: true }))
+    const names = (await readdir(photosFolder, { recursive: true }))
         .filter((name) => name.endsWith(".jpg"))
         .map((name) => name.replaceAll(path.sep, "/"))
 
-    return relPaths.sort(byImportOrder).map((relPath) => ({
-        file: path.join(photosFolder, relPath),
-        relPath,
+    return names.sort(byImportOrder).map((name, index) => ({
+        file: path.join(photosFolder, name),
+        relPath: `${folderOf(name, index)}/${path.posix.basename(name)}`,
     }))
 }
 
+/** The cars go on the road trip, and the other photos evenly into the other folders */
+function folderOf(name, index) {
+    if (path.posix.dirname(name) === CARS_FOLDER) {
+        return ROAD_TRIP
+    }
+
+    const others = FOLDERS.filter((folder) => folder !== ROAD_TRIP)
+    return others[index % others.length]
+}
+
 /**
- * The folders in order, the photos of each from the last to the first. The results open with the newest import, so a figure opens
- * with the first photos of the last folder, the vintage cars.
+ * The sample photos' own folders in order, the photos of each from the last to the first. The results open with the newest
+ * import, so a figure opens with the first photos of the last folder, the vintage cars.
  */
 function byImportOrder(a, b) {
-    const [folderA, folderB] = [a, b].map((relPath) =>
-        path.posix.dirname(relPath),
-    )
+    const [folderA, folderB] = [a, b].map((name) => path.posix.dirname(name))
 
     if (folderA !== folderB) {
         return folderA < folderB ? -1 : 1
@@ -169,6 +185,57 @@ export async function importPhotos(session, photos) {
     }
 }
 
+/** Makes the Locations and the albums, and adds to each the photos of its folder */
+export async function organizePhotos({ url, libraryId, token }) {
+    const { children: folders } = await (
+        await get(`${url}/api/folder/r/${libraryId}/tree`, token)
+    ).json()
+
+    for (const [kind, items] of [
+        ["location", LOCATIONS],
+        ["album", ALBUMS],
+    ]) {
+        const forms = `${url}/htmx/${kind}/r/${libraryId}`
+        const list = async () =>
+            (await get(`${url}/api/${kind}/r/${libraryId}/list`, token)).json()
+
+        for (const { folder, ...fields } of items) {
+            await post(`${forms}/add`, fields, token)
+            await put(
+                `${forms}/assets`,
+                {
+                    view: "repository",
+                    folderId: named(folders, folder).id,
+                    targetId: named(await list(), fields.name).id,
+                },
+                token,
+            )
+        }
+
+        // A form that is refused answers 200 too
+        const listed = await list()
+        for (const { name, folder } of items) {
+            const { numOfAssets } = named(listed, name)
+            const expected = named(folders, folder).numOfAssets
+            if (numOfAssets !== expected) {
+                throw new Error(
+                    `The ${kind} ${name} holds ${numOfAssets} of ${expected} photos`,
+                )
+            }
+        }
+    }
+}
+
+function named(rows, name) {
+    const row = rows.find((candidate) => candidate.name === name)
+
+    if (!row) {
+        throw new Error(`The Library has no ${name}`)
+    }
+
+    return row
+}
+
 /** Whether the Import history, as the Import page shows it, has the Import as one that still runs */
 async function isInProgress({ url, libraryId, token }, importId) {
     const history = await (
@@ -202,13 +269,21 @@ function get(url, token) {
     return answered(fetch(url, { headers: authorization(token) }))
 }
 
-/** Posts bytes as they are, and anything else as JSON */
 function post(url, body, token) {
+    return send("POST", url, body, token)
+}
+
+function put(url, body, token) {
+    return send("PUT", url, body, token)
+}
+
+/** Sends bytes as they are, and anything else as JSON */
+function send(method, url, body, token) {
     const isFile = Buffer.isBuffer(body)
 
     return answered(
         fetch(url, {
-            method: "POST",
+            method,
             headers: {
                 ...authorization(token),
                 "Content-Type": isFile

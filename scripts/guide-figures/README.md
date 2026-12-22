@@ -27,8 +27,9 @@ On one machine the same sources give the same bytes, so a figure that changed in
 
 ## How a figure is made
 
-1. `library.mjs` fetches the sample photos at a pinned commit, runs Setup on a blank Altitude and imports them, in folders and out
-   of Triage. The seeded Data directory is kept for later runs, until the photos or the SQLite schema change.
+1. `library.mjs` fetches the sample photos at a pinned commit, runs Setup on a blank Altitude and imports them out of Triage, into
+   the folders, Locations and albums in `example-library.mjs`. The seeded Data directory is kept for later runs, until the
+   photos, those names or the SQLite schema change.
 2. `server.mjs` runs this machine's native jar on a copy of it: as prod, on SQLite and a free port of localhost.
 3. `stage.mjs` opens the page in one theme and records the scene on the figure's own clock. domotion-svg captures the page's
    states as vectors.
@@ -91,8 +92,10 @@ Have the scene check what it shows, as `select-drag` checks that the photos the 
 its last moment is over, that the hint's Shift+click does select one. A figure then fails to build, rather than mislead, once the app
 behaves another way.
 
-Of the sample photos only some in the folders of `people/` carry a date, and none a position, so a figure of dates or of the map
-needs copies that do. The browser loads nothing from outside, so a map has no tiles.
+Every figure uses the folders, Locations and albums in `example-library.mjs`. Import names from there; do not invent others.
+
+Few of the sample photos carry a date, so a figure of dates needs copies that do. None carries a position: the map draws each at
+the pin of its Location. The browser loads nothing from outside, so a map has no tiles.
 
 ## Showing a figure
 

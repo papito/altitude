@@ -18,6 +18,7 @@ import {
     LIBRARY_KEY,
     fetchPhotos,
     importPhotos,
+    organizePhotos,
     setUp,
     signIn,
 } from "./library.mjs"
@@ -70,6 +71,7 @@ async function seededLibrary(jar) {
     try {
         session = await setUp(server.url)
         await importPhotos(session, photos)
+        await organizePhotos(session)
     } finally {
         await server.stop()
     }

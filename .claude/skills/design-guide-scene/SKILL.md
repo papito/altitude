@@ -21,6 +21,7 @@ only what the request and the app leave open.
 Write `scenes/<name>.md` in the sections the README names.
 
 - Call the assets photos, as the guide's reader does. For everything else, use the terms of `CONTEXT.md`.
+- Use only the folders, Locations and albums in `scripts/guide-figures/example-library.mjs`.
 - Give exact positions and durations, so that the script can be rewritten from the prose alone.
 - Explain any step whose reason is not obvious, such as where the pointer has to start.
 - Write one check for each thing the figure or its hint claims about the app.
