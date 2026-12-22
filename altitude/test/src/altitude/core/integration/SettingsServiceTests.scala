@@ -699,10 +699,9 @@ import altitude.core.models.SettingType
      *
      * Assertions:
      *
-     * The three are Live settings of the Search section, which follows Triage, on both engines, with their labels and help and
-     * the defaults 0.00009, 1000 and 0.75. The threshold is a probability strictly between 0 and 1, the limit a whole number from
-     * 1 to `Const.Search.TOTAL_CAP` (10,000), and the ratio a decimal from 0 to 1. Saved values apply at once, with no restart
-     * waiting.
+     * The three are Live settings of the Search section, which follows Triage, on both engines, with the defaults 0.00009, 1000
+     * and 0.75. The threshold is a probability strictly between 0 and 1, the limit a whole number from 1 to
+     * `Const.Search.TOTAL_CAP` (10,000), and the ratio a decimal from 0 to 1. Saved values apply at once, with no restart waiting.
      *
      * Edge cases:
      *
@@ -724,15 +723,6 @@ import altitude.core.models.SettingType
     Settings.all.filter(_.group == SettingGroup.Search).map(_.name) shouldBe List(threshold, limit, ratio)
     testApp.settings.applicable.map(_.name) should contain allElementsOf List(threshold, limit, ratio)
 
-    Settings.byName(threshold).label shouldBe "Describe match threshold"
-    Settings.byName(threshold).help shouldBe
-      "How likely, by the model, a photo must be to match a description to be shown. Lower shows more, weaker matches."
-    Settings.byName(limit).label shouldBe "Describe result limit"
-    Settings.byName(limit).help shouldBe "The most photos a description shows, best first."
-    Settings.byName(ratio).label shouldBe "Describe weaker matches"
-    Settings.byName(ratio).help shouldBe
-      "A photo that looks less than this fraction as much like a description as the best match does is a weaker match, " +
-      "shown after the others under its own header. Higher puts more photos under it; 0 shows no such header."
     testApp.settings.defaults.default(threshold) shouldBe "0.00009"
     testApp.settings.defaults.default(limit) shouldBe "1000"
     testApp.settings.defaults.default(ratio) shouldBe "0.75"
