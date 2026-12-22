@@ -1833,6 +1833,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - This person has a name now
 - The faces of an asset in the trash cannot be changed
 - Selected person unavailable. *(where the person picked was merged away or discarded since the list loaded)*
+- The **Not found** words of Shared errors, such as "Face no longer available."
+- Could not change the face *(where the account lost the Library meanwhile)*
 
 **Errors, in the snackbar:** "Could not change the face" · "Could not load the people"
 
