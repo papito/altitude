@@ -79,15 +79,18 @@ button#personName {
     color: var(--theme-neutral-4);
 }
 
-/* Hide, Show and Discard keep the page's opaque fill: a semantic color reads 4.5:1 on the page alone, not on the
+/* The actions keep the small button's opaque page fill: Discard's error color reads 4.5:1 on the page alone, not on the
    gradient */
 #person .actions .action-button {
-    border-color: hsl(from currentColor h s l / 0.6);
     box-shadow: none;
 }
 
 #person .actions .action-button:hover:not(:disabled) {
     box-shadow: none;
+}
+
+#person .actions .action-button.error {
+    border-color: hsl(from currentColor h s l / 0.6);
 }
 
 /* A chip, whose words keep the text's color: the error color misses 4.5:1 on the gradient */

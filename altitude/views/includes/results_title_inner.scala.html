@@ -58,29 +58,17 @@
   @for(f <- filters) {@f}
   @for(p <- person.filter(_ => organizes)) {
   <div class="actions">
-    @* Hide and Show share an ID, so the focus stays on the one that takes the other's place *@
+    @* Hide and Show keep one ID, so the focus stays on the button when the title reloads *@
     @if(!p.isBadMatch && p.isMatched) {
-        @if(p.isHidden) {
-            <button type="button"
-                    id="personVisibility"
-                    class="action-button small success"
-                    hx-trigger="click"
-                    hx-put="@Urls.Person.show(p.persistedId)"
-                    hx-swap="innerHTML"
-                    hx-target="#person"
-                    data-app-success-event="PEOPLE_CHANGED_EVENT"
-                    data-app-success-detail='{"personId":"@{p.persistedId}"}'>Show</button>
-        } else {
-            <button type="button"
-                    id="personVisibility"
-                    class="action-button small warning"
-                    hx-trigger="click"
-                    hx-put="@Urls.Person.hide(p.persistedId)"
-                    hx-swap="innerHTML"
-                    hx-target="#person"
-                    data-app-success-event="PEOPLE_CHANGED_EVENT"
-                    data-app-success-detail='{"personId":"@{p.persistedId}"}'>Hide</button>
-        }
+        <button type="button"
+                id="personVisibility"
+                class="action-button small"
+                hx-trigger="click"
+                hx-put="@{if (p.isHidden) Urls.Person.show(p.persistedId) else Urls.Person.hide(p.persistedId)}"
+                hx-swap="innerHTML"
+                hx-target="#person"
+                data-app-success-event="PEOPLE_CHANGED_EVENT"
+                data-app-success-detail='{"personId":"@{p.persistedId}"}'>@{if (p.isHidden) "Show" else "Hide"}</button>
     }
 
     @if(p.numOfFaces < FaceRecognition.MIN_FACES_THRESHOLD && !p.isBadMatch) {
