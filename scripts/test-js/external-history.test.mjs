@@ -245,7 +245,6 @@ const failures = {
 }
 
 test("A failed history request reports an error, keeps the list and restores its filters", async (t) => {
-    // A read that got no answer is logged too
     t.mock.method(console, "error", () => {})
     const changes = {
         "the toggle's other side": (dialog) => dialog.pressAll(),

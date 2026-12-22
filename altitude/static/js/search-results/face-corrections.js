@@ -11,7 +11,7 @@
  */
 import { Const } from "../constants.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
-import { allowHttpStatuses, getHttpErrorMessage, http } from "../http/client.js"
+import { allowHttpStatuses, http } from "../http/client.js"
 
 const REFUSED = [400, 403]
 const STALE = [404, 409]
@@ -174,9 +174,7 @@ export function createFaceCorrections({
 
             afterEdit({ ...parsePeopleSection(response.data), ...outcome })
         } catch (error) {
-            console.error(
-                `Error correcting a Face: ${getHttpErrorMessage(error)}`,
-            )
+            console.error("Error correcting a Face", error)
             showErrorSnackBar("Could not change the face")
         } finally {
             inFlight.delete(faceId)

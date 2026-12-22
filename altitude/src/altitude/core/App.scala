@@ -132,7 +132,7 @@ object App extends cask.Main:
 
   implicit override def log: cask.util.Logger = CaskLog
 
-  /** Answers as cask does, without its report of the failure: `requestResponseLogger` logged it, with its request ID */
+  /** Answers as cask does, without its report of the failure: `requestResponseLogger` logged it */
   override def handleEndpointError(
       routes: cask.Routes,
       metadata: EndpointMetadata[?],

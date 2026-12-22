@@ -1547,9 +1547,7 @@ export function curation() {
             try {
                 await readAhead.start(nextId)
             } catch (error) {
-                console.debug(
-                    `Could not preload the next Curation set: ${getHttpErrorMessage(error)}`,
-                )
+                console.debug("Could not preload the next Curation set", error)
             }
         },
 

@@ -20,6 +20,9 @@ class FailingRoutes extends cask.Routes:
   @cask.get("/takes-a-number")
   def takesANumber(number: Int): String = number.toString
 
+  @cask.get("/takes-a-number/:label")
+  def takesALabelledNumber(label: String, number: Int): String = s"$label $number"
+
   /** Under `/content`, where the request logger writes no START or END line, and with a signed URL's query */
   @cask.get("/content/fails")
   def contentFails(sig: String): String = throw IllegalStateException(FailingRoutes.DETAIL)
@@ -117,8 +120,8 @@ object FailingDebugApp extends cask.Main:
      * Setup:
      *
      * The failing routes served with `App`'s decorators, answer to an error and cask logger, while stderr is captured: a route
-     * that throws, one called with an argument it cannot read, and one under `/content` that throws, called with a signed URL's
-     * `sig` in its query.
+     * that throws, one called with an argument it cannot read, one under `/content` that throws, called with a signed URL's
+     * `sig` in its query, and one called with a line break in its path and in the name of a parameter it does not declare.
      *
      * Assertions:
      *
@@ -129,13 +132,14 @@ object FailingDebugApp extends cask.Main:
      *
      * Edge cases:
      *
-     * No line holds the value of the `/content` request's `sig`.
+     * No line holds the value of the `/content` request's `sig`, nor the argument that cannot be read. The WARN line of the
+     * request with line breaks holds none, so the client cannot forge a line.
      */
     val sig = "a-signature-to-keep-out-of-the-log"
     val stderr = ByteArrayOutputStream()
     val was = System.err
     System.setErr(PrintStream(stderr, true))
-    val (failed, refused, failedContent) =
+    val (failed, refused, failedContent, forging) =
       try
         withServer(FailingLoggedApp) {
           host =>
@@ -144,7 +148,11 @@ object FailingDebugApp extends cask.Main:
             (
               linesOf(requests.get(s"$host/fails", check = false).statusCode shouldBe 500),
               linesOf(requests.get(s"$host/takes-a-number?number=seven", check = false).statusCode shouldBe 400),
-              linesOf(requests.get(s"$host/content/fails?sig=$sig", check = false).statusCode shouldBe 500))
+              linesOf(requests.get(s"$host/content/fails?sig=$sig", check = false).statusCode shouldBe 500),
+              linesOf(
+                requests
+                  .get(s"$host/takes-a-number/a%0Aforged", params = Map("number" -> "1", "x\nforged" -> "1"), check = false)
+                  .statusCode shouldBe 400))
         }
       finally System.setErr(was)
 
@@ -158,9 +166,14 @@ object FailingDebugApp extends cask.Main:
     val warned = refused.filter(_.level == Level.WARN)
     warned should have size 1
     warned.head.message should include("/takes-a-number")
+    (warned.head.message should not).include("seven")
 
     failedContent.map(line => (line.level, line.throwable, line.requestId)) shouldBe
       Seq((Level.ERROR, Some(classOf[IllegalStateException].getName), None))
     (failed ++ refused ++ failedContent).filter(_.message.contains(sig)) shouldBe empty
+
+    val forged = forging.filter(_.level == Level.WARN)
+    forged should have size 1
+    (forged.head.message should not).include("\n")
   }
 }

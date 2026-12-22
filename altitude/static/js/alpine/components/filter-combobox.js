@@ -11,7 +11,7 @@
  */
 import { Const } from "../../constants.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
-import { getHttpErrorMessage, http } from "../../http/client.js"
+import { http } from "../../http/client.js"
 
 // How long typing pauses before the options are requested
 const LOAD_DELAY_MS = 150
@@ -258,7 +258,8 @@ export function filterCombobox() {
 
                     isLoading = false
                     console.error(
-                        `Error loading the options of ${this.optionsUrl}: ${getHttpErrorMessage(error)}`,
+                        `Error loading the options of ${this.optionsUrl}`,
+                        error,
                     )
                     showErrorSnackBar("Could not load the options")
                 }

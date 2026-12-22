@@ -6,7 +6,7 @@
  */
 import { cellsOf } from "../search-results/cells.js"
 import { previewUrl, repointImage } from "../common/content-urls.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 
 export const POLL_INTERVAL_MS = 1000
 export const POLL_TIMEOUT_MS = 60000
@@ -41,7 +41,8 @@ export async function waitForRender({
         } catch (error) {
             failedReads++
             console.warn(
-                `Could not read the render status of ${assetId} (${failedReads} of ${MAX_FAILED_READS}): ${getHttpErrorMessage(error)}`,
+                `Could not read the render status of ${assetId} (${failedReads} of ${MAX_FAILED_READS})`,
+                error,
             )
             if (failedReads >= MAX_FAILED_READS) {
                 return null

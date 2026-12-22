@@ -98,9 +98,10 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 | One cask cannot bind | WARN, naming the arguments it got wrong but not their values: the client's mistake |
 | A file, under `/static/`, `/assets/` or `/content` | Its failure alone, with no request ID |
 
-A failure's line names the method and the path, never the query, which can hold a signed URL's `sig` or a search's
-text. What cask still reports itself, such as a failure of a WebSocket actor, goes to logback through `App.log`
-(`CaskLog`). A failure while the answer's body is written reaches only cask's own handler, which prints it to stderr.
+A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
+search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
+`App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
+reaches only cask's own handler, which prints it to stderr.
 
 A request with no login is answered by its kind:
 

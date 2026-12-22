@@ -18,7 +18,7 @@ import {
 } from "../common/modal.js"
 import { showErrorSnackBar, showWarningSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import {
     flipped,
     resetAll,
@@ -545,7 +545,8 @@ export function createEditPanel({ context, editStage, detailPanel }) {
             onFailure: (error, kind) => {
                 const reading = kind === "load"
                 console.error(
-                    `Could not ${reading ? "read" : "save"} the Edit of ${assetId}: ${getHttpErrorMessage(error)}`,
+                    `Could not ${reading ? "read" : "save"} the Edit of ${assetId}`,
+                    error,
                 )
                 showErrorSnackBar(
                     reading ? LOAD_FAILED_MESSAGE : SAVE_FAILED_MESSAGE,
@@ -642,13 +643,13 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                     renderedVersion: status.renderedVersion,
                     rev: status.rev,
                 }
-                // An Edit rendered with no edited images is one the server could not render
-                if (rendered.edited && rendered.rev === 0) {
-                    showErrorSnackBar(UNRENDERABLE_MESSAGE)
-                }
                 latestEdit.set(assetId, rendered)
                 if (subject?.assetId === assetId) {
                     subject.edit = rendered
+                    // An Edit rendered with no edited images is one the server could not render
+                    if (rendered.edited && rendered.rev === 0) {
+                        showErrorSnackBar(UNRENDERABLE_MESSAGE)
+                    }
                 }
                 editStage.adoptEdit(assetId, rendered, {
                     present: !drawsAsset(assetId),
@@ -1202,9 +1203,7 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                 )
             }
         } catch (error) {
-            console.error(
-                `Could not level ${assetId}: ${getHttpErrorMessage(error)}`,
-            )
+            console.error(`Could not level ${assetId}`, error)
             const status = error?.response?.status
             const reason = error?.response?.data?.error
             if (status === 503 && reason) {

@@ -10,7 +10,7 @@ import { Const } from "../../constants.js"
 import { context } from "../../context.js"
 import { nameKey, partialMatchKey } from "../../common/name-key.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
-import { getHttpErrorMessage, http } from "../../http/client.js"
+import { http } from "../../http/client.js"
 
 // The open listbox is found by this class
 export const LISTBOX_CLASS = "face-listbox"
@@ -285,9 +285,7 @@ export function faceCombobox() {
                     return
                 }
 
-                console.error(
-                    `Error loading the assignable people: ${getHttpErrorMessage(error)}`,
-                )
+                console.error("Error loading the assignable people", error)
                 showErrorSnackBar("Could not load the people")
                 this.reset()
                 return
