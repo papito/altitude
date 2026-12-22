@@ -46,7 +46,8 @@ What is never logged or sent:
 
 - **Never log a password or a signed URL's `sig`.** `requestResponseLogger` logs a request's query, so a path that takes
   signed URLs is among those it writes no START or END line for, as `/content` is.
-- **The log context's user is the account's ID**, never a name, a username or an email address.
+- **The log context's user is the account's ID**, never a name, a username or an email address, and so is the account a
+  log line names.
 - **Text a client typed goes into a log line or an audit event through `Util.printable`**, or a line break in it forges
   a line.
 - **Never send an asset's owner or importer record to the browser**, as they name an account to anyone who can see the

@@ -250,11 +250,13 @@ class UserService(val app: Altitude) extends BaseService[User]:
     val account = User.valid(objIn)
 
     txManager.withTransaction {
-      logger.debug(s"Adding user [${account.email}]")
       val passwordHash = Util.hashPassword(password)
       // An email address and a username each name one account under their name keys (`account_01`, `account_02`)
-      try dao.addUser(account, passwordHash)
-      catch case e: SQLException => throw newDuplicateExceptionOrRethrow(e)
+      val added =
+        try dao.addUser(account, passwordHash)
+        catch case e: SQLException => throw newDuplicateExceptionOrRethrow(e)
+      logger.debug(s"Added account [${added.persistedId}]")
+      added
     }
 
   /*
