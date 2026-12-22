@@ -642,8 +642,7 @@ object ImportControllerTests {
     }
   }
 
-  test(
-    "Uploading a folder named after an External folder fails each file and records why in Import history") {
+  test("Uploading a folder named after an External folder fails each file and records why in Import history") {
 
     /**
      * Setup:
@@ -790,8 +789,8 @@ object ImportControllerTests {
      * Assertions:
      *
      * Recording a file the page could not send answers it as failed with its reason, and the Import holds it under its path and
-     * size. Once the Import is closed, sending or recording a file is a 409 that explains the import has ended, and the
-     * Import still holds the one file.
+     * size. Once the Import is closed, sending or recording a file is a 409 that explains the import has ended, and the Import
+     * still holds the one file.
      *
      * Edge cases:
      *
@@ -855,9 +854,9 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The history partial and the Import page list the in-progress upload first, then the other two as closed. The folder
-     * upload shows its name, the User, its destination path and its counts by outcome; the scan its name, delivered by the Watch
-     * folder into Triage; the files upload its file count and the files remaining.
+     * The history partial and the Import page list the in-progress upload first, then the other two as closed. The folder upload
+     * shows its name, the User, its destination path and its counts by outcome; the scan its name, delivered by the Watch folder
+     * into Triage; the files upload its file count and the files remaining.
      *
      * Edge cases:
      *
@@ -949,8 +948,8 @@ object ImportControllerTests {
      *
      * Assertions:
      *
-     * The scan of Archive has its name and the Admin's name, went into Archive, and counts its files by outcome. Each of the
-     * four has a glyph no other has, and says in words for a screen reader what it is.
+     * The scan of Archive has its name and the Admin's name, went into Archive, and counts its files by outcome. Each of the four
+     * has a glyph no other has, and says in words for a screen reader what it is.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val archive = addExternalFolder("Archive")
@@ -1043,8 +1042,8 @@ object ImportControllerTests {
      *
      * The files partial shows one step in path order, says how many there are, and links to one step more, which shows them all.
      * Its filter offers all files and each outcome with its count. a.jpg links to its asset, e.jpg links nowhere, b.jpg says
-     * where the Library has it and d.jpg why it failed, using the current wording for the saved reason. Filtered by an
-     * outcome, it shows that outcome's files alone.
+     * where the Library has it and d.jpg why it failed, using the current wording for the saved reason. Filtered by an outcome,
+     * it shows that outcome's files alone.
      *
      * Edge cases:
      *

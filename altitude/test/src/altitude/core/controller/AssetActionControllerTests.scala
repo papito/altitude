@@ -570,8 +570,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test(
-    "The Detail panel is read-only in Trash, reports no Faces when empty and returns 404 for unknown assets") {
+  test("The Detail panel is read-only in Trash, reports no Faces when empty and returns 404 for unknown assets") {
 
     /**
      * Setup:

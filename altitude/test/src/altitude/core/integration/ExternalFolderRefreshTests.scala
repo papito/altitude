@@ -704,8 +704,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test(
-    "An original replaced with a duplicate preserves its asset or follows its own content if available elsewhere") {
+  test("An original replaced with a duplicate preserves its asset or follows its own content if available elsewhere") {
 
     /**
      * Setup:

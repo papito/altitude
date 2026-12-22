@@ -12,7 +12,7 @@ import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { nameKey, partialMatchKey } from "../../common/name-key.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
 import { isTextEditingTarget } from "../../common/text-editing.js"
-import { getHttpErrorMessage, http } from "../../http/client.js"
+import { http } from "../../http/client.js"
 
 // The open listbox is found by this class
 export const LISTBOX_CLASS = "face-listbox"

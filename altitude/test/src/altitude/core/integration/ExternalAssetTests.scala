@@ -734,8 +734,7 @@ import altitude.core.util.Util
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
   }
 
-  test(
-    "Reading an External original checks its current availability on disk with a time limit") {
+  test("Reading an External original checks its current availability on disk with a time limit") {
 
     /**
      * Setup:

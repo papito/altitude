@@ -34,8 +34,8 @@ import altitude.core.service.scan.Losses
 import altitude.core.util.Util
 
 /**
- * The External folder history as `htmx/external_history` and `htmx/external_history_files` render it, for what no scan of a
- * test brings about
+ * The External folder history as `htmx/external_history` and `htmx/external_history_files` render it, for what no scan of a test
+ * brings about
  */
 @DoNotDiscover class ExternalFolderDialogTests extends AnyFunSuite {
 
@@ -92,9 +92,9 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Each kind renders, with how many files or assets in words that fit one and several. An Admin's entry names the Admin, the
-     * daily purge's says so, and any other is a scan's. A reason that names a directory, a path, an account or a count names
-     * it, a change of several reasons shows each, and a known problem is shown in the app's words for it. Each Removal hold
-     * reason that the code could tell is shown, and no known reason is shown as its stored code.
+     * daily purge's says so, and any other is a scan's. A reason that names a directory, a path, an account or a count names it,
+     * a change of several reasons shows each, and a known problem is shown in the app's words for it. Each Removal hold reason
+     * that the code could tell is shown, and no known reason is shown as its stored code.
      *
      * Edge cases:
      *
@@ -229,8 +229,8 @@ import altitude.core.util.Util
      *
      * Each is marked by what became of it. A Recoverable asset, and one past its window, has a Purge now of its own asset, and
      * the first page has one of all that the entry keeps. Each reason is shown, never as its stored code. A reason names the
-     * count or the path it is about, and one that names the asset that has a content links to it, announced as opening in a
-     * new tab.
+     * count or the path it is about, and one that names the asset that has a content links to it, announced as opening in a new
+     * tab.
      *
      * Edge cases:
      *

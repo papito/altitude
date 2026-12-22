@@ -245,8 +245,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   private def requireKnown(assetIds: Set[String]): List[Asset] =
     val found = dao.getByIds(assetIds)
     val unknown = assetIds -- found.map(_.persistedId)
-    if unknown.nonEmpty then
-      throw NotFoundException.selectedAssets(unknown)
+    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
     found
 
   /** The completed assets among the IDs, out of the trash */

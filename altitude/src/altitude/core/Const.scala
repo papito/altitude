@@ -200,7 +200,8 @@ object Const:
     // The files a scan skipped for a name that reads as another file's (bytes no text in the JVM's file name encoding): the one,
     // or how many and the first, by its path's bytes percent-encoded
     val NAME_READS_AS_ANOTHER = "Altitude skipped %s because its name conflicts with another file’s name"
-    val NAMES_READ_AS_OTHERS = "Altitude skipped %d files because their names conflict with other file names. The first affected file was %s"
+    val NAMES_READ_AS_OTHERS =
+      "Altitude skipped %d files because their names conflict with other file names. The first affected file was %s"
 
     // A scan reads a file only when an earlier scan, at least this long before, saw the same size and modified time. A shorter
     // rest would take a file a slow copy is still writing. Far shorter than the scan interval, so two scheduled scans always span
@@ -270,7 +271,8 @@ object Const:
     val ORIGINALS_COPIED =
       "%d changed files now duplicate other assets. The existing assets remain unchanged. The first affected file was %s"
     val ORIGINAL_COVERED = "Altitude skipped %s because the file is empty or accessed through a symbolic link"
-    val ORIGINALS_COVERED = "Altitude skipped %d files because they were empty or accessed through symbolic links. The first affected file was %s"
+    val ORIGINALS_COVERED =
+      "Altitude skipped %d files because they were empty or accessed through symbolic links. The first affected file was %s"
     // Why a file stays on a Removal hold though an Admin has asked for the removal of what it holds
     val KEPT_UNTOLD =
       "Altitude could not verify this file. The file or a parent directory may be unreadable or a symbolic link, or the file may be empty."

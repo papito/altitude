@@ -623,8 +623,7 @@ import altitude.core.util.SearchQuery
     stored.map(_.isTriaged) shouldBe List(false, true, false)
   }
 
-  test(
-    "Location and Category names reject control characters, more than 250 characters in NFC or an oversized name key") {
+  test("Location and Category names reject control characters, more than 250 characters in NFC or an oversized name key") {
 
     /**
      * Setup:

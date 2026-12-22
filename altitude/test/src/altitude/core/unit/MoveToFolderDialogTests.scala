@@ -141,8 +141,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * The root folder is "/" in the tree, never the name it is stored under. Its subfolders are on show and it has no button,
-     * nor has a folder with none in it.
+     * The root folder is "/" in the tree, never the name it is stored under. Its subfolders are on show and it has no button, nor
+     * has a folder with none in it.
      */
     val inIt = Map(
       "root" -> List("drafts", "scans", "summer", "trips", "2024", "lisbon"),

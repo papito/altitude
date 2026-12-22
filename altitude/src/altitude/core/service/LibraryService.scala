@@ -474,8 +474,7 @@ class LibraryService(val app: Altitude):
     if assetIds.isEmpty then return
 
     val unknown = assetIds -- app.DAO.asset.getByIds(assetIds).map(_.persistedId)
-    if unknown.nonEmpty then
-      throw NotFoundException.selectedAssets(unknown)
+    if unknown.nonEmpty then throw NotFoundException.selectedAssets(unknown)
 
   /**
    * Brings the folder of each restored asset out of the Trash, with every folder above it. Each folder is read and restored once,

@@ -1264,8 +1264,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test(
-    "The route table agrees with the access decorators, and every Library mutation requires an access gate") {
+  test("The route table agrees with the access decorators, and every Library mutation requires an access gate") {
 
     /**
      * Setup:

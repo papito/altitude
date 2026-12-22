@@ -44,7 +44,8 @@ import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
- * Covers whole-search Batch ops and the picked-asset move, purge and restore over HTTP. The asset API handles sorting a selection.
+ * Covers whole-search Batch ops and the picked-asset move, purge and restore over HTTP. The asset API handles sorting a
+ * selection.
  */
 @DoNotDiscover class BatchControllerTests extends ControllerTestCore {
   private val fields = Api.Field.Search
@@ -469,9 +470,9 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * Where one External asset is left it says so of one, and where none is it says nothing of them. Over Archive alone each says
-     * only that the three cannot be moved or recycled, with no action, and leaves the results be as
-     * it closes, since they hold what is there; its submit takes none and says that three stay, which changes no row. Any other
-     * op counts the External assets with the rest and says nothing of them: an add to an album is of all five.
+     * only that the three cannot be moved or recycled, with no action, and leaves the results be as it closes, since they hold
+     * what is there; its submit takes none and says that three stay, which changes no row. Any other op counts the External
+     * assets with the rest and says nothing of them: an add to an album is of all five.
      */
     val library = testContext.persistRepository()
     login()
@@ -521,10 +522,7 @@ import altitude.core.util.TriageSubset
         val inArchive = ofBrowse + (fields.FOLDER_ID -> archive.folderId)
         for (
           (op, fields, nothing) <- List(
-            (
-              BatchOp.Move,
-              inArchive + toSummer,
-              "These 3 assets cannot be moved because they belong to External folders."),
+            (BatchOp.Move, inArchive + toSummer, "These 3 assets cannot be moved because they belong to External folders."),
             (BatchOp.Move, inArchive, "These 3 assets cannot be moved because they belong to External folders."),
             (BatchOp.Recycle, inArchive, "These 3 assets cannot be moved to Trash because they belong to External folders.")
           )
@@ -1801,8 +1799,8 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Over two of the three in the Trash it is the dialog of a purge: it asks whether to delete 2 assets permanently, posts to
-     * the purge's submit route, has the two IDs for its one hidden field, and names the op alone in its success detail. With
-     * a live asset, an unknown ID and the second repository's asset picked too, it still asks about 2 and hands on the same two
+     * the purge's submit route, has the two IDs for its one hidden field, and names the op alone in its success detail. With a
+     * live asset, an unknown ID and the second repository's asset picked too, it still asks about 2 and hands on the same two
      * IDs, saying nothing of the 3 picked that are not in the Trash.
      *
      * Edge cases:
@@ -1967,8 +1965,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test(
-    "The restore dialog confirms and restores only the picked assets currently in Trash") {
+  test("The restore dialog confirms and restores only the picked assets currently in Trash") {
 
     /**
      * Setup:

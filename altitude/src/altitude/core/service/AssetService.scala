@@ -388,7 +388,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     if isRecoverable(id, ofFace) then
       throw NotFoundException.ofRow(
         if ofFace then NotFoundException.Row.Face else NotFoundException.Row.Asset,
-        s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of a Recoverable asset")
+        s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of a Recoverable asset"
+      )
 
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write
 

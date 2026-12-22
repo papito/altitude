@@ -496,8 +496,7 @@ import altitude.core.util.Sha256
     } finally release.countDown()
   }
 
-  test(
-    "Watch folders cannot overlap Storage reached through a symbolic link in the data directory") {
+  test("Watch folders cannot overlap Storage reached through a symbolic link in the data directory") {
 
     /**
      * Setup:
@@ -2617,8 +2616,7 @@ import altitude.core.util.Sha256
     Files.exists(nested) shouldBe true
   }
 
-  test(
-    "A Watch folder overlapping the data directory is unavailable and leaves the stored files untouched") {
+  test("A Watch folder overlapping the data directory is unavailable and leaves the stored files untouched") {
 
     /**
      * Setup:

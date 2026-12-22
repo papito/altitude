@@ -70,9 +70,9 @@ object BatchOp:
   def fromApiValue(value: String): Option[BatchOp] = BatchOp.values.find(_.apiValue == value)
 
   /**
-   * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]) where it has nothing else to take,
-   * in place of the words that say there is nothing; nothing of none. Where it takes some, the dialog counts them among what it ignores
-   * (`includes/batch_assets`). The page says the same once the op is done (`externalStay` in
+   * What an op's dialog says of the `external` ones it leaves ([[BatchOp.leavesExternal]]) where it has nothing else to take, in
+   * place of the words that say there is nothing; nothing of none. Where it takes some, the dialog counts them among what it
+   * ignores (`includes/batch_assets`). The page says the same once the op is done (`externalStay` in
    * `static/js/assets/asset-actions.js`).
    */
   def externalStay(op: BatchOp, external: Int): String = (op, external) match

@@ -143,8 +143,8 @@ class ExternalHistory(app: Altitude):
 
   /**
    * Every entry that the filter keeps from the newest down to and including the entry of this ID, as [[entries]] shows them, in
-   * one page however many. The next page begins after the last of them, or after that entry where the filter keeps none. An
-   * entry that the Library does not have is a `NotFoundException`.
+   * one page however many. The next page begins after the last of them, or after that entry where the filter keeps none. An entry
+   * that the Library does not have is a `NotFoundException`.
    */
   def through(filter: ExternalHistoryFilter, entryId: String): ExternalHistoryPage =
     txManager.asReadOnly {
@@ -278,9 +278,9 @@ class ExternalHistory(app: Altitude):
 
   /**
    * What became of each file since its entry ([[ExternalHistoryFate]]), in order: the first change of its asset that a later
-   * entry made, or else what the asset is now. Two statements however many files, plus what `heldOpen` reads for assets past their
-   * windows. The entry's own files are left out, so a large entry is not read again per file: only a scan's returns list an asset
-   * twice, a file that did not bring it back and one that did, and then what the asset is now tells.
+   * entry made, or else what the asset is now. Two statements however many files, plus what `heldOpen` reads for assets past
+   * their windows. The entry's own files are left out, so a large entry is not read again per file: only a scan's returns list an
+   * asset twice, a file that did not bring it back and one that did, and then what the asset is now tells.
    */
   private def fatesOf(
       entry: ExternalHistoryEntry,

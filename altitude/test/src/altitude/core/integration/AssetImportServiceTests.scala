@@ -314,8 +314,7 @@ import altitude.core.util.SearchQuery
     (testApp.service.asset.getById(imported.persistedId): Asset).ownerUserId shouldBe importer.persistedId
   }
 
-  test(
-    "Import records use the account details at insert time and reject deleted or deactivated accounts") {
+  test("Import records use the account details at insert time and reject deleted or deactivated accounts") {
 
     /**
      * Setup:

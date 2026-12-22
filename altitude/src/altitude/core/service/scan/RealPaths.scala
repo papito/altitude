@@ -14,8 +14,8 @@ object RealPaths:
   val LIMIT: FiniteDuration = 2.seconds
 
 /**
- * Resolves directories for overlap checks. On timeout it uses the last resolved path, or the path as written when none
- * is cached. It discards the old file key because a different volume may reuse it.
+ * Resolves directories for overlap checks. On timeout it uses the last resolved path, or the path as written when none is cached.
+ * It discards the old file key because a different volume may reuse it.
  */
 class RealPaths(resolve: Path => Place = Place.of, limit: FiniteDuration = RealPaths.LIMIT):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -31,8 +31,8 @@ class RealPaths(resolve: Path => Place = Place.of, limit: FiniteDuration = RealP
     }.toMap
 
   /**
-   * Spend the stall budget before opening the overlap-check transaction. A still-stalled call times out immediately when
-   * the transaction asks again.
+   * Spend the stall budget before opening the overlap-check transaction. A still-stalled call times out immediately when the
+   * transaction asks again.
    */
   def askAhead(inUse: List[PathRules.InUse]): Unit = of(inUse.map(_.directory)): Unit
 

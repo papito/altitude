@@ -516,8 +516,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test(
-    "Restoring or moving an asset out of the Trash waits for album or Location deletion and restores surviving memberships") {
+  test("Restoring or moving an asset out of the Trash waits for album or Location deletion and restores surviving memberships") {
 
     /**
      * Setup:

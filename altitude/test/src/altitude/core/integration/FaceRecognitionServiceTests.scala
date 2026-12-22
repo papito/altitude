@@ -420,8 +420,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.txManager.withFaceVector(testApp.DAO.face.getFeatures(face.persistedId)) shouldBe None
   }
 
-  test(
-    "Nearest Faces exclude the same Person, bad matches, match-only Faces and Faces past the threshold") {
+  test("Nearest Faces exclude the same Person, bad matches, match-only Faces and Faces past the threshold") {
 
     /**
      * Setup:

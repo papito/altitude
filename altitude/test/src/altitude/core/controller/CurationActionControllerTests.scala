@@ -196,10 +196,10 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no detected issues. Each Bundle
-     * gives its count and its reason with the measured and compared values, and the blurry frame's other problem is a chip. A
-     * Bundle's details switch sits before its Recycle and shows its reasons; the Contenders have none. `data-problems` lists a
-     * frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender pinned and the first
+     * Each frame appears once, under its one Bundle or as the Contender, marked as the only frame with no detected issues. Each
+     * Bundle gives its count and its reason with the measured and compared values, and the blurry frame's other problem is a
+     * chip. A Bundle's details switch sits before its Recycle and shows its reasons; the Contenders have none. `data-problems`
+     * lists a frame's Bundle, then its chips. The set is not Too close to call, and opens with the Contender pinned and the first
      * Bundle's frame focused.
      */
     testContext.persistRepository()
@@ -336,8 +336,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test(
-    "A Curation set shows Bundle frames without a toggle, marks album membership and gives each frame a face strip column") {
+  test("A Curation set shows Bundle frames without a toggle, marks album membership and gives each frame a face strip column") {
 
     /**
      * Setup:
@@ -347,8 +346,8 @@ import altitude.core.service.FaceDetectionService
      * Assertions:
      *
      * The Bundle lists its frame and says a face was detected in three of four frames, missing from this one. Nothing collapses
-     * the Bundle. Only the frame in an album is marked. The face strip holds a crop with its box in upright pixels for each
-     * of the three frames, and a dash for the fourth.
+     * the Bundle. Only the frame in an album is marked. The face strip holds a crop with its box in upright pixels for each of
+     * the three frames, and a dash for the fourth.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

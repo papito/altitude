@@ -2052,8 +2052,7 @@ import altitude.core.util.Util
     stored(upload).isComplete shouldBe true
   }
 
-  test(
-    "Uploading to a destination in Trash immediately fails the file without staging or queuing it") {
+  test("Uploading to a destination in Trash immediately fails the file without staging or queuing it") {
 
     /**
      * Setup:

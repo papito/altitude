@@ -329,8 +329,8 @@ import altitude.core.util.Query
      * Setup:
      *
      * A queue with a buffer of two over a flow that holds every element until a gate opens, given more elements than it holds
-     * while the gate is shut. Then three elements offered together, the first of which waits for room, and one offered alone after
-     * that call.
+     * while the gate is shut. Then three elements offered together, the first of which waits for room, and one offered alone
+     * after that call.
      *
      * Assertions:
      *
@@ -1023,8 +1023,7 @@ import altitude.core.util.Query
 
   private def stat(dimension: String): Long = testApp.service.stats.getStats.getStatValue(dimension)
 
-  test(
-    "Preserving an upload's folder tree reuses or restores existing folders and creates missing folders for imported assets") {
+  test("Preserving an upload's folder tree reuses or restores existing folders and creates missing folders for imported assets") {
 
     /**
      * Setup:

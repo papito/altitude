@@ -68,8 +68,7 @@ import altitude.core.util.Util
     testApp.service.asset.getById(foreign.persistedId).isPipelineProcessed shouldBe false
   }
 
-  test(
-    "Completing a measured asset stores its Image quality, perceptual hash and Sequence") {
+  test("Completing a measured asset stores its Image quality, perceptual hash and Sequence") {
 
     /**
      * Setup:

@@ -436,8 +436,7 @@ import altitude.core.models.Repository
     }
   }
 
-  test(
-    "Guest search options require a sorted asset, and a destination field offers eligible folders") {
+  test("Guest search options require a sorted asset, and a destination field offers eligible folders") {
 
     /**
      * Setup:

@@ -34,8 +34,8 @@ object ScanRun:
     case Stop
 
 /**
- * Queues files as the directory's owner with Admin Permissions. The scan opens one Import on demand, including when a file
- * fails before it can be queued.
+ * Queues files as the directory's owner with Admin Permissions. The scan opens one Import on demand, including when a file fails
+ * before it can be queued.
  */
 class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeline: ImportPipelineService, named: String)(
     open: => Import):
@@ -46,9 +46,7 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
 
   def asOwner[A](work: => A): A = PipelineUtils.withContext(context)(work)
 
-  /**
-   * Schedules each item separately so import stages can run between items on the shared dispatcher.
-   */
+  /** Schedules each item separately so import stages can run between items on the shared dispatcher. */
   def oneByOne[A](items: List[A])(work: A => Unit)(using ExecutionContext): Future[Unit] =
     items match
       case Nil => Future.unit
@@ -63,8 +61,8 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
     }
 
   /**
-   * Waits for queue space without holding the dispatcher threads that the pipeline needs to make room. A refusal stops
-   * further offers and settles that Import file as failed. Its attempt count stays unchanged because the queue refused the work.
+   * Waits for queue space without holding the dispatcher threads that the pipeline needs to make room. A refusal stops further
+   * offers and settles that Import file as failed. Its attempt count stays unchanged because the queue refused the work.
    */
   def offerAll(files: List[Found])(take: Found => ScanRun.Taken)(refused: String => Unit)(using
       ExecutionContext): Future[ScanResult] =
@@ -99,8 +97,8 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
     }
 
   /**
-   * The caller opens the Import first as the directory's owner. Opening it takes a turn before any row lock
-   * (**Lock order** in `docs/concurrency.md`).
+   * The caller opens the Import first as the directory's owner. Opening it takes a turn before any row lock (**Lock order** in
+   * `docs/concurrency.md`).
    */
   def failUnread(file: Found, reason: String): Unit =
     app.service.imports.addFailed(importOfScan.persistedId, file.relPath, file.sizeBytes, reason): Unit

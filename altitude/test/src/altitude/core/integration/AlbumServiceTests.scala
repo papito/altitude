@@ -57,8 +57,7 @@ import altitude.core.util.SearchQuery
     album.name shouldEqual "Summer 2024"
   }
 
-  test(
-    "Album names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
+  test("Album names reject control characters, more than 250 characters in NFC and name keys over the length limit") {
 
     /**
      * Setup:

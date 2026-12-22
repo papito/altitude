@@ -671,8 +671,7 @@ import altitude.core.models.SettingType
       Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be above the Curation dark limit value.")
   }
 
-  test(
-    "The Describe Settings are Live in Search and validate the probability, result limit and ratio") {
+  test("The Describe Settings are Live in Search and validate the probability, result limit and ratio") {
 
     /**
      * Setup:
@@ -684,7 +683,8 @@ import altitude.core.models.SettingType
      *
      * The three are Live settings of the Search section, which follows Triage, on both engines, with the defaults 0.00009, 1000
      * and 0.75. The threshold is a probability strictly between 0 and 1, the limit a whole number from 1 to
-     * `Const.Search.TOTAL_CAP` (10,000), and the ratio a decimal from 0 to 1. Saved values apply at once, with no restart waiting.
+     * `Const.Search.TOTAL_CAP` (10,000), and the ratio a decimal from 0 to 1. Saved values apply at once, with no restart
+     * waiting.
      *
      * Edge cases:
      *
@@ -1162,7 +1162,10 @@ import altitude.core.models.SettingType
     testApp.settings.saveOverrides(Map(Settings.FACE_DETECTION_MIN_FACE_SIZE -> Some("600")))
 
     val cases = List(
-      ("a box size under the Library's smallest face", Map(box -> "500"), Map(box -> "Must be at least the Smallest face value.")),
+      (
+        "a box size under the Library's smallest face",
+        Map(box -> "500"),
+        Map(box -> "Must be at least the Smallest face value.")),
       (
         "a valid edit beside a refused one",
         Map(Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD -> "0.5", box -> "500"),

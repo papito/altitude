@@ -110,9 +110,7 @@ import altitude.core.service.scan.RealPaths
   }
 
   // Slow keeps it out of CI, where it is flaky: an answer later than the 100 ms limit is taken as the path as written
-  test(
-    "An unavailable directory is compared by its path alone",
-    Slow) {
+  test("An unavailable directory is compared by its path alone", Slow) {
 
     /**
      * Setup:

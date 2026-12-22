@@ -88,8 +88,8 @@ object ImportStatusWsActor:
   def apply(render: Import => String = statusMessage, pushInterval: FiniteDuration = PUSH_INTERVAL): Behavior[Command] =
     Behaviors
       .supervise(
-        Behaviors.setup[Command](context =>
-          Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval))))
+        Behaviors.setup[Command](
+          context => Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval))))
       .onFailure[Exception](SupervisorStrategy.resume)
 
 class ImportStatusWsActor(

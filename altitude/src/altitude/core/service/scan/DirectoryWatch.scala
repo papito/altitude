@@ -20,7 +20,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.helpers.NOPLogger
 
-import scala.jdk.CollectionConverters.*
+import scala.jdk.CollectionConverters._
 
 import altitude.core.util.IgnoredFiles
 

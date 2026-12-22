@@ -1,6 +1,5 @@
 package altitude.core.routes.web
 
-
 import altitude.core.Assets
 import altitude.core.routes.decorators.cachedForever
 import altitude.core.routes.decorators.revalidated

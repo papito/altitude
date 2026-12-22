@@ -12,8 +12,8 @@ import altitude.core.models.User
 import altitude.core.util.Util
 
 /**
- * Tracks scan availability and logs transitions. Status writes call `changed` in their transaction. A pause triggered by
- * the owner's eligibility calls it after the pause commits. For status writes, `flipped` runs only when availability changes.
+ * Tracks scan availability and logs transitions. Status writes call `changed` in their transaction. A pause triggered by the
+ * owner's eligibility calls it after the pause commits. For status writes, `flipped` runs only when availability changes.
  */
 class Availability(
     app: Altitude,
@@ -27,9 +27,7 @@ class Availability(
   // Remember the last reason to avoid logging the same blocked scan every round.
   private val notScanned = ConcurrentHashMap[String, String]()
 
-  /**
-   * If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state.
-   */
+  /** If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state. */
   def heldBack(directory: ScannedDirectory, name: String, owner: User, lost: Option[String] = None): Option[ScanResult] =
     val id = directory.persistedId
 
@@ -53,8 +51,8 @@ class Availability(
       }
 
   /**
-   * An unchanged status skips the write. Otherwise the locked row supplies the previous status, and the update skips
-   * directories that were paused or moved since the scan read them.
+   * An unchanged status skips the write. Otherwise the locked row supplies the previous status, and the update skips directories
+   * that were paused or moved since the scan read them.
    */
   def store(directory: ScannedDirectory, name: String, problem: Option[String]): Unit =
     val isChanged = directory.statusReason != problem && app.txManager.withTransaction {
@@ -68,8 +66,8 @@ class Availability(
     if isChanged then logChange(directory, name, problem)
 
   /**
-   * Takes the new reason from the locked row and `problem` so the caller can write it with the rest of the scan state.
-   * Logging waits for the transaction to commit.
+   * Takes the new reason from the locked row and `problem` so the caller can write it with the rest of the scan state. Logging
+   * waits for the transaction to commit.
    */
   def afterScan(locked: ScannedDirectory, name: String, problem: Option[String]): Option[String] =
     if locked.isPaused then locked.statusReason

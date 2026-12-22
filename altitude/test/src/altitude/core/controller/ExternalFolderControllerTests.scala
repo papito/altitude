@@ -406,8 +406,7 @@ import altitude.core.util.Util
     testContext.rowsOf(library) shouldBe before
   }
 
-  test(
-    "Only history routes serve a deleted External folder during recovery and report it as purged once it is gone") {
+  test("Only history routes serve a deleted External folder during recovery and report it as purged once it is gone") {
 
     /**
      * Setup:
@@ -549,11 +548,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Add form says how often the directory will be scanned. An add with no name and a relative path comes back as the
-     * form, with both errors and what was typed, and the first refused field to focus. So do a name that Scans has, and the path
-     * of the app's own data. Nothing is added by any of them. A valid add is stored as the Admin's and scanned at once. The Edit
-     * form has what is stored. An edit that gives it another name and another directory is stored, owned by the Admin who edits
-     * it, and scanned at once too.
+     * The Add form says how often the directory will be scanned. An add with no name and a relative path comes back as the form,
+     * with both errors and what was typed, and the first refused field to focus. So do a name that Scans has, and the path of the
+     * app's own data. Nothing is added by any of them. A valid add is stored as the Admin's and scanned at once. The Edit form
+     * has what is stored. An edit that gives it another name and another directory is stored, owned by the Admin who edits it,
+     * and scanned at once too.
      *
      * Edge cases:
      *
@@ -882,10 +881,10 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Of Archive the dialog says that the file of 1 asset is gone, and until when an asset that is removed can come back. The
-     * confirmation is of 1 asset and says until when it can come back. While Archive is paused the dialog's decision is
-     * disabled, and the removal is a 409 in words, with nothing removed. Resumed, it removes the asset and says so. Of Scans the
-     * dialog says that 1 file has another picture, and the confirmation that it replaces 1 asset tagging 1 named person.
-     * Accepted, the hold is over, and the scan that follows refreshes the asset.
+     * confirmation is of 1 asset and says until when it can come back. While Archive is paused the dialog's decision is disabled,
+     * and the removal is a 409 in words, with nothing removed. Resumed, it removes the asset and says so. Of Scans the dialog
+     * says that 1 file has another picture, and the confirmation that it replaces 1 asset tagging 1 named person. Accepted, the
+     * hold is over, and the scan that follows refreshes the asset.
      *
      * Edge cases:
      *
@@ -1149,8 +1148,7 @@ import altitude.core.util.Util
     (day(F.FROM), day(F.TO))
   }
 
-  test(
-    "The External folder dialog links to its own History, where entry files are listed 50 at a time") {
+  test("The External folder dialog links to its own History, where entry files are listed 50 at a time") {
 
     /**
      * Setup:
@@ -1244,9 +1242,9 @@ import altitude.core.util.Util
      * field to focus, and sends what was shown and what the dialog shows. Sent with what was shown of the one asset alone,
      * nothing is purged, and the History dialog comes back as it was, read from the newest entry that it keeps through the
      * removal: Other's pause, then the removal, with why in the removal's entry, over its files, whose control has the focus and
-     * names why as its description, and a "Show more" of the same filter after the removal. Confirmed for the one asset, it
-     * alone is purged, the page is told so, and the History dialog comes back so again, with the Purge now first and the removal
-     * open and focused.
+     * names why as its description, and a "Show more" of the same filter after the removal. Confirmed for the one asset, it alone
+     * is purged, the page is told so, and the History dialog comes back so again, with the Purge now first and the removal open
+     * and focused.
      *
      * Edge cases:
      *
@@ -1377,8 +1375,7 @@ import altitude.core.util.Util
       externalFolderId): Unit
   }
 
-  test(
-    "History opened from the root lists all External folders without a scope toggle and offers Restore for deleted folders") {
+  test("History opened from the root lists all External folders without a scope toggle and offers Restore for deleted folders") {
 
     /**
      * Setup:
@@ -1394,8 +1391,8 @@ import altitude.core.util.Util
      * page, the last change first, each naming its External folder and its path as they were, and no "Show more". Gone's entry
      * marks it as deleted now, then says when and by whom, then what changed. The deletion of "Gone" offers its Restore and its
      * Purge now, which ask for their confirmations of the deleted External folder through the entry of its deletion, with what
-     * the dialog shows, which the list carries; the confirmation of its Restore, so asked, returns the focus to the root
-     * folder's menu too. The deletion of "Old", whose Recovery window has ended, offers neither.
+     * the dialog shows, which the list carries; the confirmation of its Restore, so asked, returns the focus to the root folder's
+     * menu too. The deletion of "Old", whose Recovery window has ended, offers neither.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1665,8 +1662,7 @@ import altitude.core.util.Util
     externalFolders.getById(empty.persistedId).isRemoved shouldBe false
   }
 
-  test(
-    "A rejected Restore shows the error below its focused button, and Purge now returns to History for a deleted folder") {
+  test("A rejected Restore shows the error below its focused button, and Purge now returns to History for a deleted folder") {
 
     /**
      * Setup:

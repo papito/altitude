@@ -245,7 +245,8 @@ class LocationActionController extends BaseController:
             errors.updated(assetIds, Const.Msg.Err.ASSET_SELECTION_REQUIRED)
           else errors
         htmx.html
-          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged),
+          .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
+      ,
       fields.LOCATION_ID
     ) {
       normalize(json)
@@ -317,7 +318,8 @@ class LocationActionController extends BaseController:
     try action
     catch
       case ex: ValidationException => invalid(render, ex.errors.toMap)
-      case ex: DuplicateException => invalid(render, Map(fields.NAME -> ex.message.getOrElse("A Location or Category with this name already exists")))
+      case ex: DuplicateException =>
+        invalid(render, Map(fields.NAME -> ex.message.getOrElse("A Location or Category with this name already exists")))
       case ex: IllegalOperationException => invalid(render, Map(operationField -> ex.getMessage))
       case ex: NotFoundException => invalid(render, Map(operationField -> ex.userMessage))
 

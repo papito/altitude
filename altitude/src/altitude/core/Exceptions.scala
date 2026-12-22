@@ -77,9 +77,7 @@ object NotFoundException:
     val display =
       if ids.size == 1 then "1 selected asset is unavailable."
       else s"${Util.count(ids.size)} selected assets are unavailable."
-    NotFoundException(
-      s"Cannot find ${ids.size} of the assets in the repository, [${ids.head}] among them",
-      Some(display))
+    NotFoundException(s"Cannot find ${ids.size} of the assets in the repository, [${ids.head}] among them", Some(display))
 
 /** The account may not do what it asked, by a rule a route's decorators cannot decide: a 403 (`BaseController.answering`) */
 case class ForbiddenException(msg: String) extends Exception(msg)

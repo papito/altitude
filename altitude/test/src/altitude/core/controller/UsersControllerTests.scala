@@ -294,8 +294,7 @@ import altitude.core.util.Util
     }
   }
 
-  test(
-    "A non-Admin creator sees only allowed account types, Libraries and Permissions, with no Admin section") {
+  test("A non-Admin creator sees only allowed account types, Libraries and Permissions, with no Admin section") {
 
     /**
      * Setup:

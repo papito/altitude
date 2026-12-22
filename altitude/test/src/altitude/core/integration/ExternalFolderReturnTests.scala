@@ -141,8 +141,7 @@ import altitude.core.util.Sha256
       "preview" -> Sha256.hex(assets.getPreview(assetId).data)
     )
 
-  test(
-    "A Recoverable asset matches by content or by name and picture within its own External folder") {
+  test("A Recoverable asset matches by content or by name and picture within its own External folder") {
 
     /**
      * Setup:
@@ -195,8 +194,7 @@ import altitude.core.util.Sha256
     lookFor(Recoverables(testApp, elsewhere.persistedId), described(other, "a.png")) shouldBe None
   }
 
-  test(
-    "A scan reads Recoverable assets once for the whole External folder and skips the query if there are none") {
+  test("A scan reads Recoverable assets once for the whole External folder and skips the query if there are none") {
 
     /**
      * Setup:
@@ -664,8 +662,7 @@ import altitude.core.util.Sha256
       }
   }
 
-  test(
-    "An asset return and deletion of an associated album or Location serialize without leaving a stale membership") {
+  test("An asset return and deletion of an associated album or Location serialize without leaving a stale membership") {
 
     /**
      * Setup:

@@ -228,8 +228,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  test(
-    "The watch reports changes to unreadable files and still watches paths outside unreadable directories") {
+  test("The watch reports changes to unreadable files and still watches paths outside unreadable directories") {
 
     /**
      * Setup:
@@ -364,8 +363,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  test(
-    "Closing a watch or deleting its directory stops its thread and watching a missing directory fails immediately") {
+  test("Closing a watch or deleting its directory stops its thread and watching a missing directory fails immediately") {
 
     /**
      * Setup:

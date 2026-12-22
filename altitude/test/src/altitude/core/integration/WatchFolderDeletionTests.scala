@@ -201,8 +201,7 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  test(
-    "Across protocols, matching size and either matching name or modification time prevent deletion") {
+  test("Across protocols, matching size and either matching name or modification time prevent deletion") {
 
     /**
      * Setup:
@@ -408,9 +407,7 @@ import altitude.core.util.Sha256
   }
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test(
-    "An empty External folder subdirectory can indicate a missing volume and delay deletion",
-    Slow) {
+  test("An empty External folder subdirectory can indicate a missing volume and delay deletion", Slow) {
 
     /**
      * Setup:
@@ -632,9 +629,7 @@ import altitude.core.util.Sha256
   }
 
   // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test(
-    "An unlistable deleted External folder delays deletions until its records are gone",
-    Slow) {
+  test("An unlistable deleted External folder delays deletions until its records are gone", Slow) {
 
     /**
      * Setup:
@@ -1226,8 +1221,7 @@ import altitude.core.util.Sha256
     deleted(later)
   }
 
-  test(
-    "External folder listings delay deletion without delaying imports, and scans do not extend the wait") {
+  test("External folder listings delay deletion without delaying imports, and scans do not extend the wait") {
 
     /**
      * Setup:

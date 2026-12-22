@@ -152,10 +152,14 @@ import altitude.core.service.GeocoderService
      *
      * Assertions:
      *
-     * The search fails with a GeocoderException whose message, which the map shows, names nothing of the cause: neither its
-     * class nor its message. The cause is logged at WARN with its stack, and no line holds the key.
+     * The search fails with a GeocoderException whose message, which the map shows, names nothing of the cause: neither its class
+     * nor its message. The cause is logged at WARN with its stack, and no line holds the key.
      */
-    val closedPort = { val socket = ServerSocket(0); try socket.getLocalPort finally socket.close() }
+    val closedPort = {
+      val socket = ServerSocket(0);
+      try socket.getLocalPort
+      finally socket.close()
+    }
     val url = s"http://localhost:$closedPort/search?key=SECRET-KEY"
     val unreachable = TestSettings(Map(Settings.MAP_GEOCODER_ENABLED -> "true", Settings.MAP_GEOCODER_URL -> url)).server
 

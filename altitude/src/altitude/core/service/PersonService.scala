@@ -170,8 +170,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     merged
 
   /**
-   * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. Either person no longer
-   * live (merged away, a bad match) is not found, as a stale view may still offer them.
+   * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. Either person no
+   * longer live (merged away, a bad match) is not found, as a stale view may still offer them.
    */
   private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): (Person, List[Face]) =
     val ids = Set(dest.persistedId, source.persistedId)

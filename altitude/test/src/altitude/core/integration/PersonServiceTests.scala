@@ -663,8 +663,7 @@ import altitude.core.util.Util
     testApp.service.person.getById(bob.persistedId).name shouldBe Some("Bob")
   }
 
-  test(
-    "Person names must have 2 to 80 characters in NFC, fit the name key limit and contain no control characters") {
+  test("Person names must have 2 to 80 characters in NFC, fit the name key limit and contain no control characters") {
 
     /**
      * Setup:
@@ -1142,8 +1141,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * "Tessa", merged away into "London"; "Phoenix", marked a bad match, who keeps their Face; two unnamed Persons with a Face each,
-     * one the destination of a stale merge of Tessa, the other of Phoenix.
+     * "Tessa", merged away into "London"; "Phoenix", marked a bad match, who keeps their Face; two unnamed Persons with a Face
+     * each, one the destination of a stale merge of Tessa, the other of Phoenix.
      *
      * Assertions:
      *

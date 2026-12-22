@@ -252,7 +252,8 @@ class ExternalFolderController extends BaseController:
       val retried = externalFolders.retryFailed(id)
       scanAtOnce(id)
       val files = s"${Util.counted(retried, "file")} in ${nameOf(id)}"
-      done(if externalFolders.getById(id).isPaused then s"Altitude will retry $files when scanning resumes." else s"Retrying $files")
+      done(
+        if externalFolders.getById(id).isPaused then s"Altitude will retry $files when scanning resumes." else s"Retrying $files")
     }
 
   /** What the removal of the files on a Removal hold takes along; where the hold is over by now, the dialog that says how it is */

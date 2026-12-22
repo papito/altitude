@@ -122,9 +122,8 @@ import altitude.core.models.Shortcuts.Id
      * Assertions:
      *
      * The editor is the Change shortcut dialog with what the shortcut does, and neither its screen nor its keys now. Its keys
-     * taken around Asset detail carry their words: the Face highlights' P is a swap, the Edit panel's Enter cannot change.
-     * Opened on P, it carries P as pressed. A changed shortcut's editor offers its reset by its default. An unknown shortcut is a
-     * 404.
+     * taken around Asset detail carry their words: the Face highlights' P is a swap, the Edit panel's Enter cannot change. Opened
+     * on P, it carries P as pressed. A changed shortcut's editor offers its reset by its default. An unknown shortcut is a 404.
      */
     loginAs(AccountType.User, Permissions.none)
 

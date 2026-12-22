@@ -347,8 +347,7 @@ import altitude.core.util.Util
     (eventsOn(user) should contain).allOf(AuditEventType.AccountEdited.dbValue, AuditEventType.PermissionsChanged.dbValue)
   }
 
-  test(
-    "Switching to Guest keeps Library access, Admin removes grants, and User receives the supplied grants") {
+  test("Switching to Guest keeps Library access, Admin removes grants, and User receives the supplied grants") {
 
     /**
      * Setup:
@@ -531,8 +530,7 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction(testApp.DAO.user.lockActiveAdmins()).map(_.persistedId) shouldBe List(admin.persistedId)
   }
 
-  test(
-    "Changing the name, username or email address rewrites importer records, and every edit increments the account version") {
+  test("Changing the name, username or email address rewrites importer records, and every edit increments the account version") {
 
     /**
      * Setup:
@@ -884,8 +882,7 @@ import altitude.core.util.Util
     users.getById(switchedOn.persistedId).newLibraryPermissions shouldBe Permissions.of(Permission.Import)
   }
 
-  test(
-    "An Admin's password reset enables the new password and invalidates the old password and existing sessions") {
+  test("An Admin's password reset enables the new password and invalidates the old password and existing sessions") {
 
     /**
      * Setup:

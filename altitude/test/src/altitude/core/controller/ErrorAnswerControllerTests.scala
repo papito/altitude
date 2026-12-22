@@ -120,8 +120,8 @@ object FailingDebugApp extends cask.Main:
      * Setup:
      *
      * The failing routes served with `App`'s decorators, answer to an error and cask logger, while stderr is captured: a route
-     * that throws, one called with an argument it cannot read, one under `/content` that throws, called with a signed URL's
-     * `sig` in its query, and one called with a line break in its path and in the name of a parameter it does not declare.
+     * that throws, one called with an argument it cannot read, one under `/content` that throws, called with a signed URL's `sig`
+     * in its query, and one called with a line break in its path and in the name of a parameter it does not declare.
      *
      * Assertions:
      *
@@ -157,7 +157,8 @@ object FailingDebugApp extends cask.Main:
       finally System.setErr(was)
 
     val traced = failed.filter(_.cause.isDefined)
-    traced.map(line => (line.level, line.cause.map(_.getClassName))) shouldBe Seq((Level.ERROR, Some(classOf[IllegalStateException].getName)))
+    traced.map(line => (line.level, line.cause.map(_.getClassName))) shouldBe Seq(
+      (Level.ERROR, Some(classOf[IllegalStateException].getName)))
     traced.head.requestId should not be empty
     failed.filter(_.level == Level.ERROR) should have size 1
     (stderr.toString should not).include(FailingRoutes.DETAIL)

@@ -533,8 +533,8 @@ import altitude.core.models.SettingScope
      *
      * Assertions:
      *
-     * The replacement form shows the minimum-size error under Detection box size and keeps the submitted value of 80.
-     * The Library's only saved override is still Smallest face.
+     * The replacement form shows the minimum-size error under Detection box size and keeps the submitted value of 80. The
+     * Library's only saved override is still Smallest face.
      *
      * Edge cases:
      *

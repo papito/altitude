@@ -820,8 +820,7 @@ import altitude.core.util.Util
     }
   }
 
-  test(
-    "Curate is offered for a Sequence only when the search matches at least two of its frames") {
+  test("Curate is offered for a Sequence only when the search matches at least two of its frames") {
 
     /**
      * Setup:
@@ -965,8 +964,7 @@ import altitude.core.util.Util
           asked.statusCode shouldBe 200
           (asked.text() should not).include("result-group")
           (asked.text() should not).include(sequenceOption)
-          asked.text() should include(
-            """data-app-search-group-by="" data-app-search-group-direction="" aria-checked="true"""")
+          asked.text() should include("""data-app-search-group-by="" data-app-search-group-direction="" aria-checked="true"""")
           asked.text() should include("""data-results-group-by=""""")
           asked.headers("hx-replace-url").head should include("groupBy=sequence")
         }
@@ -1969,8 +1967,7 @@ import altitude.core.util.Util
     }
   }
 
-  test(
-    "Ungrouped pages carry a cursor until the last page, and the first page reports the total and whether it is capped") {
+  test("Ungrouped pages carry a cursor until the last page, and the first page reports the total and whether it is capped") {
 
     /**
      * Setup:
@@ -2225,8 +2222,7 @@ import altitude.core.util.Util
 
   private val selectAll = """<button id="selectAll""""
 
-  test(
-    "Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
+  test("Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
 
     /**
      * Setup:
@@ -2345,8 +2341,7 @@ import altitude.core.util.Util
     }
   }
 
-  test(
-    "Browse and Trash show empty grid results, and Browse links to matching triaged items when hidden") {
+  test("Browse and Trash show empty grid results, and Browse links to matching triaged items when hidden") {
 
     /**
      * Setup:
@@ -3307,9 +3302,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, under the filtered
-     * title over their chips. One person alone keeps the person's block with its Hide button, one folder its crumbs, one Location
-     * its name and the text its quoted text, none with a chip or Edit.
+     * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, under the filtered title
+     * over their chips. One person alone keeps the person's block with its Hide button, one folder its crumbs, one Location its
+     * name and the text its quoted text, none with a chip or Edit.
      *
      * Edge cases:
      *
@@ -3997,9 +3992,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The description within the folder or the person alone has the filtered title over the two chips, not the folder's path
-     * or the person's block. An unknown person beside the description is no 404: it matches nothing and has no chip, and the
-     * empty result is said to be the Library's.
+     * The description within the folder or the person alone has the filtered title over the two chips, not the folder's path or
+     * the person's block. An unknown person beside the description is no 404: it matches nothing and has no chip, and the empty
+     * result is said to be the Library's.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

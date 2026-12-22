@@ -280,8 +280,7 @@ import altitude.core.service.FaceDetectionService
     curation.sequenceSet("no-such-sequence") shouldBe None
   }
 
-  test(
-    "Undated Sequences follow dated ones, list frames in import order and support Resolve and Reopen") {
+  test("Undated Sequences follow dated ones, list frames in import order and support Resolve and Reopen") {
 
     /**
      * Setup:
@@ -644,9 +643,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test(
-    "The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index",
-    Slow) {
+  test("The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index", Slow) {
 
     /**
      * Setup:

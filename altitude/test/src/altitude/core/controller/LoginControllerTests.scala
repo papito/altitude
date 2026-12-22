@@ -365,9 +365,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The page links the app's stylesheet, carries the brand, a labelled login field and a submit button, and shows no error.
-     * The failed login answers 401 with the page showing the generic error, the login as typed and the page to come back to,
-     * with no trace of the password.
+     * The page links the app's stylesheet, carries the brand, a labelled login field and a submit button, and shows no error. The
+     * failed login answers 401 with the page showing the generic error, the login as typed and the page to come back to, with no
+     * trace of the password.
      */
     val user = testContext.persistUser()
 

@@ -47,7 +47,8 @@ class ShortcutController extends BaseController:
       catch
         case ex: ValidationException =>
           dialogFormValidationResponse(
-            "<!doctype html>" + htmx.html.change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(ex.message)))
+            "<!doctype html>" + htmx.html
+              .change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(ex.message)))
     }
 
   /** A default another shortcut has by now is refused with a 409 that names it */

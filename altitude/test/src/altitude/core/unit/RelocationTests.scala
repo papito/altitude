@@ -350,8 +350,7 @@ import altitude.core.service.scan.Relocation
     relocated(found).flatMap(_.files).find(_.relPath == "a.png").get.checksum shouldBe Some("N")
   }
 
-  test(
-    "A rewritten original stays at its path when an older copy can account for a different missing original") {
+  test("A rewritten original stays at its path when an older copy can account for a different missing original") {
 
     /**
      * Setup:

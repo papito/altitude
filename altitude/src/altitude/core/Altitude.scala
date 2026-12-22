@@ -559,9 +559,7 @@ object Altitude:
     val resolved = layered.withFallback(variablesConfig).resolve(ofVariablesAlone)
     variables.keys.foldLeft(resolved)((config, name) => config.withoutPath(ConfigUtil.joinPath(name)))
 
-  /**
-   * Reject a blank path because resolving it would make the working directory itself the Data directory, including for `clearDb`.
-   */
+  /** Reject a blank path because resolving it would make the working directory itself the Data directory, including for `clearDb`. */
   def dataPathOf(config: Config, rootPath: String = Environment.ROOT_PATH): String =
     val dir = config.getString(Const.Conf.FS_DATA_DIR)
     if dir.isBlank then

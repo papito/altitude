@@ -1508,9 +1508,7 @@ import altitude.core.util.*
     }
   }
 
-  test(
-    "Date Taken counts use the capture-day index and Date Imported counts use the import-time index",
-    Slow) {
+  test("Date Taken counts use the capture-day index and Date Imported counts use the import-time index", Slow) {
 
     /**
      * Setup:

@@ -27,8 +27,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The add folder dialog renders its form with one empty field, which has the focus, and the link that brings more. A
-     * submit made while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
+     * The add folder dialog renders its form with one empty field, which has the focus, and the link that brings more. A submit
+     * made while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

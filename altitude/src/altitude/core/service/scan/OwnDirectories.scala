@@ -15,8 +15,8 @@ import altitude.core.TempFolder
 import altitude.core.service.FaceDetectionService
 
 /**
- * Directories reserved for the app, identified by real path or filesystem identity. File keys also catch aliases such as
- * bind mounts when the filesystem reports the same key at both paths.
+ * Directories reserved for the app, identified by real path or filesystem identity. File keys also catch aliases such as bind
+ * mounts when the filesystem reports the same key at both paths.
  */
 class OwnDirectories(paths: List[Path]):
   private val keys: Set[AnyRef] = paths.flatMap(path => attributesOf(path).flatMap(read => Option(read.fileKey))).toSet
@@ -48,8 +48,8 @@ class OwnDirectories(paths: List[Path]):
 
 object OwnDirectories:
   /**
-   * Resolve each store independently because a symlink can place it outside the Data directory. Include every directory
-   * the app writes to or empties so a Watch folder cannot import and delete the app's own files.
+   * Resolve each store independently because a symlink can place it outside the Data directory. Include every directory the app
+   * writes to or empties so a Watch folder cannot import and delete the app's own files.
    */
   def of(app: Altitude): OwnDirectories =
     val data = Path.of(app.dataPath)

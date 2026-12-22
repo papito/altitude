@@ -15,13 +15,13 @@ import org.slf4j.LoggerFactory
 import scala.annotation.tailrec
 import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.FiniteDuration
-import scala.jdk.CollectionConverters.*
+import scala.jdk.CollectionConverters._
 
 import altitude.core.util.DaemonThreads
 
 /**
- * Shares one in-flight call per path. The deadline measures time since the call's last progress, so later callers also
- * get an immediate timeout for a stalled call. Callers using file paths check [[hanging]] before starting more work.
+ * Shares one in-flight call per path. The deadline measures time since the call's last progress, so later callers also get an
+ * immediate timeout for a stalled call. Callers using file paths check [[hanging]] before starting more work.
  */
 class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Option[ThreadFactory] = None):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -65,9 +65,7 @@ class DirectoryCalls[Answer](named: String, limit: FiniteDuration, threads: Opti
   // As many threads as there are directories being asked: with fewer, those that hang would keep the others from being asked
   private val pool: ExecutorService = Executors.newCachedThreadPool(threads.getOrElse(DaemonThreads.named(named)))
 
-  /**
-   * Start calls for all directories before awaiting results so their stall budgets run concurrently.
-   */
+  /** Start calls for all directories before awaiting results so their stall budgets run concurrently. */
   def to(directory: Path)(ask: Call => Answer): Call =
     val call = Call(directory)
     Option(underway.putIfAbsent(directory, call)).getOrElse {

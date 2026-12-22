@@ -429,8 +429,7 @@ import altitude.core.util.ImageUtil
     same(quarter, source.submat(0, 2, 3, 6))
   }
 
-  test(
-    "File rendering combines EXIF orientation with the Edit and can decode a JPEG at a smaller size") {
+  test("File rendering combines EXIF orientation with the Edit and can decode a JPEG at a smaller size") {
 
     /**
      * Setup:

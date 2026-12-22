@@ -82,8 +82,7 @@ import altitude.core.util.Util
     storedKey shouldBe s"\u00F6land smith caf\u00E9 ${suffix.toLowerCase(Locale.ROOT)}"
   }
 
-  test(
-    "Library names reject invalid lengths, control and format characters, and unpaired surrogates") {
+  test("Library names reject invalid lengths, control and format characters, and unpaired surrogates") {
 
     /**
      * Setup:
@@ -546,8 +545,7 @@ import altitude.core.util.Util
           .makeUser()
           .copy(accountType = accountType, grantsNewLibraries = true, newLibraryPermissions = permissions)))
 
-  test(
-    "New Libraries grant their creator all Permissions and grant opted-in accounts their new-Library Permissions") {
+  test("New Libraries grant their creator all Permissions and grant opted-in accounts their new-Library Permissions") {
 
     /**
      * Setup:

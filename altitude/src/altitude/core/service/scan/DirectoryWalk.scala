@@ -196,8 +196,11 @@ object DirectoryWalk:
    */
   private def lookOf(directory: Path): Long =
     def at(attribute: String): Option[Long] =
-      Try(Files.getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS).asInstanceOf[FileTime].to(TimeUnit.NANOSECONDS))
-        .toOption
+      Try(
+        Files
+          .getAttribute(directory, attribute, LinkOption.NOFOLLOW_LINKS)
+          .asInstanceOf[FileTime]
+          .to(TimeUnit.NANOSECONDS)).toOption
     (at("lastModifiedTime").toList ::: at("unix:ctime").toList).maxOption.getOrElse(0L)
 
   // What the JVM reads in the place of bytes of a name that are no text in its encoding

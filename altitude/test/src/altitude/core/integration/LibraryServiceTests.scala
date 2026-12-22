@@ -98,8 +98,7 @@ import altitude.core.util.Util
   /** The names of the context repository's Triaged Locations, Categories among them */
   private def triagedLocations: Set[String] = testApp.service.location.getAll.filter(_.isTriaged).map(_.name).toSet
 
-  test(
-    "Sorting brings the assets' folders, parent folders, Locations and Categories into Browse") {
+  test("Sorting brings the assets' folders, parent folders, Locations and Categories into Browse") {
 
     /**
      * Setup:

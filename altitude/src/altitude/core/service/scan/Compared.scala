@@ -3,9 +3,7 @@ package altitude.core.service.scan
 import altitude.core.models.ScannedFile
 import altitude.core.service.scan.DirectoryWalk.Found
 
-/**
- * Classifies files by remembered relative path, then by size and modification time. Each group keeps the walk's input order.
- */
+/** Classifies files by remembered relative path, then by size and modification time. Each group keeps the walk's input order. */
 case class Compared[File <: ScannedFile](fresh: List[Found], changed: List[(Found, File)], same: List[(Found, File)])
 
 object Compared:

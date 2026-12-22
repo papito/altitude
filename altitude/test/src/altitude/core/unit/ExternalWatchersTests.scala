@@ -527,8 +527,7 @@ import altitude.core.service.scan.ScanRounds
     watchers.stop()
   }
 
-  test(
-    "External folders register in order and each existing watch stays active until its turn") {
+  test("External folders register in order and each existing watch stays active until its turn") {
 
     /**
      * Setup:

@@ -312,8 +312,8 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The title of the main page and of the import page holds the Library's name HTML-escaped, as a first-strong isolate
-     * (U+2068 … U+2069), so a right-to-left name neither sets the title's direction nor reorders the text beside it.
+     * The title of the main page and of the import page holds the Library's name HTML-escaped, as a first-strong isolate (U+2068
+     * … U+2069), so a right-to-left name neither sets the title's direction nor reorders the text beside it.
      */
     val admin = testContext.persistAdmin()
     val repoId = addLibrary("Smith & Sons", admin).persistedId
@@ -455,8 +455,7 @@ import altitude.core.models.Permissions
       .map(m => (m.group(1), m.group(2), m.group(3) != null))
       .toList
 
-  test(
-    "Browse links to the current Library, and the Library menu lists accessible Libraries and offers New library to Admins") {
+  test("Browse links to the current Library, and the Library menu lists accessible Libraries and offers New library to Admins") {
 
     /**
      * Setup:

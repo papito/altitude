@@ -45,7 +45,8 @@ object LoggedLine {
           Option(mdc.get(Const.LogContext.USER)),
           event.getLevel,
           event.getLoggerName,
-          Option(event.getThrowableProxy)))
+          Option(event.getThrowableProxy)
+        ))
     }
   }
 

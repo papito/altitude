@@ -507,8 +507,7 @@ import altitude.core.util.Util
       (Fate.InLibrary, Fate.Purged, Fate.NoAsset, Fate.NoAsset)
   }
 
-  test(
-    "During its Recovery window, a deletion entry lists the files retained by the folder and can be used for Purge now") {
+  test("During its Recovery window, a deletion entry lists the files retained by the folder and can be used for Purge now") {
 
     /**
      * Setup:

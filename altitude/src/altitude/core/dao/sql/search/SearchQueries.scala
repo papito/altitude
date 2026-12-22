@@ -1578,8 +1578,8 @@ object SearchQueries:
     asset.originalCreatedAt.isEmpty
 
   /**
-   * Correlate with the asset so the SELECT-list test can probe its Faces. Keep the Person test nested so SQLite starts with Faces.
-   * PostgreSQL can instead hash the Library's people once using the repository predicate and `person_03`.
+   * Correlate with the asset so the SELECT-list test can probe its Faces. Keep the Person test nested so SQLite starts with
+   * Faces. PostgreSQL can instead hash the Library's people once using the repository predicate and `person_03`.
    */
   private def unknownPeopleFilter(engine: SearchDialect, asset: AssetRow[Expr], repositoryId: String): Expr[Boolean] =
     import engine.dialect.*

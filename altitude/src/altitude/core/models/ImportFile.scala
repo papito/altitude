@@ -37,12 +37,13 @@ case class ImportFile(
 
   def displayReason: Option[String] =
     if outcome != ImportOutcome.Failed then reason
-    else reason.map {
-      case "The path holds a NUL character, which cannot be stored" => Const.Msg.Err.PATH_HOLDS_NUL
-      case "The copy it matched is not in the Library" => Const.Msg.Err.COPY_NOT_IN_LIBRARY
-      case "SamePersonDetectedTwiceException" => Const.Msg.Err.SAME_PERSON_DETECTED_TWICE
-      case s"A folder of the path cannot be created: $why" =>
-        val current = if why == "Shorten this value" then Const.Msg.Err.NAME_KEY_TOO_LONG else why
-        Const.Msg.Err.DESTINATION_FOLDER_NAME.format(current)
-      case other => other
-    }
+    else
+      reason.map {
+        case "The path holds a NUL character, which cannot be stored" => Const.Msg.Err.PATH_HOLDS_NUL
+        case "The copy it matched is not in the Library" => Const.Msg.Err.COPY_NOT_IN_LIBRARY
+        case "SamePersonDetectedTwiceException" => Const.Msg.Err.SAME_PERSON_DETECTED_TWICE
+        case s"A folder of the path cannot be created: $why" =>
+          val current = if why == "Shorten this value" then Const.Msg.Err.NAME_KEY_TOO_LONG else why
+          Const.Msg.Err.DESTINATION_FOLDER_NAME.format(current)
+        case other => other
+      }

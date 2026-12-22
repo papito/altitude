@@ -108,8 +108,8 @@ class ExternalRun(
       case None => readSurely(file)
 
   /**
-   * Confirm an unsupported type with a second read. The verdict keeps the file from being tried until it changes, so the
-   * bytes and type must agree before treating the file as unsupported.
+   * Confirm an unsupported type with a second read. The verdict keeps the file from being tried until it changes, so the bytes
+   * and type must agree before treating the file as unsupported.
    */
   def readSurely(file: Found): AssetWithData =
     val described = describe(externalFolder, file)
@@ -165,9 +165,7 @@ class ExternalRuns(
     }
     ExternalRun(app, rounds, describe, read, walked, walkStarted, found, scan, expectedFiles, lookedFor, now)
 
-  /**
-   * Read gaps first so any gap that starts while loading the snapshot counts as a gap during this walk.
-   */
+  /** Read gaps first so any gap that starts while loading the snapshot counts as a gap during this walk. */
   def readOf(id: String): Option[FolderRead] =
     val gaps = memory.gapsOf(id)
     txManager.asReadOnly {
@@ -182,8 +180,8 @@ class ExternalRuns(
     }
 
   /**
-   * An empty directory with remembered originals may be an unmounted volume. Treat it as unavailable and record a scan gap
-   * so the empty walk cannot be used as evidence that the originals disappeared.
+   * An empty directory with remembered originals may be an unmounted volume. Treat it as unavailable and record a scan gap so the
+   * empty walk cannot be used as evidence that the originals disappeared.
    */
   def walk(read: FolderRead): Either[String, Walked] =
     val own = OwnDirectories.of(app)

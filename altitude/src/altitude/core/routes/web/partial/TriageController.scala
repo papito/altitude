@@ -40,8 +40,8 @@ class TriageController extends BaseController:
     }
 
   /**
-   * Sorts the live Triage search with its Exclusions, so the final count can differ from the confirmation. Require the Triage view
-   * to prevent a request that lost its search from sorting everything. Describe searches support sorting a selection only.
+   * Sorts the live Triage search with its Exclusions, so the final count can differ from the confirmation. Require the Triage
+   * view to prevent a request that lost its search from sorting everything. Describe searches support sorting a selection only.
    */
   @requireLogin()
   @requirePermission(Permission.Organize)

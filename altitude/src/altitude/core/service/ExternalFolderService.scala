@@ -524,11 +524,10 @@ class ExternalFolderService(val app: Altitude):
    * every External folder of it, deleted ones and those whose rows are gone included; of the kinds and the days it names. `limit`
    * entries, newest first, from the newest or after the last of the page before (`before`), with where the next page begins, none
    * where no earlier ones follow (`ExternalHistory.entries`). Each page costs the entries it shows, however long the history is
-   * and however many pages came before. Each says whether its External folder is deleted now. The entry of a deletion that
-   * stands has the deleted External folder, which an Admin may restore within its window ([[restore]]) or purge now
-   * ([[purgeNow]]). Of the context Library alone, so an External folder of another has none. An Admin's, whom the route that
-   * calls it is to check, as the history holds paths on the server, file names and reasons: the service asks nothing of who
-   * calls it.
+   * and however many pages came before. Each says whether its External folder is deleted now. The entry of a deletion that stands
+   * has the deleted External folder, which an Admin may restore within its window ([[restore]]) or purge now ([[purgeNow]]). Of
+   * the context Library alone, so an External folder of another has none. An Admin's, whom the route that calls it is to check,
+   * as the history holds paths on the server, file names and reasons: the service asks nothing of who calls it.
    */
   def history(
       filter: ExternalHistoryFilter,

@@ -50,8 +50,8 @@ class ExternalScan(
   private given ExecutionContext = threads
 
   /**
-   * Scans an External folder in the context Library. The future covers the scan through refresh queue handoff.
-   * Imports and refreshes settle independently in their queues. `whereOneRuns` runs when the scan cannot start.
+   * Scans an External folder in the context Library. The future covers the scan through refresh queue handoff. Imports and
+   * refreshes settle independently in their queues. `whereOneRuns` runs when the scan cannot start.
    */
   def scan(
       id: String,
@@ -87,8 +87,8 @@ class ExternalScan(
         Future.successful(ScanResult.NotStarted)
 
   /**
-   * A file that changed since the walk waits for another scan. An unreadable file that still matches the walk uses an attempt.
-   * A name that cannot be represented as text is final because a retry will resolve the same unusable path.
+   * A file that changed since the walk waits for another scan. An unreadable file that still matches the walk uses an attempt. A
+   * name that cannot be represented as text is final because a retry will resolve the same unusable path.
    */
   private def take(run: ExternalRun, file: Found): Taken =
     if !run.goesOn then Taken.Stop
@@ -125,9 +125,7 @@ class ExternalScan(
       try Right(dataAsset -> run.reading(file)(run.recoverable.find(dataAsset)))
       catch case unreadable: IOException => Left(unreadable)
 
-  /**
-   * If a return fails, leave the file for a later scan. Importing it now would claim the Recoverable asset's content.
-   */
+  /** If a return fails, leave the file for a later scan. Importing it now would claim the Recoverable asset's content. */
   private def returnedOrOffered(run: ExternalRun, file: Found, described: AssetWithData, found: ExternalReturns.Match): Taken =
     val outcome =
       try Right(returns.take(run, file, described, found))
@@ -172,9 +170,7 @@ class ExternalScan(
       Taken.Skipped
     catch case _: ExternalFolderClosedException => Taken.Stop
 
-  /**
-   * The pipeline calls this after the import or drop has committed. A successful import already linked the original.
-   */
+  /** The pipeline calls this after the import or drop has committed. A successful import already linked the original. */
   def settled(origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
     // Keep the file in flight until its outcome is recorded so another scan cannot offer it twice.
     try

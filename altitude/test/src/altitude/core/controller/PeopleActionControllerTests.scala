@@ -196,9 +196,9 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The title route answers with the person's results title, naming Bob with no subtitle, so with no face count. Bob's name
-     * is the control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so
-     * is the other repository's Eve, whose name the answer does not carry.
+     * The title route answers with the person's results title, naming Bob with no subtitle, so with no face count. Bob's name is
+     * the control that opens his rename dialog in the popover dialog, asking with no pane. An unknown person is a 404, and so is
+     * the other repository's Eve, whose name the answer does not carry.
      *
      * Edge cases:
      *
@@ -1042,9 +1042,8 @@ import altitude.core.models.Person
 
     withServer(App) {
       host =>
-        val List(tessa, bob, carl, sam) = List("Tessa", "Bob", "Carl", "Sam").map {
-          name => testApp.service.person.addPerson(Person(name = Some(name)))
-        }
+        val List(tessa, bob, carl, sam) =
+          List("Tessa", "Bob", "Carl", "Sam").map(name => testApp.service.person.addPerson(Person(name = Some(name))))
         testContext.addTestFacesAndAssets(carl)
         testContext.addTestFacesAndAssets(sam)
         testApp.service.person.merge(dest = tessa, source = bob)

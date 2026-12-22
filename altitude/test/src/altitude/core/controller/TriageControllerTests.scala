@@ -610,8 +610,8 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The summary says all assets have folders and Locations and all have a Date Taken. It reports no unnamed people. The
-     * summary has no links.
+     * The summary says all assets have folders and Locations and all have a Date Taken. It reports no unnamed people. The summary
+     * has no links.
      */
     testContext.persistRepository()
     login()

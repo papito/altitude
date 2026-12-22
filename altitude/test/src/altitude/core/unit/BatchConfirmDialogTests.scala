@@ -235,18 +235,19 @@ import altitude.core.util.BatchOp
 
     for (op <- leaving) withClue(s"$op: ") {
       val expected = words(op)
-      val ignores = Map(
-        1 -> "Altitude will skip 1 asset in an External folder.",
-        3 -> "Altitude will skip 3 assets in External folders.")
+      val ignores =
+        Map(1 -> "Altitude will skip 1 asset in an External folder.", 3 -> "Altitude will skip 3 assets in External folders.")
       val takesNone =
         if (op == BatchOp.Move)
           Map(
             1 -> "This asset cannot be moved because it belongs to an External folder.",
-            3 -> "These 3 assets cannot be moved because they belong to External folders.")
+            3 -> "These 3 assets cannot be moved because they belong to External folders."
+          )
         else
           Map(
             1 -> "This asset cannot be moved to Trash because it belongs to an External folder.",
-            3 -> "These 3 assets cannot be moved to Trash because they belong to External folders.")
+            3 -> "These 3 assets cannot be moved to Trash because they belong to External folders."
+          )
       for (external <- List(1, 3)) {
         plain(dialog(op, external = external)) should startWith(s"${expected.several} ${ignores(external)}")
 
@@ -340,7 +341,8 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * One picked asset alone is not "none of the selected assets". Over a search, which nobody picked from, a purge of nothing
-     * says that there is nothing to delete. A dialog that leaves some of the picked assets out does not have the page search again.
+     * says that there is nothing to delete. A dialog that leaves some of the picked assets out does not have the page search
+     * again.
      */
     val expected = words(BatchOp.Purge)
     def leftOut(count: Int, picked: Int): String = plain(dialog(BatchOp.Purge, count = count, picked = Some(picked)))
