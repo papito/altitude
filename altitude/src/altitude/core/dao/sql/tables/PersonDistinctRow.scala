@@ -3,7 +3,7 @@ package altitude.core.dao.sql.tables
 import java.time.OffsetDateTime
 import scalasql.Table
 
-/** The `person_distinct` table: the pairs of people answered to be different, so that neither is suggested to the other */
+/** The `person_distinct` table: the pairs of people marked as different */
 case class PersonDistinctRow[T[_]](
     repositoryId: T[String],
     personId: T[String],

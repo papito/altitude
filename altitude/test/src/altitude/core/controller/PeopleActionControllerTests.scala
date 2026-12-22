@@ -1256,7 +1256,7 @@ import altitude.core.models.Person
     }
   }
 
-  /** A Person with Faces of the vector, one on an asset each */
+  /** A Person with Faces of the vector, each on its own asset */
   private def personWithFaces(features: Array[Float], count: Int = 1, name: Option[String] = None): Person = {
     val added: Person = testApp.service.person.addPerson(Person(name = name))
     for (_ <- 1 to count) testContext.addTestFace(added, testContext.insertAsset(), features)
@@ -1269,7 +1269,7 @@ import altitude.core.models.Person
     response.text().stripPrefix("<!doctype html>").trim
   }
 
-  test("The merge suggestions panel asks by the name that is known, and is empty with nobody to suggest") {
+  test("The merge suggestions panel uses the known name, and is empty without suggestions") {
 
     /**
      * Setup:
@@ -1361,7 +1361,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("Answering that two people are different empties the panel until the answer is undone") {
+  test("Marking two people as different empties the panel until the undo") {
 
     /**
      * Setup:
@@ -1370,8 +1370,7 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * The answer and its undo each return no content. The panel suggests the second Person before and after the two, and is empty
-     * between them.
+     * The answer and its undo each return no content. The panel is empty only between the two.
      *
      * Edge cases:
      *
@@ -1402,7 +1401,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("Only a Person's own results in Browse or Triage have a place for the merge suggestions") {
+  test("Merge suggestions appear only on a Person's results in Browse or Triage") {
 
     /**
      * Setup:

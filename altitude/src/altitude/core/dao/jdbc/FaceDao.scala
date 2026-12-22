@@ -14,6 +14,7 @@ import altitude.core.models.FaceMatch
 import altitude.core.models.Person
 
 abstract class FaceDao(override val config: Config) extends BaseDao[Face] with altitude.core.dao.FaceDao:
+  import FaceDao.PeopleFilter
 
   final override val tableName = "face"
 
@@ -151,25 +152,6 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
   protected def featuresOf(rec: Map[String, AnyRef]): Option[Array[Float]] =
     getVectorField(rec(FieldConst.Face.FEATURES)).map(embedding => IArray.genericWrapArray(embedding.values).toArray)
 
-  // The person's Faces come from `face_02`, the others' on the same assets from `face_01`
-  override def getPeopleInStillsWith(personId: String, others: Set[String]): Set[String] =
-    if others.isEmpty then return Set.empty
-
-    val sql = s"""
-      SELECT DISTINCT theirs.person_id
-        FROM face mine JOIN face theirs ON theirs.asset_id = mine.asset_id
-       WHERE mine.repository_id = ?
-         AND mine.person_id = ?
-         AND mine.${FieldConst.Face.FRAME_TIME_MS} IS NULL
-         AND theirs.repository_id = ?
-         AND theirs.person_id $inIdSet
-         AND theirs.${FieldConst.Face.FRAME_TIME_MS} IS NULL
-    """
-    val repositoryId = RequestContext.getRepository.persistedId
-    manyBySqlQuery(sql, List(repositoryId, personId, repositoryId, idSet(others)))
-      .map(_(FieldConst.Face.PERSON_ID).toString)
-      .toSet
-
   // Each person's Faces come from `face_02`, which leads with the person and carries the asset
   override def getFacesOnSharedVideos(personId: String, otherPersonId: String): List[Face] =
     val sql = s"""
@@ -189,8 +171,33 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       List(repositoryId, personId, otherPersonId, "video", repositoryId, personId, repositoryId, otherPersonId)
     ).map(makeModel)
 
+  override def searchClosestFaceMatches(features: Array[Float], matchCount: Int, distanceThreshold: Double): List[FaceMatch] =
+    nearest(features, PeopleFilter.NONE, matchCount, distanceThreshold).map(faceMatchOf)
+
+  override def searchNearestFacesOfOthers(
+      features: Array[Float],
+      excludedPersonId: String,
+      limit: Int,
+      distanceThreshold: Double): List[Face] =
+    nearest(features, PeopleFilter.othersThan(excludedPersonId), limit, distanceThreshold).map(makeModel)
+
+  override def searchNearestMergeableFaces(features: Array[Float], person: Person, limit: Int): List[Face] =
+    val filter = PeopleFilter.mergeableWith(person, RequestContext.getRepository.persistedId)
+    // An average face can be nearer than any one of a person's Faces, so no distance is too far here
+    nearest(features, filter, limit, Double.MaxValue).map(makeModel)
+
+  /**
+   * The rows of the enrolled Faces nearest a vector, under the cosine distance `distanceThreshold`, of people neither a bad match
+   * nor merged away who pass the filter
+   */
+  protected def nearest(
+      features: Array[Float],
+      filter: PeopleFilter,
+      limit: Int,
+      distanceThreshold: Double): List[Map[String, AnyRef]]
+
   /** A row of a nearest-Faces statement, which selects the Face's columns and its `distance`, as a match */
-  protected def faceMatchOf(rec: Map[String, AnyRef]): FaceMatch =
+  private def faceMatchOf(rec: Map[String, AnyRef]): FaceMatch =
     FaceMatch(rec(FieldConst.Face.PERSON_ID).asInstanceOf[String], rec(FaceDao.DISTANCE).asInstanceOf[Number].doubleValue)
 
   def getAssetFaces(assetId: String): List[Face] =
@@ -219,3 +226,37 @@ object FaceDao:
 
   /** The column of a nearest-Faces statement that holds a Face's cosine distance to the vector searched */
   val DISTANCE = "distance"
+
+  /** Whose Faces a nearest-Faces statement leaves out: conditions on its `face` and `person`, and their binds */
+  case class PeopleFilter(sql: String, binds: List[Any])
+
+  object PeopleFilter:
+    val NONE: PeopleFilter = PeopleFilter("", Nil)
+
+    def othersThan(personId: String): PeopleFilter = PeopleFilter("AND face.person_id <> ?", List(personId))
+
+    // The subselect depends on no row, so either engine runs it once. UNION ALL, so each side of a pair uses its own index. Only
+    // still images rule anybody out: a Video may show one person as two
+    def mergeableWith(person: Person, repositoryId: String): PeopleFilter =
+      val personId = person.persistedId
+      val nameless = if person.isNamed then "AND person.is_named = FALSE" else ""
+
+      PeopleFilter(
+        s"""AND face.person_id <> ?
+            AND person.is_hidden = FALSE
+            AND person.num_of_faces > 0
+            $nameless
+            AND face.person_id NOT IN (
+                  SELECT other_person_id FROM person_distinct WHERE repository_id = ? AND person_id = ?
+                   UNION ALL
+                  SELECT person_id FROM person_distinct WHERE repository_id = ? AND other_person_id = ?
+                   UNION ALL
+                  SELECT theirs.person_id
+                    FROM face mine JOIN face theirs ON theirs.asset_id = mine.asset_id
+                   WHERE mine.repository_id = ?
+                     AND mine.person_id = ?
+                     AND mine.frame_time_ms IS NULL
+                     AND theirs.repository_id = ?
+                     AND theirs.frame_time_ms IS NULL)""",
+        List(personId, repositoryId, personId, repositoryId, personId, repositoryId, personId, repositoryId)
+      )

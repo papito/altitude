@@ -1,33 +1,36 @@
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.Urls
-@import altitude.core.models.Face
 @import altitude.core.models.Person
 @import altitude.core.service.FaceDetectionService
+@import altitude.core.service.PersonService.ComparedPerson
+@import altitude.core.service.PersonService.MergeSuggestions
 @import altitude.core.util.Util
 
-@(viewed: (Person, List[Face]), suggested: List[(Person, List[Face])])
+@(suggestions: MergeSuggestions)
 
-@* The people who may be the same person as the viewed one, closest first, each side with its other Faces after the cover;
-   nothing with nobody to suggest. All of them are here and one is shown: which one, the pager and the answers are the
-   `mergeSuggestions` component's (js/alpine/components/merge-suggestions.js), on the host around this. *@
+@* The people who may be the same person as the viewed one, closest first, each side's cover first; empty when there is nobody
+   to suggest. All are rendered, and the `mergeSuggestions` component (js/alpine/components/merge-suggestions.js), on the host
+   around this, shows one and handles the pager and the answers. *@
 
 @face(id: String) = {<img src="@Urls.Content.item(Const.DataStore.FACE, id)" alt="" loading="lazy" draggable="false">}
 
-@faces(person: Person, others: List[Face]) = {
+@viewed = @{ suggestions.viewed.person }
+
+@faces(compared: ComparedPerson) = {
 <div class="faces">
-    @person.coverFaceId match {
+    @compared.person.coverFaceId match {
     case Some(cover) => {@face(cover)}
     case None => {<span class="no-cover"><i class="fas fa-user" aria-hidden="true"></i></span>}
     }
-    @for(other <- others) {@face(other.persistedId)}
+    @for(other <- compared.otherFaces) {@face(other.persistedId)}
 </div>
 }
 
 @photos(person: Person) = @{ Util.counted(person.numOfFaces, "photo") }
 
 @question(person: Person) = @{
-  if (person.isNamed && !viewed._1.isNamed) s"Is this ${person.name.get}?" else s"Is this also ${viewed._1.name.get}?"
+  if (person.isNamed && !viewed.isNamed) s"Is this ${person.name.get}?" else s"Is this also ${viewed.name.get}?"
 }
 
 @* Triaged photos included, as they count above *@
@@ -43,43 +46,42 @@
         x-on:click="@{page}()"><i class="fas @icon" aria-hidden="true"></i></button>
 }
 
-@if(suggested.nonEmpty) {
+@if(suggestions.suggested.nonEmpty) {
 <section id="mergeSuggestions"
          aria-label="Merge suggestions"
          style="--face-box: @{FaceDetectionService.faceDetectionBoxPx}px">
-    @for(((person, others), i) <- suggested.zipWithIndex; aboutId = s"mergeSuggestion-${person.persistedId}") {
+    @for((compared, i) <- suggestions.suggested.zipWithIndex; person = compared.person; aboutId = s"mergeSuggestion-${person.persistedId}") {
     <div class="suggestion"
          data-person-id="@{person.persistedId}"
          data-person-name="@{person.name.get}"
-         data-app-distinct-url="@Urls.Person.distinct(viewed._1.persistedId, person.persistedId)"
+         data-app-distinct-url="@Urls.Person.distinct(viewed.persistedId, person.persistedId)"
          @if(i > 0) {hidden}>
         <div class="heading">
             <p class="question">@question(person)</p>
-            @if(suggested.size > 1) {
+            @if(suggestions.suggested.size > 1) {
             <div class="pager">
                 @pagerButton("previous", "Previous suggestion", "fa-chevron-left", aboutId)
-                <span>@{i + 1} of @{suggested.size}</span>
+                <span>@{i + 1} of @{suggestions.suggested.size}</span>
                 @pagerButton("next", "Next suggestion", "fa-chevron-right", aboutId)
             </div>
             }
         </div>
         <div class="sides">
             <div class="side">
-                @faces(viewed._1, viewed._2)
-                <p><strong>@{viewed._1.name}</strong> · @photos(viewed._1)</p>
+                @faces(suggestions.viewed)
+                <p><strong>@{viewed.name}</strong> · @photos(viewed)</p>
             </div>
             <div class="side">
-                @faces(person, others)
+                @faces(compared)
                 <p id="@aboutId"><a href="@resultsUrl(person)" target="_blank" title="Open in a new tab">@{person.name}</a> · @photos(person)</p>
             </div>
         </div>
         <div class="answers">
-            @* The one with fewer photos is merged into the other, and with as many the destination into the source: the viewed
-               person stays *@
+            @* Fewer photos merges into more; on a tie the viewed person, given as the source, stays *@
             <button type="button"
                     class="action-button primary"
                     aria-describedby="@aboutId"
-                    x-on:click="$dispatch(window.Const.events.confirmPersonMerge, { mergeSourceId: '@{viewed._1.persistedId}', mergeDestId: '@{person.persistedId}' })">Merge…</button>
+                    x-on:click="$dispatch(window.Const.events.confirmPersonMerge, { mergeSourceId: '@{viewed.persistedId}', mergeDestId: '@{person.persistedId}' })">Merge…</button>
             <button type="button"
                     class="action-button"
                     data-app-suggestion-control="different"

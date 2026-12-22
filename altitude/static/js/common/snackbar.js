@@ -365,7 +365,7 @@ export function announcePolitely(message) {
     announce("success", message, 1)
 }
 
-/** `action`, where the message has one: its button's `label`, and `run()`, called once at most */
+/** Optional `action`: its button's `label`, and `run()`, called at most once */
 export function showSuccessSnackBar(message, action) {
     _showSnackbar({ message, action })
 }

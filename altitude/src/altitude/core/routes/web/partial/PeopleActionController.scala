@@ -12,7 +12,6 @@ import altitude.core.DuplicateException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
-import altitude.core.models.Face
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.routes.BaseController
@@ -24,9 +23,6 @@ import altitude.core.service.PersonService
 
 class PeopleActionController extends BaseController:
   private val prefix = "htmx/people"
-
-  /** The most Faces a side of a merge suggestion shows, the cover among them */
-  private val FACES_COMPARED = 3
 
   @requireLogin()
   @cask.get(Urls.Person.tab.path)
@@ -256,21 +252,14 @@ class PeopleActionController extends BaseController:
       noContentResponse
     }
 
-  /** The panel on the Person's results that asks whether each of the merge suggestions is them; empty with none */
+  /** The Person's merge suggestions panel; empty when there are none */
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(Urls.Person.mergeSuggestions.path)
   def showMergeSuggestions(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
-      val person: Person = App.altitude.service.person.getById(uuid(personId))
-      val suggested = App.altitude.service.person.mergeSuggestions(personId)
-      htmlResponse(htmx.html.merge_suggestions(withOtherFaces(person), suggested.map(withOtherFaces)))
+      htmlResponse(htmx.html.merge_suggestions(App.altitude.service.person.mergeSuggestions(uuid(personId))))
     }
-
-  /** The Person with their best Faces besides the cover, to compare with another's */
-  private def withOtherFaces(person: Person): (Person, List[Face]) =
-    val best = App.altitude.service.person.getPersonFaces(person.persistedId, limit = FACES_COMPARED)
-    person -> best.filterNot(face => person.coverFaceId.contains(face.persistedId)).take(FACES_COMPARED - 1)
 
   @requireLogin()
   @requirePermission(Permission.Organize)

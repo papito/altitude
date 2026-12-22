@@ -1023,7 +1023,7 @@ import altitude.core.util.Sha256
           Probe(
             204,
             path = Map("personId" -> fx.myPerson, "otherId" -> fx.person),
-            why = "an undo forgets the answer of a pair of the repository, and a pair with none is as asked"
+            why = "an undo with no pair to delete in this repository succeeds"
           ))
     }.needs(Permission.Organize),
     probed(DELETE, "/htmx/people/r/:repoId/p/:personId")(fx => List(Probe(404, path = Map("personId" -> fx.person))))

@@ -455,8 +455,8 @@ CREATE INDEX person_03 ON person (repository_id, is_bad_match, num_of_faces, is_
 -- Every person whose cover is a Face, a merged-away one included, for the cover's key when the Face is deleted
 CREATE INDEX person_04 ON person (cover_face_id);
 
--- Two people an account answered to be different, so that neither is suggested to be merged into the other
--- (PersonService.mergeSuggestions). The lesser ID is always person_id, so a pair has one row whichever way round it is answered
+-- Two people marked as different, so never suggested for a merge (PersonService.mergeSuggestions). The lesser ID is always
+-- person_id, so a pair has one row
 CREATE TABLE person_distinct (
   repository_id CHAR(36) COLLATE "C" NOT NULL REFERENCES repository (id) ON DELETE CASCADE,
   person_id CHAR(36) COLLATE "C" NOT NULL,
@@ -468,7 +468,7 @@ CREATE TABLE person_distinct (
 
 CREATE TRIGGER person_distinct_updated_at BEFORE UPDATE ON person_distinct FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- One to a pair; the cascade from a deleted Person, with the index after it
+-- One row per pair; with the next index, serves the cascade from a deleted Person
 CREATE UNIQUE INDEX person_distinct_01 ON person_distinct (person_id, other_person_id);
 CREATE INDEX person_distinct_02 ON person_distinct (other_person_id);
 

@@ -275,9 +275,9 @@ bucket: an Unmatched person, or a Matched one whose faces made it established.
 _Avoid_: Unnamed person, Stranger, Unidentified.
 
 **Merge suggestion**:
-A Person who may be the same person as the one whose results are shown, judged
-by the average of each one's faces. The panel under the Results title asks
-about one at a time, to merge the two or to keep them as different.
+A Person whose average face is close enough to the viewed Person's that they
+may be the same. The panel under the Results title offers one at a time, to
+merge or to keep as different.
 _Avoid_: Duplicate, Candidate.
 
 **Hidden person**:

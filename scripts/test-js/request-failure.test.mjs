@@ -12,7 +12,9 @@ standInForBrowser()
 const js = "../../altitude/static/js/"
 const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
 const { Const } = await import(`${js}constants.js`)
-const { reportFailure } = await import(`${js}common/request-failure.js`)
+const { reportFailure, reportUnaskedReadFailure } = await import(
+    `${js}common/request-failure.js`
+)
 const { getHttpErrorMessage } = await import(`${js}http/client.js`)
 
 /** What the snackbar was told, as [type, message] */
@@ -146,4 +148,23 @@ test("The server's user-facing rejection message is shown as is", (t) => {
         reason,
     )
     assert.equal(logged.mock.callCount(), 0)
+})
+
+test("A read that nobody asked for tells of a refusal, and only logs that no answer came", (t) => {
+    const logged = t.mock.method(console, "error", () => {})
+    const config = { url: PATH }
+
+    reportUnaskedReadFailure({ config })
+    assert.deepEqual(told, [])
+    assert.ok(logs(logged, PATH))
+
+    reportUnaskedReadFailure({
+        config,
+        response: {
+            status: 503,
+            headers: { "content-type": "text/plain" },
+            data: "The search took too long",
+        },
+    })
+    assert.deepEqual(told, [["error", "The search took too long"]])
 })

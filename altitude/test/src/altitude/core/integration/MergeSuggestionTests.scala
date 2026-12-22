@@ -1,6 +1,9 @@
 package altitude.core.integration
 
+import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -13,6 +16,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.Person
 import altitude.core.service.FaceRecognitionService
+import altitude.core.service.PersonService
 
 /** Who may be the same person as another, judged by their average faces (`PersonService.mergeSuggestions`) */
 @DoNotDiscover class MergeSuggestionTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -22,10 +26,10 @@ import altitude.core.service.FaceRecognitionService
   private val vector = TestContext.unitVector(31)
   private val other = TestContext.unitVector(32)
 
-  /** An enrolled Face's vector: the more `parts`, the nearer to every other of these */
+  /** A vector that nears `vector` as `parts` grows */
   private def alike(parts: Int): Array[Float] = TestContext.between(vector, other, parts)
 
-  /** In the context's Library, of which a test can have two */
+  /** In the context's Library; a test can use two */
   private def newAsset(): Asset = testContext.insertAsset(testContext.makeAsset(repository = Some(RequestContext.getRepository)))
 
   /** A Person with a Face of the vector on an asset, by default one of their own */
@@ -35,7 +39,50 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getById(added.persistedId)
   }
 
-  /** Every pair of the context's Library answered to be different */
+  /** Stores the Person's one Face `times` more, straight into the table: through the service each would take a transaction */
+  private def repeatFace(person: Person, times: Int): Unit = {
+    val sql = """
+      INSERT INTO face (id, checksum, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, quality,
+                        is_enrolled)
+           SELECT ?, ?, repository_id, asset_id, person_id, x1, y1, width, height, detection_score, features, quality, is_enrolled
+             FROM face
+            WHERE id = ?
+    """
+    testApp.txManager.withTransaction {
+      val face = query("SELECT id FROM face WHERE person_id = ?", person.persistedId).head("id")
+      for (_ <- 1 to times) update(sql, UUID.randomUUID().toString, TestContext.randomChecksum, face)
+    }
+  }
+
+  /** People with no Face, stored in the order of their IDs, so that whichever way a delete reads them it meets them in it */
+  private def facelessPeople(count: Int): List[String] = {
+    val copied = testApp.service.person.addPerson(Person()).persistedId
+    val ids = List.fill(count)(UUID.randomUUID().toString).sorted
+    testApp.txManager.withTransaction {
+      ids.foreach {
+        id =>
+          update(
+            """INSERT INTO person (id, name, name_key, repository_id, name_sort)
+                    SELECT ?, ?, ?, repository_id, name_sort FROM person WHERE id = ?""",
+            id,
+            s"Unknown $id",
+            s"unknown $id",
+            copied
+          )
+      }
+    }
+    ids
+  }
+
+  /** What the service logs on INFO as `f` runs */
+  private def announced(f: => Unit): List[String] =
+    LoggedLine
+      .during(f)
+      .filter(line => line.level == Level.INFO && line.logger == classOf[PersonService].getName)
+      .map(_.message)
+      .toList
+
+  /** The context Library's pairs marked as different */
   private def distinctPairs: List[Set[String]] =
     testApp.txManager.asReadOnly {
       testApp.DAO.person
@@ -46,7 +93,7 @@ import altitude.core.service.FaceRecognitionService
     }
 
   private def suggestedTo(person: Person): List[String] =
-    testApp.service.person.mergeSuggestions(person.persistedId).map(_.persistedId)
+    testApp.service.person.mergeSuggestions(person.persistedId).suggested.map(_.person.persistedId)
 
   test("A Person's average face is the normalized mean of their enrolled Faces") {
 
@@ -146,6 +193,37 @@ import altitude.core.service.FaceRecognitionService
     suggestedTo(onTheVideo).toSet shouldBe Set(viewed, onTheImage).map(_.persistedId)
   }
 
+  test("People who are never suggested take no place from those who may be") {
+
+    /**
+     * Setup:
+     *
+     * A named Person and an unnamed one with a near average face. Five others are nearer, each with as many Faces as are read to
+     * find people: one named, one hidden, one with no photo outside the Trash, one in a still image with the Person and one
+     * marked as different from them.
+     *
+     * Assertions:
+     *
+     * The unnamed Person is suggested, and nobody else.
+     */
+    val asset = testContext.insertAsset()
+    val viewed = person(vector, name = Some("Anna"), asset = asset)
+    val near = person(alike(1))
+
+    val named = person(alike(5), name = Some("Bella"))
+    val hidden = person(alike(5))
+    testApp.service.person.setVisibility(hidden, isHidden = true)
+    val trashed = testContext.insertAsset()
+    val inTrash = person(alike(5), asset = trashed)
+    testApp.service.library.recycleAssets(Set(trashed.persistedId))
+    val inTheImage = person(alike(5), asset = asset)
+    val different = person(alike(5))
+    testApp.service.person.markAsDistinct(viewed.persistedId, different.persistedId)
+    List(named, hidden, inTrash, inTheImage, different).foreach(repeatFace(_, times = 200))
+
+    suggestedTo(viewed) shouldBe List(near.persistedId)
+  }
+
   test("Merging a suggested Person takes the suggestion away") {
 
     /**
@@ -167,18 +245,18 @@ import altitude.core.service.FaceRecognitionService
     suggestedTo(anna) shouldBe Nil
   }
 
-  test("People answered to be different are not suggested to each other, whichever of the two was viewed") {
+  test("People marked as different are never suggested to each other") {
 
     /**
      * Setup:
      *
-     * A Person with two near others. The first of these is answered to be somebody else from the Person's side, then from their
-     * own, and once more.
+     * A Person with two near others. The first is marked as different from the Person's side, from their own, then from the
+     * Person's again.
      *
      * Assertions:
      *
-     * From the first answer on, neither of the two is suggested to the other, and the second near Person still is. The pair has
-     * one row, however often and whichever way round it is answered.
+     * From the first mark on, neither of the two is suggested to the other, and the second near Person still is. The pair has one
+     * row, however often and in whichever order it is marked.
      */
     val viewed = person(vector)
     val different = person(alike(5))
@@ -194,7 +272,7 @@ import altitude.core.service.FaceRecognitionService
     distinctPairs shouldBe List(Set(viewed, different).map(_.persistedId))
   }
 
-  test("Only two live people of the Library can be answered to be different") {
+  test("Only live people of one Library can be marked as different") {
 
     /**
      * Setup:
@@ -230,13 +308,13 @@ import altitude.core.service.FaceRecognitionService
     distinctPairs shouldBe Nil
   }
 
-  test("An answer goes with a deleted Person, and the Person others are merged into keeps their own") {
+  test("A deleted Person's answers go, and a merge's destination keeps its own") {
 
     /**
      * Setup:
      *
-     * A Person answered to be different from two others, of whom one then loses their only Face and is deleted. A third Person,
-     * answered to be different from a fourth, is merged into the first.
+     * A Person marked as different from two others, of whom one then loses their only Face and is deleted. A third Person, marked
+     * as different from a fourth, is merged into the first.
      *
      * Assertions:
      *
@@ -266,7 +344,7 @@ import altitude.core.service.FaceRecognitionService
     /**
      * Setup:
      *
-     * Two near people answered to be different, twice: undone the way round it was given, then the other way round.
+     * Two near people marked as different twice, undone once in the same order and once in reverse.
      *
      * Assertions:
      *
@@ -300,41 +378,92 @@ import altitude.core.service.FaceRecognitionService
     distinctPairs shouldBe List(Set(theirs, alsoTheirs))
   }
 
-  test("Answering that two people are different and merging them wait for each other") {
+  test("Only a change of what is kept as different is logged on INFO") {
 
     /**
      * Setup:
      *
-     * On PostgreSQL, two people. A merge of the one into the other is held open while they are answered to be different. Then,
-     * for two more, the answer is held open while the one is merged into the other (`whileHolding`), each way round, so that a
-     * writer that took the two in any order but their IDs' would deadlock with the other.
+     * Two people, marked as different twice, and then undone twice.
      *
      * Assertions:
      *
-     * The answer that waited for the merge is a `NotFoundException`, and nothing is stored. The merge that waited for the answer
-     * goes through.
+     * The first mark and the first undo are logged on INFO. The repeats, which change nothing, are not.
+     */
+    val first = person(vector).persistedId
+    val second = person(alike(5)).persistedId
+
+    announced(testApp.service.person.markAsDistinct(first, second)) should have size 1
+    announced(testApp.service.person.markAsDistinct(second, first)) shouldBe empty
+    announced(testApp.service.person.unmarkAsDistinct(first, second)) should have size 1
+    announced(testApp.service.person.unmarkAsDistinct(first, second)) shouldBe empty
+  }
+
+  test("Marking as different and merging wait for each other") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, two people. A merge of the one into the other is held open while they are marked as different. Then, for two
+     * more, the Person of the greater ID is held while they are marked as different, and a merge of the two queues behind that
+     * (`whileHolding`), with the two marked in either order.
+     *
+     * Assertions:
+     *
+     * The mark that waited for the merge is a `NotFoundException`, and nothing is stored. With the greater ID held, the mark and
+     * then the merge go through. A mark that locked the greater ID first would hold nothing the merge waits for, so the merge
+     * would take the lesser, and the two would deadlock.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val people = testApp.service.person
+    def pair(): List[Person] = List.fill(2)(person(vector)).sortBy(_.persistedId)
+
+    val List(source, dest) = pair(): @unchecked
+    intercept[NotFoundException] {
+      whileHolding(people.merge(dest = dest, source = source): Unit) {
+        () => people.markAsDistinct(dest.persistedId, source.persistedId)
+      }
+    }
+    distinctPairs shouldBe Nil
 
     for (isReversed <- List(false, true)) {
-      def pair(): List[Person] =
-        val two = List.fill(2)(person(vector)).sortBy(_.persistedId)
-        if isReversed then two.reverse else two
+      val two = pair()
+      val List(lesser, greater) = two: @unchecked
+      val List(first, second) = (if (isReversed) two.reverse else two).map(_.persistedId): @unchecked
 
-      val List(source, dest) = pair(): @unchecked
-      intercept[NotFoundException] {
-        whileHolding(people.merge(dest = dest, source = source): Unit) {
-          () => people.markAsDistinct(dest.persistedId, source.persistedId)
-        }
-      }
-      distinctPairs.flatten should not contain source.persistedId
+      whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", greater.persistedId): Unit)(
+        () => people.markAsDistinct(first, second),
+        () => people.merge(dest = greater, source = lesser): Unit
+      )
 
-      val List(answered, other) = pair(): @unchecked
-      whileHolding(people.markAsDistinct(answered.persistedId, other.persistedId)) {
-        () => people.merge(dest = other, source = answered): Unit
-      }
-      intercept[NotFoundException](people.getLiveInRepository(answered.persistedId))
+      distinctPairs should contain(two.map(_.persistedId).toSet)
+      intercept[NotFoundException](people.getLiveInRepository(lesser.persistedId))
     }
+  }
+
+  test("Deleting people who share pairs marked as different does not deadlock") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, six people with no Face, stored in the order of their IDs: 1 to 6. The pairs 1 and 5, 2 and 6, and 3 and 4
+     * are marked as different. The pair of 2 and 6 is held while 1, 2 and 3 are deleted, and then 4 and 5 (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Both deletes go through, and no pair is left. Left to the cascade, the first would delete the pair of 1 and 5 and wait for
+     * the one held, the second would delete that of 3 and 4, and each would then want the other's.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val people = testApp.service.person
+    val List(p1, p2, p3, p4, p5, p6) = facelessPeople(6): @unchecked
+    List(p1 -> p5, p2 -> p6, p3 -> p4).foreach(people.markAsDistinct)
+
+    whileHolding(query("SELECT person_id FROM person_distinct WHERE person_id = ? FOR UPDATE", p2): Unit)(
+      () => people.deletePeopleWithoutFaces(Set(p1, p2, p3)): Unit,
+      () => people.deletePeopleWithoutFaces(Set(p4, p5)): Unit
+    )
+
+    distinctPairs shouldBe Nil
+    people.getLive(Set(p1, p2, p3, p4, p5, p6)).map(_.persistedId) shouldBe List(p6)
   }
 }

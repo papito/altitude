@@ -117,13 +117,12 @@
 } else if (person != null) {
 @htmx.html.person(person)
 @* The person's merge suggestions, empty until its component has read them. `hx-preserve` keeps them, and which one is shown,
-   through a change of sort or grouping. A map area has none: the crowded-pin panel's copy would take the page's own *@
+   through a change of sort or grouping. None for a map area: the crowded-pin panel would take the page's own host *@
 @if(RequestContext.holds(Permission.Organize) && view != Const.Search.View.TRASHBIN && layout == Const.Search.Layout.GRID && bbox.isEmpty) {
 <div id="mergeSuggestions-@{person.persistedId}"
      hx-preserve
      x-data="mergeSuggestions"
-     data-app-suggestions-url="@Urls.Person.mergeSuggestions(person.persistedId)"
-     x-on:merge-suggestion-back="load($event.detail)"></div>
+     data-app-suggestions-url="@Urls.Person.mergeSuggestions(person.persistedId)"></div>
 }
 } else if (folderPath.nonEmpty) {
 @includes.html.results_title(scopeIcon, external = folderStatus) {

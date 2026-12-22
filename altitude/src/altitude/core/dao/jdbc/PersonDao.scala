@@ -267,8 +267,22 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
       .toSet
 
     if faceless.nonEmpty then
+      lockDistinctPairs(faceless)
       updateByBySql(s"DELETE FROM person WHERE repository_id = ? AND id $inIdSet", List(repositoryId, idSet(faceless)))
     faceless
+
+  /** The cascade reaches the pairs in the order of the people deleted, so two deletes that share several could deadlock */
+  private def lockDistinctPairs(personIds: Set[String]): Unit =
+    val C = FieldConst.PersonDistinct
+    val sql = s"""
+      SELECT ${C.PERSON_ID}
+        FROM person_distinct
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND (${C.PERSON_ID} $inIdSet OR ${C.OTHER_PERSON_ID} $inIdSet)
+    ORDER BY ${C.PERSON_ID}, ${C.OTHER_PERSON_ID}
+      $forUpdate
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(personIds), idSet(personIds))): Unit
 
   // The people by `person_04`, the Faces of the assets by the index that leads with the asset, and each Person's best Face by
   // `face_02`, whose order it is read in, so it stops at the first that can be one. The set is excluded through a subselect, which
@@ -307,34 +321,23 @@ abstract class PersonDao(override val config: Config) extends BaseDao[Person] wi
     val repositoryId = RequestContext.getRepository.persistedId
     batchBySql(sql, moves.map(move => List(move.givenFaceId.orNull, repositoryId, move.personId))): Unit
 
-  // By their IDs' order, as `person_distinct` keeps a pair: IDs are ASCII, which Scala and both engines compare alike
+  // Sorted as `person_distinct` requires; IDs are ASCII, so Scala and both engines agree
   private def pairOf(personId: String, otherId: String): List[String] =
     List(RequestContext.getRepository.persistedId) ++ List(personId, otherId).sorted
 
-  override def addDistinct(personId: String, otherId: String): Unit =
+  override def addDistinct(personId: String, otherId: String): Boolean =
     val C = FieldConst.PersonDistinct
     val sql = s"""
       INSERT INTO person_distinct (${FieldConst.REPO_ID}, ${C.PERSON_ID}, ${C.OTHER_PERSON_ID})
            VALUES (?, ?, ?)
       ON CONFLICT (${C.PERSON_ID}, ${C.OTHER_PERSON_ID}) DO NOTHING
     """
-    updateByBySql(sql, pairOf(personId, otherId)): Unit
+    updateByBySql(sql, pairOf(personId, otherId)) > 0
 
-  override def deleteDistinct(personId: String, otherId: String): Unit =
+  override def deleteDistinct(personId: String, otherId: String): Boolean =
     val C = FieldConst.PersonDistinct
     val sql = s"DELETE FROM person_distinct WHERE ${FieldConst.REPO_ID} = ? AND ${C.PERSON_ID} = ? AND ${C.OTHER_PERSON_ID} = ?"
-    updateByBySql(sql, pairOf(personId, otherId)): Unit
-
-  // Each side by its own index
-  override def getDistinctFrom(personId: String): Set[String] =
-    val C = FieldConst.PersonDistinct
-    val sql = s"""
-      SELECT ${C.OTHER_PERSON_ID} AS ${FieldConst.ID} FROM person_distinct WHERE ${FieldConst.REPO_ID} = ? AND ${C.PERSON_ID} = ?
-       UNION ALL
-      SELECT ${C.PERSON_ID} AS ${FieldConst.ID} FROM person_distinct WHERE ${FieldConst.REPO_ID} = ? AND ${C.OTHER_PERSON_ID} = ?
-    """
-    val repositoryId = RequestContext.getRepository.persistedId
-    manyBySqlQuery(sql, List(repositoryId, personId, repositoryId, personId)).map(_(FieldConst.ID).toString).toSet
+    updateByBySql(sql, pairOf(personId, otherId)) > 0
 
   // One batch. Where a cover was set on a Face again after it was moved off it, and is moved off once more, the row keeps the one
   // given last (`recoverable_cover_01`)

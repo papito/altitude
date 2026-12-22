@@ -6,8 +6,7 @@ import scala.collection.mutable
 
 import altitude.core.FieldConst
 import altitude.core.RequestContext
-import altitude.core.models.Face
-import altitude.core.models.FaceMatch
+import altitude.core.dao.jdbc.FaceDao.PeopleFilter
 import altitude.core.service.FaceRecognitionService
 
 class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDao(config) with SqliteOverrides:
@@ -15,16 +14,6 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
   private def toVectorAsF32Arg(values: Array[Float]): String =
     // The bracketed list `vector_as_f32(?)` parses, e.g. '[0.3, 1.0, ...]', bound as a String
     values.mkString("[", ", ", "]")
-
-  def searchClosestFaceMatches(features: Array[Float], matchCount: Int, distanceThreshold: Double): List[FaceMatch] =
-    nearest(features, Nil, matchCount, distanceThreshold).map(faceMatchOf)
-
-  override def searchNearestFacesOfOthers(
-      features: Array[Float],
-      excludedPersonId: String,
-      limit: Int,
-      distanceThreshold: Double): List[Face] =
-    nearest(features, List(excludedPersonId), limit, distanceThreshold).map(makeModel)
 
   // sqlite-vector has no average, so the rows are summed as they stream in: a Library's vectors are never all in memory
   override def getAverageFaces(personIds: Set[String]): Map[String, Array[Float]] =
@@ -49,17 +38,14 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
     sums.view.mapValues(FaceRecognitionService.normalized).toMap
 
   /**
-   * The nearest Faces to a vector by an exact scan of every Face, filtered afterwards. `excludedPersonId` holds at most one
-   * Person, whose Faces are left out. Not sqlite-vector's quantized scan: that misses the rows added since the table was last
-   * quantized, such as the previous Face of the same image.
+   * By an exact scan of every Face, filtered afterwards. Not sqlite-vector's quantized scan: that misses the rows added since the
+   * table was last quantized, such as the previous Face of the same image.
    */
-  private def nearest(
+  override protected def nearest(
       features: Array[Float],
-      excludedPersonId: List[String],
+      filter: PeopleFilter,
       limit: Int,
       distanceThreshold: Double): List[Map[String, AnyRef]] =
-    val personFilter = if excludedPersonId.nonEmpty then "AND face.person_id <> ?" else ""
-
     val sql =
       s"""
       SELECT
@@ -74,13 +60,13 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
         AND face.is_enrolled = TRUE
         AND person.is_bad_match = FALSE
         AND person.is_deleted = FALSE
-        $personFilter
+        ${filter.sql}
         AND v.distance < ?
       ORDER BY v.distance
       LIMIT ?;
    """
 
-    val binds = List(toVectorAsF32Arg(features), RequestContext.getRepository.persistedId) ++ excludedPersonId ++
+    val binds = List(toVectorAsF32Arg(features), RequestContext.getRepository.persistedId) ++ filter.binds ++
       List(distanceThreshold, limit)
 
     manyBySqlQuery(sql, binds)

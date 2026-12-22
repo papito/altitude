@@ -27,7 +27,7 @@ object BaseController:
   def clientIpOf(request: Request): Option[String] =
     Option(request.exchange.getSourceAddress).map(_.getAddress.getHostAddress)
 
-  /** An ID a request gives, refused unless a UUID so no other text reaches a statement or a log line */
+  /** A request's ID, refused unless a UUID, so no other text reaches SQL or the log */
   def uuid(id: String): String =
     if Validators.isUuid(id) then id else throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
 

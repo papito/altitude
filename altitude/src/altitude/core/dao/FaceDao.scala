@@ -40,12 +40,16 @@ trait FaceDao extends BaseDao[Face]:
   /** Each person's average face, the L2-normalized mean of their enrolled Faces' vectors; one with no enrolled Face has no entry */
   def getAverageFaces(personIds: Set[String]): Map[String, Array[Float]]
 
-  /** Those of the `others` who have a Face on a still image where the person has one */
-  def getPeopleInStillsWith(personId: String, others: Set[String]): Set[String]
-
   /** As [[searchClosestFaceMatches]], leaving out `excludedPersonId`'s Faces */
   def searchNearestFacesOfOthers(
       features: Array[Float],
       excludedPersonId: String,
       limit: Int,
       distanceThreshold: Double): List[Face]
+
+  /**
+   * The enrolled Faces nearest first, at any distance, of whoever may be suggested to the person for a merge: visible people with
+   * a photo outside the Trash, never with the person in a still image nor marked as different from them, and none with a name
+   * where the person has one
+   */
+  def searchNearestMergeableFaces(features: Array[Float], person: Person, limit: Int): List[Face]

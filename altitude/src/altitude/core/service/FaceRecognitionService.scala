@@ -29,9 +29,9 @@ object FaceRecognitionService:
   def meanNormalized(vectors: Seq[Array[Float]]): Array[Float] =
     val sum = new Array[Double](vectors.head.length)
     vectors.foreach(v => v.indices.foreach(i => sum(i) += v(i)))
-    normalized(sum)
+    if sum.forall(_ == 0) then vectors.head else normalized(sum)
 
-  /** The vector at unit length; one of no length stays as it is */
+  /** The vector at unit length; a zero vector stays as it is */
   def normalized(vector: Array[Double]): Array[Float] =
     val norm = Math.sqrt(vector.map(x => x * x).sum)
     if norm == 0 then vector.map(_.toFloat) else vector.map(x => (x / norm).toFloat)
@@ -112,26 +112,18 @@ object FaceRecognitionService:
       }
     owners
 
-  case class MergeCandidate(personId: String, isNamed: Boolean, averageFace: Array[Float])
-
-  /**
-   * The IDs of the candidates who may be the same person as the one of the average face, closest first: those nearer than the
-   * threshold, but never a named one for a named person. `ruledOut` answers which of these are known to be somebody else.
-   */
+  /** The candidates who may be this person, closest first, by their average faces */
   def mergeSuggestions(
       averageFace: Array[Float],
-      isNamed: Boolean,
-      candidates: List[MergeCandidate],
+      candidates: Map[String, Array[Float]],
       distanceThreshold: Double,
-      limit: Int)(ruledOut: Set[String] => Set[String]): List[String] =
-    val near = candidates
-      .filterNot(candidate => isNamed && candidate.isNamed)
-      .map(candidate => candidate.personId -> cosineDistance(averageFace, candidate.averageFace))
+      limit: Int): List[String] =
+    candidates.toList
+      .map { case (personId, average) => personId -> cosineDistance(averageFace, average) }
       .filter { case (_, distance) => distance < distanceThreshold }
       .sortBy { case (_, distance) => distance }
+      .take(limit)
       .map { case (personId, _) => personId }
-    val out = ruledOut(near.toSet)
-    near.filterNot(out.contains).take(limit)
 
 class FaceRecognitionService(val app: Altitude):
   import FaceRecognitionService.*

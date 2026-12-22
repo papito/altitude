@@ -136,16 +136,16 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
   `SQLException`.
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
-up: `withFaceVector` for Faces, `withFaceVectorReadOnly` for a search of Faces that stores nothing, which leaves
-SQLite's write connection free, and `withVectorSearch(limit)` for the rows nearest a vector (**Describe search**,
-`docs/search.md`). SQLite scans only the columns a connection has registered, so a new vector column joins
-`TransactionManager.registerVectorColumns`.
+up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which
+leaves SQLite's write connection free, and `withVectorSearch(limit)` for the `limit` rows nearest a vector (**Describe
+search**, `docs/search.md`; **Merge suggestions**, `docs/faces.md`). SQLite scans only the columns a connection has
+registered, so a new vector column joins `TransactionManager.registerVectorColumns`.
 
 **A vector search of a limit.** pgvector stops an iterative scan at 20,000 tuples or `work_mem` of memory and returns
 only what it has visited. A search whose filters drop many rows, such as one in a small Library of a large instance,
 would return fewer rows than its limit while more exist. `withVectorSearch` lifts the first cap and raises the second
 out of reach, so a search ends at its limit, at the end of the index or at the read time limit: one that cannot finish
-is a 503, never a short result. The face wrappers keep the caps.
+is a 503, never a short result. `withFaceVector` and `withFaceVectorReadOnly` keep the caps.
 
 ## Schema migrations
 

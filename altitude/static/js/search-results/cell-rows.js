@@ -1,5 +1,5 @@
 import { Const } from "../constants.js"
-import { reportHttpFailure } from "../common/request-failure.js"
+import { reportUnaskedReadFailure } from "../common/request-failure.js"
 import { http } from "../http/client.js"
 import { cellsOf, loadedAssetIds, thumbnailsOf } from "./cells.js"
 import { keepingGridViewport } from "./page-window.js"
@@ -70,25 +70,7 @@ export function createRowReload({ isOn, path, rowClass, swap }) {
                 ? loadedAssetIds()
                 : asked.filter((assetId) => thumbnailsOf(assetId).length > 0),
         refresh: readRows,
-        onFailure: reportRowsFailure,
+        onFailure: reportUnaskedReadFailure,
         batchSize: Const.search.maxRowAssets,
     }).ask
-}
-
-/**
- * A failed read is reported as a failed htmx request is, by the same rule (`reportHttpFailure`). A read
- * that got no answer (its time ran out, the connection was lost) is logged alone, as htmx leaves one
- * unreported.
- */
-function reportRowsFailure(error) {
-    if (!error?.response) {
-        console.error(
-            "Reading rows from %s got no answer",
-            error?.config?.url,
-            error,
-        )
-        return
-    }
-
-    reportHttpFailure(error)
 }

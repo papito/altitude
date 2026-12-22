@@ -1,8 +1,14 @@
 import { Const } from "../../constants.js"
 import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { dropRepeat } from "../../common/held-key.js"
-import { reportHttpFailure } from "../../common/request-failure.js"
-import { showSuccessSnackBar } from "../../common/snackbar.js"
+import {
+    reportHttpFailure,
+    reportUnaskedReadFailure,
+} from "../../common/request-failure.js"
+import {
+    showSuccessSnackBar,
+    showWarningSnackBar,
+} from "../../common/snackbar.js"
 import { http, readPartial } from "../../http/client.js"
 import { keepingGridViewport } from "../../search-results/page-window.js"
 
@@ -12,55 +18,65 @@ import { keepingGridViewport } from "../../search-results/page-window.js"
  * Undo and any change to a person.
  */
 export function mergeSuggestions() {
-    // Closure state rather than component data: nothing reactive reads any. The host is kept from the start, as `$root` is the
-    // pressed button's, which an answer takes off the page
+    // The host is saved in `init`: `$root` is found from the pressed button, which an answer removes
     let hostEl = null
-    let onPeopleChanged = null
+    let listeners = null
     let lastRead = 0
     let isAnswering = false
 
     return {
-        // The place of the one shown
+        // Of the suggestion shown
         index: 0,
 
         init() {
             hostEl = this.$root
-            onPeopleChanged = ({ detail }) => {
-                // An asset mutation announces one as well, for its assets, given or not
-                if (!detail || !("assetIds" in detail)) {
-                    this.load()
-                }
-            }
+            listeners = new AbortController()
+            const { signal } = listeners
             document.body.addEventListener(
                 Const.events.peopleChanged,
-                onPeopleChanged,
+                ({ detail }) => {
+                    // Asset changes announce this too, always with an `assetIds` key
+                    if (!detail || !("assetIds" in detail)) {
+                        this.load()
+                    }
+                },
+                { signal },
+            )
+            document.body.addEventListener(
+                Const.events.personCoverFaceSet,
+                () => this.load(),
+                { signal },
+            )
+            hostEl.addEventListener(
+                Const.events.mergeSuggestionBack,
+                ({ detail }) => this.load(detail.personId),
+                { signal },
             )
             this.load()
         },
 
         destroy() {
-            document.body.removeEventListener(
-                Const.events.peopleChanged,
-                onPeopleChanged,
-            )
+            listeners.abort()
         },
 
-        /** Reads the suggestions again and shows the person's, or with them gone the one now in the place shown */
+        /** Reads the suggestions again and shows the person's, or the one now in its place */
         async load(
             personId = this.suggestions()[this.index]?.dataset.personId,
         ) {
             const read = ++lastRead
             let panelEl = null
+            let failure = null
             try {
                 panelEl = await readPartial(hostEl.dataset.appSuggestionsUrl)
             } catch (error) {
-                // The viewed person was merged into another: the merge shows the other's results
-                if (error?.response?.status !== 404) {
-                    reportHttpFailure(error)
-                    return
-                }
+                failure = error
             }
             if (read !== lastRead || !hostEl.isConnected) {
+                return
+            }
+            // On a 404 the viewed person was merged into another, whose results the merge shows
+            if (failure && failure.response?.status !== 404) {
+                reportUnaskedReadFailure(failure)
                 return
             }
 
@@ -138,23 +154,24 @@ export function mergeSuggestions() {
                     },
                 )
             } catch (error) {
-                reportHttpFailure(error)
+                reportAnswerFailure(error)
             }
             try {
-                await this.load()
+                if (hostEl.isConnected) {
+                    await this.load()
+                }
             } finally {
                 isAnswering = false
             }
             this.focusOn("different", byPointer)
         },
 
-        /**
-         * The control of the suggestion shown, in the place of the one just pressed, or with none left the results pane. A
-         * focus that has gone elsewhere since stays there.
-         */
+        /** Focuses that control of the shown suggestion, else the results pane, unless focus has moved elsewhere */
         focusOn(control, byPointer) {
             const focusedEl = document.activeElement
-            if (focusedEl !== document.body && !hostEl.contains(focusedEl)) {
+            const hasMoved =
+                focusedEl !== document.body && !hostEl.contains(focusedEl)
+            if (hasMoved || !hostEl.isConnected) {
                 return
             }
 
@@ -178,11 +195,20 @@ async function undo({ appDistinctUrl, hostId, personId }) {
         reportHttpFailure(error)
         return
     }
-    document
-        .getElementById(hostId)
-        ?.dispatchEvent(
-            new CustomEvent("merge-suggestion-back", { detail: personId }),
-        )
+    document.getElementById(hostId)?.dispatchEvent(
+        new CustomEvent(Const.events.mergeSuggestionBack, {
+            detail: { personId },
+        }),
+    )
+}
+
+/** On a 404 either person was merged away or deleted */
+function reportAnswerFailure(error) {
+    if (error?.response?.status === 404) {
+        showWarningSnackBar("One of these people is no longer available")
+    } else {
+        reportHttpFailure(error)
+    }
 }
 
 /** Runs a change of the panel's height. In a scrolled pane the photos on screen stay where they are */
@@ -194,7 +220,7 @@ function keepingScrolledGrid(change) {
     }
 }
 
-// Focusable for this focus alone: a pane that is one always takes it on every click between the photos
+// Focusable only this once, or every click between the photos would focus the pane
 function focusableResultsPane() {
     const contentEl = document.getElementById("content")
     contentEl.tabIndex = -1

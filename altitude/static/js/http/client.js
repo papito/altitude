@@ -22,7 +22,7 @@ http.interceptors.response.use(
     },
 )
 
-/** The element of the partial a route answers, not yet in the page; null for an empty one */
+/** The root element of a route's partial, not yet in the page; null if empty */
 export async function readPartial(url, signal = undefined) {
     const { data } = await http.get(url, { responseType: "text", signal })
     // Parsing in a template leaves out the doctype before the partial
