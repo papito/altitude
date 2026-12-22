@@ -139,7 +139,7 @@ and directory-watcher reports changes in External folders. See `build.mill` for 
 make compile              # always do this after editing
 make watch                # hot-reload dev server on port 8080
 make db                   # dev and test Postgres containers
-make lint                 # eslint --fix, prettier, scalafix, scalafmt
+make lint                 # run once at the end of a task, before the final tests: eslint --fix, prettier, scalafix, scalafmt
 make test                 # `make test-js`, then all four bundles at once, about 4 minutes (needs Docker)
 make test-js              # the client modules' tests under Node, seconds
 make test-unit            # one bundle; also test-sqlite, test-controllers and test-psql (the last needs Docker)
