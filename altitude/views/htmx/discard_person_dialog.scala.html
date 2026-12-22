@@ -1,0 +1,25 @@
+@import altitude.core.Urls
+@import altitude.core.models.Person
+
+@(person: Person)
+
+@* Discard's confirmation, which the person's results title holds in a `<template>` and opens with no request
+   (js/fragments/dialog-openers.js). Its answer is the title, with "Discarded" where Discard was, so the focus returns
+   to the cover. *@
+<div id="discardPersonConfirm"
+     x-data
+     data-app-fragment="modal"
+     data-app-modal-title="Discard person"
+     data-app-dialog-return-focus="#personCover"
+     data-app-success-event="PERSON_MARKED_AS_BAD_MATCH_EVENT"
+     data-app-success-detail='{"personId":"@{person.persistedId}"}'>
+    <div class="dialog-body">
+        <p>Discard <strong>@{person.name}</strong>? This will remove them from People and exclude them from future face matching.</p>
+    </div>
+    @includes.html.dialog_actions() {<button type="button"
+            class="action-button error"
+            hx-delete="@Urls.Person.delete(person.persistedId)"
+            hx-target="#person"
+            hx-swap="innerHTML"
+            hx-trigger="click">Discard</button>}
+</div>

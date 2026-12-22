@@ -682,7 +682,7 @@ When only the source is named, a warning notice follows the people:
 
 ### Change cover image
 
-Opens from a click on a person's cover in the title over their results, for an account that holds Organize.
+Opens from the person's cover in the title over their results, for an account that holds Organize.
 
 **Title:** Change cover image
 
@@ -693,6 +693,19 @@ Under it, up to 24 of the person's faces, none on an asset in the Trash, each re
 **Buttons:** none
 
 **Refused, in the snackbar:** This face belongs to someone else. · The face is on an asset in the Trash *(put there while the dialog was open)*
+
+### Discard person
+
+Opens from Discard under the name in the title over a person's results, for an account that holds Organize, while the
+person is on fewer than 3 assets.
+
+**Title:** Discard person
+
+> Discard **{name}**? This will remove them from People and exclude them from future face matching.
+
+**Buttons:** Cancel · Discard
+
+After it, the title reads "Discarded" in place of its buttons.
 
 ### Unsaved changes (the Edit panel)
 
@@ -1705,7 +1718,7 @@ all results (in new tab)" in Triage.
   Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
   unknown people, with no Date Taken).
 
-**A person's results**, beside the name in the title, for an account that holds Organize: "Discarded" where the person is
+**A person's results**, under the name in the title, for an account that holds Organize: "Discarded" where the person is
 a bad match.
 
 **Select all tooltip:** "Select all results ({keys})"

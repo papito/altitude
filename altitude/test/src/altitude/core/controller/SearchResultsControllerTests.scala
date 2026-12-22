@@ -3308,7 +3308,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, under the filtered
-     * title over their chips. One person alone keeps the person's block with the Hide link, one folder its crumbs, one Location
+     * title over their chips. One person alone keeps the person's block with its Hide button, one folder its crumbs, one Location
      * its name and the text its quoted text, none with a chip or Edit.
      *
      * Edge cases:
@@ -3358,7 +3358,7 @@ import altitude.core.util.Util
         }
         val personPage = unfiltered(Map(person))
         personPage should include(s"""id="person" class="results-title dropzone" x-data data-person-id="${alice.persistedId}"""")
-        personPage should include("""class="mark-hidden"""")
+        personPage should include(s"""hx-put="/htmx/people/r/$repoId/p/${alice.persistedId}/hide"""")
         unfiltered(Map(folder)) should include("""<span class="leaf">Trips</span>""")
         unfiltered(Map(location)) should include("""<span class="name">Lisbon</span>""")
         unfiltered(Map(text)) should include("""<span class="query">beach</span>""")
