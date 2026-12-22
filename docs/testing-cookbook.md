@@ -13,8 +13,8 @@ fixtures are `TestContext`'s (`testContext` in a test), and the shared utilities
 
 - **Make an integration test pass on both engines as it is.** It runs on SQLite and on PostgreSQL. Where they differ it
   asks which one it is on (**Code that differs between the databases**).
-- **Write a unit, SQLite or JS test for Linux, macOS and Windows** (**Tests on every system**). Only the jars workflow
-  runs them on all three, on a push to trunk or by hand, so a mistake shows late.
+- **Write a unit, SQLite or JS test for Linux, macOS and Windows** (**Tests on every system**). Only the Native jars
+  workflow tests all three platforms, during manual runs and releases.
 - **Share the bundle's database.** It keeps the rows of every test before yours. Make your own Library and accounts,
   give a Library that you name a random suffix, and never assert on a count over the whole instance.
 - **Put back what outlives the test, in a `finally`**: a Setting, a trigger, the file store, the JVM's time zone or
