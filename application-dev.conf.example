@@ -3,7 +3,7 @@ db.engine=postgres
 dev.user=me
 dev.password=password
 
-# Choose port or 0 for any available port
+# HTTP port, or 0 for any free port; ALTITUDE_PORT overrides it
 # server.port = 0
 
 # Explain each new query once, into sql-debug.log
