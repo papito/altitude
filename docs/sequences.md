@@ -93,7 +93,7 @@ and **Failures** (`docs/import.md`). `ImageMeasurement` defines the metrics. Wha
 | Once closed | `SceneEmbedderClosedException` | `IllegalStateException`, for a cached description too |
 
 The files are in place before the start (**Model files**, `docs/runtime.md`). Which tests run the models: **Scene models
-in tests** (`docs/testing-cookbook.md`).
+in tests** (`docs/testing-patterns.md`).
 
 **Scene embedding.** Two things to know before a change:
 

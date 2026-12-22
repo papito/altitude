@@ -16,7 +16,7 @@ they touch of the browser. `make test-js` runs every suite, in seconds.
   you run one suite by hand.
 - **Write a test for Linux, macOS and Windows.** The jars workflow runs the suites on all three.
 - **Add to this guide only what earns a place**, and keep it under 4 KB (**What earns a place here**,
-  `docs/testing-cookbook.md`). A stand-in's comment tells what it does.
+  `docs/testing-patterns.md`). A stand-in's comment tells what it does.
 
 ## Stand-ins
 

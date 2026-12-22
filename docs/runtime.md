@@ -179,7 +179,7 @@ bound to the thread. Reading one where no Library is bound throws (**Thread hand
    other engine neither shows nor saves it.
 3. A database without the row no longer opens (`Settings missing from the database: …`) and has to be recreated
    (**Schema migrations**, `docs/database.md`): tell the developer. The PostgreSQL test database is one too (**Settings
-   in a test**, `docs/testing-cookbook.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
+   in a test**, `docs/testing-patterns.md`). Retiring a Setting, or making it Server, has no such cost, as a leftover
    row or override is only a WARN. A tighter bound, or a new rule between two Library settings, can make a Library's
    stored override invalid, and the start then fails until it is fixed.
 4. `TestSettings.seeds`, or every unit suite that builds a snapshot fails, and the seeds test of `SettingsServiceTests`.

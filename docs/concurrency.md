@@ -15,7 +15,7 @@ wrappers: **Connections and transactions** (`docs/database.md`).
 - In a transaction that locks other rows and stores a reference to an account, share-lock that account before the first
   write.
 - Give each pair of writers that can meet a two-thread PostgreSQL test, in the suite of the service that locks, and see
-  it fail without the fix (**Lock-order tests** in `docs/testing-cookbook.md`).
+  it fail without the fix (**Lock-order tests** in `docs/testing-patterns.md`).
 - Run a write that a client waits on with a limit of its own in `TransactionManager.withTransactionWithin`, with a limit
   below the client's (**Write timeouts**).
 - Bind what work reads on another thread (**Thread handoffs**). Neither the request's context nor the caller's

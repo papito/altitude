@@ -25,7 +25,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Face detection and recognition, People | [docs/faces.md](docs/faces.md) |
 | Image edits: the Edit, its math, the two renderers | [docs/image-edits.md](docs/image-edits.md) |
 | The jars, the Docker image, the workflows, a dependency with native libraries | [docs/packaging.md](docs/packaging.md) |
-| A Scala test or a fixture | [docs/testing-cookbook.md](docs/testing-cookbook.md) |
+| A Scala test or a fixture | [docs/testing-patterns.md](docs/testing-patterns.md) |
 
 ## Frontend
 

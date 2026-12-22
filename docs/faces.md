@@ -4,7 +4,7 @@ How a face in an image or a Video becomes a Face of a Person, and how people, th
 afterwards. Read it before you change `FaceDetectionService`, `FaceRecognitionService`, `PersonService` or their DAOs,
 or any path that stores, moves or deletes a Face or its asset. The terms are the glossary's
 ([CONTEXT.md](../CONTEXT.md)). The screens are **People tab** (`docs/ui/explorer.md`) and **Detail panel**
-(`docs/ui/detail.md`); test recipes with known vectors are in [testing-cookbook.md](testing-cookbook.md).
+(`docs/ui/detail.md`); test recipes with known vectors are in [testing-patterns.md](testing-patterns.md).
 
 ## Do
 

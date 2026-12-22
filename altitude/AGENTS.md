@@ -17,7 +17,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   - Keep searchable lists of tests or callers, verification notes and accounts of past behavior out of the guides.
 - **Keep guides within their size limits** so agents receive the full text. The root guide only points to other guides
   and stays under 5 KB. This guide and `views/AGENTS.md` stay under 20 KB each. Topic guides stay under 40 KB each;
-  the testing guides have tighter limits of their own (**What earns a place here**, `docs/testing-cookbook.md`). Update
+  the testing guides have tighter limits of their own (**What earns a place here**, `docs/testing-patterns.md`). Update
   the existing paragraph where possible. If the guide would exceed its limit, shorten or split it first.
 - When adding or changing behavior, review the nearby comments and docstrings, update them, and warn about any that
   contradict the code.
@@ -92,7 +92,7 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   body still explains one specific line.
 - When a test changes, its comment changes with it.
 - The Unit and SQLite suites run on Linux, macOS and Windows, where paths, line endings and permissions differ. The
-  rules, fixtures and helpers are in [docs/testing-cookbook.md](../docs/testing-cookbook.md).
+  rules, fixtures and helpers are in [docs/testing-patterns.md](../docs/testing-patterns.md).
 
 ## Architecture Overview
 

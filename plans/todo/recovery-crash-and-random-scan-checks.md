@@ -37,7 +37,7 @@ system property of the child JVM:
 5. After the daily job committed, before the purge is queued (`LibraryService.purgeRecoverable`).
 6. Between a removal and a return: a kill once the removal's whole work is done, then a start, then the file put back.
 
-For each: a first JVM (`ChildJvm.run`, `docs/testing-cookbook.md`) on a database and a data directory in the
+For each: a first JVM (`ChildJvm.run`, `docs/testing-patterns.md`) on a database and a data directory in the
 scratchpad, with an External folder whose assets have albums, Locations, Faces with named people who have them as their
 covers, and an Edit with a render, driven to the point. Then a second JVM on the same data runs the start's tasks as
 `App` runs them (`docs/runtime.md`, **Startup**: the purge's requeue, the reconcile, the dangling imports, the history's

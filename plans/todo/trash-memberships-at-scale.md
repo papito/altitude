@@ -15,7 +15,7 @@ Measure it, and confirm or drop that note.
 - Time, and how long each one holds the write connection (SQLite) or its row locks (PostgreSQL).
 - Compare a run with the same assets in no album or Location, to see what the memberships add.
 - `ExternalFolderScaleTests` measures an External folder's removal the same way; follow its shape. `atScale` and the
-  seeding helpers are described in `docs/testing-cookbook.md`.
+  seeding helpers are described in `docs/testing-patterns.md`.
 
 ## What to deliver
 

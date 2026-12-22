@@ -1,4 +1,4 @@
-# Testing cookbook
+# Testing patterns
 
 The rules for a Scala test, what it starts from, and the helpers and traps that are easy to miss. Read it before you
 write or change one. [README-TESTING.md](../README-TESTING.md) tells how to run the tests, how the bundles
