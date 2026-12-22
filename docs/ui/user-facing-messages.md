@@ -1718,8 +1718,8 @@ all results (in new tab)" in Triage.
   Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
   unknown people, with no Date Taken).
 
-**A person's results**, under the name in the title, for an account that holds Organize: "Discarded" where the person is
-a bad match.
+**A person's results**, under the name in the title, for every account: "Hidden" where the person is hidden,
+"Discarded" where they are a bad match.
 
 **Select all tooltip:** "Select all results ({keys})"
 

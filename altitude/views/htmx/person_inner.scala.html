@@ -18,7 +18,7 @@
             hx-swap="innerHTML"
             hx-trigger="click"
             hx-vals='{"personId": "@{person.persistedId}"}'
-            data-app-dialog-anchor="personName">@{person.name}<i class="fas fa-edit" aria-hidden="true"></i></button>
+            data-app-dialog-anchor="personName"><span class="name">@{person.name}</span><i class="fas fa-edit" aria-hidden="true"></i></button>
     } else {
     <span id="personName">@{person.name}</span>
     }

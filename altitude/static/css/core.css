@@ -1757,8 +1757,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 }
 
 /* A status in words, on a tint of its color and inside an edge of it, which alone say nothing: a Watch folder's, an External
-   folder's, a discarded Person's. The words are in the text's color, as on any fill of a semantic color: its own is too
-   close to its tint */
+   folder's, a hidden or discarded Person's. The words are in the text's color, as on any fill of a semantic color: its
+   own is too close to its tint */
 .status-chip {
     --status-color: var(--theme-neutral-3);
     padding: var(--chip-padding);
@@ -2126,7 +2126,6 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: var(--viewport-gap);
     position-try-fallbacks: flip-block, --popover-capped, --popover-capped-above;
     position-try-order: most-height;
-    position-visibility: anchors-visible;
     width: max-content;
     max-width: calc(100vw - 2 * var(--viewport-gap));
     overflow: auto;
