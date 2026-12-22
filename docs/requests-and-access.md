@@ -90,6 +90,20 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 - Work handed to another thread binds what it reads of it: **Thread handoffs** (`docs/concurrency.md`). The log context
   stays behind, so what runs there logs no request ID and no user.
 
+**What is logged of a request** (`requestResponseLogger`), under its request ID and, once it has one, its account's ID:
+
+| Request | Lines |
+|---|---|
+| Any but a file | START and END, with the path and the query, at DEBUG |
+| An exception the route lets out | ERROR, with the stack trace. cask's own report of it is dropped (`App.handleEndpointError`) |
+| One cask cannot bind | WARN, naming the arguments it got wrong but not their values: the client's mistake |
+| A file, under `/static/`, `/assets/` or `/content` | Its failure alone, with no request ID |
+
+A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
+search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
+`App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
+reaches only cask's own handler, which prints it to stderr.
+
 A request with no login is answered by its kind:
 
 | Request | Answer |

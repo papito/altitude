@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.Api
@@ -36,7 +35,7 @@ import altitude.core.util.BatchOp
  * in, which `FolderActionController` serves. Anything else here refuses them: the two adds have a dialog of their own for them,
  * where the target is picked (`AlbumActionController`, `LocationActionController`), and the rest act on them with no dialog.
  */
-class BatchController(using logger: Logger) extends BaseController:
+class BatchController extends BaseController:
   private val prefix = "htmx/batch"
 
   /**

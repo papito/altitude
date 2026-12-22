@@ -14,7 +14,7 @@ import { createDock } from "../common/dock.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import { mapBox } from "../edit/geometry.js"
 import { createFaceCorrections } from "./face-corrections.js"
 import {
@@ -319,9 +319,7 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
             }
 
             loadedAssetId = null
-            console.error(
-                `Error loading the Detail panel: ${getHttpErrorMessage(error)}`,
-            )
+            console.error("Error loading the Detail panel", error)
             showErrorSnackBar("Could not load the asset's details")
         }
     }

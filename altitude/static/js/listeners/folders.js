@@ -38,18 +38,14 @@ export function registerFolderListeners(app) {
                 },
             )
 
-            if (response.status === 200) {
-                await reloadFolderTree(app.context.getRepoId())
-                showSuccessSnackBar(
-                    `Folder "${movedFolderName}" moved into "${newParentName}"`,
-                )
-            } else if (response.status === 409) {
+            if (response.status === 409) {
                 showWarningSnackBar(response.data)
-            } else {
-                showErrorSnackBar(
-                    `Error moving folder "${movedFolderName}". Status: ${response.status}`,
-                )
+                return
             }
+            await reloadFolderTree(app.context.getRepoId())
+            showSuccessSnackBar(
+                `Folder "${movedFolderName}" moved into "${newParentName}"`,
+            )
         } catch (error) {
             showErrorSnackBar(
                 `Error moving folder "${movedFolderName}": ${getHttpErrorMessage(error)}`,

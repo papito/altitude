@@ -444,7 +444,8 @@ import altitude.core.service.EditRenderService.Outcome
      * Assertions:
      *
      * The purged asset's render stores nothing. The others are each recorded rendered at their version with revision 0, so they
-     * show their original, keep no edited image (the first render's are deleted) and are not queued again at the next start.
+     * show their original, keep no edited image (the first render's are deleted) and are not queued again at the next start. The
+     * WARN line of the original no decoder reads carries the decoder's failure, so its stack trace is in the log.
      */
     val purged = testContext.persistAsset().persistedId
     val gone = testContext.persistAsset().persistedId
@@ -463,7 +464,9 @@ import altitude.core.service.EditRenderService.Outcome
       Files.delete(testApp.service.fileStore.assetFile(gone))
       Files.write(testApp.service.fileStore.assetFile(corrupt), "not an image".getBytes): Unit
       renders.render(gone) shouldBe Outcome.Unrenderable(2)
-      renders.render(corrupt) shouldBe Outcome.Unrenderable(1)
+      val corruptLines = LoggedLine.during(renders.render(corrupt) shouldBe Outcome.Unrenderable(1))
+      corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.cause.isDefined) shouldBe
+        Seq(true)
       for ((assetId, version) <- List(gone -> 2, corrupt -> 1)) {
         val state = edits.status(assetId)
         (state.editVersion, state.renderedVersion, state.rev) shouldBe (version, Some(version), 0)

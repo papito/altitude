@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -16,7 +15,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class FolderActionController(using logger: Logger) extends BaseController:
+class FolderActionController extends BaseController:
   private val prefix = "htmx/folder"
 
   /** The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged folder */

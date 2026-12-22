@@ -4,7 +4,6 @@ import cask.Request
 import cask.Response
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -147,7 +146,7 @@ object ExternalFolderController:
  * The External folders in the explorer: their form, the dialog of one, and what an Admin asks of it. Each route is an Admin's,
  * since the service does not ask who it is, and the path of a directory and why it is unavailable are told nobody else.
  */
-class ExternalFolderController(using logger: Logger) extends BaseController:
+class ExternalFolderController extends BaseController:
   import ExternalFolderController.*
 
   private val F = Api.Field.ExternalFolder

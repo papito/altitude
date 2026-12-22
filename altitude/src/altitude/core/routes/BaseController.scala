@@ -4,6 +4,7 @@ import cask.Request
 import cask.model.Response
 import java.util.Locale
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -38,7 +39,8 @@ object BaseController:
     ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
     ids
 
-abstract class BaseController(using logger: Logger) extends cask.Routes:
+abstract class BaseController extends cask.Routes:
+  protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * The request body as a JSON object, `{}` when empty. A wrong content type, or a body that is not a JSON object, is a

@@ -2,7 +2,6 @@ package altitude.core.routes.web
 
 import cask.model.Response
 import java.nio.file.Path
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Environment
@@ -33,7 +32,7 @@ object StyleGuideController:
   )
 
 /** The style guide page and the source scan behind it. `App` registers these routes in dev only. */
-class StyleGuideController(using logger: Logger) extends BaseController:
+class StyleGuideController extends BaseController:
   import StyleGuideController.{ excludedFiles, scanRoots }
 
   // The working directory of a dev run is the repository root

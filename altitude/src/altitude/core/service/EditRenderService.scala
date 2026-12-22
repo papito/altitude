@@ -35,7 +35,6 @@ import altitude.core.pipeline.QueuedPipeline
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.EditRenderer
 import altitude.core.util.ImageUtil
-import altitude.core.util.Util
 
 object EditRenderService:
 
@@ -80,8 +79,8 @@ object EditRenderService:
     /** Nothing: the Edit is the identity */
     case Original
 
-    /** Nothing: the Edit cannot be rendered, and why */
-    case Failed(why: String)
+    /** Nothing: the Edit cannot be rendered, why, and the failure that says so, where one does */
+    case Failed(why: String, cause: Option[Throwable] = None)
 
     /** Nothing yet: the original of the External asset is away, or is not the one that the asset was made from */
     case AwaitsOriginal
@@ -322,7 +321,7 @@ class EditRenderService(app: Altitude):
                 try
                   val (preview, display) = editedImagesOf(original, recipe)
                   Made.Images(preview, display)
-                catch case NonFatal(ex) => Made.Failed(s"its original cannot be rendered: ${Util.printable(ex)}")
+                catch case NonFatal(ex) => Made.Failed("its original cannot be rendered", Some(ex))
             )
         val outcome =
           try
@@ -346,11 +345,12 @@ class EditRenderService(app: Altitude):
             logger.info(
               s"Edit of asset [$assetId]: edit version [$rendered] is the original, its edited images dropped in $ms ms")
           case Outcome.Unrenderable(rendered) =>
-            val why = made match
-              case Made.Failed(why) => why
-              case _ => ""
+            val (why, cause) = made match
+              case Made.Failed(why, cause) => (why, cause)
+              case _ => ("", None)
             logger.warn(
-              s"Edit of asset [$assetId]: edit version [$rendered] cannot be rendered, $why; the asset shows its original")
+              s"Edit of asset [$assetId]: edit version [$rendered] cannot be rendered, $why; the asset shows its original",
+              cause.orNull)
           case Outcome.Discarded =>
             logger.debug(s"Edit of asset [$assetId]: edit version [$editVersion] is out of date once rendered, queued again")
             enqueue(assetId)
@@ -367,7 +367,7 @@ class EditRenderService(app: Altitude):
       // The file, the drive that has it, or the leave to read it may be back
       case _: IllegalOperationException | _: IOException if asset.isExternal => Left(Made.AwaitsOriginal)
       case _: IllegalOperationException => Left(Made.Failed("its original is missing"))
-      case NonFatal(ex) => Left(Made.Failed(s"its original cannot be read: ${Util.printable(ex)}"))
+      case NonFatal(ex) => Left(Made.Failed("its original cannot be read", Some(ex)))
 
   /** The edited Preview and the Display image of the Edit, as WebP bytes */
   private def editedImagesOf(original: Array[Byte], recipe: EditRecipe): (Array[Byte], Array[Byte]) =

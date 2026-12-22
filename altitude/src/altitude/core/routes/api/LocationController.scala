@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -14,7 +13,7 @@ import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class LocationController(using logger: Logger) extends BaseController:
+class LocationController extends BaseController:
   private val prefix = "api/location"
 
   /**

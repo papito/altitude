@@ -78,7 +78,10 @@ object PipelineUtils:
     case failure: SQLException => !BaseDao.isRefusal(failure)
     case _ => false
 
-  /** Why a file was dropped, fit to show and keep: an unnamed cause by its class alone, never its message (paths, SQL) */
+  /**
+   * Why a file was dropped, fit to show and keep. A cause it does not name, or none, is an unknown error: its class and message
+   * say nothing a person can act on, and may name the database or a path. Whoever caught it logged it.
+   */
   def dropReason(cause: Option[Throwable]): String = cause match
     case Some(_: DuplicateException) => "Duplicate asset"
     case Some(_: SamePersonDetectedTwiceException) => Const.Msg.Err.SAME_PERSON_DETECTED_TWICE
@@ -99,7 +102,7 @@ object PipelineUtils:
     case Some(unreadable: UnreadableFileException) => unreadable.getMessage
     // The server stopped under the file: it reads as the files the stop left pending do after the next start
     case Some(_: SceneEmbedderClosedException) => ImportService.INTERRUPTED
-    case other => other.fold("Unknown error")(_.getClass.getSimpleName)
+    case _ => Const.Msg.Err.UNKNOWN_FAILURE
 
   /**
    * Why a stage failed. A file of an External folder can change or go while the stages read it, its directory with it, and what a

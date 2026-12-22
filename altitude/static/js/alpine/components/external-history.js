@@ -264,9 +264,6 @@ async function answerOf(url, signal = undefined) {
 
 // Report network failures too, since each read follows a user action.
 function reportReadFailure(error, url) {
-    if (!error?.response) {
-        console.error(`Reading ${url} got no answer`, error)
-    }
     const { status, headers, data } = error?.response ?? {}
     reportFailure({
         status,

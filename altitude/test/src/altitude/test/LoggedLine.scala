@@ -13,8 +13,8 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Const
 
 /**
- * A log line as it was written: its thread, its message, the request ID and user the MDC held for it, its level, and the failure
- * it was logged with
+ * A log line as it was written: its thread, its message, the request ID and user the MDC held for it, its level, the logger that
+ * wrote it, and the failure it was logged with
  */
 final case class LoggedLine(
     thread: String,
@@ -22,7 +22,8 @@ final case class LoggedLine(
     requestId: Option[String],
     user: Option[String],
     level: Level,
-    cause: Option[IThrowableProxy] = None) {
+    logger: String,
+    cause: Option[IThrowableProxy]) {
 
   /** Whether a request thread of the HTTP server wrote it, as against a pipeline, actor or test thread */
   def onRequestThread: Boolean = thread.contains(" task-")
@@ -43,6 +44,7 @@ object LoggedLine {
           Option(mdc.get(Const.LogContext.REQUEST_ID)),
           Option(mdc.get(Const.LogContext.USER)),
           event.getLevel,
+          event.getLoggerName,
           Option(event.getThrowableProxy)))
     }
   }

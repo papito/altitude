@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -51,7 +50,7 @@ object SettingsFormController:
       overrides = overrides
     )
 
-class SettingsFormController(using logger: Logger) extends BaseController:
+class SettingsFormController extends BaseController:
 
   @requireLogin()
   @requireAdmin()

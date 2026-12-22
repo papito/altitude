@@ -47,8 +47,8 @@ Dialogs below name these sets in bold.
      For example: This path is reserved for the deleted External folder "Old drive". You can restore the folder until Jan 16. To use this path sooner, select Purge now in the External folder history.
   - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name or path. For a Watch folder that already uses the path, the suffix goes before "already watches this path." For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
 - **Any dialog**, in the snackbar: "The server did not respond. Please try again." where no answer came, and "Action couldn’t be completed." where a refusal comes after its dialog closed.
-- **Request failures**, in the snackbar, for any request of the app with no message of its own: "Request to {path} failed (HTTP {status})." · "No response from the server for {path}." Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
-- **`{error}`**, in a message that ends with it: the server's reason, or "HTTP {status}", or the browser's own words, such as "Network Error".
+- **Request failures**, in the snackbar, for any request of the app with no message of its own: "The server could not complete the request. Please try again." · "The server did not respond. Please try again." where no answer came. The path and the status go to the browser's console. Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
+- **`{error}`**, in a message that ends with it: the server's reason, or else "The server could not complete the request" · "The server took too long to answer" · "The server could not be reached" · "Something went wrong on this page", for a failure of the page's own script. The details go to the browser's console.
 - **Permission refusals**, where a page was open before the account lost what it needs, or a URL was typed. In the snackbar, or as the whole page for a page opened by its URL. Inside an `{error}` the "Forbidden: " is left out.
   - "Forbidden: Requires {permission} in this Library." The Permission is Import · Organize · Edit metadata · Edit images · Purge · Curate own or Curate all · Curate own, Curate all or Trash.
   - Forbidden: Admin only
@@ -1030,7 +1030,7 @@ A path that cannot be a Watch folder's shows this instead.
 
 **Buttons:** Cancel · Save and delete imported files
 
-Where the files cannot be counted, in the snackbar: "Could not count the files in this folder. {error}"
+Where the files cannot be counted, in the snackbar: "Could not count the files in this folder: {error}"
 
 **Errors:**
 
@@ -1752,7 +1752,7 @@ for a chip.
 - "Folder "{name}" moved into "{parent}""
 - Refused, a warning: "Choose a destination outside this folder." · "Cannot move a folder into a folder in the Trash" ·
   "Cannot move a folder in the Trash"
-- Errors: "Error moving folder "{name}". Status: {status}" · "Error moving folder "{name}": {error}"
+- Error: "Error moving folder "{name}": {error}"
 
 **Rename folder, on a folder deleted while the dialog was open**, a warning: "Cannot rename a folder in the Trash"
 
@@ -1859,7 +1859,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Auto-straighten found no usable lines.", a warning.
 - "Auto-straighten is busy with other photos; try again in a moment", a warning.
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
-  asset is missing" · "The original file of this photo cannot be read"
+  asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
+  shows its original", once a saved Edit's render stored no edited images
 
 ## 7. Curation
 
@@ -1897,7 +1898,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **At the end of the queue:** "All done"
 
-**Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue ({error})." Among the
+**Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
 marked Keep is no longer available."
 
@@ -1964,9 +1965,8 @@ The File upload and Folder upload sections of the Import page.
   - The External folder was removed
   - The External folder's path was changed
   - The file changed or was removed while it was read
-  - Unknown error
   - Same person detected twice.
-  - The name of the error's class for any other cause
+  - Unknown error, for any other cause
 
 **Where the status feed gives up reconnecting**, a warning notice: "Reload to resume live import updates."
 

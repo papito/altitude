@@ -255,7 +255,8 @@ and queues the asset again. The comments of `render`, `store` and `Outcome` have
 
 - `edit_rev` is 0, and the asset shows its original, for the identity and for an Edit that cannot be rendered: its
   original is missing from the store, undecodable or no still image any more. The edit version counts as rendered, so no
-  startup tries it again. The next save or refresh does.
+  startup tries it again. The next save or refresh does. The WARN line says why, with the failure's stack trace where there
+  is one, and the Edit panel that waited for the render says the photo shows its original (`docs/ui/detail.md`).
 - An External asset whose file is away, or is not the one the asset was made from, waits and shows what it did. The
   refresh queues it again, or the scan that finds the file as it was (`enqueueWaiting`).
 - A render that fails to store or to commit is tried again after a delay that doubles, and after `MAX_RETRIES` at the

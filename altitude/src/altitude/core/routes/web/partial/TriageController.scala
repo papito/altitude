@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Const
@@ -17,7 +16,7 @@ import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
-class TriageController(using logger: Logger) extends BaseController:
+class TriageController extends BaseController:
   private val prefix = "htmx/triage"
 
   @requireLogin()

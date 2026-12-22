@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -12,7 +11,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class AlbumController(using logger: Logger) extends BaseController:
+class AlbumController extends BaseController:
   private val prefix = "api/album"
 
   @requireLogin()

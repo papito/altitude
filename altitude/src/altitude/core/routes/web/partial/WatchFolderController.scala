@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -80,7 +79,7 @@ object WatchFolderController:
   def list: Html = htmx.html.watch_folders(App.altitude.service.watchFolder.cards(), isAdmin)
 
 /** The Import page's Watch folders: any holder of Import reads the cards; every write is an Admin's */
-class WatchFolderController(using logger: Logger) extends BaseController:
+class WatchFolderController extends BaseController:
   import WatchFolderController.*
 
   private def watchFolders = App.altitude.service.watchFolder
