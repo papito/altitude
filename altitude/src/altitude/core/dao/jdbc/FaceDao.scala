@@ -20,7 +20,7 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
   final override type Row[T[_]] = FaceRow[T]
   final override protected def table: Table[Row] = FaceRow
 
-  // The row class leaves out the feature vector, which only `getFeatures` reads
+  // The row class leaves out the feature vector, which only `getFeatures` and `getAverageFaces` read
   override protected def toModel(row: FaceRow[Sc]): Face =
     Face(
       id = Option(row.id),
@@ -142,13 +142,33 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
       .take(1)
     Db.read(dialect)(_.run(one)).nonEmpty
 
-  // The only read of the vector column
   override def getFeatures(faceId: String): Option[Array[Float]] =
     val sql = s"SELECT ${FieldConst.Face.FEATURES} FROM face WHERE ${FieldConst.ID} = ? AND ${FieldConst.REPO_ID} = ?"
 
-    manyBySqlQuery(sql, List(faceId, RequestContext.getRepository.persistedId)).headOption
-      .flatMap(rec => getVectorField(rec(FieldConst.Face.FEATURES)))
-      .map(embedding => IArray.genericWrapArray(embedding.values).toArray)
+    manyBySqlQuery(sql, List(faceId, RequestContext.getRepository.persistedId)).headOption.flatMap(featuresOf)
+
+  /** The vector column of a row that has it */
+  protected def featuresOf(rec: Map[String, AnyRef]): Option[Array[Float]] =
+    getVectorField(rec(FieldConst.Face.FEATURES)).map(embedding => IArray.genericWrapArray(embedding.values).toArray)
+
+  // The person's Faces come from `face_02`, the others' on the same assets from `face_01`
+  override def getPeopleInStillsWith(personId: String, others: Set[String]): Set[String] =
+    if others.isEmpty then return Set.empty
+
+    val sql = s"""
+      SELECT DISTINCT theirs.person_id
+        FROM face mine JOIN face theirs ON theirs.asset_id = mine.asset_id
+       WHERE mine.repository_id = ?
+         AND mine.person_id = ?
+         AND mine.${FieldConst.Face.FRAME_TIME_MS} IS NULL
+         AND theirs.repository_id = ?
+         AND theirs.person_id $inIdSet
+         AND theirs.${FieldConst.Face.FRAME_TIME_MS} IS NULL
+    """
+    val repositoryId = RequestContext.getRepository.persistedId
+    manyBySqlQuery(sql, List(repositoryId, personId, repositoryId, idSet(others)))
+      .map(_(FieldConst.Face.PERSON_ID).toString)
+      .toSet
 
   // Each person's Faces come from `face_02`, which leads with the person and carries the asset
   override def getFacesOnSharedVideos(personId: String, otherPersonId: String): List[Face] =

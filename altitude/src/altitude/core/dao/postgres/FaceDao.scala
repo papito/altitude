@@ -2,10 +2,12 @@ package altitude.core.dao.postgres
 
 import com.typesafe.config.Config
 
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.Face
 import altitude.core.models.FaceMatch
 import altitude.core.service.FaceDetectionService
+import altitude.core.service.FaceRecognitionService
 
 object FaceDao:
 
@@ -57,6 +59,24 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
       limit: Int,
       distanceThreshold: Double): List[Face] =
     nearest(FaceDao.CLOSEST_OF_OTHERS_SQL, features, List(excludedPersonId), limit, distanceThreshold).map(makeModel)
+
+  override def getAverageFaces(personIds: Set[String]): Map[String, Array[Float]] =
+    if personIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.Face.PERSON_ID}, avg(${FieldConst.Face.FEATURES}) AS ${FieldConst.Face.FEATURES}
+        FROM face
+       WHERE repository_id = ?
+         AND person_id $inIdSet
+         AND is_enrolled = TRUE
+       GROUP BY person_id
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(personIds))).flatMap {
+      rec =>
+        featuresOf(rec).map {
+          average => rec(FieldConst.Face.PERSON_ID).toString -> FaceRecognitionService.normalized(average.map(_.toDouble))
+        }
+    }.toMap
 
   /** Runs one of the two nearest-Faces statements; `filterBinds` are the binds of its filters after the repository's */
   private def nearest(

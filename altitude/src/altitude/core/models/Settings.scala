@@ -226,6 +226,7 @@ final class LibrarySettings(values: Map[String, String]) extends ScopedSettings(
   val faceDetectionMinFaceSize: Int = number(FACE_DETECTION_MIN_FACE_SIZE).toInt
   val faceRecognitionCosineDistanceThreshold: Double = number(FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD)
   val faceRecognitionMatchCount: Int = number(FACE_RECOGNITION_MATCH_COUNT).toInt
+  val faceSuggestionCosineDistanceThreshold: Double = number(FACE_SUGGESTION_COSINE_DISTANCE_THRESHOLD)
   val faceQualityEnrollThreshold: Double = number(FACE_QUALITY_ENROLL_THRESHOLD)
   val faceQualityKeepThreshold: Double = number(FACE_QUALITY_KEEP_THRESHOLD)
   val videoFacesSampleIntervalMs: Int = number(VIDEO_FACES_SAMPLE_INTERVAL_MS).toInt
@@ -265,6 +266,7 @@ object Settings:
   val FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD = "face.recognition.cosine_distance_threshold"
   val FACE_RECOGNITION_MATCH_COUNT = "face.recognition.match_count"
   val FACE_RECOGNITION_HNSW_EF_SEARCH = "face.recognition.hnsw_ef_search"
+  val FACE_SUGGESTION_COSINE_DISTANCE_THRESHOLD = "face.suggestion.cosine_distance_threshold"
   val FACE_QUALITY_ENROLL_THRESHOLD = "face.quality.enroll_threshold"
   val FACE_QUALITY_KEEP_THRESHOLD = "face.quality.keep_threshold"
   val VIDEO_FACES_SAMPLE_INTERVAL_MS = "video.faces.sample_interval_ms"
@@ -366,6 +368,13 @@ object Settings:
       engine = postgresOnly,
       // Set on each transaction as it opens, before and without a Library
       scope = Server
+    ),
+    SettingDef(
+      FACE_SUGGESTION_COSINE_DISTANCE_THRESHOLD,
+      FaceRecognition,
+      "Merge suggestion distance threshold",
+      "A person's page suggests people whose average face is closer than this. Higher values suggest more people.",
+      Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_QUALITY_ENROLL_THRESHOLD,

@@ -50,6 +50,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new FaceRecognitionServiceTests(testApp),
     new PersonServiceTests(testApp),
     new FaceCorrectionTests(testApp),
+    new MergeSuggestionTests(testApp),
     new ImportServiceTests(testApp),
     new ImportPipelineServiceTests(testApp),
     new WatchFolderServiceTests(testApp),

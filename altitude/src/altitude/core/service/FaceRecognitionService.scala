@@ -29,8 +29,12 @@ object FaceRecognitionService:
   def meanNormalized(vectors: Seq[Array[Float]]): Array[Float] =
     val sum = new Array[Double](vectors.head.length)
     vectors.foreach(v => v.indices.foreach(i => sum(i) += v(i)))
-    val norm = Math.sqrt(sum.map(x => x * x).sum)
-    if norm == 0 then vectors.head else sum.map(x => (x / norm).toFloat)
+    normalized(sum)
+
+  /** The vector at unit length; one of no length stays as it is */
+  def normalized(vector: Array[Double]): Array[Float] =
+    val norm = Math.sqrt(vector.map(x => x * x).sum)
+    if norm == 0 then vector.map(_.toFloat) else vector.map(x => (x / norm).toFloat)
 
   /**
    * Greedy leader clustering in descending quality: an item joins the first cluster whose best member is within the threshold, or
@@ -107,6 +111,27 @@ object FaceRecognitionService:
             case None => (assigned, started, owners :+ None)
       }
     owners
+
+  case class MergeCandidate(personId: String, isNamed: Boolean, averageFace: Array[Float])
+
+  /**
+   * The IDs of the candidates who may be the same person as the one of the average face, closest first: those nearer than the
+   * threshold, but never a named one for a named person. `ruledOut` answers which of these are known to be somebody else.
+   */
+  def mergeSuggestions(
+      averageFace: Array[Float],
+      isNamed: Boolean,
+      candidates: List[MergeCandidate],
+      distanceThreshold: Double,
+      limit: Int)(ruledOut: Set[String] => Set[String]): List[String] =
+    val near = candidates
+      .filterNot(candidate => isNamed && candidate.isNamed)
+      .map(candidate => candidate.personId -> cosineDistance(averageFace, candidate.averageFace))
+      .filter { case (_, distance) => distance < distanceThreshold }
+      .sortBy { case (_, distance) => distance }
+      .map { case (personId, _) => personId }
+    val out = ruledOut(near.toSet)
+    near.filterNot(out.contains).take(limit)
 
 class FaceRecognitionService(val app: Altitude):
   import FaceRecognitionService.*

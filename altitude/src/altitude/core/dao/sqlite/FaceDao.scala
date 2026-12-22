@@ -2,9 +2,13 @@ package altitude.core.dao.sqlite
 
 import com.typesafe.config.Config
 
+import scala.collection.mutable
+
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.Face
 import altitude.core.models.FaceMatch
+import altitude.core.service.FaceRecognitionService
 
 class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDao(config) with SqliteOverrides:
 
@@ -21,6 +25,28 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
       limit: Int,
       distanceThreshold: Double): List[Face] =
     nearest(features, List(excludedPersonId), limit, distanceThreshold).map(makeModel)
+
+  // sqlite-vector has no average, so the rows are summed as they stream in: a Library's vectors are never all in memory
+  override def getAverageFaces(personIds: Set[String]): Map[String, Array[Float]] =
+    if personIds.isEmpty then return Map.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.Face.PERSON_ID}, ${FieldConst.Face.FEATURES}
+        FROM face
+       WHERE repository_id = ?
+         AND person_id $inIdSet
+         AND is_enrolled = TRUE
+    """
+    val sums = mutable.Map.empty[String, Array[Double]]
+    foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(personIds))) {
+      rec =>
+        featuresOf(rec).foreach {
+          features =>
+            val sum = sums.getOrElseUpdate(rec(FieldConst.Face.PERSON_ID).toString, new Array[Double](features.length))
+            features.indices.foreach(i => sum(i) += features(i))
+        }
+    }
+    sums.view.mapValues(FaceRecognitionService.normalized).toMap
 
   /**
    * The nearest Faces to a vector by an exact scan of every Face, filtered afterwards. `excludedPersonId` holds at most one

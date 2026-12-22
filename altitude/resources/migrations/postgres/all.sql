@@ -70,6 +70,7 @@ INSERT INTO setting (name, value, default_value) VALUES
   ('face.recognition.cosine_distance_threshold', '0.55', '0.55'),
   ('face.recognition.match_count', '5', '5'),
   ('face.recognition.hnsw_ef_search', '100', '100'),
+  ('face.suggestion.cosine_distance_threshold', '0.60', '0.60'),
   ('face.quality.enroll_threshold', '18.0', '18.0'),
   ('face.quality.keep_threshold', '15.0', '15.0'),
   ('video.faces.sample_interval_ms', '1000', '1000'),

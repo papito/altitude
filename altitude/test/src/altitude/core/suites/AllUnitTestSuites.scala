@@ -35,6 +35,7 @@ import altitude.core.unit.LauncherTests
 import altitude.core.unit.ListingsTests
 import altitude.core.unit.LogSettingsTests
 import altitude.core.unit.LossesTests
+import altitude.core.unit.MergeSuggestionRuleTests
 import altitude.core.unit.ModelDownloaderTests
 import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
@@ -79,6 +80,7 @@ abstract class AllUnitTestSuites
     new CoreModelTests,
     new FaceClusteringTests,
     new FaceVoteTests,
+    new MergeSuggestionRuleTests,
     new CaptureDateResolverTests,
     new FolderModelTests,
     new GeoLocationResolverTests,

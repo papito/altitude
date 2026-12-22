@@ -53,6 +53,12 @@ object PersonService:
   /** The nearest Faces read to find them: more than the people wanted, as one Person's Faces come several deep */
   private val SUGGESTION_CANDIDATES = 20
 
+  /** The most people suggested for a merge at once */
+  private val MERGE_SUGGESTIONS = 5
+
+  /** The nearest Faces whose people are compared by their average faces, so that not everybody in the Library has to be */
+  private val MERGE_SUGGESTION_CANDIDATES = 200
+
   /** A live Person by ID, or a name, which may create the Person */
   enum FaceTarget:
     case ExistingPerson(personId: String)
@@ -560,6 +566,42 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       val leftOut = suggested.map(_.persistedId).toSet ++ face.map(_.personId.get)
       AssignablePeople(suggested, getAssignable.filterNot(person => leftOut.contains(person.persistedId)))
     }
+
+  /**
+   * The visible people with a photo outside the Trash who may be this same person, closest first
+   * (`FaceRecognitionService.mergeSuggestions`), less those who share a still image with them. A hidden or a discarded person has
+   * none.
+   */
+  def mergeSuggestions(personId: String): List[Person] =
+    txManager.withFaceVectorReadOnly {
+      val person = peopleByIds(Set(personId), FieldConst.Person.IS_DELETED -> false).headOption
+        .getOrElse(throw NotFoundException.ofRow(NotFoundException.Row.Person, s"Person [$personId] not found"))
+
+      if person.isHidden || person.isBadMatch then Nil
+      else faceDao.getAverageFaces(Set(personId)).get(personId).fold(Nil)(mergeSuggestionsFor(person, _))
+    }
+
+  private def mergeSuggestionsFor(person: Person, averageFace: Array[Float]): List[Person] =
+    // No distance limit: an average can be nearer than any one of a person's Faces
+    val nearest =
+      faceDao.searchNearestFacesOfOthers(averageFace, person.persistedId, MERGE_SUGGESTION_CANDIDATES, Double.MaxValue)
+    val people = getLive(nearest.map(_.personId.get).toSet)
+      .filter(other => !other.isHidden && other.numOfFaces > 0)
+      .map(other => other.persistedId -> other)
+      .toMap
+    val candidates = faceDao.getAverageFaces(people.keySet).toList.map {
+      case (id, average) => FaceRecognitionService.MergeCandidate(id, people(id).isNamed, average)
+    }
+
+    val suggested = FaceRecognitionService.mergeSuggestions(
+      averageFace,
+      person.isNamed,
+      candidates,
+      app.settings.library.faceSuggestionCosineDistanceThreshold,
+      MERGE_SUGGESTIONS
+    )(faceDao.getPeopleInStillsWith(person.persistedId, _))
+    logger.debug(s"Person [${person.persistedId}]: ${suggested.size} merge suggestions among ${candidates.size} people")
+    suggested.map(people)
 
   /**
    * Removes a Face of an asset outside the trash and settles its Person ([[settleAfterFaceLeft]]). Under the Person's lock, so a
