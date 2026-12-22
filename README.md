@@ -148,6 +148,10 @@ Linting configurations are in:
 * `.prettierrc.json`
 * `eslint.config.js`
 * `.prettierignore`
+
+Git runs `scripts/git-hooks/pre-commit` before each commit, once `core.hooksPath` is set ([Worktrees](#worktrees)). If
+JavaScript or Scala files are staged, it checks their formatting, and ESLint's rules for JavaScript. It does not run
+scalafix, and it changes no files: on a failure, run `make lint` and stage the result.
  
 ### Testing
 

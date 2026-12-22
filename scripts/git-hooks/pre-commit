@@ -1,0 +1,19 @@
+#!/bin/sh
+# Checks the working tree, and only for the kinds of file that are staged. scalafix is left out: it needs a full compile,
+# and its import order conflicts with scalafmt's.
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+# A JAVA_HOME that differs from the running Mill daemon's restarts the daemon, which kills `make watch`
+unset JAVA_HOME
+
+fail() {
+  echo "Lint failed: run 'make lint', then stage the changes." >&2
+  exit 1
+}
+
+if echo "$staged" | grep -q '^altitude/static/js/.*\.js$'; then
+  npm run --silent lint || fail
+fi
+if echo "$staged" | grep -q '\.scala$'; then
+  ./mill mill.scalalib.scalafmt/checkFormatAll || fail
+fi
