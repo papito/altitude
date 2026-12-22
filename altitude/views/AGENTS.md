@@ -50,8 +50,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 - Use the fewest properties, tags and CSS/HTML features that do the job. Always prefer CSS Grid and Flexbox.
 - Do not assume aesthetic preferences (color, spacing, padding) unless specified. The style guide
   (`views/style_guide.scala.html`, dev only, `/style-guide/r/:repoId`) records the design conventions: read its usage
-  notes before choosing a color, spacing or component, and keep it current in the same change (**Style guide**,
-  `docs/ui/themes.md`).
+  notes before choosing a color, spacing or component, and edit it only as **Style guide** (`docs/ui/themes.md`) allows.
 - CSS is one bundle: `static/css/app.css` `@import`s, in cascade order, `core.css`, `tabs.css`, then one file per
   template under `pages/`, `includes/` and `htmx/`, named after it. The build inlines it into one content-hashed file
   served from `/assets/`, so CSS URLs are absolute or `data:`.

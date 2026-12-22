@@ -62,7 +62,7 @@ messages that say what came of an action. Read it before adding or changing any 
    joins `Const.events`, and the template names its string. Its listener in `js/listeners/` updates the page and shows
    any message. What only the server knows goes through `BaseController.dialogSuccessResponse`, merged over the declared
    detail.
-8. **Update the existing specimen when a shared primitive changes** (**Style guide**, `docs/ui/themes.md`).
+8. **Update the existing specimen when a shared primitive's markup changes** (**Style guide**, `docs/ui/themes.md`).
 
 | On the root | Says |
 |---|---|

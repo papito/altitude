@@ -198,10 +198,6 @@ body.sg-specimen {
   overflow-wrap: anywhere;
 }
 
-/* The folder tree and the Location list side by side, each as tall as its rows */
-.sg-explorer-lists {
-  align-items: start;
-}
 
 /* The drag count badge positions itself absolutely over the dragged thumbnail */
 .sg-badge-host {

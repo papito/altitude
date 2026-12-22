@@ -8,13 +8,11 @@ under `altitude/views/`.
 
 ## Do
 
-- **Use existing style guide sections for shared components.** The developer decides when to add a section.
-  Show reusable components such as dialogs through their specimens and keep the usage notes brief.
+- **Leave the style guide page alone unless a shared class or variant of `core.css` or `tabs.css` is added, renamed or
+  removed, or its markup changes**. Then follow **What earns a place on the page** under [Style guide](#style-guide).
 - **Give every theme and semantic color both of its sides**, as a literal `light-dark(light, dark)` pair of hex values,
   which an editor shows as swatches. Check both: text reads at least 4.5:1 on each surface it lies on.
 - **Add no token that renames a color or mixes two** (**A new color**).
-- **Update the style guide in the same change as a shared primitive** in `core.css` or `tabs.css`. See
-  [Style guide](#style-guide).
 - **Measure the TODO badges again** when a change touches `--theme-accent`, `--theme-secondary`, `--theme-neutral-2`,
   the warning, error or info color, or the tints of Triage's stripes. Each badge's name is stepped in lightness to stay
   readable over all of them, as `css/includes/search_results.css` says, and no test notices when it no longer is.
@@ -230,8 +228,18 @@ entry, in `--success-color`.
 ## Style guide
 
 [style_guide.scala.html](../../altitude/views/style_guide.scala.html) is a page for developers, at
-`/style-guide/r/:repoId`. `App` registers its routes in dev alone, and the nav shows its entry only there. Its prose is
-where the look of each shared component is described.
+`/style-guide/r/:repoId`. `App` registers its routes in dev alone, and the nav shows its entry only there.
+
+**What earns a place on the page.** It is a reference to the shared classes, not a record of the app's screens:
+
+- A restyle needs no edit: the tokens list themselves, and the specimens use the real classes.
+- Each shared class or variant, one that at least two templates or modules use, has one specimen in an existing section.
+  Change or replace a specimen before adding one.
+- A single feature's markup (a panel, a list, a dialog's content) has none. Its look goes in its `docs/ui/` guide, and
+  only where the CSS does not already show it.
+- A section has at most one short paragraph, on when to use what: no sizes, tokens or behavior that the code shows.
+- Only the user adds a section or raises the limit of 450 lines, by asking for it or approving a plan that names it. At
+  the limit, remove something first. A Claude Code hook, `.claude/hooks/check-style-guide.sh`, checks both.
 
 **The tokens maintain themselves**: `StyleGuideScan` reads the sources at each request. A card's note is
 the comment that ends on the line right above the token, so write that comment for that one token. "Unused", "Off
