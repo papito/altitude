@@ -34,8 +34,8 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 
 /**
- * What an External folder costs the server where its directory has a great many files, shown over a few: what is read of each
- * asset, what each scan looks at, which threads it holds, and how often a row is written while everybody waits.
+ * What an External folder with a great many files costs the server, shown with a few: what is read of each asset, what each scan
+ * looks at, which threads it holds, and how often a row is written while everybody waits.
  */
 @DoNotDiscover class ExternalFolderScaleTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -43,7 +43,7 @@ import altitude.core.util.Sha256
 
   private def library = testApp.service.library
 
-  /** Other metadata in the PNG at each of the paths, and nothing else */
+  /** Changes only the metadata of the PNG at each of the paths */
   private def retag(dir: Path, paths: Seq[String]): Unit =
     for (path <- paths) written(dir, path, pngWithTextChunk(Files.readAllBytes(dir.resolve(path)), "Comment", "tagged"))
 
@@ -58,13 +58,13 @@ import altitude.core.util.Sha256
      *
      * An External folder with twelve assets. The files of nine are overwritten with other pictures, one of them with that of
      * another asset, and those of two are deleted. The scans have read each, and the External folder is on a Removal hold. Then
-     * the metadata that was extracted from the files is spoiled in every row of the Library, so that nothing can read an asset
-     * with it: it is a few KB of each, and there may be as many assets as a Library has.
+     * the extracted metadata is corrupted in every asset row of the Library, so that nothing can read an asset with it: it is a
+     * few KB per asset, and there may be as many assets as a Library has.
      *
      * Assertions:
      *
-     * The next scan finds all as it was, the hold says what it holds, and an Admin has the assets that are gone removed, and the
-     * changes taken as they are. An asset that is read whole, in any of it, would fail it.
+     * The next scan finds nothing changed, the hold says what it holds, and an Admin has the missing assets removed and accepts
+     * the changes. Any of these would fail if it read an asset whole.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 12))
@@ -95,7 +95,7 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Two External folders with eight assets each, whose files were all rewritten with other metadata, or whose directory was
-     * renamed. Both are scanned at once, on two threads. As each scan reads its first file, another piece of work comes for a
+     * renamed. Both are scanned at once, on two threads. As each scan reads its first file, another piece of work asks for a
      * thread, as a stage of an upload's import does.
      *
      * Assertions:
@@ -145,15 +145,16 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with five assets, the file of one of which is overwritten with what is no image. The scans give it up.
+     * An External folder with five assets, one of whose files is overwritten with something that is not an image. The scans give
+     * it up.
      *
      * Assertions:
      *
-     * The scans after that read what is remembered as often as one of a directory in which nothing ever changed.
+     * The scans after that read what is remembered as often as scans of a directory in which nothing ever changed.
      *
      * Edge cases:
      *
-     * A file that comes later with what the original had is found all the same, and the asset goes there with it.
+     * A file that arrives later with the original's content is still found, and the asset moves there with it.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
@@ -182,18 +183,18 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For a removal of assets, as where an Admin removes all that a Removal hold holds, and for the deletion of an External
-     * folder: two External folders, one with two assets and one with six. The assets of each are in an album and at a Location,
-     * and have a Face each of one Person, whose cover is on one of them, and each a Face of a Person of its own, whose cover that
-     * is. All the assets of each are removed at once, or each External folder is deleted, and the statements of each are counted
-     * (`StatementCall`).
+     * folder: two External folders, one with two assets and one with six. The assets of each are in an album and at a Location.
+     * Each asset has a Face of one shared Person, whose cover is on one of them, and a Face of a Person of its own, which is that
+     * Person's cover. All the assets of each are removed at once, or each External folder is deleted, and the statements of each
+     * are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * Both run as many statements, the move of every cover after the removal included, and the entry of the External folder
-     * history that records it, with the file of each asset, so they grow with neither the assets, the people nor what is made of
-     * them. One statement writes the rows of the assets, and puts them in the Trash and marks them for purging and recoverable.
-     * They are out of the Library and the stats, each kept with where its file was and its album and Location, and each Person of
-     * one asset alone has no cover.
+     * Both run the same number of statements, including the move of every cover after the removal and the External folder history
+     * entry that records it with each asset's file, so the number does not grow with the assets, the people or what is made of
+     * them. One statement writes the rows of the assets, putting them in the Trash and marking them for purging and as
+     * recoverable. They are out of the Library and the stats, each kept with where its file was and its album and Location, and
+     * each Person on only one asset has no cover.
      */
     val removals = List[(String, (ExternalFolder, Set[String]) => Int)](
       "a removal" -> (
@@ -254,14 +255,14 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Two paused External folders, one with two assets and one with six. The assets of each are in an album and at a Location,
-     * and have a Face each of one Person, whose cover is on one of them. Each External folder is deleted and then restored, and
-     * the statements of each Restore's transaction are counted (`StatementCall`).
+     * and each has a Face of one shared Person, whose cover is on one of them. Each External folder is deleted and then restored,
+     * and the statements of each Restore's transaction are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * Both run as many statements, so they grow with neither the assets nor what is made of them. One statement writes the rows
-     * of the assets. They are back in the Library and the stats, each in its album and at its Location again, with nothing left
-     * of what was kept of it, and the Person's cover is back.
+     * Both run the same number of statements, so the number does not grow with the assets or what is made of them. One statement
+     * writes the rows of the assets. They are back in the Library and the stats, each in its album and at its Location again,
+     * with nothing left of what was kept of it, and the Person's cover is back.
      */
     def restorable(count: Int): (ExternalFolder, Set[String], Person) = {
       val archive = withImages(directory(), numbered(1 to count), size = 30 + 10 * count)

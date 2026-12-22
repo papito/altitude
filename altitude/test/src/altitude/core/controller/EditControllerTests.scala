@@ -248,7 +248,7 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * Auto-straighten answers an `angle` of 2.7 ± 0.2, the clockwise Straighten that levels the lines, and the same with the
-     * image turned a half turn, where the lines rise the same way. No `recipe`, a `recipe` that is no Edit, and the Video are
+     * image turned a half turn, where the lines rise the same way. No `recipe`, a `recipe` that is not an Edit, and the Video are
      * 400s with an error.
      *
      * Edge cases:

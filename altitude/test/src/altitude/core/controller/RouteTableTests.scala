@@ -75,7 +75,7 @@ import altitude.core.util.Sha256
       case Admin => accountType == AccountType.Admin
     }
 
-    /** What the route's decorators declare of this: nothing for a route anyone calls or that checks who calls it itself */
+    /** What the route's decorators declare of this: nothing for a public route or one that makes the check itself */
     def declared: Option[Access] = this match {
       case Public(_) | LoginInRoute(_) | HolderInRoute(_, _) => None
       case access => Some(access)
@@ -246,7 +246,7 @@ import altitude.core.util.Sha256
     json(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> fx.externalFolder)
 
   // An entry of an External folder's history, and the file a page of its files starts after, which no fixture has: an Admin's
-  // route refuses the probes' User before it reads them, so an ID that does not exist serves
+  // route refuses the probes' User before it reads them, so nonexistent IDs suffice
   private val ENTRY = Api.Field.ExternalFolder.ENTRY_ID
   private val AFTER_PATH = Api.Field.ExternalFolder.AFTER_PATH
   private val AFTER = Api.Field.ExternalFolder.AFTER_ID
@@ -871,7 +871,7 @@ import altitude.core.util.Sha256
     }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/purge") {
       fx =>
-        // As a dialog that counted no asset hands it on, over every recycle: were another repository's asset matched, the purge
+        // As sent by a dialog that counted no assets, over every recycle: if another repository's asset matched, the purge
         // would be refused
         val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
         wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
@@ -896,7 +896,7 @@ import altitude.core.util.Sha256
     none(POST, "/htmx/settings/r/:repoId/library").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
-    // Users and the own password
+    // Users, and an account's own password
     none(GET, "/users/r/:repoId").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/accounts").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/dialogs/add").forAccountCreators,
@@ -1045,7 +1045,7 @@ import altitude.core.util.Sha256
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are no parameter */
+    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are not parameters */
     def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
@@ -1177,7 +1177,7 @@ import altitude.core.util.Sha256
 
     table.map(_.key).diff(table.map(_.key).distinct) shouldBe empty
     withClue("Routes the table does not list: ")(routes.map(_.key).filterNot(rows.contains) shouldBe empty)
-    withClue("Rows that are no route: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
+    withClue("Rows that are not routes: ")(table.map(_.key).filterNot(routes.map(_.key).toSet.contains) shouldBe empty)
 
     for (route <- routes; row <- rows.get(route.key)) withClue(s"[${route.method} ${route.path}]: ") {
       row.ignored.keySet.diff(route.namedIdFields) shouldBe empty
@@ -1343,9 +1343,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The path each op gives for its submit is a route's, a PUT for the adds and a POST for the rest, whose gate lets through a
-     * holder of any one of the op's Permissions and no one else. So the dialog, which is refused by the op's Permissions, and its
-     * submit never disagree on who may run the op.
+     * Each op's submit path belongs to a route, a PUT for the adds and a POST for the rest, whose gate lets through a holder of
+     * any one of the op's Permissions and no one else. So the dialog, which checks the op's Permissions, and its submit never
+     * disagree on who may run the op.
      */
     val routes = endpoints.map(route => route.key -> route).toMap
 
@@ -1484,7 +1484,7 @@ import altitude.core.util.Sha256
     val recycled = testContext.insertAsset(testContext.makeAsset(repository = Some(theirs)))
     testApp.service.library.recycleAssets(Set(recycled.persistedId))
     val anImport = testApp.service.imports.open(ImportSource.Upload, name = Some(s"$MARK upload"))
-    // Written through the DAO, on a path that is on no disk, and paused: the server's own scans leave its row as it is
+    // Written through the DAO, on a nonexistent path, and paused: the server's own scans leave its row as it is
     val watchFolder = testApp.txManager.withTransaction {
       testApp.DAO.watchFolder.add(
         WatchFolder(
@@ -1528,7 +1528,7 @@ import altitude.core.util.Sha256
 
   private val uuid: Regex = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}".r
 
-  /** A 404 is said in words for people, which hold no ID: an ID the request sent is not repeated back */
+  /** A 404's message is written for people, so it repeats no ID that the request sent */
   private def notRepeatingIds(probe: Probe, response: requests.Response): Unit =
     if (response.statusCode == 404) {
       val text = response.text()
@@ -1595,9 +1595,9 @@ import altitude.core.util.Sha256
 
   /**
    * Two Recoverable assets of an External folder of the context repository, as a removal leaves them, the first with a rendered
-   * Edit and a Face of a Person with its crop. Their IDs stand for the other repository's asset, the one in its Trash and its
-   * frames, and the Face for theirs, the other IDs for none: what probes of `fx` send to the context repository. The Edit is
-   * `user`'s.
+   * Edit and a Face of a Person with its crop. In the probes of `fx` to the context repository, their IDs replace those of the
+   * other repository's asset, recycled asset and frames, and the Face replaces its Face; the other IDs are unknown ones. The Edit
+   * is `user`'s.
    */
   private def recoverableIn(fx: Fixtures, user: User): Fixtures = {
     val externalFolder = addExternalFolder("Archive")

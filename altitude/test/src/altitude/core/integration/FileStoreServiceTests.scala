@@ -20,18 +20,17 @@ import altitude.core.models.MimedPreviewData
     /**
      * Setup:
      *
-     * A staged file, a file in a directory outside the app's data, beside the data directory so that a path through staging
-     * reaches it on Windows too, where no relative path leads to another drive, and the stored original of an asset.
+     * A staged file, a file in a subdirectory of staging, another asset's stored original, and a file outside the data directory
+     * but on the same drive, since Windows has no relative paths between drives.
      *
      * Assertions:
      *
-     * An asset over the file outside is refused, whether the file is named by its path or by one that leads there through
-     * staging, and so is one over the other asset's original, and one over a file in a directory of staging. Each file stays as
-     * it was and nothing is stored for the asset. Over the staged file, the store has the file and staging no longer does.
+     * The store refuses the outside file (by its direct path or through staging), the other asset's original, and the file in the
+     * staging subdirectory. Each file is unchanged, and nothing is stored. Adding the staged file moves it into the store.
      *
      * Edge cases:
      *
-     * Staging discards none of them either: it deletes a staged file alone.
+     * Staging does not discard the refused files either: it deletes only staged files.
      */
     val store = testApp.service.fileStore
     val staging = testApp.service.staging

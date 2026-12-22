@@ -61,9 +61,8 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 
 /**
- * What becomes of the assets of an External folder as their files are rewritten in its directory: each stays the asset it is,
- * with all that the Library holds of it, and what an import reads off a file is read again. Only the tests write to the
- * directory.
+ * What happens to an External folder's assets when their files are rewritten in its directory: each stays the same asset, with
+ * all that the Library holds of it, and what an import reads from a file is read again. Only the tests write to the directory.
  */
 @DoNotDiscover class ExternalFolderRefreshTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -77,7 +76,7 @@ import altitude.core.util.Sha256
 
   private def fixture(relPath: String): Array[Byte] = Files.readAllBytes(TestResources.importFile(relPath))
 
-  /** The portrait of one person as a PNG, at a `scale` of its own size */
+  /** The portrait of one person as a PNG, at `scale` of its original size */
   private def portrait(name: String, scale: Double = 1): Array[Byte] = {
     val image = Imgcodecs.imread(TestResources.importFile(s"people/$name.jpg").toString, Imgcodecs.IMREAD_COLOR)
     val scaled = new Mat()
@@ -96,10 +95,10 @@ import altitude.core.util.Sha256
   private lazy val bullock = portrait("bullock", scale = 0.5)
   private lazy val damon = portrait("damon", scale = 0.5)
 
-  /** Other metadata in a PNG, and nothing else */
+  /** The PNG with only its metadata changed */
   private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
 
-  /** An External folder on a directory with the files, and as many small images as make each of them one among many, all indexed */
+  /** An External folder on a directory with the files and enough small images to make each file one among many, all indexed */
   private def archiveOf(files: (String, Array[Byte])*): (Path, ExternalFolder) = {
     val dir = directory()
     for ((path, bytes) <- files) written(dir, path, bytes)
@@ -131,7 +130,7 @@ import altitude.core.util.Sha256
     finally Files.delete(file)
   }
 
-  /** What an asset's row has of its file, as the import or the refresh wrote it: every column that is not of the asset itself */
+  /** What an asset's row holds from its file, as the import or the refresh wrote it: every column not of the asset itself */
   private def ofFile(asset: Asset): Map[String, Any] = {
     val ofAsset = Set(
       "id",
@@ -153,7 +152,7 @@ import altitude.core.util.Sha256
       .filterNot((column, _) => ofAsset.contains(column))
       .map {
         case (column, bytes: Array[Byte]) => column -> bytes.toSeq
-        // Without the name and the time that the file had where it was read
+        // Without the name and the time of the file as it was read
         case ("extracted_metadata", value) =>
           "extracted_metadata" -> ujson.Obj.from(ujson.read(value.toString).obj.filterNot(_._1 == "File"))
         case (column, value) => column -> Option(value).map(_.toString)
@@ -186,25 +185,25 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with the portrait of a person, which names no capture date, and a picture taken in the north-east. The
-     * portrait has work of every kind done on it; the person detected in it has been given a name, one Face was removed, and one
-     * was given to another person. Both files are then rewritten with the same picture: the portrait with a capture date, and the
-     * other with coordinates in the south-west.
+     * An External folder with the portrait of a person, which has no capture date, and a picture taken in the north-east. The
+     * portrait has work of every kind done on it; the person detected in it has a name, one Face was removed, and one was given
+     * to another person. Both files are then rewritten with the same picture: the portrait with a capture date, and the other
+     * with coordinates in the south-west.
      *
      * Assertions:
      *
      * The assets are refreshed by the scan after the one that finds the files changed, with no Import, and the External folder is
      * on no hold. Each has the checksum, the size, the capture date, the coordinates and the metadata of the file as it is now,
-     * and the original that is served is that. The dimensions, the hash and the Preview are what they were.
+     * and that file is served as the original. The dimensions, the hash and the Preview are unchanged.
      *
-     * All that is not read off the file is as it was: the ID, the name, the folder, the owner, the albums, the Locations, the
+     * All that is not read from the file is unchanged: the ID, the name, the folder, the owner, the albums, the Locations, the
      * metadata values with the words it is found by, the Edit, and every Face with its person, its cover and its files. The stats
-     * have the new bytes. The edited images are rendered again, under a revision that was not used before.
+     * count the new bytes. The edited images are rendered again, under a new revision.
      *
      * Edge cases:
      *
-     * The refresh is logged once at INFO for all of them, and no name of a file is in the log above DEBUG. Further scans find
-     * nothing to do.
+     * The refresh is logged once at INFO for all of them, and no file name is logged above DEBUG. Further scans find nothing to
+     * do.
      */
     val undated = bullock
     val (dir, archive) =
@@ -288,8 +287,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with the portrait of one person, alone in it, and two more pictures of theirs, in one of which a second
-     * person was marked by hand, whom only that one shows. The first file is rewritten with the portrait of somebody else.
+     * An External folder with the portrait of one person, alone in it, and two more pictures of theirs, and a second person, who
+     * was marked by hand in one picture alone. The first file is rewritten with the portrait of somebody else.
      *
      * Mocks:
      *
@@ -297,15 +296,15 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Every column that is read off a file is as another Library has it that imports the same file: the checksum, the type, the
-     * dimensions, the metadata, the Image quality, the hash, the Histogram and the embeddings. So is the Preview. The asset has
-     * one Face, of somebody else. The person who was in it keeps the Faces on the other pictures, a cover among them, and their
-     * count is one less; the files of the Face are gone.
+     * Every column that is read from a file is the same as in another Library that imports the same file: the checksum, the type,
+     * the dimensions, the metadata, the Image quality, the hash, the Histogram and the embeddings. So is the Preview. The asset
+     * has one Face, of somebody else. The person who was in it keeps the Faces on the other pictures, a cover among them, and
+     * their count is one less; the files of the Face are gone.
      *
      * Edge cases:
      *
-     * Rewritten with a picture without a person, the asset has no Face. The person whom only this one showed goes with the Face
-     * where they have no name, and stays without a Face where they have.
+     * Rewritten with a picture without a person, the asset has no Face. A person shown only in this picture is deleted with the
+     * Face if unnamed, and stays without a Face if named.
      */
     withSceneModels {
       val (dir, archive) = archiveOf(
@@ -363,13 +362,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with the portrait of a person who has a name and is in no other picture, and that of a second one, whose
-     * Face was given by hand to somebody who has none but that. Both files are rewritten with the same portrait at another size.
+     * An External folder with the portrait of a named person who is in no other picture, and that of a second one, whose Face was
+     * given by hand to somebody with no other Face. Both files are rewritten with the same portrait at another size.
      *
      * Assertions:
      *
-     * Each asset has a new Face of the person who had the one before, who is the same, with their name, one asset and the new
-     * Face for a cover. The files of the former Faces are gone.
+     * Each asset has a new Face of the same person as before, who keeps their name and one asset, with the new Face as cover. The
+     * files of the former Faces are gone.
      */
     val (dir, archive) = archiveOf("one.png" -> bullock, "two.png" -> damon)
     val (one, two) = (assetAt(archive, "one.png"), assetAt(archive, "two.png"))
@@ -391,7 +390,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  /** A JPEG whose metadata says no more than how it is to be turned: its EXIF orientation */
+  /** A JPEG whose only metadata is its EXIF orientation */
   private def turned(jpeg: Array[Byte], orientation: Int): Array[Byte] = {
     // Little-endian TIFF with one directory of one entry: tag 0x0112, a SHORT, once
     val tiff = Array(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0)
@@ -406,12 +405,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a portrait that is stored upside down. It is rewritten with the metadata that turns it upright, as
-     * a viewer does, and no pixel of it changed.
+     * a viewer does, with no pixel changed.
      *
      * Assertions:
      *
-     * The dimensions are the same, and the Preview is upright. The asset has the Face that a portrait stored upright has, at its
-     * place, and none of the ones it had.
+     * The dimensions are the same, and the Preview is upright. The asset has the Face that a portrait stored upright has, at the
+     * same place, and none of its former ones.
      */
     val image = Imgcodecs.imread(TestResources.importFile("people/bullock.jpg").toString, Imgcodecs.IMREAD_COLOR)
     val upsideDown = new Mat()
@@ -447,7 +446,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The asset has the capture date and the length of the file, and one Face, which is a new one, of the same person.
+     * The asset has the capture date and the length of the file, and one new Face of the same person.
      */
     val scene = TestVideos.person("affleck.jpg", 2)
     val (dir, archive) = archiveOf("clip.mp4" -> Files.readAllBytes(TestVideos.clip(Seq(scene))))
@@ -475,12 +474,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a picture of which an Edit keeps the left half. Its file is rewritten with a picture of another
-     * size that its metadata turns a quarter, then with a Video, and then with a still picture again.
+     * size that its metadata rotates by 90 degrees, then with a Video, and then with a still picture again.
      *
      * Assertions:
      *
-     * The Edit is the same each time. Its size is half of the picture as that is shown, and it is rendered anew. While the file
-     * is a Video the asset shows the original, as nothing can be rendered of it, and is as any Video: it has a length and its
+     * The Edit is the same each time. Its size is half of the picture as shown, and it is rendered again. While the file is a
+     * Video the asset shows the original, as an Edit of it cannot be rendered, and is like any Video: it has a length and its
      * Preview, and cannot be edited.
      */
     val (dir, archive) = archiveOf("photo.jpg" -> fixture("images/1.jpg"))
@@ -517,18 +516,18 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with four pictures. One file is cut off in its middle, one becomes a text, one may not be read by the
-     * server any more as its metadata is rewritten, and the last goes on as it is.
+     * An External folder with four pictures. One file is truncated, one becomes a text, one has its metadata rewritten and can no
+     * longer be read by the server, and the last stays as it is.
      *
      * Assertions:
      *
-     * No asset is removed, refreshed or changed, its Preview neither. The first two are tried once, the third by three scans,
-     * each an attempt, and none of them after that, until the file changes. Each is logged once at WARN as it is given up. The
-     * next scan's note names them: the External folder is available.
+     * No asset or Preview is removed, refreshed or changed. The first two files are tried once, the third by three scans, each an
+     * attempt, and none again until the file changes. Each is logged once at WARN when it is given up. The next scan's note names
+     * them: the External folder is available.
      *
      * Edge cases:
      *
-     * Once the files are what they were, or a picture again, the assets are as any and the note is gone.
+     * Once the files are as they were, or pictures again, the assets are like any other and the note is gone.
      */
     assume(posixPermissions)
     val names = List("cut.png", "text.png", "locked.png")
@@ -564,8 +563,8 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * The asset of the file at the path, which was rewritten and read by a scan, as the stages of a refresh hand it on: what is
-   * left to do is to complete it. Its new Preview is staged
+   * The asset of the file at the path, which was rewritten and read by a scan, as the stages of a refresh hand it on: only its
+   * completion is left. Its new Preview is staged
    */
   private def readyToComplete(archive: ExternalFolder, relPath: String): AssetWithData = {
     val (file, asset) = (fileAt(archive, relPath), assetAt(archive, relPath))
@@ -599,13 +598,12 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * In the first two cases the asset, its Face and its Preview are as they were, and the next scan refreshes the asset. In the
-     * third the rows are as they were, but the store has the new Preview already, so no page is told that it is the asset's for
-     * good. The file is then put back as it was: the next scan refreshes the asset all the same, and it has its own Preview
-     * again.
+     * third the rows are as they were, but the store already has the new Preview, so no page is told that it is the asset's
+     * permanently. The file is then put back as it was: the next scan still refreshes the asset, which has its own Preview again.
      *
      * Edge cases:
      *
-     * A refresh whose file was found changed again meanwhile, or whose asset is marked for purging, changes nothing.
+     * A refresh changes nothing if its file has meanwhile been found changed again, or its asset is marked for purging.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
@@ -662,15 +660,15 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a portrait that is rewritten with another one. The store cannot put the new Preview in its place,
-     * as the directory takes no more writes.
+     * as the directory is not writable.
      *
      * Assertions:
      *
-     * The asset is as it was, with its Face, its Person and the files of both, and no other Person is there. The store has the
-     * files of no other Face, however often the refresh was tried. The file is marked all the same, as the Preview might have
-     * been written, so none is taken for that of the asset's content. The scans meanwhile try again and count no attempt, as
-     * nothing is the matter with the file. Once the store can be written, the next refreshes it, and leaves the files of the new
-     * Face alone.
+     * The asset is as it was, with its Face, its Person and the files of both, and there is no other Person. The store has the
+     * files of no other Face, however often the refresh was tried. The file is still marked, as the Preview might have been
+     * written, so no Preview is assumed to match the asset's content. The scans meanwhile try again and count no attempt, as
+     * nothing is wrong with the file. Once the store is writable, the next scan refreshes the asset, and leaves only the new
+     * Face's files.
      */
     assume(posixPermissions)
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
@@ -710,14 +708,15 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with six assets beside others, and an asset of the Library's own. Three files are overwritten with
-     * copies: one of the Library's own asset, one of another file there, whose first content a copy has that a scan found before,
-     * and one of a file there that is rewritten itself at that moment. A fourth and a fifth swap their contents.
+     * copies: the first of the Library's own asset; the second of another file there, while an earlier scan found a copy of its
+     * own first content; and the third of a file there that is itself rewritten at that moment. A fourth and a fifth swap their
+     * contents.
      *
      * Assertions:
      *
-     * The first asset is there as it was, with no hold, as a content has one asset. The second has the copy for its original,
-     * with its work. The third takes the content that the other one gave up. The fourth and the fifth have each other's files,
-     * with their work. The assets whose contents were copied are as they were.
+     * The first asset stays as it was, with no hold, as only one asset can have a given content. The second has the copy as its
+     * original and keeps its work. The third takes the content that the other one gave up. The fourth and the fifth have each
+     * other's files and keep their work. The assets whose contents were copied are as they were.
      *
      * Edge cases:
      *
@@ -768,20 +767,20 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with four pictures that have work done on them. One is rewritten with a new picture, of which a copy is
-     * put beside it under a name that comes before. Two are rewritten with one new picture. And one is renamed, while another
-     * picture takes its name.
+     * An External folder with four pictures that have work done on them. One is rewritten with a new picture, and a copy of it is
+     * put beside it under a name that sorts before it. Two are rewritten with the same new picture. And one is renamed, while
+     * another picture takes its name.
      *
      * Assertions:
      *
      * The first asset has the new picture, and the copy is already in the Library. Of the two, the first asset has the new
-     * picture and the other stays as it was, as its file is a copy. The asset of the renamed picture went along with it, with its
-     * work, and the picture that took its name is a new asset.
+     * picture and the other stays as it was, as its file is a copy. The asset of the renamed picture followed it, with its work,
+     * and the picture that took its name is a new asset.
      *
      * Edge cases:
      *
-     * Where the file is the same picture with other metadata, and what it was is beside it under a new name, as a program leaves
-     * it that writes tags, the asset stays at its path.
+     * Where the file is the same picture with other metadata, and its former version is beside it under a new name, as left by a
+     * program that writes tags, the asset stays at its path.
      */
     val names = List("one.png", "two.png", "three.png", "renamed.png", "tagged.png")
     val contents = names.indices.map(n => IntegrationTestUtil.generateRandomImagBytesBgr(70 + n))
@@ -821,15 +820,15 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder of twelve images and a Video, with a removal limit of 5. All are rewritten with other metadata alone.
-     * Then all are overwritten with other pictures of the same sizes, as another volume has them.
+     * Then all are overwritten with other pictures of the same sizes, as if from another volume.
      *
      * Assertions:
      *
-     * The first time the External folder is on no hold, and every asset is refreshed. The second it is on a Removal hold of all
-     * thirteen, and none is refreshed, however many scans there are: each asset is as it was, and the checksum that it was made
-     * from is remembered. One that has the same picture by then is refreshed though the others are held.
+     * The first time the External folder is not on hold, and every asset is refreshed. The second time it is on a Removal hold of
+     * all thirteen, and none is refreshed, however many scans there are: each asset is as it was, and the checksum it was made
+     * from is remembered. One whose file has the same picture again is refreshed though the others are held.
      *
-     * Once an Admin has said that the files are to be taken as they are, the assets are refreshed from them.
+     * Once an Admin has accepted the files as they are, the assets are refreshed from them.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "5") {
       val dir = directory()
@@ -879,9 +878,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The External folder is on a Removal hold of five that changed, two of them copies. Once an Admin has taken them as they
-     * are, the three are refreshed, and the two stay as they were, as a content has one asset. So do the assets of the Library's
-     * own.
+     * The External folder is on a Removal hold of five that changed, two of them copies. Once an Admin has accepted them, the
+     * three are refreshed, and the two stay as they were, as only one asset can have a given content. So do the Library's own
+     * assets.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "4") {
       val dir = directory()
@@ -915,14 +914,14 @@ import altitude.core.util.Sha256
      *
      * An External folder with a picture, whose file is rewritten with another one. An Edit of the asset is saved before a scan
      * finds that. The file is then put back as it was and scanned. Last, the file is rewritten again and the asset refreshed
-     * while another Edit is rendered, between its reading of the original and its write. No render comes but those the test asks
-     * for.
+     * while another Edit is rendered, between its reading of the original and its write. Only the renders that the test asks for
+     * run.
      *
      * Assertions:
      *
-     * The first render stores nothing, and leaves the Edit as one to render. A scan that finds the original as it was has it
+     * The first render stores nothing, and leaves the Edit still to render. A scan that finds the original as it was has it
      * rendered. The render that the refresh overtook stores nothing either, and the next one is of the new picture: its edited
-     * image is of the new one's shape.
+     * image has the new shape.
      */
     val renders = testApp.service.editRender
     val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
@@ -971,24 +970,24 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a picture that has an Edit, rendered, and then another one, saved and not rendered when the server
-     * stops. At the next start, whose step for such Edits has it rendered, the drive with the directory is away, or the file
-     * alone is, or the server may not read it. A scan later it is back as it was, and no file has changed.
+     * stops. At the next start, which queues such Edits for rendering, the drive with the directory is away, or only the file is,
+     * or the server may not read it. A scan later it is back as it was, and no file has changed.
      *
      * Assertions:
      *
-     * Meanwhile the Edit is one to render still, and the asset has the edited images that it had. The first scan that finds the
-     * original has the Edit rendered, with nobody saving it again.
+     * Meanwhile the Edit is still to be rendered, and the asset keeps its edited images. The first scan that finds the original
+     * has the Edit rendered, without another save.
      *
      * Edge cases:
      *
-     * The scan between asks for no render where it has not found the file as it was. Of one that is there it cannot tell that the
-     * server may not read it, so it asks, and the Edit goes on waiting. That case needs POSIX permissions and a server that is
-     * not root (`unreadableFiles`), and is left out elsewhere.
+     * The scan in between requests no render where it has not found the file as it was. Where the file is there, the scan cannot
+     * tell that the server may not read it, so it requests a render, and the Edit goes on waiting. That case needs POSIX
+     * permissions and a server that is not root (`unreadableFiles`), and is left out elsewhere.
      */
     val renders = testApp.service.editRender
     val kinds = List("the drive is away", "the file is away") ++ Option.when(unreadableFiles)("the file may not be read")
     for (kind <- kinds) withClue(s"$kind: ") {
-      // A content of its own each time, as the Library has one asset of each
+      // New content each time, as the Library has one asset for each
       val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("affleck", scale = 0.2), kind))
       val asset = assetAt(archive, "photo.png")
       val file = dir.resolve("photo.png")
@@ -1037,14 +1036,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with a directory and files in it whose names have a line break each, and what looks like a line of the
-     * log after it. The server may not read one of its files any more, which is rewritten, nor another one that comes. Then most
-     * files are gone, and an Admin asks for their removal, where the one that cannot be read may be one of them.
+     * An External folder with a directory and files whose names each have a line break followed by what looks like a log line.
+     * The server can no longer read one of the files, which is rewritten, nor a new one. Then most files are gone, and an Admin
+     * asks for their removal, where the unreadable one may be one of them.
      *
      * Assertions:
      *
-     * No line that is logged of it all has the line break. The failures are logged, with the names escaped. It needs a file the
-     * server may not read: POSIX permissions and a server that is not root (`unreadableFiles`).
+     * No logged line has the line break. The failures are logged, with the names escaped. It needs a file the server may not
+     * read: POSIX permissions and a server that is not root (`unreadableFiles`).
      */
     assume(unreadableFiles)
     val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
@@ -1057,7 +1056,7 @@ import altitude.core.util.Sha256
     val lines = LoggedLine.during {
       mayNotRead(image(dir, paths.head, size = 90))
       for (_ <- 1 to C.MAX_ATTEMPTS + 1) scanAndSettle(archive)
-      // Of the size of one that goes
+      // The same size as one that goes
       val twin = dir.resolve(s"$forged.png")
       Files.write(twin, Files.readAllBytes(dir.resolve(paths(1))))
       mayNotRead(twin)
@@ -1080,8 +1079,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with a picture that is rewritten with another one and read by a scan. Its asset is put among those that
-     * the refresh queue has, and then taken out.
+     * An External folder with a picture that is rewritten with another one and read by a scan. Its asset is put among those in
+     * the refresh queue, and then taken out.
      *
      * Assertions:
      *
@@ -1091,7 +1090,7 @@ import altitude.core.util.Sha256
     val asset = assetAt(archive, "photo.png")
     written(dir, "photo.png", IntegrationTestUtil.generateRandomImagBytesBgr(90))
     readOnly(archive)
-    // In another External folder by what it says, so that this one counts as settled
+    // Marked as in another External folder, so that this one counts as settled
     val source = readyToComplete(archive, "photo.png").refresh.get.file.copy(externalFolderId = "another")
     val inFlight = testContext.externalInFlight()
     inFlight.put(asset.persistedId, source)
@@ -1109,7 +1108,7 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with a portrait that is rewritten with another one. It is paused as the refresh is about to complete,
-     * and as the refresh queue has the asset.
+     * and while the asset is in the refresh queue.
      *
      * Assertions:
      *
@@ -1149,8 +1148,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The refresh is dropped, as the path was changed. The asset has the checksum, the Preview and the Face that it had, also
-     * after the scans of the new directory, which take its file for the original as it was and prove the path.
+     * The refresh is dropped, as the path was changed. The asset keeps its checksum, Preview and Face, also after the scans of
+     * the new directory, which recognize its file as the unchanged original and prove the path.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
@@ -1177,13 +1176,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with a portrait that is rewritten with another one. As the refresh queue is about to have the asset,
+     * An External folder with a portrait that is rewritten with another one. As the asset is about to enter the refresh queue,
      * with the new Preview made, the External folder is removed. Then an Admin purges it now.
      *
      * Assertions:
      *
-     * The refresh is dropped: the asset is a Recoverable asset of the content it had. Once the purge is done there is no row of
-     * the asset, and no file of it in the store, neither its Preview nor the one that was made for it.
+     * The refresh is dropped: the asset is a Recoverable asset with its former content. Once the purge is done there is no row of
+     * the asset, and no file of it in the store, neither its Preview nor the one made by the refresh.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
@@ -1234,7 +1233,7 @@ import altitude.core.util.Sha256
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("edit", "correction", "recycle", "removal"); isRefreshFirst <- List(true, false))
       withClue(s"$kind, refresh first: $isRefreshFirst: ") {
-        // A Library of its own, where nobody has a Face of another round's
+        // A new Library, where nobody has a Face from another round
         switchContextRepo(addLibrary())
         val (dir, archive) = archiveOf("portrait.png" -> bullock)
         val asset = assetAt(archive, "portrait.png")
@@ -1259,7 +1258,7 @@ import altitude.core.util.Sha256
           case "recycle" => library.recycleAssets(Set(own.persistedId)).recycled shouldBe Set(own.persistedId)
           case _ => externalFolders.remove(archive.persistedId) should be > 0
         }
-        // A refused correction has ended its transaction, so it is run in its own as the second one
+        // A refused correction ends its transaction, so as the second operation it runs in its own
         if (isRefreshFirst) contend(refresh(), other()) else contend(other(), refresh())
 
         if (kind == "removal") {

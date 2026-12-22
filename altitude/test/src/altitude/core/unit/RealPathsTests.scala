@@ -42,7 +42,7 @@ import altitude.core.service.scan.RealPaths
 
     def hang(directory: Path): Unit = hanging.put(directory, new CountDownLatch(1)): Unit
 
-    /** Lets a directory that hangs answer, what was asked of it already too */
+    /** Lets a directory that hangs answer, including what was already asked of it */
     def answer(directory: Path): Unit = hanging.remove(directory).countDown()
 
     def resolve(directory: Path): Place = {
@@ -54,10 +54,10 @@ import altitude.core.service.scan.RealPaths
     }
   }
 
-  /** The directory as it is told of while it answers, with what its file system knows it by, as this one does by its path */
+  /** The place reported for a directory that answers, with its file key, which is its path in this file system */
   private def there(directory: Path, at: Path): (Path, Place) = directory -> Place(at, key = Some(directory))
 
-  /** The directory as it is told of while it does not answer: by a path alone */
+  /** The place reported for a directory that does not answer: a path alone */
   private def assumed(directory: Path, at: Path): (Path, Place) = directory -> Place(at)
 
   private def elapsed(work: => Any): FiniteDuration = {
@@ -76,12 +76,12 @@ import altitude.core.service.scan.RealPaths
      * Assertions:
      *
      * Asked together, the first is itself, the link where it leads, and the missing one its path as written, without the "..".
-     * Once the link leads elsewhere, it is there the next time it is asked.
+     * Once the link leads elsewhere, the next answer says so.
      *
      * Edge cases:
      *
-     * The caller's thread asks none of them, and the threads that do keep no server from stopping. Of no directory there is no
-     * answer.
+     * The caller's thread asks none of them, and the threads that do ask do not keep the server from stopping. Asked for no
+     * directory, it answers with none.
      */
     val disk = new Disk
     val (photos, link, missing) = (path("photos"), path("link"), path("volume", "..", "gone"))
@@ -108,13 +108,13 @@ import altitude.core.service.scan.RealPaths
      *
      * Assertions:
      *
-     * Eight threads ask for all of them at once. Each has every answer well before thirty limits have passed, as it would not
-     * where it waited for one after another: the directory that answers where it really is, and the others as they are written.
-     * Each directory that hangs was asked once.
+     * Eight threads ask for all of them at once. Each has every answer well before thirty limits have passed, which it would not
+     * if it waited for one after another: the directory that answers where it really is, and the others as they are written. Each
+     * directory that hangs was asked once.
      *
      * Edge cases:
      *
-     * Asked forty times more, one that hangs answers at once, without its limit again, and is not asked again.
+     * Requested forty times more, one that hangs has its answer at once, without waiting out the limit, and is not asked again.
      */
     val disk = new Disk
     val hung = (1 to 30).map(n => path("mount", s"dir$n"))
@@ -153,16 +153,16 @@ import altitude.core.service.scan.RealPaths
     /**
      * Setup:
      *
-     * A symbolic link that leads to "photos" as it is first asked, and then hangs; meanwhile it is made to lead to "scans".
+     * A symbolic link that leads to "photos" when it is first asked, and then hangs; meanwhile it is made to lead to "scans".
      *
      * Assertions:
      *
-     * While it hangs it is at "photos", by that path alone: nothing is told of what the file system knew it by, which may be
-     * another directory's by then. Once it answers, it is at "scans".
+     * While it hangs it is at "photos", by that path alone: its file key is left out, as it may be another directory's by then.
+     * Once it answers, it is at "scans".
      *
      * Edge cases:
      *
-     * Missing for a while in between, it is as it is written, and where it last was once it hangs again.
+     * When it is missing for a while, the path is taken as written; once it hangs again, it is where it last was.
      */
     val disk = new Disk
     val link = path("link")

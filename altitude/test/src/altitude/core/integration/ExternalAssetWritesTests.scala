@@ -24,9 +24,9 @@ import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 
 /**
- * What a user's writes make of External assets. A move, a recycle and a rename leave them as they are, since their directory says
- * where they are, whether they are there and what they are called. What the Library itself holds of one is changed as any asset's
- * is. And no road puts one in Triage, in a Sequence or in the Trash, which what reads those relies on.
+ * What a user's writes do to External assets. Moving, recycling and renaming leave them as they are, since their directory
+ * determines where they are, whether they exist and what they are called. What the Library itself holds for one changes as for
+ * any asset. No operation puts one in Triage, in a Sequence or in the Trash, which the reads of those rely on.
  */
 @DoNotDiscover class ExternalAssetWritesTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -51,14 +51,14 @@ import altitude.core.util.SearchQuery
   private def own(folder: Option[Folder] = None, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(testContext.makeAsset(user = Some(admin), folder = folder, isTriaged = isTriaged))
 
-  /** The External assets of an External folder of its own, `count` of them, in a folder below the top one */
+  /** The `count` External assets of a new External folder, in a folder below the top one */
   private def externalAssets(count: Int): List[Asset] = {
     val paths = numbered(1 to count, in = "2026/")
     val archive = withImages(directory(), paths)
     paths.toList.map(assetAt(archive, _))
   }
 
-  /** Everything a user may have given the asset, beside its row: its albums, Locations, values and Faces */
+  /** Everything a user may have given the asset, besides its row: its albums, Locations, values and Faces */
   private def heldOf(asset: Asset): (Asset, Map[String, Set[String]]) = (stored(asset), workOf(asset.persistedId))
 
   private def browse(exceptIds: Set[String] = Set.empty, totalCap: Int = 10000): SearchQuery =
@@ -72,20 +72,20 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Two External assets, one with all that the Library can hold of an asset, and of the Library's own a sorted asset, a triaged
-     * one and one in the Trash. All five are moved to the folder "Trips", picked, with an ID of no asset among them. Then the two
-     * External ones alone are, and then one of them with the asset of the Library's own that is there already.
+     * Two External assets, one with everything the Library can hold for an asset, and three of the Library's own: one sorted, one
+     * triaged and one in the Trash. All five are selected and moved to the folder "Trips", along with an ID that no asset has.
+     * Then only the two External ones are moved, and then one of them with the Library's own sorted asset, already in "Trips".
      *
      * Assertions:
      *
-     * The first move takes the three and names the two External ones as those it left. They are as they were, in the folder that
-     * mirrors their directory. The second moves nothing, leaves every row as it was, and names the two. The third takes the one
-     * and names the other.
+     * The first move takes the three and reports the two External ones as left. They are unchanged, in the folder that mirrors
+     * their directory. The second moves nothing, changes no row and reports the two. The third takes the Library's own asset and
+     * reports the External one.
      *
      * Edge cases:
      *
-     * Held to the assets in the Trash, or to those out of it, a move leaves the External ones all the same. The stats count every
-     * asset where it is.
+     * A move limited to assets in the Trash, or to those outside it, also leaves the External ones. The stats count every asset
+     * where it is.
      */
     val List(worked, plain) = externalAssets(2): @unchecked
     workOn(worked)
@@ -115,14 +115,14 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Two External assets, one with all that the Library can hold of an asset, and of the Library's own one in an album and one
-     * in the Trash. The four are recycled, with an ID of no asset among them, and then the two External ones alone.
+     * Two External assets, one with everything the Library can hold for an asset, and two of the Library's own: one in an album
+     * and one in the Trash. The four are recycled, along with an ID that no asset has, and then only the two External ones.
      *
      * Assertions:
      *
-     * The first recycle takes the one asset of the Library's own that is not in the Trash, and names the two External ones as
-     * those it left. They keep their albums, their Locations and their Faces, which count for their people as before. The second
-     * recycles nothing: it names the two it left, but no asset it recycled and no time, and leaves every row as it was.
+     * The first recycle takes only the Library's own asset that is not in the Trash, and reports the two External ones as left.
+     * They keep their albums, their Locations and their Faces, which count for their people as before. The second recycles
+     * nothing: it reports the two it left, but no recycled asset and no time, and changes no row.
      */
     val List(worked, plain) = externalAssets(2): @unchecked
     workOn(worked)
@@ -156,8 +156,8 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Three External assets and three of the Library's own, one of them in Triage. The search is the whole of Browse with the
-     * triaged assets shown, whose total would be capped at one, without an External asset and one of the Library's own, the
-     * Exclusions. It is counted for a move or a recycle, moved to the folder "Trips", and recycled.
+     * triaged assets shown, its total capped at one, with an External asset and one of the Library's own as Exclusions. It is
+     * counted for a move or a recycle, moved to the folder "Trips", and recycled.
      *
      * Assertions:
      *
@@ -166,7 +166,7 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * A search of the External folder alone counts nothing to take. A move and a recycle of it change no row.
+     * A search of only the External folder counts nothing to take. Moving or recycling it changes no row.
      */
     val external = externalAssets(3)
     val List(first, second, excluded) = List(own(), own(isTriaged = true), own()): @unchecked
@@ -196,17 +196,17 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Two External assets, the Triaged folder "Drafts", and the folder "Gone" in the Trash. The assets are moved to a new folder,
-     * by their IDs and as a search of their External folder, under a free name, as "Drafts", which the move would adopt, and as
+     * by their IDs and as a search of their External folder, under a free name, as "Drafts", which the move would adopt, or as
      * "Gone", which it would restore.
      *
      * Assertions:
      *
-     * Each is refused, saying that there is nothing to move, and leaves every row as it was: there is no folder of the free name,
-     * Drafts is triaged still and Gone is in the Trash.
+     * Each is refused, saying that there is nothing to move, and changes no row: no folder has the free name, Drafts is still
+     * triaged and Gone is still in the Trash.
      *
      * Edge cases:
      *
-     * With one asset of the Library's own among them the folder is made, for that one, and the External ones are counted.
+     * With one of the Library's own assets among them, the folder is created for that one, and the External ones are counted.
      */
     val external = externalAssets(2)
     folders.add("Drafts", fromTriage = true): Unit
@@ -240,7 +240,7 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * A rename of the External one is refused in the words of any write to an External folder, to the name it has too, and
+     * Renaming the External one, even to its current name, is refused with the message for any write to an External folder, and
      * changes no row. The Library's own is renamed.
      */
     val List(external) = externalAssets(1): @unchecked
@@ -260,17 +260,17 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Two External assets of one External folder, with one asset of the Library's own. The first has a Face of a nameless Person
-     * and one of Ada; the Library's own has a Face of Ada's too.
+     * and one of Ada; the Library's own also has a Face of Ada.
      *
      * Assertions:
      *
-     * The assets are put in an album and in a Location and taken out, by their IDs and as a whole search, and each count takes
-     * the External ones in. A metadata value is added, changed and deleted.
+     * The assets are put in an album and in a Location and taken out, by their IDs and as a whole search, and each count includes
+     * the External ones. A metadata value is added, changed and deleted.
      *
-     * The nameless Person is named, their Face is given to Ada, and then a new Person is named by it; another Face is removed,
-     * and a Face is made the cover. Each Person is left with the right count.
+     * The nameless Person is named, their Face is moved to Ada, and then to a new named Person; another Face is removed, and a
+     * Face is made the cover. Each Person is left with the right count.
      *
-     * Every file and directory of the External folder is as it was, and the assets' rows say the folder and the name they said.
+     * Every file and directory of the External folder is as it was, and the assets' rows keep their folder and name.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 2))
@@ -337,17 +337,17 @@ import altitude.core.util.SearchQuery
      *
      * A directory with the first frame of a burst, imported by its scan. The next two frames are uploaded to Triage, and then a
      * fourth is put in the directory and scanned. All the frames are undated and the Scene models run, so each would pair with
-     * any other of them that is in Triage.
+     * any other that is in Triage.
      *
      * Assertions:
      *
-     * As it is imported, an External asset is sorted and in no Sequence, whether the others of its burst come after it or are in
-     * Triage with a Sequence already. That Sequence is of the two uploaded frames alone.
+     * On import, an External asset is sorted and in no Sequence, whether the rest of its burst comes later or is already in a
+     * Sequence in Triage. That Sequence has only the two uploaded frames.
      *
-     * A sort of the four takes the two uploaded, by their IDs and as a whole search of Triage, which does not match the External
-     * ones. A Curation set that names all four, resolved with an External one kept and then with one of the Library's own, and
-     * recycled whole, recycles only frames of the Library's own, and its Undo brings those back. The External assets are as they
-     * were imported all along.
+     * Sorting the four takes only the two uploaded, both by ID and as a whole search of Triage, which does not match the External
+     * ones. A Curation set that names all four, resolved keeping an External one, then keeping one of the Library's own, and
+     * recycled whole, recycles only the Library's own frames, and its Undo brings those back. The External assets stay as they
+     * were imported throughout.
      */
     withSceneModels {
       val dir = directory()
@@ -399,13 +399,13 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Three External assets and one of the Library's own, recycled by their IDs, as a whole search, and as a Curation recycling.
-     * Then the file of one is taken for gone and its asset is removed.
+     * Then the file of one is treated as gone and its asset is removed.
      *
      * Assertions:
      *
      * No recycle takes an External asset. The one removed is recycled and marked for purging at once, as a Recoverable asset, so
-     * it is never in the Trash: a search of the Trash, what a purge or a restore would take, and the stats have the Library's own
-     * alone. A restore does not find it, and a move, a recycle, a purge and a purge of the whole Trash leave it as it is.
+     * it is never in the Trash: a search of the Trash, what a purge or a restore would take, and the stats include only the
+     * Library's own. A restore does not find it, and a move, a recycle, a purge and a purge of the whole Trash leave it as it is.
      */
     val external = externalAssets(3)
     val archive = external.head.externalFolderId.get
@@ -450,12 +450,13 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The database refuses to have the External one triaged, in a Sequence, or recycled alone, and to make an asset of the
-     * Library's own that is triaged an External one. It takes one that is recycled and marked for purging in one statement.
+     * The database refuses to triage the External one, put it in a Sequence, or recycle it without a purge mark, and to make a
+     * triaged asset of the Library's own External. It accepts recycling an External one and marking it for purging in one
+     * statement.
      *
      * Edge cases:
      *
-     * The same writes are taken of the Library's own asset.
+     * The same writes are accepted for the Library's own asset.
      */
     val List(external) = externalAssets(1): @unchecked
     val mine = own()

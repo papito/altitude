@@ -23,7 +23,7 @@ import altitude.core.TempFolder
  */
 @DoNotDiscover class AppStartTests extends AnyFunSuite with TestFocus {
 
-  /** `App`'s exit code and output, started with `variables` over a scratch Data directory that `f` then looks into */
+  /** The exit code and output of `App`, started with `variables` over a scratch Data directory that `f` then inspects */
   private def startOf[T](variables: (String, String)*)(f: (Int, String, Path) => T): T = startWith(Seq.empty, variables*)(f)
 
   /** [[startOf]], the second JVM given `jvmOptions` of its own too */
@@ -36,7 +36,7 @@ import altitude.core.TempFolder
         environment => {
           environment.put(Environment.Variable.ENV, Environment.Name.PROD)
           environment.put("ALTITUDE_DATA_DIR", data.toString)
-          // A port nothing listens on, so a start that should have failed and did not never takes the default port
+          // A port nothing listens on, so a start that wrongly succeeds never takes the default port
           environment.put("ALTITUDE_PORT", Using.resource(new ServerSocket(0))(_.getLocalPort).toString)
           variables.foreach((name, value) => environment.put(name, value))
         },
@@ -88,8 +88,8 @@ import altitude.core.TempFolder
     /**
      * Setup:
      *
-     * A second JVM started as the server with `ALTITUDE_PORT` set to a word, then to an empty value, then to a number that is no
-     * port, each over an empty scratch Data directory.
+     * A second JVM started as the server with `ALTITUDE_PORT` set to a word, then to an empty value, then to a number out of
+     * range, each over an empty scratch Data directory.
      *
      * Assertions:
      *
@@ -123,8 +123,8 @@ import altitude.core.TempFolder
      * Assertions:
      *
      * Each process ends with status 1 and an ERROR line that says Altitude could not start and names the variable. The first
-     * never binds the loopback address, which is what an empty host is to the JDK, and its Data directory is still empty; the
-     * second never takes the jar's own folder for its Data directory.
+     * never binds the loopback address, which the JDK takes an empty host for, and its Data directory is still empty; the second
+     * never uses the jar's own folder as its Data directory.
      */
     startOf("ALTITUDE_HOST" -> "") {
       (exitCode, output, data) =>
@@ -149,9 +149,9 @@ import altitude.core.TempFolder
     /**
      * Setup:
      *
-     * Two scratch folders, each holding a file a killed run left, each named as the temp folder of a second JVM started as the
+     * Two scratch folders, each holding a file left by a killed run and each the temp folder of a second JVM started as the
      * server: the first with the property that says the folder is the server's own, as the Docker image passes it, the second
-     * without. Each start then ends on a port that is no port number.
+     * without. Each start then fails on an invalid port number.
      *
      * Assertions:
      *

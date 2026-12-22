@@ -190,7 +190,7 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Five assets imported through the import pipeline in one stream, all recycled, then the recycle bin purged.
+     * Five assets imported through the import pipeline in one stream, all recycled, then the Trash purged.
      *
      * Assertions:
      *
@@ -377,17 +377,17 @@ import altitude.core.util.Query
     storedStats(Stats.RECYCLED_BYTES) shouldBe 0
   }
 
-  test("Emptying the trash after purging part of it leaves the recycled stats at zero") {
+  test("Emptying the Trash after purging part of it leaves the recycled stats at zero") {
 
     /**
      * Setup:
      *
-     * Two recycled assets; in one transaction the first is purged, then the trash is emptied while the first is still marked for
+     * Two recycled assets; in one transaction the first is purged, then the Trash is emptied while the first is still marked for
      * purging.
      *
      * Assertions:
      *
-     * Emptying the trash succeeds and counts only the second asset out: the recycled count and bytes are zero.
+     * Emptying the Trash succeeds and counts only the second asset out: the recycled count and bytes are zero.
      */
     val assets = (1 to 2).map(_ => testContext.persistAsset())
     testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)

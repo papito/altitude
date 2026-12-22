@@ -99,7 +99,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     /**
      * Setup:
      *
-     * A 20-byte window over a 10-byte file, as one that was cut short since it was opened has.
+     * A 20-byte window over a 10-byte file, as if it was cut short after it was opened.
      *
      * Assertions:
      *

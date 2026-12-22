@@ -92,7 +92,7 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Edge cases:
      *
-     * A render of an Edit rendered already stores nothing: the state stays as it is.
+     * Rendering an already rendered Edit stores nothing: the state stays as it is.
      */
     withDebounce {
       val asset = testContext.persistAsset()
@@ -128,8 +128,8 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Assertions:
      *
-     * The identity's render sets `edit_rev` to 0 with version 2 rendered and deletes both edited images, while `last_rev` keeps
-     *   1. The Edit saved again is rendered as revision 2, never 1 again, so no URL of the old images ever names the new ones.
+     * The identity's render sets `edit_rev` to 0 with version 2 rendered and deletes both edited images, while `last_rev` stays
+     * at 1, so the Edit saved again is rendered as revision 2 and no URL of the old images ever names the new ones.
      */
     withDebounce {
       val assetId = testContext.persistAsset().persistedId
@@ -186,7 +186,7 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * An imported image saved once, whose render sees a second save between its read and its write.
+     * An imported image saved once, and saved again between its render's read and write.
      *
      * Assertions:
      *
@@ -239,7 +239,7 @@ import altitude.core.service.EditRenderService.Outcome
   /**
    * Runs `firstLocks` in a transaction on its own thread, then `second` in a transaction on another, and once `second` waits for
    * the first (a lock on PostgreSQL, the write connection on SQLite) or has ended, `firstThen` in the first's transaction, which
-   * then commits. What either throws, a deadlock the database broke included, is rethrown here.
+   * then commits. What either throws, including a deadlock the database broke, is rethrown here.
    */
   private def interleave(firstLocks: => Unit, second: => Unit, firstThen: => Unit): Unit = {
     val held = new java.util.concurrent.CountDownLatch(1)
@@ -337,8 +337,8 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * An imported image saved and rendered by the queue, its rendered version then cleared as a stop before the render leaves it,
-     * and the startup's requeue.
+     * An imported image saved and rendered by the queue, its rendered version then cleared, as if the server had stopped before
+     * the render, and the startup's requeue.
      *
      * Assertions:
      *
@@ -362,13 +362,13 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * Three imported images, each saved and rendered, their rendered versions then cleared as a stop before the renders leaves
-     * them, and a render service of its own, shut down as at a stop, queueing what is pending.
+     * Three imported images, each saved and rendered, their rendered versions then cleared, as if the server had stopped before
+     * the renders, and the test's own render service, already shut down, queueing what is pending.
      *
      * Assertions:
      *
-     * Of the three, the queue refuses the first, and the rest are not offered: two lines at WARN of this Library's Edits, the
-     * refusal and how many of the three are not queued, naming the Library.
+     * Of the three, the queue refuses the first, and the rest are not offered. Two WARN lines cover this Library's Edits: the
+     * refusal, and how many of the three are not queued, naming the Library.
      */
     val assetIds = List.fill(3)(testContext.persistAsset().persistedId)
     assetIds.foreach(edits.save(_, 0, brighter, testContext.user))
@@ -389,7 +389,7 @@ import altitude.core.service.EditRenderService.Outcome
               line.level.isGreaterOrEqual(Level.WARN) &&
                 (assetIds.exists(line.message.contains) || line.message.contains(s"Repo: $repository")))
           eventually(ofThese should not be empty)
-          // Whatever else is logged comes meanwhile, as a closed queue refuses each offer at once
+          // Anything else would be logged by now, as a closed queue refuses each offer at once
           Thread.sleep(500)
           ofThese.map(_.level) shouldBe List(Level.WARN, Level.WARN)
           ofThese.head.message should include("edit-render queue refused the Edit of asset")
@@ -438,8 +438,8 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * Three imported images saved once each: one recycled and purged; one, rendered once, then saved again and its stored
-     * original deleted; and one whose stored original is overwritten with bytes no decoder reads.
+     * Three imported images saved once each: one recycled and purged; one rendered, saved again, and its stored original deleted;
+     * and one whose stored original is overwritten with bytes no decoder reads.
      *
      * Assertions:
      *
@@ -481,8 +481,8 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * An imported image saved once, never rendered, with non-image bytes at its edited images' paths, as a render whose
-     * transaction failed after storing them leaves them; then the Edit rendered.
+     * An imported image saved once, never rendered, with non-image bytes at its edited images' paths, as if a render's
+     * transaction had failed after storing them; then the Edit rendered.
      *
      * Assertions:
      *
@@ -543,13 +543,13 @@ import altitude.core.service.EditRenderService.Outcome
      * Setup:
      *
      * As many imported images as the queue renders at once, saved with the render delay at 10 ms, whose queued renders throw an
-     * `OutOfMemoryError`, as a render of a huge original may. Then one more image saved, and one of the first saved again with
-     * nothing thrown.
+     * `OutOfMemoryError`, as a render of a huge original may. Then one more image is saved, and one of the first is saved again,
+     * with nothing thrown.
      *
      * Assertions:
      *
-     * The new image and the one saved again are rendered, so no render that threw kept its place in the queue. The others are
-     * left unrendered, for the next startup.
+     * The new image and the one saved again are rendered, so no render that threw kept its place in the queue. The others stay
+     * unrendered until the next startup.
      */
     val doomed = (1 to testApp.editRenderParallelism).map(_ => testContext.persistAsset().persistedId).toSet
     val healthy = testContext.persistAsset().persistedId

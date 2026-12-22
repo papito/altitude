@@ -93,9 +93,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each add fails with a `ValidationException` that gives the name field its error, the control characters' for the format
-     * characters and the unpaired surrogates too, and the name key error for the name whose key is too long, and no Library is
-     * added.
+     * Each add fails with a `ValidationException` that gives the name field its error: the control character error also for
+     * format characters and unpaired surrogates, and the name key error for the name whose key is too long. No Library is added.
      *
      * Edge cases:
      *
@@ -634,8 +633,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each create is refused with `ForbiddenException`, for want of the flag, for the deactivation, and for no active account, as
-     * the account's row reads under its lock; no Library of either name exists, and the request's Library is the one it was.
+     * Each create is refused with `ForbiddenException`, for the missing flag, for the deactivation, and for no active account, as
+     * the account's row reads under its lock; no Library of either name exists, and the request's Library is unchanged.
      */
     val unflagged = testContext.persistUser()
     val deactivated = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
@@ -708,7 +707,7 @@ import altitude.core.util.Util
       testContext.persistUser(Some(testContext
         .makeUser()
         .copy(canCreateLibraries = true, grantsNewLibraries = true, newLibraryPermissions = Permissions.of(Permission.Import)))))
-    // The order an unordered read of the switch lists them in, which a create that did not lock by ID would take them in
+    // The order of an unordered read of the switch, in which a create that did not lock by ID would take them
     val listed = testApp.txManager.asReadOnly {
       query("SELECT id FROM account WHERE grants_new_libraries = ?", Boolean.box(true)).map(_("id").toString.trim)
     }
@@ -773,7 +772,7 @@ import altitude.core.util.Util
      *
      * Two Admins, the creator and the editor, and a User holding Import in a Library, whose new-Library switch is on and whose ID
      * sorts before the creator's. The editor's transaction takes the active Admins' rows, as an Admin's edit does first, and
-     * holds them until the creator's create of a Library waits; then the editor renames the User in it.
+     * holds them until the creator's create of a Library waits; then the editor renames the User in the same transaction.
      *
      * Assertions:
      *

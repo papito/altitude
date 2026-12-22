@@ -38,8 +38,8 @@ import altitude.core.util.Query
 import altitude.core.util.Sha256
 
 /**
- * The files of an External folder that come back: each is looked for among the folder's Recoverable assets, by its content, or by
- * its name and its picture, and the asset whose file it is comes back whole. Only the tests write to the directories.
+ * The files that come back to an External folder: each is looked up among the folder's Recoverable assets, by content or by name
+ * and picture, and the asset it belongs to comes back whole. Only the tests write to the directories.
  */
 @DoNotDiscover class ExternalFolderReturnTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -49,7 +49,7 @@ import altitude.core.util.Sha256
   private def edits = testApp.service.assetEdit
   private val darker = EditRecipe.Identity.copy(exposure = -1)
 
-  /** Other metadata in a PNG, and nothing else: the same picture with another content */
+  /** The PNG with only its metadata changed: the same picture with different content */
   private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
 
   /** A Video of the person in the image for so many seconds, with the comment in its metadata if any */
@@ -68,7 +68,7 @@ import altitude.core.util.Sha256
     testApp.service.library.fileToAsset(path.getFileName.toString, path)
   }
 
-  /** What a look among the Recoverable assets finds of the file: how, with the IDs of the assets that it names */
+  /** How the file matches Recoverable assets, if it does, with the IDs of those assets */
   private def lookFor(recoverables: Recoverables, file: AssetWithData): Option[(String, Set[String])] =
     recoverables.find(file).map {
       case Match.ByContent(asset) => "content" -> Set(asset.assetId)
@@ -77,8 +77,8 @@ import altitude.core.util.Sha256
     }
 
   /**
-   * An External folder on a new directory with the files, beside images that stay, two more than the files, all indexed. Answers
-   * the directory and the External folder.
+   * An External folder on a new directory with the files and two more images than that, which stay, all indexed. Returns the
+   * directory and the External folder.
    */
   private def indexed(files: Map[String, Array[Byte]]): (Path, ExternalFolder) = {
     val dir = directory()
@@ -90,8 +90,8 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * Deletes the files at the paths, fewer than half of all, and has the scans remove their assets, which are Recoverable assets
-   * then. Answers their IDs, by their paths.
+   * Deletes the files at the paths, fewer than half of all, and has the scans remove their assets, which are then Recoverable
+   * assets. Returns their IDs by path.
    */
   private def removed(dir: Path, archive: ExternalFolder, paths: Set[String]): Map[String, String] = {
     val ids = paths.map(path => path -> assetAt(archive, path).persistedId).toMap
@@ -102,8 +102,8 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * [[indexed]] with the files, of which those at the paths of `gone` are then [[removed]]. Answers the directory, the External
-   * folder, and the IDs of the assets that are Recoverable assets now, by their paths.
+   * [[indexed]] with the files, then [[removed]] for those at the paths in `gone`. Returns the directory, the External folder,
+   * and the IDs of the now Recoverable assets by path.
    */
   private def removedFrom(files: Map[String, Array[Byte]], gone: Set[String]): (Path, ExternalFolder, Map[String, String]) = {
     val (dir, archive) = indexed(files)
@@ -128,8 +128,8 @@ import altitude.core.util.Sha256
     }
 
   /**
-   * All that a removal keeps of the asset and a return is to give back, as it is stored now: what [[workOn]] gives it, with its
-   * Faces, each with its person and their count, the rows of what was made of it, and its Preview
+   * Everything a removal keeps of the asset and a return must restore, as stored now: what [[workOn]] gives it, with its Faces,
+   * each with its person and their count, the rows of what was made of it, and its Preview
    */
   private def wholeOf(assetId: String): Map[String, Any] =
     workOf(assetId) ++ Map(
@@ -147,21 +147,22 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with two images, two more with one name in two directories and one picture with other tags, and a Video,
-     * beside seven images that stay. A scan removes the five whose files are deleted, which are Recoverable assets then. Another
-     * External folder has a Recoverable asset of its own. Files come to the directories, and each is looked for among the
+     * beside seven images that stay. A scan removes the five whose files are deleted, which are then Recoverable assets. Another
+     * External folder has a Recoverable asset of its own. Files arrive in the directories, and each is looked up among the
      * Recoverable assets of its own External folder.
      *
      * Assertions:
      *
-     * A file with the content that an asset was made from is that asset's, at its old path or at another, even where another
-     * asset has its name and its picture. One with the name and the picture of an asset and another content is that asset's: an
-     * image or a Video whose tags were rewritten. One with the name and the picture of two assets is neither's, and the look
-     * names both.
+     * A file with the content that an asset was made from belongs to that asset, at its old path or at another, even where
+     * another asset has its name and picture. One with an asset's name and picture but other content also belongs to that asset:
+     * an image or a Video whose tags were rewritten. One with the name and picture of two assets belongs to neither, and the
+     * lookup names both.
      *
      * Edge cases:
      *
-     * A file with the picture under another name, as another frame of a burst may have it, is no asset's, and neither is one with
-     * the name and another picture of the same size. The content of an asset of one External folder is no asset's in the other.
+     * A file with the picture under another name, as another frame of a burst may have it, matches no asset, and neither does one
+     * with the name and another picture of the same size. The content of one External folder's asset matches no asset in the
+     * other.
      */
     val c = IntegrationTestUtil.generateRandomImagBytesBgr(34)
     val files = Map(
@@ -199,19 +200,19 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * Two External folders, each of an image beside three that stay. A scan removes the image of the first, whose file is
-     * deleted. In each, three files are looked for as one scan looks for its own: one with the content of the removed image, one
-     * with its name and its picture, and a new one. The statements that the looks run are recorded (`StatementCall`).
+     * Two External folders, each with an image beside three that stay. A scan removes the image of the first, whose file is
+     * deleted. In each, three files are looked up as a scan does: one with the content of the removed image, one with its name
+     * and picture, and a new one. The statements that the lookups run are recorded (`StatementCall`).
      *
      * Assertions:
      *
-     * In the first External folder, the first two files are the Recoverable asset's, and the looks ask the database twice in all,
-     * of the Recoverable assets alone: whether it has any, which reads no row of an asset, and then what they are. In the second,
-     * which has none, they find nothing, and ask whether it has any alone: no row of an asset is read.
+     * In the first External folder, the first two files match the Recoverable asset, and the lookups query the database twice in
+     * all, only about Recoverable assets: whether it has any, which reads no asset row, and then what they are. In the second,
+     * which has none, they find nothing and query only whether it has any: no asset row is read.
      *
      * Edge cases:
      *
-     * A scan that looks for no file asks nothing.
+     * A scan with no file to look up runs no query.
      */
     val image = IntegrationTestUtil.generateRandomImagBytesBgr(36)
     val (dir, archive, ids) = removedFrom(Map("photo.png" -> image), Set("photo.png"))
@@ -222,8 +223,8 @@ import altitude.core.util.Sha256
         "photo.png" -> retagged(image, "tagged"),
         "new.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(38))
 
-    // What the looks for the files find, and of the statements they run, each of the table of Recoverable assets, which read rows
-    // of assets too
+    // What the lookups of the files find, and which of their statements, all on the table of Recoverable assets, also read
+    // asset rows
     def looksOf(
         externalFolder: ExternalFolder,
         in: Path,
@@ -254,18 +255,19 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For each way back, an External folder with an image in a directory, beside images that stay. The image is in an album and
-     * at a Location, has a metadata value and an Edit, rendered, and a Face of a named and of an unnamed Person, whose cover each
-     * is. Its file is deleted, and scans remove its asset, which is a Recoverable asset then. The file comes back as it was, at
-     * its path or in another directory under another name, or at its path with its tags rewritten, and three scans follow.
+     * at a Location, has a metadata value and an Edit, rendered, and a Face each of a named and an unnamed Person, which is that
+     * Person's cover. Its file is deleted, and scans remove its asset, which is then a Recoverable asset. The file comes back as
+     * it was, at its path or in another directory under another name, or at its path with its tags rewritten, and three scans
+     * follow.
      *
      * Assertions:
      *
-     * The asset comes back, by its content or by its name and picture, and nothing is imported: the Library has the assets that
-     * it had before the removal, and the Imports of the External folder have no file more. The asset is in the folder that
-     * mirrors the file's directory, under the file's name, which its Search document has. Its albums, Locations, metadata values,
+     * The asset comes back, by its content or by its name and picture, and nothing is imported: the Library has the same assets
+     * as before the removal, and the External folder's Imports have no new file. The asset is in the folder that mirrors the
+     * file's directory, under the file's name, which is also in its Search document. Its albums, Locations, metadata values,
      * Edit, Faces with their people, the people's counts and covers, the rows of all that and its Preview are as before the
-     * removal, and so are the stats. Nothing of what the removal kept is left. The file is its original, with the content it has:
-     * the asset that came back retagged was refreshed from it, once, and its stats count the bytes that the file has now.
+     * removal, and so are the stats. Nothing of what the removal kept is left. The file is its original, with its current
+     * content: the asset that came back retagged was refreshed from it, once, and the stats count the file's current bytes.
      *
      * Edge cases:
      *
@@ -322,23 +324,23 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For each case, an External folder of images beside images that stay, of which those whose files are deleted are each put in
-     * an album and then removed by scans: they are Recoverable assets then. Meanwhile, as the case may be, another asset comes to
-     * have the content of one: an asset of the same External folder whose file is rewritten with it, an asset of another External
-     * folder, or an upload. Then a file comes to the directory, or to another External folder's, and two scans follow.
+     * an album and then removed by scans: they are then Recoverable assets. Meanwhile, in some cases, another asset takes the
+     * content of one: an asset of the same External folder whose file is rewritten with it, an asset of another External folder,
+     * or an upload. Then a file comes to the directory, or to another External folder's, and two scans follow.
      *
      * Assertions:
      *
      * No Recoverable asset comes back: each is as it was, with its row, what its removal kept and what was made of it. The file
      * is offered to the import, and is a duplicate of the asset that has its content, or a new asset. The log says why for each
-     * asset the file may be the file of: by its content, or by its name and its picture, the asset has a content that another
-     * has, the one it was made from or the one that the file has now, and the log names that other; or two have the file's name
-     * and picture, and the log names both. It counts the file for the scan, once.
+     * asset the file may belong to, by content or by name and picture: another asset, which the log names, has the content that
+     * the asset was made from or that the file has now; or two assets have the file's name and picture, and the log names both.
+     * It counts the file once for the scan.
      *
      * Edge cases:
      *
      * A file with the picture of a Recoverable asset under another name, as another frame of a burst may have it, and one with
-     * its content in another External folder, which looks among its own Recoverable assets alone, are new assets, and the log
-     * says nothing of the asset.
+     * its content in another External folder, which looks only among its own Recoverable assets, are new assets, and the log says
+     * nothing of the asset.
      */
     // What a case comes to: the Recoverable assets that are to stay so, where the file comes and with what, the asset whose
     // duplicate it is (none for a new asset), and the line that says why no asset comes back with it, if any could
@@ -462,7 +464,7 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each way back, an External folder with a Video of a person, another person for each, beside images that stay. The Face
+     * For each way back, an External folder with a Video of a person, a different one for each, beside images that stay. The Face
      * detected in it is the cover of its person, who is given a name. Its file is deleted, and scans remove its asset. The file
      * comes back as it was, or with another comment in its metadata, and three scans follow.
      *
@@ -470,9 +472,9 @@ import altitude.core.util.Sha256
      *
      * The asset comes back, by its content or by its name and picture, and nothing is imported. By its content, it has its Face,
      * which is its person's cover again and counts for them. By its name and picture, it is refreshed from the file as it is now,
-     * as a rewritten Video is: its Face is a new one, of the same person, who has that one alone.
+     * as a rewritten Video is: its Face is a new one, of the same person, who has only that one.
      */
-    // Of another person each, whose Face is the only one they have
+    // Each shows a different person, who has only that Face
     val ways = List(("by its content", "affleck.jpg", false), ("by its name and picture", "damon.jpg", true))
     for ((way, image, isByPicture) <- ways) withClue(s"$way: ") {
       // Long enough for a Face to be detected in it
@@ -513,7 +515,7 @@ import altitude.core.util.Sha256
      * An External folder with three images, beside images that stay. The first is in two albums and at a Location, and has a Face
      * of each of two people, whose cover each is. Each has a Face on the second image too, and the second person one on the
      * third. The first file is deleted, and scans remove its asset, which moves each cover to another Face of theirs. Meanwhile
-     * one of the albums is deleted, and the second person is given their other Face for cover. Then the file comes back.
+     * one of the albums is deleted, and the second person is given their other Face as cover. Then the file comes back.
      *
      * Assertions:
      *
@@ -566,7 +568,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Once the asset has come back, the Edit is rendered at the version it was last saved at, with no other scan and no start.
+     * Once the asset has come back, the Edit is rendered at the version it was last saved at, with no other scan and no restart.
      */
     val renders = testApp.service.editRender
     val changes = List(
@@ -676,8 +678,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Both commit, with no deadlock: the asset comes back with the file in that scan, in the album or at the Location that is
-     * left alone, and nothing of what its removal kept is left.
+     * Both commit, with no deadlock: the asset comes back with the file in that scan, only in the album or at the Location that
+     * is left, and nothing of what its removal kept is left.
      *
      * Edge cases:
      *
@@ -737,10 +739,10 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Neither deadlocks, and the content is the first one's. After the import's insert, the asset stays a Recoverable asset as
-     * its removal left it, the log says that the asset of the import took its content as it came back, and the file is offered to
-     * the import, which finds it a duplicate of that asset. After the return, the asset comes back with the file in that scan,
-     * and the import's insert is refused as a duplicate.
+     * Neither deadlocks, and the content goes to whichever was first. After the import's insert, the asset stays a Recoverable
+     * asset as its removal left it, the log says that the asset of the import took its content as it came back, and the file is
+     * offered to the import, which finds it a duplicate of that asset. After the return, the asset comes back with the file in
+     * that scan, and the import's insert is refused as a duplicate.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val (library, repository) = (testApp.service.library, testContext.repository)

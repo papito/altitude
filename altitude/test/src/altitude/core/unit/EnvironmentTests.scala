@@ -33,8 +33,8 @@ import altitude.core.service.UserService
      *
      * Edge cases:
      *
-     * An empty property or variable counts as unset, so the next source is read, and an empty variable beside a property is no
-     * misspelled one.
+     * An empty property or variable counts as unset, so the next source is read, and an empty variable beside a property does not
+     * count as misspelled.
      */
     val asTest = Map(Environment.Variable.ENV -> "test")
 

@@ -186,8 +186,8 @@ import altitude.core.util.Query
   }
 
   /**
-   * Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them. Their Faces
-   * keep the covers they hold, as where moving them off failed, for the purge to move them.
+   * Recycles the assets and marks them for purging, as a purge request leaves them before the purge queue takes them. Covers stay
+   * on their Faces, as when moving them off failed, so the purge must move them.
    */
   private def markForPurging(assets: Asset*): Unit = {
     recycledHoldingCovers(assets.map(_.persistedId).toSet)
@@ -352,7 +352,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Both finish: the Person is gone, and the new Face belongs to a live Person, someone else, as nobody's Face is near it now.
+     * Both finish: the Person is gone, and the new Face belongs to another, live Person, as nobody's Face is near it now.
      */
     val gone = testApp.service.person.addPerson(Person())
     val purged = testContext.insertAsset()
@@ -548,7 +548,7 @@ import altitude.core.util.Query
      * The purge queue deletes every one of them.
      */
     val binSize = testApp.parallelism * 4
-    // Each made asset has a random checksum of its own, as it must: only one live asset of a content is allowed
+    // Each made asset has a random checksum of its own, as it must: only one live asset per content is allowed
     val ids = (1 to binSize).map {
       _ =>
         val asset = testApp.service.library.persistAndIndex(testContext.makeAsset())
@@ -568,7 +568,7 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A purge service of its own, shut down as at a stop, handed fifty assets to purge.
+     * The test's own purge service, shut down as at a server stop, is handed fifty assets to purge.
      *
      * Assertions:
      *

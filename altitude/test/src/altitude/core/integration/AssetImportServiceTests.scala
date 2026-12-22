@@ -399,12 +399,12 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The Histograms read for the two hold only the photo's, float32-exact to the one measured from its file. A read by ID and
-     * the hand-written locking read of a library operation carry no Histogram, a bulky column no general read selects.
+     * The Histogram query returns only the photo's, float32-exact to the one measured from its file. A read by ID and the
+     * hand-written locking read of a library operation carry no Histogram, a bulky column no general read selects.
      *
      * Edge cases:
      *
-     * No IDs read nothing.
+     * With no IDs, nothing is read.
      */
     val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
     val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
@@ -437,7 +437,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The first frame comes out of the import with a unit-norm embedding of each Scene model, of the model's dimensions. The
-     * second frame's Sequence candidates, the one read that selects the embeddings, hold the first with both exactly as the
+     * second frame's Sequence candidates, the one read that selects the embeddings, include the first with both exactly as the
      * import returned them.
      */
     withSceneModels {
@@ -467,8 +467,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The second frame's Sequence candidates hold the first with both vectors exactly as written, and its metrics and hash still
-     * on it.
+     * The second frame's Sequence candidates include the first, with both vectors exactly as written and its metrics and hash
+     * intact.
      */
     val first = importFrame(frame(0))
     val second = importFrame(frame(1), taken = Some(takenAt(1)))
@@ -516,7 +516,7 @@ import altitude.core.util.SearchQuery
       testApp.txManager.withTransaction(testApp.DAO.asset.getAssetsToMove(Set(frameAsset.persistedId), isRecycled = None))
     locked.map(_.sceneEmbeddings) shouldBe List(SceneEmbeddings())
 
-    // The two models' dimensions are equal, so a vector of the other model's size would be taken: this one is of neither's
+    // The two models' dimensions are equal, so a vector of the other model's size would be accepted: this one matches neither
     val short = SceneEmbedding(unitVector(SceneModel.Siglip2, seed = 5).values.init)
     intercept[IllegalArgumentException] {
       testApp.service.asset.markAsCompleted(stored.copy(sceneEmbeddings = SceneEmbeddings(siglip2 = Some(short))))
@@ -580,11 +580,11 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A JPEG asset whose file is gone as the measurement comes to it.
+     * A JPEG asset whose file is gone before it is measured.
      *
      * Assertions:
      *
-     * The measurement throws, so the asset is not imported unmeasured for good.
+     * The measurement throws, so the asset is not left permanently unmeasured.
      */
     val staged = testApp.service.staging.stage("an image".getBytes)
     val unreadable =
@@ -599,7 +599,7 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Bytes no image decoder takes, staged under a JPEG asset and handed to the measurement.
+     * Bytes no image decoder accepts, staged under a JPEG asset and handed to the measurement.
      *
      * Assertions:
      *

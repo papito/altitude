@@ -351,7 +351,7 @@ import altitude.core.models.Folder
     }
   }
 
-  /** A live asset that went through no import, in the folder */
+  /** A live asset in the folder, created without an import */
   private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(
       testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
@@ -381,14 +381,14 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * With one of the three excluded, the add to Holiday adds the one other that was no member, and the success detail reports
-     * that count, the album's ID and name, and that no album was created. With an empty album ID and a name, an album of that
-     * name, trimmed, is created with the three, and the detail says so.
+     * With one of the three excluded, the add to Holiday adds the one other asset that was not a member, and the success detail
+     * reports that count, the album's ID and name, and that no album was created. With an empty album ID and a name, an album of
+     * that name, trimmed, is created with the three, and the detail says so.
      *
      * Edge cases:
      *
-     * The same add again reports 0. A search narrowed by the album Holiday adds its assets to Portfolio, the one the target
-     * names. The triaged asset, which no search of Browse matches, and the asset in the other folder are in no album.
+     * Repeating the add reports 0. A search narrowed to the album Holiday adds its assets to Portfolio, the target. The triaged
+     * asset, which no search of Browse matches, and the asset in the other folder are in no album.
      */
     testContext.persistRepository()
     login()
@@ -449,15 +449,15 @@ import altitude.core.models.Folder
      *
      * Assertions:
      *
-     * A blank name for a new album, a name taken in another case, an album ID that is none, an unknown album and the other
-     * repository's each answer the form with the error, in place of the submitted one, and create and add nothing. Its hidden
-     * fields are the search's filters and the Exclusion, as submitted, it still counts 2 assets, naming no Exclusion, and its
-     * select, still `targetId`, offers Holiday and a new album. A refused name leaves the new album chosen and the name as typed.
+     * A blank name for a new album, a name taken in another case, an invalid album ID, an unknown album and the other
+     * repository's each replace the submitted form with one that shows the error, and create and add nothing. Its hidden fields
+     * are still the submitted filters and Exclusion, it still counts 2 assets without mentioning the Exclusion, and its select,
+     * still `targetId`, offers Holiday and a new album. A refused name leaves the new album chosen and the name as typed.
      *
      * Edge cases:
      *
-     * The count is of the search as it is then: with an asset arrived in Trips since, it says 3, and with every match excluded
-     * the form says there is nothing to add and has no action. No form names the other repository's album.
+     * The count is current: once another asset arrives in Trips it says 3, and with every match excluded the form says there is
+     * nothing to add and has no action. No form names the other repository's album.
      */
     val repo = testContext.persistRepository()
     login()
@@ -522,19 +522,19 @@ import altitude.core.models.Folder
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding two assets, and the album "Holiday". Each body could create
-     * the album "Fallback" or add to Holiday if what is wrong with it were passed over.
+     * the album "Fallback" or add to Holiday if its error were ignored.
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and anything of a search is a plain-text 400 that names both:
-     * the view, the target, the Exclusions or a filter, and whatever they hold. A search that is malformed is a plain-text 400:
-     * no view, an unknown one, one that is no text, the Trash's, an unknown subset, a folder that is no text, a Person of no ID,
-     * an Exclusion that is no ID, and an album that is left out or no text. A description is a plain-text 409 that says why. A
-     * body with neither is a search with no view, which is refused as one.
+     * None of these changes a row. A body with picked assets and any search field (the view, the target, the Exclusions or a
+     * filter), whatever its value, is a plain-text 400 that names both. A malformed search is a plain-text 400: a missing,
+     * unknown, non-text or Trash view, an unknown subset, a non-text folder, a Person or an Exclusion that is not an ID, and a
+     * missing or non-text album. A description is a plain-text 409 that says why. A body with neither is refused as a search with
+     * no view.
      *
      * Edge cases:
      *
-     * An empty `assetIds` beside a search is both, not the search. A body that is no JSON object is a 400.
+     * An empty `assetIds` beside a search counts as both, not as a search alone. A body that is not a JSON object is a 400.
      */
     val repo = testContext.persistRepository()
     login()
@@ -554,7 +554,7 @@ import altitude.core.models.Folder
           response.text()
         }
 
-        // Holiday as the form of picked assets names it, and the name of a new album where none is read
+        // Names Holiday as the form of picked assets does, and a new album in case Holiday's ID is ignored
         def named = ujson.Obj(Api.Field.Album.ALBUM_ID -> holiday, Api.Field.Album.NAME -> "Fallback")
         val ofSearch: List[(String, ujson.Value)] = List(
           ofBrowse,
@@ -610,7 +610,7 @@ import altitude.core.models.Folder
             .statusCode shouldBe 400
         }
 
-        // Nothing above was wrong with the rest of the search's body
+        // The rest of the search's body above is valid
         put(host, ujson.Obj.from(valid)).statusCode shouldBe 200
         testApp.service.album.getAll.map(album => album.name -> album.numOfAssets) shouldBe List("Fallback" -> 2, "Holiday" -> 0)
     }

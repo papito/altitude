@@ -34,7 +34,7 @@ import altitude.core.models.Restoration
 
   private def undoOf(answer: ujson.Value): ujson.Obj = ujson.Obj("undo" -> answer("undo").str)
 
-  /** An Undo sealed for the logged-in account, as no outcome answered it, by the server's own instance, whose key it holds */
+  /** An Undo that no outcome answered, sealed for the logged-in account by the server's own instance, which holds the key */
   private def sealedUndo(repoId: String, restoration: Restoration): ujson.Obj =
     ujson.Obj(
       "undo" -> App.altitude.service.undoSigner
@@ -202,7 +202,7 @@ import altitude.core.models.Restoration
      *
      * Assertions:
      *
-     * Reopen answers the frame it restored, and apart from it the one it left in the trash because its content is live again.
+     * Reopen answers the frame it restored and, separately, the one it left in the trash because its content is live again.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -277,15 +277,15 @@ import altitude.core.models.Restoration
      *
      * Assertions:
      *
-     * Each of these is a 400 with the reason in `error`, and the frames stay as they were: no Pick, a Pick also to recycle, a
-     * recycled frame as a resolve's Pick, and a reopen by an Undo no outcome answered: one rewritten to restore the recycled
-     * frame, text that is no Undo, and an Undo sealed for another Library.
+     * Each of these is a 400 with the reason in `error`, and the frames stay as they were: no Pick, a Pick that is also to be
+     * recycled, a recycled frame as a resolve's Pick, and a reopen by an Undo no outcome answered: one rewritten to restore the
+     * recycled frame, text that is not an Undo, and an Undo sealed for another Library.
      *
      * Edge cases:
      *
      * A missing list, a list of non-strings, and a missing or non-string Undo are 400s too, before anything is read. So are a
      * resolve and a recycle naming more frames than a set holds (`MAX_SET_FRAMES`), the Picks and the frames to recycle together,
-     * however many of the IDs are unknown, so no statement binds a parameter per ID of a body of any size.
+     * however many of the IDs are unknown, so that a huge body never makes a statement bind a parameter per ID.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -344,7 +344,7 @@ import altitude.core.models.Restoration
      * Assertions:
      *
      * Resolve and recycle each answer a JSON 400 with the reason in `error`, and the frames stay as they were, for a non-UUID
-     * among the Picks, the frames to recycle or the Sequence a resolve names; so do they and reopen for a body that is no JSON
+     * among the Picks, the frames to recycle or the Sequence a resolve names; so do they and reopen for a body that is not a JSON
      * object. The non-UUIDs include 40 characters, which overflow `CHAR(36)` on PostgreSQL and which SQLite would store.
      */
     testContext.persistRepository()

@@ -297,18 +297,18 @@ import altitude.core.util.Util
      * Setup:
      *
      * An asset in Triage, and an Import's files each dropped for one cause: a duplicate of that asset, a duplicate of an asset
-     * not there, an unsupported type, an undecodable image and Video, a storage error, a gone importer, an unexpected exception
-     * whose message names a path, a Scene embedder closed by a stop, and no cause.
+     * not there, an unsupported type, an undecodable image and Video, a storage error, a missing importer, an unexpected
+     * exception whose message names a path, a Scene embedder closed by a stop, and no cause.
      *
      * Assertions:
      *
      * The duplicate points at the asset with "Triage" as reason. The duplicate of nothing is failed, its copy not in the Library.
-     * The unsupported type is unsupported, and every other cause failed with its named reason. The closed embedder's file reads
-     * as the files a stop leaves pending do after the next start: interrupted by a restart.
+     * The unsupported type is unsupported, and every other cause failed with its named reason. The closed embedder's file gets
+     * the reason that files left pending by a stop get at the next start: interrupted by a restart.
      *
      * Edge cases:
      *
-     * An unexpected exception is recorded as an unknown error, as no cause is: neither its class nor its message.
+     * An unexpected exception is recorded as an unknown error, as a missing cause is, without its class or message.
      */
     val existing = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     val copy = testContext.makeAsset().copy(checksum = existing.checksum)
@@ -479,7 +479,7 @@ import altitude.core.util.Util
         template.persistedId
       )
     } {
-      // Every page all-visible, as vacuuming leaves a table and seeded rows never are, so the count reads an index alone
+      // Marks every page all-visible, as a vacuum does and seeding does not, so the count reads an index alone
       if (isPostgres) {
         update("UPDATE pg_class SET relallvisible = relpages WHERE relname = ?", "import")
         update("SET LOCAL enable_bitmapscan = off")
@@ -487,7 +487,7 @@ import altitude.core.util.Util
       dao.listStatements(shown = 20).map((sql, values) => lookupPlanOf(sql, values))
     }
 
-    // A sort of everything below the node; a sort within one moment's Imports reads otherwise
+    // A sort of everything below the node; a sort within one moment's Imports is worded differently
     val sortOfAll = if (isPostgres) """(?m)^\s*(->\s+)?Sort\s+\(""".r else "USE TEMP B-TREE FOR ORDER BY".r
     plans.foreach {
       plan =>
@@ -1175,8 +1175,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The Import in progress keeps its destination, by which its next file is sorted, and the Import into Home its own. No folder
-     * at all writes nothing.
+     * The Import in progress keeps its destination, by which its next file is sorted, and the Import into Home keeps its own.
+     * With no folders, nothing is written.
      */
     val first = testContext.repository
     val List(trips, work, home) = List("Trips", "Work", "Home").map(testApp.service.folder.add(_)): @unchecked
@@ -1209,7 +1209,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A path beside its folder is refused, and the Import stays as it was. The path in place of the folder is taken.
+     * A path beside its folder is refused, and the Import stays as it was. The path in place of the folder is accepted.
      */
     val trips = testApp.service.folder.add("Trips")
     val intoTrips = closedInto(trips)
@@ -1232,7 +1232,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The sweep fails. Lisbon, which the database would let go, is still there, and both Imports have their destinations and no
+     * The sweep fails. Lisbon, whose delete the database allows, is still there, and both Imports have their destinations and no
      * path.
      */
     val folders = testApp.service.folder
@@ -1252,8 +1252,8 @@ import altitude.core.util.Util
 
   /**
    * On PostgreSQL, two closed Imports of the context account into the folders, and of the Watch folder or the External folder if
-   * given: `low`, of the lower ID, and `high`. `high`'s row comes first in the table's physical order, so a write that finds the
-   * two by one key of theirs, or by a scan of the table, reaches it first. `low` is the older unless `isHighOlder`.
+   * given: `low`, with the lower ID, and `high`. `high`'s row comes first in the table's physical order, so a write that finds
+   * the two by one of their keys, or by a scan of the table, reaches it first. `low` is the older unless `isHighOlder`.
    */
   private def closedOutOfIdOrder(
       lowInto: Folder,
@@ -1283,9 +1283,9 @@ import altitude.core.util.Util
     val (low, high) = (closed(lowId, lowInto), closed(highId, highInto))
 
     // Each write puts a row at a new place in the table: after the last one written, or earlier where there is room. `high` is
-    // written once, then `low` until it comes after it. That ends, as one transaction does it all: no place `low` leaves in it is
-    // free again, so each write that lands before `high` leaves one place fewer there. With a transaction for each write a place
-    // just left could be taken again, and the two could change places in the wrong order for good.
+    // written once, then `low` until it comes after `high`. One transaction does it all, so this ends: no place that `low`
+    // leaves is free again, and each write that lands before `high` leaves one place fewer there. With a transaction for each
+    // write, a place just left could be reused, and the two could stay in the wrong order forever.
     testApp.txManager.withTransaction {
       def place(anImport: Import, isOlder: Boolean): Unit = age(anImport, days = if (isOlder) 300 else 200)
       def first = query("SELECT id FROM import WHERE id IN (?, ?) ORDER BY ctid LIMIT 1", lowId, highId).head("id")
@@ -1297,7 +1297,7 @@ import altitude.core.util.Util
     (low, high)
   }
 
-  /** A Watch folder of the context account, of a directory that is not there, which nothing scans */
+  /** A Watch folder of the context account, on a directory that does not exist, which nothing scans */
   private def addWatchFolder(): WatchFolder = testApp.txManager.withTransaction {
     testApp.DAO.watchFolder.add(
       WatchFolder(
@@ -1312,7 +1312,7 @@ import altitude.core.util.Util
     testApp.DAO.imports.deleteClosedBefore(OffsetDateTime.now(ZoneOffset.UTC).minusDays(100)): Unit
   }
 
-  /** Holds the Import's row while the writers start in order, each waiting, then lets go of it (`whileHolding`) */
+  /** Holds the Import's row while the writers start in order, each waiting, then releases it (`whileHolding`) */
   private def whileHoldingRow(anImport: Import)(writers: (() => Unit)*): Unit =
     whileHolding(query("SELECT id FROM import WHERE id = ? FOR UPDATE", anImport.persistedId): Unit)(writers*)
 
@@ -1369,9 +1369,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The delete finds the Imports in the table's order, the sweep and the prune the one of the lower ID first. A delete that let
-     * its key clear them in the order it finds them would hold the one of the higher ID while it waits on the other, which the
-     * sweep or the prune then holds while it waits on that one: a deadlock.
+     * The delete finds the Imports in the table's order, the sweep and the prune the lower ID first. A delete that let its
+     * foreign key clear them in the order it finds them would hold the higher ID while waiting on the lower, which the sweep or
+     * the prune holds while waiting on the higher: a deadlock.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val folders = testApp.service.folder
@@ -1426,8 +1426,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A removal that let its key clear the Imports in the order it finds them would deadlock with the sweep or the prune, as an
-     * account's delete would.
+     * A removal that let its foreign key clear the Imports in the order it finds them would deadlock with the sweep or the prune,
+     * as an account's delete would.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val folders = testApp.service.folder
@@ -1469,8 +1469,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A delete that let its key clear the Imports in the order it finds them would deadlock with the prune, as a Watch folder's
-     * removal would.
+     * A delete that let its foreign key clear the Imports in the order it finds them would deadlock with the prune, as a Watch
+     * folder's removal would.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val externalFolders = testApp.service.externalFolder
@@ -1512,9 +1512,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Either would deadlock with the other if it took the Imports in an order of its own: the sweep from the deepest folders up,
-     * though it took those of each level in ID order (the first run), or as its statement finds them, by the table's order or by
-     * age (the second), and the prune from the oldest (the third).
+     * Either would deadlock with the other if it took the Imports in its own order: for the sweep, from the deepest folders up,
+     * even with each level in ID order (the first run), or as its statement finds them, by the table's order or by age (the
+     * second); for the prune, from the oldest (the third).
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val folders = testApp.service.folder
@@ -1585,8 +1585,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An Import opened meanwhile would be cleared by the delete though the removal had not locked it with the others, and so out
-     * of their order.
+     * An Import opened meanwhile would be cleared by the delete without having been locked with the others, and so out of order.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val home = testApp.service.folder.add("Home")
@@ -1622,7 +1621,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * An Import opened without the tree's turn would be seen by neither the delete nor the sweep. The sweep would then take Trips
-     * for spent and fail on the Import's key to it, leaving every spent folder of the Library.
+     * for spent and fail on the Import's key to it, leaving every spent folder of the Library in place.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val folders = testApp.service.folder
@@ -1739,13 +1738,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The upload opens, its name stored with each of those characters replaced by U+FFFD. Each file is recorded failed under its
-     * path with the NUL escaped as `\u0000`, the staged one discarded: the two that arrived for the NUL, the unsent one as an
-     * upload that failed. The Import holds those three files alone.
+     * path with the NUL escaped as `\u0000`, and the staged one is discarded. The two that arrived fail because of the NUL, the
+     * unsent one as a failed upload. The Import holds those three files alone.
      *
      * Edge cases:
      *
-     * The check before the body takes a path with a NUL, and a path with a tab, a line break or a C1 control is taken as any
-     * other.
+     * The check before the body accepts a path with a NUL, and a path with a tab, a line break or a C1 control is accepted like
+     * any other.
      */
     val opened = imports.openUpload(name = Some("Trip\u0000\n2026\tday \u202eone"))
     imports.getById(opened.persistedId).name shouldBe Some("Trip\ufffd\ufffd2026\ufffdday \ufffdone")
@@ -1854,7 +1853,7 @@ import altitude.core.util.Util
      * Setup:
      *
      * An upload of one staged image, imported by the queue while the Scene embedder refuses every image as a closed one does: a
-     * stop whose import drain ran out closes the embedder under the files still in the pipeline.
+     * stop whose import drain timed out closes the embedder while files are still in the pipeline.
      *
      * Assertions:
      *
@@ -1889,7 +1888,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Import file is stored failed, the queue unavailable, the Import counts it failed, and the staged file is gone.
+     * The Import file is stored failed because the queue is unavailable, the Import counts it failed, and the staged file is
+     * gone.
      */
     val opened = imports.openUpload()
     val pipeline = ImportPipelineService(testApp)
@@ -2063,7 +2063,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * While the destination is live nothing is recorded. Once it is in the Trash, the announced file and the uploaded one are
-     * recorded failed for it, the latter never reaching the queue, whose refusal would say otherwise. No asset is left.
+     * recorded failed for it, the latter never reaching the queue, whose refusal would give another reason. No asset is left.
      *
      * Edge cases:
      *

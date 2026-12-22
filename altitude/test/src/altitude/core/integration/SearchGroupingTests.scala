@@ -761,7 +761,7 @@ import altitude.core.util.*
      *
      * The plans of a first page and of a continuation inside the group each read `asset_sequence` by the Library at least three
      * times, for the candidates, for their Sequences' first captures (the `MIN` over every frame carrying each) and for the
-     * group's count, so none of them reads the whole library nor another Library's Sequences.
+     * group's count, so none of them reads the whole library or another Library's Sequences.
      */
     val template = persistFrame(Some("2026-09-06T09:00:00"), "loose.jpg")
     val frame1 = persistFrame(Some("2026-09-06T10:00:00"), "a.jpg")
@@ -784,8 +784,8 @@ import altitude.core.util.*
       List(query(None), query(cursor)).map(
         q => planOf(SearchQueries.groupedBySequence(searchDialect, q, RequestContext.getRepository.persistedId)))
     }
-    // The candidates, the first captures of their Sequences and the count of the page's group: the window over the matching
-    // frames this replaced read the index twice
+    // The candidates, the first captures of their Sequences and the count of the page's group: a window over the matching
+    // frames would read the index only twice
     plans.foreach(plan => withClue(plan)(libraryReadsOf(plan, "asset_sequence") should be >= 3))
   }
 
@@ -902,8 +902,8 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * A Sydney Location, and assets with their own points in Paris, Tokyo and either side of the antimeridian. A pointless asset
-     * and the Tokyo one are in Sydney, and another pointless asset is added to Sydney and removed again.
+     * A Sydney Location, and assets with their own points in Paris, Tokyo and either side of the antimeridian. An asset with no
+     * point and the Tokyo one are in Sydney, and another with no point is added to Sydney and removed again.
      *
      * Assertions:
      *

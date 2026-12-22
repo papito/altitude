@@ -10,14 +10,14 @@ import scala.concurrent.duration.*
 import altitude.core.service.scan.ScanPace
 
 /**
- * When the changes of a directory start a scan of it, over a time of the test's own: nothing is waited for. Each test says its
- * times from the first change on.
+ * When the changes of a directory start a scan of it, on the test's own clock: nothing is waited for. Each test counts its times
+ * from the first change.
  */
 @DoNotDiscover class ScanPaceTests extends AnyFunSuite {
   private val start = Deadline.now
 
   /**
-   * The times at which scans start of a directory that changes at each of the times given, by somebody who waits for as long as
+   * The times at which scans of a directory start when it changes at each of the times given, for a caller who waits as long as
    * the pace tells them to. Each scan costs `cost`.
    */
   private def scansOf(changes: Seq[FiniteDuration], cost: FiniteDuration = Duration.Zero): List[FiniteDuration] = {
@@ -65,7 +65,7 @@ import altitude.core.service.scan.ScanPace
      * Edge cases:
      *
      * The second of the two changes comes after the scan of the first, whose files may have been passed by then. It starts one of
-     * its own, 10 seconds after that.
+     * its own, 10 seconds after the first scan.
      */
     scansOf(Seq(0.seconds)) shouldBe List(2.seconds)
     scansOf(every(500.millis, until = 20.seconds)) shouldBe List(22.seconds)
@@ -139,8 +139,8 @@ import altitude.core.service.scan.ScanPace
      * Setup:
      *
      * A directory whose last scan took 13 minutes, as one that has read 5,000 photos which a program has tagged. Something
-     * changes there. Ten minutes later a round's scan of it takes a tenth of a second. Then one that takes as long with every
-     * scan.
+     * changes there. Ten minutes later a round's scan of it takes a tenth of a second. Then one whose every scan takes 13
+     * minutes.
      *
      * Assertions:
      *
@@ -149,7 +149,7 @@ import altitude.core.service.scan.ScanPace
      *
      * Edge cases:
      *
-     * Asking does not start the wait anew, and does not make one who hears another change wait beside them.
+     * Asking does not restart the wait, and a change heard meanwhile starts no second wait.
      */
     def startsAfter(next: FiniteDuration => Option[FiniteDuration]): FiniteDuration = {
       val pace = ScanPace()
@@ -163,7 +163,7 @@ import altitude.core.service.scan.ScanPace
         at += wait.get
         pace.heard(start + at) shouldBe None
         next(at).foreach(pace.costs)
-        // What was heard just now is to rest as well
+        // The change heard just now has to rest as well
         at += ScanPace.QUIET
         wait = ask(at)
       }

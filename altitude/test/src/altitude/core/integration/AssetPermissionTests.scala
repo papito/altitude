@@ -34,7 +34,7 @@ import altitude.core.util.SearchQuery
   private def as[T](permissions: Permission*)(f: => T): T =
     RequestContext.permissions.withValue(Permissions.of(permissions*))(f)
 
-  /** A Curation Undo sealed for the context's account, putting back the frames and each Pick's Sequence, as no outcome answered */
+  /** An Undo that no outcome returned, sealed for the context's account, restoring the frames and each Pick's Sequence */
   private def undoOf(assetIds: Set[String], sequenceOf: Map[String, String] = Map.empty): String =
     testApp.service.undoSigner.seal(
       Restoration(assetIds, sequenceOf),
@@ -237,7 +237,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * Resolving a set with the other account's frame among the recycled ones, or kept, is refused (`ForbiddenException`) and
-     * recycles nothing; a set of its own frames resolves. An Undo naming the other account's frame as a Pick going back in a
+     * recycles nothing; a set of its own frames resolves. An Undo naming the other account's frame as a Pick to return to a
      * Sequence is refused and restores nothing; the resolve's own Undo restores the recycled frame.
      *
      * Edge cases:
@@ -384,7 +384,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * Resolving with the other account's frame beside the other Library's frame or an unknown ID, or reopening an Undo that names
-     * them so, is a `NotFoundException`, never a `ForbiddenException`, and recycles or restores nothing.
+     * the same pair, is a `NotFoundException`, never a `ForbiddenException`, and recycles or restores nothing.
      */
     val own = mine(isTriaged = true)
     val others = theirs(isTriaged = true)

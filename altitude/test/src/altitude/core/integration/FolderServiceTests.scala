@@ -145,15 +145,15 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * Trips added in Triage with Beach added in Triage under it, Work added in Browse with Drafts added in Triage under it, and
-     * Archive added with no word of where it is added from.
+     * Archive added without saying where it is added from.
      *
      * Assertions:
      *
-     * Trips, Beach and Drafts are answered and stored triaged; Work and Archive are not, so an add that says nothing is Browse's.
+     * Trips, Beach and Drafts are returned and stored triaged; Work and Archive are not, so an add defaults to Browse.
      *
      * Edge cases:
      *
-     * A Triaged folder under a folder of Browse leaves that folder as it is: Work stays out of Triage's alone.
+     * Adding a Triaged folder under a folder of Browse leaves that folder as it is: Work is not triaged.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips", fromTriage = true)
@@ -223,8 +223,8 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * Adding either name in Triage, which lists both, is a duplicate, and so is adding Work's in Browse; the refusal for Drafts'
-     * name says a Triaged folder holds it, and the one for Work's says nothing of Triage. An add that is not adopted says so: a
-     * new folder in Browse is answered as not adopted.
+     * name says a Triaged folder holds it, and the one for Work's says nothing of Triage. A new folder in Browse is reported as
+     * not adopted.
      *
      * Edge cases:
      *
@@ -260,8 +260,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Work, a folder of Browse before its delete, is not triaged for being restored from Triage: the flag is only ever set on a
-     * new folder.
+     * Work, a folder of Browse before its delete, does not become triaged when restored from Triage: the flag is only ever set on
+     * a new folder.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips", fromTriage = true)
@@ -297,7 +297,7 @@ import altitude.core.util.SearchQuery
     folders.getById(work.persistedId).isTriaged shouldBe false
   }
 
-  /** Why each refused name of an add of several is, by its place among them; a name a folder of Browse holds is "taken" */
+  /** The reason each name in a batch is refused, by its position; a name a folder of Browse holds is "taken" */
   private def refusalsOf(add: => Any): Map[Int, String] =
     intercept[FolderNamesRefusedException](add).refusals.map {
       case (place, invalid: ValidationException) => place -> invalid.message
@@ -314,12 +314,12 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Each add answers five folders in the order of the names, none adopted, their names trimmed, and they are the folders its
-     * parent has more than before. Those added in Browse are not triaged and those added in Triage are, as Drafts still is.
+     * Each add answers five folders in the order of the names, none adopted, their names trimmed, and they are exactly the
+     * folders its parent gained. Those added in Browse are not triaged and those added in Triage are, as Drafts still is.
      *
      * Edge cases:
      *
-     * No name at all adds nothing and is not refused, and leaves the Triaged folder it is added under as it is.
+     * An empty list of names adds nothing, is not refused, and leaves its Triaged parent as it is.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips")
@@ -357,15 +357,15 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * With one name a live folder holds among five, with one that is given twice and with several that are refused, the add is
-     * refused as a whole with the place of each refused name and its own reason, and nothing of the Library changes. The check
-     * refuses the same names with the same reasons, and one of names that can be added refuses and adds nothing.
+     * With one of five names held by a live folder, with one given twice and with several invalid, the whole add is refused with
+     * the position of each refused name and its reason, and nothing of the Library changes. The check refuses the same names with
+     * the same reasons, and a check of names that can be added refuses and adds nothing.
      *
      * Edge cases:
      *
-     * Of two names alike the first is not refused for it, also when they differ by case, by spaces around them or by an accent
-     * that is a character of its own, and the second is refused as given twice even where a folder holds the name. An empty name
-     * is refused. In Triage a Triaged folder's name is refused, in words that say so.
+     * Of two equivalent names, including ones that differ by case, surrounding spaces or an accent as a separate character, only
+     * the second is refused as given twice, even where a folder holds the name. An empty name is refused. In Triage a Triaged
+     * folder's name is refused, in words that say so.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips")
@@ -490,7 +490,7 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * One of the names would be refused too: the parent is refused first, and no name is.
+     * One of the names would be refused too, but only the parent is.
      */
     val folders = testApp.service.folder
     val trips = folders.add("Trips")
@@ -593,8 +593,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Renaming Work to Box's name, a folder of Browse, is a duplicate that says nothing of Triage. Drafts takes another case of
-     * its own name and stays triaged.
+     * Renaming Work to Box's name, a folder of Browse, is a duplicate that says nothing of Triage. Drafts can be renamed to
+     * another case of its own name and stays triaged.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
@@ -1057,9 +1057,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Adding a folder, or renaming "Existing", to 250 of U+FB2C (750 code points in NFC) fails with the too-long error, and to
-     * 100 of U+FDFA (a 3300-byte name key) with the name key error, and to a name holding a NUL with the control character error,
-     * which PostgreSQL would otherwise refuse as a raw `SQLException`. "Existing" keeps its name.
+     * Adding a folder and renaming "Existing" both fail for three names: 250 of U+FB2C (750 code points in NFC) with the too-long
+     * error, 100 of U+FDFA (a 3300-byte name key) with the name key error, and a name holding a NUL, which PostgreSQL would
+     * otherwise refuse as a raw `SQLException`, with the control character error. "Existing" keeps its name.
      *
      * Edge cases:
      *
@@ -1150,9 +1150,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The tree asked for nothing lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
-     * subtree are left out, and each folder's number of children is of those listed. Asked for the triaged ones, the tree lists
-     * every folder, each node carrying its triaged flag, and each number of children is of them all.
+     * By default the tree lists Archive, Solo and Work with Plans alone below Work: Drafts, Notes and Trips with its whole
+     * subtree are left out, and each folder's number of children counts only those listed. With Triaged folders requested, the
+     * tree lists every folder, each node carrying its triaged flag, and each number of children counts them all.
      *
      * Edge cases:
      *
@@ -1213,9 +1213,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The tree asked for nothing lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds
-     * no sorted asset, so the folders it leaves out add nothing. Asked for the triaged folders, the tree counts every live asset:
-     * two in Drafts, one in Trips, three in Work and four in the root.
+     * By default the tree lists Work alone, counting its one sorted asset, and the root counts one: a Triaged folder holds no
+     * sorted asset, so the folders left out add nothing. With Triaged folders requested, the tree counts every live asset: two in
+     * Drafts, one in Trips, three in Work and four in the root.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
@@ -1247,10 +1247,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The tree asked for nothing counts the sorted assets alone, what Browse finds with the triaged items hidden: one in
-     * folder1_1, folder1 and the root. Asked for the triaged folders, it counts the triaged assets too, what Browse finds with
-     * them shown: two in folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder
-     * below it.
+     * By default the tree counts only the sorted assets, as Browse finds with the triaged items hidden: one in folder1_1, folder1
+     * and the root. With Triaged folders requested, it counts the triaged assets too, as Browse finds with them shown: two in
+     * folder1_1, three in folder1 and the root. Each folder counts its own assets and those of every folder below it.
      *
      * Edge cases:
      *
@@ -1477,8 +1476,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * The folder-count statement, of the sorted assets, of those and the triaged ones, and of the triaged ones alone, explained
-     * over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
+     * The folder-count statement, for the sorted assets, for those and the triaged ones, and for the triaged ones alone,
+     * explained over an asset seeded into 5,000 copies across 500 folders, rolled back afterwards.
      *
      * Assertions:
      *
@@ -1633,7 +1632,7 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The read of Lisbon's path is cancelled at the time limit and fails with a `QueryTimeoutException`, which the results answer
+     * The read of Lisbon's path is cancelled at the time limit and fails with a `QueryTimeoutException`, which the results report
      * as a search that took too long. So does a search of Trips, which reads the folders below it first.
      */
     // Only PostgreSQL cancels a read at its time limit
@@ -1832,8 +1831,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Alpha's ancestors are Beta, its path Beta and then Alpha, alone and read with Beta's, and its folders all the way down Beta
-     * and Alpha, each once: every read stops where the cycle closes.
+     * Alpha's only ancestor is Beta; its path is Beta then Alpha, whether read alone or with Beta's; and its recursive children
+     * are Beta and Alpha, each once: every read stops where the cycle closes.
      */
     val folders = testApp.service.folder
     val alpha = folders.add("Alpha")
@@ -2044,8 +2043,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Without the second restore waiting its turn and reading the folder again, it would number the folder the first had just
-     * numbered once more, as "Trips (3)".
+     * Without the second restore waiting its turn and reading the folder again, it would renumber the folder the first had just
+     * numbered, as "Trips (3)".
      */
     val folders = testApp.service.folder
     val library = testApp.service.library
@@ -2206,7 +2205,7 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * A top-level folder named with 60 characters whose keys are 33 bytes each and 18 letters, a key of 1,998 bytes, holding an
-     * asset, deleted; a live folder renamed to the same name then.
+     * asset, deleted; then a live folder renamed to the same name.
      *
      * Assertions:
      *
@@ -2380,8 +2379,7 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An External folder whose top folder holds an empty folder of it. Both folders are in the Trash, as a write of their rows
-     * leaves them.
+     * An External folder whose top folder holds an empty folder. Both are put in the Trash by a direct write of their rows.
      *
      * Assertions:
      *
@@ -2503,7 +2501,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The sweep of them all returns. Trips is gone from the first Library and from the third, and still in the Trash of the
-     * second, whose failure is one ERROR line that names the Library. The context is the Library it was.
+     * second, whose failure is one ERROR line that names the Library. The context Library is unchanged.
      *
      * Edge cases:
      *
@@ -2555,8 +2553,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Each of the three sweeps runs as many statements, none of them a batch, which would run one for each of its rows: the
-     * tree's turn, which imports and moves wait for, is held while they run.
+     * Each of the three sweeps runs the same number of statements, none of them a batch, which would run one per row: the tree's
+     * turn, which imports and moves wait for, is held while they run.
      */
     val folders = testApp.service.folder
     def sweeping(tree: List[Folder]): Seq[StatementCall] = {
@@ -2588,8 +2586,8 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * They are an asset's folder, a folder's parent, the destinations of a Watch folder and of an Import, and the top folder of
-     * an External folder: those `FolderDao.getSpent` asks before a folder is deleted. A new reference to a folder fails here, and
-     * has to be asked there, rather than fail the sweep.
+     * an External folder: those `FolderDao.getSpent` checks before a folder is deleted. A new reference to a folder fails here,
+     * and must be checked there, rather than fail the sweep.
      */
     val keys = testApp.dataSourceType match {
       case Const.DbEngineName.POSTGRES =>
@@ -2665,8 +2663,8 @@ import altitude.core.util.SearchQuery
   }
 
   /**
-   * The live children of the folder, Triaged folders among them, sorted by name, as the folder tree asked for every folder has
-   * them; none for a folder not in it
+   * The live children of the folder, including Triaged folders, sorted by name, as in the folder tree with every folder; none for
+   * a folder not in it
    */
   private def childrenOf(folderId: String): List[Folder] = {
     def find(node: Folder): Option[Folder] =

@@ -151,7 +151,7 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
      *
      * Assertions:
      *
-     * The extraction of the missing one is an IOException, and that of each other has no metadata, as before its import goes on.
+     * Extracting the missing one is an IOException, and each other one yields no metadata, so its import goes on.
      */
     val metadata = testApp.service.metadataExtractor
     val staging = testApp.service.staging
@@ -172,12 +172,12 @@ import altitude.core.util.{ CaptureDateInputs, CaptureDateResolver, GeoLocationR
      *
      * Assertions:
      *
-     * The extraction fails as of a file that cannot be read wherever it came to the failure, and has the file's whole metadata
-     * where it was done before: never a part of it.
+     * An extraction that reaches the failure fails as for an unreadable file, and one that finishes before it has the file's
+     * whole metadata, never a part of it.
      *
      * Edge cases:
      *
-     * The GIF's reader goes on past the failure, and would give what it had by then.
+     * The GIF's reader goes on past the failure and would return what it had by then.
      */
     for (name <- List("images/cactus.jpg", "images/3.png", "images/2.gif")) {
       val file = testApp.service.staging.stage(IntegrationTestUtil.getImportAsset(name).bytes)

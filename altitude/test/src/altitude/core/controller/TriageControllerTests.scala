@@ -160,8 +160,8 @@ import altitude.core.util.TriageSubset
     """<span class="todo-badge" data-triage-todo="([^"]*)"><i class="fas ([^"]*)" aria-hidden="true"></i>\s*([^<]*)</span>""".r
 
   /**
-   * The TODO row that opens `html`, a route's entry, or that opens the metadata in it, a cell: its badges. None when the markup
-   * holds no TODO row; a row anywhere else, with any attribute but its class, or holding more than badges, a label too, fails.
+   * The badges of the TODO row that opens `html` (a route's entry) or the metadata in it (a cell). None when the markup holds no
+   * TODO row; a row anywhere else, with any attribute but its class, or holding anything but badges, even a label, fails.
    */
   private def todoRowOf(html: String): Option[List[Badge]] =
     if (!html.contains("triageTodos") && !html.contains("todo-badge")) None
@@ -388,13 +388,13 @@ import altitude.core.util.TriageSubset
      * A logged-in user's repository with the folder "Trips", the Location "Beach", an unnamed person and three triaged assets:
      * one with every Triage to-do, one in Trips and Beach with no Date Taken, and one in Trips and Beach with a Date Taken. A
      * sorted asset with the unnamed person's Face in the root folder, a recycled triaged asset with every to-do, and a triaged
-     * asset of another Library. Their TODO rows asked for at once, with an unknown ID and one of the IDs twice.
+     * asset of another Library. Their TODO rows are requested together, with an unknown ID and one of the IDs twice.
      *
      * Assertions:
      *
      * The answer, read in one call, holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the
-     * order of the IDs, and nothing else. The entry of an asset with to-dos holds its TODO row, the very markup its cell in
-     * Triage's results has. The entry of any other is an empty placeholder: no TODO row and nothing else.
+     * order of the IDs, and nothing else. The entry of an asset with to-dos holds its TODO row, with the same markup as in its
+     * cell in Triage's results. The entry of any other is an empty placeholder: no TODO row and nothing else.
      *
      * Edge cases:
      *
@@ -455,9 +455,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The 500 are answered an entry each. The 501 are refused with a 400 in plain text saying at most 500 are taken. A request
-     * with no `assetIds`, one whose `assetIds` is no array, one with an entry that is no UUID, a body that is no JSON, and a form
-     * are each refused with a 400 in plain text.
+     * The 500 each get an entry. The 501 are refused with a 400 in plain text saying at most 500 are taken. A request with no
+     * `assetIds`, one whose `assetIds` is not an array, one with a non-UUID entry, a body that is not JSON, and a form are each
+     * refused with a 400 in plain text.
      */
     testContext.persistRepository()
     login()
@@ -497,7 +497,7 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The Guest is answered 403 in plain text. The User is answered the asset's TODO row, with its four badges.
+     * The Guest gets a plain-text 403. The User gets the asset's TODO row, with its four badges.
      */
     val library = testContext.persistRepository()
     val asset = triagedWithFaceOf(testApp.service.person.addPerson(Person()))
@@ -908,8 +908,8 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * A description is a plain-text 409 saying that a description's results are not acted on as a whole. An unknown subset, a
-     * blank description, a description beside a subset, a field that is no string and a body that is empty or no JSON object are
-     * each a plain-text 400. No refusal sorts an asset: both stay in triage.
+     * blank description, a description beside a subset, a non-string field and a body that is empty or not a JSON object are each
+     * a plain-text 400. No refusal sorts an asset: both stay in triage.
      */
     testContext.persistRepository()
     login()
@@ -1012,8 +1012,8 @@ import altitude.core.util.TriageSubset
      * Edge cases:
      *
      * The asset in no folder and an ID no asset has are excluded too, which changes nothing: the search matches neither. An
-     * Exclusion that is no UUID, alone or beside one that is, and a list in place of text are each a plain-text 400 that sorts
-     * nothing, rather than a sort that takes what was to stay. An empty field excludes nothing.
+     * Exclusion that is not a UUID, alone or beside one that is, and a list in place of text are each a plain-text 400 that sorts
+     * nothing, rather than sorting what was meant to stay. An empty field excludes nothing.
      */
     testContext.persistRepository()
     login()

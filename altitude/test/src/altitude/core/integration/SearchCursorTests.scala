@@ -39,8 +39,8 @@ import altitude.core.util.*
   }
 
   /**
-   * Rewrites when the asset was last updated: the earlier its import, the later, so the order is the import times' reversed, with
-   * their ties, and a sort that read the one for the other would show
+   * Rewrites when the asset was last updated: the earlier its import, the later the update. The order is the import order
+   * reversed, with its ties, so a sort that confused the two would show
    */
   private def updateAfterImport(assetId: String, importedAt: OffsetDateTime): OffsetDateTime = {
     val pivot = OffsetDateTime.parse("2026-10-01T00:00:00Z")
@@ -268,8 +268,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Sorted by file name and walked two to a page by cursor, they come in that order on both engines, which is the order
-     * `SortKey.of` sorts the names in memory; descending walks the reverse.
+     * Sorted by file name and walked two to a page by cursor, they come in that order on both engines, which is the order in
+     * which `SortKey.of` sorts the names in memory; descending walks the reverse.
      *
      * Edge cases:
      *
@@ -949,11 +949,12 @@ import altitude.core.util.*
      *
      * A group is ordered by the first capture of every frame carrying its Sequence, the trash's included, so the recycle moves
      * nothing: the group goes on with its last frame, the 10:30 Sequence follows, and no frame already shown comes back. A page
-     * opening on a group continued says so, with its count down by one.
+     * that opens on a continued group says so, with its count down by one.
      *
      * Edge cases:
      *
-     * A Sequence the anchor's frames left altogether moves on to the groups after it, with its frames in No sequence.
+     * When all of the anchor's frames have left their Sequence, the walk moves on to the groups after it, with those frames in No
+     * sequence.
      */
     val sort = SearchSort(FieldConst.Asset.ORIGINAL_CREATED_AT, SortDirection.ASC)
     val grouping = SearchGrouping(GroupBy.Sequence)
@@ -1077,8 +1078,8 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * Every asset scores no Relevance, so grouped by Location and by Date Taken the walk follows the tiebreakers alone: the
-     * newest capture with the undated last, then the ID.
+     * No asset has any Relevance, so grouped by Location and by Date Taken the walk follows the tiebreakers alone: the newest
+     * capture with the undated last, then the ID.
      */
     val assets = fixture()
     val nothing = assets.map(_.id -> 0).toMap

@@ -16,7 +16,7 @@ import altitude.core.util.ImageUtil
 
   Loader.load(classOf[opencv_java])
 
-  /** The image's pixels by row, a one-channel image */
+  /** The pixels of a one-channel image, by row */
   private def pixels(image: Mat): Seq[Seq[Int]] =
     (0 until image.rows).map(row => (0 until image.cols).map(col => image.get(row, col)(0).toInt))
 

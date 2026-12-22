@@ -68,7 +68,7 @@ import altitude.core.util.Util
   private def external(dir: Path, name: String = "Archive"): ExternalFolder =
     externalFolders.add(ExternalFolderSpec(name, dir.toString))
 
-  /** [[external]], added by the account, whose it is then */
+  /** [[external]], added by the account, which then owns it */
   private def externalOf(owner: User, dir: Path = directory(), name: String = "Archive"): ExternalFolder =
     RequestContext.account.withValue(Some(owner))(external(dir, name))
 
@@ -180,14 +180,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder "Archive", a file in its directory, and a path of one byte more than the path rule takes.
+     * An External folder "Archive", a file in its directory, and a path one byte longer than the path rule allows.
      *
      * Assertions:
      *
-     * An add and an edit with no path, a relative, missing or too long one, one with a control character, as a line break that
-     * would start a line of the log, or a file's, are refused with the reason on the path's field; with a blank name, one over a
-     * folder's length or one with a control character, on the name's. Nothing is added, no folder either, and the External folder
-     * keeps its name and path.
+     * An add and an edit are refused with the reason on the path's field where the path is empty, relative, missing, too long, a
+     * file's, or has a control character, such as a line break that would start a line of the log; and on the name's where the
+     * name is blank, over a folder's length or has a control character. Nothing is added, not even a folder, and the External
+     * folder keeps its name and path.
      *
      * Edge cases:
      *
@@ -238,8 +238,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A refused path and a taken name are both named. An edit under the External folder's own name is taken. A folder below the
-     * top level that has the name keeps it from nobody.
+     * A refused path and a taken name are both named. An edit under the External folder's own name is accepted. A folder below
+     * the top level does not reserve its name.
      */
     val dir = directory()
     val archive = external(dir)
@@ -311,13 +311,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * In the first Library, an External folder on the same directory, its subdirectory or its parent is refused on the path's
-     * field, naming "Archive". In the second, one on the same directory is taken, and one of its own on the subdirectory is then
-     * refused, naming the second Library's alone.
+     * field, naming "Archive". In the second, one on the same directory is accepted, and one of its own on the subdirectory is
+     * then refused, naming the second Library's alone.
      *
      * Edge cases:
      *
-     * A path reaching any of these through a symbolic link is refused the same way. A sibling of the directory is taken, and an
-     * edit that moves it onto the directory refused. An edit of "Archive" is not refused for its own path.
+     * A path reaching any of these through a symbolic link is refused the same way. A sibling of the directory is accepted, and
+     * an edit that moves it onto the directory is refused. An edit of "Archive" is not refused for its own path.
      */
     val parent = directory("parent")
     val shown = Files.createDirectory(parent.resolve("shown"))
@@ -420,7 +420,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Without the property the temp folder is no directory of the app's, and both are added in it.
+     * Without the property the temp folder is not one of the app's own directories, and both are added in it.
      */
     val temp = directory("temp")
     val List(photos, inbox) = List("photos", "inbox").map(name => Files.createDirectory(temp.resolve(name))): @unchecked
@@ -458,7 +458,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * An External folder on the second path to either directory, to its subdirectory or to its parent is refused on the path's
-     * field, in the words of what it overlaps. An edit of "Archive" that gives its own directory by the second path is taken.
+     * field, in the words of what it overlaps. An edit of "Archive" that gives its own directory by the second path is accepted.
      */
     val (parent, otherParent) = (directory("parent"), directory("other-parent"))
     val watched = Files.createDirectory(parent.resolve("watched"))
@@ -488,8 +488,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * The Watch folder "Phone sync", on a directory that never answers where it really is, and an External folder "Archive". The
-     * services of the test wait for a directory for a moment, or for long enough to look at what is written.
+     * The Watch folder "Phone sync", on a directory that never answers with its real path, and an External folder "Archive". The
+     * test's services wait for a directory only a moment, or long enough to check what is written.
      *
      * Assertions:
      *
@@ -618,8 +618,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The suite's Admin edits the name and the path of the first: its top folder is the same folder under the new name, and it is
-     * on the new path, with no reason, the editor's.
+     * The suite's Admin edits the name and the path of the first: its top folder is the same folder under the new name, and it
+     * has the new path, no reason and the editor as its owner.
      *
      * Edge cases:
      *
@@ -693,8 +693,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each add waits for the change of its account and is then refused, the act of an account that is no active Admin any more:
-     * there is no External folder and no folder of one.
+     * Each add waits for the change of its account and is then refused, as its account is no longer an active Admin: no External
+     * folder or folder of one is added.
      *
      * Edge cases:
      *
@@ -732,10 +732,10 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The other Library's is not among them, though it shows the first one's directory. Paused, the second is paused and no more
-     * unavailable, and resumed it is available until a scan finds its directory missing again. The one on hold is unavailable
-     * while its directory is missing, paused once it is paused, and on hold again once it is resumed. With no External folder
-     * there is no status.
+     * The other Library's is not among them, though it shows the first one's directory. Once paused, the second is no longer
+     * unavailable, and once resumed it is available until a scan finds its directory missing again. The one on hold is
+     * unavailable while its directory is missing, paused once it is paused, and on hold again once it is resumed. With no
+     * External folder there is no status.
      */
     externalFolders.statuses() shouldBe empty
 
@@ -797,8 +797,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The resume waits for the edit and then decides on the row as the edit left it: unpaused, and the editor's, not the resuming
-     * Admin's.
+     * The resume waits for the edit and then decides on the row as the edit left it: unpaused, and owned by the editor, not the
+     * resuming Admin.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val (owner, editor) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -860,8 +860,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The demotion commits and the edit is refused, the act of an account that is no Admin any more: the External folder and its
-     * top folder are as they were.
+     * The demotion commits and the edit is refused, as its account is no longer an Admin's: the External folder and its top
+     * folder are as they were.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val archive = external(directory())
@@ -896,10 +896,10 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The acting Admin's own is left as it was. A paused one, once resumed by the acting Admin, is theirs, and the other
-     * Library's stays paused and its owner's. Paused again by the acting Admin it is paused with no reason, an Admin's pause, and
-     * resumed again it stays theirs. The other Library's stays paused also once its owner is reactivated, and resumed then, it is
-     * its owner's. An ID of no External folder is not found by a pause, a resume or a read.
+     * The acting Admin's own is left as it was. A paused one becomes the acting Admin's once they resume it, and the other
+     * Library's stays paused and its owner's. Paused again by the acting Admin, it has no reason, as with any Admin's pause, and
+     * resumed again it stays theirs. The other Library's stays paused even once its owner is reactivated, and resumed then, it
+     * stays its owner's. A pause, a resume or a read of an unknown ID is not found.
      */
     val users = testApp.service.user
     val secondLibrary = addLibrary()
@@ -958,8 +958,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Both commit each time. The first is the editor's and not paused, since the demotion finds it theirs no more. The second is
-     * the editor's, and paused as the demotion left it, with no reason, since its owner can own it now.
+     * Both commit each time. The first is the editor's and not paused, since by then it is no longer the demoted Admin's. The
+     * second is the editor's, and paused as the demotion left it, with no reason, since its owner can own it now.
      */
     val List(firstOwner, secondOwner, demoter) = List.fill(3)(testContext.persistAdmin()): @unchecked
     val (first, second) = (externalOf(firstOwner, name = "First"), externalOf(secondOwner, name = "Second"))
@@ -989,7 +989,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * The delete holds no External folder while it waits for an asset, nor does its lock of the Admins stop the edit's share lock
-     * of its editor, one of them.
+     * of its editor, who is one of them.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val (owner, deleter) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -1115,12 +1115,11 @@ import altitude.core.util.Util
      *
      * Each of Archive's three folders refuses, in the same words: a move of the assets into it, picked or as a whole search, and
      * into a new folder in it; and an Import into it, an upload's or another. A Watch folder is refused it as its destination on
-     * the destination's field, on an add and on an edit, in words of its own that name it as an import destination. No row
-     * changes.
+     * the destination's field, on an add and on an edit, in its own words for an import destination. No row changes.
      *
      * Edge cases:
      *
-     * A move of no asset of the Library is refused for its destination all the same.
+     * Even a move that names no asset of the Library is refused for its destination.
      */
     val library = testApp.service.library
     val archive = archiveOfThree()
@@ -1439,9 +1438,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The tree a move's folder is chosen from has the root folder with Trips and its Lisbon alone, and Drafts where triaged
-     * assets are in scope, and so do the options of a field that picks a destination, typed or not, but for Drafts. The
-     * explorer's tree has Archive's folders too, and the options of a field to search in offer them, which hold an asset.
+     * The tree a move's folder is chosen from has only the root folder, Trips and its Lisbon, and Drafts where triaged assets are
+     * in scope. The options of a field that picks a destination, typed or not, are the same without Drafts. The explorer's tree
+     * has Archive's folders too, and the options of a field to search in offer them, as they hold an asset.
      *
      * Edge cases:
      *

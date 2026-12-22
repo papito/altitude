@@ -90,7 +90,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * `triaged=false` reads as none does. A `triaged` that is no boolean is a 400.
+     * `triaged=false` is treated like no `triaged`. A non-boolean `triaged` is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -138,7 +138,7 @@ import altitude.core.util.Util
      * Setup:
      *
      * A Library with four External folders: Archive, whose directory is available, with 2026 in it and Lisbon in that; Backup,
-     * whose directory a scan found gone; Camera, paused because its owner is no Admin any more; and Drive, on a Removal hold.
+     * whose directory a scan found gone; Camera, paused because its owner is no longer an Admin; and Drive, on a Removal hold.
      * Beside them Trips, a folder of the Library's own, and an Admin, a User with no Permission and a Guest of the Library,
      * logged in.
      *

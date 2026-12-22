@@ -138,13 +138,13 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
   }
 
   /**
-   * An External folder of the context Library on a fresh, empty directory of its own, which goes as the tests end. It is the
-   * context account's, or a new Admin's where that is none, since only an Admin may own one.
+   * An External folder of the context Library on a fresh, empty directory, deleted when the tests end. Its owner is the context
+   * account, or a new Admin if that account is not one, since only an Admin may own one.
    */
   def addExternalFolder(name: String): ExternalFolder = {
     val directory = Files.createTempDirectory("altitude-external-folder")
     directory.toFile.deleteOnExit()
-    // Added past the test context, which answers its one account only while there is one
+    // Added without the test context, which can return its account only while it has just one
     val owner =
       if (RequestContext.getAccount.accountType == AccountType.Admin) RequestContext.getAccount
       else testApp.service.user.add(testContext.makeAdminUser(), TestContext.USER_PASSWORD)
@@ -153,11 +153,11 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
   }
 
-  /** As many assets of the External folder, each of a random image in its directory, which goes as the tests end */
+  /** This many assets of the External folder, each from a random image in its directory, deleted when the tests end */
   def addExternalAssets(externalFolder: ExternalFolder, count: Int): List[Asset] =
     importImages(externalFolder, List.fill(count)(s"${UUID.randomUUID}.png"))
 
-  /** One such asset, of an image in the directory `below` the External folder's, which is made for it, or in its own with none */
+  /** One such asset, from an image in the new directory `below` the External folder's, or directly in the folder's if empty */
   def addExternalAsset(externalFolder: ExternalFolder, below: String = ""): Asset = {
     val directory = Files.createDirectories(Path.of(externalFolder.path, below))
     if (below.nonEmpty) directory.toFile.deleteOnExit()
@@ -174,7 +174,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /**
    * How many lines starting with `prefix` the logger of `source` writes at DEBUG while the block runs, the server's requests
-   * included: what a test counts a service's calls by. Meanwhile its lines go to the count alone, not on to the console.
+   * included. Tests count a service's calls with it. Meanwhile its lines are only counted, not printed to the console.
    */
   def debugLinesDuring(source: Class[?], prefix: String)(block: => Unit): Int = {
     val logger = LoggerFactory.getLogger(source).asInstanceOf[Logger]
@@ -208,7 +208,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   private val rowEntry = """(?s)<template data-app-asset-id="([^"]*)">(.*?)</template>""".r
 
-  /** An answer of rows of cells: its entries in order, each its asset's ID and what it holds; the answer holds nothing else */
+  /** The entries of an answer with rows of cells, in order, each as its asset's ID and content; the answer must hold nothing else */
   def rowEntriesOf(answer: requests.Response): List[(String, String)] = {
     answer.statusCode shouldBe 200
     answer.headers("content-type").head should include("text/html")
@@ -259,7 +259,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /**
    * Loads `path`, a full page of `repo`, with `other` recorded as the user's last active Library beforehand: the page answers 200
-   * and records `repo`, a write of the account, and a reload of it writes nothing
+   * and records `repo` by writing the account, and a reload writes nothing
    */
   def assertPageRecords(host: String, user: User, path: String, repo: Repository, other: Repository): Unit =
     withClue(s"[$path]: ") {
@@ -279,7 +279,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
    * reports as a broken connection, not as the answer.
    *
    * @param declaredLength
-   *   the `Content-Length` the request states, which need not be what is sent; none sends the body chunked
+   *   the `Content-Length` the request states, which need not match what is sent; without one the body is chunked
    * @param body
    *   what is sent of the body, in pieces of 8 KB, a chunk each when the body is chunked
    */

@@ -85,7 +85,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The read by IDs returns the first asset alone, and so does a query by the same IDs.
+     * The read by IDs returns only the first asset, and so does a query by the same IDs.
      */
     val asset = testContext.insertAsset()
     testContext.insertAsset()
@@ -165,11 +165,11 @@ import altitude.core.util.Util
   }
 
   /**
-   * Runs `f` in a write transaction over a temporary table of two text columns, which goes in that transaction: a temporary table
-   * is its connection's, and a drop in a transaction of its own may run on another pooled connection, leaving it and its rows to
-   * the next borrower. PostgreSQL drops it at the commit (`ON COMMIT DROP`) and undoes it at a rollback, where a failed statement
-   * leaves the transaction able to run nothing else; SQLite drops it after `f`, its transaction still open after a failed
-   * statement, and undoes the creation at a rollback.
+   * Runs `f` in a write transaction over a temporary table of two text columns, which is dropped in that transaction: a temporary
+   * table belongs to its connection, and a drop in a transaction of its own may run on another pooled connection, leaving it and
+   * its rows to the next borrower. PostgreSQL drops it at the commit (`ON COMMIT DROP`) and undoes it at a rollback, where a
+   * failed statement leaves the transaction able to run nothing else; SQLite drops it after `f`, its transaction still open after
+   * a failed statement, and undoes the creation at a rollback.
    */
   private def withPairTable[T](f: => T): T =
     testApp.txManager.withTransaction {
@@ -270,7 +270,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The `NotFoundException` names the table and the field read by, and not the address.
+     * The `NotFoundException` names the table and the lookup field, but not the address.
      */
     val email = s"nobody.${Util.randomStr(8)}@example.com"
     val error = intercept[NotFoundException] {
@@ -291,8 +291,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each read fails with a `NotFoundException` whose message for people is the table's own, not the fixed fallback, and names
-     * neither the table nor the ID.
+     * Each read fails with a `NotFoundException` whose user-facing message is specific to the table, not the fixed fallback, and
+     * names neither the table nor the ID.
      */
     val id = UUID.randomUUID.toString
     val daos: List[BaseDao[?]] = List(
@@ -328,8 +328,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The failure is a violation of `asset_01` on its columns, whether read from the failed statement's exception or from the
-     * driver's own, its cause. It is no violation of another index, nor of `asset_01` named with its columns in another order or
-     * one of them alone.
+     * driver's own, its cause. It is not a violation of another index, nor of `asset_01` with its columns in another order or
+     * with only one of them.
      */
     val first = testContext.makeAsset()
     testApp.txManager.withTransaction(testApp.DAO.asset.add(first))
@@ -361,8 +361,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Built rather than caused: no schema of the suite has such an index, and a table created for the test would change the
-     * schema under every pooled connection of the suite's shared database.
+     * The failure is built rather than caused: no schema of the suite has such an index, and a table created for the test would
+     * change the schema under every pooled connection of the suite's shared database.
      */
     val driver = new SQLiteException(
       "[SQLITE_CONSTRAINT_UNIQUE] A UNIQUE constraint failed (UNIQUE constraint failed: index 'scratch_01')",
@@ -385,7 +385,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The failure is no unique violation, so no write reports it as a duplicate.
+     * The failure is not a unique violation, so no write reports it as a duplicate.
      *
      * Edge cases:
      *
@@ -495,7 +495,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each stamp, read as stored, has at most six digits of a second, so SQLite stores the moment PostgreSQL would.
+     * Each stamp, read as stored, has at most six fractional digits, so SQLite stores the moment PostgreSQL would.
      */
     val account = testContext.user
     val asset = testContext.persistAsset()

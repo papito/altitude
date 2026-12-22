@@ -69,8 +69,9 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Locations Rome (in the Italy category), Sydney and an empty one. Two assets on one Paris point, a pointless asset in Rome,
-     * another in Rome and Sydney, a London asset also in Rome, and a pointless asset added to Sydney and removed again.
+     * Locations Rome (in the Italy category), Sydney and an empty one. Two assets on one Paris point, an asset without a point in
+     * Rome, another in Rome and Sydney, a London asset also in Rome, and an asset without a point added to Sydney and removed
+     * again.
      *
      * Assertions:
      *
@@ -239,8 +240,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Two assets in Paris, and a pointless one seeded into 5,000 copies, one in ten geotagged. The cells statement over a Paris
-     * viewport, and the grid's capped count scoped to the same box.
+     * Two assets in Paris, and one without a point seeded into 5,000 copies, one in ten geotagged. The cells statement over a
+     * Paris viewport, and the grid's capped count scoped to the same box.
      *
      * Assertions:
      *
@@ -392,7 +393,7 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A Trips folder with a Paris asset that is also in Rome, an unrelated asset in Tokyo, and a pointless asset in Rome.
+     * A Trips folder with a Paris asset that is also in Rome, an unrelated asset in Tokyo, and an asset without a point in Rome.
      *
      * Assertions:
      *

@@ -74,7 +74,7 @@ import altitude.core.models.Shortcuts.Id
      *
      * Assertions:
      *
-     * Both are refused with the editor's words, which name the screen and what the fixed shortcut does; both keep their defaults.
+     * All three are refused and keep their defaults. The Crop tool's refusal names the screen and what the fixed shortcut does.
      */
     val crop = intercept[ValidationException](shortcuts.change(accountId, Id.CROP_TOOL, "enter"))
     crop.message shouldBe "“Saves edits when no button or link has focus” already uses Enter in Edit panel."
@@ -128,7 +128,7 @@ import altitude.core.models.Shortcuts.Id
      * Assertions:
      *
      * Undo takes the alias by a swap, which gives Redo Undo's keys and drops the alias: the page's keys list both of Redo's keys
-     * before and one after. Keys out of the form, Esc among them, are refused, as are a shortcut's own keys.
+     * before and one after. Keys not in the registry's format, Esc among them, are refused, as are a shortcut's own keys.
      */
     shortcuts.keysOf(accountId).toBrowserJson(Id.REDO).arr.map(_.str).toSet shouldBe Set("mod shift z", "mod y")
 
@@ -187,12 +187,12 @@ import altitude.core.models.Shortcuts.Id
      * Setup:
      *
      * The account's column holds an unknown shortcut, keys of another form, a default, two changes to one key on one screen, and
-     * a value that is no text; then text that is no JSON.
+     * a non-text value; then text that is not JSON.
      *
      * Assertions:
      *
      * Of the two clashing changes, only that of the shortcut first in the registry is read; everything else is dropped. Text that
-     * is no JSON reads as the defaults.
+     * is not JSON reads as the defaults.
      */
     val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
     def store(json: String): Unit =

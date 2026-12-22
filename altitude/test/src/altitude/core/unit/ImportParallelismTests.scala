@@ -112,7 +112,7 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Assertions:
      *
-     * It takes the 4 threads half the memory affords beside the shared models.
+     * It takes the 4 threads that half the memory affords beside the shared models.
      */
     // (4096 MB - 384 MB - 1216 MB) / 512 MB, rounded down
     ImportParallelism.resolve(AUTOMATIC, 24, 8 * GB, NO_CAP) shouldBe
@@ -280,7 +280,7 @@ import altitude.core.util.ImportParallelism.Resolution
      *
      * Assertions:
      *
-     * The cap is 6, and no cap for the empty config.
+     * The cap is 6, and the empty config has none.
      */
     ImportParallelism.configuredCap(ConfigFactory.parseString(s"$CAP_KEY=6")) shouldBe 6
     ImportParallelism.configuredCap(ConfigFactory.parseString("")) shouldBe NO_CAP

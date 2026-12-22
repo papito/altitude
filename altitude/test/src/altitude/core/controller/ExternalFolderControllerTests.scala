@@ -57,7 +57,7 @@ import altitude.core.models.Settings
 import altitude.core.util.Sha256
 import altitude.core.util.Util
 
-/** The External folder routes: the form, the dialog of one in each of its states, what an Admin decides on a hold, the delete */
+/** The External folder routes: the form, the dialog in each of its states, an Admin's decisions on a hold, the delete */
 @DoNotDiscover class ExternalFolderControllerTests extends ControllerTestCore {
 
   private val F = Api.Field.ExternalFolder
@@ -120,9 +120,9 @@ import altitude.core.util.Util
   }
 
   /**
-   * What the History dialog shows, as its reads and its confirmations send it: opened from the External folder `home`, or from
-   * the root folder's ⋯ menu where it is empty, of its history alone or of the whole Library's (`all`), of the kinds and on the
-   * days given, in the order the dialog writes them
+   * What the History dialog shows, as its reads and confirmations send it, in the dialog's own order: opened from the External
+   * folder `home`, or from the root folder's ⋯ menu if empty; its history alone or the whole Library's (`all`); the given kinds
+   * and days
    */
   private def historyState(
       home: String,
@@ -134,7 +134,7 @@ import altitude.core.util.Util
       ExternalHistoryKind.values.toList.filter(kinds.contains).map(F.KIND -> _.dbValue) ++
       from.map(F.FROM -> _.toString) ++ to.map(F.TO -> _.toString)
 
-  /** What a History dialog or its list carries of what it shows, which its confirmations send ([[historyState]]) */
+  /** The state that a History dialog or its list carries, which its confirmations send ([[historyState]]) */
   private def historyStateIn(page: String): List[(String, String)] =
     """data-app-history-state="([^"]*)"""".r
       .findFirstMatchIn(page)
@@ -146,7 +146,7 @@ import altitude.core.util.Util
   private def queryOf(fields: List[(String, String)]): String =
     fields.map((field, value) => s"$field=${URLEncoder.encode(value, StandardCharsets.UTF_8)}").mkString("&")
 
-  /** What a page says in the answer, as it is read: its tags out, each run of spaces one */
+  /** The answer's text as a reader sees it: without tags, each run of spaces collapsed */
   private def textOf(response: requests.Response): String =
     response.text().replaceAll("<[^>]*>", "").replace("&#x27;", "'").replaceAll("\\s+", " ")
 
@@ -188,11 +188,11 @@ import altitude.core.util.Util
   private def assetAt(externalFolder: ExternalFolder, relPath: String): Asset =
     testApp.service.asset.getById(testContext.externalMemory(externalFolder).find(_.relPath == relPath).flatMap(_.assetId).get)
 
-  /** Sets how many files the scans remove unasked, in both instances: the server's scans, and the suite's own */
+  /** Sets how many files the scans remove without asking, in both the server's instance and the suite's */
   private def limit(files: Int): Unit = for (app <- List(App.altitude, testApp))
     app.settings.save(Map(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT -> files.toString))
 
-  /** Deletes the files, with as many scans as take them for gone, or put them on hold */
+  /** Deletes the files, then scans until they count as gone or are put on hold */
   private def lose(externalFolder: ExternalFolder, files: String*): Unit = {
     files.foreach(file => Files.delete(Path.of(externalFolder.path, file)))
     for (_ <- 1 to 2) scan(externalFolder)
@@ -203,11 +203,11 @@ import altitude.core.util.Util
   private case class Asked(externalFolderId: String, entryId: String, assetId: String, shown: String = "what was shown")
 
   /**
-   * A route of the External folders by its method and its path in the Library, with the fields it sends of what is [[Asked]]: in
-   * its body where it is a PUT or a POST, else in its query. It names the External folder, the entry, both or neither. `inWindow`
-   * is its answer to an Admin of a deleted External folder within its Recovery window, asked with the entry of its deletion, its
-   * asset and what was not shown, while another External folder holds its path. `whenGone` is its answer once that External
-   * folder is purged and its row is gone, which its history alone names then.
+   * An External folder route: its method, its path in the Library and the fields of [[Asked]] it sends, in the body of a PUT or a
+   * POST, else in the query. It names the External folder, the entry, both or neither. `inWindow` is its answer to an Admin about
+   * a deleted External folder within its Recovery window, asked with the entry of its deletion, its asset and something that was
+   * not shown, while another External folder holds its path. `whenGone` is its answer once that External folder is purged and its
+   * row is gone, when only its history still names it.
    */
   private case class ExternalRoute(
       method: String,
@@ -220,7 +220,7 @@ import altitude.core.util.Util
     def names: Boolean = namesFolder || namesEntry
   }
 
-  /** Every route of the External folders, a confirmation of Purge now and Purge now in each way the page asks them */
+  /** Every External folder route, with Purge now and its confirmation in each way the page requests them */
   private lazy val externalRoutes: List[ExternalRoute] = {
     def folder(asked: Asked) = List(F.EXTERNAL_FOLDER_ID -> asked.externalFolderId)
     def entry(asked: Asked) = folder(asked) :+ (F.ENTRY_ID -> asked.entryId)
@@ -229,9 +229,9 @@ import altitude.core.util.Util
     // folder's Restore and Purge now are offered
     def history(asked: Asked) = historyState(asked.externalFolderId)
     def ofAll(asked: Asked) = historyState(asked.externalFolderId, all = true)
-    // A directory of its own, which an add or an edit would take
+    // A separate directory, which an add or an edit would accept
     def form = List(F.NAME -> "Another", F.PATH -> directory().toString)
-    // As the Library's history asks it of the deleted External folder that the entry of its deletion stands for
+    // As the Library's history requests it for a deleted External folder, through the entry of its deletion
     def ofDeleted(asked: Asked) = entry(asked) ++ ofAll(asked) :+ (F.DELETED -> "true")
     List(
       ExternalRoute("GET", "dialogs/add", _ => Nil, namesFolder = false),
@@ -252,7 +252,7 @@ import altitude.core.util.Util
       ExternalRoute("GET", "history", history, inWindow = 200, whenGone = 200),
       ExternalRoute("GET", "history", ofAll, inWindow = 200, whenGone = 200),
       ExternalRoute("GET", "dialogs/history", folder, inWindow = 200, whenGone = 200),
-      // As the root folder's ⋯ menu opens the History dialog, with no External folder, and its reads ask
+      // The History dialog and its reads as opened from the root folder's ⋯ menu, with no External folder
       ExternalRoute("GET", "dialogs/history", _ => Nil, namesFolder = false, inWindow = 200),
       ExternalRoute("GET", "history", _ => historyState("", all = true), namesFolder = false, inWindow = 200),
       ExternalRoute(
@@ -263,7 +263,7 @@ import altitude.core.util.Util
         namesEntry = true,
         inWindow = 200,
         whenGone = 200),
-      // Once it is gone, each confirmation is refused as of an External folder purged already, a 409 that says so
+      // Once it is gone, each confirmation is a 409 saying that the External folder was already purged
       ExternalRoute(
         "GET",
         "dialogs/purge-now",
@@ -279,8 +279,8 @@ import altitude.core.util.Util
         inWindow = 200,
         whenGone = 409),
       ExternalRoute("GET", "dialogs/purge-now", ofDeleted, namesEntry = true, inWindow = 200, whenGone = 409),
-      // Refused as what was shown is not what it would purge, and once it is gone as purged already: the History dialog again,
-      // which says why
+      // Refused because it would purge something other than what was shown, or, once it is gone, because it was already
+      // purged: the History dialog again, which says why
       ExternalRoute(
         "PUT",
         "purge-now",
@@ -296,7 +296,7 @@ import altitude.core.util.Util
         namesEntry = true,
         inWindow = 200,
         whenGone = 200),
-      // Of the entry of its deletion, which is not read but to come back through it, so one the Library does not have is no 404
+      // The entry of its deletion only tells the History dialog where to come back, so an unknown one is not a 404
       ExternalRoute("GET", "dialogs/restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200, whenGone = 409),
       // Refused, as another holds its path: its confirmation again, which says why; once it is gone, the History dialog again
       ExternalRoute("PUT", "restore", asked => entry(asked) ++ ofAll(asked), inWindow = 200, whenGone = 200)
@@ -319,9 +319,9 @@ import altitude.core.util.Util
   }
 
   /**
-   * The External folder `name` of the context Library, of two images and a text file, whose scans removed the asset of the first,
-   * a Recoverable asset now, and then hold on to the second, as a directory whose images are all gone may be one that is away.
-   * Asked of with the entry of the removal, that asset, and what the hold shows.
+   * The External folder `name` of the context Library, with two images and a text file. Its scans removed the asset of the first,
+   * now Recoverable, and then put the second on hold, since a directory whose images are all gone may itself be away. Asked with
+   * the entry of the removal, that asset, and what the hold shows.
    */
   private def held(name: String): Asked = {
     limit(10)
@@ -336,7 +336,7 @@ import altitude.core.util.Util
   }
 
   /**
-   * The External folder `name` of the context Library, of one image, deleted; asked of with the entry of its deletion and its
+   * The External folder `name` of the context Library, with one image, deleted; asked with the entry of its deletion and its
    * asset
    */
   private def deleted(name: String): Asked = {
@@ -356,16 +356,16 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A Library with the External folder "Divorce papers" of an Admin's, whose scans removed the asset of one of its two images
-     * and hold on to the other, and "Old letters", deleted. A User who holds every Permission in the Library and a Guest of it,
-     * both logged in.
+     * A Library with an Admin's External folder "Divorce papers", whose scans removed the asset of one of its two images and put
+     * the other on hold, and "Old letters", deleted. A User who holds every Permission in the Library and a Guest of it, both
+     * logged in.
      *
      * Assertions:
      *
-     * Every route of the External folders, sent as the page sends it of either, is a 403 to both: every dialog and write of an
-     * External folder, its history and the Library's, the files of an entry, the confirmations of Purge now and of a Restore,
-     * Purge now and Restore. No answer names either External folder, its directory or a file of it, and no row of the Library
-     * changes.
+     * Every External folder route, sent as the page sends it for either folder, is a 403 to both accounts: every dialog and write
+     * of an External folder, its history and the Library's, the files of an entry, the confirmations of Purge now and of a
+     * Restore, Purge now and Restore. No answer names either External folder, its directory or a file of it, and no row of the
+     * Library changes.
      *
      * Edge cases:
      *
@@ -417,25 +417,24 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Within its Recovery window, the routes of the history answer Gone: its history and its History dialog, the files of the
-     * entry of its deletion, the confirmations of Purge now of that entry, of its asset and of Gone, and of its Restore. Purge
-     * now of what was not shown, and its Restore, as the other holds its path, are refused with why. Every other route that names
+     * Within its Recovery window, the history routes serve Gone: its history and its History dialog, the files of the entry of
+     * its deletion, the confirmations of Purge now of that entry, of its asset and of Gone, and of its Restore. Purge now of what
+     * was not shown, and its Restore, since the other holds its path, are refused with the reason. Every other route that names
      * it is a 404, as for an External folder that does not exist: its dialog, its edit and form, scan, pause, resume, read again,
-     * the decisions on a hold and their confirmations, its delete and its confirmation. Each route that names an entry is a 404
-     * for one that the Library does not have, and each route a 404 for an External folder that the Library does not have. No row
-     * of the Library changes. Once its window has ended and the daily job has purged its asset, and once Purged is purged now
-     * from elsewhere and its asset is purged, so that the rows of both are gone, the routes that name either but those of the
-     * history are a 404. The History dialog that either opened is the whole Library's, and its reads answer so. The confirmations
-     * of Purge now and of a Restore are a 409 that says it was purged already. The confirmation that was open purges nothing, and
-     * its answer is the History dialog as it was, read anew through the deletion of Purged, which says why; a Restore of Gone
-     * from the History dialog that Gone opened is answered so too, with that dialog the whole Library's, which gives the focus
-     * back to the root folder's ⋯ menu.
+     * the decisions on a hold and their confirmations, its delete and its confirmation. Each route that names an entry or an
+     * External folder is a 404 for one that the Library does not have. No row of the Library changes. Then Gone's window ends and
+     * the daily job purges its asset, and Purged is purged from elsewhere with its asset, so the rows of both are gone. Every
+     * route that names either is now a 404, except the history's. A History dialog opened from either shows the whole Library's
+     * history, as do its reads. The confirmations of Purge now and of a Restore are a 409 that says it was already purged. The
+     * confirmation that was open purges nothing, and its answer is the History dialog as it was, reread through the deletion of
+     * Purged, which says why. So is the answer to a Restore of Gone from the History dialog that Gone opened, but that dialog
+     * shows the whole Library's history and returns the focus to the root folder's ⋯ menu.
      *
      * Edge cases:
      *
-     * The files of the entry of a deletion are read still once its External folder is gone, as the history outlives it. Between
-     * the end of its window and the daily job, the confirmation of its Restore is a 409 that says why, and the Restore says it
-     * too.
+     * The files of a deletion's entry can still be read once its External folder is gone, since the history outlives it. Between
+     * the end of its window and the daily job, the confirmation of its Restore is a 409 that says why, and the Restore gives the
+     * same reason.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
@@ -508,13 +507,13 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library, and a second Library with an External folder whose scans removed the asset of one of its
-     * two images and hold on to the other, and another External folder, deleted.
+     * two images and put the other on hold, and another External folder, deleted.
      *
      * Assertions:
      *
-     * Through the first Library, every route that names an External folder or an entry of the history is a 404 when it is sent
-     * either of the second Library's, with an entry and an asset of it and what its hold shows, as for an External folder that
-     * does not exist, and no answer names it. The second Library's rows are unchanged, and the first has no External folder.
+     * Through the first Library, every route that names an External folder or an entry of the history is a 404 when sent either
+     * of the second Library's, with its entry, its asset and what its hold shows, as for an External folder that does not exist,
+     * and no answer names it. The second Library's rows are unchanged, and the first has no External folder.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val mine = testContext.repository
@@ -549,15 +548,15 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The Add form says how often the directory will be scanned. An add with no name and a relative path comes back as the form,
-     * with both errors and what was typed, and the first refused field to focus. So do a name that Scans has, and the path of the
-     * app's own data. Nothing is added by any of them. A valid add is stored as the Admin's and scanned at once. The Edit form
+     * with both errors and what was typed, and the first refused field to focus. So does an add with Scans' name or with the path
+     * of the app's own data. None of them adds anything. A valid add is stored as the Admin's and scanned at once. The Edit form
      * has what is stored. An edit that gives it another name and another directory is stored, owned by the Admin who edits it,
      * and scanned at once too.
      *
      * Edge cases:
      *
-     * The scans that follow the one of the add import the image, with nobody asking again. An edit that is refused comes back as
-     * the form of the same External folder, which is as it was.
+     * The scans after the add's import the image without another request. A refused edit comes back as the form of the same
+     * External folder, which is unchanged.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
@@ -633,13 +632,13 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Scan now answers at once that it scans. Pause pauses it, and Scan now is then a 409 saying so. Read again has the text
-     * file, which is unsupported, read again, which waits for the resume, and says so of the file without calling it failed.
-     * Resume has it scanned at once. Read again with nothing paused starts a scan too.
+     * Scan now answers at once that it scans. Pause pauses it, and Scan now is then a 409 saying so. Read again will reread the
+     * unsupported text file after the resume, and says so without calling the file failed. Resume starts a scan at once, and so
+     * does Read again when nothing is paused.
      *
      * Edge cases:
      *
-     * An action that names no External folder, or something that is no ID, is a 400.
+     * An action that names no External folder, or something that is not an ID, is a 400.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "a.png", "b.png")
@@ -782,16 +781,17 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The dialog says how many assets lost their files, that so many at once are never removed unasked, lists the files, and says
-     * until when assets that are removed can come back. Its button opens a confirmation that asks whether to remove the four and
+     * The dialog says how many assets lost their files, that so many at once are never removed without asking, lists the files,
+     * and says until when removed assets can come back. Its button opens a confirmation that asks whether to remove the four and
      * says until when they can come back, names no field to focus, and sends what was shown. One file is put back before it is
      * confirmed: nothing is removed, and the dialog comes again with the three that are gone now and says why. Confirmed anew,
-     * the three are removed, kept as Recoverable assets, the page is told that assets left, and the hold is over.
+     * the two whose files are still gone are removed and kept as Recoverable assets, and the page is told that assets left. Later
+     * scans end the hold.
      *
      * Edge cases:
      *
      * One of the files is there under another name by then, unread. Its asset is not removed, and the dialog stays to say which
-     * file was kept and why. The confirmation of what is over by now shows the dialog.
+     * file was kept and why. The confirmation of a hold that is already over shows the dialog.
      */
     limit(3)
     val repoId = loginAs(AccountType.Admin, Permissions.all)
@@ -836,7 +836,7 @@ import altitude.core.util.Util
         confirmation.text() should include("""<button type="submit" class="action-button error">""")
         (textOf(confirmation) should not).include("named person")
 
-        // Back with the time it had, as a file put back by hand has
+        // Put back with its original time, as by hand
         Files.copy(away.resolve("4.png"), dir.resolve("4.png"), StandardCopyOption.COPY_ATTRIBUTES): Unit
         val again = remove(shownIn(confirmation))
         (again.statusCode, again.headers("hx-retarget")) shouldBe (200, List("this"))
@@ -882,14 +882,14 @@ import altitude.core.util.Util
      *
      * Of Archive the dialog says that the file of 1 asset is gone, and until when an asset that is removed can come back. The
      * confirmation is of 1 asset and says until when it can come back. While Archive is paused the dialog's decision is disabled,
-     * and the removal is a 409 in words, with nothing removed. Resumed, it removes the asset and says so. Of Scans the dialog
+     * and the removal is a 409 with a message and removes nothing. Resumed, it removes the asset and says so. Of Scans the dialog
      * says that 1 file has another picture, and the confirmation that it replaces 1 asset tagging 1 named person. Accepted, the
      * hold is over, and the scan that follows refreshes the asset.
      *
      * Edge cases:
      *
-     * The message of the removal is for one asset. The confirmation of the decision that neither hold is about, as it was made
-     * meanwhile, is the dialog with the hold, which says that this part is over and not that the hold is.
+     * The removal's message is worded for one asset. Asking to confirm the decision that a hold does not need, as if it was
+     * already made, shows the dialog with the hold, which says that this part is over, not that the hold is.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "a.png")
@@ -961,7 +961,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * With no other request, and minutes before the next round of scans, the folder has the second image in the folder that
-     * mirrors its directory. The watch is no news to anybody: the dialog says nothing of how changes are noticed.
+     * mirrors its directory. The dialog does not mention how changes are noticed.
      *
      * Edge cases:
      *
@@ -1005,8 +1005,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Before the decision the dialog says that 3 files are what the scans ask for. After it one file is left on hold, which the
-     * scans would not ask about, and the dialog says that and that it waits for the Admin.
+     * Before the decision the dialog says that the scans ask about 3 or more files. After it one file is left on hold, which the
+     * scans would not ask about, and the dialog says so and that it awaits the Admin.
      *
      * Edge cases:
      *
@@ -1050,11 +1050,11 @@ import altitude.core.util.Util
      * The Delete dialog asks whether to delete it, says that its 3 assets will leave the Library, what people made of them, until
      * when a Restore from the External folder history can bring it back, after which they will be purged, and that the files in
      * the directory will not be touched, and leaves the initial focus on its close control. The delete says how many went and
-     * tells the page that assets left. The folder tree has no folder of it at once, and the files are as they were.
+     * tells the page that assets left. Its folder leaves the folder tree at once, and the files are unchanged.
      *
      * Edge cases:
      *
-     * Of one with no asset it says so, and until when it can be restored.
+     * For one with no assets it says so and until when it can be restored.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "a.png", "b.png", "c.png")
@@ -1106,14 +1106,14 @@ import altitude.core.util.Util
   private def fatesOf(entry: ExternalHistoryEntry): Map[String, ExternalHistoryFate] =
     externalFolders.entryFiles(entry.persistedId).files.map(shown => shown.file.relPath -> shown.fate).toMap
 
-  /** The entries of the history that a page has, by their IDs in their order, and how many files of an entry */
+  /** The IDs of a page's history entries, in order, and how many files of an entry it lists */
   private def entriesIn(page: String): List[String] =
     """data-app-history-entry="([^"]+)"""".r.findAllMatchIn(page).map(_.group(1)).toList
   private def filesIn(page: String): Int = """<li class="[a-z]+" tabindex="-1">""".r.findAllMatchIn(page).size
 
   /**
-   * Whether the page has, in "All", an entry of the External folder of this name and path, deleted now or not, that says what
-   * changed: its folder line, with when and who, then the words
+   * Whether the page has, in "All", an entry of the External folder with this name and path, deleted since or not: its folder
+   * line, with when and who, then what changed
    */
   private def hasEntry(page: String, name: String, path: String, what: String, isDeleted: Boolean = false): Boolean = {
     val deleted = if (isDeleted) " Deleted" else ""
@@ -1122,7 +1122,7 @@ import altitude.core.util.Util
       .isDefined
   }
 
-  /** The URL of the "Show more" of a page, as its script asks it */
+  /** The URL of the "Show more" of a page, as its script requests it */
   private def moreIn(page: String, attribute: String): Option[String] =
     s"""$attribute="([^"]+)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))
 
@@ -1158,10 +1158,10 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The dialog of Archive shows no history and no entry, and its band is Scan now, Pause, History and Edit…. History asks for
-     * the History dialog of Archive in the dialog's place, which answers with Archive's entries alone, the pause first, with who
-     * made each. The removal opens to its first 50 files by their paths, each with what became of it and why, and a "Show more"
-     * that asks for the page after the last of them, which has the one file left and no "Show more".
+     * The dialog of Archive shows no history and no entry, and its band is Scan now, Pause, History and Edit…. History replaces
+     * the dialog with Archive's History dialog, which has only Archive's entries, the pause first, with who made each. The
+     * removal opens to its first 50 files by path, each with what became of it and why, and a "Show more" for the page after
+     * them, which has the one file left and no "Show more".
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1231,25 +1231,24 @@ import altitude.core.util.Util
      *
      * An Admin logged in to a Library with the External folders "Archive", on a directory with five images, and "Other", and a
      * removal limit of 10 files. The files of two assets are deleted, one of which is in an album, is edited and has a named
-     * Person on it, and the scans remove the assets, which are Recoverable assets then. Archive was paused a minute before the
-     * removal, and after it Other was paused and Archive resumed. The History dialog opened from Archive shows the whole
-     * Library's removals, pauses and Purges now from yesterday to today.
+     * Person on it, and the scans remove the assets, which become Recoverable. Archive was paused a minute before the removal,
+     * and after it Other was paused and Archive resumed. The History dialog opened from Archive shows the whole Library's
+     * removals, pauses and Purges now from yesterday to today.
      *
      * Assertions:
      *
-     * Each of the removal's files can come back until the end of its window, with a Purge now of its own asset, and the first
-     * page has one of both. The confirmation of both, asked with what the dialog shows, asks whether to purge how many, names no
-     * field to focus, and sends what was shown and what the dialog shows. Sent with what was shown of the one asset alone,
-     * nothing is purged, and the History dialog comes back as it was, read from the newest entry that it keeps through the
-     * removal: Other's pause, then the removal, with why in the removal's entry, over its files, whose control has the focus and
-     * names why as its description, and a "Show more" of the same filter after the removal. Confirmed for the one asset, it alone
-     * is purged, the page is told so, and the History dialog comes back so again, with the Purge now first and the removal open
-     * and focused.
+     * Each of the removal's files can come back until the end of its window and has a Purge now of its own asset, and the first
+     * page has one for both. The confirmation for both, requested with the dialog's state, asks whether to purge that many, names
+     * no field to focus, and sends what was shown and the dialog's state. Sent with what was shown for only one asset, it purges
+     * nothing, and the History dialog comes back as it was, read from its newest entry through the removal: Other's pause, then
+     * the removal, with the reason in its entry above its files, whose control has the focus and the reason as its description,
+     * and a "Show more" of the same filter after the removal. Confirmed for the one asset, it purges only that one, the page is
+     * told so, and the History dialog comes back the same way, with the Purge now first and the removal open and focused.
      *
      * Edge cases:
      *
-     * The pause before the removal is not shown, nor the resume after it, which the dialog leaves out. The confirmation of what
-     * was purged already is a 409 that says why, and leaves the dialog as it is.
+     * Neither the pause before the removal nor the resume after it, which the filter excludes, is shown. The confirmation of what
+     * was already purged is a 409 that says why, and leaves the dialog as it is.
      */
     limit(10)
     val repoId = loginAs(AccountType.Admin, Permissions.all)
@@ -1283,14 +1282,14 @@ import altitude.core.util.Util
           at(s"dialogs/purge-now?${queryOf(List(F.EXTERNAL_FOLDER_ID -> archive.persistedId, F.ENTRY_ID -> removal.persistedId) ++
               assetId.map(Api.Field.ASSET_ID -> _) ++ shows)}"))
         def shownIn(confirmation: requests.Response): String = Markup.hiddenFieldsOf(confirmation.text()).toMap.apply(F.SHOWN)
-        // The confirmation's form as it sends itself, with what was shown in another
+        // Submits the confirmation's own form, with `shown` from another confirmation
         def purge(confirmation: requests.Response, shown: String) = send(
           "PUT",
           at("purge-now"),
           jsonEncoded(
             Markup.hiddenFieldsOf(confirmation.text()).map((field, value) => field -> (if (field == F.SHOWN) shown else value)))
         )
-        // The History dialog as it came back, as it was: through the removal, open and focused, and from after it on request
+        // The History dialog comes back as it was, through the removal, open and focused, with later pages on request
         def cameBackThroughRemoval(answer: requests.Response, newer: List[String]) = {
           answer.text() should include(s"""data-app-modal-title="${Const.UI.EXTERNAL_HISTORY_DIALOG_TITLE}"""")
           historyStateIn(answer.text()) shouldBe shows
@@ -1322,7 +1321,7 @@ import altitude.core.util.Util
         stale.headers.get(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase) shouldBe None
         cameBackThroughRemoval(stale, newer = List(after.persistedId))
         textOf(stale) should include("Nothing was purged.")
-        // By which the page finds the words where the dialog has closed by then
+        // The page finds the message by this attribute if the dialog has closed by then
         "data-app-refusal>[^<]+Nothing was purged".r.findFirstIn(stale.text()) should not be empty
         val filesControl = Const.ExternalHistory.filesId(removal.persistedId)
         stale.text() should include(s"""<summary id="$filesControl" aria-describedby="externalHistoryRefused">""")
@@ -1349,7 +1348,7 @@ import altitude.core.util.Util
 
   // -- The Library's history, and Restore -----------------------------------------------------------------------------------------
 
-  /** The entry of the External folder's deletion that stands, as the Library's history reads it */
+  /** The entry of the External folder's latest deletion, as the Library's history reads it */
   private def deletionOf(externalFolder: ExternalFolder): ExternalHistoryEntry =
     externalFolders
       .history(ExternalHistoryFilter.all(None), before = None)
@@ -1359,8 +1358,8 @@ import altitude.core.util.Util
       .get
 
   /**
-   * Has the External folder deleted so many days earlier than it was, and its Recoverable assets removed so much earlier, as
-   * their Recovery windows count, on SQLite as these run
+   * Backdates the External folder's deletion and the removal of its Recoverable assets, from which their Recovery windows count,
+   * by this many days, on SQLite, which these tests run on
    */
   private def deletedEarlier(externalFolderId: String, days: Int): Unit = testApp.txManager.withTransaction {
     def earlier(column: String) = s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '-$days days'), '0'), '.')"
@@ -1386,13 +1385,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The History dialog opened from Archive returns the focus to Archive's menu. Opened from the root folder's ⋯ menu, with no
-     * External folder, it has no toggle, returns the focus to the root folder's menu, and carries the whole Library's history of
-     * every kind on any day, which a read in "All" from Archive's History dialog has too. It shows all 24 entries, fewer than a
-     * page, the last change first, each naming its External folder and its path as they were, and no "Show more". Gone's entry
-     * marks it as deleted now, then says when and by whom, then what changed. The deletion of "Gone" offers its Restore and its
-     * Purge now, which ask for their confirmations of the deleted External folder through the entry of its deletion, with what
-     * the dialog shows, which the list carries; the confirmation of its Restore, so asked, returns the focus to the root folder's
-     * menu too. The deletion of "Old", whose Recovery window has ended, offers neither.
+     * External folder, it has no toggle, returns the focus to the root folder's menu, and shows the whole Library's history of
+     * every kind on any day, as does a read in "All" from Archive's History dialog. It shows all 24 entries, fewer than a page,
+     * the last change first, each naming its External folder and its path as they were, and no "Show more". Gone's entry marks it
+     * as deleted now, then says when and by whom, then what changed. The deletion of "Gone" offers its Restore and its Purge now,
+     * which request their confirmations through the entry of the deletion, with the dialog's state, which the list carries; the
+     * confirmation of its Restore, requested so, returns the focus to the root folder's menu too. The deletion of "Old", whose
+     * Recovery window has ended, offers neither.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1453,22 +1452,22 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library with the External folders "Archive" and "Other". Archive was paused and resumed 501 times
-     * in the last minutes, became unavailable after that, and was paused ten days ago too; Other became available again after all
-     * of them.
+     * in the last minutes, then became unavailable, and was also paused ten days ago; Other became available again after all of
+     * them.
      *
      * Assertions:
      *
-     * The History dialog opened from Archive is on its side, of every kind and on any day: its toggle offers the whole Library
-     * and Archive alone, the latter pressed; its Changes chips, one for each group, are all on, none disabled, and keep every
-     * kind between them, each in one chip alone; its date field is empty. It shows Archive's newest 500 entries, newest first,
-     * none of them Other's, with a "Show more" of Archive that names every kind and no day. One opened from no UUID is a 400.
-     * Archive's history of pauses and resumes from yesterday to today, by the server's time zone, is its newest 500 of them,
-     * newest first, none naming its External folder, and a "Show more" that asks for the same with the cursor of the last one
-     * shown, which answers the one left and no "Show more". The whole Library's history of availability, as Archive's History
-     * dialog reads it in "All", has Other's entry, then Archive's, each naming its External folder. That of pauses until five
-     * days ago has the pause of ten days ago alone, and Archive's of deletions has none, which it says. A read is a 400 that says
-     * why, as a table: an unknown kind, no kind, a reversed range, a day that the calendar does not have, half a cursor either
-     * way, and a cursor at no time.
+     * The History dialog opened from Archive shows Archive's history of every kind on any day: its toggle offers the whole
+     * Library and Archive alone, the latter pressed; its Changes chips, one for each group, are all on, none disabled, and
+     * together keep every kind, each in one chip only; its date field is empty. It shows Archive's newest 500 entries, newest
+     * first, none of them Other's, with a "Show more" of Archive that names every kind and no day. One opened from a non-UUID is
+     * a 400. Archive's history of pauses and resumes from yesterday to today, by the server's time zone, is its newest 500 of
+     * them, newest first, none naming its External folder, and a "Show more" that asks for the same with the cursor of the last
+     * one shown, which answers the one left and no "Show more". The whole Library's history of availability, as Archive's History
+     * dialog reads it in "All", has Other's entry, then Archive's, each naming its External folder. The Library's pauses until
+     * five days ago are only the one of ten days ago, and Archive's history of deletions is empty, which it says. A read with an
+     * unknown kind, no kind, a reversed range, an impossible date, either half of a cursor alone, or a cursor whose time is not a
+     * time is a 400 that says why.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = externalFolders.add(ExternalFolderSpec("Archive", directory().toString))
@@ -1558,27 +1557,27 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library with the External folders "Home"; "Archive" of three images, deleted; and "Empty", with
-     * none, deleted after it, the entry of whose deletion is pruned. Then an upload has the content of one of Archive's images.
-     * Home was paused a minute before Archive's deletion, and paused and resumed after it. The History dialog opened from Home
-     * shows the whole Library's deletions and pauses from yesterday to today.
+     * none, deleted after it, whose deletion's entry is pruned. Then an upload has the content of one of Archive's images. Home
+     * was paused a minute before Archive's deletion, and paused and resumed after it. The History dialog opened from Home shows
+     * the whole Library's deletions and pauses from yesterday to today.
      *
      * Assertions:
      *
      * The confirmation of Archive's Restore, asked through the entry of its deletion with what the dialog shows, asks whether to
      * restore it with the three assets that come back with it, and says neither that a scan follows nor until when, names no
      * field to focus, returns the focus to Home's menu, and sends the External folder, the entry and what the dialog shows.
-     * Confirmed, the External folder is in the Library again with two of its assets, the page is told so, to read the folders
-     * again and, as assets came back, the results, and the History dialog comes back as it was, its date field from yesterday to
-     * today, read from the newest entry that it keeps through the deletion: Home's pause after it, then the deletion, and a "Show
-     * more" of the same filter after it. It opens with what came of the Restore, which has the focus: the two that came back,
-     * that a scan will catch up, and the file of the one that will stay a Recoverable asset, with a link to the upload, which has
-     * its content.
+     * Confirmed, the External folder is in the Library again with two of its assets, and the page is told so, to reload the
+     * folders and, since assets came back, the results. The History dialog comes back as it was, its date field from yesterday to
+     * today, read from its newest entry through the deletion: Home's pause after it, then the deletion, and a "Show more" of the
+     * same filter after it. It opens with the result of the Restore, which has the focus: the two that came back, that a scan
+     * will catch up, and the file of the one that will stay a Recoverable asset, with a link to the upload, which has its
+     * content.
      *
      * Edge cases:
      *
-     * The entries of the Restores are not shown, as the dialog leaves them out, nor Home's pause before the deletion, nor its
-     * resume. Empty's Restore, whose deletion's entry is gone, comes back to the first page of the same filter, with what came of
-     * it first and focused.
+     * The entries of the Restores and Home's resume, which the filter excludes, are not shown, nor is Home's pause before the
+     * deletion. Empty's Restore, whose deletion's entry is gone, comes back to the first page of the same filter, with its result
+     * first and focused.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val home = externalFolders.add(ExternalFolderSpec("Home", directory().toString))
@@ -1613,7 +1612,7 @@ import altitude.core.util.Util
         def at(path: String) = route(host, repoId, path)
         def confirmation(externalFolder: ExternalFolder, entryId: String) = get(at(
           s"dialogs/restore?${queryOf(List(F.EXTERNAL_FOLDER_ID -> externalFolder.persistedId, F.ENTRY_ID -> entryId) ++ shows)}"))
-        // Confirmed as its form sends itself, and answered with the History dialog as it was, opening with what came of it
+        // Submits the confirmation's own form; the answer is the History dialog as it was, opening with the result
         def restore(confirmation: requests.Response): requests.Response = {
           val restored = send("PUT", at("restore"), jsonEncoded(Markup.hiddenFieldsOf(confirmation.text())))
           (restored.statusCode, restored.headers("hx-retarget")) shouldBe (200, List("this"))
@@ -1673,13 +1672,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Restore is refused, and its confirmation comes back with the words of the refusal under the Restore, which has the
-     * focus and is described by them: which External folder has the path, and to free it first. The External folder is still
-     * deleted. The confirmation of its Purge now from the Library's history asks whether to purge it with its two Recoverable
-     * assets, says nothing of what people made of them, and returns the focus to Other's menu. Confirmed, the page is told what
-     * was purged, and the History dialog comes back as it was, its toggle on "All", read anew, with the Purge now first, which
-     * says why and records that it took the deleted External folder, and the focus on the deletion, which offers no Restore any
-     * more.
+     * The Restore is refused, and its confirmation comes back with the reason under the Restore, which has the focus and is
+     * described by it: which External folder has the path, and to free it first. The External folder is still deleted. The
+     * confirmation of its Purge now from the Library's history asks whether to purge it with its two Recoverable assets, says
+     * nothing of what people made of them, and returns the focus to Other's menu. Confirmed, the page is told what was purged,
+     * and the History dialog comes back as it was, its toggle on "All", read anew, with the Purge now first, which says why and
+     * records that it took the deleted External folder, and the focus on the deletion, which no longer offers a Restore.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = withImages("Archive", "1.png", "2.png")

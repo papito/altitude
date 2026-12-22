@@ -1271,7 +1271,7 @@ import altitude.core.util.Query
      * Assertions:
      *
      * Both import, each into a folder of its name with the control character replaced by U+FFFD, as an Import's shown name is
-     * stored: the folder rule, which a dialog's name is refused by, never fails a file for its directory's name.
+     * stored: the folder rule, which refuses such a name from a dialog, never fails a file for its directory's name.
      */
     val clients = testApp.service.folder.add("Clients")
     val context = PipelineContext(testContext.repository, Some(testContext.user))
@@ -1295,8 +1295,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The file is dropped and its Import file failed, saying the folder's name is taken. It is not a duplicate, which only a file
-     * whose content the Library already has is. No asset is left.
+     * The file is dropped and its Import file failed, saying the folder's name is taken. It is not a duplicate, as only a file
+     * whose content the Library already has is one. No asset is left.
      */
     val opened =
       testApp.service.imports.open(ImportSource.Upload, destFolderId = Some(testContext.repository.rootFolderId))
@@ -1322,7 +1322,7 @@ import altitude.core.util.Query
      *
      * On PostgreSQL, a User's unfinished import into a folder, then the User deleted by an Admin, to whom their assets pass. A
      * third transaction holds the folder tree's turn while the file's completion waits for it; then a second Admin deletes the
-     * first, which waits; then the turn is let go (`whileHolding`).
+     * first, which waits; then the turn is released (`whileHolding`).
      *
      * Assertions:
      *
@@ -1330,9 +1330,9 @@ import altitude.core.util.Query
      *
      * Edge cases:
      *
-     * The completion share-locks the owner its asset has as it begins, the first Admin, before it writes the asset, which it then
-     * writes again as it places it: so the delete waits for the completion, and does not hold that Admin while it waits for the
-     * asset (**Lock order**).
+     * The completion first share-locks the asset's owner at that moment, the first Admin, then writes the asset, and writes it
+     * again to place it in the folder: so the delete waits for the completion, and does not hold that Admin while it waits for
+     * the asset (**Lock order**).
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val library = testApp.service.library

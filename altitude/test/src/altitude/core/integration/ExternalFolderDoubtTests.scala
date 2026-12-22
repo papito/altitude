@@ -30,9 +30,9 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.util.Sha256
 
 /**
- * What keeps an asset of an External folder where a scan may be led to believe that its file is gone or another: its file was
- * changed before it was read under its new name, another volume is at its path, the files go a few at a time, or they are where
- * the server may not look. Each is a way in which assets were lost.
+ * What keeps an External folder's asset when a scan could wrongly conclude that its file is gone or replaced: the file was
+ * changed before it was read under its new name, another volume is at its path, files disappear a few at a time, or they are
+ * where the server may not look. Assets were lost in each of these ways.
  */
 @DoNotDiscover class ExternalFolderDoubtTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -62,14 +62,14 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with 12 assets, four of them in "2020", one of which has all that the Library holds of an asset. "2020"
-     * is renamed, and one scan looks. Then each of its files is rewritten with other metadata. The next scan comes ten minutes
+     * is renamed, and one scan runs. Then each of its files is rewritten with other metadata. The next scan comes ten minutes
      * after the first.
      *
      * Assertions:
      *
-     * The first scan has read the files at once, as each has the size and the modified time of one that is gone, so the assets
-     * are at their new paths before the files are tagged. No asset is removed, and no file is imported. In the end each is
-     * refreshed from its file, with all its work.
+     * The first scan reads the files at once, as each has the size and the modified time of a missing one, so the assets are at
+     * their new paths before the files are tagged. No asset is removed, and no file is imported. In the end each is refreshed
+     * from its file and keeps all its work.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 8) ++ numbered(1 to 4, in = "2020/"))
@@ -103,13 +103,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets. Three files are moved: one by a rename, one by a copy with a time of its own and a
-     * deletion, and one over the file of another asset. One scan looks. Then the first is out of the directory while the next
-     * scan looks, and the other two are tagged.
+     * An External folder with ten assets. Three files are moved: one by a rename, one by a copy with its own modified time and a
+     * deletion, and one over another asset's file. One scan runs. Then the first is out of the directory during the next scan,
+     * and the other two are tagged.
      *
      * Assertions:
      *
-     * Each of the three assets is there after every scan, and has its file in the end.
+     * Each of the three assets is still there after every scan, and has its file in the end.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 10))
@@ -132,7 +132,7 @@ import altitude.core.util.Sha256
     for (n <- 1 to 3) {
       scanAndSettle(archive)
       List(renamed, copied, over).map(isLive) shouldBe List(true, true, true)
-      // It says nothing of what was found while it was away
+      // The file is no evidence of what was there while it was away
       if (n == 1) testContext.externalMemory(archive).find(_.relPath == "one.png").get.foundAt.get.isAfter(missedAt) shouldBe true
     }
     List(renamed, copied, over).map(asset => originalsOf(archive)(asset.persistedId)) shouldBe List("one.png", "two.png", "4.png")
@@ -143,21 +143,21 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets, and a copy of the file of one, which an earlier scan read. The file is deleted, and one
-     * scan looks. Then the copy goes too, so that no file has the content from then on. Beside it, the file of another asset is
-     * moved to a path at which the server may not read it, and is gone from there by the next scan.
+     * An External folder with ten assets, and a copy of one asset's file, which an earlier scan read. The file is deleted, and
+     * one scan runs. Then the copy goes too, so no file has the content from then on. Meanwhile, another asset's file is moved to
+     * a path where the server may not read it, and is gone from there by the next scan.
      *
      * Assertions:
      *
-     * The second scan removes neither asset, though it is the second that misses the first paths: the content may have been there
-     * until then. The third, which misses it again, removes both.
+     * The second scan removes neither asset, though it is the second to miss their original paths: the content may have been at
+     * the other paths until then. The third, which misses it again, removes both.
      *
      * Edge cases:
      *
-     * An asset whose file was deleted beside them, and which nothing there was like, is removed by the second scan.
+     * An asset whose file was deleted along with them, and which no other file resembled, is removed by the second scan.
      *
-     * In another External folder all files are of one size. Where the path at which the server may not read the file has that of
-     * another asset by the next scan, which reads it at once as that one moved, the first asset is looked for anew too.
+     * In another External folder all files have the same size. If another asset's file has replaced the unreadable one by the
+     * next scan, which reads it at once as a moved file, the search for the first asset also starts again.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -181,7 +181,7 @@ import altitude.core.util.Sha256
     List(copied, hidden).map(isLive) shouldBe List(false, false)
 
     val other = directory("other")
-    // Each of a time of its own, by which a scan tells them
+    // Each has its own modified time, by which a scan tells them apart
     for ((path, n) <- numbered(1 to 10).zipWithIndex)
       Files.setLastModifiedTime(written(other, path, png(40).padTo(9000, 0.toByte)), FileTime.fromMillis(1000L * n))
     val second = external(other, "Of one size")
@@ -203,15 +203,15 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets. The files of two are moved into a new directory that the server may not list, and that
-     * of a third is moved over the path of the second. Later the directory may be listed, and the first file in it is tagged
-     * before a scan looks.
+     * An External folder with ten assets. The files of two are moved into a new directory that the server may not list, and the
+     * file of a third is moved to the second's old path. Later the directory may be listed, and the first file in it is tagged
+     * before a scan runs.
      *
      * Assertions:
      *
-     * While the directory is closed the three assets stay, the third with its file at the path of the second. The scan that finds
+     * While the directory is closed the three assets stay, the third with its file at the second's old path. The scan that finds
      * the directory open gives the second its file there. It does not remove the first, whose content may have been there until
-     * then. The next one, which misses it again, does.
+     * then; the next scan, which misses it again, does.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -246,7 +246,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The three assets are there for as long as the directory is closed and no day has passed. Once it is open each has its file
+     * The three assets stay while the directory is closed and less than a day has passed. Once it is open each has its file
      * there.
      */
     assume(posixPermissions)
@@ -277,13 +277,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets. The file of the first is copied over that of the second, which the server may not read
-     * then, so that one is given up. Then the first file is deleted. Later the server may read the second.
+     * An External folder with ten assets. The first one's file is copied over the second's, which the server may not read then,
+     * so the scans give it up. Then the first file is deleted. Later the server may read the second.
      *
      * Assertions:
      *
-     * Neither asset is removed while the file cannot be read. The scan that can read it, though nothing of it changed, gives it
-     * to the first asset, whose content it has. The content of the second is nowhere, so that one is removed.
+     * Neither asset is removed while the file cannot be read. The scan that can read it gives it, though unchanged, to the first
+     * asset, whose content it has. The second's content is nowhere, so that asset is removed.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -317,7 +317,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Neither asset is removed while the directory is closed: the second may be there, and so may the content of the first. Once
-     * it is open the first has the file in it, whose content that is. The content of the second is nowhere, so it is removed.
+     * it is open, the first has the file in it, which has its content. The second's content is nowhere, so it is removed.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -346,19 +346,19 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets. Six files are overwritten with other pictures, and it is on a Removal hold. One more
-     * scan finds the other four changed too, and has not read them. An Admin is shown the hold again, and accepts it. Then the
-     * ten are overwritten once more.
+     * An External folder with ten assets. Six files are overwritten with other pictures, which puts it on a Removal hold. One
+     * more scan finds the other four changed too, but does not read them yet. An Admin is shown the hold again, and accepts it.
+     * Then the ten are overwritten once more.
      *
      * Assertions:
      *
-     * The Admin was shown six both times. The six are refreshed, and of the four nothing was accepted. The ten that changed once
-     * more are on a hold anew, and none of them is refreshed.
+     * The Admin was shown six both times. The six are refreshed, and nothing was accepted for the four. The ten that changed
+     * again are on a new hold, and none of them is refreshed.
      *
      * Edge cases:
      *
-     * After an edit of the path to a directory that has other files for three assets, two of which no scan has read yet, the
-     * Admin's word on the one does not prove the path.
+     * After the path is edited to a directory with other files for three assets, two of which no scan has read yet, the Admin's
+     * acceptance of the one does not prove the path.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 10))
@@ -400,21 +400,20 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets, each with work done on it, whose files are all overwritten with one picture, as a sync
-     * that went wrong does. Another one with ten, two of whose files are overwritten with copies of an asset of the Library's
-     * own.
+     * An External folder with ten assets, each with work done on it, whose files are all overwritten with one picture, as by a
+     * faulty sync. Another with ten, two of whose files are overwritten with copies of one of the Library's own assets.
      *
      * Assertions:
      *
-     * The first is on a Removal hold of ten, nine of which stay as they were: a content has one asset. Once an Admin has accepted
-     * it, one asset is refreshed, and the nine are there with all their work, however many scans come. The hold is over, and the
-     * scan's note says that their files are copies. The two of the second stay unasked.
+     * The first is on a Removal hold of ten, nine of which stay as they were: only one asset can have a given content. Once an
+     * Admin has accepted it, one asset is refreshed, and the nine remain with all their work, however many scans run. The hold is
+     * over, and the scan's note says that their files are copies. The two of the second stay without asking an Admin.
      *
      * Edge cases:
      *
-     * A copy that came to stay is no reason to ask an Admin of the changes that come later, and a new file of that content is one
-     * that is already in the Library. Once the copy's file is a picture of its own the asset is refreshed. With the file deleted
-     * it is removed as any.
+     * A lasting copy is no reason to ask an Admin about later changes, and a new file with that content counts as already in the
+     * Library. Once the copy's file is a unique picture, the asset is refreshed. If the file is deleted, the asset is removed as
+     * usual.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 10))
@@ -465,13 +464,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with 20 assets and three more in "card", where a volume is mounted: the scans noted it so, which the
-     * test writes for them. Without the volume, other pictures are at the paths of the three, and one is the copy of an asset of
-     * the Library's own. Then the volume is back.
+     * An External folder with 20 assets and three more in "card", where the scans noted a mounted volume (the test writes the
+     * note for them). Without the volume, other pictures are at the paths of the three, and one is a copy of one of the Library's
+     * own assets. Then the volume is back.
      *
      * Assertions:
      *
-     * The three are few, and are held: no asset is removed or refreshed, however many scans come and whatever else is found
+     * The three are held, few as they are: no asset is removed or refreshed, however many scans run and whatever else is found
      * there. Once the volume is back they are as they were, with all their work, and the hold is over.
      */
     val dir = directory()
@@ -507,15 +506,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with 20 assets and three more in "card", where a volume is mounted: the scans noted it so, which the
-     * test writes for them. Without the volume, other pictures are at the paths of the three. The scans read them. Then one is
-     * moved out of "card", and the file of one of the 20 is moved over another.
+     * An External folder with 20 assets and three more in "card", where the scans noted a mounted volume (the test writes the
+     * note for them). Without the volume, other pictures are at the paths of the three. The scans read them. Then one is moved
+     * out of "card", and the file of one of the 20 is moved over the second.
      *
      * Assertions:
      *
      * The three are held. The first is not refreshed though its picture seems to be on the directory's own volume now, and the
-     * second is not removed though its place is the one that the moved file came from. Once the volume is back all three are as
-     * they were.
+     * second is not removed though the moved file has taken its place. Once the volume is back all three are as they were.
      */
     val dir = directory()
     val card = numbered(1 to 3, in = "card/")
@@ -549,8 +547,7 @@ import altitude.core.util.Sha256
      * Two disk images, which macOS lets any account make and mount; elsewhere the test is cancelled. Each has three pictures
      * under the names that a camera gives them, and one under a name of its own. The first is mounted at "card" in the directory
      * of an External folder with 20 files of its own. The second is mounted in its place, and then the first again. This is done
-     * where the pictures of the second are in the Library already, and where they are not. It is cancelled too where the system
-     * does not answer.
+     * with the second's pictures already in the Library, and without. The test is also cancelled if the system does not answer.
      *
      * Assertions:
      *
@@ -559,8 +556,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The picture that the second alone has was imported while that was there. It is held from then on, as the files of the first
-     * were not there along with it.
+     * The picture that only the second has was imported while that was mounted. It is held from then on, as it was never there
+     * together with the first's files.
      */
     assume(System.getProperty("os.name").startsWith("Mac"))
     for (isImported <- List(true, false)) withClue(s"imported: $isImported: ") {
@@ -611,7 +608,7 @@ import altitude.core.util.Sha256
      *
      * Two disk images, which macOS lets any account make and mount; elsewhere the test is cancelled. One is empty but for what
      * the system puts there, and one has a picture under the name that a file has in "card", a directory of an External folder
-     * with 20 files beside it. Each is mounted over "card". It is cancelled too where the system does not answer.
+     * with 20 files beside it. Each is mounted over "card". The test is also cancelled if the system does not answer.
      *
      * Assertions:
      *
@@ -645,7 +642,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  /** Runs a command of the system's, which may hang where others use its disk images at once: the test is cancelled then */
+  /** Runs a system command, which may hang if others use disk images at the same time; the test is then cancelled */
   private def run(command: String*): Unit = {
     val output = directory("output").resolve("output.txt")
     val process = new ProcessBuilder(command*).redirectErrorStream(true).redirectOutput(output.toFile).start()
@@ -661,21 +658,21 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with 60 assets and a removal limit of 20. Its files are moved to another disk, four between two scans.
-     * Then one with 12, under the limit of 50, whose files go two at a time.
+     * An External folder with 60 assets and a removal limit of 20. Its files are moved to another disk, four between scans. Then
+     * one with 12, under the limit of 50, whose files are moved two at a time.
      *
      * Assertions:
      *
-     * Of the first, no more than 19 assets are removed before it is on a Removal hold, and none after that: the 20th is asked of.
-     * Of the second no more than 6, half of those there were. With the path edited to the other disk once all the files are
-     * there, the assets that were held have their files.
+     * At most 19 of the first's assets are removed before it is on a Removal hold, and none after that: an Admin is asked about
+     * the 20th. At most 6 of the second's, half of them, are removed. With the path edited to the other disk once all the files
+     * are there, the assets that were held have their files.
      *
      * Edge cases:
      *
-     * A day after its last removal, one file that is deleted from an External folder is removed unasked again. What an Admin
-     * removed counts for nothing: of 20 files they let go of 15, and one of the five that are left is removed unasked then.
+     * A day after an External folder's last removal, the asset of one deleted file is again removed without asking. What an Admin
+     * removed does not count: after they remove 15 of 20, one of the remaining five is still removed without asking.
      */
-    // How many that the scans removed count with those on hold, by the rule that has put them there
+    // How many recent removals by the scans count toward the hold, under the rule that caused it
     def removedLatelyBy(externalFolder: ExternalFolder): List[Int] =
       externalFolders.holdInDetail(externalFolder.persistedId).get.reasons.map {
         case HoldReason.AtLimit(removedLately) => removedLately
@@ -746,8 +743,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * So it is with a directory that was renamed as it was closed, and with files moved into one that was closed before, as
-     * something came into it since.
+     * The same holds for a directory renamed while closed, and for files moved into one that was already closed, as something was
+     * added to it since.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -804,14 +801,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets, six of whose files are gone and held since two days. A program then writes four of them
-     * over the files of the other four assets. No scan has looked when an Admin asks for the removal that they were shown.
+     * An External folder with ten assets, six of whose files have been gone and held for two days. A program then writes four of
+     * them over the files of the other four assets. No scan has run since when an Admin requests the removal they were shown.
      *
      * Assertions:
      *
-     * The two assets whose files are nowhere are removed. The four stay, as a file that may be theirs was not read yet, and the
-     * next scans give each its file. The other four assets, whose files were overwritten, have lost their content, and stay until
-     * the scans have judged that.
+     * The two assets whose files are nowhere are removed. The four stay, as files that may be theirs have not been read yet, and
+     * the next scans give each its file. The other four assets, whose files were overwritten, have lost their content, and stay
+     * until the scans have judged that.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 10))
@@ -843,13 +840,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with ten assets and a copy of the file of one. The files of six assets, that one among them, and the
-     * copy are gone and held. The copy comes back, and no scan has looked when an Admin asks for the removal that they were
-     * shown.
+     * copy are gone and held. The copy comes back, and no scan has run since when an Admin requests the removal they were shown.
      *
      * Assertions:
      *
-     * Nothing is removed, as it is not as it was shown any more: the asset has the copy for its original. The other five are
-     * removed once the Admin has seen that.
+     * Nothing is removed at first, as the hold is no longer what was shown: the asset has the copy as its original. The other
+     * five are removed once the Admin has seen that.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 10))
@@ -877,9 +873,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with ten assets, seven of whose files are gone and held: six in "2020", in whose place a link to where
-     * they went is put then, and one beside it. Then one whose six held files were in a directory that has an empty file at the
-     * path of one of them.
+     * An External folder with ten assets, seven of whose files are gone and held: six in "2020", which is then replaced by a link
+     * to where they went, and one beside it. Another External folder, whose six held files were in a directory that now has an
+     * empty file at the path of one of them.
      *
      * Assertions:
      *
@@ -966,17 +962,17 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with three assets. Two files are rewritten, and the server may not read them, so they are given up. Then
-     * the third is rewritten with another picture. Another External folder has ten assets, the file of one of which is no picture
-     * any more and is given up for that. Its directory is moved, and the path edited. Then one file is tagged.
+     * the third is rewritten with another picture. Another External folder has ten assets, one of whose files is no longer a
+     * picture and is given up for that. Its directory is moved, and the path edited. Then one file is tagged.
      *
      * Assertions:
      *
-     * The third asset is refreshed, though two of three originals are others than they were. The path of the second is proven,
-     * and its tagged asset refreshed. Neither is on a hold.
+     * The third asset is refreshed, though two of the three originals have changed. The path of the second is proven, and its
+     * tagged asset refreshed. Neither is on a hold.
      *
      * Edge cases:
      *
-     * While no file is gone, a scan does not read again what was given up.
+     * While no file is gone, a scan does not reread files that were given up.
      */
     assume(posixPermissions)
     val dir = directory()

@@ -42,8 +42,8 @@ import altitude.core.util.Sha256
 import altitude.core.util.Util
 
 /**
- * What becomes of the assets of an External folder whose files are gone from its directory: they are removed with all that is
- * made of them, but only where that is certain, and otherwise kept, or held for an Admin to decide.
+ * What happens to an External folder's assets whose files are gone from its directory: they are removed with all that is made of
+ * them, but only where that is certain, and otherwise kept, or held for an Admin to decide.
  */
 @DoNotDiscover class ExternalFolderRemovalTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -69,25 +69,25 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with four assets. One of them, alone in its directory, is in an album and a Location and has a metadata
-     * value, an Edit and a Face of three people, whose cover each is: a named one, one that has a Face on another asset too, and
-     * one with no other. Its file is deleted. The second scan that finds it gone removes it; or, with a removal limit of 1, puts
-     * the External folder on a Removal hold, and an Admin removes it.
+     * value, an Edit and the Faces of three people, each their cover: a named one, one with a Face on another asset too, and one
+     * with no other. Its file is deleted. The second scan that finds it gone removes it; or, with a removal limit of 1, puts the
+     * External folder on a Removal hold, and an Admin removes it.
      *
      * Assertions:
      *
-     * The first scan that misses the file removes nothing: the asset is out of no search, and its original is unavailable. Once
-     * it is removed it is out of the Library at once: out of its album and Location, the stats, the Trash and every search, its
-     * folder is not listed and the memory has no file of it. It is a Recoverable asset: its row stays, in the Trash and marked
-     * for purging, stamped with the time of its removal, beside where its file was (the External folder, the path, the size and
-     * the volume) and the album and the Location it was in. None of it is handed to the purge queue: after a later purge has gone
-     * through the queue, its row, metadata value, Edit, Faces with their images and Preview are all there. The people count it no
-     * more. The named one and the one with no other Face have no cover, the second has their other Face for cover, and each move
-     * is kept. The unnamed Person with no other Face stays. The removal is logged at INFO, with the count and the External
-     * folder.
+     * The first scan that misses the file removes nothing: the asset is still in every search, and its original is unavailable.
+     * Once removed, it is out of the Library at once: out of its album and Location, the stats, the Trash and every search, its
+     * folder is not listed and its file is no longer remembered. It is a Recoverable asset: its row stays, in the Trash and
+     * marked for purging, stamped with the time of its removal, beside where its file was (the External folder, the path, the
+     * size and the volume) and the album and the Location it was in. None of it is handed to the purge queue: after a later purge
+     * has gone through the queue, its row, metadata value, Edit, Faces with their images and Preview are all there. The people no
+     * longer count it. The named one and the one with no other Face have no cover, the second has their other Face as cover, and
+     * each move is kept. The unnamed Person with no other Face stays. The removal is logged at INFO, with the count and the
+     * External folder.
      *
      * Edge cases:
      *
-     * The other assets and their files are as they were. The album and the Location are still there, and the stats' repair finds
+     * The other assets and their files are as they were. The album and the Location still exist, and the stats' repair finds
      * nothing to repair.
      */
     withClue("by a scan: ")(removedAndKept(isByAdmin = false))
@@ -174,14 +174,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with six assets. A scan removes the asset of a file that is gone. With a removal limit of 2, the files
-     * of two more go, and an Admin removes what the Removal hold holds. The removal of another asset fails before it commits.
-     * Then the External folder is deleted.
+     * An External folder with six assets. A scan removes the asset of a file that is gone. With a removal limit of 2, two more
+     * files go, and an Admin removes the assets on the Removal hold. The removal of another asset fails before it commits. Then
+     * the External folder is deleted.
      *
      * Assertions:
      *
-     * After each step every Recoverable asset of the Library has its row of where its file was, and every such row is a
-     * Recoverable asset's: one, then three, and all six once the deletion has kept the three live assets too. The removal that
+     * After each step every Recoverable asset of the Library has a row of where its file was, and every such row belongs to a
+     * Recoverable asset: one, then three, and all six once the deletion has kept the three live assets too. The removal that
      * failed leaves its asset live, with no row.
      */
     val dir = directory()
@@ -217,9 +217,9 @@ import altitude.core.util.Util
      * Setup:
      *
      * External folders with four assets and a text file. The file of one asset and the text file are deleted, and a scan misses
-     * both. Then the server is started anew, which a service of the test's own stands for; or the External folder is paused and
-     * resumed; or its directory goes, a scan finds the External folder unavailable, and the directory comes back; or it is
-     * deleted, and minutes later restored, whose scan is the first after that.
+     * both. Then the server is restarted, simulated by a new service; or the External folder is paused and resumed; or its
+     * directory goes, a scan finds the External folder unavailable, and the directory comes back; or it is deleted, and minutes
+     * later restored, which starts the first scan after that.
      *
      * Assertions:
      *
@@ -228,7 +228,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Where nothing came in between, the scan minutes later removes the asset and forgets both files.
+     * Where nothing happened in between, the scan minutes later removes the asset and forgets both files.
      */
     for (gap <- List("nothing", "a stop", "a pause", "an outage", "a deletion and Restore")) withClue(s"$gap: ") {
       val dir = directory()
@@ -281,14 +281,14 @@ import altitude.core.util.Util
      * Setup:
      *
      * External folders with three assets each. A Person has a Face on one of them, which is their cover, and one on another, and
-     * the file of the first is deleted. Two scans remove its asset, while the database lets the Person's cover be written, or
-     * refuses that.
+     * the file of the first is deleted. Two scans remove its asset, while the database allows or refuses the change of the
+     * Person's cover.
      *
      * Assertions:
      *
-     * Where the cover can move, the Person has their other Face for cover once the removal is done, and the move is kept. Where
-     * it cannot, the removal stands all the same: the asset is a Recoverable asset beside where its file was, and the Person
-     * counts it no more, while their cover stays on its Face and no move is kept. That is logged at ERROR.
+     * Where the cover can move, the Person has their other Face as cover once the removal is done, and the move is kept. Where it
+     * cannot, the removal still stands: the asset is a Recoverable asset with a row of where its file was, and the Person no
+     * longer counts it, while their cover stays on its Face and no move is kept. That is logged at ERROR.
      */
     for (isRefused <- List(false, true)) withClue(s"refused: $isRefused: ") {
       val dir = directory()
@@ -327,13 +327,13 @@ import altitude.core.util.Util
      *
      * An External folder with five assets. Three people have their cover on the first. One has Faces on the second, third and
      * fourth too, the best of them on the second and the next best on the fourth; one has a Face on the third; one has no other.
-     * The first two assets are removed at once. Then the covers are asked to move off two assets that are live, as they are where
-     * a Restore commits between a removal and the move of its covers.
+     * The first two assets are removed at once. Then the covers are asked to move off two live assets, as when a Restore commits
+     * between a removal and the move of its covers.
      *
      * Assertions:
      *
-     * Each Person has their best Face on an asset that stays for cover, or none, and each move is kept. The live assets keep the
-     * covers on their Faces, and no move is kept of them.
+     * Each Person has as cover their best Face on a remaining asset, or none, and each move is kept. The covers on the live
+     * assets' Faces stay, with no move kept.
      */
     val archive = withImages(directory(), numbered(1 to 5))
     val List(one, two, three, four) = numbered(1 to 4).map(assetAt(archive, _)).toList: @unchecked
@@ -375,7 +375,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The removal goes through, and keeps the memberships of the albums and the Locations that are left.
+     * The removal goes through, and keeps the memberships in the albums and Locations that are left.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("album", "Location")) withClue(s"$kind: ") {
@@ -400,14 +400,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * External folders with 10 assets, of which the files of 4, 5 and 6 are deleted at once, under the removal limit of 50. Then
-     * ones with 12, of which 3 and 4 are, under a limit of 4.
+     * External folders with 10 assets, where the files of 4, 5 or 6 are deleted at once, under the removal limit of 50. Then ones
+     * with 12, where 3 or 4 are, under a limit of 4.
      *
      * Assertions:
      *
-     * Of 10, 4 and 5 are removed, and with 6 gone none. Of 12 under the limit of 4, 3 are removed and with 4 gone none. Where
-     * none is removed the External folder is on a Removal hold, which is said once, with a warning, and the files that are gone
-     * are remembered so.
+     * Of 10, 4 or 5 are removed, but none with 6 gone. Of 12 under the limit of 4, 3 are removed, but none with 4 gone. Where
+     * none is removed the External folder is on a Removal hold, which is logged once, as a warning, and the missing files are
+     * remembered as gone.
      */
     for (
       (count, gone, limit, isHeld) <- List(
@@ -445,17 +445,17 @@ import altitude.core.util.Util
      *
      * An External folder with five assets, each with work done on it, and a text file. The directory is moved away, as a volume
      * is unmounted, and leaves nothing, an empty directory, one with a file that was written there without the volume, or one
-     * with files that the system keeps. The External folder is scanned for as long as a week.
+     * with system files. The External folder is scanned for as long as a week.
      *
      * Assertions:
      *
      * No asset is removed or moved, and each keeps its work. Without the directory or with an empty one it is unavailable. With
      * anything in it the files are gone, so it is on a Removal hold. Once the volume is back the next scan finds it available,
-     * with the files where they were, and reads none of them again. The hold has ended by itself.
+     * with the files where they were, and reads none of them again. The hold ends by itself.
      *
      * Edge cases:
      *
-     * An External folder that is paused meanwhile is as it was after its resume.
+     * An External folder that is paused meanwhile is unchanged after its resume.
      */
     for (left <- List("nothing", "an empty directory", "a stray file", "a file of the system")) withClue(s"$left is left: ") {
       val volume = directory().resolve("volume")
@@ -505,17 +505,16 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with 12 assets, three of them in "usb", where a volume is mounted: the scans noted it so, which the test
-     * writes for them, since it cannot mount one. The volume goes, and its mount point stays, empty or with a stray file, or goes
-     * with it.
+     * An External folder with 12 assets, three of them in "usb", where a volume is mounted: the test writes what the scans would
+     * note, since it cannot mount one. The volume goes, and its mount point stays, empty or with a stray file, or goes with it.
      *
      * Assertions:
      *
-     * The three are fewer than half and than the limit, and are held all the same. Once the volume is back they are as they were.
+     * The three are held, though they are fewer than half and than the limit. Once the volume is back they are as they were.
      *
      * Edge cases:
      *
-     * The same three in a directory that is none of a volume are removed, where that one is deleted as where it is emptied.
+     * The same three in a directory that is not on a volume are removed, whether it is deleted or emptied.
      */
     for (isVolume <- List(true, false); left <- List("nothing", "an empty directory", "a stray file"))
       withClue(s"volume: $isVolume, $left is left: ") {
@@ -547,14 +546,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A disk image, which macOS lets any account make and mount; elsewhere the test is cancelled. It is mounted at "usb" in the
-     * directory of an External folder that has nine files of its own, and holds three; another External folder is at the mount
-     * point of a second one. Both are unmounted, and mounted again a week later.
+     * A disk image, which macOS lets any account make and mount; elsewhere the test is cancelled. It holds four files, one of
+     * which is deleted before the unmount, and is mounted at "usb" in the directory of an External folder with nine files of its
+     * own; another External folder is at the mount point of a second image. Both are unmounted, and mounted again a week later.
      *
      * Assertions:
      *
-     * The walk tells the files that are on the volume. While it is away the first External folder is on a Removal hold and the
-     * second unavailable, and each has all its assets. Then both are available, with every asset's original where it was.
+     * The walk recognizes the files that are on the volume. While it is away the first External folder is on a Removal hold and
+     * the second unavailable, and each has all its assets. Then both are available, with every asset's original where it was.
      *
      * Edge cases:
      *
@@ -612,13 +611,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with three assets in "private" and one beside it. The server may then no longer list "private", and a
-     * scan finds it so. After that the file beside it is deleted, and three more are put in its place.
+     * An External folder with three assets in "private" and one beside it. The server can then no longer list "private", as a
+     * scan finds. After that the file beside it is deleted, and three more are put in its place.
      *
      * Assertions:
      *
-     * After a week the three are there with their files remembered as they were, and the External folder is available, with a
-     * note. The one that was deleted is removed. Once the directory can be listed, nothing has changed for the three.
+     * After a week the three are there with their files still remembered, and the External folder is available, with a note. The
+     * asset of the deleted file is removed. Once the directory can be listed, nothing has changed for the three.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -648,18 +647,18 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with four assets. The file of one is deleted, and a new one of its size is there: first one that the
-     * server may not read, which is out of attempts in the end, and that is let be read after it was held.
+     * An External folder with four assets. The file of one is deleted, and a new one of its size is there. The server may not
+     * read it, so it runs out of attempts; it becomes readable once the External folder is on hold.
      *
      * Assertions:
      *
      * For a day the asset is there, and the External folder available. Then it is on a Removal hold. Once the server may read the
-     * file, which is told by no change of it, the next scan does, and where it turns out to be another the Admin's removal goes
+     * file, which no change of the file signals, the next scan does, and where its content is different the Admin's removal goes
      * through.
      *
      * Edge cases:
      *
-     * Where it turns out to be the same, the asset has it for its original, and the hold has ended.
+     * Where its content is the same, the asset has it as its original, and the hold has ended.
      */
     for (isSame <- List(false, true)) withClue(s"the same file: $isSame: ") {
       val dir = directory()
@@ -697,9 +696,9 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * External folders with five assets. One file is gone, as a first scan has found. While the next scan hands over a new file,
-     * after its walk, the one that is gone comes back, at its path or at another one; or the directory goes; or the External
-     * folder is paused, or edited to another path.
+     * External folders with five assets. A first scan has found one file gone. While the next scan hands over a new file, after
+     * its walk, the missing one comes back, at its path or at another one; or the directory goes; or the External folder is
+     * paused, or edited to another path.
      *
      * Assertions:
      *
@@ -707,7 +706,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Where none of it happens, that very scan removes the asset.
+     * Where nothing happens meanwhile, that same scan removes the asset.
      */
     for (meanwhile <- List("nothing", "back", "moved", "directory gone", "paused", "edited")) withClue(s"$meanwhile: ") {
       val dir = directory()
@@ -751,10 +750,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The one that is deleted is held with the four, though it is one alone. The moved one has its asset, and the new one is
-     * imported. The files that come back are their assets' originals as before, one after another, and the hold lasts while one
-     * is gone. Once the last is back it ends, with one line in the log, and the one that stays deleted is what it waits for
-     * before that.
+     * The one that is deleted is held with the four, though it is only one. The moved one keeps its asset, and the new one is
+     * imported. The files that come back are their assets' originals as before, one after another, and the hold lasts while any
+     * file is gone, the deleted one included. Once the last is back it ends, with one line in the log.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "4") {
       val dir = directory()
@@ -805,20 +803,20 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with eight assets and three text files, with a removal limit of 3. The files of three assets and a text
-     * file are gone, and held. What was shown of it is asked to be removed after something has changed on the disk that no scan
-     * has seen: a file is back at its path; one is back under another name; one more went.
+     * file are gone, and held. The Admin asks to remove what was shown after something has changed on the disk that no scan has
+     * seen: a file is back at its path; one is back under another name; one more is gone.
      *
      * Assertions:
      *
-     * With a file back at its path nothing is removed, and the Admin is told to look again. Shown anew, the one that is nowhere
+     * With a file back at its path nothing is removed, and the Admin is told to look again. Shown again, the one that is nowhere
      * is removed with the text file. The one that is back under another name stays on hold, as that file was not read yet, and
-     * the answer says so. The one that went meanwhile is not removed with them, as it was not shown. The next scan gives the
-     * first its file, which ends the hold, and removes the second, as it is one alone.
+     * the result says so. The one that went meanwhile is not removed with them, as it was not shown. The next scan gives the
+     * first its file, which ends the hold, and removes the second, as it is only one.
      *
      * Edge cases:
      *
-     * What is remembered of the text file goes too. Nothing is removed for what was shown a second time. Where every file is back
-     * by the time the Admin asks, nothing is removed, and the hold has ended at once.
+     * The text file is no longer remembered either. Asking again for what was already removed removes nothing. Where every file
+     * is back by the time the Admin asks, nothing is removed, and the hold ends at once.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
       val dir = directory()
@@ -874,11 +872,12 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with six assets, four of whose files are gone, on a Removal hold. Its directory is moved away; it is
-     * paused; a scan of it hands over a file; and it is asked for by the ID of no External folder, and from another Library.
+     * paused; a scan of it hands over a file; and the removal is requested with an ID that no External folder has, and from
+     * another Library.
      *
      * Assertions:
      *
-     * Each time the removal is refused with the reason, and no asset is removed. It goes through once none of that is so.
+     * Each time the removal is refused with the reason, and no asset is removed. It goes through once none of these applies.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 6))
@@ -923,20 +922,19 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder on a symbolic link to a drive with five photos. The link then leads to another drive that has other
-     * photos at the same paths, as after a restart, and two of its own.
+     * An External folder on a symbolic link to a drive with five photos. The link then leads to another drive, as after a
+     * restart, with other photos at the same paths and two of its own.
      *
      * Assertions:
      *
      * The scans find the five originals changed, and the External folder goes on a Removal hold. The checksums that their assets
-     * were made from are kept. The other drive's own two are imported. Once the link leads back the five are their assets'
-     * originals again, with no Import, and the two are gone: fewer than half, so they are removed.
+     * were made from are kept. The other drive's own two are imported. Once the link leads back, the five are their assets'
+     * originals again, with no Import, and the two are gone: fewer than half, so their assets are removed.
      *
      * Edge cases:
      *
-     * Where an Admin says that the changed ones are to be taken as they are, the hold ends, and they are remembered as changed
-     * for the scans to go on with. What was shown before another one changed is not accepted. An Admin's removal takes none of
-     * them.
+     * Where an Admin accepts the changed files as they are, the hold ends, and they stay remembered as changed, for later scans
+     * to process. An approval of what was shown before another one changed is refused. An Admin's removal takes none of them.
      */
     val (drive, other) = (directory("drive"), directory("other"))
     val paths = numbered(1 to 5, in = "DCIM/")
@@ -995,8 +993,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with five assets and a removal limit of 1. One file is gone, as a first scan has found. The path is then
-     * edited to another directory, which has copies of the other four.
+     * An External folder with five assets and a removal limit of 1. A first scan has found one file gone. The path is then edited
+     * to another directory, which has copies of the other four.
      *
      * Assertions:
      *
@@ -1005,9 +1003,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * With the file deleted there, the External folder is on a Removal hold. An edit of the path back to the first directory,
-     * which has not the file either, leaves it on the hold, and scans do, until the file is back there as well. So it is with a
-     * file that had changed before it was deleted.
+     * With the file deleted there, the External folder is on a Removal hold. It stays there after an edit of the path back to the
+     * first directory, which lacks the file too, and after further scans, until the file is back there as well. The same goes for
+     * a file that had changed before it was deleted.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "1") {
       val (dir, other) = (directory("first"), directory("second"))
@@ -1056,19 +1054,19 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with three assets, found by a first scan beside a new file of the size of one of them. The next scan
+     * An External folder with three assets and a new file of the size of one of them, which a first scan has found. The next scan
      * hands the new one to a pipeline that passes it on only when the test says so. The file of the asset of that size is then
      * deleted.
      *
      * Assertions:
      *
-     * While the new file is still in the pipeline, the scans remove the asset whose file is gone: the new one was read, and is
-     * another. It is imported once it is passed on.
+     * While the new file is still in the pipeline, the scans remove the asset whose file is gone: the new one was read, and its
+     * content is different. It is imported once it is passed on.
      *
      * Edge cases:
      *
      * The same with a copy of the asset's file in place of the new one: the asset stays where it was, and is not removed, until
-     * the pipeline has told that the file is a duplicate. The next scan then gives it the copy.
+     * the pipeline has reported that the file is a duplicate. The next scan then gives it the copy.
      */
     for (isCopy <- List(false, true)) withClue(s"a copy: $isCopy: ") {
       val dir = directory()
@@ -1114,12 +1112,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with five assets, of which the file of one is gone, and a new file, as a first scan by the service of a
-     * server that is about to stop found. That service scans it again, and is stopped as it reads the new file.
+     * An External folder with five assets, where a first scan, by the service of a server that is about to stop, found one file
+     * gone and a new one. That service scans it again, and is stopped as it reads the new file.
      *
      * Assertions:
      *
-     * The scan removes nothing, though the file has been gone for long enough. The app's own service does after it.
+     * The scan removes nothing, though the file has been gone for long enough. The app's own service then removes the asset.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
@@ -1132,7 +1130,7 @@ import altitude.core.util.Util
     }
     Files.delete(dir.resolve("1.png"))
     image(dir, "new.png", size = 70)
-    // It reads no file yet. Its next scan is then one with no gap since this, which would remove the asset but for the stop
+    // This scan reads no file yet. With no gap after it, the service's next scan would remove the asset but for the stop
     scan(archive, service = stopping) shouldBe ScanResult.Scanned(0)
     testContext.letExternalFilesRest()
 
@@ -1155,7 +1153,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Both go through in either order, with no deadlock. Each Person is left with the Faces that are left, counted right.
+     * Both go through in either order, with no deadlock. Each Person keeps the remaining Faces, counted correctly.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("recycle", "purge"); isRemovalFirst <- List(true, false))
@@ -1189,10 +1187,10 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * On PostgreSQL, an External folder with five assets, whose directory is copied to another one. One file is then gone from
-     * the first directory, as a first scan has found, and a new one is there. As the next scan has read the new one, an Admin
-     * edits the path to the second directory, and the edit is not committed until the scan waits for it: to remove the asset, or
-     * with a removal limit of 1 to put the External folder on a Removal hold.
+     * On PostgreSQL, an External folder with five assets, whose directory is copied to another one. A first scan has then found
+     * one file gone from the first directory, and a new one there. Once the next scan has read the new one, an Admin edits the
+     * path to the second directory, and the edit is not committed until the scan waits for it: to remove the asset, or with a
+     * removal limit of 1 to put the External folder on a Removal hold.
      *
      * Assertions:
      *
@@ -1249,8 +1247,8 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder on a directory with files in several directories, copies and a text file. They are indexed; some are
-     * renamed, a directory is moved, one is moved over another and two swap names; one is deleted; more than may be removed
-     * unasked are, and an Admin removes them.
+     * renamed, a directory is moved, one is moved over another and two swap names; one is deleted; then more are deleted than may
+     * be removed without asking, and an Admin removes them.
      *
      * Assertions:
      *

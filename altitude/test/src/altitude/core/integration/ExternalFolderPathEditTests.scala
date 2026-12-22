@@ -71,20 +71,20 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with eight images, half of them in "Trips/Lisbon". One in each place has all that the Library holds of
-     * an asset. The directory is copied, with the files' modified times or without, and "Trips" is "2026" in the copy. The first
-     * one is deleted, and the path is edited to the copy.
+     * An External folder with eight images, half of them in "Trips/Lisbon". One in each place has everything the Library can hold
+     * for an asset. The directory is copied, with the files' modified times or without, and "Trips" is "2026" in the copy. The
+     * original directory is deleted, and the path is edited to the copy.
      *
      * Assertions:
      *
-     * After each scan the External folder is available, never on a Removal hold. In the end every asset is the one it was, with
-     * its albums, Faces, Edit and the rest, its row not written anew but for its folder, which is the one of the directory it is
-     * in now. None was refreshed, no Import was opened, and each original is the copy's file.
+     * After each scan the External folder is available, never on a Removal hold. In the end every asset is the same, with its
+     * albums, Faces, Edit and the rest; only the folder in its row has changed, to that of the directory it is in now. None was
+     * refreshed, no Import was opened, and each original is the copy's file.
      *
      * Edge cases:
      *
-     * The path is not proven right after the edit, and is once the files were found. Then one file that is deleted takes its
-     * asset along unasked, as in any External folder. The scans wrote nothing to the copy.
+     * Right after the edit the path is unproven; once the files are found, it is proven. Then one deleted file takes its asset
+     * along unasked, as in any External folder. The scans wrote nothing to the copy.
      */
     for (keepsTimes <- List(true, false)) withClue(s"keeps the times: $keepsTimes: ") {
       val dir = directory("first")
@@ -132,9 +132,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The External folder is on a Removal hold of the one that is missing and of the one that is another picture, however few
-     * they are beside the rest. No asset is removed, and none is refreshed, also not the third. The scans after it change nothing
-     * of that.
+     * The External folder is on a Removal hold for the missing file and the one that is another picture, few as they are beside
+     * the rest. No asset is removed or refreshed, not even the third. Later scans change none of that.
      *
      * With the path edited back, the first scan ends the hold. Every asset is as it was, with all that the Library holds of it,
      * and from then on one file that is deleted takes its asset along unasked.
@@ -224,8 +223,8 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Where two are missing, the External folder is on a Removal hold until the Admin removes the two assets. Where one is
-     * another picture, it is until the Admin accepts that, and the next scan refreshes the asset. From then on the path is
-     * proven: one file more that is deleted takes its asset along unasked.
+     * another picture, it is on hold until the Admin accepts that, and the next scan refreshes the asset. From then on the path
+     * is proven: one more deleted file takes its asset along unasked.
      *
      * Edge cases:
      *
@@ -265,9 +264,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with twelve images. Its name is edited, then nothing of it, then its path as it is, spelled another way.
-     * Then the path is edited to a directory of something else, before any scan to a copy of its own that lacks one image, and
-     * last the name again. The scans are those of a server that was started since.
+     * An External folder with twelve images. Its name is edited, then an edit changes nothing, then its path is spelled another
+     * way. Then the path is edited to an unrelated directory and, before any scan, to a copy of its own that lacks one image;
+     * last, the name is edited again. A server started since then runs the scans.
      *
      * Assertions:
      *
@@ -309,8 +308,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The first is not proven while "locked" cannot be read, so the one image that went is held. It is once "locked" can be read
-     * and the image is back, also without the text file. The second is on a Removal hold of the one file, with no asset.
+     * The first is not proven while "locked" cannot be read, so the deleted image is held. It is proven once "locked" can be read
+     * and the image is back, even without the text file. The second is on a Removal hold for the one missing file, which has no
+     * asset.
      */
     assume(posixPermissions)
     val dir = directory("first")
@@ -353,8 +353,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with an image that the pipeline has, as its path is edited to another directory, which has another image
-     * at that path and one more.
+     * An External folder whose image is in the pipeline when its path is edited to another directory, which has another image at
+     * the same place and one more.
      *
      * Assertions:
      *

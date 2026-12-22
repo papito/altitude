@@ -95,14 +95,14 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The External file that reads whole, as it was described, is dropped as undecodable, once the work has found it so a second
-     * time. The one that another content is read of, its size and modified time as they were, is dropped as one that cannot be
-     * read, as is one the server may not read, where the system has permissions: that counts an attempt, and the other is final.
+     * An External file that still reads as described is dropped as undecodable once the work has found it so a second time. One
+     * whose content differs, with the same size and modified time, is dropped as unreadable, as is one the server may not read,
+     * where the system has permissions. Unreadable counts as an attempt; undecodable is final.
      *
      * Edge cases:
      *
-     * Work that a second look finds to succeed goes on, as after a read that failed for a moment. The staged file's work is done
-     * once, and its cause stands. A failure of any other kind is looked at once.
+     * Work that succeeds the second time goes on, as after a read that failed for a moment. The staged file's work is done once,
+     * and its cause stands. A failure of any other kind is not retried.
      */
     val file = Files.createTempFile("external", ".png")
     try {
@@ -122,7 +122,10 @@ import altitude.core.util.Sha256
       val external = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file", source = source)))
       val staged = AssetWithData(asset, file, origin = Some(ImportOrigin("import-file")))
 
-      /** What drops the asset, if anything, and how often the work was done, which fails as `failures` has it and then succeeds */
+      /**
+       * What drops the asset, if anything, and how often the work was done, which fails with each of `failures` in turn and then
+       * succeeds
+       */
       def dropped(dataAsset: AssetWithData, failures: Throwable*): (Option[Throwable], Int) = {
         var times = 0
         val (result, _) = PipelineUtils.guarded("Test", dataAsset, PipelineContext(repository, None)) {

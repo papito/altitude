@@ -27,8 +27,8 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * The add folder dialog renders its form with one empty field, which has the focus, and the link that brings more. A submit
-     * made while one is out is dropped, and the form's buttons, the link among them, are disabled meanwhile.
+     * The add folder dialog renders its form with one empty field, which has the focus, and the link that brings more. While a
+     * submit is pending, another one is dropped and the form's buttons, including the link, are disabled.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -134,8 +134,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * Neither Gone, Archive nor Scans is ever offered. `triaged=false` reads as none does, and a `triaged` that is no boolean is
-     * a 400. The view carried is Browse's for any view but Triage's, and for none.
+     * Neither Gone, Archive nor Scans is ever offered. `triaged=false` is treated like no `triaged`, and a non-boolean `triaged`
+     * is a 400. The view carried is Browse's for no view and for any but Triage's.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -383,10 +383,9 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each answer is the form in place of the one sent, with every name as it was sent, trimmed, in its own field, and at every
-     * refused one its own reason and no other error: a name a folder there holds, one too long, one with a control character and
-     * one that another field has in another case, all of them in one form. The focus is in the first refused field. No row
-     * changes.
+     * Each answer replaces the submitted form, with every submitted name, trimmed, in its own field, and at every refused one its
+     * own reason and no other error: a name that a folder there already has, one too long, one with a control character and one
+     * that differs from another field's only by case, all in one form. The focus is in the first refused field. No row changes.
      *
      * Edge cases:
      *
@@ -446,8 +445,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * A parent that is refused, in the Trash, of an External folder or no folder of the repository, has its reason in the form
-     * once, at no name, with the focus in the first field; a name refused beside it has its own.
+     * A refused parent (in the Trash, an External folder's, or not a folder of the repository) has its reason in the form once,
+     * not at a name, with the focus in the first field; a name refused with it has its own reason.
      */
     val repo = testContext.persistRepository()
     login()
@@ -507,8 +506,7 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each answers the form with the error of a name that is missing at the field of that value and no other error, and adds
-     * nothing.
+     * Each answers the form with the missing-name error at that value's field and no other error, and adds nothing.
      */
     val repo = testContext.persistRepository()
     login()
@@ -542,12 +540,12 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * Each is answered before the transaction ends, with all there is against it: the first with the reason of the empty name and
-     * of Rome's, the second with that of the empty name and of the parent.
+     * Each is answered before the transaction ends, with every reason for its refusal: the first for the empty name and Rome's,
+     * the second for the empty name and the parent.
      *
      * Edge cases:
      *
-     * On SQLite, whose one writer the transaction is, a refusal that began a write would fail once it had waited for its end.
+     * On SQLite the transaction holds the only writer, so a refusal that began a write would fail after waiting for it.
      */
     val repo = testContext.persistRepository()
     login()
@@ -611,7 +609,7 @@ import altitude.core.util.BatchOp
      * Setup:
      *
      * A logged-in user's repository. Folders are added under the root with the form's view field set to Triage's, to Browse's, to
-     * the Trash's, to an unknown view, to a value that is no text, and left out.
+     * the Trash's, to an unknown view, to a non-text value, and left out.
      *
      * Assertions:
      *
@@ -746,7 +744,7 @@ import altitude.core.util.BatchOp
     detail(Api.Field.ADOPTED_NAMES).arr.map(_.str).toList
   }
 
-  /** A field of a folder's name as a form shows it, with the error at it when it is marked as one in error */
+  /** A field of a folder's name as a form shows it, with its error when it is marked as invalid */
   private case class NameField(name: String, label: String, value: String, error: Option[String])
 
   /** What an Add folder form shows, without what its templates hold */
@@ -953,8 +951,8 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A logged-in user's repository, and adds that no page sends: with no parent, with one that is no ID, and with a body that is
-     * no JSON.
+     * A logged-in user's repository, and adds that no page sends: with no parent, with one that is not an ID, and with a body
+     * that is not JSON.
      *
      * Assertions:
      *
@@ -1006,8 +1004,8 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * Archive's name is taken at the top level: an add of it, alone and beside another name, answers the add form, and a rename
-     * of Trips to it the rename form, with the words that an External folder has it at the name's field; a move of Trips' folder
-     * to the top level is a 409 with the same words. No row changes.
+     * of Trips to it the rename form, each saying at the name's field that an External folder has it; a move of Trips' folder to
+     * the top level is a 409 with the same words. No row changes.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId

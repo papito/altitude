@@ -21,9 +21,9 @@ import altitude.core.service.scan.Place
 import altitude.core.service.scan.RealPaths
 
 /**
- * Which directory in use a path overlaps where the paths alone do not tell. The path that is checked is on the disk; what the one
- * in use answers is the test's to say, so that a directory with two real paths, a mount that hangs and one that is gone need no
- * root.
+ * Which directory in use a path overlaps where the paths alone do not tell. The path that is checked is on the disk; the test
+ * decides what the one in use answers, so that a directory with two real paths, a mount that hangs and one that is gone can be
+ * tested without root.
  */
 @DoNotDiscover class PathRulesTests extends AnyFunSuite {
 
@@ -39,7 +39,7 @@ import altitude.core.service.scan.RealPaths
     } finally FileUtils.deleteDirectory(dir.toFile)
   }
 
-  /** The directory in use as a file system of the test's own answers for it: where it is, or that it fails or hangs */
+  /** The directory in use as the test's own file system reports it: where it is, or that it fails or hangs */
   private class Disk {
     @volatile var place: Option[Place] = None
     @volatile var isHanging = false
@@ -115,9 +115,9 @@ import altitude.core.service.scan.RealPaths
     /**
      * Setup:
      *
-     * A directory "watched/album/2026", and an External folder's directory that was last known to the file system as "album" is
-     * now. It then hangs, as on a mount whose server is gone, or fails, as one whose drive was taken out: the next drive, a
-     * camera's card, may be known by the very same.
+     * A directory "watched/album/2026", and an External folder's directory whose last known file key is the one "album" has now.
+     * It then hangs, as on a mount whose server is gone, or fails, as one whose drive was taken out: the next drive, a camera's
+     * card, may have the very same key.
      *
      * Assertions:
      *

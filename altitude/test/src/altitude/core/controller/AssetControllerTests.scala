@@ -15,12 +15,12 @@ import altitude.core.models.Asset
     /**
      * Setup:
      *
-     * A logged-in user's repository with two recycled assets: one whose content exists nowhere else, and one whose same file is
+     * A logged-in user's repository with two recycled assets: one whose content exists nowhere else, and one whose file is
      * imported again after it was recycled.
      *
      * Assertions:
      *
-     * The restore endpoint answers the IDs it restored, and apart from them the IDs it left in the trash because their content is
+     * The restore endpoint answers the IDs it restored and, separately, the IDs it left in the trash because their content is
      * live again.
      *
      * Edge cases:
@@ -64,12 +64,12 @@ import altitude.core.models.Asset
      * Setup:
      *
      * A logged-in user's repository with a live asset and two recycled ones: one whose content exists nowhere else, and one whose
-     * same file is imported again after it was recycled. All three are moved into the folder "target-folder".
+     * file is imported again after it was recycled. All three are moved into the folder "target-folder".
      *
      * Assertions:
      *
-     * The move endpoint answers as the restore does: the IDs it restored out of the trash, and apart from them the IDs it left
-     * there because their content is live again, which stay out of the folder.
+     * The move endpoint answers as the restore does: the IDs it restored out of the trash and, separately, the IDs it left there
+     * because their content is live again, which stay out of the folder.
      *
      * Edge cases:
      *
@@ -264,18 +264,18 @@ import altitude.core.models.Asset
     /**
      * Setup:
      *
-     * A logged-in user's repository with the folder "target-folder", an asset, and two assets of an External folder. All three
-     * are moved into the folder and then recycled, and the two External ones are alone.
+     * A logged-in user's repository with the folder "target-folder", an asset, and two assets of an External folder. The two
+     * External ones, and then all three, are moved into the folder and recycled.
      *
      * Assertions:
      *
-     * The move answers one moved, none restored and no duplicate, and the recycle one recycled. Each names the two External
-     * assets it left, by which the page keeps them picked. The asset is in the folder and then in the Trash. Of the External ones
-     * alone each answers none and names the two, and changes no row. The External assets are as they were.
+     * For all three, the move answers one moved, none restored and no duplicates, and the recycle one recycled. Each names the
+     * two External assets it skipped, so that the page keeps them picked. The asset is in the folder and then in the Trash. For
+     * the External ones alone, each answers none, names the two and changes no row. The External assets are unchanged.
      *
      * Edge cases:
      *
-     * Of the asset of the Library's own alone each names none.
+     * For the Library's own asset alone, each names none.
      */
     val repo = testContext.persistRepository()
     login()
@@ -288,7 +288,7 @@ import altitude.core.models.Asset
         def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
         val before = external.map(stored)
 
-        /** The answer, and apart from the rest of it the External assets it names, which come in any order */
+        /** The answer and, separately, the External assets it names, in any order */
         def send(method: String, assets: List[Asset], more: (String, ujson.Value)*): (ujson.Value, Set[String]) = {
           val body = ujson.Obj(Api.Field.ASSET_IDS -> assets.map(_.persistedId))
           body.value ++= more
@@ -381,8 +381,8 @@ import altitude.core.models.Asset
      *
      * Assertions:
      *
-     * Moving, sorting, recycling, restoring and purging each answer a JSON 400 with the reason in `error` for a body that is no
-     * JSON object or no JSON, a missing or non-array `assetIds`, an ID of no string, and an ID that is not a UUID (40 characters
+     * Moving, sorting, recycling, restoring and purging each answer a JSON 400 with the reason in `error` for a body that is not
+     * JSON or not an object, a missing or non-array `assetIds`, a non-string ID, and an ID that is not a UUID (40 characters
      * among them, which overflow `CHAR(36)` on PostgreSQL); a move also for a missing folder or one that is not a UUID. No asset
      * moves, leaves or enters the trash, leaves triage, or is purged.
      */

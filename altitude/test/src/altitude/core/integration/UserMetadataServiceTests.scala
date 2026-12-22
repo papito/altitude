@@ -434,7 +434,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An asset with no metadata at all answers the same.
+     * An asset with no metadata at all fails the same way.
      */
     val field = testApp.service.metadata.addField(UserMetadataField(name = Util.randomStr(), fieldType = FieldType.KEYWORD))
     val asset: Asset = testContext.persistAsset(metadata = UserMetadata(Map(field.persistedId -> Set("1"))))

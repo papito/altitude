@@ -700,8 +700,8 @@ import altitude.core.routes.decorators
      *
      * Edge cases:
      *
-     * Nothing of a request names the file but the asset: the ID of what the External folder remembers of it is an unknown item,
-     * and its path is no ID.
+     * Only the asset's ID names the file in a request: the ID of the External folder's record of it is an unknown item, and its
+     * path is not an ID.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -763,11 +763,11 @@ import altitude.core.routes.decorators
     } finally org.apache.commons.io.FileUtils.cleanDirectory(dir.toFile)
   }
 
-  /** Puts `bytes` in the file of an External folder's directory and scans it until what is made of the file is made anew */
+  /** Puts `bytes` in the file of an External folder's directory and scans until everything derived from the file is rebuilt */
   private def rewrite(externalFolder: ExternalFolder, relPath: String, bytes: Array[Byte]): Unit = {
     val path = Path.of(externalFolder.path, relPath)
     Files.write(path, bytes)
-    // Another time than the file had, whatever the file system rounds it to
+    // A different time than the file had, however the file system rounds it
     Files.setLastModifiedTime(path, FileTime.from(Instant.now.minusSeconds(scala.util.Random.between(1000, 1_000_000))))
     for (_ <- 1 to 2) {
       Await.result(testApp.service.externalFolder.scan(externalFolder.persistedId), 60.seconds)
@@ -781,8 +781,8 @@ import altitude.core.routes.decorators
   private def png(size: Int): Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(size)
 
   /**
-   * Imports a photo of the External folder, beside two others: were it the only one, then rewriting it would be to rewrite most
-   * of what is there, which an Admin is asked about
+   * Imports a photo of the External folder, beside two others: if it were the only one, rewriting it would rewrite most of the
+   * folder, which an Admin is asked about
    */
   private def importedPhoto(externalFolder: ExternalFolder, bytes: Array[Byte]): Asset = {
     val files = List("photo.png" -> bytes, "second.png" -> png(60), "third.png" -> png(61))
@@ -800,20 +800,20 @@ import altitude.core.routes.decorators
      *
      * Assertions:
      *
-     * The photo is answered with its checksum for an `ETag`, to be asked about each time, and with the other headers of any
-     * content. A browser that holds it gets a 304 without a body, which says the same, also where the tag is one of several, is
-     * marked weak or is any. Another tag gets the photo.
+     * The photo is answered with its checksum as the `ETag`, to be revalidated each time, and the usual content headers. A
+     * browser that holds it gets a 304 with the same headers and no body, also when the tag is one of several, weak or `*`.
+     * Another tag gets the photo.
      *
-     * A range is a 206 alone or with the tag of the content for `If-Range`. With another one, a weak one or a date it is the
-     * whole photo, so that no browser joins two contents.
+     * A range is a 206 without `If-Range` or with the content's tag in it. With another tag, a weak one or a date it is the whole
+     * photo, so that no browser joins two contents.
      *
-     * A file that no scan has read as it is has no tag, and is sent whole whatever is held. Once its asset is refreshed, the tag
-     * held before gets the new photo, with its own tag.
+     * A file changed since the last scan has no tag and is sent whole whatever tag is held. Once its asset is refreshed, the old
+     * tag gets the new photo, with its own tag.
      *
      * Edge cases:
      *
-     * The Library's own original has no `ETag` and is kept for good, and a range of it is one whatever `If-Range` says. A Guest
-     * and a signed URL are answered as the user is.
+     * The Library's own original has no `ETag` and is cached indefinitely, and a range of it is a 206 whatever `If-Range` says. A
+     * Guest and a signed URL get the same answers as the user.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -902,13 +902,13 @@ import altitude.core.routes.decorators
      *
      * Assertions:
      *
-     * By the key of its content the Preview is kept for good. Once the file is rewritten the key is another. The URL that a page
-     * built before has gets the new Preview, and that is not to be kept. Neither is the Preview asked for by the new key while a
-     * refresh may be putting another one in its place, or by a key that is of nothing.
+     * Requested by its content key, the Preview is cached indefinitely. Rewriting the file changes the key. A URL that a page
+     * built before gets the new Preview, which is not cached. Neither is the Preview requested by the new key while a refresh may
+     * be replacing it, or by an unknown key.
      *
      * Edge cases:
      *
-     * The Preview of the Library's own asset, whose URL has no key, is kept for good.
+     * The Preview of the Library's own asset, whose URL has no key, is cached indefinitely.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -965,9 +965,9 @@ import altitude.core.routes.decorators
      *
      * Assertions:
      *
-     * The photo's cell has its Preview by the key of its content, with the key beside it. So do its Asset detail, as a page and
-     * as JSON, with the original by the key, and its cell of the map. The Library's own asset has its images by its ID alone and
-     * no key anywhere.
+     * The photo's cell names its Preview by content key and carries the key. So do its map cell and its Asset detail, as a page
+     * and as JSON, which also names the original by the key. The Library's own asset has its images by its ID alone and no key
+     * anywhere.
      *
      * Edge cases:
      *

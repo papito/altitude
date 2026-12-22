@@ -97,8 +97,8 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * Browse, Triage and the Trash each hold one footer that htmx issues the request from: its body is JSON, one made while
-     * another is out replaces it, and no field is in it, since htmx would send that along with every request.
+     * Browse, Triage and the Trash each hold one footer that htmx issues the request from, with a JSON body. A new request
+     * replaces a pending one, and the footer has no field, since htmx would send it with every request.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -130,8 +130,8 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * The results and the footer hold a copy of the Batch ops each, with one menu whose trigger names the panel beside it, by an
-     * ID the other copy has not. The panel's actions ask for a move to a folder, an add to a Location and an add to an album, in
-     * that order. No ID of the main page or of the results is in either twice, or in both.
+     * ID that the other copy lacks. The panel's actions ask for a move to a folder, an add to a Location and an add to an album,
+     * in that order. No ID appears twice in the main page, in the results or across both.
      *
      * Edge cases:
      *
@@ -374,7 +374,7 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * Both answer the 404 of an unknown Library, plain text for the page and JSON for the API, while the ID as it is opens the
+     * Both answer the 404 of an unknown Library, plain text for the page and JSON for the API, while the unpadded ID opens the
      * page.
      *
      * Edge cases:

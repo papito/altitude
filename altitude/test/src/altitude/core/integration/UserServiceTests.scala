@@ -116,7 +116,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The second user is a duplicate, and the first logs in with the email in either case or with its first letter full-width,
-     * each login answering that user and a token.
+     * each login returning that user and a token.
      *
      * Edge cases:
      *
@@ -256,8 +256,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two adds of accounts under one username in other capitals, from two transactions, the first held open until the second
-     * waits for it.
+     * Two adds of accounts under one username in different capitalization, from two transactions, the first held open until the
+     * second waits for it.
      *
      * Assertions:
      *
@@ -368,8 +368,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The login sets the last login time and records a successful login with the User as actor and the first IP. The wrong
-     * password records a failed login with no actor, the User as target, the typed login and the second IP; the unknown login one
-     * with no actor and no target. The last login time stays the successful one's.
+     * password records a failed login with no actor, the User as target, the typed login and the second IP; the unknown login
+     * records one with no actor and no target. The last login time stays the successful one's.
      */
     val user = testContext.persistUser()
     val unknown = s"nobody.${Util.randomStr(8)}"
@@ -568,7 +568,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Once released, the login succeeds and records its last login time. It answers the name from before the change: the account
+     * Once released, the login succeeds and records its last login time. It returns the name from before the change: the account
      * was read and the password checked before the login waited for any writer.
      */
     val user = testContext.persistUser()

@@ -187,8 +187,8 @@ import altitude.core.models.Permissions
      *
      * Edge cases:
      *
-     * The main page's body lists the Permissions held, for the scripts, and says of an Admin alone that they are one. The holder
-     * of Organize alone gets no control of another Permission on any page.
+     * The main page's body lists the Permissions held, for the scripts, and only an Admin's says that they are one. The holder of
+     * Organize alone gets no control of another Permission on any page.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId

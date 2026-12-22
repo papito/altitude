@@ -264,8 +264,8 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * Each channel's bins sum to 1, and the color channels differ. The BGRA image has the BGR one's Histogram. The gray image's
-     * color channels are its luminance, which is the BGR image's within a hundredth a bin. The enlarged copy's Histogram is the
-     * photo's within a hundredth a bin, both counted over the image fitted to the measurement box.
+     * color channels are its luminance, which is the BGR image's within a hundredth per bin. The enlarged copy's Histogram is the
+     * photo's within a hundredth per bin, both counted over the image fitted to the measurement box.
      */
     val bgr = fixture("people/damon.jpg")
     val gray = new Mat()

@@ -35,10 +35,9 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 
 /**
- * The end of the Recovery windows: a Recoverable asset whose window has ended by the clock is purged, by the daily job and by a
- * start once its scans have walked, where nothing tells that its file may still be in the directory unseen; and sooner by an
- * Admin's Purge now, as they confirmed it. Only the tests write to the directories, and the clock is moved by moving the times
- * stored back.
+ * The end of the Recovery windows: a Recoverable asset whose window has ended is purged by the daily job, and by a start once its
+ * scans have walked, unless its file may still be in the directory unseen; an Admin's confirmed Purge now does it sooner. Only
+ * the tests write to the directories, and time passes by moving the stored times back.
  */
 @DoNotDiscover class ExternalFolderPurgeTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -52,7 +51,7 @@ import altitude.core.util.Sha256
 
   /**
    * An External folder with [[paths]], whose first file is then deleted and two scans remove its asset: the directory, the
-   * External folder, the asset, a Recoverable asset now, and what its file had
+   * External folder, the asset, now a Recoverable asset, and its file's content
    */
   private def withRemoved(): (Path, ExternalFolder, Asset, Array[Byte]) = {
     val dir = directory()
@@ -65,7 +64,7 @@ import altitude.core.util.Sha256
     (dir, archive, gone, bytes)
   }
 
-  /** An upload of the content, with which a file of an External folder that has it is a copy */
+  /** An upload of the content, which makes an External folder's file with that content a copy */
   private def uploadOf(bytes: Array[Byte]): Asset =
     testContext.insertAsset(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(bytes)))
 
@@ -76,15 +75,15 @@ import altitude.core.util.Sha256
     eventually(isPurged(asset) shouldBe true)
   }
 
-  /** What the log says of so many assets of the External folder whose windows end */
+  /** What the log says of the number of assets of the External folder whose windows end */
   private def purging(archive: ExternalFolder, assets: Int): String =
     s"Purging $assets Recoverable assets of External folder [${archive.persistedId}], whose Recovery windows have ended"
 
-  /** What the log says of one asset of the External folder whose window has ended and that stays, for the reason */
+  /** What the log says of one asset of the External folder that stays after its window has ended, for the reason */
   private def stays(archive: ExternalFolder, reason: String): String =
     s"1 Recoverable assets of External folder [${archive.persistedId}] stay so after their windows: $reason: 1"
 
-  /** The asset is purged by the time the purge queue has taken what was handed to it, and nothing is left of what was kept */
+  /** The asset is purged once the purge queue has processed it, and nothing is left of what was kept */
   private def purged(asset: Asset): Unit = {
     afterThePurgeQueue()
     isPurged(asset) shouldBe true
@@ -92,8 +91,8 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * A server's start, by an instance of the service of its own, whose scans have had no walk yet: its startup round, with rounds
-   * after it put off for good, and what follows that. The lines logged meanwhile.
+   * The lines logged during a server's start, by a new instance of the service, whose scans have not walked yet: its startup
+   * round, with no rounds after it, and what follows that round.
    */
   private def started(archive: ExternalFolder): Seq[LoggedLine] = LoggedLine.during {
     val service = new ExternalFolderService(testApp)
@@ -109,11 +108,11 @@ import altitude.core.util.Sha256
      * For each case, an External folder with six images, two in "usb", whose first is deleted and removed by two scans. 31 days
      * pass, longer than the window of 30. The case then holds the window open: the External folder is paused, its directory is
      * moved away, most of its files are moved away, which puts it on a Removal hold, or its path is edited to a copy. Or its last
-     * walk is before the end of the window, a file of the asset's name is found and not read, or a copy of the asset's file,
-     * which an upload of its content kept from bringing it back, is to be read again once the upload is purged, and so is a file
-     * of its name and picture with other metadata, which an upload of that content kept so. Or the asset's file was on a volume
-     * that no remembered file is on, a new directory cannot be listed, or all its other assets are removed and the directory then
-     * has no entry. The daily job runs; then the case ends, and the job runs again.
+     * walk is before the end of the window, or a file of the asset's name is found and not read. Or a file is to be read again,
+     * since the upload that had its content, and so kept it from bringing the asset back, is purged: a copy of the asset's file,
+     * or a file of its name and picture with other metadata. Or the asset's file was on a volume that no remembered file is on, a
+     * new directory cannot be listed, or all its other assets are removed and the directory is then empty. The daily job runs;
+     * then the case ends, and the job runs again.
      *
      * Assertions:
      *
@@ -122,12 +121,12 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A resume is a gap in the scans, after which the window ends only once a scan has walked. The volume that had the file holds
-     * nothing up once a remembered file is on it that was there before the removal, even where it was found again since, as after
-     * a remount. Where the server can read a directory whatever its permissions say, as root, the case of one that cannot be
-     * listed is left out.
+     * A resume is a gap in the scans, after which the window ends only once a scan has walked. The volume that had the file no
+     * longer holds the window open once it has a remembered file from before the removal, even one found again since, as after a
+     * remount. Where the server can read a directory whatever its permissions say, as root, the case of one that cannot be listed
+     * is left out.
      */
-    // The case: it holds the window open, has it checked that the window stays so for the reason, and ends
+    // The case: it holds the window open, checks that it stays open for the given reason, and ends
     type Case = (Path, ExternalFolder, Asset, Array[Byte], String => Unit) => Unit
     def movedAway(dir: Path, relPaths: Seq[String]): Path = {
       val away = directory("away")
@@ -272,7 +271,7 @@ import altitude.core.util.Sha256
       val (dir, archive, gone, bytes) = withRemoved()
       val others = paths.tail.map(assetAt(archive, _))
       letDaysPass(31)
-      // All that was kept of it, but the volume of its file, which a case sets
+      // All that was kept of it, except the volume of its file, which a case sets
       def kept = {
         val now = keptOf(gone.persistedId)
         now.copy(place = now.place.map(_.copy(_4 = None)))
@@ -311,7 +310,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The first start finds the External folder unavailable, and the asset stays a Recoverable asset. The second purges it once
-     * its scan has walked the directory, which no scan of that start had before: the end of the windows waits for the start's
+     * its scan has walked the directory, which no scan had done since that start: the end of the windows waits for the start's
      * scans.
      */
     val (dir, archive, gone, _) = withRemoved()
@@ -371,8 +370,8 @@ import altitude.core.util.Sha256
      *
      * The deletion leaves the External folder's row while the Recoverable assets are there. The first run purges nothing. The
      * second purges them all, those the scans removed and those the deletion kept, though no scan looks at the directory any
-     * more, and once the purge queue has taken them the row of the External folder is deleted too. The second run's statements
-     * are as many for six assets as for two.
+     * more, and once the purge queue has taken them the row of the External folder is deleted too. The second run takes as many
+     * statements for six assets as for two.
      */
     val statements = for (count <- List(2, 6)) yield withClue(s"$count assets: ") {
       val dir = directory()
@@ -404,8 +403,8 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with five images, the first with the Faces of a named and an unnamed Person, whose only Faces and covers
-     * they are. Its file is deleted and two scans remove its asset while the database refuses to change the named Person's cover,
-     * as a failure leaves it: both covers stay on its Faces. The daily job runs, which no window has ended for; then again.
+     * they are. Its file is deleted and two scans remove its asset while the database refuses to change the named Person's cover:
+     * both covers stay on its Faces, as after a failure. The daily job runs twice, before any window has ended.
      *
      * Assertions:
      *
@@ -445,7 +444,7 @@ import altitude.core.util.Sha256
     query("SELECT id FROM external_folder WHERE id = ?", archive.persistedId).nonEmpty
   }
 
-  /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
+  /** When the Recovery window of the Recoverable asset ends under the current Setting */
   private def windowEndOf(asset: Asset): java.time.LocalDateTime = {
     val removedAt = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(asset.persistedId)))(asset.persistedId)
     RecoveryWindow.of(testApp.settings.server).endOf(removedAt)
@@ -458,16 +457,17 @@ import altitude.core.util.Sha256
      *
      * For each target, an External folder with five images, the first in an album and at a Location, with a metadata value, a
      * rendered Edit and the Faces of a named and an unnamed Person. The files of the first two are deleted and two scans remove
-     * their assets, which are Recoverable assets now, and no time passes. Purge now is confirmed and asked for: of the first
-     * asset; of the first three, the third a live asset; or of the External folder once it is deleted, which keeps its live
-     * assets as Recoverable assets too, so that it purges all five.
+     * their assets, which are Recoverable assets now, and no time passes. Purge now is confirmed and requested for the first
+     * asset; for the first three, the third a live asset; or for the External folder once it is deleted, which keeps its live
+     * assets as Recoverable assets too, so that all five are purged.
      *
      * Assertions:
      *
-     * The confirmation counts the assets that Purge now then purges, and it answers their IDs. From its commit on they are no
-     * Recoverable assets, with no row of where their files were, and the log names the Admin, the External folder and how many.
-     * Once the purge queue has taken them no row of them is left, nor their Preview, edited images and Face images. A Recoverable
-     * asset that it does not name stays one, and the live asset stays as it was. The deleted External folder is deleted too.
+     * The confirmation counts the assets that Purge now then purges, and Purge now returns their IDs. Once it commits they are no
+     * longer Recoverable assets and have no row of where their files were, and the log names the Admin, the External folder and
+     * the count. Once the purge queue has taken them no row of them is left, nor their Preview, edited images and Face images. A
+     * Recoverable asset that it does not name stays one, and the live asset stays as it was. The deleted External folder is
+     * deleted too.
      */
     val by = s"Account [${admin.persistedId}] purged now"
     for (name <- List("one asset", "a set", "a deleted External folder")) withClue(s"$name: ") {
@@ -524,17 +524,17 @@ import altitude.core.util.Sha256
      * now, or its window ends and the daily job purges it. Or the External folder is deleted, which keeps its other assets too,
      * and its Purge now confirmed, and then it is purged now while the database refuses to delete the asset's row, which the
      * purge queue does, so that the row of the External folder stays too; or it is purged now and deleted. Or it is a live
-     * External folder, as a Restore leaves one. Then the confirmation and Purge now of the same are asked for again, Purge now as
-     * confirmed before.
+     * External folder, as after a Restore. Then the confirmation and Purge now are requested again for the same target, Purge now
+     * with the earlier confirmation.
      *
      * Assertions:
      *
-     * Both are refused, and nothing of the Library changes: for the asset, as it came back or was purged; for the deleted
-     * External folder, as it was purged now already, its row gone or not, as the history names its deletion; and for the live
-     * one, as it was restored.
+     * Both are refused, and nothing of the Library changes: for the asset, because it came back or was purged; for the deleted
+     * External folder, because it was already purged now, whether or not its row is gone, since the history names its deletion;
+     * and for the live one, because it was restored.
      */
-    // The case: what it does after the confirmation, if anything, and what it then asks for, as confirmed, with what puts back
-    // what it changed
+    // The case: what it does after the confirmation, if anything, and what it then requests, with what was confirmed and the
+    // cleanup
     type Case = (Path, ExternalFolder, Asset, Array[Byte]) => (PurgeNowTarget, String, () => Unit)
     def ofAsset(archive: ExternalFolder, gone: Asset) = PurgeNowTarget.Assets(archive.persistedId, Set(gone.persistedId))
     def confirmed(target: PurgeNowTarget) = externalFolders.toPurgeNow(target).bound
@@ -633,17 +633,18 @@ import altitude.core.util.Sha256
      *
      * An External folder with five images, the first in an album and at a Location, with a metadata value, an Edit and the Faces
      * of a named and an unnamed Person. Its file is deleted and two scans remove its asset; then the second's file is, and two
-     * scans remove its asset too. Purge now of the two is confirmed, and of the first alone. Purge now of the two is asked for as
-     * confirmed of the first alone. Then the second's file comes back and the next scans bring its asset back, and Purge now of
-     * the two is asked for as confirmed of both. Then it is confirmed anew, and asked for so.
+     * scans remove its asset too. Purge now is confirmed for the two, and for the first alone. Purge now of the two is requested
+     * with the confirmation of the first alone. Then the second's file comes back and the next scans bring its asset back, and
+     * Purge now of the two is requested with the confirmation of both. Then it is confirmed again, and requested with that
+     * confirmation.
      *
      * Assertions:
      *
-     * The confirmation of the two counts two assets, of which one is in an album and at a Location, though it is in neither while
-     * it is a Recoverable asset, and is edited, with one named Person on them; and that they can come back until the window of
-     * the second removed ends. Purge now is refused where the assets would be more than those confirmed, or fewer, and nothing is
-     * purged: the first is a Recoverable asset with all that was kept of it. Confirmed anew, it is the first asset alone, which
-     * can come back until its own window ends, and Purge now purges it.
+     * The confirmation of the two counts two assets, with one named Person on them. It counts one as edited and as in an album
+     * and at a Location, though a Recoverable asset is in neither, and says that they can come back until the window of the
+     * second removed ends. Purge now is refused where the assets would be more or fewer than those confirmed, and nothing is
+     * purged: the first is a Recoverable asset with all that was kept of it. The new confirmation is of the first asset alone,
+     * which can come back until its own window ends, and Purge now purges it.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))
@@ -685,8 +686,8 @@ import altitude.core.util.Sha256
     query("SELECT asset_id FROM recoverable_asset WHERE asset_id = ? FOR UPDATE", assetId) should have size 1
 
   /**
-   * Runs `lock` on a thread of its own, in a transaction that is held open until it is let go: the transaction's PostgreSQL
-   * backend, and what lets it go and waits for it to commit
+   * Runs `lock` on its own thread, in a transaction held open until released: returns the transaction's PostgreSQL backend, and
+   * the function that releases it and waits for its commit
    */
   private def holding(lock: => Unit): (AnyRef, () => Unit) = {
     val (held, release) = (new CountDownLatch(1), new CountDownLatch(1))
@@ -723,25 +724,26 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL, for each order: an External folder with two images beside images that stay. Their files are deleted and
-     * scans remove their assets. An upload has the content of the one with the greater ID, and its file comes back, a copy of the
-     * upload, which keeps it from bringing the asset back. 31 days pass. The daily job reads the External folder while the upload
-     * is there, so that nothing holds either window open, and the upload is purged then: the next scan reads the file again and
-     * would bring the asset back.
+     * scans remove their assets. An upload has the content of the one with the greater ID, so when its file comes back it is a
+     * copy of the upload and does not bring the asset back. 31 days pass. The daily job reads the External folder while the
+     * upload is there, so that nothing holds either window open, and the upload is then purged: the next scan reads the file
+     * again and would bring the asset back.
      *
-     * With the end first, the job is held open once it has purged both, while that scan's return waits for the asset
+     * With the expiration first, the job is held open once it has purged both, while that scan's return waits for the asset
      * (`workWhileHolding`). With the return first, one transaction holds the other asset and another the row of where the file
-     * was: the job has decided, and waits for the first asset; the return locks its asset and waits at the row, which it deletes
-     * once it has written the asset back. Then the first asset is let go, and the job waits for the return; then the row is.
+     * was: the job has decided, and waits for the other asset; the return locks its asset and waits at the row, which it deletes
+     * once it has written the asset back. Then the other asset is released, and the job waits for the return; then the row is
+     * released.
      *
      * Assertions:
      *
-     * Neither deadlocks. After the end, the return finds the asset no Recoverable one any more, the file is offered to the
-     * import, and both assets are purged. After the return, the asset is back with the file and nothing of what its removal kept
-     * is left; the job, which waited for it, finds it no Recoverable asset any more, and purges nothing, as the scan has changed
-     * the External folder since it was read: the other asset stays one, for the next run.
+     * Neither deadlocks. After the expiration, the return finds that the asset is no longer a Recoverable asset, the file is
+     * offered to the import, and both assets are purged. After the return, the asset is back with the file and nothing of what
+     * its removal kept is left; the job, which waited for it, finds that it is no longer a Recoverable asset, and purges nothing,
+     * as the scan has changed the External folder since the job read it: the other asset stays recoverable until the next run.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    // The end first, which purges all it ends, so the return first is alone in finding a Recoverable asset of the Library
+    // The expiration goes first and purges both assets, so the next round finds no other Recoverable asset in the Library
     for (isReturnFirst <- List(false, true)) withClue(s"the return first: $isReturnFirst: ") {
       val files = Map(
         "a.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(44),
@@ -828,14 +830,14 @@ import altitude.core.util.Sha256
      * remove its asset; then it comes back, a scan sees it, and Purge now of the asset is confirmed. As the next scan reads the
      * file, either Purge now is held open once it has purged the asset, while the return waits for the asset
      * (`workWhileHolding`). Or a third transaction holds the row of where the asset's file was, which the return deletes once it
-     * has written the asset back, while the return waits there, and Purge now comes and waits for the asset; then the row is let
-     * go.
+     * has written the asset back, while the return waits there, and Purge now comes and waits for the asset; then the row is
+     * released.
      *
      * Assertions:
      *
-     * Neither deadlocks. After Purge now, the return finds the asset no Recoverable one any more, the file is offered to the
-     * import, which makes a new asset of it, and the asset is purged. After the return, the asset is back with the file and
-     * nothing of what its removal kept is left, and Purge now, which waited for it, is refused as it came back.
+     * Neither deadlocks. After Purge now, the return finds that the asset is no longer a Recoverable asset, the file is offered
+     * to the import, which makes a new asset of it, and the asset is purged. After the return, the asset is back with the file
+     * and nothing of what its removal kept is left, and Purge now, which waited for it, is refused because the asset came back.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (isReturnFirst <- List(true, false)) withClue(s"the return first: $isReturnFirst: ") {
@@ -888,15 +890,16 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For each failure, an External folder with six images, whose first is deleted and removed by two scans, and 31 days pass.
-     * The database refuses to delete the row of where its file was, which the end of its window deletes last, or to delete the
-     * row of the asset, which the purge queue does: as a server that stops before the purge leaves it. The daily job runs; then
-     * the refusal is lifted, and the job or the start's requeue of what is marked for purging runs.
+     * The database refuses to delete the row of where its file was, which the expiration deletes last, or to delete the row of
+     * the asset, which the purge queue does, as if the server had stopped before the purge. The daily job runs; then the refusal
+     * is lifted, and the job or the start's requeue of what is marked for purging runs.
      *
      * Assertions:
      *
-     * Nothing is left half done. Where the end failed, its transaction is rolled back whole: the asset is a Recoverable asset
-     * with all that was kept of it, and the log says what failed. Where the end committed, the asset is no Recoverable asset and
-     * is marked for purging, with nothing kept of it, so the requeue takes it. Either way the asset is purged in the end.
+     * Nothing is left half done. Where the expiration failed, its whole transaction is rolled back: the asset is a Recoverable
+     * asset with all that was kept of it, and the log says what failed. Where it committed, the asset is no longer a Recoverable
+     * asset and is marked for purging, with nothing kept of it, so the requeue takes it. Either way the asset is purged in the
+     * end.
      */
     for (isEndRefused <- List(true, false)) withClue(s"the end refused: $isEndRefused: ") {
       val (_, archive, gone, _) = withRemoved()

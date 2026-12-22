@@ -203,7 +203,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * None at all and a fraction are refused, each saying why.
+     * Zero and a fraction are refused, each saying why.
      */
     val name = Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT
     val definition = Settings.byName(name)
@@ -280,8 +280,8 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * A negative number, a fraction of a day and a day over a hundred years are refused, each saying why: the time that a prune
-     * of millions of days goes by is one that no database stores.
+     * A negative number, a fraction of a day and a day over a hundred years are refused, each saying why: pruning by millions of
+     * days would need a time that no database can store.
      */
     val name = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
     val definition = Settings.byName(name)
@@ -560,7 +560,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * A value just past either bound is refused, saying which bound, and a word is refused as no number.
+     * A value just past either bound is refused, saying which bound, and a word is refused as not a number.
      */
     List(Settings.SEQUENCE_DINOV2_MIN_SIMILARITY, Settings.SEQUENCE_SIGLIP2_MIN_SIMILARITY).foreach {
       name =>
@@ -592,9 +592,9 @@ import altitude.core.models.SettingType
      * Edge cases:
      *
      * The Face quality gap, a difference of embedding norms rather than a fraction, has no upper bound: it takes 30, and is
-     * refused at 0 as the other tests that flag at their value are. The luminance limits are validated beside each other, as the
-     * screen submits them: the dark limit takes 0.99 under a bright one of 1, and a bright limit of 0 is refused on the dark
-     * limit, which cannot be under it.
+     * refused at 0 as the other tests that flag at their value are. The luminance limits are validated together, as the screen
+     * submits them: the dark limit takes 0.99 under a bright one of 1, and a bright limit of 0 is refused on the dark limit,
+     * which cannot be under it.
      */
     val curation = List(
       Settings.CURATION_BLUR_RATIO,
@@ -756,7 +756,7 @@ import altitude.core.models.SettingType
      * Edge cases:
      *
      * An exponent in either case, a hexadecimal number and a type suffix, all numbers to a JVM, are refused with a request for a
-     * plain decimal. Infinity, NaN and other words are refused as no number. Nothing refused is written. A leading sign or a
+     * plain decimal. Infinity, NaN and other words are refused as not a number. Nothing refused is written. A leading sign or a
      * digit left out on one side of the point is still a plain decimal.
      */
     val threshold = Settings.SEARCH_DESCRIBE_MIN_PROBABILITY
@@ -1071,7 +1071,7 @@ import altitude.core.models.SettingType
      * Edge cases:
      *
      * The keep threshold is the rule's other side, so its bound is the most it may be, 16 or lower. Where the new Defaults break
-     * the rule too, the Library's error shows when a value that meets its bound meets theirs, and their own error otherwise.
+     * the rule too, the Library's error shows if a value that meets its bound also meets theirs, and their own error otherwise.
      */
     val first = testContext.repository
     val second = testContext.persistRepository()
@@ -1144,11 +1144,11 @@ import altitude.core.models.SettingType
      * Assertions:
      *
      * Each edit is refused with the errors listed, and nothing is written: the Library keeps its one override. A rule is judged
-     * on the Library's values, the edits over its overrides over the Defaults, and its error lands as on the Defaults: a box size
-     * under the Library's own smallest face is refused on the box size, a bright limit under the dark limit on the bright limit,
-     * also beside the dark limit sent at the value it has, which changes nothing. A system-wide Setting and an unknown name are
-     * refused under their names. On PostgreSQL, a match count whose four times exceeds the system-wide search width is refused
-     * under the match count, saying the most it may be.
+     * on the Library's values, the edits over its overrides over the Defaults, and its error appears on the same field as for the
+     * Defaults: a box size under the Library's own smallest face is refused on the box size, a bright limit under the dark limit
+     * on the bright limit, also beside the dark limit sent at the value it has, which changes nothing. A system-wide Setting and
+     * an unknown name are refused under their names. On PostgreSQL, a match count whose four times exceeds the system-wide search
+     * width is refused under the match count, saying the most it may be.
      *
      * Edge cases:
      *

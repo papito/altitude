@@ -73,9 +73,9 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Whether the suite's tests run the real Scene models. Off, a fixture import carries no Scene embedding, so its frames pair by
-   * the hash alone, sparing about 0.75 s an import. The models open when the switch is first turned on, so one that fails to open
-   * fails the suite or test with its own error.
+   * Whether the suite's tests run the real Scene models. When off, a fixture import carries no Scene embedding, so its frames
+   * pair by hash only, saving about 0.75 s per import. The models open when the switch is first turned on, so one that fails to
+   * open fails the suite or test with its own error.
    */
   protected def usesSceneModels: Boolean = false
 
@@ -89,7 +89,7 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Whether the suite's tests embed descriptions with the real SigLIP 2 text tower. Off, a description has no embedding. The
+   * Whether the suite's tests embed descriptions with the real SigLIP 2 text tower. When off, a description has no embedding. The
    * tower opens on the first description embedded with the switch on.
    */
   protected def usesDescribeModel: Boolean = false
@@ -103,7 +103,8 @@ abstract class IntegrationTestCore
           "with TestAltitudeApp.build")
   }
 
-  // The suites of a bundle run one after another, so the switches set here are this suite's alone until afterAll turns them off
+  // The suites of a bundle run one after another, so the switches set here affect only this suite until afterAll turns them
+  // off
   override def beforeAll(): Unit = {
     if (usesSceneModels) sceneModels.turnOn() else sceneModels.turnOff()
     if (usesDescribeModel) describeModel.turnOn() else describeModel.turnOff()
@@ -121,7 +122,7 @@ abstract class IntegrationTestCore
   /** Runs `f` with the real Scene models on, for one test of a suite that leaves them off, and puts the switch back as it was */
   def withSceneModels[T](f: => T): T = withSwitchOn(sceneModels)(f)
 
-  /** Runs `f` with the Scene embedder refusing every image as a closed one does, as during a stop whose drain ran out */
+  /** Runs `f` with the Scene embedder refusing every image as a closed one does, as during a stop whose drain timed out */
   def withSceneEmbedderClosed[T](f: => T): T = sceneModels.closedWhile(f)
 
   /** Runs `f` with the real Describe model on, for one test of a suite that leaves it off, and puts the switch back as it was */
@@ -189,7 +190,7 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * Moves the assets into the folder, out of the trash too, and then sorts them out of triage: a fixture's sorted assets in a
+   * Moves the assets into the folder, out of the Trash too, and then sorts them out of triage: a fixture's sorted assets in a
    * folder of the test's choosing, which a sort alone never picks
    */
   def sortIntoFolder(assetIds: Set[String], folderId: String): Unit = {
@@ -226,8 +227,8 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * How long a test waits for a thread it started, or a holder for its release, before it fails rather than hang: the test
-   * database's `lock_timeout` is 0, so a lock wait has no end of its own
+   * How long a test waits for a thread it started, or a holder for its release, before it fails rather than hanging: the test
+   * database's `lock_timeout` is 0, so a lock wait never ends by itself
    */
   val THREAD_WAIT_SECONDS = 60
 
@@ -284,7 +285,7 @@ abstract class IntegrationTestCore
       }
 
       Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
-        // A second that failed before it waited is its own reason
+        // If the second failed before it waited, its failure is the reason
         if (!thread.isAlive) secondFailure.get.foreach(throw _)
         secondIsWaiting shouldBe true
       }
@@ -510,9 +511,9 @@ abstract class IntegrationTestCore
   }
 
   /**
-   * On PostgreSQL, two of the context repository's assets, the first of a higher ID and a higher checksum but earlier in the
+   * On PostgreSQL, two of the context repository's assets, the first with a higher ID and a higher checksum but earlier in the
    * table's physical order, so a sequential scan reaches them in the opposite order of a read by an index, whether by ID (the
-   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two are so.
+   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two qualify.
    * Each writer of the test picks its read with `SET LOCAL enable_<scan> = off`.
    */
   def assetsOutOfIdOrder(): (Asset, Asset) = {
@@ -540,8 +541,8 @@ abstract class IntegrationTestCore
 
   /**
    * Has the database refuse `event` (`DELETE`, `UPDATE OF <column>`, `UPDATE`) on the row of `table` with the ID until the
-   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, a new row's own not being known beforehand. A table whose
-   * rows have no `id` of their own is asked by the column that is their `key`, as `recoverable_asset` by `asset_id`, and so is an
+   * cleanup runs, or the `INSERT` of a row whose `asset_id` is the ID, since a new row's own ID is not known beforehand. A table
+   * whose rows have no `id` of their own is matched by their `key` column, as `recoverable_asset` by `asset_id`, and so is an
    * `INSERT` given one, as `external_history` by `external_folder_id`. On PostgreSQL the refusal can carry a `sqlState` (`40P01`,
    * as a deadlock's victim fails) and hold for the first such statement only (`once`), so a transaction run again gets through. A
    * run killed before its cleanup leaves the trigger behind in PostgreSQL's test database, which keeps its schema between runs,
@@ -583,10 +584,7 @@ abstract class IntegrationTestCore
     () => testApp.txManager.withTransaction(drop.foreach(update(_)))
   }
 
-  /**
-   * Recycles the assets as a recycle by ID does, their Faces keeping the covers they hold, as where the move of the covers off
-   * them fails
-   */
+  /** Recycles the assets as a recycle by ID does, but leaves the covers on their Faces, as when moving the covers off them fails */
   protected def recycledHoldingCovers(assetIds: Set[String]): Unit = {
     val allowMovingCovers =
       refuse("UPDATE OF cover_face_id", "person", testContext.repository.persistedId, key = "repository_id")

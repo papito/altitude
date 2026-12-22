@@ -129,8 +129,8 @@ object ImportStatusWsActorTests {
      *
      * Assertions:
      *
-     * The first socket is sent the Watch folder change and the Import's status: a failed send costs the actor neither its life
-     * nor the other sockets their messages.
+     * The first socket is sent the Watch folder change and the Import's status: a failed send neither stops the actor nor costs
+     * the other sockets their messages.
      */
     val socket = socketOf(LIBRARY)
     system ! ImportStatusWsActor.AddClient(LIBRARY, "account", new BrokenSocket)
@@ -199,8 +199,8 @@ object ImportStatusWsActorTests {
      *
      * Assertions:
      *
-     * Each socket of the first Library is told to reload the Watch folders twice, with no interval awaited between. The other
-     * Library's socket is sent nothing.
+     * Each socket of the first Library is told to reload the Watch folders twice, with no interval between. The other Library's
+     * socket is sent nothing.
      */
     val first = socketOf(LIBRARY, "first")
     val second = socketOf(LIBRARY, "second")
@@ -345,8 +345,8 @@ object ImportStatusWsActorTests {
      *
      * Assertions:
      *
-     * Its message is JSON for `hx-ws`: the Import's status element, replacing the element of that ID, with the Import's ID and
-     * that it is not closed. The content holds the counts and the title to swap out of band, with the name's markup escaped.
+     * Its message is JSON for `hx-ws`: the Import's status element, replacing the element of that ID, along with the Import's ID
+     * and whether it is closed. The content holds the counts and the title to swap out of band, with the name's markup escaped.
      *
      * Edge cases:
      *

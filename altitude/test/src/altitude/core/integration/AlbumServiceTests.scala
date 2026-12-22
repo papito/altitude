@@ -66,10 +66,10 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Adding an album, creating one for a selection, or renaming "Existing", to 250 of U+FB2C (250 characters as typed, 750 in
-     * NFC) fails validation with the name field's too-long error, and to 100 of U+FDFA (whose name key NFKC spells out to 3300
-     * bytes) with the name key error, and to a name holding a NUL with the control character error, which PostgreSQL would
-     * otherwise refuse as a raw `SQLException`. The repository keeps "Existing" alone.
+     * Adding an album, creating one for a selection and renaming "Existing" all fail validation for three names: 250 of U+FB2C
+     * (250 characters as typed, 750 in NFC) with the name field's too-long error, 100 of U+FDFA (whose name key NFKC spells out
+     * to 3300 bytes) with the name key error, and a name holding a NUL, which PostgreSQL would otherwise refuse as a raw
+     * `SQLException`, with the control character error. The repository keeps "Existing" alone.
      */
     val max = Api.Constraints.MAX_ALBUM_NAME_LENGTH
     val existing: Album = testApp.service.album.add("Existing")
@@ -356,7 +356,7 @@ import altitude.core.util.SearchQuery
      * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and an album
      * holding the assets around it: the Exclusion, and one for each filter that misses that filter alone. The search's assets are
      * added to the album twice, then to a new album, and then removed from the first. Before each, once the search is counted,
-     * one more asset comes to match it.
+     * one more asset starts to match it.
      *
      * Assertions:
      *
@@ -366,7 +366,7 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Each is refused beside a description, writing nothing, so no new album either. The Exclusion and the assets that miss a
+     * With a description, each is refused and writes nothing, not even a new album. The Exclusion and the assets that miss a
      * filter keep the memberships they had (`NarrowedSearch.run`).
      */
     val albums = testApp.service.album
@@ -395,7 +395,7 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The add fails and there is no album: the new one went with the add.
+     * The add fails and leaves no album: the new one is rolled back with it.
      */
     val List(asset, refused) = List.fill(2)(testContext.insertAsset())
     val allowAdding = refuse("INSERT", "album_asset", refused.persistedId)
@@ -419,9 +419,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The recycle ends without waiting, so none of the three holds the asset's row while it waits for its turn. Once each has the
-     * turn it counts two, the assets in Browse then, the one that came while it waited among them: the first and the new album
-     * hold those two alone, and the second none.
+     * The recycle ends without waiting, so none of the three holds the asset's row while it waits for its turn. Once its turn
+     * comes, each counts the two assets then in Browse, including the one that came while it waited: the first and the new album
+     * hold only those two, and the second none.
      */
     val albums = testApp.service.album
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
@@ -499,10 +499,10 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An album and two imported assets, the one of the higher ID first in the table's physical order. Two adds of both: one reads
-     * the assets by index, in ID order, the other by a sequential scan, in the table's order. A third transaction holds a lock
-     * that stops each add before its second row (`pausingInserts`); then both adds start, each waiting on it; then it is let go
-     * (`whileHolding`).
+     * An album and two imported assets, the one with the higher ID first in the table's physical order. Two adds of both: one
+     * reads the assets by index, in ID order, the other by a sequential scan, in the table's order. A third transaction holds a
+     * lock that stops each add before its second row (`pausingInserts`); then both adds start, each waiting on it; then it is
+     * released (`whileHolding`).
      *
      * Assertions:
      *
@@ -584,8 +584,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * On PostgreSQL the two delete the memberships of an album's asset each in an order of its own, so where one did not wait for
-     * the other at the assets, each could hold a membership the other deletes next: a deadlock.
+     * On PostgreSQL the two delete an album's memberships in different orders, so without the wait on the assets, each could hold
+     * a membership the other deletes next: a deadlock.
      */
     val album: Album = testApp.service.album.add("album")
     val (member, other) = (testContext.persistAsset(), testContext.persistAsset())
@@ -605,8 +605,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * An album, one imported asset, and a selection of that asset among 70,000 unknown IDs, more than a PostgreSQL statement
-     * takes parameters for. The selection is added to the album, removed from it, added again and removed from every album.
+     * An album, one imported asset, and a selection of that asset among 70,000 unknown IDs, more parameters than a PostgreSQL
+     * statement takes. The selection is added to the album, removed from it, added again and removed from every album.
      *
      * Assertions:
      *

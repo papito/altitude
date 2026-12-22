@@ -447,7 +447,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
      *
      * Assertions:
      *
-     * 12 AM is 00:00:00, 12 PM is 12:00:00 and 1 PM is 13:00:00, in both shapes; an hour outside 1 to 12 resolves nothing.
+     * 12 AM is 00:00:00, 12 PM is 12:00:00 and 1 PM is 13:00:00, in both shapes; an hour outside 1 to 12 resolves to nothing.
      */
     val day = LocalDateTime.of(2023, 12, 24, 0, 0)
     List(

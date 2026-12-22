@@ -51,8 +51,8 @@ import altitude.core.util.LockFile
   }
 
   /**
-   * A jar in `folder` as a platform jar is to the helper: a manifest with `attributes`, a class file and the fake libraries, or
-   * those it is given to hold. The default attributes are a platform jar's.
+   * A jar in `folder` that the helper takes for a platform jar: a manifest with `attributes`, a class file and the fake
+   * libraries, or those given instead. The default attributes are a platform jar's.
    */
   private def platformJar(
       folder: Path,

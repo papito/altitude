@@ -52,10 +52,10 @@ import altitude.core.service.FaceDetectionService
 
   private def frameIds(set: Option[CurationSet]): List[String] = set.value.frames.map(_.asset.persistedId)
 
-  /** What an outcome answers beside its Undo: the Picks that left their Sequences, and the frames recycled */
+  /** What an outcome returns besides its Undo: the Picks that left their Sequences, and the frames recycled */
   private def answered(outcome: CurationOutcome): (Map[String, String], Set[String]) = (outcome.sequenceOf, outcome.recycled)
 
-  /** The queue holds these Sequences in this order, and the count says as many */
+  /** The queue holds these Sequences in this order, and the count matches */
   private def queueShouldHold(sequenceIds: String*): Unit = {
     curation.queue().map(_.sequenceId) shouldBe sequenceIds.toList
     curation.countQueue() shouldBe sequenceIds.size
@@ -63,7 +63,7 @@ import altitude.core.service.FaceDetectionService
 
   private def capturedAt(seconds: Int): Option[LocalDateTime] = Some(LocalDateTime.of(2024, 6, 1, 12, 0, 0).plusSeconds(seconds))
 
-  /** An Undo sealed for the context's Library and account, as an outcome would answer it, for one no outcome left */
+  /** An Undo sealed for the context's Library and account, as an outcome would return it, though none did */
   private def undoOf(restoration: Restoration, expiresAt: Instant = Instant.now.plusSeconds(60)): String =
     testApp.service.undoSigner.seal(
       restoration,
@@ -79,8 +79,8 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames three minutes in imported first, then a burst of three at the start, then a lone frame in between,
-     * over a minute from either.
+     * A burst of two frames captured three minutes in is imported first, then a burst of three captured at the start, then a lone
+     * frame captured in between, over a minute from either.
      *
      * Assertions:
      *
@@ -105,7 +105,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The two are separate Sequences, and the queue holds them by ID, whichever was imported first.
+     * The two are separate Sequences, and the queue orders them by ID, whichever was imported first.
      */
     val canon = sequenceOf(burst(0))
     val nikon = sequenceOf(burst(2, model = "Nikon Z8"))
@@ -187,12 +187,12 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of four frames from the start, and on another camera a burst of two a second in. The first two frames of the longer
-     * one are recycled.
+     * A burst of four frames from the start, and on another camera a burst of two starting a second later. The first two frames
+     * of the longer one are recycled.
      *
      * Assertions:
      *
-     * The longer burst is first until then and second after: a Sequence's place is the first capture of its live frames.
+     * The longer burst is first until then and second after: a Sequence's place depends on the first capture of its live frames.
      */
     val longer = burst(0, frames = 4)
     val other = burst(4, startingAt = 1, model = "Nikon Z8")
@@ -286,7 +286,7 @@ import altitude.core.service.FaceDetectionService
      * Setup:
      *
      * Three frames of the burst imported one by one with no metadata, under names that carry no time, then a dated burst of two.
-     * The undated Sequence is resolved with its first frame as the Pick, then reopened with what the resolve answered.
+     * The undated Sequence is resolved with its first frame as the Pick, then reopened with the resolve's Undo.
      *
      * Assertions:
      *
@@ -484,7 +484,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The set holds the three in capture order, each with its Sequence or none, for the rule to tell what compares.
+     * The set holds the three in capture order, each with its Sequence or none, so the rule can tell which to compare.
      */
     val frames = burst(0, frames = 3)
     val lone = importFrame(frame(5), taken = Some(takenAt(90)))
@@ -501,8 +501,8 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames with Faces of their own, each given a Face of a visible person; the first also one of a person then
-     * hidden, the second one of a person then marked as a bad match.
+     * A burst of two frames with Faces of their own, each given a Face of a visible person; the first also one of a person who is
+     * then hidden, the second one of a person that is then marked as a bad match.
      *
      * Assertions:
      *
@@ -542,13 +542,13 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of four frames: one in an album, one in a Location, one in both, one in neither. The album then gives up its
-     * frames.
+     * A burst of four frames: one in an album, one in a Location, one in both, one in neither. The album's frames are then
+     * removed from it.
      *
      * Assertions:
      *
-     * The set and the selection read the first three as in an album or Location and the last as not. Once the album lets go, the
-     * frame only it held reads as not.
+     * The set and the selection read the first three as in an album or Location and the last as not. Once removed from the album,
+     * the frame that was only there reads as not.
      */
     val frames = burst(0, frames = 4)
     val album = testApp.service.album.add("kept")
@@ -569,10 +569,10 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames and the Undo of a recycling of its last frame, restored since. Another transaction holds, on
-     * PostgreSQL, the Library's Sequence turn (the advisory lock every Curation write takes first), and on SQLite the one write
-     * connection, with the frames' rows locked on PostgreSQL as a library operation would. A Curation service whose writes wait
-     * at most a second.
+     * A burst of three frames and the Undo of recycling its last frame, which has since been restored. Another transaction holds,
+     * on PostgreSQL, the Library's Sequence turn (the advisory lock every Curation write takes first), and on SQLite the one
+     * write connection, with the frames' rows locked on PostgreSQL as a library operation would. A Curation service whose writes
+     * wait at most a second.
      *
      * Assertions:
      *
@@ -621,7 +621,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of two frames, read at a dark-luminance limit every frame is under, and at limits none is.
+     * A burst of two frames, read at a dark-luminance limit that every frame is under, and at limits that none is under.
      *
      * Assertions:
      *
@@ -653,14 +653,13 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The query plan reads `asset_sequence` by the Library for all five statements, the first four also as read under Curate own,
-     * so they cost the Library's rows that carry a Sequence, neither the rest of it nor another Library's. The queue's plan reads
-     * it so twice: the cover subquery uses it too.
+     * The query plan reads `asset_sequence` by the Library for all five statements, the first four also under Curate own, so they
+     * read only the Library's rows that carry a Sequence. The queue's plan reads it twice: the cover subquery uses it too.
      */
     val frames = burst(0)
     val dao = testApp.DAO.asset.asInstanceOf[AssetDao]
     val plans = atScale(seedCopies(frames.head.persistedId, copies = 5000, folders = 1)) {
-      // Each as an account that curates everyone's frames reads it, then as one that curates its own alone
+      // Each as read by an account that curates everyone's frames, then by one that curates only its own
       val owner = Some(frames.head.ownerUserId)
       List(
         dao.sequencesToCurateStatement(),
@@ -688,7 +687,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The answer names the Pick with the Sequence it left. The Pick is live with no Sequence; the others are recycled and keep
+     * The result names the Pick with the Sequence it left. The Pick is live with no Sequence; the others are recycled and keep
      * it; the stats move them from triage to recycled. The Sequence leaves the queue and has no set.
      */
     val frames = burst(0, frames = 3)
@@ -775,7 +774,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The set holds every live frame, so the Pick leaves the Sequence. The answer names only the frame this resolve recycled, not
+     * The set holds every live frame, so the Pick leaves the Sequence. The result names only the frame this resolve recycled, not
      * the one already in the trash, and its Undo restores that frame alone.
      */
     val frames = burst(0, frames = 3)
@@ -831,7 +830,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames and on another camera a burst of two. All of the first but one frame are kept, then all of the
+     * A burst of three frames and on another camera a burst of two. All but one frame of the first are kept, then all of the
      * second.
      *
      * Assertions:
@@ -870,9 +869,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The Sequence's resolve recycles only the frame still in the Sequence, and answers that frame alone: the sorted frame stays
-     * live in the root folder, where the sort put it. The Pick then holds every live frame of the Sequence, so it leaves it. The
-     * selection's resolve recycles the sorted frame as well, since a selection names its assets wherever they are.
+     * The Sequence's resolve recycles and returns only the frame still in the Sequence: the sorted frame stays live in the root
+     * folder, where the sort put it. The Pick then holds every live frame of the Sequence, so it leaves it. The selection's
+     * resolve recycles the sorted frame as well, since a selection names its assets wherever they are.
      */
     val rootFolderId = RequestContext.getRepository.rootFolderId
     val frames = burst(0, frames = 3)
@@ -902,12 +901,12 @@ import altitude.core.service.FaceDetectionService
      * Setup:
      *
      * A burst of three frames whose set is open twice: one Keep all dismisses the Sequence, then the other resolves the
-     * Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one of another
-     * ID after its set was read, resolved as the Sequence it was read as.
+     * Sequence's set with the first frame as the Pick. Then another burst of three whose Sequence is merged into one with another
+     * ID after its set was read, resolved under its old ID.
      *
      * Assertions:
      *
-     * The second resolve recycles nothing and clears nothing, and answers so: the Keep all left no frame in a Sequence. After the
+     * The second resolve recycles nothing and clears nothing, and says so: the Keep all left no frame in a Sequence. After the
      * merge the frames are in the Pick's Sequence, so they are recycled as read and the Pick leaves the Sequence it is in now.
      */
     val frames = burst(0, frames = 3)
@@ -935,7 +934,7 @@ import altitude.core.service.FaceDetectionService
      * Setup:
      *
      * A burst of three frames. A third transaction holds the Pick; then a grid recycle of the Pick starts and waits on it; then a
-     * resolve of the set with that Pick starts, reads the Pick as live, and waits; then the Pick is let go (`whileHolding`).
+     * resolve of the set with that Pick starts, reads the Pick as live, and waits; then the Pick is released (`whileHolding`).
      *
      * Assertions:
      *
@@ -963,8 +962,8 @@ import altitude.core.service.FaceDetectionService
   }
 
   /**
-   * A burst of three frames and a fourth put back to before its import's last stage, which `complete` runs. Its stats were
-   * already counted by the import, so `complete` leaves the count out.
+   * A burst of three frames and a fourth reset to before its import's last stage, which `complete` runs. Its stats were already
+   * counted by the import, so `complete` leaves the count out.
    */
   private def burstWithFrameCompleting: (List[Asset], Asset, () => Unit) = {
     val frames = burst(0, frames = 3)
@@ -982,14 +981,14 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * Three triaged assets: the two of the higher IDs in one Sequence, the other in none. A third transaction holds the lowest;
+     * Three triaged assets: the two with the higher IDs in one Sequence, the other in none. A third transaction holds the lowest;
      * then a recycle of it and of the highest starts and waits on it; then a selection's resolve keeping the middle one and
-     * recycling the lowest starts and waits; then the lowest is let go (`whileHolding`).
+     * recycling the lowest starts and waits; then the lowest is released (`whileHolding`).
      *
      * Assertions:
      *
-     * Neither fails. The lowest and the highest are recycled, and the Pick, the one frame of its Sequence left out of the trash,
-     * leaves it.
+     * Neither fails. The lowest and the highest are recycled, and the Pick, the one frame of its Sequence not in the trash,
+     * leaves the Sequence.
      *
      * Edge cases:
      *
@@ -1014,9 +1013,9 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * Two triaged assets: the one of the higher ID recycled. A third transaction holds the other; then a move of both into the
+     * Two triaged assets: the one with the higher ID recycled. A third transaction holds the other; then a move of both into the
      * root folder starts and waits on it; then a reopen of a set keeping the lower and having recycled the higher, putting the
-     * Pick back in a Sequence, starts and waits; then the lower is let go (`whileHolding`).
+     * Pick back in a Sequence, starts and waits; then the lower is released (`whileHolding`).
      *
      * Assertions:
      *
@@ -1107,8 +1106,8 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A burst of three frames with its last recycled, and a frame in another repository, offered to resolve in each shape it
-     * refuses; and to reopen, Undos that no outcome of this Library and account answered.
+     * A burst of three frames with its last recycled, and a frame in another repository, passed to resolve in each shape it
+     * refuses; and, passed to reopen, Undos that no outcome of this Library and account returned.
      *
      * Assertions:
      *
@@ -1165,7 +1164,7 @@ import altitude.core.service.FaceDetectionService
      * Setup:
      *
      * A burst of three frames resolved with one Pick, and on another camera a burst of two kept whole, then both reopened by the
-     * Undo each resolve answered.
+     * Undo each resolve returned.
      *
      * Assertions:
      *
@@ -1174,8 +1173,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Edge cases:
      *
-     * The Keep all cleared every frame of its Sequence, which no frame carries then, and its Undo still puts the two back in it:
-     * a Sequence goes back to two Picks.
+     * The Keep all left no frame carrying its Sequence, and its Undo still puts both Picks back in it.
      */
     val frames = burst(0, frames = 3)
     val kept = burst(3, startingAt = 30, model = "Nikon Z8")
@@ -1297,8 +1295,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The recycled frames come back in their own Sequence. The Pick carries the new one now, so it stays in it with the later
-     * frame rather than going back, which would leave the later frame a Sequence of one.
+     * The recycled frames come back in their own Sequence. The Pick now carries the new one and stays there with the later frame:
+     * going back would leave that frame in a Sequence of one.
      */
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
@@ -1352,7 +1350,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Edge cases:
      *
-     * The Pick, in no album, is put in none.
+     * The Pick, which was in no album, is added to none.
      */
     val frames = burst(0, frames = 3)
     val List(pick, second, third) = frames.map(_.persistedId): @unchecked
@@ -1393,8 +1391,9 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The two recycled together carry one `recycled_at`, the stamp the recycle answers. A restore clears it, and so does a move
-     * out of the trash. The later recycle stamps its frame with a later moment, as the Undo of an earlier outcome tells it apart.
+     * The two recycled together carry one `recycled_at`, the stamp the recycle returns. A restore clears it, and so does a move
+     * out of the trash. The later recycle stamps its frame with a later moment, by which the Undo of an earlier outcome tells it
+     * apart.
      */
     val frames = burst(0, frames = 3)
     val List(first, second, third) = frames.map(_.persistedId): @unchecked

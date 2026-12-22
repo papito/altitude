@@ -133,7 +133,7 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * A cookie that is no token is a 401 that clears the session cookie.
+     * A cookie that is not a token is a 401 that clears the session cookie.
      */
     val path = statusPath(loginAs(AccountType.User, Permissions.of(Permission.Import)))
 
@@ -1162,7 +1162,7 @@ object ImportControllerTests {
      *
      * Edge cases:
      *
-     * The socket on the other Library is sent nothing of it.
+     * The socket on the other Library receives none of it.
      */
     val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
     val watcher = testContext.persistUser()

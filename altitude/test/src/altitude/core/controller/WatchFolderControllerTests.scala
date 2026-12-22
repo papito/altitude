@@ -204,13 +204,13 @@ import altitude.core.util.Util
      *
      * An Admin, and a User who holds Import alone in a Library with two Watch folders, each on a symbolic link to an empty
      * directory. In another Library, which the User cannot open, the External folder "Divorce papers" and the Watch folder "Court
-     * scans". Each link is then made to lead to the directory of one of those, and both Watch folders are scanned.
+     * scans". Each link is then pointed at the directory of one of those, and both Watch folders are scanned.
      *
      * Assertions:
      *
      * The cards, on the Import page and alone, show the User both Watch folders as unavailable, for a path that overlaps an
-     * External folder and for one that overlaps another Watch folder. Neither the names, nor the directories, nor the other
-     * Library is named, and the stored reasons name them no more than the cards, the Admin's too.
+     * External folder and for one that overlaps another Watch folder. Neither the cards, the Admin's included, nor the stored
+     * reasons name those folders, their directories or the other Library.
      *
      * Edge cases:
      *
@@ -267,13 +267,12 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
-     * whose directory is empty, as one whose volume is not mounted.
+     * whose directory is empty, as if its volume were not mounted.
      *
      * Assertions:
      *
-     * Before its scans the card says that the Watch folder deletes imported files. Once a scan has imported the image, the image
-     * is there still, and the card says that such files are kept for now, why, and neither the name nor the path of the External
-     * folder.
+     * Before its scans the card says that the Watch folder deletes imported files. Once a scan has imported the image, it is
+     * still there, and the card says that such files are kept for now and why, without the External folder's name or path.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val archive = addExternalFolder("Archive")
@@ -309,14 +308,14 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin's Watch folder that deletes imported files, on a directory with an image, beside an External folder "Archive"
-     * whose directory is empty, as one whose volume is not mounted, which the Admin deletes. A User who holds Import alone in the
-     * Library.
+     * whose directory is empty, as if its volume were not mounted, and which the Admin deletes. A User who holds Import alone in
+     * the Library.
      *
      * Assertions:
      *
-     * Once a scan has imported the image, the image is there still. The Admin's card names the deleted External folder that holds
-     * up the deletion of such files, the day its Recovery window ends, until which it can be restored, and Purge now in the
-     * External folder history.
+     * Once a scan has imported the image, it is still there. The Admin's card names the deleted External folder that holds up the
+     * deletion of such files, the day its Recovery window ends, until which it can be restored, and Purge now in the External
+     * folder history.
      *
      * Edge cases:
      *
@@ -428,7 +427,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * Asked as the destination field asks it, with the typed text alone added, the options route offers Scans, empty as it is,
-     * and no other, also for text that names Drafts or Inbox. An add whose destination is no folder of the Library is a 404.
+     * and no other, also for text that names Drafts or Inbox. An add whose destination is not a folder of the Library is a 404.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val folders = testApp.service.folder
@@ -541,7 +540,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A path that cannot be a Watch folder's as it stands, one that does not exist or another Watch folder's, gets no count.
+     * A path that a Watch folder cannot use, one that does not exist or is another Watch folder's, gets no count.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val dir = directory()
@@ -589,7 +588,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An action with no Watch folder named, and one named by something that is no ID, is a 400.
+     * An action that names no Watch folder, or something that is not an ID, is a 400.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val watchFolder = watch("Phone sync")

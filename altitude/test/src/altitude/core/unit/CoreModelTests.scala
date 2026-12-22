@@ -294,14 +294,14 @@ import altitude.core.service.scan.ExternalReturns
     /**
      * Setup:
      *
-     * Cases of the enums that the writers decide by: with no field, with a number, a flag, an option that is empty or not, and a
-     * list; several reasons of one Removal hold; and a case with a field of a type that no reason has.
+     * Cases of the enums behind the writers' decisions: with no field, with a number, a flag, an option that is empty or not, and
+     * a list; several reasons of one Removal hold; and a case with a field of a type that no reason has.
      *
      * Assertions:
      *
-     * Each is its case's name as the code, with its fields as JSON values under their names in snake case: none for a case
-     * without one, null for an empty option. Of several, the first has the others under "also", each with its code and
-     * parameters, and none is none. The field of another type is refused.
+     * Each has its case's name as the code and its fields as JSON values under their snake_case names: none for a case without
+     * fields, null for an empty option. Of several reasons, the first holds the others under "also", each with its code and
+     * parameters; no reasons give no result. The field of another type is refused.
      */
     val Why = ExternalReturns.Why
     val cases = List[(Product, ExternalHistoryReason)](

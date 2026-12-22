@@ -41,7 +41,7 @@ trait BurstFrames { self: IntegrationTestCore =>
   protected def importNamed(bytes: Array[Byte], fileName: String): Asset =
     importFrame(bytes, taken = None, model = None, fileName = fileName)
 
-  /** A frame imported with no metadata under a name that carries no time (WhatsApp mobile's `IMG-20240601-WA000n.jpg`), undated */
+  /** An undated frame, imported with no metadata under a name with no time (WhatsApp mobile's `IMG-20240601-WA000n.jpg`) */
   protected def importUndated(bytes: Array[Byte], n: Int): Asset =
     importNamed(bytes, f"IMG-20240601-WA$n%04d.jpg")
 }

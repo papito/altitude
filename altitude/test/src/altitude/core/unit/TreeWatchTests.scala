@@ -34,8 +34,8 @@ import altitude.core.service.scan.DirectoryWatch
 import altitude.core.service.scan.TreeWatch
 
 /**
- * The watch of a directory (`TreeWatch`) over real ones and the events of the system the test runs on. Nothing here waits for a
- * time to pass: a test that says that something is no change then makes a change, and the system tells of them in their order.
+ * The watch of a directory (`TreeWatch`) over real ones and the events of the system the test runs on. Nothing here waits for
+ * time to pass: to show that something is not reported, a test then makes a real change, and the system reports changes in order.
  */
 @DoNotDiscover class TreeWatchTests extends AnyFunSuite {
 
@@ -103,7 +103,7 @@ import altitude.core.service.scan.TreeWatch
     }
   }
 
-  /** Whether the system tells of each directory by itself, so that one which could not be looked into is not watched after that */
+  /** Whether the system watches each directory separately, so that one that could not be read stays unwatched */
   private val isLinux: Boolean = System.getProperty("os.name").startsWith("Linux")
 
   private val posixPermissions: Boolean = FileSystems.getDefault.supportedFileAttributeViews.contains("posix")
@@ -130,7 +130,7 @@ import altitude.core.service.scan.TreeWatch
      *
      * Edge cases:
      *
-     * A file whose modified time alone was set is told, as a scan takes it for another.
+     * A file with only its modified time set is reported, as a scan takes it for another.
      */
     withDirectory {
       (shown, watch) =>
@@ -175,12 +175,12 @@ import altitude.core.service.scan.TreeWatch
      *
      * Assertions:
      *
-     * Nothing of it is told. The files are those that were there, with the bytes and the times they had, and so are the
-     * directories, until the test itself writes to them.
+     * None of it is reported. The files and directories stay as they were, with their bytes and times, until the test itself
+     * writes to them.
      *
      * Edge cases:
      *
-     * A download that comes to its end, and so is renamed to a name that is not ignored, is told.
+     * A download that finishes, and so is renamed to a name that is not ignored, is reported.
      */
     withDirectory {
       (shown, watch) =>
@@ -238,8 +238,8 @@ import altitude.core.service.scan.TreeWatch
      *
      * Assertions:
      *
-     * It is watched whole. That something was added to the file is told, which a watch that tells events apart by what the files
-     * have would not: it could not read it.
+     * All of it is watched. An addition to the file is reported, which a watch that tells events apart by the files' contents
+     * would miss: it could not read it.
      *
      * Edge cases:
      *
@@ -269,15 +269,15 @@ import altitude.core.service.scan.TreeWatch
     /**
      * Setup:
      *
-     * A watched directory with one in it that nobody may list. Another one comes that nobody may list either, with a file and a
-     * directory in it, and one that can be listed, with a closed one in it. Then each of the three can be listed, as once a copy
-     * that another user makes is at its end.
+     * A watched directory with one in it that nobody may list. Two are added: one that nobody may list either, with a file and a
+     * directory in it, and one that can be listed, with a closed one in it. Then each of the three closed ones can be listed, as
+     * when another user's copy is done.
      *
      * Assertions:
      *
-     * That a directory can be listed is told as a change of it, so that a scan comes. On Linux, where the watch sees nothing that
-     * is below a directory it could not list, it names each of the three, the one that was there from the start among them, so
-     * that the scan can have the directory watched anew. Elsewhere it names none, and tells of a new file in each.
+     * A directory that can now be listed is reported as changed, so that a scan comes. On Linux, where the watch sees nothing
+     * below a directory it could not list, it names each of the three as unseen, including the one there from the start, so that
+     * the scan can have the directory watched anew. Elsewhere it names none, and reports a new file in each.
      *
      * Edge cases:
      *
@@ -340,9 +340,9 @@ import altitude.core.service.scan.TreeWatch
      *
      * Assertions:
      *
-     * For Windows the events of the file are changes, and none of the directory is, so nothing starts a scan for an ignored file.
-     * That a directory was made or deleted is a change as ever. For Linux an event of the directory itself is one, as it is told
-     * there where its permissions or its times were set, and not for what happens in it.
+     * For Windows the events of the file are changes and the directory's changed time is not, so nothing starts a scan for an
+     * ignored file. Making or deleting a directory is still a change. For Linux any event of the directory itself is a change, as
+     * it is reported there only when its permissions or times were set, not for what happens in it.
      *
      * Edge cases:
      *
@@ -372,9 +372,9 @@ import altitude.core.service.scan.TreeWatch
      *
      * Assertions:
      *
-     * The first watch of the one directory ends as it is closed from another thread, and the second goes on. It ends once it is
-     * closed too. That of the other ends by itself as its directory is deleted. No thread of any is left then. The path that is
-     * not there fails at once, with no thread left either.
+     * The first watch of the one directory ends when it is closed from another thread, and the second goes on until it is closed
+     * too. The other directory's watch ends by itself when the directory is deleted. None leaves a thread. The path that is not
+     * there fails at once and leaves no thread either.
      *
      * Edge cases:
      *

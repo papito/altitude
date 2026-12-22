@@ -121,9 +121,10 @@ import altitude.core.models.Shortcuts.Id
      *
      * Assertions:
      *
-     * The editor is the Change shortcut dialog with what the shortcut does, and neither its screen nor its keys now. Its keys
-     * taken around Asset detail carry their words: the Face highlights' P is a swap, the Edit panel's Enter cannot change. Opened
-     * on P, it carries P as pressed. A changed shortcut's editor offers its reset by its default. An unknown shortcut is a 404.
+     * The editor is the Change shortcut dialog with what the shortcut does, and neither its screen nor its current keys. Keys
+     * already used around Asset detail carry an explanation: the Face highlights' P is a swap, the Edit panel's Enter cannot
+     * change. Opened on P, it carries P as pressed. A changed shortcut's editor offers a reset that names its default. An unknown
+     * shortcut is a 404.
      */
     loginAs(AccountType.User, Permissions.none)
 
@@ -154,12 +155,12 @@ import altitude.core.models.Shortcuts.Id
     /**
      * Setup:
      *
-     * A User gives the Crop tool Enter, which the Edit panel's Done has, then keys that can be no shortcut.
+     * A User gives the Crop tool Enter, which the Edit panel's Done has, then keys that cannot be a shortcut.
      *
      * Assertions:
      *
-     * The answer replaces the dialog in place, opened on Enter as pressed, and the Crop tool keeps C. Keys that can be no
-     * shortcut, which the dialog cannot tell before it sends them, come back with the refusal's words for those keys.
+     * The answer replaces the dialog in place, opened on Enter as pressed, and the Crop tool keeps C. Keys that cannot be a
+     * shortcut, which the dialog cannot detect before it sends them, come back with the refusal's message for those keys.
      */
     loginAs(AccountType.User, Permissions.none)
 

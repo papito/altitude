@@ -136,7 +136,7 @@ import altitude.core.service.scan.ScanRounds
      * Assertions:
      *
      * While the first ID's scan runs, another of it is refused without being started and one of the second ID runs. The IDs being
-     * scanned are told as they are. Once the first scan ends, its future has its result and its ID can be scanned again.
+     * scanned are reported as such. Once the first scan ends, its future has its result and its ID can be scanned again.
      *
      * Edge cases:
      *
@@ -168,18 +168,18 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * Scans of two IDs, each held open by a promise, and work that waits for the first: twice, as two ask for it, and the second
-     * time it starts a scan of the ID itself.
+     * Scans of two IDs, each held open by a promise, and work that waits for the first, given twice; the second piece starts a
+     * scan of the ID itself.
      *
      * Assertions:
      *
-     * Nothing of it is done while the first scan runs, also as the second one ends. Once the first ends, the work that was given
-     * last is done alone, with the ID free for its scan. What is given while nothing runs is done at once. It waits for what is
-     * done in the place of a scan as for a scan, also where that fails.
+     * None of it is done while the first scan runs, even once the second ends. Once the first ends, only the work given last is
+     * done, with the ID free for its scan. Work given while nothing runs is done at once. Work also waits for whatever is done in
+     * place of a scan, even if that fails.
      *
      * Edge cases:
      *
-     * Once the rounds are stopped nothing is done that waited, nor anything that is given then.
+     * Once the rounds are stopped, neither waiting work nor work given later is done.
      */
     val rounds = scanRounds()
     val (first, second) = (Promise[Int](), Promise[Int]())

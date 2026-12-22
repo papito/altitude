@@ -28,8 +28,8 @@ import altitude.core.util.Sha256
 
 /**
  * An Admin's Restore of a deleted External folder within its Recovery window: it brings back the assets that the deletion took,
- * whole, with their folders, as the External folder was, and a scan then catches up with the directory. It is refused where
- * another holds the path or the name meanwhile, and once the window has ended or the External folder was purged now.
+ * whole, with their folders, as the External folder was, and a scan then catches up with the directory. It is refused where the
+ * path or the name has since been taken, and once the window has ended or the External folder was purged now.
  */
 @DoNotDiscover class ExternalFolderRestoreTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -70,11 +70,11 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Before the Restore, its confirmation counts the assets that the deletion took, and says that it does not come back paused.
-     * The answer names those assets, and the log says what came back. They are back in the Library, in their folders, each with
+     * The result names those assets, and the log says what came back. They are back in the Library, in their folders, each with
      * all that was made of it, the covers included, and nothing is left of what was kept of them; the stats count them again. The
-     * asset that the scans removed before stays a Recoverable asset beside where its file was, and its folder stays in the Trash.
-     * The top folder is at the top level under its name, with "Trips" and "Lisbon" below it. The Restore's scan and those after
-     * it catch up with the directory: the new file is an asset, and the asset whose file went meanwhile is removed.
+     * asset that the scans removed before stays a Recoverable asset with a row of where its file was, and its folder stays in the
+     * Trash. The top folder is at the top level under its name, with "Trips" and "Lisbon" below it. The Restore's scan and those
+     * after it catch up with the directory: the new file is an asset, and the asset whose file went meanwhile is removed.
      */
     val dir = directory()
     val paths = List("1.png", "2.png", "Trips/Lisbon/3.png", "Old/4.png")
@@ -124,22 +124,23 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * External folders with six images each, deleted by the test's Admin, as they were: available; paused by an Admin; led to a
-     * directory with another image alone, where the scans hold what is missing as the path is not proven; and owned by another
-     * Admin, who is demoted once it was deleted, which pauses it for them, where it runs, and where an Admin had paused it.
+     * External folders with six images each, deleted by the test's Admin while in different states: available; paused by an
+     * Admin; moved to a directory with only another image, where the scans hold what is missing as the path is not proven; and
+     * owned by another Admin, who is demoted after the deletion, which pauses it because of its owner, both while running and
+     * after an Admin had paused it.
      *
      * Assertions:
      *
-     * Each comes back as it was, owned by whom it was and as paused, held and unproven, and a scan starts unless it is paused, as
-     * its confirmation said before. The one paused for its owner is not paused any more, and is the restoring Admin's, as a
-     * resume would have it. A path that was proven is still proven.
+     * Each comes back as it was, with the same owner and the same pause, hold and unproven path, and a scan starts unless it is
+     * paused, as its confirmation said before. The one paused because of its owner is no longer paused, and belongs to the
+     * restoring Admin, as after a resume. A path that was proven is still proven.
      *
      * Edge cases:
      *
-     * The one that an Admin had paused before its owner was demoted is the restoring Admin's too, and stays paused: the demotion
-     * took nothing of that pause.
+     * The one that an Admin had paused before its owner was demoted belongs to the restoring Admin too, and stays paused: the
+     * demotion did not replace that pause.
      */
-    // How it is: paused, why, on hold, its path unproven, its owner's ID, and when it was last scanned
+    // Its state: paused, why, on hold, its path unproven, its owner's ID, and when it was last scanned
     def stateOf(archive: ExternalFolder): (Boolean, Option[String], Boolean, Boolean, String, Option[LocalDateTime]) = {
       val row = rowOf(archive)
       (row.isPaused, row.statusReason, row.heldUpTo.isDefined, row.isPathUnproven, row.accountId, row.lastScanAt)
@@ -198,15 +199,15 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The Restore is refused: the path in the words of an add's refusal, with the other's name and path, the name in those of
-     * `nameTaken`, the window's end, the purge, and a Restore that has come before each in words of its own. Its confirmation
-     * says the same of the last three before the Restore is asked, and nothing of the path and the name, which the Restore alone
-     * asks. The unknown ID is not found, by the confirmation too, and the User is forbidden the Restore. A refused one is still
+     * The Restore is refused: for the path with the message of a refused add, with the other's name and path; for the name with
+     * that of `nameTaken`; and for the window's end, the purge and an earlier Restore each with its own message. Its confirmation
+     * already says the same of the last three, and nothing of the path and the name, which only the Restore checks. The unknown
+     * ID is not found, by the confirmation too, and the User is forbidden the Restore. A refused External folder is still
      * deleted, its assets Recoverable assets, and its top folder in the Trash.
      *
      * Edge cases:
      *
-     * Where both the path and the name are held, both are named.
+     * Where both the path and the name are taken, both are named.
      */
     def other(dir: Path): ExternalFolder = external(dir, name = s"Other ${UUID.randomUUID}")
     def purged(archive: ExternalFolder): Unit =
@@ -214,7 +215,7 @@ import altitude.core.util.Sha256
     def illegal(message: String): Either[Map[String, String], String] = Right(message)
     def refused(errors: (String, String)*): Either[Map[String, String], String] = Left(errors.toMap)
 
-    // What is done once it was deleted, on its directory and under its name, and how the Restore is refused then
+    // What is done after the deletion, on its directory and under its name, and how the Restore is then refused
     val cases = List[(String, (Path, String, ExternalFolder) => Either[Map[String, String], String])](
       "another External folder at its path" -> {
         (dir, _, _) => refused(F.PATH -> E.EXTERNAL_PATH_SAME.format(nameOf(other(dir)), ""))
@@ -293,12 +294,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * External folders, deleted. Then a folder of the Library is added under the name of one, and sent to the Trash; the
-     * directory of another goes away, as a drive that is taken out; and one had no asset, and is restored 29 days after its
+     * directory of another goes away, as when a drive is taken out; and one had no asset, and is restored 29 days after its
      * deletion. Another with no asset is restored 31 days after it.
      *
      * Assertions:
      *
-     * Each but the last is restored. The recycled folder gives the name back, as it moves aside in the Trash. The one whose drive
+     * Each but the last is restored. The recycled folder gives up the name, as it moves aside in the Trash. The one whose drive
      * is away is unavailable once its scan is over, with its assets in the Library, and available once the directory is back. The
      * one with no asset comes back with none. The last is refused, as its window has ended.
      */
@@ -350,9 +351,10 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The Restore brings back the other two, and answers that the one stays a Recoverable asset as the upload has its content,
-     * with the path of its file. It is so beside where its file was, with what it was in, and its file is a duplicate, which the
-     * scans leave so. Once the content is free, the scans read the file again, and the asset comes back with it, whole.
+     * The Restore brings back the other two, and reports that the one stays a Recoverable asset because the upload has its
+     * content, with the path of its file. The rows of where its file was and of what it was in are kept, and its file stays a
+     * duplicate through the scans. Once the content is free, the scans read the file again, and the asset comes back with it,
+     * whole.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -389,10 +391,10 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * On PostgreSQL, for each order: a paused External folder with four images, the file of one of which was deleted 31 days ago
-     * and its asset removed by scans then, so that its window has ended. The External folder is deleted now. Either the daily job
-     * has purged that asset and holds its transaction open, and the Restore comes; or the Restore holds its own, and the job
-     * comes. Each that comes waits at the External folder's row.
+     * On PostgreSQL, for each order: a paused External folder with four images. The file of one was deleted 31 days ago and scans
+     * then removed its asset, so its window has ended. The External folder is deleted now. Either the daily job has purged that
+     * asset and holds its transaction open, and the Restore comes; or the Restore holds its own, and the job comes. The second
+     * waits at the External folder's row.
      *
      * Assertions:
      *
@@ -433,7 +435,7 @@ import altitude.core.util.Sha256
      *
      * On PostgreSQL, for each order: a paused External folder with three images, deleted, and Purge now of it confirmed. Either
      * Purge now holds its transaction open once it has purged, and the Restore comes; or the Restore holds its own, and Purge now
-     * comes. Each that comes waits for the tree's turn.
+     * comes. The second waits for the tree's turn.
      *
      * Assertions:
      *
@@ -476,7 +478,7 @@ import altitude.core.util.Sha256
      *
      * On PostgreSQL, for each order: a paused External folder with two images, deleted, whose path is free then. Either an add of
      * another External folder at that path holds its transaction open, and the Restore comes; or the Restore holds its own, and
-     * the add comes. Each that comes waits for the turn of the paths.
+     * the add comes. The second waits for the paths' turn.
      *
      * Assertions:
      *
@@ -509,8 +511,8 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL: an External folder with no asset, deleted 31 days ago, while the Recovery window is raised to 60 days. A
-     * Restore holds its transaction open. Then the window is set back to 30 days, so that the delete of what is left of deleted
-     * External folders finds this one to be deleted, and waits for the tree's turn.
+     * Restore holds its transaction open. Then the window is set back to 30 days, so that the final deletion of deleted External
+     * folders selects this one, and waits for the tree's turn.
      *
      * Assertions:
      *
@@ -538,13 +540,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL: a paused External folder with three images, deleted. An import of the content of one of them holds its new
-     * row uncommitted while the Restore waits on it. Then the Restore is asked again.
+     * row uncommitted while the Restore waits on it. Then the Restore is requested again.
      *
      * Assertions:
      *
      * The Restore did not see the import's row when it read which contents are taken, so PostgreSQL refuses its write: it fails
-     * with words that say to try again, and the External folder is still deleted, with its assets Recoverable assets. The next
-     * Restore brings back the other two, and the one stays a Recoverable asset, as the import has its content.
+     * with a message to try again, and the External folder is still deleted, with its assets Recoverable assets. The next Restore
+     * brings back the other two, and the one stays a Recoverable asset, as the import has its content.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val archive = withImages(directory(), numbered(1 to 3))

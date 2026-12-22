@@ -36,10 +36,7 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 import altitude.core.util.Util
 
-/**
- * The External folder history: its entries and their files, as they are stored, on both engines, and as each change that it
- * records writes them
- */
+/** The External folder history: its entries and their files as stored on both engines, and as written by each change it records */
 @DoNotDiscover class ExternalFolderHistoryTests(override val testApp: Altitude)
   extends IntegrationTestCore
   with ExternalDirectories {
@@ -63,7 +60,7 @@ import altitude.core.util.Util
   private def file(relPath: String, assetId: String, reason: Option[ExternalHistoryReason] = None) =
     (relPath, Some(assetId), reason)
 
-  /** The reason that a code alone gives, as a case of an enum with no fields does */
+  /** The reason with only a code, as for an enum case with no fields */
   private def code(code: String): Option[ExternalHistoryReason] = Some(ExternalHistoryReason(code))
 
   /** The entries of the External folder in the context repository, oldest first */
@@ -75,7 +72,7 @@ import altitude.core.util.Util
     }
   }
 
-  /** How many entries the history of every Library has, with how many files */
+  /** How many entries, and how many files, the histories of all Libraries have */
   private def everything: (Long, Long) = testApp.txManager.asReadOnly {
     def count(table: String) = query(s"SELECT COUNT(*) AS n FROM $table").head("n").toString.toLong
     (count("external_history"), count("external_history_file"))
@@ -100,8 +97,8 @@ import altitude.core.util.Util
     entriesOf(externalFolder).map(entry => (entry.name, entry.path))
 
   /**
-   * An entry with an ID of its own, so that its files can name it before it is written, of an External folder that no row names,
-   * as one deleted long ago: the history has no key to it
+   * An entry with a preset ID, so that its files can name it before it is written, for an External folder that has no row, like
+   * one deleted long ago: the history has no foreign key to it
    */
   private def entryOf(kind: ExternalHistoryKind): ExternalHistoryEntry =
     ExternalHistoryEntry(
@@ -122,9 +119,9 @@ import altitude.core.util.Util
   private def storedEntry(id: String): ExternalHistoryEntry = testApp.txManager.asReadOnly(history.getById(id))
 
   /**
-   * An entry written as of so many days ago, in the context Library or in `library`: the schema refuses an update, so an entry is
-   * made old as it is written. Of an External folder deleted long ago ([[entryOf]]), with two files whose assets are gone, unless
-   * it is given its own.
+   * An entry dated that many days ago, in the context Library or in `library`. It is dated as it is written, since the schema
+   * refuses updates. By default it is for an External folder deleted long ago ([[entryOf]]), with two files whose assets are
+   * gone.
    */
   private def aged(
       days: Int,
@@ -139,7 +136,7 @@ import altitude.core.util.Util
     library.fold(write())(asAdmin(_)(write()))
   }
 
-  /** Whether the entry is in the history still, of whichever Library, with how many files */
+  /** How many files the entry has, if it is still in any Library's history */
   private def keptWith(entry: ExternalHistoryEntry): Option[Int] =
     Option.when(testApp.txManager.asReadOnly(query("SELECT id FROM external_history WHERE id = ?", entry.persistedId)).nonEmpty)(
       storedFiles(entry.persistedId).size)
@@ -171,10 +168,10 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * The entry of a scan's returns, written with more files than one statement inserts: files that Recoverable assets came back
-     * with by their content, and files that brought none back, each with its asset where it has one and why, as the return tells
-     * it (`ExternalReturns.Why`): the content taken by another asset, several assets that may be it, an asset that is no
-     * Recoverable asset any more.
+     * The entry of a scan's returns, written with more files than one statement inserts: files that brought back Recoverable
+     * assets by content, and files that brought none back, each with its asset, if any, and the return's reason
+     * (`ExternalReturns.Why`): the content taken by another asset, several possible assets, or an asset that is no longer a
+     * Recoverable asset.
      *
      * Assertions:
      *
@@ -210,9 +207,9 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An entry of each kind for one External folder that no row names any more: an Admin's with who they were, a scan's reasons
-     * with their parameters (a Removal hold's), and a deletion's with how many assets it took, written as of the time of the
-     * deletion an hour earlier.
+     * An entry of each kind for one External folder that no longer has a row: an Admin's with who they were, a scan's reasons
+     * with their parameters (a Removal hold's), and a deletion's with how many assets it took, dated at the deletion an hour
+     * earlier.
      *
      * Assertions:
      *
@@ -253,8 +250,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A hand-written update of the entry, or of its files, is refused on both engines, even one that changes nothing, and the
-     * entry and its files are as they were. A delete of the entry, as its prune and the deletion of its Library delete it, takes
-     * its files with it.
+     * entry and its files are as they were. Deleting the entry, as its prune and the deletion of its Library do, also deletes its
+     * files.
      */
     val removal = entryOf(ExternalHistoryKind.Removed)
     val entry =
@@ -293,16 +290,16 @@ import altitude.core.util.Util
      *
      * An External folder with eight assets and a removal limit of 3. The file of one is deleted, and two scans remove its asset.
      * The files of three more go, which puts the External folder on a Removal hold, and one of them comes back under another
-     * name. An Admin has what the hold holds removed. The next scans read the file that came back. Then the files of three more
-     * go, which puts it on a hold anew, and the Admin has all of them removed, and two scans follow.
+     * name. An Admin has the held assets removed. The next scans read the file that came back. Then the files of three more go,
+     * which causes a new hold, the Admin has all of their assets removed, and two scans follow.
      *
      * Assertions:
      *
-     * The history of the External folder has an entry for each, in order. The scan's removal lists the file of the asset with
-     * since when the scans missed it, by no one. The hold's beginning says why, by no one. The Admin's first removal lists the
-     * files of the two assets removed, and the one that stays on hold with why, the file that may be it, by the Admin, and says
-     * that it ended no hold and proved no path. The end of the hold, once that file is read and its asset goes there, is by no
-     * one. The Admin's second removal is one entry, which says that it ended the hold: no other entry follows it. Each keeps the
+     * The history of the External folder has an entry for each, in order. The scan's removal lists the asset's file and when the
+     * scans first missed it, with no actor. The hold's beginning says why, with no actor. The Admin's first removal lists the
+     * files of the two assets removed and the one that stays on hold with the reason, the file that may be its own. It says that
+     * it ended no hold and proved no path. The end of the hold, once that file is read and its asset moves there, has no actor.
+     * The Admin's second removal is one entry, which says that it ended the hold: no other entry follows it. Each keeps the
      * External folder's name and path.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
@@ -365,16 +362,16 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with six assets. An Admin edits its path to a copy of its directory in which three files have other
-     * pictures, which puts it on a Removal hold, and takes the changes as they are. Then the Admin edits the path to a copy of
-     * that directory that lacks a file, which puts it on a hold anew, and has the asset of that file removed. Then the Admin
-     * edits the path to a copy of that one, which the next scans find whole.
+     * pictures, which puts it on a Removal hold, and accepts the changes. Then the Admin edits the path to a copy of that
+     * directory that lacks a file, which causes a new hold, and has that file's asset removed. Then the Admin edits the path to a
+     * copy of that one, which the next scans find complete.
      *
      * Assertions:
      *
-     * Each edit is an entry by the Admin, which keeps the path it led to and says which it led from. Each hold's beginning says
-     * that the path is not proven yet. Taking the changes is one entry by the Admin, with the three files and their assets, which
-     * says that it ended the hold and proved the path; so is the removal, with the file of the asset. The third path is proven by
-     * the scan that finds it whole, an entry by no one.
+     * Each edit is an entry by the Admin, which keeps the new path and names the old one. Each hold's beginning says that the
+     * path is not proven yet. Accepting the changes is one entry by the Admin, with the three files and their assets, which says
+     * that it ended the hold and proved the path; so is the removal, with the file of the asset. The third path is proven by the
+     * scan that finds it complete, an entry with no actor.
      */
     val first = directory("first")
     val archive = withImages(first, numbered(1 to 6))
@@ -425,15 +422,16 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder that an Admin pauses twice and resumes twice. Its directory is moved away, and two scans run, and it is
-     * moved back, and two more run. Another Admin's External folder, which the deactivation of its owner pauses; it is unpaused
-     * as no account write leaves one, and then a scan finds the owner deactivated.
+     * An External folder that an Admin pauses twice and resumes twice. Its directory is moved away for two scans, then moved back
+     * for two more. Another Admin's External folder is paused by the deactivation of its owner. The test unpauses it, a state
+     * that no account write leaves, and then a scan finds the owner deactivated.
      *
      * Assertions:
      *
-     * The first External folder has an entry for the pause and one for the resume, by the Admin, and one for the directory that
-     * turned unavailable, with why, and one for it available again, by no one. The second has one for the pause of the account
-     * write, by the Admin who wrote it, and one for the scan's, by no one, each for its owner, as the account is then.
+     * The first External folder has one entry each for the pause and the resume, by the Admin, and, with no actor, one for the
+     * directory becoming unavailable, with the reason, and one for it being available again. The second has one for the account
+     * write's pause, by the Admin who made it, and one for the scan's, with no actor. Each names the owner as the account was
+     * then.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 2))
@@ -476,8 +474,9 @@ import altitude.core.util.Util
      *
      * The first has an entry for each, by the Admin. A deletion counts the assets it took, and lists no file. The Restore counts
      * the two that came back, and lists the one that stays a Recoverable asset, with the asset that has its content. Each Purge
-     * now lists the file of each asset it purged, as the removal kept it, with the kind of its target. They stay once its row is
-     * gone. The second has one entry of the daily job, by no one, with the files of the two assets, though the job ran twice.
+     * now lists the file of each asset it purged, as the removal kept it, with the kind of its target. The entries stay once its
+     * row is gone. The second has one entry from the daily job, with no actor, with the files of the two assets, though the job
+     * ran twice.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -519,14 +518,14 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with twelve images, four of whose files are deleted and removed by scans. An upload has the content of
-     * the third. The files come back: the first by its content at another path, the second retagged, the third and the fourth as
-     * they were. The first scan that reads them cannot record the return of the fourth; the next scans can.
+     * the third. The files come back: the first with its content at another path, the second retagged, the third and the fourth
+     * as they were. The first scan that reads them cannot record the return of the fourth; the next scans can.
      *
      * Assertions:
      *
-     * The scan that read them has one entry of returns, by no one: the first came back by its content, the second by its picture,
-     * and the third did not, as the upload has its content. The fourth, whose return failed with its record, did not come back
-     * then, and its return is the entry of the scan that brought it back.
+     * The scan that read them has one entry of returns, with no actor: the first came back by its content, the second by its
+     * picture, and the third did not, as the upload has its content. The fourth, whose return failed along with its record, did
+     * not come back then. The scan that brought it back has the entry of its return.
      */
     val dir = directory()
     val pngs = (1 to 4).map(n => IntegrationTestUtil.generateRandomImagBytesBgr(60 + n))
@@ -575,7 +574,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The account write records the pause of the first two, each in its own Library, by the Admin who demoted the owner, for the
-     * owner as demoted, in one statement. The one that an Admin has paused has no entry more, as it stays paused by them, and the
+     * owner as demoted, in one statement. The one that an Admin has paused gets no new entry, as it stays paused by them, and the
      * other Admin's has none.
      */
     val secondLibrary = addLibrary()
@@ -603,13 +602,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * For each writer, an External folder with three images, and a refusal of what the change writes to the history: its entry,
-     * or a file of its entry, which the change writes after the entry. Then the change is asked for, and asked again once the
-     * refusal is gone.
+     * For each writer, an External folder with three images, and a database that refuses what the change writes to the history:
+     * its entry, or a file of its entry, written after it. The change is requested, and requested again once the refusal is
+     * lifted.
      *
      * Assertions:
      *
-     * Each change fails and is not made, and the history has no row more. Asked again, it is made, and recorded once.
+     * Each change fails and is not made, and the history gains no row. Requested again, it is made and recorded once.
      */
     case class Writer(
         name: String,
@@ -668,8 +667,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An entry of 50,001 files, one more than a statement is given: PostgreSQL takes no more than 256 MB of JSON in one value,
-     * which the files of an External folder of a million would be over.
+     * An entry of 50,001 files, one more than a statement is given: PostgreSQL accepts at most 256 MB of JSON in one value, which
+     * an External folder's million files would exceed.
      *
      * Assertions:
      *
@@ -700,8 +699,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * At 0 nothing is pruned. At 90 days the entries older than that go with their files, in both Libraries, and an INFO line of
-     * each Library tells how many; the younger ones stay with their files. That prune runs one statement on the history for each
+     * At 0 nothing is pruned. At 90 days the entries older than that go with their files, in both Libraries, and an INFO line for
+     * each Library says how many; the younger ones stay with their files. That prune runs one statement on the history for each
      * Library, however many entries it deletes. At 30 days the 89-day-old entry goes too: a change of the Setting applies to the
      * entries written before it.
      */
@@ -735,16 +734,16 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * For each way that an entry holds Recoverable assets, and each way that they stop being ones, an External folder with three
-     * images and an entry of it 100 days old, the Setting at its default of 90 days: an Admin's removal, which lists the file of
-     * an asset that a scan has removed and of a live one, or a deletion, which lists no files, of the External folder deleted
-     * since. Beside it an entry of a pause of the External folder as old. The history is pruned; then the file comes back or the
+     * For each way that an entry holds Recoverable assets, and each way that they stop being recoverable, an External folder with
+     * three images and a 100-day-old entry, with the Setting at its default of 90 days. The entry is an Admin's removal, which
+     * lists the files of an asset that a scan has removed and of a live one, or a deletion of the External folder, deleted since,
+     * which lists no files. Beside it is an equally old entry of a pause. The history is pruned; then the file comes back or the
      * asset is purged now, or the External folder is restored or purged now, and the history is pruned again.
      *
      * Assertions:
      *
-     * The first prune keeps the entry with its files, older than the Setting as it is, and takes the pause's, which holds no
-     * asset. Once none of its assets is a Recoverable asset any more, the next prune takes it with its files.
+     * The first prune keeps the entry and its files, though older than the Setting, and deletes the pause's, which holds no
+     * asset. Once none of the kept entry's assets is a Recoverable asset any more, the next prune deletes it and its files.
      */
     case class Holder(name: String, isDeleted: Boolean, release: (Path, ExternalFolder, String, Array[Byte]) => Any)
     val holders = List(

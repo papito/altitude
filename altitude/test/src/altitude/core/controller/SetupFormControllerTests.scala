@@ -60,8 +60,8 @@ import altitude.core.util.Query
      * Assertions:
      *
      * A body that declares its length is answered 413, the last one without its body. The chunked one is read up to the limit,
-     * then its connection is closed with no answer. The route is open to anyone, and reads no body whole into memory that is
-     * larger than a form: nothing is set up by any of them.
+     * then its connection is closed with no answer. None of them sets anything up. The route is open to anyone, so it never reads
+     * a body larger than a form whole into memory.
      *
      * Edge cases:
      *
@@ -105,7 +105,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The submission is answered 400 with the refusal of an instance already set up, as one the server knows is set up is, and
+     * The submission is answered 400 with the refusal of an instance already set up, just as when the server knows it is, and
      * adds no account and no Library. The server's flag then says the instance is set up.
      */
     testApp.service.system.readMetadata.isInitialized shouldBe true

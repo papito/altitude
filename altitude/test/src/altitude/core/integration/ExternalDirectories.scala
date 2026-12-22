@@ -42,7 +42,10 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Query
 import altitude.core.util.Sha256
 
-/** What the suites of the External folders' scans share: one added on a directory, its scans run to their end, what came of them */
+/**
+ * What the External folder scan suites share: adding a folder on a directory, running its scans to the end and reading the
+ * results
+ */
 trait ExternalDirectories extends ServerDirectories {
 
   protected def externalFolders: ExternalFolderService = testApp.service.externalFolder
@@ -68,7 +71,7 @@ trait ExternalDirectories extends ServerDirectories {
   protected def external(dir: Path, name: String = "Archive"): ExternalFolder =
     externalFolders.add(ExternalFolderSpec(name, dir.toString))
 
-  /** An External folder on the directory with an image at each of the paths, each of a size of its own, all imported */
+  /** An External folder on the directory with an image at each of the paths, each of a different size, all imported */
   protected def withImages(dir: Path, paths: Seq[String], size: Int = 30): ExternalFolder = {
     for ((path, n) <- paths.zipWithIndex) image(dir, path, size = size + n)
     val archive = external(dir, name = s"Archive ${java.util.UUID.randomUUID}")
@@ -92,8 +95,8 @@ trait ExternalDirectories extends ServerDirectories {
     externalFolders.statuses()(externalFolder.folderId)
 
   /**
-   * A service of the test's own whose rounds are started, and the work it puts off, each with after how long. It has the
-   * directories watched by what `watch` makes, if anything.
+   * The test's own service, with its rounds started, and the work it postpones, each with its delay. The directories are watched
+   * by what `watch` makes, if anything.
    */
   protected def scheduling(
       service: ExternalFolderService = new ExternalFolderService(testApp),
@@ -120,7 +123,7 @@ trait ExternalDirectories extends ServerDirectories {
   protected def settle(externalFolder: ExternalFolder): Unit =
     eventually(testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false)
 
-  /** One scan, settled, then the rest of the files it has not read yet let pass, so the next scan may read them */
+  /** One settled scan, after which its unread files count as rested, so the next scan may read them */
   protected def scanAndSettle(externalFolder: ExternalFolder): ScanResult = {
     val result = scan(externalFolder)
     settle(externalFolder)
@@ -128,15 +131,15 @@ trait ExternalDirectories extends ServerDirectories {
     result
   }
 
-  /** Two settled scans a rest apart, as it takes to read a file found for the first time */
+  /** Two settled scans a rest apart, as needed to read a newly found file */
   protected def scanTwice(externalFolder: ExternalFolder): ScanResult = {
     scanAndSettle(externalFolder)
     scanAndSettle(externalFolder)
   }
 
   /**
-   * Scans until the files that were rewritten are read, by a service that is stopped before it offers the first refresh: what the
-   * files have is known then, and their assets are as they were
+   * Scans until the rewritten files are read, by a service that is stopped before it offers the first refresh: the files' content
+   * is then known, and their assets are unchanged
    */
   protected def readOnly(externalFolder: ExternalFolder): Unit = {
     scanAndSettle(externalFolder)
@@ -173,7 +176,7 @@ trait ExternalDirectories extends ServerDirectories {
   /** The IDs of the repository's assets that are out of the Trash */
   protected def liveAssets: Set[String] = allAssets.filterNot(_.isRecycled).map(_.persistedId).toSet
 
-  /** Whether no row of the asset is left, as a Recoverable asset's is */
+  /** Whether the asset's row is gone, as a Recoverable asset's is not */
   protected def isPurged(asset: Asset): Boolean =
     assets.queryAll(new Query().add(FieldConst.ID -> asset.persistedId)).records.isEmpty
 
@@ -183,8 +186,8 @@ trait ExternalDirectories extends ServerDirectories {
   protected def allAssets: List[Asset] = assets.queryAll(new Query()).records
 
   /**
-   * What the store lacks of what it keeps of an asset beside its row, which a purge deletes: its Preview, its edited Preview and
-   * Display image, and the four images of each of the Faces
+   * Which of an asset's files, all deleted by a purge, the store lacks: its Preview, its edited Preview and Display image, and
+   * the four images of each of the Faces
    */
   protected def missingFiles(assetId: String, faceIds: List[String]): List[String] = {
     val store = testApp.service.fileStore
@@ -206,7 +209,7 @@ trait ExternalDirectories extends ServerDirectories {
   }
 
   /**
-   * What the rows of a removed asset of the ID keep, read by hand-written SQL, as no read of the app is to show a Recoverable
+   * What the rows keep of the removed asset with the ID, read by hand-written SQL, as no read in the app may show a Recoverable
    * asset: whether its row is in the Trash, marked for purging and recoverable, with the time of its removal; where its file was,
    * as its External folder, path, size and volume; and the IDs of the albums and Locations it was in
    */
@@ -229,10 +232,7 @@ trait ExternalDirectories extends ServerDirectories {
       memberships = memberships.toSet)
   }
 
-  /**
-   * How many rows the asset of the ID has of what people made of it, which a purge deletes: its Faces, its Edit, its metadata
-   * values
-   */
+  /** How many Face, Edit and metadata value rows, all deleted by a purge, the asset with the ID has */
   protected def rowsMadeOf(id: String): List[Int] = testApp.txManager.asReadOnly {
     List("face", "asset_edit", "metadata_parameter").map {
       table => query(s"SELECT COUNT(*) AS n FROM $table WHERE asset_id = ?", id).head("n").toString.toInt
@@ -240,8 +240,8 @@ trait ExternalDirectories extends ServerDirectories {
   }
 
   /**
-   * Which of the Library's Recoverable assets have no row of where their files were, and which rows of where a file was are of an
-   * asset that is not recoverable: none of either, as the two are written and deleted together
+   * The Library's Recoverable assets with no row for where their file was, and such rows whose asset is not recoverable: there
+   * should be neither, as the two are written and deleted together
    */
   protected def unheld: (Set[String], Set[String]) = testApp.txManager.asReadOnly {
     def ids(sql: String): Set[String] = query(sql, testContext.repository.persistedId).map(_("id").toString).toSet
@@ -263,8 +263,7 @@ trait ExternalDirectories extends ServerDirectories {
 
   /**
    * Purges an asset of the Library's own from the Trash, and waits until its row is gone. The purge queue takes a Library's
-   * assets one after another, in the order they were handed to it, so whatever was handed to it before has gone through it by
-   * then.
+   * assets one after another, in the order they were handed to it, so everything handed to it earlier is processed by then.
    */
   protected def afterThePurgeQueue(): Unit = {
     val marker = testContext.insertAsset(testContext.makeAsset(user = Some(admin)))
@@ -298,8 +297,8 @@ trait ExternalDirectories extends ServerDirectories {
     testContext.externalMemory(externalFolder).flatMap(file => file.assetId.map(_ -> file.relPath)).toMap
 
   /**
-   * Gives the asset what the Library holds of one beside its file: an album, a Location, a metadata value, an Edit, and a Face of
-   * a named and of an unnamed Person, whose cover it is
+   * Gives the asset what the Library can hold for one besides its file: an album, a Location, a metadata value, an Edit, and a
+   * Face each of a named and an unnamed Person, which is that Person's cover
    */
   protected def workOn(asset: Asset): Unit = {
     val ids = Set(asset.persistedId)
@@ -328,7 +327,7 @@ trait ExternalDirectories extends ServerDirectories {
     )
   }
 
-  /** The words an asset is found by in a search of text */
+  /** The words that find an asset in a text search */
   protected def searchWordsOf(assetId: String): Set[String] =
     testApp.txManager
       .asReadOnly(query("SELECT * FROM search_document WHERE asset_id = ?", assetId))

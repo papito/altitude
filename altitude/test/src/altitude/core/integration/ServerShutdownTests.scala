@@ -267,7 +267,7 @@ import altitude.core.ServerShutdown
      *
      * Edge cases:
      *
-     * A server's stop that dies of an error itself ends its task too: the stop completes as promptly.
+     * A server's stop that itself fails with an error ends its task too: the stop completes as promptly.
      */
     def stopOf(cleanup: () => Unit, stopServer: () => Boolean): FiniteDuration = {
       val phases = ConfigFactory.parseString("pekko.coordinated-shutdown.phases.service-stop.timeout = 30 s")

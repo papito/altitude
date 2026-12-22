@@ -130,11 +130,12 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * The Category Italy and the Location Rome under it, both added in Triage; the Category France and the Location Paris, both
-     * added in Browse, Paris with no word of where it is added from; and the Location Lyon added in Triage under France.
+     * added in Browse, Paris without saying where it is added from; and the Location Lyon added in Triage under France.
      *
      * Assertions:
      *
-     * Italy, Rome and Lyon are answered and stored triaged; France and Paris are not, so an add that says nothing is Browse's.
+     * Italy, Rome and Lyon are returned and stored triaged; France and Paris are not, so an add that does not say counts as made
+     * in Browse.
      *
      * Edge cases:
      *
@@ -168,13 +169,13 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The add answers Rome itself as adopted, no longer triaged, under its own name, with the pin and the Category it had, and
+     * The add returns Rome itself as adopted, no longer triaged, under its own name, with the pin and the Category it had, and
      * adds no row. Italy, its Category, is no longer triaged either.
      *
      * Edge cases:
      *
-     * Milan, another Location of Italy, stays triaged. Adding the name in Browse once more is a plain duplicate, with no word of
-     * Triage.
+     * Milan, another Location of Italy, stays triaged. Adding the name in Browse once more is a plain duplicate, with no mention
+     * of Triage.
      */
     val locations = testApp.service.location
     val italy = locations.addCategory("Italy", fromTriage = true)
@@ -210,11 +211,11 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The add answers Spain itself as adopted, under its own name and no longer triaged, and adds no row.
+     * The add returns Spain itself as adopted, under its own name and no longer triaged, and adds no row.
      *
      * Edge cases:
      *
-     * Madrid stays triaged: a Category of Browse may hold a Triaged Location. A new Category added in Browse is answered as not
+     * Madrid stays triaged: a Category of Browse may hold a Triaged Location. A new Category added in Browse is returned as not
      * adopted.
      */
     val locations = testApp.service.location
@@ -250,8 +251,8 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Adding or renaming to Paris' name, a Location of Browse, is a duplicate that says nothing of Triage. Rome and Italy are
-     * still triaged and nothing was added or renamed. Rome takes another case of its own name and stays triaged.
+     * Adding or renaming to Paris' name, a Location of Browse, is a duplicate that does not mention Triage. Rome and Italy are
+     * still triaged and nothing was added or renamed. Rome can be renamed to its own name in another case and stays triaged.
      */
     val locations = testApp.service.location
     val rome = locations.addLocation("Rome", 41.9, 12.5, fromTriage = true)
@@ -409,12 +410,12 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The last add counts the sorted asset alone and takes Rome and Italy into Browse: neither is triaged after it.
+     * The last add counts only the sorted asset and takes Rome and Italy into Browse: neither is triaged after it.
      *
      * Edge cases:
      *
-     * Triaged assets alone leave the flag: Rome and Italy were still triaged with the triaged asset in Rome. An asset in the
-     * Trash is not added, so a sorted one there takes nothing into Browse. Milan, which holds nothing, stays triaged.
+     * Adding only triaged assets leaves the flag: Rome and Italy were still triaged with the triaged asset in Rome. An asset in
+     * the Trash is not added, so a sorted one there takes nothing into Browse. Milan, which holds nothing, stays triaged.
      */
     val locations = testApp.service.location
     val italy = locations.addCategory("Italy", fromTriage = true)
@@ -635,7 +636,7 @@ import altitude.core.util.SearchQuery
      * Adding a Location or a category, or renaming "Existing", to 250 of U+FB2C (250 characters as typed, 750 in NFC) fails
      * validation with the name field's too-long error, and to 100 of U+FDFA (whose name key NFKC spells out to 3300 bytes) with
      * the name key error, and to a name holding a NUL with the control character error, which PostgreSQL would otherwise refuse
-     * as a raw `SQLException`. The repository keeps "Existing" alone.
+     * as a raw `SQLException`. The repository keeps only "Existing".
      */
     val max = Api.Constraints.MAX_LOCATION_NAME_LENGTH
     val existing: Location = addLocation("Existing")
@@ -661,11 +662,11 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * A Category "Italy" holding "Rome", and the top-level Locations "Alba" and "Zurich". One asset is in all three, added to
-     * Rome first, one in Zurich alone and one in none. Another Library has an asset in a Location of its own.
+     * Rome first, one only in Zurich and one in none. Another Library has an asset in a Location of its own.
      *
      * Assertions:
      *
-     * One read of these assets and an unknown ID runs one statement. It answers the first asset's Locations in path order, Alba,
+     * One read of these assets and an unknown ID runs one statement. It returns the first asset's Locations in path order, Alba,
      * Rome with its Category's name, then Zurich, the other two with no Category name, and the second asset's Zurich. It has no
      * entry for the asset in no Location, the other Library's asset or the unknown ID.
      *
@@ -1113,20 +1114,20 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * A search of Browse narrowed by a folder, a Person and Search text (`NarrowedSearch`), two assets in it, and a Triaged
-     * Location. The search's assets are added to the Location twice. Then the Location is also given the assets around the
-     * search, the Exclusion and one for each filter that misses that filter alone, and the search's are removed from it. Before
-     * each, once the search is counted, one more asset comes to match it.
+     * Location. The search's assets are added to the Location twice. Then the Location is also given the assets around the search
+     * (the Exclusion, and for each filter an asset that misses only that filter), and the search's assets are removed from it.
+     * Before each operation, once the search is counted, one more asset comes to match it.
      *
      * Assertions:
      *
      * The first add counts three and takes the Location into Browse, as the assets are sorted. The second counts one, the asset
      * that came since: the other three are members already. The removal counts the four matches that were members and leaves the
-     * Location the assets around the search.
+     * assets around the search in the Location.
      *
      * Edge cases:
      *
-     * Each is refused beside a description, writing nothing. The Exclusion and the assets that miss a filter keep the memberships
-     * they had (`NarrowedSearch.run`).
+     * Each is refused if given a description, and writes nothing. The Exclusion and the assets that miss a filter keep the
+     * memberships they had (`NarrowedSearch.run`).
      */
     val locations = testApp.service.location
     val search = new NarrowedSearch()
@@ -1154,9 +1155,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The recycle ends without waiting, so neither holds the asset's row while it waits for its turn. Once each has the turn it
-     * counts two, the assets in Browse then, the one that came while it waited among them: the first Location holds those two
-     * alone, and the second none.
+     * The recycle ends without waiting, so neither holds the asset's row while it waits for its turn. Once each has the turn, it
+     * counts the two assets then in Browse, including the one that came while it waited: the first Location holds only those two,
+     * and the second none.
      */
     val locations = testApp.service.location
     val List(recycled, other) = List.fill(2)(testContext.insertAsset())
@@ -1448,9 +1449,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * The list asked for nothing is Italy with Rome alone, Park and Spain, in path order: Alba, Pier, Vigo and Japan with its
-     * Kyoto are left out. Asked for the triaged ones, the list is every Category and Location, each row carrying its triaged
-     * flag, and Pier counts its asset.
+     * By default the list is Italy with only Rome, Park and Spain, in path order: Alba, Pier, Vigo and Japan with its Kyoto are
+     * left out. Asked for the triaged ones, the list is every Category and Location, each row carrying its triaged flag, and Pier
+     * counts its asset.
      *
      * Edge cases:
      *

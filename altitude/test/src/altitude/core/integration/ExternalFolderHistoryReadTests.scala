@@ -39,7 +39,7 @@ import altitude.core.util.Util
  * The External folder history as an Admin reads it, on both engines: the entries of an External folder and of a Library a page at
  * a time, the files of an entry a page at a time with what became of each since, and Purge now of what an entry keeps
  * recoverable. The entries that a test needs in an order of its own, or of External folders that no row names, are written as
- * their writers write them, with a time of their own.
+ * their writers write them, each with its own time.
  */
 @DoNotDiscover class ExternalFolderHistoryReadTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -51,7 +51,7 @@ import altitude.core.util.Util
   private val Kind = ExternalHistoryKind
   private val Fate = ExternalHistoryFate
 
-  /** An entry of the kind with an ID of its own, so that its files can name it before it is written, of the External folder */
+  /** An entry of the kind for the External folder, with its own ID so that its files can name it before it is written */
   private def entryOf(externalFolderId: String, kind: ExternalHistoryKind, at: LocalDateTime): ExternalHistoryEntry =
     ExternalHistoryEntry(
       id = Some(BaseDao.genId),
@@ -82,7 +82,7 @@ import altitude.core.util.Util
       stored
     }
 
-  /** The text, 36 characters long as an ID is, that a statement seeds for the number: the prefix, then the number with zeros */
+  /** The ID-length (36) text that a statement seeds for the number: the prefix, then the zero-padded number */
   private def seededId(prefix: String, n: Int): String = prefix + s"%0${36 - prefix.length}d".format(n)
 
   /** The SQL expression of the text that [[seededId]] gives for the number that `n` is in a seeding statement */
@@ -126,7 +126,7 @@ import altitude.core.util.Util
 
   private def idsIn(pages: List[ExternalHistoryPage]): List[String] = pages.flatMap(_.entries.map(_.entry.persistedId))
 
-  // Four days in a row, of which the middle two are the range that the filters of the days read
+  // Four days in a row; the middle two are the range that the day filters read
   private val (dayBefore, firstDay, lastDay, dayAfter) =
     (LocalDate.of(2024, 6, 9), LocalDate.of(2024, 6, 10), LocalDate.of(2024, 6, 11), LocalDate.of(2024, 6, 12))
   private val range = DateRange(Some(firstDay), Some(lastDay))
@@ -134,8 +134,8 @@ import altitude.core.util.Util
 
   /**
    * Entries of the External folders on the four days in the server's time zone, newest first, each with its day there: at the
-   * first instant and at the last microsecond of the range's days and of those around it, and two pairs of one instant each,
-   * which only their IDs order
+   * first instant and at the last microsecond of the range's days and of those around it, and two pairs that share an instant and
+   * are ordered only by ID
    */
   private def entriesOnDays(first: ExternalFolder, second: ExternalFolder): List[(ExternalHistoryEntry, LocalDate)] = {
     val written = List(
@@ -156,7 +156,7 @@ import altitude.core.util.Util
     written.sortWith((one, other) => isNewer(one._1, other._1))
   }
 
-  /** The entries, newest first, that the filter keeps of those with their days */
+  /** Of the entries with their days, those that the filter keeps, newest first */
   private def keptBy(
       filter: ExternalHistoryFilter,
       entries: List[(ExternalHistoryEntry, LocalDate)]): List[ExternalHistoryEntry] =
@@ -197,7 +197,7 @@ import altitude.core.util.Util
   /** When the Recovery window of the Recoverable asset ends, as the Setting is now */
   private def windowEndOf(assetId: String): LocalDateTime = RecoveryWindow.of(testApp.settings.server).endOf(removedAt(assetId))
 
-  /** Has so many days pass for the one Recoverable asset alone: it was removed so much earlier */
+  /** Lets the days pass for this Recoverable asset alone, by setting its removal back */
   private def removedDaysAgo(assetId: String, days: Int): Unit =
     testApp.txManager.withTransaction {
       update(s"UPDATE asset SET ${shifted("recycled_at", -days * Day)} WHERE id = ?", assetId)
@@ -210,22 +210,22 @@ import altitude.core.util.Util
      *
      * Three External folders of the suite's Library with no files. 30 entries are written a minute apart, every sixth of the
      * second External folder and the others of the first, and then an Admin's removal of the first, a minute ago, whose reason is
-     * of a code that the code does not know and which lists two files that it removed, one that it kept, and one with a reason
-     * that the code does not know. Then the third is deleted. Another Library has an External folder with an entry.
+     * a code the app does not know and which lists two files that it removed, one that it kept, and one with a reason the app
+     * does not know. Then the third is deleted. Another Library has an External folder with an entry.
      *
      * Assertions:
      *
-     * The first's history reads the newest 20 of its 26 entries, newest first, and that earlier ones follow; 40 of them reads all
-     * 26, and that none follows. The Library's reads its newest 20 of the 32 newest first, the deletion first, with when the
-     * deleted External folder can be restored until and that it was not purged now, then the removal, then the others of both.
-     * The removal counts its files by their reasons as stored: two with none, one kept as unread, and one of the reason the code
-     * does not know; and its reason reads as stored. No other entry counts a file.
+     * The first's history reads the newest 20 of its 26 entries, newest first, and says that earlier ones follow; asked for 40,
+     * it reads all 26 and says that none follows. The Library's reads the newest 20 of its 32: the deletion first, with the end
+     * of the deleted External folder's Recovery window and that it was not purged now, then the removal, then the others of both.
+     * The removal counts its files by their reasons as stored: two with none, one kept as unread, and one with the reason the app
+     * does not know. Its own reason reads as stored. No other entry counts a file.
      *
      * Edge cases:
      *
-     * The other Library's entry is in neither, and the other Library's External folder has no history in this one. Its files, and
-     * Purge now of it, are refused as an entry that the Library does not have, and so is Purge now of an entry of this Library as
-     * one of an External folder that it is not of.
+     * The other Library's entry is in neither, and the other Library's External folder has no history in this one. Reading its
+     * files and Purge now of it are refused, as the Library has no such entry, and so is Purge now of this Library's entry under
+     * the wrong External folder.
      */
     val other = addLibrary()
     val (theirs, theirEntry) = asAdmin(other) {
@@ -356,7 +356,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Read through an entry, each filter of the table answers every entry that it keeps from the newest down to that entry,
+     * Read through an entry, each filter of the table returns every entry that it keeps from the newest down to that entry,
      * newest first, and none older; its next page begins after them, and the pages from it read the rest of what it keeps, each
      * once. Every entry through a resume of the range's first day: 9, and 4 more follow. First's through its oldest: all 8 of
      * them, and none follows. The pauses through that resume, which they leave out: the 3 pauses newer than it, and 2 follow.
@@ -364,7 +364,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * Through an entry older than the range's first day, the range's read stops at that day: all 8 of the range, and none
-     * follows. Through one later than its last day, it answers none, and the 8 of the range follow. An entry ID that the Library
+     * follows. Through one later than its last day, it returns none, and the 8 of the range follow. An entry ID that the Library
      * does not have is a `NotFoundException`.
      */
     withJvmTimeZone("America/New_York") {
@@ -401,11 +401,11 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with fourteen images, whose first five files are deleted and removed by two scans: an entry of the
-     * removal. The first file comes back, and the next scans bring its asset back, and then it is deleted again and removed
-     * again. The second's asset is purged now. The third's was removed 31 days ago, as far as the asset tells, and the daily job
-     * ends its window. Then the fourth's was too, and the External folder is paused. The fifth's stays as it was. Then Purge now
-     * of the entry of the removal is confirmed and asked for, and asked for again.
+     * An External folder with fourteen images, whose first five files are deleted; two scans remove their assets, in one removal
+     * entry. The first file comes back, and the next scans bring its asset back, and then it is deleted again and removed again.
+     * The second's asset is purged now. The third's removal is set back 31 days, and the daily job ends its window. Then the
+     * fourth's is set back too, and the External folder is paused. The fifth's stays as it was. Then Purge now of the removal's
+     * entry is confirmed and asked for, twice.
      *
      * Assertions:
      *
@@ -418,7 +418,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The first's asset is a Recoverable asset again, though not by the removal's entry, which Purge now of it leaves alone.
+     * The first's asset is a Recoverable asset again, but not through the removal's entry, so Purge now of that entry leaves it
+     * alone.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 14))
@@ -514,18 +515,18 @@ import altitude.core.util.Util
      *
      * An External folder with three images, which an Admin deletes; then the second's asset is purged now. Then the External
      * folder is restored, and deleted again. 31 days pass. Purge now of the first deletion's entry is asked for; then that of the
-     * second's is confirmed and asked for, while the database refuses to delete the first asset's row, which the purge queue
-     * does, and then once it no longer refuses.
+     * second's is confirmed and asked for, first while the database refuses the purge queue's delete of the first asset's row,
+     * and then once it no longer does.
      *
      * Assertions:
      *
-     * While its window runs, the deletion's entry offers its External folder to be restored until the window's end, and lists the
+     * While its window runs, the deletion's entry offers a Restore of its External folder until the window's end, and lists the
      * three files that it remembers, each of whose assets can come back until then; once the purge queue has taken the second's
      * asset, it lists the other two. Once the External folder is restored, the entry offers nothing and lists no file. The second
      * deletion's entry offers it and lists the two, as long as its window runs; once it has ended, it lists none, and offers it
      * until a time that has passed. Purge now of the first deletion's entry is refused, as a Restore undid that deletion. Purge
-     * now of the second's stands for the deleted External folder: it purges both of its assets, after which the entry says that
-     * it was purged now, as long as the External folder's row is there, and offers nothing once it is gone.
+     * now of the second's acts on the deleted External folder: it purges both of its assets, after which the entry says that it
+     * was purged now, as long as the External folder's row is there, and offers nothing once it is gone.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -626,13 +627,13 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each statement of the reads reads an index: a page of the entries of two kinds within a range of days, from a cursor, of an
-     * External folder by `external_history_02` and of the Library by `external_history_01`, and the Library's entries of that
-     * filter through one of them, none of the three sorting what it reads, each page seeking its cursor and the read through the
-     * entry ending at that entry in the index, though the range's days bound both ends too; the counts of a page's entries'
-     * files, and a page of the files of the entry from the middle on, by `external_history_file_01`, the page with no sort; the
-     * files that name the assets of a page by `external_history_file_02`; and a page of what the External folder remembers, from
-     * the middle on, by `external_file_01`, with no sort.
+     * Each statement reads an index. For entries of two kinds within a range of days, an External folder's page from a cursor
+     * reads `external_history_02`, and the Library's page from a cursor and its entries down to a given one read
+     * `external_history_01`. None of the three sorts what it reads. In the index, each page seeks its cursor and the read through
+     * an entry ends at that entry, though the range's days bound both ends too. The counts of a page's entries' files, and a page
+     * of the entry's files from the middle on, read `external_history_file_01`, the page with no sort; the files that name the
+     * assets of a page read `external_history_file_02`; and a page of what the External folder remembers, from the middle on,
+     * reads `external_file_01`, with no sort.
      */
     val repositoryId = RequestContext.getRepository.persistedId
     val dao = history.asInstanceOf[altitude.core.dao.jdbc.ExternalHistoryDao]

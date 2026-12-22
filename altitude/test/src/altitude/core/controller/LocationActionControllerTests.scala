@@ -489,8 +489,8 @@ import altitude.core.models.Permissions
      *
      * Edge cases:
      *
-     * The Move dialog of Kyoto opened with the triaged ones shows its triaged Category selected. `triaged=false` reads as none
-     * does, and a `triaged` that is no boolean is a 400. The Add location dialog opened in Triage keeps Triage's view field
+     * The Move dialog of Kyoto opened with the triaged ones shows its triaged Category selected. `triaged=false` is treated like
+     * no `triaged`, and a non-boolean `triaged` is a 400. The Add location dialog opened in Triage keeps Triage's view field
      * beside the triaged one.
      */
     testContext.persistRepository()
@@ -589,7 +589,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  /** A live asset that went through no import, in the folder */
+  /** A live asset in the folder, created without an import */
   private def asset(folder: Folder, isTriaged: Boolean = false): Asset =
     testContext.insertAsset(
       testContext.makeAsset(repository = Some(testContext.repositories.head), folder = Some(folder), isTriaged = isTriaged))
@@ -619,13 +619,13 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other that was no member, and the success
-     * detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage to Sintra
-     * adds the triaged asset alone and leaves Sintra triaged.
+     * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other asset that was not a member, and the
+     * success detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage
+     * to Sintra adds the triaged asset alone and leaves Sintra triaged.
      *
      * Edge cases:
      *
-     * The same add again reports 0. A search narrowed by the Location Lisbon adds its assets to Porto, the one the target names.
+     * Repeating the add reports 0. A search narrowed to the Location Lisbon adds its assets to Porto, the target.
      */
     testContext.persistRepository()
     login()
@@ -680,10 +680,10 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * No Location, an ID that is none, an unknown one, the other repository's and a Category each answer the form with the error,
-     * in place of the submitted one, and add nothing. Its hidden fields are the search's filters and the Exclusion, as submitted,
-     * and nothing else, and it still asks whether to add 2 assets to the Location, naming no Exclusion. Its select, still
-     * `targetId`, offers Lisbon by its path, and Faro too for a search that shows the triaged items.
+     * No Location, an invalid ID, an unknown one, the other repository's and a Category each replace the submitted form with one
+     * that shows the error, and add nothing. Its hidden fields are only the submitted filters and Exclusion, and it still asks
+     * whether to add 2 assets to the Location without mentioning the Exclusion. Its select, still `targetId`, offers Lisbon by
+     * its path, and Faro too for a search that shows the triaged items.
      *
      * Edge cases:
      *
@@ -747,20 +747,19 @@ import altitude.core.models.Permissions
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding two assets, and the Location "Lisbon". Each body would add to
-     * Lisbon if what is wrong with it were passed over.
+     * Lisbon if its error were ignored.
      *
      * Assertions:
      *
-     * Each of these changes no row. A body with the picked assets and anything of a search (its view, its target, its Exclusions
-     * or a filter) is a plain-text 400 that names both. A search that is malformed is a plain-text 400: no view, the Trash's, an
-     * unknown subset, a Location of no ID, an Exclusion that is no ID, and a target that is left out or no text. A description is
-     * a plain-text 409 that says why, not an error of the Location. A body with neither is a search with no view, which is
-     * refused as one.
+     * None of these changes a row. A body with picked assets and any search field (its view, its target, its Exclusions or a
+     * filter) is a plain-text 400 that names both. A malformed search is a plain-text 400: no view, the Trash's, an unknown
+     * subset, a Location or an Exclusion that is not an ID, and a missing or non-text target. A description is a plain-text 409
+     * that says why, not an error of the Location. A body with neither is refused as a search with no view.
      *
      * Edge cases:
      *
-     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is no search: picked assets beside
-     * it are added.
+     * The hidden `triaged` field of the dialog of picked assets says where it was opened and is not a search field: picked assets
+     * sent with it are added.
      */
     val repo = testContext.persistRepository()
     login()
@@ -812,7 +811,7 @@ import altitude.core.models.Permissions
 
         refused(ofPicked - Api.Field.ASSET_IDS, 400) should include(search.VIEW)
 
-        // Nothing above was wrong with the rest of either body
+        // The rest of either body above is valid
         successDetail(putAssets(host, ujson.Obj.from(ofPicked)))("added").num shouldBe 1
         successDetail(putAssets(host, ujson.Obj.from(valid)))("added").num shouldBe 1
     }
@@ -956,13 +955,13 @@ import altitude.core.models.Permissions
      *
      * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Location "Alba". An
      * asset in Rome and Alba, one in Alba alone, one in no Location, and an asset of another Library in a Location of its own.
-     * Their Location rows asked for at once, with an unknown ID and one of the IDs twice.
+     * Their Location rows are requested together, with an unknown ID and one of the IDs twice.
      *
      * Assertions:
      *
      * The answer holds an entry for each asset asked for, once, keyed by its ID in `data-app-asset-id`, in the order of the IDs,
-     * and nothing else. The entry of an asset in Locations holds the very Location row its cell has in Browse's results, which
-     * names its Locations. Every other entry holds the row of the cell in no Location, hidden and empty.
+     * and nothing else. The entry of an asset in Locations holds the same Location row as its cell in Browse's results, which
+     * names its Locations. Every other entry holds the hidden, empty row of an asset in no Location.
      *
      * Edge cases:
      *
@@ -1017,8 +1016,8 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The 500 are answered an entry each. The 501, a request with no `assetIds`, one whose `assetIds` is no array, one with an
-     * entry that is no UUID, a body that is no JSON, and a form are each refused with a 400 in plain text.
+     * The 500 each get an entry. The 501, a request with no `assetIds`, one whose `assetIds` is not an array, one with a non-UUID
+     * entry, a body that is not JSON, and a form are each refused with a 400 in plain text.
      */
     testContext.persistRepository()
     login()
@@ -1053,7 +1052,7 @@ import altitude.core.models.Permissions
      *
      * Assertions:
      *
-     * The Guest is answered 403 in plain text. The User is answered the asset's Location row, which names Alba.
+     * The Guest gets a plain-text 403. The User gets the asset's Location row, which names Alba.
      */
     val library = testContext.persistRepository()
     val asset = testContext.insertAssetAt(testApp.service.location.addLocation("Alba", 1, 2))

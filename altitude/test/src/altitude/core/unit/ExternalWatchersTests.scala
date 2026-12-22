@@ -27,8 +27,8 @@ import altitude.core.service.scan.ScanPace
 import altitude.core.service.scan.ScanRounds
 
 /**
- * Which External folders' directories are watched and what becomes of it, with watches that do what the test says in place of the
- * system's, and a time that passes as the test lets it.
+ * Which External folders' directories are watched and what follows, with watches that the test controls in place of the system's,
+ * and time that passes only as the test lets it.
  */
 @DoNotDiscover class ExternalWatchersTests extends AnyFunSuite {
 
@@ -44,8 +44,8 @@ import altitude.core.service.scan.ScanRounds
 
   /**
    * The watchers of a server whose time the test lets pass ([[pass]]), with the watches they have made and the scans they asked
-   * for. For the watches to end, which takes threads, they wait for as long as `closeLimit` says. As the time is asked for,
-   * `asked` is done first, and as a watch begins `onBegin`.
+   * for. They wait up to `closeLimit` for watches to end, which takes threads. `asked` runs whenever the time is asked for, and
+   * `onBegin` as a watch begins.
    */
   private class Server(
       isHanging: Path => Boolean = _ => false,
@@ -80,7 +80,7 @@ import altitude.core.service.scan.ScanRounds
         watch
     }
 
-    /** Lets the time pass, and does what was put off until then in its order, what that puts off included */
+    /** Lets the time pass and runs, in order, what was put off until then, including what that puts off in turn */
     def pass(duration: FiniteDuration): Unit = {
       val until = time + duration
       def next(): Option[(Deadline, () => Unit)] = putOff.synchronized {
@@ -99,14 +99,14 @@ import altitude.core.service.scan.ScanRounds
     def follow(id: String, extent: Extent = photos, library: Repository = library): Unit =
       watchers.follow(id, s"External folder [$id]", library, extent)
 
-    /** A scan that finds the directory so, and whether it has another watch begun */
+    /** Has a scan find the directory in this state, and answers whether that begins another watch */
     def isRenewedBy(id: String, extent: Extent = photos): Boolean = {
       val before = watches.size
       follow(id, extent)
       watches.size > before
     }
 
-    /** An External folder whose directory is watched, with the scan made that its beginning asks for */
+    /** An External folder whose directory is watched, after the scan that the start of the watch asks for */
     def watching(id: String, extent: Extent = photos): StandInWatch = {
       follow(id, extent)
       val watch = watches.last
@@ -121,15 +121,15 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * A server that has not started its watches, and an External folder that a scan has walked. Then one that has, with two
-     * Libraries that have an External folder each on one directory.
+     * A server that has not started its watches, and an External folder that a scan has walked. Then a server that has, with two
+     * Libraries that each have an External folder on the same directory.
      *
      * Assertions:
      *
      * Before the start nothing is watched. After it each of the two has a watch of its own. Soon after the directory of one is
-     * registered, a scan of that one starts, for what changed before that. Then a change that its watch tells starts another, 2
-     * seconds later, and one that the other's tells one of the other. A scan that finds the directory as it is watched makes no
-     * new watch.
+     * registered, a scan of that one starts, for what changed before that. Then a change that its watch reports starts another, 2
+     * seconds later, and one that the other's watch reports starts a scan of the other. A scan that finds the directory as it is
+     * watched makes no new watch.
      *
      * Edge cases:
      *
@@ -171,13 +171,13 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * Two External folders that are watched. The directory of one changes, and the External folder is dropped before the scan of
-     * that is due, as by a pause. Then it is followed again.
+     * Two External folders that are watched. The directory of one changes, and the External folder is dropped before the scan for
+     * it is due, as by a pause. Then it is followed again.
      *
      * Assertions:
      *
-     * The watch of the dropped one is closed, and no scan starts of it, whether its watch tells another change or not. The other
-     * is watched still. Followed again it has a new watch, whose beginning starts a scan.
+     * The watch of the dropped one is closed, and no scan of it starts, whether or not its watch reports another change. The
+     * other is still watched. Followed again, the dropped one has a new watch, whose start begins a scan.
      *
      * Edge cases:
      *
@@ -210,18 +210,18 @@ import altitude.core.service.scan.ScanRounds
      * Setup:
      *
      * A watched External folder whose scans find, one after another: a directory at another path, as where a link above it leads
-     * elsewhere; another directory at the same path; a volume mounted in it; and one that could not be looked into before and can
-     * now. Then the watch loses events, and the next one ends by itself.
+     * elsewhere; another directory at the same path; a volume mounted in it; and a directory in it that could not be listed
+     * before and can now. Then the watch loses events, and the next one ends by itself.
      *
      * Assertions:
      *
      * Each of these takes a new watch, which begins once the one before it has ended. One that loses events or ends asks for a
-     * scan, as a change does, and stays until that has walked the directory.
+     * scan, as a change does, and stays until that scan has walked the directory.
      *
      * Edge cases:
      *
-     * Once a new watch has begun in the place of another, it asks for a scan as a change does, and has to wait for its turn: a
-     * directory whose events are always lost would else be scanned without end.
+     * Once a new watch has begun in place of another, it asks for a scan as a change does, and that scan waits its turn:
+     * otherwise a directory whose events are always lost would be scanned without end.
      */
     val server = new Server()
     import server.*
@@ -271,19 +271,19 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * An External folder whose watch fails as Linux has no more watches for the server, whose next fails for another reason, and
-     * whose third begins and fails later.
+     * An External folder whose first watch fails because Linux has no more watches for the server, whose next fails for another
+     * reason, and whose third begins and fails later.
      *
      * Assertions:
      *
-     * Each failure is the External folder's problem from then on, and ends nothing but the watch. The scans of the next hour make
-     * no other, since each try takes what the system has left, and the first after it does. Once one begins, there is no problem.
-     * What came as it failed later is for a scan to find, which it asks for.
+     * Each failure is the External folder's problem from then on, and ends only the watch. The scans of the next hour make no
+     * other, since each try takes what the system has left, and the first after it does. Once one begins, there is no problem.
+     * When it fails later, it asks for a scan to find what changed meanwhile.
      *
      * Edge cases:
      *
-     * A library that cannot be loaded, which is an error and no exception, is a failure like any. An External folder that was
-     * dropped is tried at once, as its path or the directory may be another.
+     * A library that cannot be loaded, which is an `Error` and not an exception, is a failure like any other. An External folder
+     * that was dropped is tried at once, as its path or directory may have changed.
      */
     val server = new Server()
     import server.*
@@ -324,8 +324,9 @@ import altitude.core.service.scan.ScanRounds
      *
      * Assertions:
      *
-     * Within the minute nothing is said. After it the External folder is one that is not watched yet. Scans that follow leave the
-     * watch alone, however long it takes. Once the last directory is registered there is no problem any more, and a scan starts.
+     * Within the minute nothing is reported. After it the External folder is reported as not watched yet. Scans that follow leave
+     * the watch alone, however long it takes. Once the last directory is registered there is no problem any more, and a scan
+     * starts.
      */
     val server = new Server()
     import server.*
@@ -350,8 +351,8 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * An External folder whose last directory is registered at the very moment at which the minute is over: as the server asks
-     * for the time, to say since when the directory is not watched.
+     * An External folder whose last directory is registered at the very moment the minute ends: as the server asks for the time,
+     * to record since when the directory is not watched.
      *
      * Assertions:
      *
@@ -368,7 +369,7 @@ import altitude.core.service.scan.ScanRounds
     pass(59.seconds)
     isAtTheMoment = true
     pass(1.second)
-    // Where the time was not asked for
+    // If the time was not asked for
     if (isAtTheMoment) watches.last.begins()
     watchers.problemOf("a") shouldBe None
     pass(5.hours)
@@ -382,8 +383,8 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * An External folder that is watched, to which a directory comes that the server may not list, as one that another user
-     * copies there is until the end of that. Then one whose first watch could not list a directory which the scan before it had.
+     * An External folder that is watched and gains a directory that the server may not list, as one that another user is still
+     * copying there. Then one whose first watch could not list a directory that the scan before it could.
      *
      * Assertions:
      *
@@ -391,8 +392,8 @@ import altitude.core.service.scan.ScanRounds
      *
      * Edge cases:
      *
-     * A directory that stays closed takes one new watch, as the first scan finds it so, and none after that. Neither does one
-     * whose path is too long for a scan to say that it is closed. One that closes and opens again later takes one each time.
+     * A directory that stays closed takes one new watch, when the first scan finds it closed, and none after that. One whose path
+     * is too long for a scan to report it closed takes none. One that closes and opens again later takes one each time.
      */
     val server = new Server()
     import server.*
@@ -432,15 +433,14 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * An External folder with a volume mounted in its directory and one with none, on a system whose watch ends for a volume that
-     * is unmounted, as Linux' does, and on one that tells by the path. Scans find the volume there each time, as where it was
+     * An External folder with a volume mounted in its directory and one with none, on a system whose watch of a volume ends when
+     * it is unmounted, as Linux's does, and on one that watches by path. Scans find the volume there each time, as if it was
      * unmounted and mounted again between two of them.
      *
      * Assertions:
      *
      * On the first system the scan after an hour has the directory with the volume watched anew, the scans before it and after it
-     * do not, and so on with each hour. The directory without a volume, and either one on the other system, has one watch all the
-     * while.
+     * do not, and so on every hour. The directory without a volume, and both on the other system, keep one watch throughout.
      */
     for (followsMounts <- List(false, true)) withClue(s"follows mounts: $followsMounts: ") {
       val server = new Server(followsMounts = followsMounts)
@@ -465,21 +465,21 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * An External folder that is watched as the system has no watch left, and to which two directories come then. An hour later
-     * it is still so, and an hour after that it is not. Another one whose directory has never been watched meets the limit at
-     * once, and a third has a directory that cannot be watched for another reason.
+     * An External folder that is watched when the system has no watches left, and to which two directories are then added. An
+     * hour later there are still none left, and an hour after that there are some. Another one whose directory has never been
+     * watched meets the limit at once, and a third has a directory that cannot be watched for another reason.
      *
      * Assertions:
      *
-     * The watch goes on without the two directories, tells of changes as before, and its problem is that a part is not watched.
-     * The scans of the next hour leave it alone. The one after that has a new one begun, which keeps what it gets, as that is
-     * what the one before it had, also where another is begun in its place before it watches. Once the system has enough, there
-     * is no problem any more. It is logged as a warning once.
+     * The watch goes on without the two directories and reports changes as before, and its problem is that a part is not watched.
+     * The scans of the next hour leave it alone. The first one after that begins a new watch, which keeps the watches it gets, as
+     * its predecessor had no more, even where another replaces it before it watches. Once the system has enough, there is no
+     * problem any more. One warning is logged.
      *
      * Edge cases:
      *
-     * The directory that was not watched before gives back what it has, so it does not take the last watches of the system. The
-     * third is watched but for that directory, also from the first time on.
+     * The directory that was never watched before gives back the watches it got, so it does not take the system's last ones. The
+     * third is watched except for that directory, even from the first time.
      */
     val server = new Server()
     import server.*
@@ -533,18 +533,19 @@ import altitude.core.service.scan.ScanRounds
      * Setup:
      *
      * Three External folders whose first scans end at once, as after a start of the server. Each of them is registered in the
-     * end. Then one that has no watch yet is being registered as a scan finds another volume in the directory of one that has.
+     * end. Then, while one that has no watch yet is being registered, a scan finds another volume in the directory of one that
+     * has.
      *
      * Assertions:
      *
      * No two are registered at once, so that at the limit of the system none takes what another is about to have or has just
-     * given back. The watch that is to be replaced goes on until the new one has its turn: a change that it tells starts a scan.
-     * Then it ends, and the new one begins.
+     * given back. The watch that is to be replaced goes on until the new one has its turn: a change that it reports starts a
+     * scan. Then it ends, and the new one begins.
      *
      * Edge cases:
      *
-     * One whose directories take over 10 seconds to register, as where the directory hangs, keeps no other from its turn for
-     * longer. One that is dropped while it waits for its turn is never begun.
+     * One whose directories take over 10 seconds to register, as where the directory hangs, delays the others' turn no longer
+     * than that. One that is dropped while it waits for its turn is never begun.
      */
     val (atOnce, most) = (AtomicInteger(0), AtomicInteger(0))
     val server = new Server(onBegin = most.accumulateAndGet(atOnce.incrementAndGet(), _ max _): Unit)
@@ -627,19 +628,19 @@ import altitude.core.service.scan.ScanRounds
     /**
      * Setup:
      *
-     * A server that waits for no more than a moment for a watch to end. Two of its External folders have watches that do not, as
-     * on a mount whose server is gone, and one has one that does.
+     * A server that waits only a moment for a watch to end. The watches of two of its External folders do not end, as on a mount
+     * whose server is gone, and that of a third does.
      *
      * Assertions:
      *
-     * While the watch of the one hangs, no other is begun of its directory, and it says so. Led to another directory, it has a
-     * watch there. Once the hanging one has ended, the directory has a watch again. Neither a drop nor the stop waits for those
-     * that hang: each has returned while they do.
+     * While an External folder's watch hangs, no other is begun for its directory, and that is its problem. Pointed at another
+     * directory, it has a watch there. Once the hanging one has ended, the directory has a watch again. Neither a drop nor the
+     * stop waits for watches that hang.
      *
      * Edge cases:
      *
-     * A watch that hangs only as another is to take its place, since a scan found other volumes there, has that one not begun
-     * either. After the stop nothing is watched any more.
+     * A watch that hangs only when another is to take its place, since a scan found other volumes there, keeps that one from
+     * beginning too. After the stop nothing is watched any more.
      */
     @volatile var isAway = true
     val server = new Server(isHanging = root => isAway && root != Path.of("/srv/other"), closeLimit = 10.millis)
@@ -695,7 +696,7 @@ import altitude.core.service.scan.ScanRounds
      *
      * Assertions:
      *
-     * As the other watch begins, the first has ended. There is no problem.
+     * The other watch begins only once the first has ended. There is no problem.
      */
     @volatile var slow = Option.empty[StandInWatch]
     @volatile var hadEnded = Option.empty[Boolean]

@@ -52,7 +52,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each completion fails with `NotFoundException`, as a write by an unknown ID does, rather than answer the asset as
+     * Each completion fails with `NotFoundException`, as a write by an unknown ID does, rather than return the asset as
      * completed; the other Library's asset stays incomplete.
      */
     val repository: Repository = testContext.repository
@@ -145,7 +145,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The recycled asset is among them, the second repository's is not, and no folders find no assets.
+     * The recycled asset is among them, the second repository's is not, and an empty set of folders finds no assets.
      */
     val repository: Repository = testContext.repository
     val trips = testApp.service.folder.add("Trips")
@@ -178,14 +178,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The completion of an import stamps the asset, so every asset a search finds has a last update. So do a rename, a change of
-     * its metadata, a move to a folder, a sort out of Triage, a recycle, a restore, and a render of its Edit. What the app writes
-     * for itself leaves the moment as it was: a Sequence joined and left, the importer record rewritten when the importer's
-     * account changes, and the asset passed to another owner.
+     * The completion of an import stamps the asset, so every asset a search finds has a last update. A rename, a change of its
+     * metadata, a move to a folder, a sort out of Triage, a recycle, a restore and a render of its Edit stamp it too. The app's
+     * own bookkeeping does not: joining or leaving a Sequence, rewriting the importer record when the importer's account changes,
+     * and passing the asset to another owner.
      *
      * Edge cases:
      *
-     * An album and a Location hold their assets in tables of their own, so adding the asset to either leaves it too.
+     * An album and a Location hold their assets in tables of their own, so adding the asset to either does not stamp it.
      */
     val past = OffsetDateTime.parse("2020-01-01T00:00:00Z")
     val unfinished = testApp.service.asset.add(testContext.makeAsset()).persistedId

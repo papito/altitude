@@ -140,8 +140,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The assignable people list the named ones in that order on both engines, the order `SortKey.of` sorts the names in memory,
-     * then the unnamed one.
+     * The assignable people list the named ones in that order on both engines, the order in which `SortKey.of` sorts the names in
+     * memory, then the unnamed one.
      *
      * Edge cases:
      *
@@ -246,7 +246,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A person with eight faces of random detection scores, read with a limit of three and with no limit to speak of.
+     * A person with eight faces of random detection scores, read with a limit of three and with a limit too high to matter.
      *
      * Assertions:
      *
@@ -302,7 +302,7 @@ import altitude.core.util.Util
      *
      * Setting the first Person's cover to the second Person's Face, or to their own Face on the asset in the Trash, is a
      * `ValidationException`, and to the other repository's Face a `NotFoundException`. The cover is still the first Face after
-     * each. Their Face on the third asset, which is live, becomes their cover, both on the Person the call answers and as stored.
+     * each. Their Face on the third asset, which is live, becomes their cover, both on the Person the call returns and as stored.
      */
     val repo = testContext.repository
     val added: Person = testApp.service.person.addPerson(Person())
@@ -672,11 +672,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Renaming Bob, or moving the Face to a Person by name, to 80 of U+FB2C (80 characters as typed, 240 in NFC) fails validation
-     * with the name field's too-long error; to "e" and a combining accent (one character in NFC) with the too-short error; and to
-     * 70 of U+FDFA (whose name key NFKC spells out to 2310 bytes) with the name key error; and to a name holding a NUL with the
-     * control character error, which PostgreSQL would otherwise refuse as a raw `SQLException`. Bob keeps his name, and the Face
-     * its Person.
+     * Renaming Bob, or moving the Face to a Person by name, to 80 copies of U+FB2C (80 characters as typed, 240 in NFC) fails
+     * validation with the name field's too-long error; to "e" and a combining accent (one character in NFC) with the too-short
+     * error; and to 70 copies of U+FDFA (whose name key NFKC expands to 2310 bytes) with the name key error; and to a name
+     * holding a NUL with the control character error, which PostgreSQL would otherwise refuse as a raw `SQLException`. Bob keeps
+     * his name, and the Face its Person.
      */
     val bob: Person = testApp.service.person.addPerson(Person(name = Some("Bob")))
     val unnamed: Person = testApp.service.person.addPerson(Person())
@@ -706,8 +706,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The named row holds the precomposed name and its name key "élodie", and the returned model the precomposed name and is
-     * named. The unnamed row's name key is its name's, "unknown 42" for "Unknown 42".
+     * The named row holds the precomposed name and its name key "élodie", and the returned model has the precomposed name and is
+     * named. The unnamed row's name key matches its name: "unknown 42" for "Unknown 42".
      */
     val named: Person = testApp.service.person.addPerson(Person(name = Some(decomposed("ÉLODIE"))))
     named.name shouldBe Some(precomposed("ÉLODIE"))
@@ -734,8 +734,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each name key is its name's, "unknown" and the number, and the assignable people list the first before the second: the list
-     * orders by the natural order, which compares the numbers as numbers.
+     * Each name key matches its name, "unknown" and the number, and the assignable people list the first before the second: the
+     * list orders by the natural order, which compares the numbers as numbers.
      */
     def numberOf(person: Person): Long = person.name.get.stripPrefix(s"${PersonService.UNKNOWN_NAME_PREFIX} ").toLong
     def drawNext(label: Long): Person = {
@@ -885,8 +885,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The first named Person's cover is the merged Person's cover, though a Face of better score came with it. The second named
-     * Person's cover is their best Face on an asset outside the Trash, the one at 0.7. The merge answers each Person with the
-     * cover stored.
+     * Person's cover is their best Face on an asset outside the Trash, the one at 0.7. The merge returns each Person with the
+     * stored cover.
      *
      * Edge cases:
      *
@@ -1099,8 +1099,8 @@ import altitude.core.util.Util
      * Setup:
      *
      * Two pairs of Persons with one test Face each, every model read while its Person was unnamed: Person B renamed "Tessa" after
-     * its model was read, merged into the unnamed A; Person C renamed "London" after its model was read, merged into by the
-     * unnamed D.
+     * its model was read, merged into the unnamed A; Person C renamed "London" after its model was read, with the unnamed D
+     * merged into it.
      *
      * Assertions:
      *
@@ -1305,7 +1305,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The three buckets together list the same people as the plain listing less the bad match; no bucket at all lists no one.
+     * The three buckets together list the same people as the plain listing minus the bad match; asking for no bucket lists no
+     * one.
      */
     val matched: Person = testApp.service.person.addPerson(Person())
     testContext.addTestFacesAndAssets(matched, 6)
@@ -1335,7 +1336,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * No people; a listing asked for the Matched bucket and a name that is no bucket.
+     * No people; a listing asked for the Matched bucket and an unknown bucket name.
      *
      * Assertions:
      *
@@ -1503,7 +1504,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * With triaged items hidden the difference is below zero, and the Person is left off; with them shown the Person reads
+     * With triaged items hidden the difference is below zero, and the Person is left off; with them shown the Person's count is
      * `numOfFaces`.
      *
      * Edge cases:

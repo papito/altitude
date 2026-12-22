@@ -24,14 +24,14 @@ import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 
 /**
- * What becomes of the assets of an External folder as their files are moved and renamed in its directory: each goes with its
- * file, with all that the Library holds of it, and none is removed or imported anew.
+ * What happens to an External folder's assets when their files are moved or renamed in its directory: each follows its file,
+ * keeping all that the Library holds of it, and none is removed or imported again.
  */
 @DoNotDiscover class ExternalFolderMoveTests(override val testApp: Altitude)
   extends IntegrationTestCore
   with ExternalDirectories {
 
-  /** Moves a file or a directory in the directory, into directories made for it */
+  /** Moves a file or a directory within the directory, creating the target's parents */
   private def move(dir: Path, from: String, to: String): Unit = {
     Files.createDirectories(dir.resolve(to).getParent)
     Files.move(dir.resolve(from), dir.resolve(to)): Unit
@@ -39,7 +39,7 @@ import altitude.core.util.Sha256
 
   private def liveIds: Set[String] = allAssets.filterNot(_.isRecycled).map(_.persistedId).toSet
 
-  /** The number of Imports there are of the External folder, after `work` as before it */
+  /** Checks that `work` leaves the External folder's number of Imports unchanged */
   private def withoutAnImport[T](archive: ExternalFolder)(work: => T): T = {
     val before = importsOf(archive).map(_.id)
     val result = work
@@ -57,14 +57,14 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The first scan that finds the new paths gives each asset its file: the name, the folder that mirrors the directory, the
-     * words it is found by, and the original that is served. Its ID, what the Library holds of it and its Preview are what they
-     * were, and so are the stats. No file is in an Import, and a move is logged at DEBUG. The folders that mirrored directories
-     * which are gone are not listed any more, and the sweep of spent folders deletes them. Further scans find nothing to do.
+     * The first scan that finds the new paths updates each asset from its file: the name, the folder that mirrors the directory,
+     * the words it is found by, and the original that is served. Its ID, what the Library holds of it, its Preview and the stats
+     * are unchanged. No file is in an Import, and a move is logged at DEBUG. The folders that mirrored the old directories are no
+     * longer listed, and the sweep of spent folders deletes them. Further scans find nothing to do.
      *
      * Edge cases:
      *
-     * No scan writes to the directory. A file that comes back to a directory whose folder went has that folder again.
+     * No scan writes to the directory. A file that returns to a directory whose folder was deleted is in that folder again.
      */
     val dir = directory()
     val paths = List("beach.png", "Trips/tram.png", "Pets/cat.png", "Pets/dog.png")
@@ -144,8 +144,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * After two scans the assets are those there were, each with its file. The External folder is available and was never on a
-     * Removal hold, and no file is in an Import. The text files are in one, as new ones, and the old paths are forgotten.
+     * After two scans the assets are the same, each with its file. The External folder is available and was never on a Removal
+     * hold, and no asset's file is in an Import. The text files are in one, as new files, and the old paths are forgotten.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "5") {
       val dir = directory()
@@ -179,19 +179,18 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with three assets: one in "Trips", one in "Café" and one at the top. Then "Trips" is renamed "TRIPS",
-     * the name of the file in it too, and the one at the top is renamed in case; and "Café" is renamed to the same name with its
-     * accent spelled as a character of its own. A file system that ignores such differences, as macOS', finds each file by its
-     * old path too.
+     * the file in it and the one at the top change case too, and "Café" is renamed to the same name with its accent as a separate
+     * character. A file system that ignores such differences, like macOS's, finds each file by its old path too.
      *
      * Assertions:
      *
-     * After two scans each asset has its file under the name it has now, in the folder it was in, whose name is that of the
-     * directory. Nothing is imported, and no asset is added or removed.
+     * After two scans each asset has its file under its new name, in the same folder, which now has the directory's name. Nothing
+     * is imported, and no asset is added or removed.
      *
      * Edge cases:
      *
-     * Two directories whose names share a name key are one folder. A file that is moved from one to the other leaves the folder
-     * the name it has, which is that of a directory that is still there.
+     * Two directories whose names share a name key are one folder. Moving a file from one to the other keeps the folder's name,
+     * which is that of a directory that still exists.
      */
     val dir = directory()
     for ((path, n) <- List("Trips/tram.png", "Café/cup.png", "beach.png").zipWithIndex) image(dir, path, size = 40 + n)
@@ -199,7 +198,7 @@ import altitude.core.util.Sha256
     scanTwice(archive) shouldBe ScanResult.Scanned(3)
     val List(tram, cup, beach) = List("Trips/tram.png", "Café/cup.png", "beach.png").map(assetAt(archive, _)): @unchecked
 
-    // Through another name, as a rename in case alone may do nothing
+    // Through another name, as a case-only rename may do nothing
     def rename(from: String, to: String): Unit = {
       move(dir, from, s"$from-meanwhile")
       move(dir, s"$from-meanwhile", to)
@@ -244,8 +243,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The asset has the file of its name in the new directory. The other is already in the Library, and is recorded so in an
-     * Import. With the original deleted then, the copy takes the asset, which is neither removed nor made anew.
+     * The asset has the file of its name in the new directory. The other is recorded in an Import as already in the Library. Once
+     * the original is deleted, the copy takes over the asset, which is neither removed nor created again.
      */
     val dir = directory()
     val original = image(dir, "Trips/b.png")
@@ -273,13 +272,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with an asset that has work done on it, and a copy of its file that an earlier scan found. The file
-     * goes, as a program deletes it that then saves it anew, and is back with another content by the next scan. Later it is
+     * goes, as when a program deletes it before saving it again, and is back with other content by the next scan. Later it is
      * deleted for good.
      *
      * Assertions:
      *
-     * The scan that misses the file for the first time leaves the asset where it is, and so it is the asset's original still once
-     * it is back, as one that changed. Once it is gone for good the asset has the copy, with all its work.
+     * The first scan that misses the file leaves the asset where it is, so once the file is back it is still the asset's
+     * original, as a changed one. Once it is gone for good, the asset has the copy and keeps all its work.
      */
     val dir = directory()
     val photo = image(dir, "photo.png")
@@ -316,14 +315,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with six assets. Two of their files swap names. Another one is moved over a third, whose content is then
-     * nowhere.
+     * An External folder with six assets. Two of their files swap names. Another is moved over a third, whose content is then
+     * lost.
      *
      * Assertions:
      *
-     * Each of the two assets has the file of its own content, under the other's name, with its work. The asset of the file that
-     * was moved over the other has it. All of that by the first scan. The one whose content is nowhere is there for now, as one
-     * whose file is gone, and the scans after that remove it alone.
+     * By the first scan, each of the two assets has the file with its own content, under the other's name, and keeps its work,
+     * and the asset of the file that was moved over the other still has that file. The one whose content is lost stays for now,
+     * as one whose file is gone, and later scans remove only it.
      */
     val dir = directory()
     val paths = List("a.png", "b.png", "over.png", "under.png", "x.png", "y.png")
@@ -358,13 +357,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with two assets. The file of one leaves the directory before a scan, and is in another directory of it
-     * after that, as where a network mount lists one directory anew and the other as it was. A second file of its size is new.
+     * An External folder with two assets. The file of one leaves its directory before a scan and appears in another one after it,
+     * as when a network mount refreshes the listing of one directory and not the other. A second, new file has the same size.
      *
      * Assertions:
      *
-     * The next scan finds the file and gives it to the asset, though that has been gone for long enough. The other new one is
-     * read too, as it has the size, and as it is another it is imported by the scan after that, once it has rested.
+     * The next scan finds the file and gives it to the asset, though it was missing long enough to be removed. The other new file
+     * is read too, as it has the same size. Its content differs, so the following scan imports it, once it has rested.
      */
     val dir = directory()
     image(dir, "a.png")
@@ -395,7 +394,7 @@ import altitude.core.util.Sha256
      * On PostgreSQL, an External folder with "a/1.png" and "b/2.png", both assets of the suite's Admin, and "a/1.png" moved to
      * "b/3.png" since. A third transaction holds the folder that mirrors "b" while a scan waits to move the asset into it; then
      * another Admin renames the suite's Admin, which rewrites the importer records of their assets and waits for the one the scan
-     * holds; then the folder is let go (`workWhileHolding`).
+     * holds; then the folder is released (`workWhileHolding`).
      *
      * Assertions:
      *
@@ -478,8 +477,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * After many scans the asset of the second has its file, and that of the first is neither moved nor removed, as its file is
-     * there. A day later the External folder is on a Removal hold, for an Admin to decide.
+     * After many scans the asset with the valid path has its file, and the other is neither moved nor removed, as its file still
+     * exists. A day later the External folder is on a Removal hold, for an Admin to decide.
      */
     val dir = directory()
     for ((name, n) <- List("a.png", "b.png", "c.png").zipWithIndex) image(dir, name, size = 40 + n)
@@ -507,14 +506,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with four assets. One file is touched. One is rewritten, and moved once a scan has read it, though its
-     * asset was not refreshed yet; another one so once a scan has found it changed. One is renamed in case alone and rewritten at
-     * once.
+     * An External folder with four assets. One file is touched. One is rewritten, and moved after a scan has read it but before
+     * its asset is refreshed; another is rewritten, and moved once a scan has found it changed. One changes only the case of its
+     * name and is rewritten at the same time.
      *
      * Assertions:
      *
-     * The touched file is read and is as it was, with no Import. Each of the others is its asset's original at its new path, and
-     * the asset is refreshed to the content it has there.
+     * The touched file is read and found unchanged, with no Import. Each of the others is its asset's original at its new path,
+     * and the asset is refreshed to its new content.
      */
     val dir = directory()
     for ((name, n) <- List("a.png", "b.png", "c.png", "touched.png").zipWithIndex) image(dir, name, size = 40 + n)

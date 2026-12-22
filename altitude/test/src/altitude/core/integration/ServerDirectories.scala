@@ -58,8 +58,9 @@ trait ServerDirectories extends IntegrationTestCore {
     switchContextUser(admin)
   }
 
-  // A bundle's database keeps every test's Libraries, so no Watch folder and no External folder outlives its test: a scan of all
-  // of a kind then reads the test's own alone. The folders and the assets of an External folder stay, as their Library's own
+  // A bundle's database keeps every test's Libraries, so no Watch folder and no External folder outlives its test: a scan of
+  // all of either kind then reads only the test's own. The folders and the assets of an External folder stay, as their
+  // Library's own
   override def afterEach(): Unit =
     try
       testApp.txManager.withTransaction {
@@ -71,7 +72,7 @@ trait ServerDirectories extends IntegrationTestCore {
   /**
    * Deletes the row of every External folder there is, while its folders and its assets stay as their Library's own: a
    * Recoverable asset as one marked for purging, with no row of where its file was, as only an External asset is recoverable. The
-   * rows are written before those of the folders, as the app takes them in deleting one that was removed (**Lock order** in
+   * rows are written before those of the folders, as when the app deletes a removed one (**Lock order** in
    * `docs/concurrency.md`): a test that removes one may leave the purge queue about to do that.
    */
   protected def forgetExternalFolders(): Unit = testApp.txManager.withTransaction {
@@ -117,7 +118,8 @@ trait ServerDirectories extends IntegrationTestCore {
 
   /**
    * Everything in the directory, by path joined with "/": each file's modified time, size and content, and each directory's
-   * modified time, which a file added, renamed or removed in it moves. A symbolic link is one, and is not followed.
+   * modified time, which adding, renaming or removing a file in it changes. A symbolic link is listed as one, and is not
+   * followed.
    */
   protected def contentsOf(dir: Path): Map[String, (FileTime, Option[(Long, String)])] =
     Using.resource(Files.walk(dir)) {
@@ -148,7 +150,7 @@ trait ServerDirectories extends IntegrationTestCore {
 
   /**
    * Whether the server can be kept from reading a file: the file system takes POSIX permissions and the server is not root, which
-   * reads whatever they say. Told by a file made unreadable and asked, under the suite's own directory.
+   * reads whatever they say. Checked with a file made unreadable under the suite's own directory.
    */
   protected lazy val unreadableFiles: Boolean = posixPermissions && {
     val probe = Files.createTempFile(tempRoot, "unreadable", "")
@@ -159,8 +161,8 @@ trait ServerDirectories extends IntegrationTestCore {
   }
 
   /**
-   * Runs the work with the permissions set on the paths, which are the owner's to change back after it. The test is cancelled
-   * where the server can read one of them all the same, so this is not for a directory it may read and not write.
+   * Runs the work with the permissions set on the paths, then gives their owner full access. The test is cancelled where the
+   * server can still read one of them, so this is not for a directory it may read and not write.
    */
   protected def withPermissions[T](permissions: String, paths: Path*)(work: => T): T = {
     assume(posixPermissions)
@@ -197,7 +199,7 @@ trait ServerDirectories extends IntegrationTestCore {
 
   /**
    * Real paths in which the directory never answers until `release` is counted down, and every other is where it is on the disk.
-   * `asked` runs first, on the thread that asks the directory, each time one does. A service of the test's own takes them as its
+   * `asked` runs first, on the asking thread, each time the directory is asked. A service of the test's own takes them as its
    * `realPaths`.
    */
   protected def hangingAt(hung: Path, release: CountDownLatch, limit: FiniteDuration)(asked: => Unit): RealPaths =
@@ -230,7 +232,7 @@ trait ServerDirectories extends IntegrationTestCore {
 
   protected val Day: Long = 24 * 60 * 60L
 
-  /** The column set to its value moved by so many seconds, later where they are more than none, as the engine writes a time */
+  /** The column set to its value moved by `seconds`, later where positive, as the engine writes a time */
   protected def shifted(column: String, seconds: Long): String = testApp.dataSourceType match {
     case Const.DbEngineName.SQLITE =>
       s"$column = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', $column, '$seconds seconds'), '0'), '.')"
@@ -238,10 +240,10 @@ trait ServerDirectories extends IntegrationTestCore {
   }
 
   /**
-   * Has so many days pass for what the Library keeps of its Recoverable assets and its deleted External folders, and what its
-   * External folders remember: each asset was removed so much earlier, and so was each External folder that was deleted, and all
-   * that the scans have stamped is so much longer ago, but when each walked the directory last. So a window that is shorter has
-   * ended, and a scan has walked since. `ExternalFolderService.endRecoveryWindows` then purges what that window kept.
+   * Lets `days` pass for what the Library keeps of its Recoverable assets and its deleted External folders, and what its External
+   * folders remember: the removal of each asset, the deletion of each External folder and all that the scans have stamped move
+   * that far back, except when each last walked the directory. So a shorter window has ended, and a scan has walked since.
+   * `ExternalFolderService.endRecoveryWindows` then purges what that window kept.
    */
   protected def letDaysPass(days: Int): Unit = {
     testApp.txManager.withTransaction {
@@ -256,7 +258,7 @@ trait ServerDirectories extends IntegrationTestCore {
     testContext.letExternalFilesRest(java.time.Duration.ofDays(days))
   }
 
-  /** Purge now of the target, as an Admin confirmed who was shown it as it is now: the IDs of the assets it purged */
+  /** Purge now of the target, confirmed by an Admin as it is now: the IDs of the assets it purged */
   protected def confirmedPurge(target: PurgeNowTarget): Set[String] = {
     val externalFolders = testApp.service.externalFolder
     externalFolders.purgeNow(target, externalFolders.toPurgeNow(target).bound)

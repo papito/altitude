@@ -153,7 +153,7 @@ import altitude.core.service.AuditService
      *
      * Assertions:
      *
-     * One account creation is recorded on the new Admin, acted by the Admin itself, with its account type, the setup named in its
+     * One account creation is recorded, with the new Admin as both actor and target, its account type, the setup named in its
      * detail, and the client IP.
      */
     RequestContext.clear()
@@ -179,8 +179,8 @@ import altitude.core.service.AuditService
      *
      * Assertions:
      *
-     * Each of the two accounts has one change of Permissions recorded, acted by the creator, naming the new Library with the
-     * Permissions it was given there: Import for the first, every Permission for the creator.
+     * Each of the two accounts has one Permissions change recorded, with the creator as actor, naming the new Library and the
+     * Permissions given there: Import for the first, every Permission for the creator.
      *
      * Edge cases:
      *

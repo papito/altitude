@@ -34,8 +34,7 @@ import altitude.core.Environment
      * Assertions:
      *
      * clear-db exits cleanly, having emptied the database folder and the Libraries' folder of the config file's Data directory.
-     * The other Data directory's files are as they were, and nothing reached for the PostgreSQL address: the variables steer
-     * nothing.
+     * The other Data directory's files are as they were, and nothing tried the PostgreSQL address: the variables are ignored.
      *
      * Edge cases:
      *

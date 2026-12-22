@@ -265,8 +265,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The move is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay as
-     * they were (`NarrowedSearch.run`).
+     * With a description, the move is refused and writes nothing. The Exclusion, and the assets that each miss one filter, stay
+     * as they were (`NarrowedSearch.run`).
      */
     val search = new NarrowedSearch()
     val destination: Folder = testApp.service.folder.add("destination")
@@ -317,8 +317,8 @@ import altitude.core.util.Util
   private def assetsIn(folder: Folder): Set[String] = testApp.service.asset.getIdsInFolders(Set(folder.persistedId))
 
   /**
-   * The two ways to move the asset from Browse to a new folder, each given the folder's name and its parent: the asset picked,
-   * and as what the whole of Browse matches, its triaged items shown
+   * The two ways to move the asset from Browse to a new folder, each given the folder's name and its parent: as a picked asset,
+   * and as a match of the whole of Browse with its triaged items shown
    */
   private def movesToNewFolder(asset: Asset): List[(String, (String, String) => (Added[Folder], MoveResult))] = {
     val library = testApp.service.library
@@ -336,7 +336,7 @@ import altitude.core.util.Util
      * Setup:
      *
      * The folders Trips and Work, with three sorted assets in Work. Two of them are moved from Browse to a new folder under
-     * Trips, its name Beach padded with spaces, with an ID there is no asset of among theirs.
+     * Trips, its name Beach padded with spaces, with an ID that no asset has among theirs.
      *
      * Assertions:
      *
@@ -380,7 +380,7 @@ import altitude.core.util.Util
      *
      * The folder Work, a deleted folder and one sorted asset, with a folder in a second Library. The asset is moved to a new
      * folder, picked and then over a whole search, each time refused: under Work's name in another case, under a blank name, one
-     * holding a NUL and one of 251 characters, and, with a good name, under the deleted folder, under an ID there is no folder of
+     * holding a NUL and one of 251 characters, and, with a good name, under the deleted folder, under an ID that no folder has
      * and under the second Library's folder.
      *
      * Assertions:
@@ -603,8 +603,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two sorted assets, the first recycled. Both are moved to a new folder, held to the assets out of the Trash, and then the
-     * recycled one alone to a second new folder.
+     * Two sorted assets, the first recycled. Both are moved to a new folder, the move limited to assets outside the Trash, and
+     * then the recycled one alone to a second new folder.
      *
      * Assertions:
      *
@@ -648,9 +648,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The move is refused beside a description, making no folder and writing nothing. The Exclusion, and the assets that each
-     * miss one filter, stay as they were (`NarrowedSearch.run`). The search matches nothing once its assets are moved: moved
-     * again to a second new folder, it moves nothing and makes the folder, empty.
+     * With a description, the move is refused, makes no folder and writes nothing. The Exclusion, and the assets that each miss
+     * one filter, stay as they were (`NarrowedSearch.run`). The search matches nothing once its assets are moved: moved again to
+     * a second new folder, it moves nothing and makes the folder, empty.
      */
     val folders = testApp.service.folder
     val library = testApp.service.library
@@ -715,8 +715,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The recycle ends without waiting, so neither move holds the asset's row while it waits for its turn. Once each has the
-     * turn, the move of the picked assets takes the one still out of the Trash, and the move of the whole search that one and the
-     * one that came while it waited. Both folders are there.
+     * turn, the move of the picked assets takes the one still out of the Trash, and the move of the whole search takes that one
+     * and the one that came while it waited. Both folders are there.
      */
     val library = testApp.service.library
     val root = testContext.repository.rootFolderId

@@ -114,11 +114,11 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Restoring the recycled copy is skipped and reported as a duplicate, and the copy stays in the recycle bin.
+     * Restoring the recycled copy is skipped and reported as a duplicate, and the copy stays in the Trash.
      *
      * Edge cases:
      *
-     * Importing content whose earlier copy is in the recycle bin is allowed.
+     * Importing content whose earlier copy is in the Trash is allowed.
      */
     val folder1: Folder = testApp.service.folder.add("folder1")
 
@@ -148,8 +148,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Both copies are in the recycle bin. Restoring them brings one back and reports the other as a duplicate, which stays in the
-     * recycle bin, and importing the content while a copy of it is live is refused as a duplicate.
+     * Both copies are in the Trash. Restoring them brings one back and reports the other as a duplicate, which stays in the
+     * Trash, and importing the content while a copy of it is live is refused as a duplicate.
      */
     val dataAsset = testContext.makeAssetWithData()
     // The pipeline consumes a staged file, so each further import needs its own copy
@@ -182,7 +182,7 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The restore is partial: the asset with no live copy is restored, the other is reported as a duplicate and stays in the
-     * recycle bin, and the stats count one recycled and two sorted assets.
+     * Trash, and the stats count one recycled and two sorted assets.
      */
     val folder1: Folder = testApp.service.folder.add("folder1")
     val restorable: Asset = testContext.persistAsset(folder = Some(folder1))
@@ -218,8 +218,8 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The move is partial, as a restore is: the asset with no live copy and one of the two copies are moved and restored, the
-     * asset whose content is live and the other copy are reported as duplicates and stay in the recycle bin, and the stats count
-     * two recycled and three sorted assets.
+     * asset whose content is live and the other copy are reported as duplicates and stay in the Trash, and the stats count two
+     * recycled and three sorted assets.
      *
      * Edge cases:
      *
@@ -276,19 +276,19 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), three assets in each, the content
-     * of one of them live again. One more comes to match each search after it is counted. Then the first search's assets are
-     * restored, the second's are moved into another folder, and the third's to a new one.
+     * Three searches of the Trash, each narrowed by a folder and a Person (`NarrowedSearch`), with three assets in each, one of
+     * whose content is live again. One more asset comes to match each search after it is counted. Then the first search's assets
+     * are restored, the second's are moved into another folder, and the third's to a new one.
      *
      * Assertions:
      *
-     * Each answers three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
+     * Each reports three assets taken and one duplicate: the three have left the Trash, the moved ones for the folder, and the
      * asset whose content is live stays in it.
      *
      * Edge cases:
      *
-     * Each is refused beside a description, writing nothing. The Exclusion, and the assets that each miss one filter, stay in the
-     * Trash as they were (`NarrowedSearch.run`).
+     * Each is refused if given a description, and writes nothing. The Exclusion, and the assets that each miss one filter, stay
+     * in the Trash as they were (`NarrowedSearch.run`).
      */
     val restored = new NarrowedSearch(inTrash = true)
     val leftByRestore = restored.addDuplicate()
@@ -325,8 +325,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * In the Trash, every album and Location lists and counts the keeper alone. Out of it, the asset is in the renamed album and
-     * the Location left, each listing and counting both assets.
+     * In the Trash, every album and Location lists and counts only the keeper. Out of it, the asset is in the renamed album and
+     * the remaining Location, each listing and counting both assets.
      *
      * Edge cases:
      *
@@ -445,9 +445,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * In the Trash, each person's cover is their Face on the keeper, the best of those left, and each move is kept. Out of it,
-     * the first person's cover is their Face on the asset again, the second keeps the one made theirs meanwhile, and no move is
-     * kept.
+     * In the Trash, each person's cover is their Face on the keeper, the best of those left, and each cover move is on record.
+     * Out of it, the first person's cover is their Face on the asset again, the second keeps the one made theirs meanwhile, and
+     * no cover move is on record.
      */
     val people = testApp.service.person
     var vectors = 0
@@ -486,13 +486,13 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * For each order, a Person with a Face on each of two assets, their cover on the first, which is recycled with its cover left
-     * on it, as it is until its recycle's move of the covers runs. Then a restore of the asset and that move run at once, the
+     * For each order, a Person with a Face on each of two assets, their cover on the first, which is recycled with the cover
+     * still on it, as it is until the recycle's cover move runs. Then a restore of the asset and that move run at once, the
      * second waiting for the first.
      *
      * Assertions:
      *
-     * Either way, once both have committed the Person's cover is their Face on the first asset, and no move is kept.
+     * Either way, once both have committed the Person's cover is their Face on the first asset, and no cover move is on record.
      *
      * Edge cases:
      *
@@ -777,14 +777,14 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * Two folder trees alike, each a folder that holds two others, deleted with the assets in its three folders: one asset in
+     * Two identical folder trees, each a folder that holds two others, deleted with the assets in its three folders: one asset in
      * each folder of the first tree, and four in each of the second. The assets of one tree are restored, then those of the
      * other, and the statements of each restore are counted (`StatementCall`).
      *
      * Assertions:
      *
-     * Both restores run the same number of statements, so it grows with the folders and not with the assets. Every asset is live
-     * in its folder, every folder is out of the Trash, and the stats count every asset sorted.
+     * Both restores run the same number of statements, so the number grows with the folders and not with the assets. Every asset
+     * is live in its folder, every folder is out of the Trash, and the stats count every asset sorted.
      */
     val library = testApp.service.library
 
@@ -831,8 +831,8 @@ import altitude.core.util.SearchQuery
      * Assertions:
      *
      * The triaged asset keeps its triage flag while recycled, and comes back to triage, still with no folder. Recycling both
-     * takes them out of the triage and sorted counts and into the recycled count. Restoring the triaged one puts it back in the
-     * triage count alone, and restoring the sorted one then puts it back in the sorted count alone.
+     * takes them out of the triage and sorted counts and into the recycled count. Restoring the triaged one puts it back in only
+     * the triage count, and restoring the sorted one then puts it back in only the sorted count.
      *
      * Edge cases:
      *

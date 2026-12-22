@@ -18,8 +18,8 @@ import altitude.core.util.BatchOp
 
 /**
  * The confirmation of a Batch op on everything a search matches, and of a purge and a restore of picked assets, as
- * `htmx/batch_confirm_dialog` renders it for each op it words: what it says by the count, the target and the Exclusions, its
- * action, and what its form submits and where
+ * `htmx/batch_confirm_dialog` renders it for each op it words: how its text varies with the count, the target and the Exclusions,
+ * its action, and what its form submits and where
  */
 @DoNotDiscover class BatchConfirmDialogTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -108,18 +108,18 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each Batch op it words, over a search of Browse matching one asset, 12 and none. The move is to the folder
+     * Each Batch op's confirmation dialog, over a search of Browse matching one asset, 12 and none. The move is to the folder
      * "Summer & Sun", the removals from the album "Portfolio" and the Location "Lisbon".
      *
      * Assertions:
      *
-     * Each op's dialog asks whether to do its op to how many assets, naming its folder, album or Location, in the singular for
+     * Each dialog asks whether to apply its op to that many assets, naming its folder, album or Location, in the singular for
      * one. Its action is in the op's color.
      *
      * Edge cases:
      *
-     * Over no asset the dialog is one sentence that there is nothing to do, with no action, and it has the page search again once
-     * it closes, since the results on show hold assets that are gone. The adds are the only ops it does not word: their own
+     * Over no asset the dialog is one sentence saying that there is nothing to do, with no action, and it has the page search
+     * again once it closes, since the results shown hold assets that are gone. Only the adds have no such dialog: their own
      * dialogs confirm them.
      */
     BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }.toSet shouldBe words.keySet
@@ -146,9 +146,9 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each op it words, over 12 assets with three Exclusions, over one and over none; a move to the root folder;
-     * and a purge of 12 of the 14 assets picked. Then the dialogs of the ops that name a target, with one whose name holds
-     * quotation marks, angle brackets and an ampersand.
+     * Each op's confirmation dialog, over 12 assets with three Exclusions, over one and over none; a move to the root folder; and
+     * a purge of 12 of the 14 assets picked. Then the dialogs of the ops that name a target, with one whose name holds quotation
+     * marks, angle brackets and an ampersand.
      *
      * Assertions:
      *
@@ -157,8 +157,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * The root folder is named by no name, so only the number is strong there, and over no asset nothing is. A name that holds
-     * markup is read as text.
+     * The root folder has no name to emphasize, so only the number is strong there, and over no asset nothing is. A name that
+     * holds markup is read as text.
      */
     def strongOf(op: BatchOp.Confirmed, count: Int, target: Option[BatchOp.Target]): List[String] =
       RequestContext.repository.withValue(Some(library)) {
@@ -188,7 +188,7 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each op it words over 12 assets and over one, with three Exclusions and with none, and over none with one
+     * Each op's confirmation dialog over 12 assets and over one, with three Exclusions and with none, and over none with one
      * Exclusion and with none.
      *
      * Assertions:
@@ -198,7 +198,7 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * Over no asset nothing is done to any, so the Exclusions are not mentioned.
+     * Over no asset there is nothing to do, so the Exclusions are not mentioned.
      */
     val three = Set("asset-1", "asset-2", "asset-3")
     for (op <- words.keys) withClue(s"$op: ") {
@@ -216,12 +216,12 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialogs of the two ops that leave External assets, over 12 assets with one External asset left and with three, also
-     * with two Exclusions, over one with three, and over none with one and with three.
+     * The dialogs of the two ops that skip External assets: over 12 assets with one and with three skipped, also with two
+     * Exclusions; over one with three skipped; and over none with one and with three skipped.
      *
      * Assertions:
      *
-     * Each asks what it asks with none left, and then names how many it ignores in External folders, in the singular for one.
+     * Each asks its usual question, then says how many it ignores in External folders, in the singular for one.
      *
      * Edge cases:
      *
@@ -267,14 +267,14 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each op it words, over a search of the Trash narrowed by Search text that holds quotes, angle brackets and an
+     * Each op's confirmation dialog, over a search of the Trash narrowed by Search text that holds quotes, angle brackets and an
      * ampersand, with no Exclusion and with two.
      *
      * Assertions:
      *
-     * Each dialog is a modal fragment whose form posts JSON to its op's submit route in the Library, with the search's filters as
-     * given for its hidden fields, under their names and in their order, then the IDs of the Exclusions separated by commas when
-     * there are any. The move's carries its folder's ID as `targetId` besides.
+     * Each dialog is a modal fragment whose form posts JSON to its op's submit route in the Library, with the search's filters,
+     * as given, as its hidden fields, under their names and in their order, then the IDs of the Exclusions separated by commas
+     * when there are any. The move's also carries its folder's ID as `targetId`.
      *
      * Edge cases:
      *
@@ -334,9 +334,9 @@ import altitude.core.util.BatchOp
      *
      * Assertions:
      *
-     * It asks its question of the number it takes, and says nothing of the picked assets that left the Trash. Where it takes none
-     * it says that the asset, or none of the assets, is there, has no field and no action, and has the page search again once it
-     * closes, since the results still show them.
+     * It asks about the number it takes, and says nothing of the picked assets that left the Trash. Where it takes none it says
+     * that the asset is not there, or that none of the assets are. It then has no field and no action, and has the page search
+     * again once it closes, since the results still show them.
      *
      * Edge cases:
      *
@@ -378,13 +378,13 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each op it words, over 12 assets.
+     * Each op's confirmation dialog, over 12 assets.
      *
      * Assertions:
      *
      * Every op's dialog declares the same success event, with a detail that names the op by its API value, and drops a submit
-     * made while one is out, its action and Cancel disabled meanwhile. It names no field to focus, so opening it leaves focus off
-     * its action.
+     * made while another is in progress, with its action and Cancel disabled meanwhile. It names no field to focus, so opening it
+     * leaves focus off its action.
      */
     for (op <- words.keys) withClue(s"$op: ") {
       val page = dialog(op)
@@ -402,26 +402,26 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * The dialog of each op it words, over 12 assets, the move to the folder "Summer & Sun" and the removals from "Portfolio" and
+     * Each op's confirmation dialog, over 12 assets, the move to the folder "Summer & Sun" and the removals from "Portfolio" and
      * "Lisbon". Then the dialogs of those three with a target whose name holds both kinds of quotation mark, angle brackets, a
      * backslash and letters outside Latin-1, and a move's to the root folder, stored as "root".
      *
      * Assertions:
      *
-     * The detail is the op and its target's name as it is stored, so the page can name it once the dialog is gone, and of a move
-     * its folder's ID, so the page knows where the assets went.
+     * The detail is the op and its target's name as it is stored, so the page can name it once the dialog is gone, and, for a
+     * move, its folder's ID, so the page knows where the assets went.
      *
      * Edge cases:
      *
      * An op with no target has no name there, and neither has the move to the root folder, whose stored name no page shows. The
-     * move says the root folder's ID as any other's.
+     * move gives the root folder's ID like any other's.
      */
     def detailOf(op: BatchOp.Confirmed, target: Option[BatchOp.Target]): Option[ujson.Value] =
       RequestContext.repository.withValue(Some(library)) {
         successDetailOf(htmx.html.batch_confirm_dialog(op, 12, ofBrowse, exceptIds = Set.empty, target).body)
       }
 
-    /** What it says of `op` with a target called `name` */
+    /** The success detail of `op` with a target called `name` */
     def saying(op: BatchOp.Confirmed, name: Option[String]): Option[ujson.Value] = {
       val folderId = Option.when(op == BatchOp.Move)("targetId" -> "folder-1")
       val detail = Map("op" -> op.apiValue) ++ name.map("name" -> _) ++ folderId

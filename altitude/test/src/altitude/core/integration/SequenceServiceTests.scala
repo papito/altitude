@@ -932,7 +932,8 @@ import altitude.core.util.SequenceRule
      *
      * The first pair is no Sequence. The second is one although its hashes differ, since the embeddings decide. The third is no
      * Sequence, and its similarities are checked to lie between the strict thresholds and the defaults, so the thresholds alone
-     * part it. The frame at 242 s joins the third pair once the defaults are back: the rule reads the Settings as saved.
+     * keep it from pairing. The frame at 242 s joins the third pair once the defaults are back: the rule reads the Settings as
+     * saved.
      */
     val (first, second) = withSetting(Settings.SEQUENCE_MAX_GAP_MS, "500") {
       (importFrame(frame(0)), importFrame(frame(1), taken = Some(takenAt(1))))

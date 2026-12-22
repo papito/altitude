@@ -132,7 +132,10 @@ import altitude.core.util.Util
   /** The row of an asset in no folder */
   private val noPath = PathRow("", "", "", "", isHidden = true)
 
-  /** The row of a folder under the names above it, as the cell shows them: the separator is the own name's, when one is above it */
+  /**
+   * The row of a folder under the names above it, as the cell shows them: the separator goes with the folder's own name, if there
+   * is one above it
+   */
   private def pathRow(names: String*): PathRow = {
     val path = names.mkString(" › ")
     PathRow(
@@ -144,8 +147,8 @@ import altitude.core.util.Util
   }
 
   /**
-   * The folder path row of a cell, which has one and no more, after its file name and led by its icon, with every text as the
-   * markup escapes it
+   * The folder path row of a cell, which has exactly one, after its file name and led by its icon, with every text as the markup
+   * escapes it
    */
   private def pathRowOf(cell: String): PathRow = {
     "class=\"folderPath\"".r.findAllMatchIn(cell).size shouldBe 1
@@ -183,7 +186,7 @@ import altitude.core.util.Util
 
   private def pathReadsDuring(block: => Unit): Int = readsDuring(block).count(_.contains("path_of"))
 
-  /** The badge on the thumbnail of a cell, none for one of the Library's own; what is spoken of it is told by its markup too */
+  /** The badge on the thumbnail of a cell, none for one of the Library's own; its markup must also hold the badge's spoken text */
   private def badgeOf(cell: String): Option[Eye] =
     if (!cell.contains("external-badge")) None
     else {
@@ -206,8 +209,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * On the two pages the cells with the mark of an External asset (`data-is-external`), by which the page's script leaves them
-     * as they are after a move by its dialog, are those of the two External ones.
+     * On the two pages only the cells of the two External assets carry `data-is-external`, by which the page's script leaves them
+     * unchanged after a move by its dialog.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -241,15 +244,15 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Over Browse, flat and in each grouping, the album, the Person, the Location, a map area, as the map's crowded-pin panel
-     * asks for one, and each External folder, the cells of the External assets have the badge, and no other has. It is slashed on
-     * the one whose file is gone and on that of Drive. Their folder path rows have the External folder's icon, also where the
-     * folder is below its top one, and it is spoken of as an External folder. That is slashed for Drive alone, as the directory
-     * of Archive can be read. Only the cell whose file is gone says so, for the page to keep its badge slashed.
+     * asks for one, and each External folder, only the cells of the External assets have the badge. It is slashed for the asset
+     * whose file is gone and for Drive's. Their folder path rows have the External folder's icon, also for a folder below the top
+     * one, and a screen reader hears it as an External folder. That icon is slashed for Drive alone, since Archive's directory
+     * can be read. Only the cell whose file is gone says so, so that the page keeps its badge slashed.
      *
      * Edge cases:
      *
-     * The Guest sees the same, and neither is told a path on the server or why a directory cannot be read. Paused, Drive is not
-     * unavailable any more, and its cell is that of any External asset.
+     * The Guest sees the same, and neither is told a path on the server or why a directory cannot be read. When paused, Drive is
+     * no longer unavailable, and its cell is like any External asset's.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -315,8 +318,8 @@ import altitude.core.util.Util
   }
 
   /**
-   * The folder icons of results beside those of their cells: what each has beside a folder's glyph, and whether an External
-   * folder's label follows it, whose second part is heard where the icon is slashed
+   * The folder icons of results outside their cells: the classes each adds to a folder's glyph, and whether an External folder's
+   * label follows it, whose second part is heard if the icon is slashed
    */
   private def folderIconsOf(page: String): List[(String, Boolean)] = {
     val label = """<span class="visually-hidden">External folder<span class="away">, unavailable</span>: </span>"""
@@ -335,14 +338,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The results of Archive, and those of its folder 2026, are under the icon of an External folder, which a screen reader hears
-     * of. Drive's is slashed, and that is heard of too. Trips has a plain folder's. Within a date range each has the icon on the
-     * filter chip of the folder. Where the results are empty, the icon there is the same.
+     * The results of Archive, and those of its folder 2026, are under the External folder icon, which a screen reader hears.
+     * Drive's is slashed, which is heard too. Trips has a plain folder's. Within a date range each has the icon on the folder's
+     * filter chip. Empty results show the same icon.
      *
      * Edge cases:
      *
-     * The Guest sees the same, and is told no path on the server nor why a directory cannot be read. Paused, Drive is not
-     * unavailable any more. The map layout has the title's icon as the grid has.
+     * The Guest sees the same, and is told no path on the server nor why a directory cannot be read. When paused, Drive is no
+     * longer unavailable. The map layout has the same title icon as the grid.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -407,8 +410,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A page of one External asset and one of all seven take as many statements each. One of these asks which originals are away.
-     * A page scrolled to takes one for it too. The page of the Library's own asset alone asks nothing of it, and takes one
-     * statement fewer than a page that does.
+     * A continuation page takes one for it too. The page with only the Library's own asset does not ask, and takes one statement
+     * fewer than a page that does.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -550,7 +553,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Every cell has its asset's path, those of the continuations too, and grouped by Location both cells of the asset in two. A
-     * page reads the paths of its folders in one statement, the three of the flat first page as the one of a continuation.
+     * page reads the paths of its folders in one statement, whether the three of the flat first page or the one of a
+     * continuation.
      *
      * Edge cases:
      *
@@ -611,7 +615,7 @@ import altitude.core.util.Util
   /** A cell's Location row as read from its markup: its tooltip and the names it shows, each as the markup escapes it */
   private case class LocationRow(title: String, names: String, isHidden: Boolean)
 
-  /** The Location row of a cell, which has one and no more, right after its folder path row and led by the Location icon */
+  /** The Location row of a cell, which has exactly one, right after its folder path row and led by the Location icon */
   private def locationRowOf(cell: String): LocationRow = {
     "class=\"location\"".r.findAllMatchIn(cell).size shouldBe 1
     val row = divIn(cell, """<div class="location"""")
@@ -1264,8 +1268,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The first page of the flat grid, the grouped grid and the map layout each shows the cap as its total and says there are
-     * more, each told the cap its own query counted to.
+     * The first page of the flat grid, the grouped grid and the map layout each shows the cap that its own query counted to as
+     * its total and says there are more.
      *
      * Edge cases:
      *
@@ -2233,16 +2237,16 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Browse's results offer Select all to a holder of Organize or Recycle, Triage's to one of Organize or a Curate Permission,
-     * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: each time to whom the Batch ops bar of the
-     * same results offers an op on everything. To Organize it offers the three of the Move to menu and the two removals, to the
-     * others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat grid, on
-     * a grouped one, on the map and, after its chip, over a map area, and over results that find nothing, where the page hides
-     * it.
+     * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: exactly those to whom the Batch ops bar of
+     * the same results offers an op on everything. The bar offers Organize the three of the Move to menu and the two removals,
+     * and the others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat
+     * grid, on a grouped one, on the map, over a map area, where it also follows the chip, and over empty results, where the page
+     * hides it.
      *
      * Edge cases:
      *
-     * Curate Selected, which takes picked assets alone, offers it to nobody. Over a description nobody is offered it, in Browse
-     * or Triage, though the same day's results without one are. A Guest, who sees Browse alone, never is.
+     * Curate Selected, which takes picked assets alone, offers it to nobody. With a description nobody is offered it, in Browse
+     * or Triage, though they are for the same day's results without one. A Guest, who sees Browse alone, never is.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2642,13 +2646,12 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A search in Trips, in either layout and as a continued page, is a plain-text 404 saying that the folder is no longer in the
-     * Library, with the `App-Not-Found` header naming `folderId`. So is one in the other repository's folder, and one in an ID
-     * that names no folder.
+     * Library, with the `App-Not-Found` header naming `folderId`. So is one in the other repository's folder, and one in an
+     * unknown folder ID.
      *
      * Edge cases:
      *
-     * A search for a Person, an album or a Location that is not there is a 404 without the header, which the page reports as it
-     * is.
+     * A search for a missing Person, album or Location is a 404 without the header, which the page reports unchanged.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -2704,14 +2707,14 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * `personId` naming both renders the asset with both alone, by default as with `peopleMatch=all`, and `peopleMatch=any` the
-     * three with either, in both grid shapes; the map layout counts the same. The replaced URL keeps the people and the match. A
-     * page continues by its cursor.
+     * `personId` naming both renders only the asset with both, by default as with `peopleMatch=all`, and with `peopleMatch=any`
+     * the three with either, in both grid shapes; the map layout counts the same. The replaced URL keeps the people and the
+     * match. A page continues by its cursor.
      *
      * Edge cases:
      *
-     * An ID naming nobody beside Alice's is no 404: all of the two match nothing, any of them Alice's assets. A cursor of the
-     * search matching any does not continue the one matching all.
+     * An unknown ID beside Alice's is not a 404: matching all of the two finds nothing, matching any finds Alice's assets. A
+     * cursor of the search matching any does not continue the one matching all.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2840,7 +2843,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An ID naming no Location beside Lisbon's is no 404 and adds nothing to Lisbon's assets.
+     * An unknown ID beside Lisbon's is not a 404 and adds nothing to Lisbon's assets.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2890,9 +2893,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A Date Taken range of June renders the three June assets in both grid shapes, and the map layout counts them; an open end
-     * reaches from or up to the other. A Date Imported range renders the assets imported on its days, in the server's time zone.
-     * Both ranges together render the assets in both. The replaced URL keeps the four dates.
+     * A Date Taken range of June renders the three June assets in both grid shapes, and the map layout counts them; a range with
+     * one open end runs from, or up to, the other. A Date Imported range renders the assets imported on its days, in the server's
+     * time zone. Both ranges together render the assets in both. The replaced URL keeps the four dates.
      *
      * Edge cases:
      *
@@ -3081,7 +3084,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Ten people in one parameter, and ten followed by a comma, which is no eleventh, are served.
+     * Ten people in one parameter, and ten followed by a comma, which does not count as an eleventh, are served.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3156,7 +3159,7 @@ import altitude.core.util.Util
 
   private val mapSegment = s"""data-app-search-layout="${Const.Search.Layout.MAP}""""
 
-  /** The one option of a described search's Sort menu, which is no search trigger */
+  /** The one option of a described search's Sort menu, which is not a search trigger */
   private val similarityOption =
     s"""<button type="button" data-app-search="click" data-app-search-sort="${Const.Search.SORT_SIMILARITY}" aria-checked="true">"""
 
@@ -3185,7 +3188,7 @@ import altitude.core.util.Util
      * with Edit over one chip per filter in the order of the panel's fields: the folder by its path, the people and Locations in
      * the order given, a Location with its Category, the ranges as days. Each chip carries the parameters its × removes. The text
      * chip's remove control is labelled as the panel labels the field. Alice's chip leads with her cover Face, and the people
-     * follow the people match, which reads otherwise without the match.
+     * follow the people match, which is worded differently without `peopleMatch`.
      *
      * Edge cases:
      *
@@ -3308,7 +3311,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The root folder is no filter: the text in the root folder keeps the text's title.
+     * The root folder is not a filter: the text in the root folder keeps the text's title.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3374,7 +3377,7 @@ import altitude.core.util.Util
      *
      * A search of June 2024 scoped to the other repository's person, folder or Location, or an unknown one, answers 200 with no
      * result and the range's chip alone, naming nothing of the other repository, in the grid and the map layouts. Beside Alice,
-     * an unknown person has no chip while Alice keeps hers, and all of the two match nothing.
+     * an unknown person has no chip while Alice keeps hers, and matching all of the two finds nothing.
      *
      * Edge cases:
      *
@@ -3516,7 +3519,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * The sorted asset, though nearest, the one under the threshold and the recycled one are in no page. With no triaged match,
-     * the title has a notice after Edit other than the Library's, in other words beside the Search text.
+     * the title has a notice after Edit that differs from the Library's, and is worded differently beside the Search text.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3599,12 +3602,12 @@ import altitude.core.util.Util
      *
      * "a cactus" answers the results fragment with a total of 0 and no cell, and the replaced URL keeps the description. Its
      * title keeps the description's chip and Edit, and has a notice after Edit. Within a date range or Search text that match
-     * nothing, the notice, after both chips, is in other words.
+     * nothing, the notice, after both chips, is worded differently.
      *
      * Edge cases:
      *
-     * The continuation from the old cursor, whose rows are gone, is a 204. The same filters without the description find nothing
-     * too and say nothing of it.
+     * The continuation from the old cursor, whose rows are gone, is a 204. The same filters without the description also find
+     * nothing and show no notice.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3993,8 +3996,8 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * The description within the folder or the person alone has the filtered title over the two chips, not the folder's path or
-     * the person's block. An unknown person beside the description is no 404: it matches nothing and has no chip, and the empty
-     * result is said to be the Library's.
+     * the person's block. An unknown person beside the description is not a 404: it matches nothing and has no chip, and the
+     * notice is the Library's.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -4093,7 +4096,7 @@ import altitude.core.util.Util
      * Edge cases:
      *
      * A description of 300 characters, with the grid layout and the triage filter named, beside each Search filter, or beside a
-     * sort or grouping a search takes is answered. A page size out of bounds is refused as for any search, and the similarity
+     * sort or grouping a search takes is answered. An out-of-bounds page size is refused as for any search, as is the similarity
      * sort without a description.
      */
     testContext.persistRepository()

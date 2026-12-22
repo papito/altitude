@@ -20,7 +20,7 @@ import altitude.core.service.scan.DirectoryWalk.Walked
 import altitude.core.service.scan.OwnDirectories
 
 /**
- * The walk of a scanned directory: which of the paths it did not find it vouches are gone, and which it cannot tell about. Each
+ * The walk of a scanned directory: which of the paths it did not find it confirms are gone, and which it cannot tell about. Each
  * test walks a fresh directory of its own.
  */
 @DoNotDiscover class DirectoryWalkTests extends AnyFunSuite {
@@ -62,7 +62,7 @@ import altitude.core.service.scan.OwnDirectories
      *
      * Edge cases:
      *
-     * A directory now has the name of a file, and a file that of a directory on the way to one: the file that was there is gone.
+     * Where a directory now has a file's name, or a file that of a directory above a file, the file that was there is gone.
      */
     withDirectory {
       dir =>
@@ -101,18 +101,18 @@ import altitude.core.service.scan.OwnDirectories
     /**
      * Setup:
      *
-     * A directory on a device with "usb", on another one, as a volume mounted there is. In it are "usb/sub", on that one too, and
-     * "usb/card", on a third. "local" is on the directory's own, and nothing can be said of the device of "unknown". The devices
-     * are the test's own, since no test can mount a volume everywhere.
+     * A directory with "usb" on another device, as a mounted volume is. In "usb" are "usb/sub", on the same device, and
+     * "usb/card", on a third. "local" is on the directory's own device, and that of "unknown" cannot be told. The devices are the
+     * test's own, since no test can mount a volume everywhere.
      *
      * Assertions:
      *
      * A file at the top, of "local" and of "unknown" is on the directory's own volume. Those of "usb" and "usb/sub" are on the
-     * one mounted at "usb", and that of "usb/card" on the one mounted there. A path at which nothing is says the same of itself.
+     * one mounted at "usb", and that of "usb/card" on the one mounted there. A path where nothing is gets the same answer.
      *
      * Edge cases:
      *
-     * Where the system tells no device at all, as Windows does, every file is on the directory's own.
+     * Where the system reports no device at all, as Windows does, every file is on the directory's own.
      */
     withDirectory {
       dir =>
@@ -209,7 +209,7 @@ import altitude.core.service.scan.OwnDirectories
      *
      * Assertions:
      *
-     * "locked" and "named" are closed, each with the look it had, until a file came into it: then it has another one.
+     * "locked" and "named" are closed, each with the same look until a file is moved into it, and then with another.
      */
     assume(posixPermissions)
     withDirectory {
@@ -338,7 +338,7 @@ import altitude.core.service.scan.OwnDirectories
      * Assertions:
      *
      * The path the file had is gone, and the one file found like it is the renamed one, though a file system that ignores the
-     * case and the spelling of an accent opens it by the old path still. The file it was renamed to is like itself.
+     * case and the spelling of an accent still opens it by the old path. The file it was renamed to is like itself.
      *
      * Edge cases:
      *
@@ -380,8 +380,8 @@ import altitude.core.service.scan.OwnDirectories
     /**
      * Setup:
      *
-     * What a walk could not tell of a directory of 20,000 entries whose names read as no text, and 20,000 remembered files, half
-     * of which may be one of them.
+     * What a walk could not tell about a directory of 20,000 entries with undecodable names, and 20,000 remembered files, half of
+     * which may be among those entries.
      *
      * Assertions:
      *
@@ -409,13 +409,13 @@ import altitude.core.service.scan.OwnDirectories
      *
      * Assertions:
      *
-     * "Café.png", and a file in "Été", may be those entries and are not gone. Names that differ from them in what did read are
-     * gone, with characters beyond ASCII or without, and so is "Café.png" in another directory.
+     * "Café.png", and a file in "Été", may be those entries and are not gone. Names that differ from them in the characters that
+     * did decode are gone, whether ASCII or not, and so is "Café.png" in another directory.
      *
      * Edge cases:
      *
-     * A third name reads as "É" and a U+FFFD, as under UTF-8, where one of its bytes is no text. The name that was remembered of
-     * it under Latin-1, in which each of its bytes is a character, has nothing in common with that, and is not gone.
+     * A third name reads as "É" and a U+FFFD, as under UTF-8, where one of its bytes is invalid. The name remembered for it under
+     * Latin-1, where each byte is a character, has nothing in common with that, yet is not gone.
      */
     withDirectory {
       dir =>

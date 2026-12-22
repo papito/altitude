@@ -68,8 +68,8 @@ import altitude.core.util.Util
 
 /**
  * External assets: the import of an External folder's files where they are, the original each asset then has, and that nothing
- * the app does to either writes to the directory. The files are imported by scans, but where a test comes between what a scan
- * offers and what the pipeline makes of it: there `TestContext.offeredExternal` offers them.
+ * the app does to either writes to the directory. Scans import the files, except where a test steps in between a scan's offer and
+ * the pipeline: there `TestContext.offeredExternal` offers them.
  */
 @DoNotDiscover class ExternalAssetTests(override val testApp: Altitude) extends IntegrationTestCore with ServerDirectories {
 
@@ -85,7 +85,7 @@ import altitude.core.util.Util
   private def external(dir: Path, name: String = "Archive"): ExternalFolder =
     testApp.service.externalFolder.add(ExternalFolderSpec(name, dir.toString))
 
-  /** One scan of the External folder, waited for until every file it offered has settled, then the rest of those not read yet */
+  /** Scans the External folder once, waits until every offered file has settled, then lets the unread files rest */
   private def scan(externalFolder: ExternalFolder): ScanResult = {
     val result = Await.result(testApp.service.externalFolder.scan(externalFolder.persistedId), 60.seconds)
     Eventually.eventually(Eventually.timeout(Span(60, Seconds))) {
@@ -128,22 +128,22 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder "Archive" that one Admin added, on a directory with an image at its top, one in Trips/Lisbon, and two in
-     * directories whose names have one Name key. Another Admin's context offers the four files to the import pipeline.
+     * directories whose names share a Name key. Another Admin's context offers the four files to the import pipeline.
      *
      * Assertions:
      *
      * Each becomes an asset of the Admin who added Archive, with the content, size and name of the file and its Preview. It is
-     * sorted on arrival, out of Triage and in no Sequence, in the folder of Archive its directory is mirrored by, which is
-     * Archive itself for the one at the top. Asset and folder both say which External folder they are of. The Library's store
-     * holds no original of it: the asset's original is the file.
+     * sorted on arrival, out of Triage and in no Sequence, in the Archive folder that mirrors its directory: Archive itself for
+     * the one at the top. Asset and folder both name their External folder. The Library's store holds no original of it: the
+     * asset's original is the file.
      *
-     * The External folder remembers each file as an asset's original, with its asset and its checksum. The Import is one of the
-     * External folder: it has its name, goes into it, is its owner's, and counts four files imported, each with its asset. The
-     * stats count four sorted assets with their bytes, and a repair of them changes nothing.
+     * The External folder remembers each file as an asset's original, with its asset and its checksum. The Import has the
+     * External folder's name and owner, goes into it, and counts four files imported, each with its asset. The stats count four
+     * sorted assets with their bytes, and a repair of them changes nothing.
      *
      * Edge cases:
      *
-     * The two directories whose names have one Name key are one folder.
+     * The two directories whose names share a Name key are one folder.
      */
     val owner = testContext.persistAdmin()
     val dir = directory()
@@ -203,7 +203,7 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder on a directory with an image, a second copy of it, noise in a file named as a JPEG, the first bytes of a
-     * PNG, an image and a video. The memory of the second image is forgotten as it is offered, so its import fails at its
+     * PNG, an image and a video. The External folder forgets the second image as it is offered, so its import fails at its
      * completion, after its asset, Preview and Faces are stored. Another image is offered to an import queue that is closed.
      *
      * Assertions:
@@ -215,8 +215,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The noise is unsupported and not an image that cannot be decoded: a file's type is told by its content and not by its name,
-     * so the video has the type an upload of it has.
+     * The noise counts as unsupported, not as an undecodable image: a file's type comes from its content, not its name, so the
+     * video has the type an upload of it would.
      */
     val dir = directory()
     val beach = image(dir, "beach.png")
@@ -277,8 +277,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Its Edit is saved, its edited images are rendered from the file and stored in the Library's store, and auto-straighten
-     * reads the file. The asset is then removed, as one is whose file is gone, and kept as a Recoverable asset: its Preview and
-     * its edited images stay in the store. The directory is as it was all along, the photo in it.
+     * reads the file. The asset is then removed, as when its file is gone, and kept as a Recoverable asset: its Preview and its
+     * edited images stay in the store. The directory never changes and still has the photo.
      */
     val dir = directory()
     Files.copy(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path, dir.resolve("me.jpg"))
@@ -295,7 +295,7 @@ import altitude.core.util.Util
     edits.autoStraighten(photo.persistedId, EditRecipe.Identity): Unit
     contentsOf(dir) shouldBe before
 
-    // The one road of an External asset out of the Library: a user's recycle leaves it
+    // The only way an External asset leaves the Library: a user's recycle skips it
     library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
     library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(_ => ()) shouldBe 1
     val recoverable = "SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE"
@@ -318,7 +318,7 @@ import altitude.core.util.Util
      *
      * The copy in the directory is a duplicate of the uploaded asset, with Trips as the reason, and the External folder remembers
      * it as one. An upload of the image's content is refused as a duplicate of the External asset, with Archive/2026 as the
-     * reason. Each content has the one asset it had.
+     * reason. Each content still has one asset.
      *
      * Edge cases:
      *
@@ -367,8 +367,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each fails for that and for nothing else, with the reason in its Import file. No asset, folder or Preview is left, and the
-     * External folder remembers each as not read. The files are as the rewrites left them.
+     * Each fails for that reason alone, which its Import file gives. No asset, folder or Preview is left, and the External folder
+     * remembers each as not read. The files are as the rewrites left them.
      *
      * Edge cases:
      *
@@ -408,14 +408,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with four images offered to the pipeline. Meanwhile a scan has found the first of another size and the
-     * second modified at another time, the third is forgotten, and the fourth is the original of another asset. The files
+     * An External folder with four images offered to the pipeline. Meanwhile a scan has found the first with another size and the
+     * second with another modified time, the third is forgotten, and the fourth is the original of another asset. The files
      * themselves did not change.
      *
      * Assertions:
      *
-     * Each fails as one that changed, so the next scan reads it anew, and leaves no asset and no row of the memory written: the
-     * fourth is still the other asset's.
+     * Each fails as a changed file, so the next scan reads it anew. None leaves an asset or changes what the External folder
+     * remembers: the fourth is still the other asset's.
      */
     val dir = directory()
     val paths = List("a.png", "b.png", "c.png", "d.png")
@@ -451,12 +451,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each time the file fails because the External folder takes no files, the reason in its Import file saying which it is. No
-     * asset is left, no folder for it, and the file is remembered as not read. After a resume it is imported.
+     * Each time the file fails because the External folder takes no files, and its Import file says whether it is paused or
+     * removed. No asset or folder for it is left, and the file is remembered as not read. After a resume it is imported.
      *
      * Edge cases:
      *
-     * One whose rows are gone altogether is a removed one too.
+     * One whose rows are gone altogether counts as removed too.
      */
     val dir = directory()
     image(dir, "2026/tram.png")
@@ -518,8 +518,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A completion that comes while the demotion is open waits for it, finds the External folder paused and fails, which leaves
-     * its asset unfinished. The demotion that comes while a completion is open waits for that: both commit, the asset imported
-     * and then the External folder paused.
+     * its asset unfinished. A demotion that comes while a completion is open waits for that: both commit, the asset imported and
+     * then the External folder paused.
      */
     val dir = directory()
     image(dir, "first.png")
@@ -561,13 +561,13 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Its Import is in progress, named after it, into its top folder, with the number of files expected. While it is paused, and
-     * once it was removed, none is opened, and the refusal says which it is. Neither is one for the other Library's or for an ID
-     * of none.
+     * once it was removed, none is opened, and the refusal says which it is. None is opened for the other Library's or for an
+     * unknown ID either.
      *
      * Edge cases:
      *
-     * A negative number of files is refused, as for any Import. The call that opens every other Import opens none of an External
-     * folder, whatever folder it names.
+     * A negative number of files is refused, as for any Import. The call that opens every other Import never opens one for an
+     * External folder, whatever folder it names.
      */
     val archive = external(directory())
     val top = folders.getById(archive.folderId)
@@ -611,17 +611,18 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The External asset's original is the file, and the other's is the store's, though neither place holds both. It is none
-     * while the file is gone, while a directory or a symbolic link to the outside file has its name, while the directory it is in
-     * is a symbolic link out of the External folder's, and while that one is gone. The file is found again once it is back.
+     * The External asset's original is the file, and the other's is in the store; neither place holds both. The External asset
+     * has no original while the file is gone, while a directory or a symbolic link to the outside file has its name, while the
+     * directory it is in is a symbolic link out of the External folder's, and while that directory is gone. The file is found
+     * again once it is back.
      *
      * Edge cases:
      *
-     * The directory is itself given by a symbolic link, which is followed. After an edit of the path, the file at the same place
-     * below the new directory is the original. A remembered path that leads out of the directory is followed nowhere: neither one
-     * with a ".." in it nor an absolute one, to a file that is there.
+     * The External folder's own path is a symbolic link, which is followed. After an edit of the path, the file at the same place
+     * below the new directory is the original. A remembered path that leads out of the directory is not followed, even to a file
+     * that exists: neither one with a ".." in it nor an absolute one.
      *
-     * A file that is found under one path and remembered under another, as one whose name on the disk is no text would be, is not
+     * A file that is found under one path and remembered under another, as when its name on the disk is not valid text, is not
      * offered to the pipeline: its original could not be found again.
      */
     val outside = directory("outside")
@@ -692,8 +693,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A file that is gone by then, or that the server may not read by then, where the system has permissions, is no original to
-     * read either.
+     * Nothing is read either if by then the file is gone or, where the system has permissions, the server may not read it.
      */
     val outside = directory("outside")
     val stranger = image(outside, "tram.png")
@@ -745,14 +745,14 @@ import altitude.core.util.Util
      *
      * It has an original while the file is there. It has none while the directory is away, and has one again as soon as that is
      * back. It has none while a directory has the file's name, nor, where the file system takes permissions, while the server may
-     * not read the file. Looking leaves the file open nowhere and changes nothing in the directory.
+     * not read the file. Checking leaves no file open and changes nothing in the directory.
      *
      * Edge cases:
      *
      * A directory that never answers, as on a mount whose server is gone, is waited for no longer than the limit, and then the
-     * asset has none. Asked once more meanwhile, it does not keep another thread. The same is so where the directory answers and
-     * the file does not, as one below it on a mount of its own: while its open hangs, neither it nor another file of the same
-     * directory is opened again. A removed External folder's asset has none.
+     * asset has none. Asking again meanwhile ties up no other thread. The same holds where the directory answers but the file
+     * does not, as on a mount of its own below it: while its open hangs, neither it nor another file of the same directory is
+     * opened again. A removed External folder's asset has none.
      */
     val dir = directory()
     val tramFile = image(dir, "Trips/tram.png")
@@ -824,9 +824,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * A save and auto-straighten are refused, as the original is unavailable, and the Edit is answered without its size. Its
-     * render waits, and leaves the Edit as one to render. With the directory back, a save is taken, over the original's size, and
-     * rendered.
+     * A save and auto-straighten are refused, as the original is unavailable, and the Edit is returned without a size. Its render
+     * waits, and the Edit still counts as not rendered. With the directory back, a save is accepted, with the original's size,
+     * and rendered.
      */
     val dir = directory()
     image(dir, "tram.png", size = 60)
@@ -867,7 +867,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A second link is left too, though the External folder's directory is away as it is read, and nobody can tell what it is.
+     * A second link is left too, though it is read while the External folder's directory is away and nothing can tell what it is.
      */
     val dir = directory()
     val tramFile = image(dir, "tram.png")
@@ -903,22 +903,21 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two External assets, and a Watch folder that deletes imported files, on another directory that has a copy of the original
-     * of the first, in a directory of its own, beside an image of its own, of another size, and a copy of that one.
+     * Two External assets, and a Watch folder that deletes imported files. Its directory has a copy of the first asset's original
+     * in a subdirectory, an image of its own, of another size, and a copy of that image.
      *
      * Assertions:
      *
      * The scan that reads them imports the Watch folder's own image and deletes it with its copy, as the Library keeps that
-     * content. The copy of the first External asset's file is there after it, recorded as already in the Library and remembered
-     * as final, and so it is after the next scan. It is there as well once the External folder's file is gone, after a scan of
-     * each: by then it may be the last copy of that content.
+     * content. The copy of the first External asset's file stays, recorded as already in the Library and remembered as final. It
+     * also stays after the next scan, and after the External folder's file is gone and both folders are scanned: by then it may
+     * be the last copy of that content.
      *
      * Edge cases:
      *
-     * Switching the deletion off and on again has the files that were handled read once more, and not this one. Once the External
-     * asset is marked for purging, an Admin's retry of the failed files has the copy imported, so the Library keeps the content
-     * now. It is deleted only once the External folder has forgotten its own file of that content, which may be on a volume that
-     * is away.
+     * Switching the deletion off and on again has the handled files read once more, but not this one. Once the External asset is
+     * marked for purging, an Admin's retry of the failed files imports the copy, so the Library now keeps the content. It is
+     * deleted only once the External folder has forgotten its own file of that content, which may be on a volume that is away.
      */
     val dir = directory()
     val tramFile = image(dir, "tram.png")
@@ -994,10 +993,10 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The database refuses a delete of the External folder while it has an asset. A delete of one asset takes what is remembered
-     * of its file along, and leaves the rest. A file that is said to be an asset's original without an asset is refused, and so
-     * is a second file for one asset. With the assets and then the folders gone, the External folder's row is deleted, its memory
-     * with it, and its Import stays in the history, the same but for the External folder it names.
+     * The database refuses a delete of the External folder while it has an asset. Deleting one asset also deletes what is
+     * remembered of its file, and nothing else. A file marked as an asset's original without an asset is refused, and so is a
+     * second file for one asset. With the assets and then the folders gone, the External folder's row is deleted with its memory,
+     * and its Import stays in the history, unchanged except that it no longer names the External folder.
      */
     val dir = directory()
     List("a.png", "b.png", "c.png").foreach(image(dir, _))
@@ -1012,7 +1011,7 @@ import altitude.core.util.Util
 
     intercept[SQLException] {
       testApp.txManager.withTransaction {
-        // As far as the folders go it could be deleted
+        // The folders no longer prevent the delete
         update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id = ?", archive.persistedId)
         update("DELETE FROM external_folder WHERE id = ?", archive.persistedId)
       }

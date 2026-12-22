@@ -86,7 +86,8 @@ import altitude.core.routes.BaseController
      *
      * Assertions:
      *
-     * It is a plain-text 503 saying that the search took too long, not the 500 of a failure, and none of the database's words.
+     * It is a plain-text 503 saying that the search took too long, not the 500 of a failure, and quotes nothing from the
+     * database.
      */
     val late = controller.answering(throw QueryTimeoutException("canceling statement due to statement timeout"))
     (late.statusCode, late.data) shouldBe (503, Const.Msg.Err.SEARCH_TIMED_OUT)

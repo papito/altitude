@@ -75,9 +75,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each body that is no form is answered 400 with the status line alone as its body, as any request the server cannot bind is:
-     * no exception's name, no message, no stack frame. Both forms log the User in, with the redirect to the repository and the
-     * session cookie.
+     * Each body that is not a form is answered 400 with the status line alone as its body, as any request the server cannot bind
+     * is: no exception's name, no message, no stack frame. Both forms log the User in, with the redirect to the repository and
+     * the session cookie.
      *
      * Edge cases:
      *
@@ -412,7 +412,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A page whose query is no valid encoding still logs the User in, and is returned to as it is.
+     * A page whose query is not validly encoded still logs the User in, and is returned to unchanged.
      */
     val library = testContext.persistRepository()
     testContext.grant(testContext.user, library)

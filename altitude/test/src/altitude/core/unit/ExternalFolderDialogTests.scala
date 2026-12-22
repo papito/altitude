@@ -34,8 +34,8 @@ import altitude.core.service.scan.Losses
 import altitude.core.util.Util
 
 /**
- * The External folder history as `htmx/external_history` and `htmx/external_history_files` render it, for what no scan of a test
- * brings about
+ * The External folder history as `htmx/external_history` and `htmx/external_history_files` render it, for cases that no test's
+ * scan produces
  */
 @DoNotDiscover class ExternalFolderDialogTests extends AnyFunSuite {
 
@@ -75,7 +75,7 @@ import altitude.core.util.Util
       htmx.html.external_history(ExternalHistoryPage(List(shown), next = None), HistoryState.of(Some(archiveFolder))).body
     }
 
-  /** What a reader sees, where a path or a name in bold may come before a colon */
+  /** The text a reader sees, without the space that a bold path or name leaves before a colon */
   private def read(html: String): String = plain(html).replace(" :", ":")
 
   /** The markup of a reason that the page has no words for, shown as stored */
@@ -91,16 +91,16 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each kind renders, with how many files or assets in words that fit one and several. An Admin's entry names the Admin, the
+     * Each kind renders, with the number of files or assets worded for one and for several. An Admin's entry names the Admin, the
      * daily purge's says so, and any other is a scan's. A reason that names a directory, a path, an account or a count names it,
      * a change of several reasons shows each, and a known problem is shown in the app's words for it. Each Removal hold reason
      * that the code could tell is shown, and no known reason is shown as its stored code.
      *
      * Edge cases:
      *
-     * A Removal hold of no reason that the code could tell says none. A code that the page has no words for, and a known code
-     * whose parameters are not there, as after a case was renamed, are shown as stored, with their parameters, and the rest of
-     * the entry as for any other.
+     * A Removal hold whose reason the code could not tell gives none. A code that the page has no words for, and a known code
+     * whose parameters are missing, as after a case was renamed, are shown as stored, with their parameters, and the rest of the
+     * entry as for any other.
      */
     val Dir = Const.ScannedDirectory
     def problemWords(problem: String) = Dir.statusWords(problem).capitalize
@@ -220,7 +220,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A page of the files of a scan's removal, each of which became something else since: no asset's, in the Library, come back,
+     * A page of the files of a scan's removal, each with a different outcome since: no asset's, in the Library, come back,
      * removed again, purged now or at the end of its window, purged, recoverable, or past the end of its window for each thing
      * that can still bring it back. Then the files of a scan's returns, of an Admin's removal and of a Restore, each of a reason
      * that their writers store.
@@ -228,14 +228,15 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Each is marked by what became of it. A Recoverable asset, and one past its window, has a Purge now of its own asset, and
-     * the first page has one of all that the entry keeps. Each reason is shown, never as its stored code. A reason names the
-     * count or the path it is about, and one that names the asset that has a content links to it, announced as opening in a new
+     * the first page has one for all that the entry keeps. Each reason is shown, never as its stored code. A reason names the
+     * count or the path it is about, and one that names the asset holding a content links to it, announced as opening in a new
      * tab.
      *
      * Edge cases:
      *
      * A later page has no Purge now of the whole entry, nor does a first page of an entry of a kind that keeps nothing
-     * recoverable, while the first page of a removal whose files are not all read has one though none of its own is recoverable.
+     * recoverable, while the first page of a removal whose files are not all read has one even if none of the page's files is
+     * recoverable.
      */
     val removal = entryOf(Kind.Removed)
     val later = entryOf(Kind.Returned)

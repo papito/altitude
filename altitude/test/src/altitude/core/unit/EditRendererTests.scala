@@ -320,7 +320,7 @@ import altitude.core.util.ImageUtil
     /**
      * Setup:
      *
-     * A 7 × 5 image of a color per pixel, rendered with the identity, and an Edit cropping it.
+     * A 7 × 5 image with a distinct color per pixel, rendered with the identity, and an Edit cropping it.
      *
      * Assertions:
      *
@@ -399,7 +399,7 @@ import altitude.core.util.ImageUtil
     /**
      * Setup:
      *
-     * A 6 × 4 image of a color per pixel.
+     * A 6 × 4 image with a distinct color per pixel.
      *
      * Assertions:
      *
@@ -480,7 +480,7 @@ import altitude.core.util.ImageUtil
     /**
      * Setup:
      *
-     * A 6 × 6 image of a color per pixel with Straighten 90, outside the slider's range but allowed by the case class.
+     * A 6 × 6 image with a distinct color per pixel and Straighten 90, outside the slider's range but allowed by the case class.
      *
      * Assertions:
      *

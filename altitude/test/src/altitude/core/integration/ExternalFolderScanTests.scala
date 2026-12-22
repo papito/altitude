@@ -48,8 +48,8 @@ import altitude.core.util.Sha256
 
 /**
  * The scans of External folders: what a scan finds, reads and remembers, what becomes of each file, when a directory is
- * unavailable, and that a file is taken for gone only where the walk could tell. Every directory a test names is a fresh one
- * under the suite's own temporary directory.
+ * unavailable, and that a file counts as gone only where the walk could tell. Every directory a test names is a fresh one under
+ * the suite's own temporary directory.
  */
 @DoNotDiscover class ExternalFolderScanTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -121,12 +121,12 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a directory with one image, scanned back to back, as two manual scans would. When the image was found
-     * is then moved back, to a second less than the rest ago and to a second more.
+     * An External folder on a directory with one image, scanned back to back, as two manual scans would. The time the image was
+     * found is then moved back, to a second less than the rest ago and then a second more.
      *
      * Assertions:
      *
-     * The scans back to back read nothing, open no Import and leave when the file was found as it was. A scan within the rest
+     * The back-to-back scans read nothing, open no Import and leave the time the file was found unchanged. A scan within the rest
      * reads nothing either, and one past it imports the file.
      */
     val dir = directory()
@@ -166,7 +166,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A pause made meanwhile is what the status says, though the scan still runs.
+     * If the folder is paused meanwhile, the status says so, though the scan still runs.
      */
     val dir = directory()
     List("a.png", "b.png", "c.png").foreach(image(dir, _))
@@ -277,13 +277,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a directory with one image, in a Library whose store takes no Preview, as on a full disk. A first
+     * An External folder on a directory with one image, in a Library whose store accepts no Preview, as on a full disk. A first
      * scan has found the image.
      *
      * Assertions:
      *
-     * Each of the next four scans, more than park a file, records the image failed in an Import of its own and leaves it as it
-     * was, with no attempt counted. Once the store takes it, the next scan imports it, and no Admin has to ask.
+     * Each of the next four scans, more than it takes to park a file, records the image failed in an Import of its own and leaves
+     * it as it was, with no attempt counted. Once the store accepts it, the next scan imports it without an Admin asking.
      */
     val dir = directory()
     image(dir, "a.png")
@@ -309,12 +309,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder on a directory with one image, which a first scan has found. As the next scan reads the image, the
-     * directory is not there, as where a share reconnects, and it is there again right after.
+     * directory is missing, as when a share reconnects, and it is back right after.
      *
      * Assertions:
      *
-     * The image failed as a file that cannot be read, not as one whose name cannot be, and is to be retried after one attempt.
-     * The next scan imports it.
+     * The image fails as a file that cannot be read, not as one whose name cannot be read, and is to be retried after one
+     * attempt. The next scan imports it.
      */
     val dir = directory()
     image(dir, "a.png")
@@ -344,13 +344,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder on a directory with an image and a file that only starts as one, found by a first scan. As the next scan
-     * hands the image to the pipeline, its bytes become others that are none, with its size and its modified time as they were,
-     * as a failing disk or share may give them.
+     * hands the image to the pipeline, its bytes are replaced with ones that are no image, with its size and modified time
+     * unchanged, as a failing disk or share may return.
      *
      * Assertions:
      *
      * The image fails as a file that cannot be read, and is to be retried after one attempt, though its import found no image in
-     * it. Once it reads as it did, the next scan imports it. The other is final after its one import, as one that cannot be
+     * it. Once it reads correctly again, the next scan imports it. The other is final after its one import, as one that cannot be
      * decoded, and no scan reads it again.
      */
     val dir = directory()
@@ -386,18 +386,18 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a directory with two images and a text file, which a scan has found. The next scan describes each
-     * image wrong the first time it reads it, as a share gives it wrong for a moment: of the first it reads other bytes of the
-     * same size, and of the second the right ones but for its type.
+     * An External folder on a directory with two images and a text file, which a scan has found. The next scan misreads each
+     * image the first time, as when a share briefly returns wrong data: it reads other bytes of the same size for the first, and
+     * the right bytes but the wrong type for the second.
      *
      * Assertions:
      *
-     * Both images fail in the scan's Import as files that cannot be read, which counts one attempt, with no word on their type.
-     * The text file is unsupported for good. A later scan, which reads them right, imports both images.
+     * Both images fail in the scan's Import as files that cannot be read, which counts one attempt, with no mention of their
+     * type. The text file is permanently unsupported. A later scan, which reads them correctly, imports both images.
      *
      * Edge cases:
      *
-     * The text file is described twice, as each image the first time, and an image that reads right once.
+     * The text file is described twice, as is each image the first time; an image that reads correctly is described once.
      */
     val dir = directory()
     val (blank, untyped) = (image(dir, "blank.png"), image(dir, "untyped.png"))
@@ -437,7 +437,7 @@ import altitude.core.util.Sha256
     )
     described.asScala.count(_ == "notes.txt") shouldBe 2
 
-    // Not the first time any more
+    // `notes.txt` is not read again
     described.removeIf(_ == "notes.txt")
     scan(archive, service = service) shouldBe ScanResult.Scanned(2)
     eventually(memory(archive).values.map(_._1).toSet shouldBe Set(State.Indexed, State.Final))
@@ -450,11 +450,11 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder whose path is a symbolic link to a directory with an image, which a first scan has found. As the next
-     * scan is about to read the image, the link is led to another directory, where the image has other metadata.
+     * scan is about to read the image, the link is pointed at another directory, where the image has other metadata.
      *
      * Assertions:
      *
-     * Nothing comes of what was read, and no attempt is counted. The later scans find what is there now, and import that.
+     * What was read is discarded, and no attempt is counted. The later scans find what is there now, and import that.
      *
      * Edge cases:
      *
@@ -503,14 +503,14 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder on a directory with two images, found by a first scan. As the next scan hands the first of them to the
-     * pipeline, the External folder is paused. The scan after its resume has every image's measurement refused, as when the
-     * server stops under it. As the one after that hands over the first image, the file is rewritten.
+     * pipeline, the External folder is paused. In the scan after its resume, every image's measurement is refused, as when the
+     * server stops during it. As the next scan hands over the first image, the file is rewritten.
      *
      * Assertions:
      *
      * Each time the file fails in the scan's Import for that reason, and is remembered as not read, with no attempt. The scan
-     * ends at the pause and hands over no second file. The second image is imported by the third scan, and the first once a scan
-     * has found it twice as it is now.
+     * ends at the pause and hands over no second file. The second image is imported by the third scan, and the first once scans
+     * have found it twice in its current state.
      */
     val dir = directory()
     val first = image(dir, "a.png")
@@ -559,14 +559,14 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A duplicate of an External folder's own other file is told from it: that one stays a duplicate all along.
+     * A duplicate of another file in the same External folder is told apart: it stays a duplicate throughout.
      */
     val dir = directory()
     val kept = testContext.persistAsset(user = Some(admin))
     val copy = Files.copy(testApp.service.fileStore.assetFile(kept.persistedId), dir.resolve("copy.jpg"))
     val own = image(dir, "own/a.png")
     Files.copy(own, dir.resolve("own/b.png"))
-    // The stored file of a fixture has the content its checksum names only as it was imported
+    // A fixture's stored file does not match its checksum
     testApp.txManager.withTransaction(update("UPDATE asset SET checksum = ? WHERE id = ?", Sha256.hex(copy), kept.persistedId))
     val archive = external(dir)
     scanTwice(archive) shouldBe ScanResult.Scanned(3)
@@ -658,14 +658,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a directory with three images, found by a first scan. A second service, as the one of the server
-     * about to stop, scans it: its pipeline loses the first file, as a stop that does not drain does, and the service is stopped
-     * as the file is handed over. Then the startup steps run.
+     * An External folder on a directory with three images, found by a first scan. A second service, like that of a server about
+     * to stop, scans it: its pipeline loses the first file, as a stop that does not drain does, and the service is stopped as the
+     * file is handed over. Then the startup steps run.
      *
      * Assertions:
      *
-     * The scan ends at the stop, having handed over one file, and the stopped service starts no other. The lost file is failed in
-     * a closed Import by the startup, and all three are remembered as not read. The first scan after it imports the three.
+     * The scan ends at the stop, having handed over one file, and the stopped service starts no other. The startup marks the lost
+     * file as failed in a closed Import, and all three are remembered as not read. The first scan after it imports the three.
      */
     val dir = directory()
     List("a.png", "b.png", "c.png").foreach(image(dir, _))
@@ -701,19 +701,19 @@ import altitude.core.util.Sha256
      * An External folder on a directory with four images, imported, and seven text files, which are final. One of these is in a
      * directory that the server may no longer list, as a scan has found. Then one image is deleted and another rewritten. Of the
      * text files one is deleted, and one with its directory; the others are still there in a way: one emptied, one replaced by a
-     * symbolic link to where it was moved, one below a directory replaced by a link, and one whose name now reads as no text.
+     * symbolic link to where it was moved, one below a directory replaced by a link, and one whose name can no longer be decoded.
      *
      * Assertions:
      *
      * The next scan keeps all of them: the deleted image is still its asset's original, and the asset is as it was. The one after
      * that forgets the two text files that are gone and the deleted image, whose asset it removes, and keeps the other text files
      * as they were. The rewritten image is remembered as changed by the first, and its asset is refreshed from it by the second:
-     * it is the same asset, with the content there is now. No Import is opened.
+     * it is the same asset, with the current content. No Import is opened.
      *
      * Edge cases:
      *
-     * What could not be read is a note of the External folder, which is available all along, and the note goes once the directory
-     * can be listed again. The deleted text file is new when it comes back.
+     * What could not be read is noted on the External folder, which stays available, and the note goes once the directory can be
+     * listed again. The deleted text file is new when it comes back.
      */
     assume(posixPermissions)
     val dir = directory()
@@ -782,19 +782,19 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder on a directory with an image, imported, a text file, which is final, and a third file found since. The
-     * directory is then moved away, a file put in its place, then an empty directory, as the folder a volume is mounted on is
-     * without it, and then the directory itself again.
+     * directory is then moved away, a file put in its place, then an empty directory, like a mount point without its volume, and
+     * then the directory itself again.
      *
      * Assertions:
      *
-     * Each scan meanwhile is blocked, for the path does not exist, is no directory, or is empty though it held files, and that is
-     * stored as the status reason of an unavailable External folder. Nothing that is remembered changes, and the time of the last
-     * scan neither. Once the directory is back, a scan clears the reason and reads the third file alone.
+     * Each scan meanwhile is blocked because the path does not exist, is not a directory, or is empty though it held files, which
+     * is stored as the status reason of an unavailable External folder. Neither what is remembered nor the time of the last scan
+     * changes. Once the directory is back, a scan clears the reason and reads only the third file.
      *
      * Edge cases:
      *
-     * The reason is logged once for as long as it holds. An empty directory of which no file is an asset's original is available.
-     * What was remembered of it stays, at last on a Removal hold.
+     * The reason is logged once for as long as it holds. An empty directory is available if none of its files was an asset's
+     * original. What was remembered of it stays, eventually on a Removal hold.
      */
     val dir = directory()
     image(dir, "a.png")
@@ -856,12 +856,12 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Three scans find the files of the other drive, and forget none of the first one's: those found later do not make them fewer
-     * than most. The External folder is on a Removal hold. With the link led back, what is remembered of the first drive is as it
-     * was, and the hold is over for it.
+     * than most. The External folder is on a Removal hold. With the link pointed back, what is remembered of the first drive is
+     * as it was, and the hold is over for it.
      *
      * Edge cases:
      *
-     * Nor are the files of the other drive forgotten then, as they are most of those there were: they are held in their turn.
+     * The other drive's files are not forgotten then either, as they are most of the files there were: they are held in turn.
      */
     val (drive, other) = (directory("drive"), directory("other"))
     image(drive, "a.png")
@@ -901,8 +901,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder that has found 110 text files in "local" and 50 in "drive", as where a drive is mounted in its directory
-     * whose files are no assets' originals.
+     * An External folder that has found 110 text files in "local" and 50 in "drive", like a drive mounted in its directory whose
+     * files are no assets' originals.
      *
      * Assertions:
      *
@@ -935,7 +935,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The first fails as a file that went, and the scan passes over the others, which are not in its Import. The three are
+     * The first fails as a file that disappeared, and the scan skips the others, which are not in its Import. The three are
      * remembered as not read, with no attempt. The next scan is blocked, and with the directory back one imports the three.
      */
     val dir = directory()
@@ -995,9 +995,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Two scans import the image and record one of the two as failed, since nothing would find it again by its path as that
-     * reads; it is final, so later scans leave it alone. The other is named in the External folder's note, which leaves it
-     * available.
+     * Two scans import the image and record one of the two as failed, since its path as decoded would not find it again; it is
+     * final, so later scans leave it alone. The other is named in the External folder's note, which leaves it available.
      */
     assume(System.getProperty("os.name") == "Linux")
     val dir = directory()
@@ -1024,8 +1023,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder whose path is a symbolic link to a directory with an image, which is imported. The link is then led to
-     * the directory of a Watch folder, to one that holds the directory of another External folder, and to the app's own data.
+     * An External folder whose path is a symbolic link to a directory with an image, which is imported. The link is then pointed
+     * at the directory of a Watch folder, at one that holds the directory of another External folder, and at the app's own data.
      *
      * Assertions:
      *
@@ -1034,7 +1033,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * On macOS the link is led to a second path to the Watch folder's directory too, one that no symbolic link explains.
+     * On macOS the link is also pointed at a second path to the Watch folder's directory, one that no symbolic link explains.
      */
     val real = directory()
     image(real, "a.png")
@@ -1091,7 +1090,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * One of another Library is not found by "Scan now", and is a removed one to a scan.
+     * One of another Library is not found by "Scan now", and counts as removed for a scan.
      */
     val owner = testContext.persistAdmin()
     val dir = directory()
@@ -1305,8 +1304,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder whose path is a symbolic link that has come to lead to a Watch folder's directory. As a scan checks that
-     * path, an Admin edits it to another directory.
+     * An External folder whose path is a symbolic link that now leads to a Watch folder's directory. As a scan checks that path,
+     * an Admin edits it to another directory.
      *
      * Assertions:
      *
@@ -1399,9 +1398,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a directory with every kind of entry a scan meets: images, in directories and under names that are
-     * one folder's, a copy, a text file, noise named as a JPEG, the first bytes of a PNG, an empty file, files and a directory
-     * under names that imports ignore, and symbolic links to a file, to a directory and to nothing.
+     * An External folder on a directory with every kind of entry a scan meets: images, some in directories whose names map to one
+     * folder, a copy, a text file, noise named as a JPEG, the first bytes of a PNG, an empty file, files and a directory under
+     * names that imports ignore, and symbolic links to a file, to a directory and to nothing.
      *
      * Assertions:
      *
@@ -1410,7 +1409,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * So it is once an asset has an Edit, and as the files are read again by an External folder that has forgotten them.
+     * The same holds once an asset has an Edit, and when an External folder that has forgotten the files reads them again.
      */
     val dir = directory()
     val outside = directory("outside")

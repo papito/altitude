@@ -323,8 +323,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, each DAO's `getById`, `getByIds`, `getOneByQuery` and `query`, given the second repository's ID
-     * (or the stat's dimension, the Edit's asset or the overridden Setting), find nothing: the reads by one row are
-     * `NotFoundException`, the reads of many are empty. From the second repository the same reads find each row.
+     * (or the stat's dimension, the Edit's asset or the overridden Setting), find nothing: the reads of one row fail with
+     * `NotFoundException`, and the reads of many are empty. From the second repository the same reads find each row.
      */
     val repos = twoRepositories()
 
@@ -413,7 +413,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The account DAO, whose table has no repository, refuses an empty update too: the refusal is not the scoping's.
+     * The account DAO, whose table has no repository, refuses an empty update too: the refusal does not come from the scoping.
      */
     val repos = twoRepositories()
     val firstBefore = testContext.rowsOf(repos.first)
@@ -502,7 +502,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, `updateById`, `deleteById` and `increment` of the asset, album, Location and Person services,
-     * and `updateById` of the folder service, given the second repository's IDs, are `NotFoundException`, and so are they given
+     * and `updateById` of the folder service, given the second repository's IDs, fail with `NotFoundException`, as they do given
      * an ID that no row has. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
@@ -542,7 +542,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, the External folder service's read, edit, pause and resume of the second repository's are
+     * From the first repository, the External folder service's read, edit, pause and resume of the second repository's fail with
      * `NotFoundException`, its DAO locks no row of it, and the list is empty. "Scan now" is not found either, and a scan finds no
      * such External folder. Nor are its overview, what its removal would take and a retry of its failed files. The statements of
      * a scan and of a refresh, given its ID and its file's path, read nothing of its memory and change no row. Every row of the
@@ -632,8 +632,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, the album DAO's membership removal, given the second repository's album and asset, removes
-     * nothing; through the album service, deleting the album and removing the asset from it are `NotFoundException`, and its
-     * asset IDs read as none. Every row of the second repository is as it was: the album and its membership stay.
+     * nothing; through the album service, deleting the album and removing the asset from it fail with `NotFoundException`, and
+     * its asset IDs read as none. Every row of the second repository is as it was: the album and its membership stay.
      */
     val repos = twoRepositories()
     val before = testContext.rowsOf(repos.second)
@@ -658,8 +658,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * From the first repository, the Location DAO's membership removal, given the second repository's Location and asset, removes
-     * nothing; through the Location service, removing the asset from it is `NotFoundException`, and its asset IDs read as none.
-     * Every row of the second repository is as it was: the Location and its membership stay.
+     * nothing; through the Location service, removing the asset from it fails with `NotFoundException`, and its asset IDs read as
+     * none. Every row of the second repository is as it was: the Location and its membership stay.
      */
     val repos = twoRepositories()
     val before = testContext.rowsOf(repos.second)
@@ -685,7 +685,7 @@ import altitude.core.util.Util
      *
      * From the first repository, a sort of a selection naming the second repository's asset sorts nothing, and neither does a
      * sort of the Triage view narrowed to the second repository's folder, its Location or its Person: the first repository's
-     * asset stays in triage too. A sort of the whole Triage view then sorts the first repository's asset alone. Every row of the
+     * asset stays in triage too. A sort of the whole Triage view then sorts only the first repository's asset. Every row of the
      * second repository is as it was, its asset still triaged.
      */
     val first = testContext.repository
@@ -767,8 +767,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * A move into the second repository's folder, or to a new folder under it, and an add to or a removal from its album and its
-     * Location, are `NotFoundException` and change no row of the first. Into the first repository's own, a new folder and a new
-     * album, every operation takes its one asset, and the foreign Exclusion takes nothing out: the moves, the adds and the
+     * Location, fail with `NotFoundException` and change no row of the first. Into the first repository's own, a new folder and a
+     * new album, every operation takes its one asset, and the foreign Exclusion excludes nothing: the moves, the adds and the
      * removals, then a recycle, a restore, a second recycle and a purge. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
@@ -821,9 +821,9 @@ import altitude.core.util.Util
      * by their IDs writes nothing, through the services and through the DAO statements, which read none of them as triaged. A
      * sort naming their asset sorts nothing. Moving the first repository's sorted asset into their folder, adding it to their
      * Location, adding a folder under their folder, moving a Location into their Category, adding a Location into it and ensuring
-     * a path under their folder are `NotFoundException`, and moving the first repository's folder under theirs is refused as a
-     * move into a folder that does not exist (`ValidationException`). Every row of both repositories is as it was: all four of
-     * the second repository's rows are still triaged.
+     * a path under their folder fail with `NotFoundException`, and moving the first repository's folder under theirs is refused
+     * as a move into a folder that does not exist (`ValidationException`). Every row of both repositories is as it was: all four
+     * of the second repository's rows are still triaged.
      */
     val first = testContext.repository
     val second = testContext.persistRepository()
@@ -877,11 +877,11 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, the folders all the way down and the ancestors of the second repository's folders, its root
-     * included, read as none, and so does the path of one, alone or asked for with the first repository's folder, which alone has
-     * its path then. Renaming its folder, moving it, and moving its root folder are `NotFoundException`; moving the first
+     * From the first repository, the descendants and ancestors of the second repository's folders, its root included, read as
+     * none. So does the path of one, requested alone or with the first repository's folder, in which case only the latter's path
+     * is returned. Renaming its folder, moving it, and moving its root folder fail with `NotFoundException`; moving the first
      * repository's folder into either of them is refused as a move into a folder that does not exist (`ValidationException`);
-     * deleting its folder is `NotFoundException`. Every row of both repositories is as it was.
+     * deleting its folder fails with `NotFoundException`. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val theirs = idOf(repos, "folder")
@@ -923,10 +923,10 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, the second repository's Person is not found by ID and their Faces read as none. Hiding, showing,
-     * marking as a bad match, renaming them and setting their cover, given them, are `NotFoundException`, and so is a merge with
-     * them, as the source or as the destination. Taking the second repository's asset from the face counts, or giving it back,
-     * changes no count. Every row of both repositories is as it was: both people, their Faces and their counts.
+     * From the first repository, the second repository's Person is not found by ID and their Faces read as none. Hiding, showing
+     * or renaming them, marking them as a bad match and setting their cover fail with `NotFoundException`, and so does a merge
+     * with them, as the source or as the destination. Taking the second repository's asset from the face counts, or giving it
+     * back, changes no count. Every row of both repositories is as it was: both people, their Faces and their counts.
      */
     val repos = twoRepositories()
     val theirId = idOf(repos, "person")
@@ -998,8 +998,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, what is read off a file is not written to the second repository's asset, which is not found; its
-     * Faces are not deleted, and its Edit is not put to be rendered. Every row of the second repository is as it was.
+     * From the first repository, what is read from a file is not written to the second repository's asset, which is not found;
+     * its Faces are not deleted, and its Edit is not queued for rendering. Every row of the second repository is as it was.
      */
     val repos = twoRepositories()
     val (asset, edited) = RequestContext.repository.withValue(Some(repos.second)) {
@@ -1097,10 +1097,10 @@ import altitude.core.util.Util
      * category, a folder's parent and External folder, an asset's folder and External folder, an Import file's Import, an
      * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
      * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
-     * asset, and of a Recoverable asset what it keeps: where its file was by its asset and its External folder, a membership's
-     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A file of the
-     * External folder history, whose rows are written once, is refused as it is written into the second repository's entry. Every
-     * row of both repositories is as it was.
+     * asset, and what a Recoverable asset keeps: where its file was by its asset and its External folder, a membership's asset,
+     * album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A file of the External
+     * folder history, whose rows are written once, is refused as it is written into the second repository's entry. Every row of
+     * both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)

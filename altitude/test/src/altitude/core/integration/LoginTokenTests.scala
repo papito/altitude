@@ -152,8 +152,8 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * Both tokens are refused, renewable as they are, and the refusal clears the session cookie: a rebuild finds no active
-     * account, and the token will never be good again.
+     * Both tokens are refused, though renewable, and the refusal clears the session cookie: a rebuild finds no active account,
+     * and the token will never be good again.
      *
      * Edge cases:
      *
@@ -185,7 +185,7 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * The earlier token is refused, renewable as it is, and a token from a new login checks as current. The refusal leaves the
+     * The earlier token is refused, though renewable, and a token from a new login checks as current. The refusal leaves the
      * session cookie alone, since by then the browser may hold the token the password change minted.
      *
      * Edge cases:
@@ -257,7 +257,7 @@ import altitude.core.service.UserService.TokenCheck
      *
      * Assertions:
      *
-     * A grant in the extra Library fails with `IllegalOperationException`, saying the bound, and writes nothing. A grant set
+     * A grant in the extra Library fails with `IllegalOperationException`, naming the bound, and writes nothing. A grant set
      * again in a Library the User holds one in replaces its Permissions.
      */
     val user = testContext.persistUser()

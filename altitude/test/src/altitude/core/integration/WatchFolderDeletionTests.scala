@@ -46,13 +46,13 @@ import altitude.core.service.scan.ShownFiles.Verdict
 import altitude.core.util.Sha256
 
 /**
- * What a Watch folder that deletes imported files deletes beside External folders, whose files nothing may delete. The two reach
- * the same files by paths that nothing of the server tells to be one: a share mounted twice, by two protocols or under two names.
- * A second directory of hard links to the files stands for such a mount, as the server sees no more in common there, and one of
- * copies with the same names, sizes and modified times for one by another protocol.
+ * What a Watch folder that deletes imported files may delete when there are External folders, whose files nothing may delete. The
+ * two can reach the same files by paths that the server cannot tell are the same: a share mounted twice, by two protocols or
+ * under two names. A second directory of hard links to the files stands for such a mount, as the server sees no more in common
+ * there, and a directory of copies with the same names, sizes and modified times stands for a mount by another protocol.
  *
- * The External folder is another Library's unless a test says otherwise, so that no content of it is a duplicate in the Watch
- * folder's, which would spare the file by itself.
+ * The External folder is another Library's unless a test says otherwise, so that none of its content is a duplicate in the Watch
+ * folder's, which alone would spare the file.
  */
 @DoNotDiscover class WatchFolderDeletionTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -68,7 +68,7 @@ import altitude.core.util.Sha256
     finally switchContextRepo(testContext.repository)
   }
 
-  /** An External folder on the directory, in a Library of its own, which is answered with it */
+  /** An External folder on the directory, in a Library of its own, which is returned with it */
   private def elsewhere(dir: Path, name: String = "Archive"): (ExternalFolder, Repository) = {
     val library = addLibrary()
     (in(library)(externalFolders.add(ExternalFolderSpec(name, dir.toString))), library)
@@ -88,13 +88,13 @@ import altitude.core.util.Sha256
     Files.createLink(link, file)
   }
 
-  /** A copy of the file at the path, its modified time so much later */
+  /** A copy of the file at the path, modified `laterBy` milliseconds later */
   private def copied(file: Path, dir: Path, relPath: String, laterBy: Long = 0): Path = {
     val copy = written(dir, relPath, Files.readAllBytes(file))
     Files.setLastModifiedTime(copy, FileTime.fromMillis(Files.getLastModifiedTime(file).toMillis + laterBy))
   }
 
-  /** Has an External folder's memory lose every file that is not where it was, as once the assets of such files are removed */
+  /** Makes an External folder forget every file that is not where it was, as once the assets of such files are removed */
   private def forgetLost(externalFolder: ExternalFolder, library: Repository): Unit = in(library) {
     val lost =
       testContext.externalMemory(externalFolder).filterNot(file => Files.exists(Path.of(externalFolder.path, file.relPath)))
@@ -112,7 +112,10 @@ import altitude.core.util.Sha256
   private def isKeeping(watchFolder: WatchFolder): Boolean =
     watchFolders.cards().find(_.watchFolder.id == watchFolder.id).get.isKeeping
 
-  /** The External folders that the Watch folder keeps imported files for: each one's ID, when it was deleted, if purged now */
+  /**
+   * The External folders that the Watch folder keeps imported files for: each one's ID, when it was deleted, and whether it was
+   * purged now
+   */
   private def keptFor(watchFolder: WatchFolder): List[(String, Option[LocalDateTime], Boolean)] =
     watchFolders.keptFor(watchFolder.persistedId).map(placed => (placed.id, placed.removedAt, placed.isPurged))
 
@@ -120,9 +123,9 @@ import altitude.core.util.Sha256
   private def kept(files: Path*): Unit = files.map(file => file -> Files.exists(file)) shouldBe files.map(_ -> true)
 
   /**
-   * Has a Watch folder service of the test's own scan the Watch folder, and imports the files it offers. What is answered settles
-   * each, in path order: the app's pipeline takes the files, and the service is told of each as the pipeline's last stage tells
-   * the app's own, which knows none of them.
+   * Has the test's own Watch folder service scan the Watch folder, and imports the files it offers. Each function returned
+   * settles one file, in path order: the app's pipeline takes the files, and the service is told of each as the pipeline's last
+   * stage tells the app's own, which knows none of them.
    */
   private def offeredBy(service: WatchFolderService, watchFolder: WatchFolder): List[() => Unit] = {
     val offered = new ConcurrentLinkedQueue[TDataAssetWithContext]()
@@ -145,7 +148,7 @@ import altitude.core.util.Sha256
 
   /**
    * Settles what the service's scan of the Watch folder offers ([[offeredBy]]), one file after another. `between` runs before
-   * each but the first, with the number of those settled and done with, deleted or not.
+   * each but the first, with the number already settled, deleted or not.
    */
   private def settlingEach(service: WatchFolderService, watchFolder: WatchFolder)(between: Int => Unit): Unit = {
     val settlings = offeredBy(service, watchFolder)
@@ -162,7 +165,7 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * A Watch folder that deletes imported files, on a directory with "trip/beach.png", "trip/new.png" and "own.png". Another
-     * Library's External folder shows the first two by another path. It has scanned the first alone, and is paused.
+     * Library's External folder shows the first two by another path. It has scanned only the first, and is paused.
      *
      * Assertions:
      *
@@ -207,9 +210,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * A Watch folder that deletes imported files, on a directory with an image for each of these copies that an External folder
-     * shows: one whose name is in another case and one whose accents are spelled another way, both hours later; one under another
-     * name, a second later; one under another name, an hour later; and one of the name with other content, a byte longer, at the
-     * same time.
+     * shows: one whose name is in another case, hours earlier; one whose accents are spelled another way, hours later; one under
+     * another name, a second later; one under another name, an hour later; and one with the same name and time but other content,
+     * a byte longer.
      *
      * Assertions:
      *
@@ -282,7 +285,7 @@ import altitude.core.util.Sha256
      *
      * A Watch folder that deletes imported files, on a directory with two images, one of which an External folder shows. Before
      * the images are imported, the External folder's directory goes away: it is missing, a file is in its place, the server may
-     * not read it, or it has nothing in it but the system's own files, as the folder a volume is mounted on without the volume.
+     * not read it, or it has nothing in it but the system's own files, like a mount point without its volume.
      *
      * Assertions:
      *
@@ -291,7 +294,7 @@ import altitude.core.util.Sha256
      * warning.
      *
      * Once the directory is back, the next scan hands over nothing either, deletes the one that the External folder does not show
-     * and keeps the other as final, and the card says nothing of it any more.
+     * and keeps the other as final, and the card no longer mentions it.
      *
      * Edge cases:
      *
@@ -309,7 +312,7 @@ import altitude.core.util.Sha256
     }
     // Root reads whatever the permissions say
     val states = List("missing", "a file", "an empty mount point") ++ Option.when(unreadableFiles)("unreadable")
-    // The External folders of all stay: no image has the size of another's
+    // The External folders of all rounds stay, so all images differ in size
     for ((state, n) <- states.zipWithIndex)
       withClue(s"$state: ") {
         val (dir, shown) = (directory("watched"), directory("shown"))
@@ -358,15 +361,15 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with a file of its own and an image in "private", which the server may not read, as "lost+found" of a
-     * volume. The External folder is scanned. A Watch folder that deletes imported files, on a directory with an image of its
-     * own.
+     * An External folder with a file of its own and an image in "private", which the server may not read, like a volume's
+     * "lost+found". The External folder is scanned. A Watch folder that deletes imported files, on a directory with an image of
+     * its own.
      *
      * Assertions:
      *
-     * The image is deleted. The server may then read "private" for two scans of the External folder, and no more, as where a
-     * volume is mounted there and its mount point is one that nobody may read. The image of "private" and a second one arrive in
-     * the Watch folder's directory: both are imported and stay for now.
+     * The image is deleted. The server may then read "private" for only two scans of the External folder, as when a volume is
+     * mounted there on a mount point that nobody may read. The image of "private" and a second one arrive in the Watch folder's
+     * directory: both are imported and stay for now.
      *
      * Once the server may read it again, the next scan deletes the second image and keeps that of "private" for good, as the
      * External folder's.
@@ -414,9 +417,9 @@ import altitude.core.util.Sha256
      *
      * An External folder with an image of its own and "volume/known.png", which it has scanned. The scans note that this one is
      * on a volume, which the test writes for them, as it cannot mount one. The volume then goes, with an image that has arrived
-     * on it since. Its mount point is left empty, or goes with it, as that of a drive plugged in does, or is left with a file
-     * written there without the volume. The External folder is scanned again. A Watch folder that deletes imported files reaches
-     * the volume by another path.
+     * on it since. Its mount point is left empty, or goes with it, as a plugged-in drive's does, or is left with a file written
+     * there without the volume. The External folder is scanned again. A Watch folder that deletes imported files reaches the
+     * volume by another path.
      *
      * Assertions:
      *
@@ -430,7 +433,7 @@ import altitude.core.util.Sha256
     for ((left, n) <- List("empty", "nothing", "a file").zipWithIndex) withClue(s"$left is left: ") {
       val (shown, dir) = (directory("shown"), directory("watched"))
       val volume = shown.resolve("volume")
-      // No image has the size of another's
+      // All images differ in size
       val size = 40 + 16 * n
       image(shown, "local.png", size)
       Files.createDirectory(shown.resolve("always-empty"))
@@ -473,9 +476,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder with three images of its own, which it has scanned. One is then moved out of it, into the directory of a
-     * Watch folder that deletes imported files. Another one is rewritten, and found so by a scan of the External folder, and its
-     * content as it was is in the Watch folder's directory, under another name and modified hours before. Beside the two is an
-     * image of the Watch folder's own.
+     * Watch folder that deletes imported files. Another one is rewritten, which a scan of the External folder finds, and its
+     * former content is in the Watch folder's directory, under another name and modified hours before. Beside the two is an image
+     * of the Watch folder's own.
      *
      * Assertions:
      *
@@ -525,7 +528,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * All six are imported and stay. The five that the copy has are final. The one that it lacks is kept for now, however often
-     * either is scanned, since the External folder remembers it: it is on a Removal hold of that one, few as it is.
+     * either is scanned, since the External folder remembers it: it is on a Removal hold, though for only that one.
      *
      * Once an Admin has removed its asset from the External folder's Library, the next scan of the Watch folder deletes it.
      */
@@ -554,7 +557,7 @@ import altitude.core.util.Sha256
       val hold = externalFolders.removalHold(archive.persistedId).get
       externalFolders.removeGone(archive.persistedId, hold.bound).removed shouldBe 1
     }
-    // The listing that the last scan was told by tells of the file that is forgotten now
+    // The listing that the last scan used still includes the file that is now forgotten
     val afresh = new WatchFolderService(testApp)
     Await.result(afresh.scan(watchFolder.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
     eventually(testContext.filesInFlight(watchFolder.persistedId, afresh) shouldBe 0)
@@ -569,13 +572,13 @@ import altitude.core.util.Sha256
      *
      * An External folder of the Watch folder's own Library with three images, one of them a copy of an asset whose original the
      * Library keeps. A Watch folder that deletes imported files reaches the directory by another path. The three have gone
-     * through its pipeline and are about to settle as copies of assets, as the External folder is deleted. An Admin has purged it
-     * now by then, so that it is gone, or its Recovery window is still open.
+     * through its pipeline and are about to settle as copies of assets when the External folder is deleted. By then an Admin has
+     * purged it now, so that it is gone, or its Recovery window is still open.
      *
      * Assertions:
      *
      * Where the External folder is gone, the copy of the Library's own asset is deleted. The other two stay: their assets were
-     * purged, so the Library has their content no more. The next scan imports them, and then they are deleted, with the Library
+     * purged, so the Library no longer has their content. The next scan imports them, and then they are deleted, with the Library
      * keeping their originals.
      *
      * Edge cases:
@@ -635,26 +638,26 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * A Watch folder that deletes imported files, on a directory with an image of its own. An External folder of its Library has
-     * scanned a directory with an image of its own, which then goes away, as a drive that is unplugged. The External folder
-     * stays, or an Admin deletes it.
+     * scanned a directory with an image of its own, which then goes away, like an unplugged drive. The External folder stays, or
+     * an Admin deletes it.
      *
      * Assertions:
      *
      * The Watch folder's image is imported and stays, remembered as imported, and the card says that files are kept. They are
-     * kept for that External folder, which is named with when it was deleted, if it was, and as not purged now. A deleted one
-     * still holds the image up 29 days later, within its Recovery window, the daily job having run. The next scan deletes the
-     * image once the live one's directory is back, once an Admin has purged the deleted one now and the purge has taken its
+     * kept for that External folder, which is named with its deletion time, if any, and as not purged now. A deleted one still
+     * delays the image's deletion 29 days later, within its Recovery window, after the daily job has run. The next scan deletes
+     * the image once the live one's directory is back, once an Admin has purged the deleted one now and the purge has taken its
      * asset, or once the deleted one's window has ended and the daily job has purged it. Nothing is kept for any External folder
      * then.
      *
      * Edge cases:
      *
-     * While the purge has not taken the asset of the one purged now, as while the database refuses to delete it, the image is
-     * still kept for it, named as purged now: its rows are still there.
+     * Until the purge has taken the asset of the one purged now, as while the database refuses to delete it, the image is still
+     * kept for it, and it is named as purged now: its rows are still there.
      */
     for ((ending, n) <- List("its directory is back", "purged now", "its window ended").zipWithIndex) withClue(s"$ending: ") {
       val (dir, shown) = (directory("watched"), directory("shown"))
-      // No image has the size of another's
+      // All images differ in size
       val own = image(dir, "own.png", size = 40 + 8 * n)
       val theirs = image(shown, "theirs.png", size = 44 + 8 * n)
       val archive = externalFolders.add(ExternalFolderSpec(s"Archive $n", shown.toString))
@@ -719,7 +722,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The image is deleted: "a" has a file that it had, and the one of "b" is found in "a".
+     * The image is deleted: "a" still has one of its files, and the one from "b" is found in "a".
      *
      * Edge cases:
      *
@@ -746,8 +749,8 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe true
 
     forgetLost(archive, library)
-    // That the directory could not say what it has is good for five times as long as its listing took (`ShownFiles`), so a scan
-    // that comes sooner still keeps the file
+    // An inconclusive listing is reused for five times as long as it took (`ShownFiles`), so a scan that comes sooner still
+    // keeps the file
     eventually {
       scanAndSettle(watchFolder)
       deleted(second)
@@ -774,14 +777,14 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * The drive's images stay as well where the External folder is scanned while the wrong drive is there, as it is at every
-     * start, though its scans take that one's files for its own; and so does an image that has arrived on the drive since.
+     * start, though its scans take that drive's files for its own; and so does an image that has arrived on the drive since.
      */
     val drivePaths = (1 to 3).toList.map(n => s"DCIM/IMG_$n.png")
     val cards = List(drivePaths, (4 to 8).toList.map(n => s"DCIM/IMG_$n.png"), Nil)
     for ((cardPaths, n) <- cards.zipWithIndex; isScanned <- List(false, true))
       withClue(s"a card with $cardPaths, scanned: $isScanned: ") {
         val (drive, card) = (directory("drive"), directory("card"))
-        // No image has the size of another's, of the other rounds' neither
+        // All images differ in size, across rounds too
         val size = 40 + 80 * n + (if (isScanned) 40 else 0)
         for ((path, n) <- drivePaths.zipWithIndex) image(drive, path, size + 4 * n)
         for ((path, n) <- cardPaths.zipWithIndex) image(card, path, size + 16 + 4 * n)
@@ -873,8 +876,8 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * An External folder, scanned or not, with images in "a" and one in "b" that a Watch folder which deletes imported files
-     * shows by another path. As the directory is listed for the third time or the first, the directory is moved away, as a volume
-     * is that is unmounted.
+     * shows by another path. As the listing reaches its first or third file, the directory is moved away, like an unmounted
+     * volume.
      *
      * Assertions:
      *
@@ -958,17 +961,17 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder on a symbolic link to a directory with a file of its own, and an image elsewhere. What tells whether the
-     * image is the External folder's has listed the directory, and then the link leads to the image's.
+     * An External folder on a symbolic link to a directory with a file of its own, and an image elsewhere. The check of whether
+     * the image is the External folder's has listed the directory, and then the link is pointed at the image's directory.
      *
      * Assertions:
      *
-     * Where a listing is good for no time, but a few times as long as it took, the image is soon the External folder's.
+     * If a listing is reused only for a few times as long as it took, the image is soon the External folder's.
      *
      * Edge cases:
      *
-     * Where one is good for a minute, the image is in none until then: the directory is not listed for each file. But for a file
-     * that is there only since that listing began, it is listed anew.
+     * If one is reused for a minute, the image is in no External folder until then: the directory is not listed for each file.
+     * But for a file that has been there only since that listing began, it is listed again.
      */
     val (shown, dir) = (directory("shown"), directory("watched"))
     textFile(shown, "notes.txt")
@@ -997,8 +1000,8 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Two External folders, one on a directory whose listing takes long, and one on a symbolic link to a directory that is listed
-     * at once. While the first is still listed, the link is led to the directory of an image. A listing is good for a moment, or
-     * a few times as long as it took.
+     * at once. While the first is still being listed, the link is pointed at the directory of an image. A listing is reused for a
+     * moment, or for a few times as long as it took.
      *
      * Assertions:
      *
@@ -1006,7 +1009,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * Of a file that has not rested yet nothing can be told, and nothing is listed for it.
+     * Nothing can be told about a file that has not rested yet, and nothing is listed for it.
      */
     val (slow, shown, dir) = (directory("slow"), directory("shown"), directory("watched"))
     val slowFile = textFile(slow, "notes.txt")
@@ -1034,13 +1037,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * Two External folders of two Libraries, each on a directory with an image of its own, which each has scanned. What tells
-     * whether a file is an External folder's has listed both. The second one is then moved to the first one's directory.
+     * Two External folders of two Libraries, each on a directory with an image of its own. The second has scanned its directory.
+     * The check of whether a file is an External folder's has listed both. The second one is then moved to the first one's
+     * directory.
      *
      * Assertions:
      *
-     * Of a file that was in neither it cannot be told any more: the directory has none of the files that the second one
-     * remembers, so it may not be the one that it is to be.
+     * For a file that was in neither, the check is no longer conclusive: the directory has none of the files that the second one
+     * remembers, so it may not be the intended one.
      */
     val List(first, second) = List("first", "second").map(directory(_)): @unchecked
     image(first, "a.png", size = 40)
@@ -1068,7 +1072,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The image is imported and stays: nothing in that directory is deleted, what the External folder leaves out included.
+     * The image is imported and stays: nothing in that directory is deleted, including what the External folder leaves out.
      */
     val (dir, shown) = (directory("watched"), directory("shown"))
     val file = image(dir, "a.png")
@@ -1127,9 +1131,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The scan imports the image, which stays, remembered as imported: a listing made a minute after the file was found may be of
-     * before, since a network mount may go on telling of a directory as it was. The next scan, found two minutes ago by then,
-     * deletes it and hands over nothing.
+     * The scan imports the image, which stays, remembered as imported: a listing made a minute after the file was found may be
+     * outdated, since a network mount may keep showing a directory as it was. The next scan, two minutes after the file was
+     * found, deletes it and hands over nothing.
      *
      * Edge cases:
      *
@@ -1182,12 +1186,12 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The first scan remembers the image as seen, and the second one hands it over, after the usual rest. It is gone, with its
-     * directory, and remembered as handled, when the stage that settles files has been told of it, by the thread that tells it.
+     * directory, and remembered as handled, once the stage that settles files has been told of it, on the thread that tells it.
      * No directory is listed for it and no thread is started.
      *
      * Edge cases:
      *
-     * A file that was kept for an External folder which is gone by now goes with the next scan.
+     * A file that was kept for an External folder that is now gone is deleted by the next scan.
      */
     val dir = directory("watched")
     image(dir, "trip/a.png")
@@ -1235,7 +1239,7 @@ import altitude.core.util.Sha256
      * While the listing hangs, the scan ends with the new image handed over, and three more scans of the Watch folder end too. No
      * more than the two images wait, and the directory is listed once.
      *
-     * Once the listing goes on, both images are deleted, by no further scan.
+     * Once the listing goes on, both images are deleted without another scan.
      */
     val (dir, shown) = (directory("watched"), directory("shown"))
     val first = image(dir, "first.png", size = 40)
@@ -1289,7 +1293,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * With another External folder whose directory is away, and an image more in each, the files are imported and kept. Further
+     * With another External folder whose directory is away, and one more image in each, the files are imported and kept. Further
      * scans of the four do not list the directory of the first one again, while the other's is away.
      */
     val shown = directory("shown")
@@ -1314,7 +1318,7 @@ import altitude.core.util.Sha256
     for (_ <- 1 to 3; watchFolder <- phones) {
       Await.result(service.scan(watchFolder.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
       eventually(testContext.isWatchFolderWorking(watchFolder.persistedId, service) shouldBe false)
-      // So that no listing of before is evidence
+      // So that no earlier listing is evidence
       testContext.letWatchedFilesRest()
     }
     listed.get should be <= 1
@@ -1332,7 +1336,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Both are imported. The Watch folder's own is deleted, and "link.png" stays for now: to delete it may delete the link.
+     * Both are imported. The Watch folder's own is deleted, and "link.png" stays for now: deleting it may delete the link.
      */
     val (dir, shown, beyond) = (directory("watched"), directory("shown"), directory("beyond"))
     val link = image(dir, "link.png", size = 40)
@@ -1399,13 +1403,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * A Watch folder that deletes imported files, on a directory with two images, one of which an External folder shows. The walk
-     * of that one's directory hangs, as on a mount whose server is gone. The Watch folders of the test wait for a walk that gets
-     * no further for a moment.
+     * of that one's directory hangs, as on a mount whose server is gone. The test's Watch folders wait only a moment for a
+     * stalled walk.
      *
      * Assertions:
      *
-     * Both images are imported and stay. While they wait for the directory, the stage that settles files goes on: each is told of
-     * at once. Two more scans hand over nothing, and no other walk of the directory begins.
+     * Both images are imported and stay. While they wait for the directory, the stage that settles files goes on: it is told of
+     * each at once. Two more scans hand over nothing, and no other walk of the directory begins.
      *
      * Once it answers, the next scan has the one deleted and the other kept as the External folder's.
      */
@@ -1457,12 +1461,12 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The image is imported and stays, remembered as imported. Once the Watch folder is resumed, is to delete again, or is
+     * The image is imported and stays, remembered as imported. Once the Watch folder is resumed, is set to delete again, or is
      * scanned after the next start, a scan has the image deleted.
      *
      * Edge cases:
      *
-     * While it is to delete nothing, a scan leaves the image.
+     * While deletion is off, a scan leaves the image.
      */
     for (meanwhile <- List("paused", "edited", "stopped")) withClue(s"$meanwhile: ") {
       val (dir, shown) = (directory("watched"), directory("shown"))

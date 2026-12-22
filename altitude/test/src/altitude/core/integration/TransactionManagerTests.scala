@@ -166,13 +166,13 @@ import altitude.core.transactions.TransactionManager
      * Assertions:
      *
      * The first runs, once, after the rollback, with no connection in the request context, and the caller gets the failure of the
-     * transaction. None of the others does but that of the read transaction which failed: what a transaction has written goes by
-     * a rollback alone, and a commit keeps it.
+     * transaction. Of the others, only that of the failed read transaction runs: only a rollback undoes what a transaction has
+     * written, and a commit keeps it.
      *
      * Edge cases:
      *
-     * An action that throws is logged and swallowed, and the actions after it run. A write that is run again after a deadlock has
-     * the actions of the runs that failed run, and not those of the one that committed.
+     * An action that throws is logged and swallowed, and the actions after it run. When a write is run again after a deadlock,
+     * the actions of the failed runs run, and not those of the one that committed.
      */
     val ran = scala.collection.mutable.ListBuffer[String]()
     def failing = throw IllegalStateException("The change failed")
@@ -303,8 +303,8 @@ import altitude.core.transactions.TransactionManager
   }
 
   /**
-   * Runs `second` on this thread while another holds `manager`'s write connection: for `holdFor` milliseconds, or with none until
-   * `second` has ended. Answers how long `second` took, and rethrows a failure of the holder.
+   * Runs `second` on this thread while another holds `manager`'s write connection: for `holdFor` milliseconds, or, without it,
+   * until `second` has ended. Answers how long `second` took, and rethrows a failure of the holder.
    */
   private def whileWriting[A](manager: TransactionManager, holdFor: Option[Long])(second: => A): (Either[Throwable, A], Long) = {
     val holding = new CountDownLatch(1)
@@ -401,8 +401,8 @@ import altitude.core.transactions.TransactionManager
      *
      * Edge cases:
      *
-     * A write whose work alone runs past a limit of half a second, with no statement after it, is rolled back at its commit, the
-     * same refusal, unsaved.
+     * A write whose work alone runs past a limit of half a second, with no statement after it, is rolled back at its commit with
+     * the same refusal, and nothing is saved.
      */
     val asset = testContext.persistAsset()
     def size: Long = testApp.service.asset.getById(asset.persistedId).sizeBytes
@@ -471,7 +471,7 @@ import altitude.core.transactions.TransactionManager
      * Assertions:
      *
      * The bounded write gives up with the busy refusal after the second, long before HikariCP's own 30 seconds. Once the holder
-     * has let go, the next bounded write has the connection: the refused borrow took no turn with it.
+     * has let go, the next bounded write has the connection: the refused borrow used up no turn.
      */
     val ownManager = Option.when(!isSqlite)(
       new TransactionManager(
@@ -748,7 +748,7 @@ import altitude.core.transactions.TransactionManager
      * Assertions:
      *
      * A read transaction begins, and its statement timeout is that many seconds: the milliseconds it is set in fit PostgreSQL's
-     * limit. A guard of the Setting's bound: at the bound the product fits an `Int` too, so the test does not tell the `Long`
+     * limit. This guards the Setting's bound: at the bound the product fits an `Int` too, so the test does not tell the `Long`
      * product from an `Int` one.
      */
     assume(!isSqlite)

@@ -170,8 +170,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * An unwritable directory is taken with deletion off. A name and a path refused together are both named. A destination that
-     * is no folder of the Library is not found.
+     * An unwritable directory is accepted with deletion off. A name and a path refused together are both named. A destination
+     * that is no folder of the Library is not found.
      */
     val dir = directory()
     val file = image(dir, "photo.png")
@@ -225,7 +225,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The path of the most bytes the rule takes is refused only as missing.
+     * A path of the maximum length is refused only as missing.
      */
     val dir = directory()
     val watchFolder = watch(dir)
@@ -269,8 +269,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A path reaching any of these through a symbolic link is refused the same way. A sibling of the watched directory is taken.
-     * An edit of "Phone sync" is not refused for its own path.
+     * A path reaching any of these through a symbolic link is refused the same way. A sibling of the watched directory is
+     * accepted. An edit of "Phone sync" is not refused for its own path.
      */
     val parent = directory("parent")
     val watched = Files.createDirectory(parent.resolve("watched"))
@@ -327,7 +327,7 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * A path reaching the directory through a symbolic link is refused the same way, and so is an edit that moves the Watch
-     * folder there. A sibling of the directory is taken.
+     * folder there. A sibling of the directory is accepted.
      */
     val parent = directory("parent")
     val shown = Files.createDirectory(parent.resolve("shown"))
@@ -381,7 +381,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A sibling of the directory is taken by its second path.
+     * A sibling of the directory is accepted by its second path.
      */
     val parent = directory("parent")
     val shown = Files.createDirectory(parent.resolve("shown"))
@@ -449,13 +449,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The External folder "Archive", on a directory that never answers where it really is, and a Watch folder on an empty
-     * directory. The services of the test wait for a directory for a moment, or for long enough to look at what is written.
+     * The External folder "Archive", on a directory that never returns its real path, and a Watch folder on an empty directory.
+     * The test's services wait for a directory only a moment, or long enough to look at what is written.
      *
      * Assertions:
      *
      * A scan of the Watch folder ends as scanned. An add of another Watch folder and an edit of the first commit. Each asks the
-     * directory before its transaction: while it waits, the paths' turn, and on SQLite the one write connection, is free, so
+     * directory before its transaction: while it waits, the paths' turn, and on SQLite the one write connection, are free, so
      * another transaction takes them and finds nothing written yet.
      *
      * Edge cases:
@@ -474,7 +474,7 @@ import altitude.core.util.Sha256
       new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
     def waitingBriefly: WatchFolderService = over(hangingAt(hung, release, 100.millis)(()))
 
-    /** The Watch folders over a file system that notes which of them are written as the directory is asked, while they wait */
+    /** A Watch folder service that, while it waits for the directory, notes which Watch folders are written */
     def noting: WatchFolderService = over(hangingAt(hung, release, 2.seconds) {
       testApp.txManager.withTransaction {
         testApp.DAO.watchFolder.lockPaths()
@@ -511,7 +511,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * "photos", beside the store, is taken.
+     * "photos", beside the store, is accepted.
      */
     val volume = directory("volume")
     val store = Files.createDirectory(volume.resolve("store"))
@@ -540,7 +540,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The second waits for the first and is then refused as inside it, so the Library has the first alone.
+     * The second waits for the first and is then refused as inside it, so the Library has only the first.
      */
     val watched = directory()
     val inside = Files.createDirectory(watched.resolve("inside"))
@@ -808,7 +808,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Once the files have rested, a scan offers the third to the pipeline alone, which is imported. The other two are recorded
+     * Once the files have rested, a scan offers only the third to the pipeline, which imports it. The other two are recorded
      * failed in the scan's Import with the reason that an External folder has the name, are to be read again with no attempt
      * counted, and stay where they are. The next scan offers nothing and records nothing more. Once the External folder is
      * renamed, a scan imports both into a folder of the Library's own.
@@ -898,13 +898,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder on a directory with one image, in a database that refuses the asset of it, as it refuses a value that it
-     * cannot store, so every import fails. The first scan has seen the file.
+     * A Watch folder on a directory with one image, in a database that refuses its asset, like a value that it cannot store, so
+     * every import fails. The first scan has seen the file.
      *
      * Assertions:
      *
      * Each of the next three scans records the file failed in an Import of its own; it is to be retried after the first two, and
-     * parked after the third. Two more scans read nothing, and the file stays in the directory. Once the database takes the
+     * parked after the third. Two more scans read nothing, and the file stays in the directory. Once the database accepts the
      * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports it.
      *
      * Edge cases:
@@ -947,13 +947,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Watch folders that delete imported files, each on a directory with one image that a first scan has seen. The Library's
-     * store takes no file, as on a full disk, or the staging directory takes no copy of one.
+     * store accepts no file, as on a full disk, or the staging directory accepts no copy of one.
      *
      * Assertions:
      *
-     * Each of the next four scans, more than park a file, records the image failed with a storage error in an Import of its own
-     * and leaves it as it was, with no attempt counted, in its directory. Once it can be stored, the next scan imports and
-     * deletes it, and no Admin has to ask.
+     * Each of the next four scans, more than it takes to park a file, records the image failed with a storage error in an Import
+     * of its own and leaves it as it was, with no attempt counted, in its directory. Once it can be stored, the next scan imports
+     * and deletes it without an Admin asking.
      */
     val staging = testApp.service.staging.dir
     def breakStaging(): Unit = {
@@ -998,7 +998,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The second scan records the file unsupported; it is remembered as final with no attempt counted and stays in the directory.
-     * Further scans read nothing. Retrying the failed files has the next scan record it unsupported again, final.
+     * Further scans read nothing. Retrying the failed files makes the next scan record it unsupported again, final.
      *
      * Edge cases:
      *
@@ -1286,8 +1286,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The Watch folder stays paused with the deactivation's reason: the scan finds the directory available again but clears no
-     * reason of a pause.
+     * The Watch folder stays paused with the deactivation's reason: the scan finds the directory available again but does not
+     * clear a pause's reason.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val owner = testContext.persistAdmin()
@@ -1320,7 +1320,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Both commit: the scan ends scanned, the owner is deactivated, and the Watch folder is paused with the deactivation's
+     * Both commit: the scan ends as scanned, the owner is deactivated, and the Watch folder is paused with the deactivation's
      * reason.
      *
      * Edge cases:
@@ -1545,8 +1545,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder whose path is a symbolic link that has come to lead to an External folder's directory. As a scan checks that
-     * path, an Admin edits it to another directory.
+     * A Watch folder whose path is a symbolic link that now leads to an External folder's directory. As a scan checks that path,
+     * an Admin edits it to another directory.
      *
      * Assertions:
      *
@@ -2019,7 +2019,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A Watch folder whose owner cannot own it, once resumed, is the resuming Admin's, and its files are imported as theirs. A
+     * Once resumed, a Watch folder whose owner cannot own it is the resuming Admin's, and its files are imported as theirs. A
      * reactivated owner's Watch folder stays paused until resumed, and stays its owner's.
      */
     val users = testApp.service.user
@@ -2170,8 +2170,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Each add waits for the change of its account and is then refused, the act of an account that is no active Admin any more,
-     * and there is no Watch folder.
+     * Each add waits for the change of its account and is then refused as the act of an account that is no longer an active
+     * Admin, and there is no Watch folder.
      *
      * Edge cases:
      *
@@ -2213,8 +2213,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The demotion commits and the edit is refused, the act of an account that is no Admin any more: the Watch folder stays the
-     * suite's Admin's, as it was, since a User cannot own one.
+     * The demotion commits and the edit is refused as the act of an account that is no longer an Admin: the Watch folder stays
+     * the suite's Admin's, as it was, since a User cannot own one.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val users = testApp.service.user
@@ -2250,13 +2250,13 @@ import altitude.core.util.Sha256
      * On PostgreSQL, the empty folders Trips and Home, and Work, which is deleted. A Watch folder into Trips is added and its
      * transaction held open until Trips is deleted, and the spent folders then swept, on another thread. Then the same with an
      * edit of the Watch folder, which gives it the destination Home. Then a delete of Last, another folder, is held open until an
-     * add and an edit with that destination (`whileHolding`).
+     * add and an edit with that destination wait for it (`whileHolding`).
      *
      * Assertions:
      *
      * Each delete waits for the write, so each sweep sees the Watch folder's destination: the first deletes Work alone, the
-     * second Trips, which the edit let go of, and Home stays in the Trash as the destination. The add and the edit into Last wait
-     * for its delete and are refused, their destination in the Trash, and write nothing.
+     * second Trips, which the edit stopped using, and Home stays in the Trash as the destination. The add and the edit into Last
+     * wait for its delete and are refused, their destination in the Trash, and write nothing.
      *
      * Edge cases:
      *
@@ -2346,8 +2346,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A removal that reached the Import only after the memory, as the keys of its row would, would wait on it with the file the
-     * scan waits for: a deadlock.
+     * A removal that reached the Import only after the memory, as the keys of its row would, would wait on it while holding the
+     * file the scan waits for: a deadlock.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val dir = directory()
@@ -2811,7 +2811,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The edit makes both files ones to read again. The next scan records the first a duplicate and deletes it, and imports the
+     * The edit marks both files to be read again. The next scan records the first a duplicate and deletes it, and imports the
      * second, whose only copy is in the Trash, again and deletes it. The directory is empty.
      *
      * Edge cases:
@@ -2880,7 +2880,7 @@ import altitude.core.util.Sha256
     testApp.txManager.withTransaction {
       update("UPDATE import_watch_folder SET last_scan_at = ? WHERE id = ?", daysAgo(100), idle.persistedId)
     }
-    // No rest let pass after the scan, so the last-found times stay the test's own
+    // No simulated rest after the scan, so the last-found times stay the test's own
     scan(watchFolder)
     settle(watchFolder)
 
@@ -2915,7 +2915,7 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The read finds the Watch folder sorting into the folder alone.
+     * The read finds only the Watch folder sorting into the folder.
      */
     val folder = testApp.service.folder.add("Scans")
     val sorting = watch(directory(), name = "Scanner", destination = Some(folder))

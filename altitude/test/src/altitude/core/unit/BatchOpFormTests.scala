@@ -34,7 +34,7 @@ import altitude.core.util.Sha256
   private val ofTriage: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRIAGE
   private val ofTrash: (String, ujson.Value) = fields.VIEW -> Const.Search.View.TRASHBIN
 
-  /** A form's fields as a Batch op on a whole search is sent them: one that acts in the view the form names */
+  /** A form's fields as sent to a Batch op on a whole search, one that acts in the view the form names */
   private def whole(form: (String, ujson.Value)*): WholeSearch =
     BatchOpForm.wholeSearch(ujson.Obj.from(form), if (form.contains(ofTrash)) BatchOp.Restore else BatchOp.Move)
 
@@ -125,8 +125,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Each is refused naming the field, so the reader reads it. A filter added to the parameters of a search and not to those of
-     * a whole search would be passed over instead, and the op would take more than the results show.
+     * Each is refused naming the field, which shows that the reader reads it. A filter added to the parameters of a search but
+     * not to those of a whole search would be ignored, and the op would take more than the results show.
      */
     for (name <- SearchRequestParser.Params().productElementNames.filter(_ != fields.LAYOUT)) withClue(s"$name: ") {
       refused(ofBrowse, name -> ujson.Num(5))(s"$name must be text")
@@ -139,7 +139,7 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Forms naming the repository, the Triage and the trash view. Then, for each Batch op on a whole search, forms with no view
-     * or with one there is none of.
+     * or with an unknown one.
      *
      * Assertions:
      *
@@ -148,8 +148,8 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * For every op, a form with no view, an empty one included, and one whose view is empty, misspelt or in another case are
-     * refused, where the results would show Browse: the op would take the whole of Browse for a view lost on the way. A sort,
-     * which acts in Triage alone, is no exception: read as Triage's, an empty form would sort the whole of it.
+     * refused, though the results would show Browse: with the view lost on the way, the op would take the whole of Browse. A
+     * sort, which acts in Triage alone, is no exception: read as Triage's, an empty form would sort the whole of it.
      */
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN))
       withClue(s"$view: ") {
@@ -176,8 +176,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Each form with the field is refused naming it, where a field the reader does not know is ignored: the op would take
-     * everything the search matches, when it was given the assets to take.
+     * Each form with the field is refused naming it, though unknown fields are ignored: the op would otherwise take everything
+     * the search matches instead of the assets it was given.
      *
      * Edge cases:
      *
@@ -209,18 +209,18 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The form names picked assets whatever its field holds, so what is wrong with the list is told by whoever reads it. Beside
+     * The form names picked assets whatever its field holds, so a malformed list is reported by the code that reads it. Beside
      * anything of a search it is refused, saying that both were sent.
      *
      * Edge cases:
      *
-     * A move's form of picked assets names its folder as its form of a search does, by the target, and an add's has a field with
-     * the name of a filter, its album or its Location. A move's and the Location dialog's have the `triaged` they were opened
-     * with too, and a move's the `view`, which a folder made with the move is of. Each is taken in its own op's form alone: a
-     * `folderId` beside picked assets is a search's, a move's included, and so is the `view` in any form but a move's. What
-     * narrows no search (the sort, the layout) is passed over, as the reader of a whole search passes over it. A form with no
-     * `assetIds` names none, with a search, with an op's own fields alone or with nothing, and is read as a search. The last two
-     * are refused as one, but for a move's own fields where their `view` is one of a search's.
+     * A form of picked assets may hold its op's own fields, though they share a filter's name: a move's target, which names its
+     * folder as in its form of a search; an add's album or Location; the `triaged` that a move's and the Location dialog were
+     * opened with; and a move's `view`, to which a folder made with the move belongs. Each is accepted only in its own op's form:
+     * a `folderId` beside picked assets belongs to a search, even in a move's form, and so does the `view` in any form but a
+     * move's. The sort and the layout, which narrow no search, are ignored, as in a whole search. A form with no `assetIds` names
+     * no picked assets, whether it has a search, only an op's own fields or nothing, and is read as a search. The last two are
+     * then refused, except for a move's own fields with a valid `view`.
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
@@ -313,8 +313,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * In Browse and the Trash it is a filter of the search, which reads as its results do. In Triage it is dropped: no filter of
-     * the search, whose scope is the whole view's, `triaged=false` included, which the results refuse there.
+     * In Browse and the Trash it is a filter of the search, which reads as its results do. In Triage it is dropped, so the scope
+     * is the whole view, even for `triaged=false`, which the results refuse there.
      *
      * Edge cases:
      *
@@ -351,14 +351,14 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The Exclusions are the IDs given, separated by commas, each once. The search's query leaves them out, beside its filters.
-     * They are no filter, and the scope, from which a paged search is built, holds none.
+     * The Exclusions are the IDs given, separated by commas, each once. The search's query excludes them as well as applying its
+     * filters. They are not filters, and the scope, from which a paged search is built, holds none.
      *
      * Edge cases:
      *
-     * An absent field, an empty one and one of commas alone exclude nothing, and white space around an ID is none of it. An ID in
-     * upper case is the one in lower case, as IDs are stored: kept as sent, it would exclude nothing. One Exclusion that is no
-     * UUID refuses them all, naming the field: left out, it would be an asset the op takes.
+     * An absent field, an empty one and one of commas alone exclude nothing, and white space around an ID is ignored. An
+     * upper-case ID is lowercased, as IDs are stored: kept as sent, it would exclude nothing. One Exclusion that is not a UUID
+     * has the form refused, naming the field: if it were dropped, the op would take that asset.
      */
     val (one, another) = (UUID.randomUUID.toString, UUID.randomUUID.toString)
     val inTrips = fields.FOLDER_ID -> ujson.Str("trips")
@@ -393,12 +393,12 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * Each is refused, naming the parameter, where the results read a search without it: the op would take every asset of the
-     * folder for a person lost on the way.
+     * Each is refused, naming the parameter, though the results ignore it: with a person lost on the way, the op would take every
+     * asset of the folder.
      *
      * Edge cases:
      *
-     * An empty segment beside an ID is no ID, as in the results.
+     * An empty segment beside an ID is ignored, as in the results.
      */
     val inTrips = fields.FOLDER_ID -> ujson.Str("trips")
     for (name <- List(fields.PERSON_ID, fields.LOCATION_ID); none <- List("", ",", ",,")) withClue(s"$name='$none': ") {
@@ -416,12 +416,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Forms with a number, a list, an object, a boolean or nothing in place of the text of a filter, of the view, of the triage
-     * filter or of the Exclusions, and forms the search's results are refused for.
+     * filter or of the Exclusions, and forms whose search the results refuse.
      *
      * Assertions:
      *
-     * A value that is no text is refused naming its field, the Exclusions included: read as none, they would be assets the op
-     * takes. A form whose search is refused is refused with the same message.
+     * A non-text value is refused naming its field, the Exclusions included: if they were read as none, the op would take those
+     * assets. A form whose search is refused is refused with the same message.
      *
      * Edge cases:
      *
@@ -451,13 +451,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The fields a purge's dialog writes of what it counted, for a latest recycle with microseconds, on the full minute, and of a
-     * Trash with none; and forms with either field left out, malformed or no text.
+     * The fields in which a purge's dialog records what it counted: for a latest recycle time with microseconds, for one on the
+     * full minute, and for a Trash with none. Then forms with either field left out, malformed or not text.
      *
      * Assertions:
      *
      * Each is read back as it was written, its time to the microsecond. Every other form is refused naming the field: a purge
-     * held to nothing would take what was not confirmed.
+     * with no bound would take what was not confirmed.
      *
      * Edge cases:
      *

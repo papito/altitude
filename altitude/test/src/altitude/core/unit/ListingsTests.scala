@@ -38,8 +38,8 @@ import altitude.core.service.scan.Listings
 import altitude.core.util.DaemonThreads
 
 /**
- * What tells whether a file may be one of a directory's: the listing of that directory, when there is none to be had, and the
- * threads on which directories are listed that may hang. Each test lists fresh directories of its own.
+ * What tells whether a file may be in a directory: the listing of that directory, when there is none to be had, and the threads
+ * that list directories, which may hang. Each test lists fresh directories of its own.
  */
 @DoNotDiscover class ListingsTests extends AnyFunSuite {
   private val C = Const.ExternalFolder
@@ -88,16 +88,16 @@ import altitude.core.util.DaemonThreads
      * Setup:
      *
      * A directory with a file of 10 bytes at its top, others of 20, 21, 22 and 23 in a directory, in one that imports ignore,
-     * under a name that imports ignore, and at a path longer than a scan remembers. Beside it a directory with a file of 24
+     * under a name that imports ignore, and at a path longer than a scan remembers. Beside it is a directory with a file of 24
      * bytes, to which a symbolic link in the first leads.
      *
      * Assertions:
      *
-     * The listing has each of them, and may have a file of the size and the time under any name, and not the one behind the link.
+     * The listing has each of them, and may have a file of their size and time under any name, but not the one behind the link.
      *
      * Edge cases:
      *
-     * Of a file with the name of the link, but for case, or of an empty file in the directory, it cannot be told.
+     * It cannot tell about a file with the name of an empty file in the directory, or of the link in another case.
      */
     withDirectory {
       root =>
@@ -137,7 +137,7 @@ import altitude.core.util.DaemonThreads
      *
      * Edge cases:
      *
-     * Neither the name and the time with another size do, nor the size alone.
+     * The name and the time with another size are not enough, nor is the size alone.
      */
     withDirectory {
       dir =>
@@ -161,19 +161,18 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * The walk of a directory with "a.png", told that "private.png" cannot be read, as the file system tells it: in each of the
-     * two ways in which it denies it, as gone since its directory was listed, and as failed on the disk or the network. Then that
-     * the listing of a directory broke off midway. Remembered are "a.png", and of other sizes "b.png" and "privateer.png".
+     * The walk of a directory with "a.png", told that "private.png" cannot be read, in each way a file system reports it: access
+     * denied, in its two forms; gone since its directory was listed; and a disk or network failure. Then it is told that the
+     * listing of a directory broke off midway. "a.png" is remembered, and so are "b.png" and "privateer.png", of other sizes.
      *
      * Assertions:
      *
-     * Denied in either way, the listing has "a.png". Whether it has a file like one of the other two cannot be told, be it by the
-     * name, by the time or by the content. One that went leaves a walk that may have missed a file. The other failures end the
-     * walk.
+     * With access denied in either form, the listing has "a.png", and cannot tell whether it has a file like one of the other
+     * two, by name, time or content. A file that went leaves a walk that may have missed one. The other failures end the walk.
      *
      * Edge cases:
      *
-     * Of a file of another size and content than these it can be told, unless it has the name of what cannot be read.
+     * It can tell about a file whose size and content differ from these, unless it has the name of the one that cannot be read.
      */
     withDirectory {
       dir =>
@@ -222,16 +221,16 @@ import altitude.core.util.DaemonThreads
      * Assertions:
      *
      * It has a listing where nothing is remembered of it, or all that is remembered is there; and where files are gone, however
-     * many, from a directory that still has one that was found by the time they were, at any depth.
+     * many, from a directory that still has, at any depth, one that was found no later than they were.
      *
-     * It has none where a directory has no such file: all that it had are gone; or only files are there that were found later, as
-     * those of another volume that was scanned since are, or "stray.txt", written while the volume was away; or they are there
-     * with another size or modified time, as on another camera's card.
+     * It has none where a directory has no such file: all its files are gone; or the only ones there were found later, as those
+     * of another volume scanned since, or "stray.txt", written while the volume was away; or they are there with another size or
+     * modified time, as on another camera's card.
      *
      * Edge cases:
      *
      * A file that a scan found changed counts as gone, with the files that were found before the change as evidence, and not
-     * those of the same scan. A file that another directory has come to have since, by its size and time, was moved there; one
+     * those of the same scan. A file that has since appeared in another directory, by its size and time, was moved there; one
      * that was there all along is a copy of it. One below a symbolic link says nothing.
      */
     withDirectory {
@@ -284,13 +283,13 @@ import altitude.core.util.DaemonThreads
      * Setup:
      *
      * A directory with four files. As a walk of it comes to the first, all are renamed, so that the others are gone as the walk
-     * looks at them: in the first walk alone, or in each. And a symbolic link to a directory, which is led to another one the
+     * looks at them: in the first walk alone, or in each. Then a symbolic link to a directory, redirected to another one in the
      * same way.
      *
      * Assertions:
      *
-     * Where it is the first walk alone, the listing has every file as a second walk finds it, and none of the directory that the
-     * link led to at first. Where it is in each, there is none.
+     * Where only the first walk is disturbed, the listing has every file as a second walk finds it, and none of the directory
+     * that the link led to at first. Where each walk is, there is no listing.
      */
     withDirectory {
       root =>
@@ -337,12 +336,12 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * A path with nothing at it, a file, an empty directory, one with files alone that imports ignore, an empty file among them,
+     * A path with nothing at it, a file, an empty directory, one with only files that imports ignore, an empty file among them,
      * and one whose walk fails at its file.
      *
      * Assertions:
      *
-     * None has a listing, for the reason that each has.
+     * None has a listing, each for its own reason.
      */
     withDirectory {
       root =>
@@ -367,16 +366,16 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * Two directories with a file each; the walk of the first hangs at its file, until it is let go. A walk may get no further
-     * for 300 milliseconds.
+     * Two directories with a file each; the walk of the first hangs at its file, until it is let go. A walk may stall for up to
+     * 300 milliseconds.
      *
      * Assertions:
      *
      * Asked for together, the first does not answer, and the second has its listing. Both were walked at once, off the caller's
-     * thread, on threads that keep no server from stopping.
+     * thread, on threads that do not keep the server from stopping.
      *
-     * While the first hangs it is said not to answer at once, forty times, and no other walk of it begins. Once it is let go, it
-     * is walked anew and listed.
+     * While the first hangs, forty more requests are told right away that it does not answer, and no other walk of it begins.
+     * Once it is let go, it is walked anew and listed.
      */
     withDirectory {
       root =>
@@ -417,7 +416,7 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * A directory with ten files, whose walk takes 100 milliseconds for each. A walk may get no further for 300 milliseconds.
+     * A directory with ten files, whose walk takes 100 milliseconds for each. A walk may stall for up to 300 milliseconds.
      *
      * Assertions:
      *
@@ -440,8 +439,8 @@ import altitude.core.util.DaemonThreads
     /**
      * Setup:
      *
-     * A directory with a file, whose first walk runs out of memory. Calls to a directory for the first of which no thread can be
-     * started. Either may get no further for a minute.
+     * A directory with a file, whose first walk runs out of memory. Then two calls to a directory, for the first of which no
+     * thread can be started. Either may stall for up to a minute.
      *
      * Assertions:
      *
@@ -482,9 +481,9 @@ import altitude.core.util.DaemonThreads
      *
      * Assertions:
      *
-     * Before anybody has waited for the limit none hangs. Then the one that was given up does, and the one that answered does
-     * not. The other that does not answer is not told of, as nobody has asked what it answered. Once it answers, the first does
-     * not hang any more.
+     * Before anybody has waited out the limit, none is reported as hanging. Then the one that was given up is, and the one that
+     * answered is not. The other one that hangs is not reported, as nobody has waited for its answer. Once the first answers, it
+     * is no longer reported.
      */
     val release = CountDownLatch(1)
     val calls = DirectoryCalls[Boolean]("test-calls", 50.millis)

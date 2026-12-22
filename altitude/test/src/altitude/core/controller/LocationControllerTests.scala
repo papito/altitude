@@ -78,7 +78,7 @@ import altitude.core.App
      *
      * Edge cases:
      *
-     * `triaged=false` reads as none does. A `triaged` that is no boolean is a 400.
+     * `triaged=false` is treated like no `triaged`. A non-boolean `triaged` is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

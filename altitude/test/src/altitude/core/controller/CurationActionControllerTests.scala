@@ -307,8 +307,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The first notice names both readings as any of them, each with its limit. In the second set the dark frame's luminance
-     * reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
+     * The first notice names both readings, each with its limit, and says that each frame breaks at least one. In the second set
+     * the dark frame's luminance reads 14.6% under a limit of 15%, and the sharpness reads 0.4 against 0.9, with decimal points.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -552,7 +552,7 @@ import altitude.core.service.FaceDetectionService
      *
      * Over the window the fragment holds the first `MAX_SEQUENCE_FRAMES` frames, says how many of how many it shows, and that the
      * Sequence stays in the queue. At the window it says neither. Its root gives the Sequence rail's row the Sequence's live
-     * frames, past the window too, and its cover's Preview: the first frame, then the next once that one is recycled.
+     * frames, including those past the window, and its cover's Preview: the first frame, then the next once that one is recycled.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -575,7 +575,7 @@ import altitude.core.service.FaceDetectionService
         val at = getSet(host, repoId, sequenceId).text()
         frameIds(at) should have size max
         (at should not).include("Comparing the first")
-        (at should not).include("stays in the queue")
+        (at should not).include("stays queued")
         at should include(s"""data-sequence-frames="$max"""")
         at should include(coverOf(frames(1)))
     }
@@ -678,7 +678,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A frame with its metrics and a Histogram, and a frame with neither, as an image the measurement could not decode is left.
+     * A frame with its metrics and a Histogram, and a frame with neither, like an image the measurement could not decode.
      *
      * Assertions:
      *

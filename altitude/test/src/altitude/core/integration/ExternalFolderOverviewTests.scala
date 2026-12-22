@@ -45,15 +45,15 @@ import altitude.core.service.scan.ScanResult
      * Setup:
      *
      * An External folder with four assets, a copy of one, a text file and an image that the server may not read, which three
-     * scans have tried. One asset's original is then overwritten with text and read so. Last, another's is deleted and a new
+     * scans have tried. One asset's original is then overwritten with text and read as such. Last, another's is deleted and a new
      * image arrives, and one scan finds that.
      *
      * Assertions:
      *
-     * Before the changes there are four originals, one copy, one file of no type that an import takes and one that failed. After
-     * them two originals are as they were, the overwritten one has failed, the deleted one is gone and the new image waits to be
-     * read. A retry has the text file, the image and the overwritten original read again, as never tried, and nothing else. Once
-     * the server may read the image, the next scan imports it, and the other two fail as before.
+     * Before the changes there are four originals, one copy, one file of an unsupported type and one that failed. After them two
+     * originals are as they were, the overwritten one has failed, the deleted one is gone and the new image waits to be read. A
+     * retry has the text file, the image and the overwritten original read again, as never tried, and nothing else. Once the
+     * server may read the image, the next scan imports it, and the other two fail as before.
      *
      * Edge cases:
      *
@@ -110,14 +110,14 @@ import altitude.core.service.scan.ScanResult
      *
      * Assertions:
      *
-     * Before the scans miss the files the overview names the External folder, its status and the directory that could not be
-     * read, with no hold. After them it has the hold: the three files, the one that is another picture, that so many are lost at
-     * once is why, and the limit. The fourth asset's work is told apart, and a removal of the External folder would take the work
-     * on all of them.
+     * Before the scans miss the files, the overview names the External folder, its status and the directory that could not be
+     * read, with no hold. Afterwards it has the hold: the three files, the one that is another picture, the reason (so many lost
+     * at once) and the limit. The fourth asset's work is counted separately, and a removal of the External folder would take the
+     * work on all of them.
      *
      * Edge cases:
      *
-     * Of an External folder whose assets nobody has touched, a removal takes the assets and nothing beside them.
+     * Removing an External folder whose assets nobody has touched takes only the assets.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
       val dir = directory()
@@ -159,19 +159,19 @@ import altitude.core.service.scan.ScanResult
      *
      * An External folder with ten assets and a removal limit of 3. One has its file deleted, while a program writes another
      * picture into the files of two before every scan, so that none reads them, for a day. Then the program rests, and the scans
-     * read the two. Last, the Admin accepts those. At each point a server that was started anew is asked too, which is another
-     * instance of the service that has scanned nothing.
+     * read the two. Last, the Admin accepts those. At each point a restarted server is asked too: another instance of the
+     * service, which has scanned nothing.
      *
      * Assertions:
      *
-     * The one is on hold after the day, since with the two it may be as many as the limit. Once these are read the three are
-     * that. After the acceptance and the next scan nothing is left that the scans would ask of. Before that scan this is not
+     * The deleted one is on hold after the day, since with the other two it may reach the limit. Once those are read, the three
+     * do reach it. After the acceptance and the next scan, the scans have nothing left to ask. Before that scan this is not
      * known, and no reason is given.
      *
      * Edge cases:
      *
-     * The server that was started anew says the same of the first two, as what is remembered tells them. It does not say that the
-     * scans would not ask any more: no scan of it has looked whether a drive is mounted over the file.
+     * The restarted server says the same of the first two, from what is remembered. It does not say that the scans have nothing
+     * left to ask: none of its scans has checked whether a drive is mounted over the file.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
       val dir = directory()
@@ -216,15 +216,15 @@ import altitude.core.service.scan.ScanResult
      *
      * Assertions:
      *
-     * At first every original can be read. After the one scan that of the deleted file cannot, though its asset is not on hold
-     * yet, nor can either of the second External folder, whose directory is away. On the hold the six of the first cannot. Once
-     * the files and the directory are back and a scan has found them, all can. One statement reads it for all the assets, and
-     * none for the asset of the Library's own alone.
+     * At first every original can be read. After the one scan the deleted file's cannot, though its asset is not on hold yet, nor
+     * can the second External folder's two, whose directory is away. During the hold the first's six cannot. Once the files and
+     * the directory are back and a scan has found them, all can. One statement answers for all the assets, and none is made for
+     * the Library's own asset alone.
      *
      * Edge cases:
      *
-     * An asset that is not asked for is not named, though its file is gone. The second External folder, paused while its
-     * directory is away, is not said to be unavailable, as its status is not. Asked in another Library, nothing is told of these.
+     * An asset that is not asked about is not named, though its file is gone. The second External folder, paused while its
+     * directory is away, is not reported as unavailable, as its status is paused. Another Library is told nothing of these.
      */
     val (dir, driveDir) = (directory(), directory("drive"))
     val archive = withImages(dir, numbered(1 to 8))
@@ -291,8 +291,8 @@ import altitude.core.service.scan.ScanResult
      *
      * Edge cases:
      *
-     * A scan that nobody asked for puts off none, nor does one that finds everything as it was. Once the scans are stopped, what
-     * was put off does nothing.
+     * A scan that nobody asked for schedules no other, nor does one that finds no changes. Once the scans are stopped, a
+     * scheduled one does nothing.
      */
     val dir = directory()
     for ((path, n) <- numbered(1 to 5).zipWithIndex) image(dir, path, size = 30 + n)
@@ -309,7 +309,7 @@ import altitude.core.service.scan.ScanResult
       Await.result(service.scanNow(archive.persistedId), 60.seconds) shouldBe a[ScanResult.Scanned]
       settled()
     }
-    // Lets the time pass that the next scan was put off by, the only one that was, and runs it to its end
+    // Lets the delay of the next scan pass, the only one put off, and runs it to its end
     def follow(after: FiniteDuration): Unit = {
       eventually(putOff.map(_._1) shouldBe List(after))
       val work = putOff.remove(0)._2
@@ -356,19 +356,18 @@ import altitude.core.service.scan.ScanResult
      * Setup:
      *
      * An External folder with the path of a wrong directory, which has an image, in a server whose rounds of scans a test drives.
-     * An Admin has asked for a scan, which has put off another. Then a scan reads the image and does not get on. Meanwhile an
-     * Admin edits the path to the right directory and asks for a scan twice, and then the one that was put off is due.
+     * An Admin has asked for a scan, which has put off another. Then a scan gets stuck reading the image. Meanwhile an Admin
+     * edits the path to the right directory and asks for a scan twice, and then the one that was put off is due.
      *
      * Assertions:
      *
-     * None of the three starts beside the one that runs. Once that has ended, one scan of the right directory starts with nobody
-     * asking any more, and finds the image that is there. It is followed by the scan that reads that image, as any that is asked
-     * for.
+     * None of the three starts beside the running one. Once that has ended, one scan of the right directory starts unasked and
+     * finds the image there. As after any requested scan, the scan that reads the image follows.
      *
      * Edge cases:
      *
-     * The scan that was put off had one of its own to come, for a file that is gone: what it waits with does not take the place
-     * of what the edit needs. One that is asked for as the server stops does not start.
+     * The scan that was put off was for a file of the wrong directory. It does not replace the scan that the edit needs. A scan
+     * requested as the server stops does not start.
      */
     val (wrong, right) = (directory("wrong"), directory("right"))
     image(wrong, "b.png")
@@ -434,7 +433,7 @@ import altitude.core.service.scan.ScanResult
      * Assertions:
      *
      * The hold has the four changed files. Two of them are copies, the first and the last of the two that are alike, whose assets
-     * stay as they were. What is told of is the work on the other two.
+     * stay as they were. Only the work on the other two is reported.
      */
     withSetting(Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT, "3") {
       val dir = directory()

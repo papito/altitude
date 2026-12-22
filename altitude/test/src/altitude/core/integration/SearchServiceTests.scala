@@ -151,8 +151,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * An asset with two Faces of one person is found once. One person alone is the same search either way. All of a set with Dave
-     * is nothing, while any of it is the others' assets.
+     * An asset with two Faces of one person is found once. One person alone is the same search either way. Matching all of a set
+     * with Dave finds nothing, while matching any finds the others' assets.
      */
     val alice = addPerson("Alice")
     val bob = addPerson("Bob")
@@ -660,7 +660,7 @@ import altitude.core.util.*
      * Edge cases:
      *
      * The root folder counts as no folder. The sorted asset, the recycled one, the other Library's and an unknown ID yield
-     * nothing, and no asset at all is no read.
+     * nothing, and asking for no assets reads nothing.
      */
     val unknown = testApp.service.person.addPerson(Person())
     val named = addPerson("Alice")
@@ -903,8 +903,8 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * Two assets, and a search that leaves out one of them among 70,000 unknown IDs, more than a PostgreSQL statement takes
-     * parameters for.
+     * Two assets, and a search that leaves out one of them among 70,000 unknown IDs, more parameters than a PostgreSQL statement
+     * takes.
      *
      * Assertions:
      *
@@ -2828,7 +2828,7 @@ import altitude.core.util.*
      * Assertions:
      *
      * Equal matches read newest capture first, undated last, and by ID within a tie; pages of two and of five walked by cursor
-     * cut the same order.
+     * keep the same order.
      */
     val assets = (1 to 6).map(n => importAsset(s"beach-$n.jpg").persistedId).toList
     val List(older, newest, twinA, twinB, undatedA, undatedB) = assets: @unchecked
@@ -2966,8 +2966,8 @@ import altitude.core.util.*
 
   /**
    * The plan reads the Faces of an asset it tests from the index that leads with the asset and the Library, and each Face's
-   * person by key: never a person's Faces, every Unknown person, nor a whole table. What the Unknown people filter costs follows
-   * the assets it tests.
+   * person by key: never all of a person's Faces, every Unknown person or a whole table. So the cost of the Unknown people filter
+   * follows the assets it tests.
    */
   private def facesReadByAsset(plan: String): Unit = withClue(plan) {
     val (byAsset, personByKey) =
@@ -3048,10 +3048,10 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * The root folder and a Category are no option, and text naming a Category or an ancestor folder offers nothing below it. The
-     * people a Search text does not name are never offered, nor is the person with no Face: the people offered counting every
-     * asset are exactly those `SearchDao.searchNames` reads, less that one. A person with no triaged asset is no option among the
-     * triaged assets.
+     * The root folder and a Category are not options, and text naming a Category or an ancestor folder offers nothing below it.
+     * The people a Search text does not name are never offered, nor is the person with no Face: when every asset is counted, the
+     * people offered are exactly those `SearchDao.searchNames` reads, minus that one. A person with no triaged asset is not
+     * offered when only triaged assets are counted.
      */
     val trips = testApp.service.folder.add("Trips")
     val year = testApp.service.folder.add("2024", parentId = trips.id)
@@ -3241,7 +3241,7 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * Text naming a Triaged folder or the deleted one offers nothing, and the root folder is no option.
+     * Text naming a Triaged folder or the deleted one offers nothing, and the root folder is not an option.
      */
     val folders = testApp.service.folder
     val work = folders.add("Work")
@@ -3275,8 +3275,8 @@ import altitude.core.util.*
      *
      * Edge cases:
      *
-     * Each reads the names in one statement, and asks whether those it may offer hold an asset in one statement for as many as it
-     * offers: two here, as the first that many hold none. A destination's read the names alone.
+     * Each reads the names in one statement, then checks which hold an asset in batches as large as the limit, one statement
+     * each: two here, as the first batch holds none. A destination's options read only the names.
      */
     val limit = Const.Search.MAX_FILTER_OPTIONS
     for (number <- 1 to limit) {

@@ -43,9 +43,9 @@ import altitude.core.util.OnnxEnvironment
     )
 
   /**
-   * A jar in `folder` as a native jar is to the launcher: the launcher's class and the stub's, and a manifest naming the launcher
-   * as its main class and `platform` as its own. The Scala libraries the stub needs are the manifest's `Class-Path`, from the
-   * test classpath.
+   * A jar in `folder` that the launcher takes for a native jar: the launcher's class and the stub's, and a manifest naming the
+   * launcher as its main class and `platform` as its own. The Scala libraries the stub needs are the manifest's `Class-Path`,
+   * from the test classpath.
    */
   private def launcherJar(folder: Path, platform: String): Path = {
     val jar = folder.resolve(s"altitude-test-$platform.jar")
@@ -268,8 +268,8 @@ import altitude.core.util.OnnxEnvironment
      *
      * Assertions:
      *
-     * With any of them the launcher has a line to say first, naming the telemetry variable that, set by the person, runs Altitude
-     * in the one JVM; with none it has none.
+     * With any of them the launcher has a line to print first, naming the telemetry variable that, when set by the user, runs
+     * Altitude in one JVM; with none it has none.
      *
      * Edge cases:
      *
@@ -385,9 +385,9 @@ import altitude.core.util.OnnxEnvironment
      * The linux-x86_64 jar on Linux x64 with Java 21 or 25 starts. On Java 17 or 8 it is refused naming Java 21 and where to get
      * it. On Apple Silicon it is refused naming the jar of that platform to download; on an older Java as well, both are said. On
      * an Intel Mac and on a system with no build it is refused naming Docker, and on Windows on ARM naming Docker Desktop and the
-     * x64 jar, without a word about the Java version, since no jar would run there. An Intel Java on a Mac is told that on Apple
-     * Silicon an arm64 Java is what to install, first of all when the jar is Apple Silicon's, and a 32-bit Java that on a 64-bit
-     * machine a 64-bit Java is.
+     * x64 jar, without a word about the Java version, since no jar would run there. An Intel Java on a Mac is told to install an
+     * arm64 Java if the machine is Apple Silicon, before anything else when the jar is Apple Silicon's, and a 32-bit Java to
+     * install a 64-bit one if the machine is 64-bit.
      *
      * Edge cases:
      *
@@ -418,12 +418,12 @@ import altitude.core.util.OnnxEnvironment
     Seq(problem("17", "Mac OS X", "x86_64").value, problem("17", "Linux", "arm").value).foreach {
       refusal =>
         refusal should include("Docker")
-        // Java 17 is not complained of: no jar runs here, whatever the Java
+        // No complaint about Java 17: no jar runs here, whatever the Java
         (refusal should not).include("Altitude needs Java")
     }
     problem("17", "Mac OS X", "x86_64").value should include("Intel Mac")
 
-    // An Intel Java on Apple Silicon reports x86_64 as an Intel Mac does: the arm64 jar is the tell
+    // An Intel Java on Apple Silicon reports x86_64 as an Intel Mac does: only the arm64 jar tells them apart
     val rosetta = problem("21", "Mac OS X", "x86_64", jar = "macosx-arm64").value
     rosetta should include("Rosetta")
     rosetta should include("install an arm64 Java 21")

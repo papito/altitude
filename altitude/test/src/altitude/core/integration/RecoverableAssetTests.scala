@@ -63,16 +63,16 @@ import altitude.core.util.SortDirection
 
   private case class Counts(name: String, view: View = View.Browse)(val count: () => Long) extends Read
 
-  /** A read by the ID of an asset or of one of its Faces, which answers the ID of no asset with a `NotFoundException` */
+  /** A read by the ID of an asset or of one of its Faces, which throws `NotFoundException` for an unknown ID */
   private case class ById(name: String)(val read: Held => Any)
 
   /** What a write does with a Recoverable asset that it is handed */
   private enum Handles {
 
-    /** It names the asset or its Face, and refuses the ID as that of no asset (`NotFoundException`) */
+    /** It names the asset or its Face, and refuses the ID as unknown (`NotFoundException`) */
     case Refuses
 
-    /** It takes a set, or finds what to write by the asset, and answers as it does where there is nothing to write */
+    /** It takes a set, or finds what to write by the asset, and returns what it does when there is nothing to write */
     case LeavesOut(answer: Any)
   }
 
@@ -80,8 +80,8 @@ import altitude.core.util.SortDirection
   private case class Write(name: String, handles: Handles)(val write: () => Any)
 
   /**
-   * An External asset with what is its alone: its folder, album and Location, the named Person whose Face on it is their only
-   * one, that Face, and the word of its file name
+   * An External asset with what only it has: its folder, album and Location, the named Person whose Face on it is their only one,
+   * that Face, and the word of its file name
    */
   private case class Held(asset: Asset, word: String, album: String, location: String, person: String, face: String) {
     def id: String = asset.persistedId
@@ -113,14 +113,14 @@ import altitude.core.util.SortDirection
   /** The asset of the ID as stored, read whatever it is, a Recoverable asset too */
   private def storedAsset(id: String): Asset = assets.queryAll(new Query().add(FieldConst.ID -> id)).records.head
 
-  /** The Person whose the Face is now, read by hand-written SQL, as no read of the app is to show a Recoverable asset's Face */
+  /** The Person who has the Face now, read by hand-written SQL, as no read of the app may show a Recoverable asset's Face */
   private def personOf(face: Face): String =
     testApp.txManager.asReadOnly(query("SELECT person_id FROM face WHERE id = ?", face.persistedId)).head("person_id").toString
 
   /**
    * Every read that could show a Recoverable asset, by what it shows of the `external` assets, or of the Trash. A read of what
-   * belongs to one asset alone (its folder, album, Location, Person, cover, word or place on the map) shows the assets whose own
-   * it finds anything in. A new read of a list, a count or a search of the Library goes here.
+   * belongs to one asset alone (its folder, album, Location, Person, cover, word or place on the map) shows each asset for which
+   * it finds anything. A new read of a list, a count or a search of the Library goes here.
    */
   private def reads(external: List[Held], allIds: Set[String]): List[Read] = {
     def whose(found: Set[String], of: Held => String): Set[String] =
@@ -222,19 +222,19 @@ import altitude.core.util.SortDirection
      * Setup:
      *
      * An External folder with three images in directories of their own. Each asset is in an album and a Location of its own, has
-     * a metadata value, an Edit that is rendered and a Face of a named and of an unnamed Person that nobody else has, and is on
-     * the map at a place of its own. Beside them an asset of the Library's own is in the Trash. Then the file of one is deleted
-     * and two scans remove its asset, which is a Recoverable asset.
+     * a metadata value, an Edit that is rendered and a Face of a named and of an unnamed Person who are on no other asset, and is
+     * on the map at a place of its own. Beside them an asset of the Library's own is in the Trash. Then the file of one is
+     * deleted and two scans remove its asset, which is a Recoverable asset.
      *
      * Assertions:
      *
-     * Before the removal each read of Browse shows the three External assets, and each read by ID answers each. After it each
-     * read of Browse shows the other two alone: the results, grouped or not, the counts and the stats, a search of an asset's
-     * folder, album, Location, Person or a word of its name, the map's cells, Locations and bounds, the counts of the folder
-     * tree, the albums, the Locations and the People tab, the options a search offers, the people's covers, the Faces a cover is
-     * chosen among, and a Curation set of picked assets. Each read by its ID answers it as the ID of no asset
-     * (`NotFoundException`): the asset, its Asset detail, its Edit and that Edit's status, its edited images, its Preview, its
-     * Face and its Face's crop, the people suggested for that Face, and a restore of it; while the other two are answered.
+     * Before the removal each read of Browse shows the three External assets, and each read by ID finds each. After it each read
+     * of Browse shows the other two alone: the results, grouped or not, the counts and the stats, a search of an asset's folder,
+     * album, Location, Person or a word of its name, the map's cells, Locations and bounds, the counts of the folder tree, the
+     * albums, the Locations and the People tab, the options a search offers, the people's covers, the Faces a cover is chosen
+     * among, and a Curation set of picked assets. Each read by its ID refuses it as unknown (`NotFoundException`): the asset, its
+     * Asset detail, its Edit and that Edit's status, its edited images, its Preview, its Face and its Face's crop, the people
+     * suggested for that Face, and a restore of it; while the other two are still found.
      *
      * Edge cases:
      *
@@ -308,10 +308,9 @@ import altitude.core.util.SortDirection
      * Assertions:
      *
      * Before the removal the Delete dialog of the External folder counts the three assets, two in an album, two at a Location,
-     * two edited and two named people. After it, it counts the two live assets and what is made of the one worked on. What a
-     * purge of the Recoverable asset would take, as its confirmation counts it, is the asset in the album and at the Location it
-     * was in, though it is in neither any more, edited and with its named Person; with the other two, all that was counted before
-     * the removal.
+     * two edited and two named people. After it, the dialog counts the two live assets and the work on one of them. The
+     * confirmation of a purge of the Recoverable asset counts the asset, in the album and at the Location it was in, though it is
+     * in neither any more, edited and with its named Person; with the other two, that is all that was counted before the removal.
      *
      * Edge cases:
      *
@@ -351,8 +350,8 @@ import altitude.core.util.SortDirection
      *
      * Assertions:
      *
-     * It queues one asset of the Library, its own, which the purge queue purges. Once what was handed to the queue has gone
-     * through it, the Recoverable asset is still one, and no line at WARN names it: it was never handed to the queue.
+     * It queues one asset, the Library's own, which the purge queue purges. Once what was handed to the queue has gone through
+     * it, the Recoverable asset is still one, and no line at WARN names it: it was never handed to the queue.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -452,9 +451,9 @@ import altitude.core.util.SortDirection
      *
      * Assertions:
      *
-     * The purge's delete of each answers it as an ID of no asset to purge (`NotFoundException`), and deletes nothing: the
-     * Recoverable asset is still one, with its Faces, Edit and metadata value, and both its people are there, the unnamed one
-     * too, though no Face counts for them; the live asset is still in the Library.
+     * The purge's delete refuses each as no asset to purge (`NotFoundException`) and deletes nothing: the Recoverable asset is
+     * still one, with its Faces, Edit and metadata value, and both its people are there, the unnamed one too, though no Face
+     * counts for them; the live asset is still in the Library.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -484,20 +483,20 @@ import altitude.core.util.SortDirection
      * Setup:
      *
      * An External folder with two images in directories of their own, each with an album, a Location, a metadata value, an Edit
-     * and the Faces of a named and of an unnamed Person that nobody else has. The first one's Edit is rendered and then reverted
-     * to the original, which is not rendered yet. Its file is deleted and two scans remove its asset, which is a Recoverable
-     * asset. Beside it are a folder, an album, a Location and a metadata field of the Library's own.
+     * and the Faces of a named and of an unnamed Person who are on no other asset. The first one's Edit is rendered and then
+     * reverted to the original, which is not rendered yet. Its file is deleted and two scans remove its asset, which is a
+     * Recoverable asset. Beside it are a folder, an album, a Location and a metadata field of the Library's own.
      *
      * Assertions:
      *
-     * Each write that names the asset or one of its Faces refuses it as the ID of no asset (`NotFoundException`): a restore from
-     * the Trash, a rename, an Edit, a Curation resolve, a metadata value added or deleted and its metadata written; its Face
-     * moved to another Person, removed or made a cover, and the Person of its unnamed Face named or merged into a named one. Each
-     * write that it could be among leaves it out, and answers as where there is nothing to write: a Move, out of the Trash too
-     * and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of the Trash's search, an add
-     * to an album and to a Location and a removal from those it was in, a Curation recycling, a removal and a placement of its
-     * External folder's assets, and the render of its Edit, which finds no asset to store it for. After each, no row that names
-     * the asset, its Faces or their people has changed, none has been added, and neither have the stats.
+     * Each write that names the asset or one of its Faces refuses it as unknown (`NotFoundException`): a restore from the Trash,
+     * a rename, an Edit, a Curation resolve, a metadata value added or deleted and its metadata written; its Face moved to
+     * another Person, removed or made a cover, and the Person of its unnamed Face named or merged into a named one. Each write
+     * whose set could include it leaves it out, and returns what it does when there is nothing to write: a Move, out of the Trash
+     * too and into a new folder, a recycle, a sort, a purge, the Trash emptied, a restore and a purge of the Trash's search, an
+     * add to an album and to a Location and a removal from those it was in, a Curation recycling, a removal and a placement of
+     * its External folder's assets, and the render of its Edit, which finds no asset to store it for. After each, no row that
+     * names the asset, its Faces or their people has changed or been added, and the stats are unchanged.
      */
     val renders = testApp.service.editRender
     // No render of the queue's writes between two reads of the rows: the test renders what it needs itself
@@ -603,7 +602,7 @@ import altitude.core.util.SortDirection
      * Assertions:
      *
      * The rename rewrites the importer record of both assets, and the delete moves both to the Admin who deleted the account, as
-     * it answers. The Recoverable asset is one throughout, and so not brought back later as an asset of an account that is gone.
+     * it answers. The Recoverable asset stays one throughout, so it cannot come back later as an asset of a deleted account.
      */
     val owner = testContext.persistAdmin()
     val dir = directory()
@@ -629,9 +628,9 @@ import altitude.core.util.SortDirection
     /**
      * Setup:
      *
-     * An External folder with two assets, each with the Faces of a named and of an unnamed Person that nobody else has, whose
-     * covers they are. The file of the first is deleted and two scans remove its asset, which is a Recoverable asset. Then its
-     * named Person is merged into the second asset's.
+     * An External folder with two assets, each with the Faces of a named and of an unnamed Person who are on no other asset,
+     * whose covers they are. The file of the first is deleted and two scans remove its asset, which is a Recoverable asset. Then
+     * its named Person is merged into the second asset's.
      *
      * Assertions:
      *

@@ -66,7 +66,7 @@ import altitude.core.util.ImageMeasurement
      * Assertions:
      *
      * Moving Alice's Face to Bob answers the People section with both rows under Bob and the moved message, naming no deleted
-     * person. Bob's count stays one, the image being his already.
+     * person. Bob's count stays one because he was already in the image.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -579,8 +579,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * The panel's People section is read-only with its empty line, and the root has no Folder row; an unknown asset ID answers
-     * 404. A recycled image with a Face renders its row without Change or Remove.
+     * The panel's People section is read-only and says it has no Faces, and the root has no Folder row; an unknown asset ID
+     * answers 404. A recycled image with a Face renders its row without Change or Remove.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -759,8 +759,8 @@ import altitude.core.util.ImageMeasurement
      *
      * Assertions:
      *
-     * The asset detail answers the Guest for the triaged asset, and the User for the Recoverable one, with the 404 an ID of no
-     * asset gets, whose text is the table's own rather than the fixed fallback.
+     * The Guest gets for the triaged asset, and the User for the Recoverable one, the 404 of an unknown asset ID, with the asset
+     * table's message rather than the generic fallback.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -800,21 +800,21 @@ import altitude.core.util.ImageMeasurement
      * Setup:
      *
      * A Library with an asset of its own and the External folder "Archive" with three: an image, an image with an Edit that is
-     * rendered, and a Video. The directory is there at first, then moved away as an unmounted drive's is, and then put back, and
-     * no scan runs. A User with every Permission and a Guest, each logged in.
+     * rendered, and a Video. The directory is moved away, as if its drive were unmounted, and then put back; no scan runs. A User
+     * with every Permission and a Guest, each logged in.
      *
      * Assertions:
      *
-     * While the directory is away the detail of each of the three says that its original is unavailable, as JSON and in the
-     * fragment, to the Guest as well. No image can be edited then, and the User is told why: the original is unavailable. The
-     * Edit is there with its revision. The Preview is served as ever, and the original is a 404. While the directory is there,
-     * before and after, none of this is so, with no scan to find that it is back.
+     * While the directory is away, the detail of each of the three says that its original is unavailable, as JSON and in the
+     * fragment, also to the Guest. No image can be edited then, and the User is told why: the original is unavailable. The Edit
+     * still shows its revision, the Preview is still served, and the original is a 404. While the directory is there, before and
+     * after, none of this applies, though no scan has found it back.
      *
      * Edge cases:
      *
-     * An Edit of a Video is refused for what it is, whether or not its original is there. The asset of the Library's own has none
-     * of it. Neither account is told where the directory is. The detail says unavailable of an External folder that the scans
-     * have found so only while its directory is really away.
+     * An Edit of a Video is refused because it is a Video, whether or not its original is there. None of this applies to the
+     * Library's own asset. Neither account is told where the directory is. Even if the scans marked the External folder
+     * unavailable, the detail says so only while its directory is really away.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -838,7 +838,7 @@ import altitude.core.util.ImageMeasurement
         def get(url: String, asGuest: Boolean, headers: (String, String)*): requests.Response =
           requests.get(host + url, headers = headers, cookies = if (asGuest) guest else testContext.cookies, check = false)
 
-        /** Whether the original is unavailable, and why the asset cannot be edited, each as the JSON and the fragment say it alike */
+        /** Whether the original is unavailable and why the asset cannot be edited, on which the JSON and the fragment must agree */
         def detailOf(asset: Asset, asGuest: Boolean = false): (Boolean, Option[String]) = {
           val url = s"/htmx/asset/r/$repoId/modals/asset-detail/${asset.persistedId}"
           val json = ujson.read(get(url, asGuest, "Accept" -> "application/json").text()).obj

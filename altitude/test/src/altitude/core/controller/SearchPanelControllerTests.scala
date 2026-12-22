@@ -213,14 +213,14 @@ import altitude.core.models.Repository
      *
      * Assertions:
      *
-     * By default Alice shows 2 assets and Bella, whose search finds nothing, is no option. With `triaged=true` Alice shows 5 and
-     * Bella 2. With the Triage view Alice shows her 3 triaged assets and Bella her 2, and Cara is no option. Cara's count is
-     * grouped, "1,840". The panel's People field requests its options with the form's `view` and `triaged`.
+     * By default Alice shows 2 assets and Bella, whose search finds nothing, is not an option. With `triaged=true` Alice shows 5
+     * and Bella 2. With the Triage view Alice shows her 3 triaged assets and Bella her 2, and Cara is not an option. Cara's count
+     * is grouped, "1,840". The panel's People field requests its options with the form's `view` and `triaged`.
      *
      * Edge cases:
      *
-     * `triaged=false` reads as the default does. A value that is no boolean is a 400, and so is `triaged=false` with the Triage
-     * view; `triaged=true` with it changes nothing.
+     * `triaged=false` reads as the default does. A non-boolean value is a 400, and so is `triaged=false` with the Triage view;
+     * `triaged=true` with it changes nothing.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -340,9 +340,10 @@ import altitude.core.models.Repository
      *
      * Edge cases:
      *
-     * A view that is neither (the Trash's) reads as none does. A `triaged` that is no boolean is a 400, and so is `triaged=false`
-     * with the Triage view; `triaged=true` with it changes nothing. Text naming a folder or a Location offers it only where it is
-     * offered, and an empty one nowhere. A folder and a Location that are no option keep their chips in the panel's form.
+     * Any other view (the Trash's) is treated like no view. A non-boolean `triaged` is a 400, and so is `triaged=false` with the
+     * Triage view; `triaged=true` with it changes nothing. Text naming a folder or a Location offers it only in the scopes that
+     * offer it without text, and an empty one nowhere. A folder and a Location that are not options keep their chips in the
+     * panel's form.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -376,7 +377,7 @@ import altitude.core.models.Repository
         }
         val triage = Map(fields.VIEW -> Const.Search.View.TRIAGE)
 
-        /** A pick of Search in: the requests that say it, what they are offered, and text that names something they are not */
+        /** A Search in pick: the requests that express it, the options offered, and text that names something not offered */
         case class Pick(
             requests: List[Map[String, String]],
             folders: List[String],
@@ -453,8 +454,8 @@ import altitude.core.models.Repository
      *
      * Edge cases:
      *
-     * `picksDestination=false` reads as none does, and a value that is no boolean is a 400. A destination asked for with triaged
-     * assets is a 403 for the Guest, as any such request is.
+     * `picksDestination=false` is treated like no `picksDestination`, and a non-boolean value is a 400. A destination asked for
+     * with triaged assets is a 403 for the Guest, as any such request is.
      */
     val repoId = loginAs(AccountType.Guest, Permissions.none)
     val folders = testApp.service.folder
@@ -897,7 +898,7 @@ import altitude.core.models.Repository
      *
      * Edge cases:
      *
-     * The sort, the grouping and the layout are no filter of the panel, so beside a description they are ignored.
+     * The sort, the grouping and the layout are not filters of the panel, so beside a description they are ignored.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

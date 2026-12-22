@@ -26,8 +26,8 @@ import altitude.core.util.JsonCodec
 import altitude.core.util.Util
 
 /**
- * Account management, `UserService`'s writes behind the Users page: the ceiling of a creator who is no Admin, the guards on
- * Admins, and the statements that reach an account's assets in every Library at once
+ * Account management, `UserService`'s writes behind the Users page: the ceiling of a non-Admin creator, the guards on Admins, and
+ * the statements that reach an account's assets in every Library at once
  */
 @DoNotDiscover class AccountManagementTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
@@ -36,7 +36,7 @@ import altitude.core.util.Util
   private def addLibrary(): Repository =
     testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = C.StorageEngineName.FS)
 
-  /** A User or a Guest to create, of random names */
+  /** A User or Guest to create, with random names */
   private def model(accountType: AccountType = AccountType.User): User = testContext.makeUser().copy(accountType = accountType)
 
   private def grantsOf(account: User): Map[String, Permissions] =
@@ -62,7 +62,7 @@ import altitude.core.util.Util
 
   private def version(account: User): Long = testApp.service.accountVersions.current(account.persistedId)
 
-  /** The state an Admin's edit form opens the account over, which its save carries back */
+  /** The account state that an Admin's edit form opens with and sends back on save */
   private def stateOf(account: User): String = users.openForEdit(account.persistedId).state
 
   /** An asset `owner` imported into `library`, the context switched back to the test's first Library */
@@ -93,7 +93,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin and two Libraries; the Admin creates a User with Import and Organize in the first, access alone in the second, the
+     * An Admin and two Libraries; the Admin creates a User with Import and Organize in the first, only access in the second, the
      * Create Libraries flag and a new-Library grant of Import.
      *
      * Assertions:
@@ -131,16 +131,16 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin and a Library; an account with an invalid username, name, email address and password, a User with no Library, and
-     * Users with as many Libraries as the bound and one past it.
+     * Users with the maximum number of Libraries and with one more.
      *
      * Assertions:
      *
-     * The first is refused with an error on each of the four fields; the User with no Library, and the one past the bound, on its
-     * grants. None is stored.
+     * The first is refused with an error on each of the four fields; the User with no Library, and the one over the maximum, on
+     * its grants. None is stored.
      *
      * Edge cases:
      *
-     * An Admin needs no Library, and a User given exactly as many Libraries as the bound is created holding each of them.
+     * An Admin needs no Library, and a User given exactly the maximum number of Libraries is created with all of them.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -173,12 +173,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin, a Library and a User; creates under its email address and its username in other capitals, and an update of a
-     * second User to its username.
+     * An Admin, a Library and a User; accounts created with its email address and its username in different capitalization, and a
+     * second User updated to its username.
      *
      * Assertions:
      *
-     * Each is refused as taken on its field, and the second User keeps its username.
+     * Each is refused on its field as taken, and the second User keeps its username.
      */
     val admin = testContext.persistAdmin()
     val grants = Map(addLibrary().persistedId -> Permissions.none)
@@ -231,13 +231,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A User holding Import, Curate own and Create Users in one Library, Create Guests alone in a second, and nothing in a third.
+     * A User holding Import, Curate own and Create Users in one Library, only Create Guests in a second, and nothing in a third.
      *
      * Assertions:
      *
      * It creates a User with Import in the first Library and a Guest in the second, as their creator. Anything above its ceiling
-     * is a `ForbiddenException` that writes no account: a Permission it does not hold, a type it may not create in that Library,
-     * a Library it holds nothing in or that does not exist, an Admin, or either Admin-only flag.
+     * fails with a `ForbiddenException` and writes no account: a Permission it does not hold, a type it may not create in that
+     * Library, a Library it holds nothing in or that does not exist, an Admin, or either Admin-only flag.
      */
     val creator = testContext.persistUser()
     val (first, second, third) = (addLibrary(), addLibrary(), addLibrary())
@@ -314,8 +314,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The importer record of the first User's three assets, whoever owns them, names the account as it is now, and the owners
-     * stay. The second User's asset keeps its record. The account is stored changed, its version is bumped, and the edit and the
-     * Permissions change are recorded.
+     * stay. The second User's asset keeps its record. The account's changes are stored, its version is bumped, and the edit and
+     * the Permissions change are recorded.
      */
     val admin = testContext.persistAdmin()
     val (first, second) = (addLibrary(), addLibrary())
@@ -392,8 +392,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each of the User's attempts is a `ForbiddenException` and changes nothing. The Admin's own demotion is refused on the
-     * account type, and it stays an Admin.
+     * Each of the User's attempts fails with a `ForbiddenException` and changes nothing. The Admin's own demotion is refused on
+     * the account type, and it stays an Admin.
      */
     val admin = testContext.persistAdmin()
     val otherAdmin = testContext.persistAdmin()
@@ -431,8 +431,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Deactivated, the User cannot log in, has no claims and its version is bumped; reactivated, it logs in again. Both changes
-     * are recorded. The Admin's own deactivation and deletion are each an `IllegalOperationException`, and it stays active.
+     * Once deactivated, the User cannot log in and has no claims, and its version is bumped. Once reactivated, it logs in again.
+     * Both changes are recorded. The Admin's own deactivation and deletion each fail with an `IllegalOperationException`, and it
+     * stays active.
      *
      * Edge cases:
      *
@@ -509,12 +510,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two active Admins and no other; each deactivates the other in its own transaction, the first holding its open until the
+     * Two active Admins and no other; each deactivates the other in its own transaction, and the first stays open until the
      * second waits for it.
      *
      * Assertions:
      *
-     * The second is refused once the first commits, its actor no longer active, and the first Admin is the one active Admin left.
+     * Once the first commits, the second is refused because its actor is no longer active. Only the first Admin remains active.
      */
     // A removal locks the active Admins' rows before it reads the actor among them: on PostgreSQL, without the lock both would
     // read two active Admins and both would commit
@@ -572,13 +573,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two active Admins and no other; each makes the other a User in its own transaction, the first holding its open until the
+     * Two active Admins and no other; each makes the other a User in its own transaction, and the first stays open until the
      * second waits for it.
      *
      * Assertions:
      *
-     * The second is refused once the first commits, its actor no longer an Admin, and the first Admin is the one active Admin
-     * left.
+     * Once the first commits, the second is refused because its actor is no longer an Admin. The first Admin is the only active
+     * Admin left.
      */
     testApp.txManager.withTransaction(update("UPDATE account SET is_active = ? WHERE account_type = 'Admin'", Boolean.box(false)))
     val (admin, otherAdmin) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -600,12 +601,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two active Admins and no other; each deletes the other in its own transaction, the first holding its open until the second
+     * Two active Admins and no other; each deletes the other in its own transaction, and the first stays open until the second
      * waits for it.
      *
      * Assertions:
      *
-     * The second is refused once the first commits, its actor gone, and the first Admin is the one active Admin left.
+     * Once the first commits, the second is refused because its actor is gone. The first Admin is the only active Admin left.
      */
     testApp.txManager.withTransaction(update("UPDATE account SET is_active = ? WHERE account_type = 'Admin'", Boolean.box(false)))
     val (admin, otherAdmin) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -629,8 +630,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The delete is refused once the demotion commits, its actor no longer an Admin, and the first Admin is the one active Admin
-     * left.
+     * Once the demotion commits, the delete is refused because its actor is no longer an Admin. The first Admin is the only
+     * active Admin left.
      */
     testApp.txManager.withTransaction(update("UPDATE account SET is_active = ? WHERE account_type = 'Admin'", Boolean.box(false)))
     val (admin, otherAdmin) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -652,7 +653,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two Admins and a User. The first Admin deactivates the User and holds the transaction open, holding the active Admins'
+     * Two Admins and a User. The first Admin deactivates the User and holds the transaction open, locking the active Admins'
      * rows; meanwhile the second Admin imports an image.
      *
      * Assertions:
@@ -661,8 +662,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * The import share-locks its importer, an Admin, whose row the deactivation holds: a lock that let no foreign key check
-     * through would keep every Admin's imports, Edits and Watch folder edits waiting on any Admin's account write.
+     * The import share-locks its importer, an Admin, whose row the deactivation holds: a lock that blocked foreign key checks
+     * would keep every Admin's imports, Edits and Watch folder edits waiting on any Admin's account write.
      */
     assume(testApp.dataSourceType == C.DbEngineName.POSTGRES)
     val (admin, importer) = (testContext.persistAdmin(), testContext.persistAdmin())
@@ -708,8 +709,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Its plan reads `asset_importer` on both engines, so a rename seeks the account's assets in every Library rather than scan
-     * them all under the account's lock: on PostgreSQL the statement compares the importer ID under the index's own collation.
+     * Its plan reads `asset_importer` on both engines, so a rename seeks the account's assets in every Library rather than
+     * scanning them all under the account's lock: on PostgreSQL the statement compares the importer ID under the index's own
+     * collation.
      */
     val account = testContext.persistUser()
     testContext.persistAsset(user = Some(account))
@@ -726,7 +728,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin, and a User who imported ten images. A third transaction holds the image of the lowest ID; then a recycle of all
+     * An Admin, and a User who imported ten images. A third transaction holds the image with the lowest ID; then a recycle of all
      * ten starts and waits on it; then the Admin's rename of the User starts, which rewrites the ten importer records, and waits;
      * then the image is let go (`whileHolding`).
      *
@@ -736,9 +738,9 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * A rewrite that locks the images in the order its scan reaches them would hold some of a higher ID while waiting on the
-     * lowest, which the recycle, locking in ID order, holds while it waits on them: a deadlock PostgreSQL ends by failing one of
-     * them. Unless the scan happens to reach the lowest first, which ten images make unlikely.
+     * A rewrite that locks the images in the order its scan reaches them would hold some with higher IDs while waiting on the
+     * lowest, which the recycle, locking in ID order, holds while it waits on them: a deadlock, which PostgreSQL ends by failing
+     * one of them. Only a scan that reaches the lowest ID first would avoid it, which ten images make unlikely.
      */
     assume(testApp.dataSourceType == C.DbEngineName.POSTGRES)
     val admin = testContext.persistAdmin()
@@ -763,12 +765,12 @@ import altitude.core.util.Util
      * Setup:
      *
      * Two Admins, a Library, and a User holding Import there. Both Admins open the User's edit form; the second saves it with
-     * Organize added, then the first saves it renamed.
+     * Organize added, then the first saves it with a new name.
      *
      * Assertions:
      *
-     * The first Admin's save is refused as changed meanwhile and writes nothing: the User keeps its name and the second Admin's
-     * grant. Saved from a form opened afterwards, the rename goes through.
+     * The first Admin's save is refused because the account changed meanwhile, and writes nothing: the User keeps its name and
+     * the second Admin's grant. The rename succeeds from a form opened afterwards.
      */
     val admin = testContext.persistAdmin()
     val otherAdmin = testContext.persistAdmin()
@@ -800,7 +802,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The save is refused as changed meanwhile, and the User keeps the new Library's grant.
+     * The save is refused because the account changed meanwhile, and the User keeps the new Library's grant.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -829,7 +831,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The User's create is a `ForbiddenException` and writes no account.
+     * The User's create fails with a `ForbiddenException` and writes no account.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -856,8 +858,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The User's create is a `ForbiddenException` and writes no account. The Admin's account with the switch off is stored with
-     * no new-Library Permissions; the one with it on keeps Import.
+     * The User's create fails with a `ForbiddenException` and writes no account. The Admin's account with the switch off is
+     * stored with no new-Library Permissions; the one with it on keeps Import.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -921,7 +923,7 @@ import altitude.core.util.Util
      *
      * The wrong current password is refused on its field and recorded as a failed change with the client IP; the short one is
      * refused on the new field; neither changes the password. After the valid change only the new password logs in, the earlier
-     * token is refused, and a token minted from claims built now, as the changing session's is, holds.
+     * token is refused, and a token minted from the current claims, as the changing session's is, is valid.
      */
     val admin = testContext.persistAdmin()
     val user = users.create(admin.persistedId, model(), "password 1", Map(addLibrary().persistedId -> Permissions.none))
@@ -958,7 +960,7 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin, two Libraries, and a User holding Create Users in the first alone; the User creates an account with access to the
+     * An Admin, two Libraries, and a User holding Create Users only in the first; the User creates an account with access to the
      * first, which the Admin also grants the second; the Admin creates an account of its own.
      *
      * Assertions:

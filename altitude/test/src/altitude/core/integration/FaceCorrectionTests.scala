@@ -56,7 +56,7 @@ import altitude.core.service.PersonService.FaceTarget
 
   private def personExists(personId: String): Boolean = Try(getPerson(personId)).isSuccess
 
-  /** Whether the Face's four images are in the file store; a Face with some of them is a failure of its own */
+  /** Whether the Face's four images are in the file store; a Face with only some of them fails the test */
   private def hasFiles(faceId: String): Boolean = {
     val store = testApp.service.fileStore
     val present = List(
@@ -660,7 +660,7 @@ import altitude.core.service.PersonService.FaceTarget
      * Assertions:
      *
      * Naming them "Andreea" through one Face names the same Person, name key included, and all three Faces stay theirs. The
-     * answer holds the Face and the Person before and after.
+     * result holds the Face and the Person before and after.
      */
     val p = person()
     val assets = List.fill(3)(testContext.persistAsset())
@@ -757,7 +757,7 @@ import altitude.core.service.PersonService.FaceTarget
      * Assertions:
      *
      * Merging the Person into Andrei through one Face merges them away and gives Andrei every Face, counting five; he keeps his
-     * name and stays hidden. The answer holds the Face, the Person before and Andrei after.
+     * name and stays hidden. The result holds the Face, the Person before and Andrei after.
      */
     val source = person()
     val sourceAssets = List.fill(3)(testContext.persistAsset())
@@ -1011,16 +1011,16 @@ import altitude.core.service.PersonService.FaceTarget
      * Setup:
      *
      * A Person with no name with three Faces, and Tom and Andrei with a Face each. A move of one Face to Tom holds its
-     * transaction until a name of the Person through that Face waits; then the same with another Face and a merge into Andrei.
+     * transaction until naming the Person through that Face waits; then the same with another Face and a merge into Andrei.
      *
      * Assertions:
      *
-     * The name and the merge are not found, as the Face is Tom's by then: the Person keeps no name, stays live with their last
+     * The naming and the merge are not found, as the Face is Tom's by then: the Person keeps no name, stays live with their last
      * Face, and Andrei counts one asset.
      *
      * Edge cases:
      *
-     * Without the people's lock before the Face is re-read, the name or merge would act through a Face no longer theirs.
+     * Without the people's lock before the Face is re-read, the naming or merge would act through a Face no longer theirs.
      */
     val p = person()
     val named = face(p, testContext.persistAsset())

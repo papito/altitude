@@ -24,9 +24,9 @@ import altitude.core.service.scan.Losses
 import altitude.core.service.scan.Losses.Decision
 
 /**
- * What is decided on files that are gone from an External folder's directory, from what is remembered of it and a walk of it
- * alone. The originals of a test are in "Photos", 100 of them where it names no number, and were found a month before. In each
- * test the walk began at `now`, and a file that is gone was so since long enough to be taken for gone, unless the test says when.
+ * What is decided about files that are gone from an External folder's directory, only from what is remembered of it and a walk of
+ * it. A test's originals are in "Photos", 100 of them unless it gives a number, and were found a month before. In each test the
+ * walk began at `now`, and a file that is gone has been so for long enough to be taken for gone, unless the test says when.
  */
 @DoNotDiscover class LossesTests extends funsuite.AnyFunSuite with TestFocus {
   private val C = Const.ExternalFolder
@@ -114,7 +114,7 @@ import altitude.core.service.scan.Losses.Decision
     )
 
   extension (file: ExternalFile)
-    /** The file there with another content, as a scan found at that time and has read, or not read yet with none */
+    /** The file with another content, `to`, that a scan found at that time, or has not read yet where `to` is none */
     private def changed(
         at: LocalDateTime = sinceAWhile,
         to: Option[String] = Some("new"),
@@ -159,12 +159,12 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 5 originals of which 3 are gone, and 40 that were found by the scan that missed those, as of another volume at the path,
-     * and have been imported since. Then 40 that were found before.
+     * 5 originals of which 3 are gone, and 40 that the scan that missed those found, as on another volume at the path, and that
+     * have been imported since. Then the 40 were found before.
      *
      * Assertions:
      *
-     * The three are most of those there were, so they are held. With the 40 that were there they are removed.
+     * The three are most of those there were, so they are held. With the 40 found before, they are removed.
      */
     val three = originals(5).without(3)
     def more(foundAt: LocalDateTime) = (101 to 140).toList.map(original).map(_.copy(createdAt = Some(foundAt)))
@@ -183,8 +183,8 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Assertions:
      *
-     * 49 are forgotten, and 50 held, and so are 30 of each. None of the assets is named where the text files alone are gone. Of
-     * the 10 originals 5 are removed, and 6 are held: they are few of all files, and most of the assets.
+     * 49 are forgotten, 50 are held, and so are 30 of each. No asset is named where only text files are gone. Of the 10 originals
+     * 5 are removed and 6 are held: they are few of all the files, but most of the assets.
      */
     val texts = (1 to 200).toList.map(n => other(s"$n.txt", size = 5000L + n, Final).copy(checksum = Some(s"text $n")))
 
@@ -201,13 +201,13 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * Originals that are gone for a moment less than the rest; 20 that are gone for long enough, beside 10 and beside 30 that
+     * Originals that have been gone for a moment less than the rest period; 20 gone for long enough, beside 10 and beside 30 that
      * went a moment ago.
      *
      * Assertions:
      *
-     * The first are left alone. The 20 are removed beside the 10, which are not, and wait beside the 30, with which they are as
-     * many as the limit.
+     * The first are left alone. The 20 are removed beside the 10, which are not, and wait beside the 30, with which they reach
+     * the limit.
      */
     losses(originals().without(3, since = sinceAWhile.plusSeconds(1))).decision shouldBe Decision.Wait
 
@@ -222,8 +222,8 @@ import altitude.core.service.scan.Losses.Decision
      * Setup:
      *
      * An original is gone, and one file is there whose content is not known: new to the walk, not read yet, to be retried, an
-     * original that changed and was not read, or one that cannot be read, since the original went or since long; each of the size
-     * of the original, or at its path but for case.
+     * original that changed and was not read, or one that cannot be read, found since the original went or long before. Each has
+     * the original's size, or its path in another case.
      *
      * Assertions:
      *
@@ -231,12 +231,13 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Edge cases:
      *
-     * So it is with a file that has the content, or has the size and was not read, and of which the walk cannot tell this time.
+     * The same holds for a file that has the content, or has the size and was not read, when the walk cannot tell whether it is
+     * still there.
      *
-     * A file of another size and path is none of them, and neither is one whose content is known. Beside each of these the asset
-     * is removed at once.
+     * A file of another size and path is no possible match, and neither is one known to have other content. Beside either, the
+     * asset is removed at once.
      *
-     * What is gone and no asset's has nothing to lose, so it is forgotten whatever is there.
+     * A missing file that is no asset's has nothing to lose, so it is forgotten whatever is there.
      */
     val (size, path) = (original(1).sizeBytes, original(1).relPath)
     val doubts = List[(String, List[ExternalFile], List[Found])](
@@ -284,12 +285,14 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Assertions:
      *
-     * The three are held whether nothing is mounted there or something that has none of them, and so are the two where nothing
-     * is, as then the third was found elsewhere. Where the volume has the third, the two were deleted from it and are removed.
+     * The three are held whether nothing is mounted there or a volume that has none of them. The two are held where nothing is
+     * mounted, as the third was then found elsewhere. Where the volume has the third, the two were deleted from it and are
+     * removed.
      *
      * Edge cases:
      *
-     * A file that was found on the volume since tells nothing: it may be another one's. The one that is mounted over is held.
+     * A file found on the volume since then proves nothing: the volume may be another one. The original that is mounted over is
+     * held.
      */
     val onUsb = (201 to 203).toList.map(original).map(file => file.copy(relPath = s"usb/${file.relPath}", volume = Some("usb")))
 
@@ -309,18 +312,17 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 100 originals, of which 49 and 50 have another content now, or 30 while 20 others are gone.
+     * 100 originals, of which 49, then 50 have another content now, or 30 while 20 others are gone.
      *
      * Assertions:
      *
-     * 49 are not held. 50 are, and the 20 with the 30. Once an Admin has said that those which changed by then are to be taken as
-     * they are, none is held, and the 20 are removed.
+     * 49 are not held. 50 are, and the 20 with the 30. Once an Admin has accepted the changed ones as they are, none is held, and
+     * the 20 are removed.
      *
      * Edge cases:
      *
-     * Ones that were accepted with another content than they have now are held, and so are those that were accepted and are not
-     * read yet with what they have now: those hold nothing, but nothing is removed beside as many. One that was given up counts
-     * for nothing, as nothing is done with it.
+     * Accepted ones whose content has changed again are held. Accepted ones whose new content is not read yet are not held, but
+     * while there are that many, nothing is removed. Ones that were given up do not count, as nothing is done with them.
      */
     def changed(count: Int, to: Option[String] = Some("new")) = originals().takeRight(count).map(_.changed(to = to))
     def rest(count: Int) = originals().dropRight(count)
@@ -347,14 +349,14 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 100 originals, each with other metadata alone, as a program that writes tags leaves a library. Then 60 of them so, while
-     * the other 40 have another picture; and all of them so while 49 other files are gone, or 60 were held before.
+     * 100 originals with only their metadata changed, as by a program that writes tags. Then only 60 of them, while the other 40
+     * have another picture; and all of them while 49 other files are gone, or 60 were held before.
      *
      * Assertions:
      *
-     * None is held, and the assets of all are to be refreshed. The 40 with another picture are as many as if they were alone:
-     * below the limit and not most, so they are refreshed too, and with 10 more they are held. What is gone beside them is
-     * removed or held as without them, and they are refreshed either way.
+     * None is held, and the assets of all are to be refreshed. The 40 with another picture count as if they were alone: below the
+     * limit and not most, so they are refreshed too, and with 10 more they are held. Missing files are removed or held as usual,
+     * and the changed ones are refreshed either way.
      */
     def samePicture(files: List[ExternalFile]) =
       files.map(file => file.changed(at = now, to = Some(s"new $file"), isSamePicture = true))
@@ -381,19 +383,18 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 100 originals, one of which has another picture now. In each case one thing more is so: it was not read yet; it failed all
-     * of its attempts; another asset has its content; 49 other files are gone; or the External folder is on a Removal hold. Then
-     * a file is there that was found since, has the size of the old content and was not read yet.
+     * 100 originals, one of which has another picture now. In each further case one thing is added: it was not read yet; it
+     * failed all of its attempts; another asset has its content; 49 other files are gone; or the External folder is on a Removal
+     * hold. Then there is also a file that was found since, has the size of the old content and was not read yet.
      *
      * Assertions:
      *
-     * Alone it is refreshed. It is not in any of the other cases, but on a hold once an Admin has said that it is to be taken as
-     * it is. While a file that may be what it was is not read, it waits, for a day at most; one that was there before holds
-     * nothing up.
+     * Alone it is refreshed. In the other cases it is not, except on a hold once an Admin has accepted it as it is. While a file
+     * that may have its old content is not read, it waits, for a day at most; one that was there before holds nothing up.
      *
      * Edge cases:
      *
-     * Of three files that have one content now, the first by its path alone is refreshed.
+     * Of three files that have the same content now, only the first by path is refreshed.
      */
     def one(isSamePicture: Option[Boolean] = Some(false), attempts: Int = 0, at: LocalDateTime = sinceAWhile) =
       original(100)
@@ -431,20 +432,20 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 100 originals after an edit of the path. One of them is gone, since a while or just now; or one has another picture now; or
-     * one is the same picture with other metadata, alone or beside one that is gone; or the walk cannot tell of one.
+     * 100 originals after an edit of the path. One of them is gone, for a while or only just now; or one has another picture now;
+     * or one is the same picture with other metadata, alone or beside one that is gone; or the walk cannot tell about one.
      *
      * Assertions:
      *
-     * The directory is whole where every original is there with its picture, and then all goes as after no edit: a file that is
-     * no asset's and is gone is forgotten. It is not whole in any other case. The one that is gone for a while is held and so is
-     * the one with another picture, and one that is gone just now removes nothing. No asset is refreshed from such a directory,
-     * also not for metadata, but where an Admin has said that the file is to be taken as it is.
+     * The directory is whole where every original is there with its picture, and then everything goes as without an edit: a
+     * missing file that is no asset's is forgotten. It is not whole in any other case. The one gone for a while is held, as is
+     * the one with another picture, and one gone only just now removes nothing. No asset is refreshed from such a directory, not
+     * even for metadata, unless an Admin has accepted the file as it is.
      *
      * Edge cases:
      *
-     * One that was given up says nothing, as long as it is there. Where no file is an original, or each was given up, all the
-     * others have to be there.
+     * An original that was given up says nothing, as long as it is there. Where no file is an original, or each was given up, all
+     * the others have to be there.
      */
     def changed(isSamePicture: Boolean) = original(100).changed(isSamePicture = isSamePicture)
     val rest = originals().dropRight(1)
@@ -489,13 +490,13 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Assertions:
      *
-     * Nothing is removed for that, and no asset is refreshed, as a content has one asset. Up to 49 are to be taken as they are,
-     * and count no more with what changes after. With 50 an Admin is asked, and nothing is settled until then.
+     * Nothing is removed for that, and no asset is refreshed, as each content has only one asset. Up to 49 are accepted as they
+     * are, and no longer count with later changes. With 50 an Admin is asked, and nothing is settled until then.
      *
      * Edge cases:
      *
      * Nothing is settled either on a hold, on a path that is not proven, or where the volume that had the file may be away. One
-     * that was settled is refreshed once its content is no other asset's any more.
+     * that was settled is refreshed once no other asset has its content.
      */
     def copies(count: Int) = originals().take(count).map(file => file.changed(to = Some(s"copied ${file.relPath}")))
     def rest(count: Int) = originals().drop(count)
@@ -528,8 +529,8 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Edge cases:
      *
-     * So it stays though one of them is rewritten once more, and though a file of the other volume has been found since the first
-     * of them changed: it is no evidence of the one that was there before. One with the same picture is refreshed all the same.
+     * That holds even if one of them is rewritten again and a file of the other volume has been found since the first of them
+     * changed: it is no evidence of the volume that was there before. One with the same picture is still refreshed.
      */
     val usb = (201 to 204).toList.map(original).map(file => file.copy(relPath = s"usb/${file.relPath}", volume = Some("usb")))
     val edited = usb.take(3).map(file => file.changed(to = Some(s"new $file")))
@@ -552,18 +553,19 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 160 originals, 10 of which are gone, where the scans of the last day removed 39, 40 and none. Then 4 of 14, where they
-     * removed 6, which were found at the same time; and 5 where they removed as many.
+     * 160 originals, 10 of which are gone, where the scans of the last day removed 39, 40 and none. Then 4 of 14 are gone, where
+     * they removed 6 that were found at the same time; and 5 are, where they removed as many.
      *
      * Assertions:
      *
-     * With 39 the 10 are removed, with 40 they are as many as the limit and held. The 4 and the 6 are half of the 20 there were,
-     * and are removed; with 5 they are more, and held.
+     * With 39 the 10 are removed; with 40 they reach the limit and are held. The 4 and the 6 are half of the 20 there were, so
+     * the 4 are removed; the 5 and the 6 are more than half, so the 5 are held.
      *
      * Edge cases:
      *
-     * Files that came since the first of those removed went are not among those there were. Originals with another picture alone
-     * are no removal, so what was removed counts for nothing with them. The files that were no asset's count by themselves.
+     * Files that came after the first of the removed ones went do not count among those there were. Originals that only have
+     * another picture are no removals, so earlier removals do not count with them. The files that were no asset's count by
+     * themselves.
      */
     def lately(assets: Int, files: Int = 0, since: LocalDateTime = sinceADay) =
       Removals(assets, assets + files, Some(since))
@@ -590,8 +592,8 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * An original that is gone for an hour, and that may have been at another path until a moment ago, or until as long ago as a
-     * file rests.
+     * An original that has been gone for an hour, but may have been at another path until a moment ago, or until a rest period
+     * ago.
      *
      * Assertions:
      *
@@ -599,7 +601,7 @@ import altitude.core.service.scan.Losses.Decision
      *
      * Edge cases:
      *
-     * Where a file that is not read yet may be it, and changes before every scan, an Admin is asked once it is gone for a day.
+     * Where an unread file may be it but changes before every scan, an Admin is asked once the original has been gone for a day.
      */
     def maybeSeen(at: LocalDateTime, since: LocalDateTime = now.minusHours(1), more: List[ExternalFile] = Nil) =
       losses(originals().without(1, since).map(file => file.copy(maybeSeenAt = file.goneAt.map(_ => at))) ::: more)
@@ -617,21 +619,23 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * Two originals are gone, one for an hour and one for a while, and a directory cannot be listed. It was found so before the
-     * first of them went, between the two, with the second, or after both.
+     * Two originals are gone, one for an hour and one for a while, and a directory cannot be listed. It was found closed before
+     * the first of them went, between the two, with the second, or after both.
      *
      * Assertions:
      *
-     * Found so before a file went, it keeps the asset of none. Found so since, it does: the first's where it was found between
-     * the two, and both where it was found with the second or after. An Admin is asked once such a file was gone for a day.
+     * Found closed before both went, it keeps no asset. Found closed after a file went, it keeps that file's asset: the first's
+     * where it was between the two, and both where it was with the second or after. An Admin is asked once such a file has been
+     * gone for a day.
      *
      * Edge cases:
      *
-     * Another original that went as the directory was found so had been overwritten with the content of the first. So that may be
-     * there by the other one, though its own file went later, and the assets of both stay.
+     * Another original, which went as the directory was found closed, had been overwritten with the content of the first. So the
+     * directory may hold that content through the other file, though the first's own file went later, and the assets of both
+     * stay.
      *
-     * Where as many are gone as an Admin is asked of, they are at once. On a hold, an Admin's removal leaves such a file for a
-     * day from when the directory was found so.
+     * Where enough files are gone for an Admin to be asked, the Admin is asked at once. On a hold, an Admin's removal leaves such
+     * a file for a day after the directory was found closed.
      */
     val both = originals().without(1, since = now.minusHours(1)) match {
       case first :: second :: rest => first :: second.copy(goneAt = Some(sinceAWhile)) :: rest
@@ -660,13 +664,14 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * An External folder on hold since an hour, with 60 files gone by then; then with one of them left; then with one whose
-     * directory cannot be listed now. Another file went a while ago, and one a moment ago.
+     * An External folder that has been on hold for an hour, with 60 files gone by then; then with only one still gone; then with
+     * one whose directory cannot be listed now. Another file went a while ago, and one a moment ago.
      *
      * Assertions:
      *
-     * The hold stays with one file as with 60, and the one that cannot be told of. It takes in the file that went a while ago,
-     * not the other. With none of its files gone any more it is over, and the file that went a while ago is removed as ever.
+     * The hold stays with one file as with 60, and with the one whose directory cannot be listed. It takes in the file that went
+     * a while ago, not the other. Once none of its files is gone, it is over, and the file that went a while ago is removed as
+     * usual.
      */
     val held = now.minusHours(1)
     val later = originals().drop(90).without(1) ::: Nil
@@ -692,16 +697,16 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * An External folder on hold with 60 files gone. Then it cannot be told of their directory; a file of the size of one was
-     * found an hour ago and cannot be read; it was found two days ago; it was there for two days and changed an hour ago; the
+     * An External folder on hold with 60 files gone. Then the walk cannot tell about their directory; a file of the size of one
+     * was found an hour ago and cannot be read; it was found two days ago; it was there for two days and changed an hour ago; the
      * walk finds one of that size for the first time; one was found two days ago and no scan has run since that could read it;
-     * and the content of one is found elsewhere, for two days.
+     * and the content of one has been elsewhere for two days.
      *
      * Assertions:
      *
-     * Alone each can be removed, and so it can beside the file that could not be read for two days, as no scan is going to tell
-     * what it has. In each other case the one of the 60 stays, with the reason, and the others can be removed, but where it
-     * cannot be told of their directory.
+     * Alone each can be removed, even beside the file that could not be read for two days, as no scan is going to tell what it
+     * has. In each other case the one of the 60 stays, with the reason, and the others can be removed, except where the walk
+     * cannot tell about their directory.
      */
     val memory = originals().without(60)
     def kept(more: List[ExternalFile] = Nil, new_ : List[Found] = Nil, unlisted: Set[String] = Set.empty): List[String] = {
@@ -760,25 +765,24 @@ import altitude.core.service.scan.Losses.Decision
      * another picture. Then 10 originals, of which 6 are gone, or 5 and the scans removed 3 files with 2 assets, without other
      * files and with 40 of those. Then one is gone, or has another picture, after an edit of the path; and two are gone that were
      * on a volume mounted at "Photos/Card", with nothing else on it, with a file on it that was there before they went, with one
-     * that came after, and with the volume not mounted. Last, one alone is gone, or has another picture, with nothing of all
-     * that, as where the rest of a hold was decided on: beside files that may be it and files that cannot, and with a directory
-     * that could not be looked into since it went, or long before.
+     * that came after, and with the volume not mounted. Last, only one is gone, or has another picture, and none of the above
+     * applies, as where the rest of a hold was decided on: beside files that may be it and files that cannot, and with a
+     * directory that has been closed since it went, or since long before.
      *
      * Assertions:
      *
-     * The first three are as many as the limit. Of the 10 originals more than half of the files are lost, and beside the other
-     * files more than half of the originals alone. Each rule says how many removals it counted: files, or the assets of the
-     * originals. After the edit the reason is the path. The two on the volume are gone with it where nothing that was there
-     * before is left, so also beside the file that came later, and where it is not mounted whatever is left. The last has no
-     * reason, and only waits for the Admin. It is in doubt where a file is there that may be it: one that was not read and has
-     * its size or its name in another case, or one with its content; or where it may be in the directory that cannot be looked
-     * into.
+     * The first three reach the limit. Of the 10 originals more than half of the files are lost, and beside the other files more
+     * than half of the originals alone. Each rule says how many removals it counted: files, or the assets of the originals. After
+     * the edit the reason is the path. The two on the volume count as gone with it where nothing that was there before is left,
+     * even beside the file that came later, and, where it is not mounted, whatever is left. The last has no reason, and only
+     * waits for the Admin. It is in doubt where a file is there that may be it: one that was not read and has its size or its
+     * name in another case, or one with its content; or where it may be in the directory that has been closed since.
      *
      * Edge cases:
      *
-     * All that holds is told: many files that are gone from a bare volume after an edit of the path have three reasons. Files
-     * that have another picture count no removal, as with none that is gone the rules count none. Whatever the scans would hold
-     * has a reason.
+     * Every reason that applies is given: many files gone from a bare volume after an edit of the path have three. Files that
+     * have another picture count no removals, as the rules count none when no file is gone. Whatever the scans would hold has a
+     * reason.
      */
     def reasons(
         memory: List[ExternalFile],
@@ -847,14 +851,14 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * 100 originals with a removal limit of 50. One is gone, or has another picture, where a volume is mounted over its directory
-     * now that has no file which is remembered; then where one is mounted in the directory of a volume that had the file. Last,
-     * one is gone for a day, while 60 others have changed and were not read yet, or 59 have and one went a moment ago.
+     * 100 originals with a removal limit of 50. One is gone, or has another picture, where a volume with no remembered file is
+     * now mounted over its directory; then where one is mounted in the directory of a volume that had the file. Last, one has
+     * been gone for a day, while 60 others have changed and were not read yet, or 59 have and one went a moment ago.
      *
      * Assertions:
      *
      * The scans hold each of these. The reason is the volume over the file, by the directory that it is mounted at, and for the
-     * last how many files there are beside those on hold of which nobody knows yet.
+     * last the number of files beside those on hold whose status is not known yet.
      *
      * Edge cases:
      *
@@ -885,26 +889,26 @@ import altitude.core.service.scan.Losses.Decision
     /**
      * Setup:
      *
-     * Four originals that are there, found a month ago, and the file of a Recoverable asset, removed a day after, which is
-     * remembered no more: one of the five, in "Photos", or on a volume mounted at "usb" with the others. Then a volume that is
-     * mounted over it since, a directory that cannot be listed, or a file that is not read, by the size of the asset's content or
-     * by its file name.
+     * Four originals that are there, found a month ago, and the file of a Recoverable asset, removed a day after, which is no
+     * longer remembered: one of the five, in "Photos", or on a volume mounted at "usb" with the others. Then a volume mounted
+     * over it since, a directory that cannot be listed, or an unread file with the size of the asset's content or with its file
+     * name.
      *
      * Assertions:
      *
-     * Nothing holds the window open but where the file may be there unseen, or about to bring the asset back: its volume has none
-     * of the files it had, none is mounted where it was, or another one is mounted over it; a directory found closed since the
-     * removal may have it; a file that has its content, which no asset has, is to be read again, as a copy of an asset gone since
-     * is, or one whose import failed, and so is a file of its name, which may have its picture, whose content no asset has; or a
-     * file of its size or name is to be read, or was found within a day.
+     * The window is held open only where the file may be there unseen, or about to bring the asset back. Its volume has none of
+     * the files it had or is not mounted, or another one is mounted over the file. A directory found closed since the removal may
+     * have it. A file with its content, which no asset has, is to be read again, such as a copy of an asset gone since or one
+     * whose import failed; so is a file of its name, which may have its picture and whose content no asset has. Or a file of its
+     * size or name is to be read, or was found within a day.
      *
      * Edge cases:
      *
-     * A file of the volume that went away with it and came back counts as one it had. A directory closed since before the removal
-     * says nothing, and nor does a file of its size whose content is known, nor one that is not to be read and was found long
-     * ago, nor a copy whose content another asset has, which brings nothing back, nor a file of its content that is out of
-     * attempts. Nor does a file of its name whose content another asset has, or where another has the content that the asset was
-     * made from: either keeps the asset from coming back.
+     * A file that went away and came back with the volume counts as one it had. None of these says anything: a directory closed
+     * since before the removal; a file of its size whose content is known, or that is not to be read and was found long ago; a
+     * copy whose content another asset has, which brings nothing back; a file of its content that is out of attempts; and a file
+     * of its name where another asset has that file's content or the content that the asset was made from, as either keeps the
+     * asset from coming back.
      */
     val removedAt = aMonthAgo.plusDays(1)
     def lostAt(relPath: String, volume: Option[String] = None): ExternalFile =

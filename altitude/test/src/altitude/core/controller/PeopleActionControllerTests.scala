@@ -136,9 +136,9 @@ import altitude.core.models.Person
      * Assertions:
      *
      * Asked with the Face, the list opens with the Suggested group, adam then Zoe, marked suggested under the group's heading,
-     * then the rest in their order: Mia and the other unnamed Person. No Person is listed twice, and the Face's own Person is no
-     * option. Asked without a Face, the list holds every live Person, the Face's own among them, with no group and no suggested
-     * mark. An unknown Face is a 404.
+     * then the rest in their order: Mia and the other unnamed Person. No Person is listed twice, and the Face's own Person is not
+     * an option. Asked without a Face, the list holds every live Person, the Face's own among them, with no group and no
+     * suggested mark. An unknown Face is a 404.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -417,7 +417,7 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * No `pane` means the Main pane. A `pane` that is no pane is a 400 for the value, not for an unknown parameter.
+     * No `pane` means the Main pane. An unknown `pane` is a 400 for the value, not for an unknown parameter.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -522,8 +522,8 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * With no `pane`, as the results title asks, it names no control to return focus to and its form sends no pane. A `pane` that
-     * is no pane is a 400.
+     * With no `pane`, as the results title asks, it names no control to return focus to and its form sends no pane. An unknown
+     * `pane` is a 400.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -903,7 +903,7 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * A `pane` that is no pane is a 400 for the value, not for an unknown parameter.
+     * An unknown `pane` is a 400 for the value, not for an unknown parameter.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -983,7 +983,7 @@ import altitude.core.models.Person
      *
      * Edge cases:
      *
-     * A `keepNameOf` of Sam, who is neither person, or one that is no text, is a 400, and both people stay as they were.
+     * A `keepNameOf` of Sam, who is neither person, or a non-text one is a 400, and both people stay unchanged.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId

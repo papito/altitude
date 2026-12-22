@@ -54,7 +54,7 @@ trait WatchedDirectories extends ServerDirectories {
   protected def settle(watchFolder: WatchFolder): Unit =
     eventually(testContext.isWatchFolderWorking(watchFolder.persistedId) shouldBe false)
 
-  /** One scan, settled, then the rest of the files it has not read yet let pass, so the next scan may read them */
+  /** One settled scan, after which the files it has not read yet are let rest, so the next scan may read them */
   protected def scanAndSettle(watchFolder: WatchFolder): ScanResult = {
     val result = scan(watchFolder)
     settle(watchFolder)

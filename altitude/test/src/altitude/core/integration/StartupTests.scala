@@ -285,8 +285,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * On a database of its own, since the bundle's is shared by every suite after this one; one engine shows it, the stamp's
-     * check being the same on both.
+     * On a database of its own, since the bundle's is shared by every suite after this one; one engine is enough, as the stamp's
+     * check is the same on both.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
     val testDir = Files.createDirectories(java.nio.file.Paths.get(testApp.config.getString(Const.Conf.TEST_DIR)).toAbsolutePath)
@@ -347,7 +347,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration creates the schema at the current version: an extension's own relations are no other application's tables.
+     * The migration creates the schema at the current version: an extension's own relations do not count as another application's
+     * tables.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val version = testApp.service.system.readMetadata.version

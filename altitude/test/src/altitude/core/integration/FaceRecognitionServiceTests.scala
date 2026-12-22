@@ -207,7 +207,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * Neither the import nor the recycle fails: the new asset has a Face of each of the three, the shared asset is recycled, and
-     * A and B count the new asset alone, C both of theirs.
+     * A and B count only the new asset, and C both of theirs.
      *
      * Edge cases:
      *
@@ -252,8 +252,8 @@ import altitude.core.service.FaceRecognitionService
      *
      * Edge cases:
      *
-     * Once X is found merged away, the import holds A and must lock D, whom the recycle took as the merge let go and who then
-     * waits on A: taking D on top of A would be a deadlock, which giving A back before locking A and D again avoids.
+     * Once X is found merged away, the import holds A and must lock D, which the recycle locked once the merge released it,
+     * before waiting on A. Taking D while holding A would be a deadlock, which releasing A before locking A and D again avoids.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
 
@@ -435,7 +435,7 @@ import altitude.core.service.FaceRecognitionService
      *
      * Edge cases:
      *
-     * A limit of one keeps A's Face alone.
+     * A limit of one keeps only A's Face.
      */
     val asset = testContext.persistAsset()
     val vector = unitVector(9)
@@ -474,7 +474,7 @@ import altitude.core.service.FaceRecognitionService
      *
      * Assertions:
      *
-     * Searched from the first repository, the nearest Faces of others are the other Person's alone; the closer Face of the second
+     * Searched from the first repository, the nearest Faces of others are only the other Person's; the closer Face of the second
      * repository is not seen.
      */
     val vector = unitVector(11)

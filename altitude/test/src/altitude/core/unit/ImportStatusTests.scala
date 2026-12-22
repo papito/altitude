@@ -124,8 +124,8 @@ import altitude.core.models.ImportSource
      *
      * Assertions:
      *
-     * The closed Import shows 5 imported and 1 failed with nothing remaining, titled "6 files": the 18 that never came are
-     * nowhere.
+     * The closed Import shows 5 imported and 1 failed with nothing remaining, titled "6 files": the 18 that never came are not
+     * shown.
      *
      * Edge cases:
      *

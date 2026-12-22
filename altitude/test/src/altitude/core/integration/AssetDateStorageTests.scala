@@ -254,8 +254,8 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
      *
      * Assertions:
      *
-     * The import time read back has no fraction finer than a microsecond on either engine, so both store one value for one
-     * reading, and SQLite's stored text has at most six fractional digits.
+     * The import time read back has no fraction finer than a microsecond on either engine, so both store the same value for the
+     * same reading, and SQLite's stored text has at most six fractional digits.
      */
     val asset = addAssetWithCaptureTime(None)
     asset.createdAt.get.getNano % 1000 shouldBe 0

@@ -27,21 +27,21 @@ import altitude.core.service.scan.ScanPace
 import altitude.core.service.scan.ScanResult
 
 /**
- * The External folders whose directories are watched, in a server whose rounds of scans a test drives, with stand-ins for the
- * system's watches and a time that the test lets pass. What a watch is told by the system is for `TreeWatchTests`, and what
- * becomes of one that fails or hangs for `ExternalWatchersTests`.
+ * External folders whose directories are watched, in a server whose scan rounds the test drives, with stand-ins for the system's
+ * watches and time that the test lets pass. `TreeWatchTests` covers what the system tells a watch, and `ExternalWatchersTests` a
+ * watch that fails or hangs.
  */
 @DoNotDiscover class ExternalFolderWatchTests(override val testApp: Altitude)
   extends IntegrationTestCore
   with ExternalDirectories {
 
-  /** A server with its watches, the scans that it puts off, and the files it reads, each of which `reading` is told of first */
+  /** A server with its watches, the scans that it puts off, and the files it reads, each announced to `reading` first */
   private class Server(reading: Path => Unit = _ => ()) {
     private val watches = mutable.Buffer.empty[StandInWatch]
     private val began = Deadline.now
     private val passed = AtomicLong(0)
 
-    /** Lets the time pass that changes wait by, and that a scan is told to have taken. None passes otherwise */
+    /** Advances the clock that times the wait of changes and the length of scans. It does not advance otherwise */
     def pass(time: FiniteDuration): Unit = passed.addAndGet(time.toNanos): Unit
 
     val (service, putOff) = scheduling(
@@ -60,7 +60,7 @@ import altitude.core.service.scan.ScanResult
       }
     )
 
-    /** The directories that are watched now, each as often as it is */
+    /** The directories that are watched now, each listed once per watch */
     def watched: List[Path] = watches.synchronized(watches.toList).filterNot(_.isClosed).map(_.root).sorted
 
     /** The one watch there is of the directory */
@@ -69,14 +69,14 @@ import altitude.core.service.scan.ScanResult
       watch
     }
 
-    /** One scan, up to its last file's offer, after which the directory is watched, or is not any more */
+    /** One scan, until its last file is offered, after which the directory is watched, or no longer is */
     def scanned(externalFolder: ExternalFolder): ScanResult = {
       val result = scan(externalFolder, service = service)
       settle(externalFolder)
       result
     }
 
-    /** Lets the time pass that the one thing which is put off waits for, and does it */
+    /** Lets the wait of the one task that is put off pass, and runs it */
     def next(): FiniteDuration = {
       eventually(putOff.synchronized(putOff should have size 1))
       val (after, work) = putOff.synchronized(putOff.remove(0))
@@ -91,11 +91,11 @@ import altitude.core.service.scan.ScanResult
       testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false
     }
 
-    /** The watch of the directory, once it has begun and the scan that its beginning asks for has ended. Nothing is put off then */
+    /** The watch of the directory, once it has begun and the scan its start requests has ended. Nothing is then put off */
     def watching(externalFolder: ExternalFolder): StandInWatch = {
       val watch = watchOf(Path.of(externalFolder.path))
       eventually(watch.hasBegun shouldBe true)
-      // That it takes long to begin, and that another has its turn then
+      // Drops the time limit on beginning, after which another watch has its turn
       putOff.synchronized(putOff.clear())
       watch.begins()
       next() shouldBe ScanPace.QUIET
@@ -113,15 +113,16 @@ import altitude.core.service.scan.ScanResult
      *
      * Assertions:
      *
-     * Nothing is watched before the first scan, and after it each of the three has a watch. Then, of one: a pause ends its watch,
-     * and the scan that follows its resume begins another. An edit of the name leaves it, an edit of the path ends it, and the
-     * next scan has the new directory watched. As that directory goes, the scan that finds it unavailable ends the watch, and the
-     * one that finds it back begins one. Its removal ends it for good. The watch of the other Library's goes on all the while.
+     * Nothing is watched before the first scan, and after it each of the three has a watch. Then, for one of them: a pause ends
+     * its watch, and the scan that follows its resume begins another. An edit of the name leaves it, an edit of the path ends it,
+     * and the next scan has the new directory watched. When that directory goes, the scan that finds it unavailable ends the
+     * watch, and the one that finds it back begins one. Its removal ends it for good. The watch of the other Library's External
+     * folder goes on throughout.
      *
      * Edge cases:
      *
-     * A demotion of the owner pauses the External folders that are theirs, in every Library, and ends their watches. One whose
-     * row went with its Library is let go of by the next round. A stop ends what is left, and nothing is watched after it.
+     * A demotion of the owner pauses the External folders that are theirs, in every Library, and ends their watches. The next
+     * round ends the watch of one whose row was deleted with its Library. A stop ends the rest, and nothing is watched after it.
      */
     val server = new Server()
     import server.*
@@ -193,19 +194,19 @@ import altitude.core.service.scan.ScanResult
     /**
      * Setup:
      *
-     * A server with an empty External folder whose directory is watched, and the time that passes as the test lets it. A file is
-     * copied into the directory. While the scan that reads it has not ended, another comes.
+     * A server with an empty External folder whose directory is watched, and a clock that the test advances. A file is copied
+     * into the directory. While the scan that reads it is running, another comes.
      *
      * Assertions:
      *
-     * Two seconds after the change a scan finds the file, and the one that comes after its rest, a little over 5 seconds later,
-     * starts to read it. The change that is told meanwhile is let wait for its turn, 10 seconds after the first. Its scan does
-     * not start beside the one that runs, and starts as soon as that has ended: both files are assets in the end.
+     * Two seconds after the change a scan finds the file, and the one after the file's rest, a little over 5 seconds later,
+     * starts to read it. The change reported meanwhile waits for its turn, 10 seconds after the first. Its scan does not start
+     * beside the running one, but as soon as that has ended: both files are assets in the end.
      *
      * Edge cases:
      *
-     * Many changes that follow on one another put off one scan. The watch itself changes nothing in the directory: only the two
-     * files that the test has written there are in it.
+     * Many changes in a row put off one scan. The watch itself changes nothing in the directory: only the two files that the test
+     * has written there are in it.
      */
     val (isReading, goOn) = (Semaphore(0), Semaphore(0))
     val dir = directory()
@@ -244,16 +245,16 @@ import altitude.core.service.scan.ScanResult
     /**
      * Setup:
      *
-     * A server with an External folder, whose directory cannot be watched as the system has no watches left for it.
+     * A server with an External folder whose directory cannot be watched, as the system has no watches left.
      *
      * Assertions:
      *
-     * What an Admin is told of it has the problem from then on, and it is available: a scan finds the file that came since, as
-     * any does. Paused, it has none.
+     * From then on its status for the Admin includes the problem, and it stays available: a scan still finds a new file. Paused,
+     * it shows no problem.
      *
      * Edge cases:
      *
-     * Before the watch fails nothing is said of it, since nobody can tell whether it will notice a change.
+     * Before the watch fails no problem is shown, since nobody can tell whether it will notice a change.
      */
     val server = new Server()
     import server.*
@@ -281,13 +282,13 @@ import altitude.core.service.scan.ScanResult
      * Setup:
      *
      * A server with two External folders that are watched, where each file takes half a second to read. One has a new file. The
-     * file of the other, which no import takes, was first found days ago and is written to again, as a database is.
+     * file of the other, which no import accepts, was first found days ago and is written to again, as a database is.
      *
      * Assertions:
      *
-     * Once the scans have read them, the next change of either has to wait for its turn. After the new file that is what is left
-     * of the 10 seconds after the scan before it. After the one that is read again it is what is left of 30 times the second that
-     * its reading took, as a file which no import takes is read twice.
+     * Once the scans have read them, the next change of either has to wait for its turn. After the new file, that is the rest of
+     * the 10 seconds since the scan before it. After the file that is read again, it is the rest of 30 times the one second that
+     * reading it took, as a file that no import accepts is read twice.
      */
     val (fresh, busy) = (directory(), directory())
     lazy val server: Server = new Server(reading = {
@@ -306,7 +307,7 @@ import altitude.core.service.scan.ScanResult
     }
     memory(database)("library.db")._1 shouldBe State.Final
 
-    /** How long the change waits that comes once the one before it has led to a scan, and that has read what there is */
+    /** How long a change waits when it comes after the scan for the previous one has read everything */
     def turnOf(externalFolder: ExternalFolder)(write: => Unit): FiniteDuration = {
       scanned(externalFolder)
       val watch = watching(externalFolder)

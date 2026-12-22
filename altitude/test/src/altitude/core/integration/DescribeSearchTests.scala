@@ -175,11 +175,11 @@ object DescribeSearchTests {
   private def cosine(asset: Asset, description: String): Double =
     asset.sceneEmbeddings.siglip2.value.similarity(embeddingOf(description))
 
-  /** The probability, by the model, that an image at `cosine` to a description matches it: what the threshold is compared to */
+  /** The model's probability that an image at `cosine` to a description matches it, which the threshold is compared to */
   private def probabilityAt(cosine: Double): Double =
     1 / (1 + math.exp(-(cosine * SceneModel.SIGLIP2_LOGIT_SCALE + SceneModel.SIGLIP2_LOGIT_BIAS)))
 
-  /** The probability, by the model, that the image matches the description */
+  /** The model's probability that the image matches the description */
   private def probability(asset: Asset, description: String): Double = probabilityAt(cosine(asset, description))
 
   /** A probability as a Setting's text: a plain decimal, never in exponent notation */
@@ -309,7 +309,7 @@ object DescribeSearchTests {
       case (row, asset) =>
         val distance = row.sortValue match {
           case SortValue.Real(value) => value
-          case other => fail(s"A Describe row stands at a distance, not at $other")
+          case other => fail(s"A Describe row is placed by distance, not by $other")
         }
         distance shouldBe (1 - cosine(asset, "a cactus")) +- 1e-5
         row.day shouldBe None
@@ -331,7 +331,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * A recycled asset is never found, sorted or recycled from triage, with the triaged assets asked for or not.
+     * Neither recycled asset, sorted or triaged, is ever found, whether or not the triaged assets are asked for.
      */
     val kept = sorted(PHOTOS(0))
     val recycled = sorted(PHOTOS(1))
@@ -413,7 +413,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * The Video and the asset with no embedding are found by no description, their repository's included.
+     * No description finds the Video or the asset with no embedding, even in their own repository.
      */
     val first = testContext.repository
     val portrait = sorted(PHOTOS.head)
@@ -493,7 +493,7 @@ object DescribeSearchTests {
      * Edge cases:
      *
      * A ratio of 0 names no weaker match, and a ratio of 1 leaves the best match alone above the line. A search whose best match
-     * has no positive cosine (Apart) names none: a fraction of such a cosine is no line.
+     * has no positive cosine (Apart) names none, since a fraction of such a cosine cannot set a line.
      */
     val description = "a cactus"
     val trips = testApp.service.folder.add("Trips")
@@ -767,14 +767,14 @@ object DescribeSearchTests {
      *
      * Assertions:
      *
-     * Two and one to a page, the pages of "a cactus" concatenate to the single page of all six. Only the first page carries the
+     * At two or one to a page, the pages of "a cactus" concatenate to the single page of all six. Only the first page carries the
      * total, and the last has no cursor.
      *
      * Edge cases:
      *
      * The tied images are in ID order, and a page ending among them continues with the next. A cursor is refused for another
-     * description or other filters. A page of no assets is refused, and so is an explicit similarity sort: likeness is the order
-     * of a query that names no sort.
+     * description or other filters. A page size of 0 is refused, and so is an explicit similarity sort: a query that names no
+     * sort is already in that order.
      */
     val cactus = sorted(CACTUS)
     PHOTOS.foreach(sorted(_))
@@ -861,7 +861,7 @@ object DescribeSearchTests {
      *
      * Edge cases:
      *
-     * Filters that match no asset find nothing, with a total of 0, and are no error.
+     * Filters that match no asset find nothing, with a total of 0 and no error.
      */
     val description = "a cactus"
     val trips = testApp.service.folder.add("Trips")
@@ -1080,8 +1080,8 @@ object DescribeSearchTests {
      *
      * Assertions:
      *
-     * Two and one to a page, the pages of "a cactus" within Trips concatenate to the single page of its five. Only the first page
-     * carries the total, and the last has no cursor.
+     * At two or one to a page, the pages of "a cactus" within Trips concatenate to the single page of its five. Only the first
+     * page carries the total, and the last has no cursor.
      *
      * Edge cases:
      *
@@ -1215,9 +1215,9 @@ object DescribeSearchTests {
      * Assertions:
      *
      * Within the folder, "a cactus" ranked exactly (six under the default limit) and through the index (under a limit of 5) finds
-     * the same six in the same order, total and weaker matches. The exact search makes no index scan and the other one a page. A
-     * cursor from either continues the other way with no repeat and no gap. Sorted by file name, both hold the same two parts;
-     * past the limit, each part's statement scans the index once.
+     * the same six in the same order, total and weaker matches. The exact search makes no index scan; the other makes one per
+     * page. A cursor from either continues in the other with no repeats or gaps. Sorted by file name, both hold the same two
+     * parts; past the limit, each part's statement scans the index once.
      *
      * Edge cases:
      *
@@ -1299,13 +1299,13 @@ object DescribeSearchTests {
      * Assertions:
      *
      * "a cactus" with no filter finds the three sorted assets, nearest first, with no index scan: the view's count is under the
-     * limit, so they are ranked exactly. Under a limit of 3 still exactly, under a limit of 2 through the index in one scan.
+     * limit, so they are ranked exactly. A limit of 3 still ranks them exactly; a limit of 2 uses the index, in one scan.
      *
      * Edge cases:
      *
      * Only the view's embedded assets count. With the triaged assets asked for, the view's five are ranked exactly under a limit
-     * of 5 and through the index under 4. The index's rows are checked to follow the exact ranking's order, not to be all of it:
-     * the index is approximate, and over a few rows a scan was seen to miss one.
+     * of 5 and through the index under 4. The index's rows must follow the exact ranking's order but may be incomplete: the index
+     * is approximate, and over a few rows a scan was seen to miss one.
      */
     assume(isPostgres)
     val description = "a cactus"

@@ -54,7 +54,7 @@ import altitude.core.util.Util
 /**
  * What becomes of an External folder that an Admin deletes: it is gone from the Library at once, whatever is under way, with
  * every asset it shows kept as a Recoverable asset until its Recovery window ends or an Admin purges it now, and its directory
- * stays as it is. And what its directory is through all of its life: never written to.
+ * stays as it is. And that its directory is never written to throughout its life.
  */
 @DoNotDiscover class ExternalFolderDeletionTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -77,7 +77,7 @@ import altitude.core.util.Util
   /** The names of the folders at the top level that the explorer lists */
   private def topLevel: Set[String] = folders.getTree().children.map(_.name).toSet
 
-  /** The rounds of a service as a start of the server runs them: the first at once, which this waits for, and no other */
+  /** Runs a service's rounds as a server start does, but only the immediate first one, and waits for it */
   private def start(service: ExternalFolderService = new ExternalFolderService(testApp)): Unit =
     Await.result(service.start((_: FiniteDuration, _: () => Unit) => Cancellable.alreadyCancelled), 60.seconds)
 
@@ -92,8 +92,8 @@ import altitude.core.util.Util
   }
 
   /**
-   * Has the database refuse to delete the asset's row, so that an External folder that is removed waits for it, as it does for a
-   * purge that takes a while; what is returned lets it go
+   * Has the database refuse to delete the asset's row, so that a removed External folder waits for it, as for a slow purge; the
+   * returned function lets it go
    */
   private def keeping(asset: Asset): () => Unit = refuse("DELETE", "asset", asset.persistedId)
 
@@ -102,9 +102,9 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with six images, one of which has all that the Library holds of an asset, and a Face of somebody who is
-     * on an asset of the Library's own too; a text file; and a copy of an image. It is deleted while it is available, on a
-     * Removal hold, unavailable as its directory is gone, or paused. Then an Admin purges it now.
+     * An External folder with six images, one of which has everything the Library can hold for an asset, and a Face of a Person
+     * who is also on an asset of the Library's own; a text file; and a copy of an image. It is deleted while it is available, on
+     * a Removal hold, unavailable as its directory is gone, or paused. Then an Admin purges it now.
      *
      * Assertions:
      *
@@ -112,9 +112,9 @@ import altitude.core.util.Util
      * assets is live or in the Trash, the asset has left its album and the stats are those of the Library's own asset. Nothing
      * can be looked up by its ID. A folder of its name can be added.
      *
-     * Each of its assets is a Recoverable asset, removed at the time the External folder was, with where its file was as the
-     * External folder remembers it, which it still does as it did. The asset keeps its album and Location aside, its Faces, its
-     * Edit, its metadata value and the files of the store, and the covers of the people on it have moved off it.
+     * Each of its assets is a Recoverable asset, removed when the External folder was, with its file's place as the External
+     * folder remembers it; that memory is unchanged. The asset keeps a record of its album and Location, its Faces, its Edit, its
+     * metadata value and the files of the store, and the covers of the people on it have moved off it.
      *
      * Once it is purged now and the purge is done, no row of it is left. The Person stays with one Face. Its Imports stay in the
      * history under its name, with the path they went to. Every file and directory is as it was.
@@ -280,7 +280,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Until then its row, its top folder, its Recoverable assets and what it remembers of their files stay, and the round says so
-     * at DEBUG alone, with how many Recoverable assets wait. After either, nothing of it is left once the purge queue has taken
+     * only at DEBUG, with how many Recoverable assets wait. After either, nothing of it is left once the purge queue has taken
      * its assets.
      */
     for (withAssets <- List(true, false); ending <- List("by the clock", "purged now"))
@@ -322,9 +322,9 @@ import altitude.core.util.Util
      * An edit of it, a pause, a resume, "Scan now", both decisions on the hold, a read of it or of its hold and a second deletion
      * find nothing, and change nothing. A scan is blocked, as it was removed.
      *
-     * Another External folder can be added on its path, and a folder of its name. A Watch folder cannot be added there yet, which
-     * says why, since nothing may delete the files until the External folder is gone. It can once that one and the other, deleted
-     * too, are purged now.
+     * Another External folder can be added on its path, and a folder of its name. A Watch folder cannot be added there yet, and
+     * the refusal says why: nothing may delete the files until the External folder is gone. It can once both External folders are
+     * deleted and purged now.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -382,7 +382,7 @@ import altitude.core.util.Util
      * A Watch folder at its directory, or inside it, is refused under its path. The words name the External folder as deleted,
      * with its path where the Watch folder is inside it, and its Library where that is another one. While it can be restored they
      * give the instant its window ends, which the form shows as a day, and point to Purge now in the External folder history;
-     * once it cannot, they say that it is being purged, to try again in a while.
+     * once it cannot, they say that it is being purged and to try again in a while.
      */
     val E = Const.Msg.Err
     def watch(at: Path): Unit = testApp.service.watchFolder.add(WatchFolderSpec("Phone sync", at.toString)): Unit
@@ -474,13 +474,13 @@ import altitude.core.util.Util
      * Setup:
      *
      * An External folder with three assets, whose deletion and Purge now have committed as the server stops: before any of its
-     * assets was purged, or with all of them purged and the rest of its rows still there. One more has the Import of a scan in
-     * progress then.
+     * assets was purged, or with all of them purged and the rest of its rows still there. Another has a scan's Import in
+     * progress.
      *
      * Assertions:
      *
-     * The steps of a start delete what is left of each, the Import first failed as any that a stop cut off. A round leaves one
-     * alone that has an Import in progress.
+     * The steps of a start delete what is left of each, after failing its Import as they do any that a stop cut off. A round
+     * leaves alone an External folder with an Import in progress.
      */
     for (stoppedAt <- List("before the purge", "before the last step", "with an Import in progress"))
       withClue(s"$stoppedAt: ") {
@@ -518,19 +518,19 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An External folder with six images. One was rewritten with other metadata and one deleted, and a new one came, as a first
-     * scan has found, and one was renamed since. The next scan would refresh the asset of the first, import the new one and
-     * follow the last, and a scan 90 seconds after it remove the asset of the second: the scans are by a service of the test's
-     * own, whose first walk counts anew, as one after a start does. The External folder is deleted as the first scan checks the
-     * path, before its walk; as it reads the rewritten file, the renamed one and the new one; as it hands over the new one; and
-     * as the second walks the directory again for the removal. Once the scan is over, an Admin purges it now.
+     * An External folder with six images. A first scan has found one rewritten with other metadata, one deleted and a new one
+     * added; one was renamed since. The next scan would refresh the asset of the first, import the new one and follow the last,
+     * and a scan 90 seconds later would remove the asset of the second. The test's own service runs the scans, and its first walk
+     * counts anew, as after a start. The External folder is deleted as the first scan checks the path, before its walk; as it
+     * reads the rewritten file, the renamed one and the new one; as it hands over the new one; and as the second walks the
+     * directory again for the removal. Once the scan is over, an Admin purges it now.
      *
      * Assertions:
      *
      * The scan ends, and no asset is live then: every asset of the External folder is a Recoverable asset, those it had before
      * the scan among them. The file that was handed over fails as the External folder was removed, unless it had been imported
-     * before; a scan that hands over none has opened no Import. Once the purge is done, no row is left of the External folder and
-     * none of an asset, every Import is closed, nothing is logged at ERROR, and the directory is as it was.
+     * before; a scan that hands over none has opened no Import. Once the purge is done, no row of the External folder or of an
+     * asset is left, every Import is closed, nothing is logged at ERROR, and the directory is as it was.
      */
     val watched = directory("watched")
     testApp.service.watchFolder.add(WatchFolderSpec("Phone sync", watched.toString)): Unit
@@ -590,7 +590,7 @@ import altitude.core.util.Util
           val failed = ("new.png", ImportOutcome.Failed, Some(E.EXTERNAL_FOLDER_REMOVED))
           val possible = step match {
             case "handed over" => List(List(failed))
-            // It had been handed over by then, and the pipeline may have been through with it
+            // It was handed over by then, and the pipeline may have finished with it
             case "walked again" => List(List(failed), List(("new.png", ImportOutcome.Imported, None)))
             case _ => List(Nil)
           }
@@ -691,13 +691,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * External folders with three assets each, of an Admin each, that the suite's Admin deletes. Then the owner is demoted,
-     * deactivated or deleted, while the Recovery window is open. Then the suite's Admin purges it now.
+     * External folders with three assets each, each owned by a different Admin, that the suite's Admin deletes. Then the owner is
+     * demoted, deactivated or deleted, while the Recovery window is open. Then the suite's Admin purges it now.
      *
      * Assertions:
      *
-     * Each of the account's changes goes through. What is left of the deleted Admin's External folder is the deleting one's. Once
-     * the purge is done, no row is left of any.
+     * Each of the account's changes goes through. What is left of the deleted Admin's External folder passes to the Admin who
+     * deleted the account. Once the purge is done, no row is left of any.
      */
     val users = testApp.service.user
     for ((change, n) <- List("demoted", "deactivated", "deleted").zipWithIndex) withClue(s"$change: ") {
@@ -726,13 +726,13 @@ import altitude.core.util.Util
      * Setup:
      *
      * On PostgreSQL, an External folder of another Admin with three assets and an Import that they delivered. Its deletion, or
-     * the delete of its rows once it was purged now and its assets are purged, comes while the delete of that Admin's account is
-     * open, or holds that up (`contend`). A deletion is then purged now.
+     * the delete of its rows after Purge now has purged its assets, comes while the delete of that Admin's account is open, or
+     * the other way round (`contend`). A deletion is then purged now.
      *
      * Assertions:
      *
      * Both go through in either order, with no deadlock. The account is gone, and so is the External folder. Its Import is still
-     * in the history, of no account and no External folder.
+     * in the history, linked to no account or External folder.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for (kind <- List("removal", "last step"); isAccountFirst <- List(true, false))
@@ -812,16 +812,15 @@ import altitude.core.util.Util
   }
 
   /**
-   * Takes an External folder on a directory through all that becomes of one, each time by what a user does to the files, and
-   * after the scans of each step compares the directory with a copy that was taken before them: every file's name, size, modified
-   * time and bytes, and every directory's modified time. With `isLocked` the server may write to neither the files nor the
-   * directories while it scans.
+   * Takes an External folder through its whole life, by what a user does to the files, and after the scans of each step compares
+   * the directory with a copy taken before them: every file's name, size, modified time and bytes, and every directory's modified
+   * time. With `isLocked` the server may write to neither the files nor the directories while it scans.
    */
   private def throughItsLife(isLocked: Boolean): Unit = {
     var dir = directory("life")
     val safe = directory("safe")
 
-    /** Whether the directory is as the copy of it says */
+    /** Whether the directory still matches its copy */
     def isAsTaken(dir: Path, taken: Path): Unit = contentsOf(dir).map((path, one) => path -> one._2) shouldBe
       contentsOf(taken).map((path, one) => path -> one._2)
 
@@ -947,7 +946,7 @@ import altitude.core.util.Util
      * removed with them. The deletion of the External folder keeps its assets as Recoverable assets, beside those that were
      * removed before and did not come back, its Restore brings back those that it kept, and its Purge now purges them all. After
      * each step, every file of the directory has the name, the size, the modified time and the bytes that it has in a copy that
-     * was taken before it. So has the directory that the External folder was led away from.
+     * was taken before it. The same holds for the directory that its path was edited away from.
      */
     throughItsLife(isLocked = false)
   }
@@ -957,12 +956,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * As for the directory that the server may write to, but that it may write to none of the files and directories while it
-     * scans or works on the assets.
+     * As for the writable directory, but the server may write to none of the files and directories while it scans or works on the
+     * assets.
      *
      * Assertions:
      *
-     * All of it goes as it does there, and the directory is as it was.
+     * Every step goes as it does there, and the directory is unchanged.
      */
     assume(posixPermissions)
     throughItsLife(isLocked = true)

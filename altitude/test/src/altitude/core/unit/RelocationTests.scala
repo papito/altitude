@@ -58,7 +58,7 @@ import altitude.core.service.scan.Relocation
   private def fresh(relPath: String, content: String): ExternalFile = remembered(relPath, Some(content), Seen, goneAt)
   private def older(relPath: String, content: String): ExternalFile = remembered(relPath, Some(content), Duplicate, indexedAt)
 
-  /** `copied` are the contents that assets have whose originals are in no External folder */
+  /** `copied` are the contents of assets whose originals are in no External folder */
   private def relocated(memory: List[ExternalFile], isSure: Boolean = true, copied: Set[String] = Set.empty): List[Relocation] =
     Relocation.of(
       memory,
@@ -94,12 +94,12 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * Each of the two assets has the file of its content for its original, as it was, and nothing is remembered at the old paths.
-     * The moves say from where to where. The third is not in any.
+     * Each of the two assets has the file with its content as its original, in the same state, and nothing is remembered at the
+     * old paths. The moves say from where to where, and none includes the third.
      *
      * Edge cases:
      *
-     * The file is remembered since its original was first found, and as found at its path when it was.
+     * The file keeps the time its original was first found, and the time it was itself found at its path.
      */
     val memory = List(
       gone("a.png", "A"),
@@ -144,12 +144,12 @@ import altitude.core.service.scan.Relocation
     /**
      * Setup:
      *
-     * An original that is another picture now, while a file that came with that has its content. Then the same where it is the
-     * same picture still, with other metadata.
+     * An original that is another picture now, while a file that appeared at the same time has its old content. Then the same
+     * where it is still the same picture, with other metadata.
      *
      * Assertions:
      *
-     * In the first case the asset has the file with its content, and the one at its old path is like any that is new, with its
+     * In the first case the asset has the file with its content, and the one at its old path counts as a new one, with its
      * content known. In the second nothing is written: the path says which of the two is the asset's.
      */
     val another = List(changed("a.png", "A", to = Some("N")), fresh("a-old.png", "A"))
@@ -184,14 +184,14 @@ import altitude.core.service.scan.Relocation
     /**
      * Setup:
      *
-     * An original that has the same picture with other metadata, and went, and is found at another path. Then one whose refresh
-     * was cut off as it wrote, and that is found at another path with the content its asset was made from.
+     * An original that has the same picture with other metadata, went, and is found at another path. Then one whose refresh was
+     * cut off as it wrote, and that is found at another path with the content its asset was made from.
      *
      * Assertions:
      *
-     * The first is changed at its new path, the same picture still. The second is too, though the content is its asset's: what
-     * the store has of the asset may be of another one. It is known to be cut off there too, and whether the picture is the same
-     * is to be looked at again.
+     * The first is still marked as changed at its new path, with the same picture. So is the second, though the content is its
+     * asset's: what the store has of the asset may be of another content. Its refresh is still marked as cut off, and whether the
+     * picture is the same is to be checked again.
      */
     val since = Some(goneAt)
     val rewritten = changed("a.png", "A", to = Some("N"), isSamePicture = true).copy(goneAt = since)
@@ -251,8 +251,8 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * While it is not sure that the original is gone, as where a program is saving it, nothing moves. Then the copy is the
-     * original. A file that was found only since is so at once.
+     * While it is not sure that the original is gone, as where a program is saving it, nothing moves. Once it is sure, the copy
+     * is the original. A file found only since the original went is so at once.
      */
     val memory = List(gone("a.png", "A"), older("copy.png", "A"))
 
@@ -303,8 +303,8 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * The first asset has the file. The second is not lost with that: it is remembered as gone at the path that the first came
-     * from, since now, with the size of its own content and no modified time that a file has, and with when its content was lost.
+     * The first asset has the file. The second is not lost: it is remembered as gone from now on, at the path that the first came
+     * from, with the size of its own content, a modified time that no file has, and the time its content was lost.
      *
      * Edge cases:
      *
@@ -333,9 +333,9 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * The first asset has the file with its content. The second is the asset of the file at the first one's path, as one that has
-     * changed, with the new content for its own. Where its content is found it has that file instead, and the new file is one
-     * like any that is found for the first time, whose content is known.
+     * The first asset has the file with its content. The second has the file at the first one's path, as a changed original with
+     * the new content. Where its own content is found it has that file instead, and the new file counts as one found for the
+     * first time, with its content known.
      */
     val memory = List(changed("a.png", "A", to = Some("N")), changed("b.png", "B", to = Some("A")))
 
@@ -360,13 +360,13 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * The asset of the one that is rewritten stays its path's, as a file that was changed says whose it is by its path. The one
-     * that is deleted has the copy, which is its content, and the asset of that file is as one whose file is gone.
+     * The asset of the rewritten one stays at its path, as the path of a changed file says whose it is. The asset of the deleted
+     * one has the copy, which has its content, and the copy's former asset is as one whose file is gone.
      *
      * Edge cases:
      *
-     * Where the copy came as the other one was rewritten, they changed places. What was accepted of a content goes with the
-     * asset.
+     * Where the copy appeared as the other one was rewritten, they changed places. An accepted content stays accepted when its
+     * file moves.
      */
     val stale = changed("a.png", "A", to = Some("B")).copy(changedAt = Some(indexedAt.plusHours(1)), acceptedChecksum = Some("B"))
     val rewritten = changed("b.png", "B", to = Some("N"))
@@ -394,8 +394,8 @@ import altitude.core.service.scan.Relocation
      *
      * Assertions:
      *
-     * The first is the new file of its new content, the second the one of its size and time, and each is remembered as changed
-     * still, with the checksum of the content its asset was made from. It is not told which of the two the third is.
+     * The first has the new file with its new content, the second the one with its size and time, and each is still remembered as
+     * changed, with the checksum of the content its asset was made from. Which of the two the third is cannot be told.
      */
     def moved(file: ExternalFile, content: String) =
       file.copy(goneAt = Some(goneAt), sizeBytes = sizeOf(content), modifiedAt = content.head.toLong)
@@ -453,8 +453,8 @@ import altitude.core.service.scan.Relocation
     /**
      * Setup:
      *
-     * Two originals are gone, and a new file of another content has the path of the first but for case. Two have that of the
-     * second, and one of a third original's path is of a kind that no import takes.
+     * Three originals are gone. A new file of another content has the path of the first in another case, two have that of the
+     * second, and the one with that of the third is of a kind that no import takes.
      *
      * Assertions:
      *
