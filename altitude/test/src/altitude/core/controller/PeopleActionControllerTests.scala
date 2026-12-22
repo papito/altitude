@@ -9,6 +9,9 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.models.AccountType
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
 import altitude.core.models.Person
 
 @DoNotDiscover class PeopleActionControllerTests extends ControllerTestCore {
@@ -1091,7 +1094,12 @@ import altitude.core.models.Person
       repoId: String,
       path: String,
       params: Map[String, String] = Map.empty): requests.Response =
-    method(s"$host/htmx/people/r/$repoId/$path", params = params, cookies = testContext.cookies, check = false)
+    method(
+      s"$host/htmx/people/r/$repoId/$path",
+      params = params,
+      headers = Map("Accept-Encoding" -> "identity"),
+      cookies = testContext.cookies,
+      check = false)
 
   test("Every People route that takes a Person ID returns 404 for unknown people and people in another Library") {
 
@@ -1104,7 +1112,8 @@ import altitude.core.models.Person
      * Assertions:
      *
      * For an unknown Person ID and for Eve's, the choose-cover modal, the cover image, the merge modal and the merge with Bob
-     * either way round, hide, show and the bad-match discard are all 404s without Eve's name. Neither repository changes.
+     * either way round, hide, show, the bad-match discard, the merge suggestions and the answer that they and Bob are different,
+     * either way round, are all 404s without Eve's name. Neither repository changes.
      *
      * Edge cases:
      *
@@ -1145,6 +1154,9 @@ import altitude.core.models.Person
             peopleRoute(requests.put, host, repoId, s"p/$id/hide"),
             peopleRoute(requests.put, host, repoId, s"p/$id/show"),
             peopleRoute(requests.delete, host, repoId, s"p/$id"),
+            peopleRoute(requests.get, host, repoId, s"p/$id/merge-suggestions"),
+            peopleRoute(requests.put, host, repoId, s"p/$id/distinct/$bobId"),
+            peopleRoute(requests.put, host, repoId, s"p/$bobId/distinct/$id"),
             peopleRoute(requests.put, host, repoId, s"p/$bobId/cover-image", Map(Api.Field.FACE_ID -> faceId))
           )
           for (answer <- answers) {
@@ -1242,5 +1254,194 @@ import altitude.core.models.Person
         modal.text() should include(s"""data-face-id="${faces(2).persistedId}"""")
         (modal.text() should not).include(s"""data-face-id="${recycled.persistedId}"""")
     }
+  }
+
+  /** A Person with Faces of the vector, one on an asset each */
+  private def personWithFaces(features: Array[Float], count: Int = 1, name: Option[String] = None): Person = {
+    val added: Person = testApp.service.person.addPerson(Person(name = name))
+    for (_ <- 1 to count) testContext.addTestFace(added, testContext.insertAsset(), features)
+    testApp.service.person.getById(added.persistedId)
+  }
+
+  private def mergeSuggestions(host: String, repoId: String, personId: String): String = {
+    val response = peopleRoute(requests.get, host, repoId, s"p/$personId/merge-suggestions")
+    response.statusCode shouldBe 200
+    response.text().stripPrefix("<!doctype html>").trim
+  }
+
+  test("The merge suggestions panel asks by the name that is known, and is empty with nobody to suggest") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two pairs of people with near average faces: "Anna Lee" and an unnamed Person, and two
+     * unnamed people. One more Person is near nobody.
+     *
+     * Assertions:
+     *
+     * The question names Anna, by her whole name, from either side of her pair, and the viewed Person where neither has a name.
+     * The suggested Person's name links to their results.
+     *
+     * Edge cases:
+     *
+     * The panel of the Person near nobody is empty.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val List(v1, v2, v3, v4) = List(41, 42, 43, 44).map(TestContext.unitVector): @unchecked
+        val anna = personWithFaces(v1, name = Some("Anna Lee"))
+        val near = personWithFaces(TestContext.between(v1, v2, 5))
+        val viewed = personWithFaces(v3)
+        val alsoNameless = personWithFaces(TestContext.between(v3, v2, 5))
+        val alone = personWithFaces(v4)
+
+        def question(person: Person): String =
+          """(?s)<p class="question">(.*?)</p>""".r
+            .findFirstMatchIn(mergeSuggestions(host, repoId, person.persistedId))
+            .map(_.group(1).trim)
+            .get
+        question(anna) shouldBe "Is this also Anna Lee?"
+        question(near) shouldBe "Is this Anna Lee?"
+        question(viewed) shouldBe s"Is this also ${viewed.name.get}?"
+        question(alsoNameless) shouldBe s"Is this also ${alsoNameless.name.get}?"
+
+        mergeSuggestions(host, repoId, anna.persistedId) should include(s"${Api.Field.Search.PERSON_ID}=${near.persistedId}")
+        mergeSuggestions(host, repoId, alone.persistedId) shouldBe ""
+    }
+  }
+
+  test("The merge suggestions panel shows up to three Faces a side, the cover first") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with a Person with four Faces, whose cover is the last of them, and a near Person with one
+     * Face and no cover.
+     *
+     * Assertions:
+     *
+     * The first Person's side shows three Faces, their cover first. The near Person's shows the no-cover placeholder in the
+     * cover's place, then their Face.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val vector = TestContext.unitVector(45)
+        val viewed = personWithFaces(vector, count = 4)
+        val cover = testApp.service.person.getPersonFaces(viewed.persistedId).last.persistedId
+        testApp.service.person.setFaceAsCover(viewed.persistedId, cover): Unit
+        val coverless = personWithFaces(TestContext.between(vector, TestContext.unitVector(46), 5))
+        val onlyFace = coverless.coverFaceId.get
+        testApp.service.person.updateById(coverless.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> None))
+
+        /** The Face IDs of each side in their order, "none" for the placeholder */
+        val sides = mergeSuggestions(host, repoId, viewed.persistedId)
+          .split("class=\"faces\"")
+          .tail
+          .map(
+            side =>
+              s"""/${Const.DataStore.FACE}/([^"]+)"|class="(no-cover)"""".r
+                .findAllMatchIn(side)
+                .map(found => Option(found.group(1)).getOrElse("none"))
+                .toList)
+          .toList
+
+        val List(viewedSide, suggestedSide) = sides: @unchecked
+        viewedSide.size shouldBe 3
+        viewedSide.distinct.size shouldBe 3
+        viewedSide.head shouldBe cover
+        suggestedSide shouldBe List("none", onlyFace)
+    }
+  }
+
+  test("Answering that two people are different empties the panel until the answer is undone") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two people with near average faces.
+     *
+     * Assertions:
+     *
+     * The answer and its undo each return no content. The panel suggests the second Person before and after the two, and is empty
+     * between them.
+     *
+     * Edge cases:
+     *
+     * An ID that is no UUID, in either place, is a 400 on each route.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val vector = TestContext.unitVector(47)
+        val viewed = personWithFaces(vector).persistedId
+        val near = personWithFaces(TestContext.between(vector, TestContext.unitVector(48), 5)).persistedId
+
+        mergeSuggestions(host, repoId, viewed) should include(near)
+        peopleRoute(requests.put, host, repoId, s"p/$viewed/distinct/$near").statusCode shouldBe 204
+        mergeSuggestions(host, repoId, viewed) shouldBe ""
+        peopleRoute(requests.delete, host, repoId, s"p/$viewed/distinct/$near").statusCode shouldBe 204
+        mergeSuggestions(host, repoId, viewed) should include(near)
+
+        val badId = "not-a-uuid"
+        peopleRoute(requests.get, host, repoId, s"p/$badId/merge-suggestions").statusCode shouldBe 400
+        for (
+          method <- List(requests.put, requests.delete); path <- List(s"p/$badId/distinct/$near", s"p/$viewed/distinct/$badId")
+        )
+          peopleRoute(method, host, repoId, path).statusCode shouldBe 400
+    }
+  }
+
+  test("Only a Person's own results in Browse or Triage have a place for the merge suggestions") {
+
+    /**
+     * Setup:
+     *
+     * A User who holds Organize, in a Library with a Person with a Face.
+     *
+     * Assertions:
+     *
+     * The Person's results in Browse and in Triage hold the panel's host. Those in the Trash, on the map, of a map area and of a
+     * filtered search do not, nor do results that name no Person.
+     *
+     * Edge cases:
+     *
+     * A User who holds every Permission but Organize gets no host.
+     */
+    val ofPerson = List(Map.empty, Map("view" -> "triage"))
+    val withoutHost =
+      List(Map("view" -> "trashbin"), Map("layout" -> "map"), Map("bbox" -> "0,0,10,10"), Map("takenFrom" -> "2020-01-01"))
+
+    for (permissions <- List(Permissions.of(Permission.Organize), Permissions(Permissions.all.mask & ~Permission.Organize.mask)))
+      withClue(s"[$permissions]: ") {
+        testContext = new TestContext(testApp)
+        val repoId = loginAs(AccountType.User, permissions)
+
+        withServer(App) {
+          host =>
+            val person = personWithFaces(TestContext.unitVector(49)).persistedId
+            def hasHost(params: Map[String, String]): Boolean = {
+              val response =
+                requests.get(s"$host/htmx/search/r/$repoId", params = params, cookies = testContext.cookies, check = false)
+              response.statusCode shouldBe 200
+              response.text().contains(s"mergeSuggestions-$person")
+            }
+            def ofThePerson(params: Map[String, String]): Boolean = hasHost(params + ("personId" -> person))
+
+            ofPerson.map(ofThePerson).distinct shouldBe List(permissions.has(Permission.Organize))
+            withoutHost.filter(ofThePerson) shouldBe Nil
+            hasHost(Map.empty) shouldBe false
+        }
+      }
   }
 }

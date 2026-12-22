@@ -11,13 +11,13 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
-import altitude.core.Validators
 import altitude.core.models.AccountType
 import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
@@ -69,9 +69,6 @@ object WatchFolderController:
         destFolderId = Option(text(Api.Field.WatchFolder.DEST_FOLDER_ID).trim).filter(_.nonEmpty),
         deletesImported = isOn(Api.Field.WatchFolder.DELETES_IMPORTED)
       )
-
-  def uuid(id: String): String =
-    if Validators.isUuid(id) then id else throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
 
   private def isAdmin: Boolean = RequestContext.getAccount.accountType == AccountType.Admin
 

@@ -13,7 +13,7 @@ import { createExternalFollower } from "./external-follower.js"
 import { isPaused, isScanning, markExternalRow } from "./external-row.js"
 import { keepFocusWithin } from "./focus.js"
 import { ModalHost } from "./modal.js"
-import { reportFailure } from "./request-failure.js"
+import { reportHttpFailure } from "./request-failure.js"
 import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { markTriagedRow } from "./triaged-row.js"
@@ -635,10 +635,11 @@ function _externalFolderActions(folder, repoId) {
 /** Answered as the scan starts; the rows follow it */
 async function _scanNow(repoId, vals) {
     closeOpenContextMenu({ reason: "option picked", returnFocus: true })
-    const path = `/htmx/external-folders/r/${repoId}/scan`
-
     try {
-        const { headers } = await http.put(path, vals)
+        const { headers } = await http.put(
+            `/htmx/external-folders/r/${repoId}/scan`,
+            vals,
+        )
         const detail = headers[Const.http.successDetailHeader.toLowerCase()]
         document.body.dispatchEvent(
             new CustomEvent(Const.events.externalFoldersChanged, {
@@ -646,13 +647,7 @@ async function _scanNow(repoId, vals) {
             }),
         )
     } catch (error) {
-        const { status, headers, data } = error.response ?? {}
-        reportFailure({
-            status,
-            contentType: headers?.["content-type"],
-            text: data,
-            path,
-        })
+        reportHttpFailure(error)
     }
 }
 

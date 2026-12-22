@@ -26,6 +26,17 @@ export function requestFailureOf(event) {
     }
 }
 
+/** `reportFailure` for a failed call of the axios client */
+export function reportHttpFailure(error) {
+    const { status, headers, data } = error?.response ?? {}
+    reportFailure({
+        status,
+        contentType: headers?.["content-type"],
+        text: data,
+        path: error?.config?.url,
+    })
+}
+
 /**
  * Plain-text refusals and timeouts carry a message written for the user. The clients handle login
  * redirects on 401, so a snackbar is unnecessary. Any other failure shows a caller's `fallback`, or

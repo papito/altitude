@@ -15,7 +15,6 @@ import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
-import altitude.core.Validators
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
@@ -30,6 +29,7 @@ import altitude.core.models.RecoveryWindow
 import altitude.core.models.RemovalHold
 import altitude.core.models.RemovedGone
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.DateRange
@@ -555,9 +555,6 @@ class ExternalFolderController extends BaseController:
         case IllegalOperationException(C.Msg.Err.CONTENT_IMPORTED_MEANWHILE) => refused(List(RESTORE_IMPORTED_MEANWHILE))
         case refusal: IllegalOperationException => refused(List(refusal.msg))
     }
-
-  private def uuid(id: String): String =
-    if Validators.isUuid(id) then id else throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
 
   /**
    * What the History dialog shows, as a read and a confirmation send it ([[HistoryState.params]]): the External folder that

@@ -11,13 +11,13 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
-import altitude.core.Validators
 import altitude.core.models.AccountType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.User
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
@@ -49,11 +49,6 @@ object UserActionController:
       Permission.values.toList.filter(permission => libraries.exists(row => row.users && row.permissions.has(permission)))
 
   private def names(permissions: Permissions): ujson.Arr = ujson.Arr.from(permissions.toList.map(_.toString))
-
-  /** A request's account or Library ID, refused unless a UUID so no other text reaches a statement or a log line */
-  def uuid(id: String): String =
-    if !Validators.isUuid(id) then throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
-    id
 
   /**
    * An account's values as stored or as submitted. `storedName` is what an edit's title names, whatever name is typed;

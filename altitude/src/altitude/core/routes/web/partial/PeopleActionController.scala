@@ -12,9 +12,11 @@ import altitude.core.DuplicateException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
+import altitude.core.models.Face
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
@@ -22,6 +24,9 @@ import altitude.core.service.PersonService
 
 class PeopleActionController extends BaseController:
   private val prefix = "htmx/people"
+
+  /** The most Faces a side of a merge suggestion shows, the cover among them */
+  private val FACES_COMPARED = 3
 
   @requireLogin()
   @cask.get(Urls.Person.tab.path)
@@ -248,6 +253,40 @@ class PeopleActionController extends BaseController:
       val merged = App.altitude.service.person.merge(dest = destPerson, source = srcPerson, takeSourceName = takeSourceName)
       logger.info(s"Merged person [$srcPersonId] [${srcPerson.name.get}] into [$destPersonId] [${merged.name.get}]")
 
+      noContentResponse
+    }
+
+  /** The panel on the Person's results that asks whether each of the merge suggestions is them; empty with none */
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.get(Urls.Person.mergeSuggestions.path)
+  def showMergeSuggestions(repoId: String, personId: String)(using request: Request): Response[String] =
+    answering {
+      val person: Person = App.altitude.service.person.getById(uuid(personId))
+      val suggested = App.altitude.service.person.mergeSuggestions(personId)
+      htmlResponse(htmx.html.merge_suggestions(withOtherFaces(person), suggested.map(withOtherFaces)))
+    }
+
+  /** The Person with their best Faces besides the cover, to compare with another's */
+  private def withOtherFaces(person: Person): (Person, List[Face]) =
+    val best = App.altitude.service.person.getPersonFaces(person.persistedId, limit = FACES_COMPARED)
+    person -> best.filterNot(face => person.coverFaceId.contains(face.persistedId)).take(FACES_COMPARED - 1)
+
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.put(Urls.Person.distinct.path)
+  def markAsDistinct(repoId: String, personId: String, otherId: String)(using request: Request): Response[String] =
+    answering {
+      App.altitude.service.person.markAsDistinct(uuid(personId), uuid(otherId))
+      noContentResponse
+    }
+
+  @requireLogin()
+  @requirePermission(Permission.Organize)
+  @cask.delete(Urls.Person.distinct.path)
+  def unmarkAsDistinct(repoId: String, personId: String, otherId: String)(using request: Request): Response[String] =
+    answering {
+      App.altitude.service.person.unmarkAsDistinct(uuid(personId), uuid(otherId))
       noContentResponse
     }
 

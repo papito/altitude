@@ -27,6 +27,10 @@ object BaseController:
   def clientIpOf(request: Request): Option[String] =
     Option(request.exchange.getSourceAddress).map(_.getAddress.getHostAddress)
 
+  /** An ID a request gives, refused unless a UUID so no other text reaches a statement or a log line */
+  def uuid(id: String): String =
+    if Validators.isUuid(id) then id else throw ValidationException(C.Msg.Err.VALUE_NOT_A_UUID)
+
   /**
    * The IDs the text of a form's `field` names, separated by commas as a dialog's hidden field writes them, each once; none for
    * an empty text. Every one must be a UUID, since each reaches a statement: any other is a `ValidationException` on that field.

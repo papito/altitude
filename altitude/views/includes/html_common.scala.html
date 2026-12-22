@@ -17,6 +17,11 @@
             <span class="snackbar-message" x-text="item.message"></span>
             <span class="snackbar-count" x-show="$store.snackbar.isRepeated(item)" x-text="$store.snackbar.countOf(item)"></span>
             <button type="button"
+                    class="snackbar-action"
+                    x-show="item.action"
+                    x-text="$store.snackbar.actionLabelOf(item)"
+                    x-on:click="$store.snackbar.act(item.id, $el)"></button>
+            <button type="button"
                     class="snackbar-dismiss"
                     aria-label="Dismiss message"
                     x-on:click="$store.snackbar.dismiss(item.id, $el)">&times;</button>

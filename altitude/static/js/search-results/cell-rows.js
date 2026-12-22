@@ -1,5 +1,5 @@
 import { Const } from "../constants.js"
-import { reportFailure } from "../common/request-failure.js"
+import { reportHttpFailure } from "../common/request-failure.js"
 import { http } from "../http/client.js"
 import { cellsOf, loadedAssetIds, thumbnailsOf } from "./cells.js"
 import { keepingGridViewport } from "./page-window.js"
@@ -76,22 +76,19 @@ export function createRowReload({ isOn, path, rowClass, swap }) {
 }
 
 /**
- * A failed read is reported as a failed htmx request is, by the same rule (`reportFailure`). A read
+ * A failed read is reported as a failed htmx request is, by the same rule (`reportHttpFailure`). A read
  * that got no answer (its time ran out, the connection was lost) is logged alone, as htmx leaves one
  * unreported.
  */
 function reportRowsFailure(error) {
-    const response = error?.response
-    const path = error?.config?.url
-    if (!response) {
-        console.error("Reading rows from %s got no answer", path, error)
+    if (!error?.response) {
+        console.error(
+            "Reading rows from %s got no answer",
+            error?.config?.url,
+            error,
+        )
         return
     }
 
-    reportFailure({
-        status: response.status,
-        contentType: response.headers?.["content-type"],
-        text: response.data,
-        path,
-    })
+    reportHttpFailure(error)
 }
