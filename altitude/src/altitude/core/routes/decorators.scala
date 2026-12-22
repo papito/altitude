@@ -537,10 +537,15 @@ object decorators:
 
     private def logged(req: cask.Request, delegate: Delegate): Result[Raw] =
       val path = req.exchange.getRequestPath
+      val request = s"${req.exchange.getRequestMethod} $path"
       if path.startsWith("/static/") || path.startsWith("/assets/") || path.startsWith("/content") then
         // No START or END line for a file request, whose query may hold a signed URL's `sig`, and so no request ID; its lines
         // still carry its user
-        return delegate(req, Map())
+        val result = delegate(req, Map())
+        result match
+          case failure: Result.Error => logFailure(failure, request)
+          case _ => ()
+        return result
 
       val startTime = currentTimeMillis
       val requestId = Util.randomStr(size = 6)
@@ -563,10 +568,31 @@ object decorators:
         case cask.router.Result.Success(response) =>
           logger.debug(s"Request END [${response.statusCode}] - $pathInfo in ${currentTimeMillis - startTime}ms")
           cask.router.Result.Success(response)
-        case error =>
-          logger.error(error.toString)
-          error
+        case failure: Result.Error =>
+          logFailure(failure, request)
+          failure
       }
+
+    /**
+     * A route's exception with its stack trace; a request cask cannot bind at WARN, as the client's mistake. Never with the
+     * query, which these levels write in prod: it can hold a signed URL's `sig` or a search's text.
+     */
+    private def logFailure(failure: Result.Error, request: String): Unit = failure match
+      case Result.Error.Exception(thrown) => logger.error(s"Request FAILED - $request", thrown)
+      case refused => logger.warn(s"Request REFUSED, its arguments cannot be bound - $request: ${wrongArguments(refused)}")
+
+    /** By name alone: their values are the client's */
+    private def wrongArguments(refused: Result.Error): String =
+      val wrong = refused match
+        case Result.Error.MismatchedArguments(missing, unknown) =>
+          missing.map(arg => s"${arg.name} missing") ++ unknown.map(name => s"$name unknown")
+        case Result.Error.InvalidArguments(values) =>
+          values.map {
+            case Result.ParamError.Invalid(arg, _, _) => s"${arg.name} unreadable"
+            case Result.ParamError.DefaultFailed(arg, _) => s"${arg.name} has no default"
+          }
+        case Result.Error.Exception(_) => Nil
+      wrong.mkString(", ")
 
   private val RepoPath = """.*/r/([^/?#]+).*""".r
 

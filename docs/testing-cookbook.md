@@ -619,7 +619,8 @@ Give a start that may succeed a data folder of its own, as `AppStartTests` does,
 ## Logs
 
 The tests log nothing of the application's, so a test that checks a log line captures it. `LoggedLine.during` runs a
-block and answers the lines written meanwhile, on any thread, with each one's thread, request ID, user and level:
+block and answers the lines written meanwhile, on any thread, with each one's thread, request ID, user, level, logger,
+and the class of the throwable logged with it, if any:
 
 ```scala
 val lines = LoggedLine.during(importStatusHandshake(host, guestCookies, guestPath) shouldBe Left(403))
