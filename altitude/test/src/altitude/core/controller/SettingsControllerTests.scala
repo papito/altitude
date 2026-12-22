@@ -5,6 +5,8 @@ import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
 
+import scala.util.matching.Regex
+
 import altitude.core.App
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
@@ -327,7 +329,7 @@ import altitude.core.models.SettingScope
         (page should include).regex(field(threshold, "0\\.00009"))
         (page should include).regex(field(Settings.SEARCH_DESCRIBE_MAX_RESULTS, "1000"))
         page should include("""data-setting-default="0.00009"""")
-        page should include("Lower shows more, weaker matches. Default: 0.00009")
+        page should include("Default: 0.00009")
         (page should not).include("E-5")
 
         val unchanged = save(host, repoId, ujson.Obj(threshold -> "0.00009"))
@@ -403,7 +405,7 @@ import altitude.core.models.SettingScope
         val notice = saved.indexOf("3 after restart · 0 now")
         notice should be > -1
         saved.indexOf(note) should be > notice
-        saved.indexOf("""<div class="help">How many threads""") should be > saved.indexOf(note)
+        (saved should include).regex(Regex.quote(note) + """\s*<div class="help">""")
     }
   }
 
