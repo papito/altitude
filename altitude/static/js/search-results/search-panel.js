@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { context } from "../context.js"
@@ -40,10 +41,19 @@ export function bindSearchPanel() {
         return
     }
 
+    let opening = null
+
     // `beforetoggle` fires on every opening, while a fast close and reopen make a single `toggle`
     panelEl.addEventListener("beforetoggle", (event) => {
         if (event.newState === "open") {
+            opening = {
+                el: document.activeElement,
+                byPointer: isLastPressByPointer(),
+            }
             loadForm(panelEl)
+        } else if (panelEl.contains(document.activeElement)) {
+            // Before the browser's own return of the focus, which would draw the ring after any key
+            focusBack(opening?.el, opening?.byPointer)
         }
     })
 

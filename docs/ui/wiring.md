@@ -274,6 +274,8 @@ Swaps:
   a swap only restates this.
 - A 204, a 304, a 4xx and a 5xx are never swapped in (`noSwap`), so an error body is seen only where a listener shows
   it.
+- An `innerHTML` or `outerHTML` swap that replaces the focused element focuses the new one of its ID, with a plain
+  `focus()`. `js/common/focus.js` puts its ring back as it was (**Keyboard focus**, `docs/ui/themes.md`).
 - htmx's Alpine extension is not loaded, since nothing here uses a morph swap.
 
 **A WebSocket** (`hx-ws.js`) is used by the Import page's status feed alone (**Import page**, `docs/ui/pages.md`):

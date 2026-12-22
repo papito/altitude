@@ -1,24 +1,29 @@
 /**
  * Where the focus goes as a dialog closes (`js/common/modal.js`): back to the control that opened it, also where the page has
  * built that control again meanwhile, as a read of the folder tree that nobody asked for builds its rows again under a dialog
- * opened from one; and for a dialog that took a popover dialog's place, to that one's opener. The dialog, which names no
- * field, opens with the focus on its box. The module is the page's own, with Alpine's own store, on stand-ins for the
- * dialog hosts, the general modal's box and the controls. Run by `make test-js`.
+ * opened from one; and for a dialog that took a popover dialog's place, to that one's opener. It returns with no ring where
+ * a pointer asked for the dialog. The dialog, which names no field, opens with the focus on its box. The module is the
+ * page's own, with Alpine's own store, on stand-ins for the dialog hosts, the general modal's box and the controls. Run by
+ * `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import { standInForBrowser, turn } from "./stand-ins.mjs"
 
-/** The page's elements by ID, and the one that has the focus */
+/** The page's elements by ID, the one that has the focus, and the options it was focused with */
 let elements = {}
 let focused = null
+let focusOptions
 
 /** A control of the page that takes the focus, by its ID where it has one */
 function control(id) {
     const el = {
         id,
         isConnected: true,
-        focus: () => (focused = el),
+        focus: (options) => {
+            focused = el
+            focusOptions = options
+        },
     }
     return el
 }
@@ -85,6 +90,27 @@ test("A closing dialog gives the focus back to the control that opened it", asyn
     await openFrom(opener)
     await close()
     assert.equal(focused, opener)
+})
+
+test("The focus returns with no ring where a pointer opened the dialog, and as the browser decides where a key did", async () => {
+    const opener = control("personName")
+    elements[opener.id] = opener
+
+    document.dispatchEvent(new Event("pointerdown"))
+    await openFrom(opener)
+    // Enter in the dialog's field
+    document.dispatchEvent(new Event("keydown"))
+    await close()
+    assert.equal(focused, opener)
+    assert.deepEqual(focusOptions, { focusVisible: false })
+
+    document.dispatchEvent(new Event("keydown"))
+    await openFrom(opener)
+    // A click on the ×
+    document.dispatchEvent(new Event("pointerdown"))
+    await close()
+    assert.equal(focused, opener)
+    assert.equal(focusOptions?.focusVisible, undefined)
 })
 
 test("Focus returns to the replacement control with the same ID when the opener is rebuilt", async () => {

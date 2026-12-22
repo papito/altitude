@@ -14,6 +14,7 @@
  */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "./focus.js"
 import { clearMediaSession, unloadVideo } from "./video-playback.js"
 import {
     closeOpenContextMenu,
@@ -56,6 +57,9 @@ let lastOpenId = 0
 let pendingOpen = null
 
 let returnFocus = null
+
+// Kept after the close, for what gives the focus back once the page has changed (`isDialogOpenedByPointer`)
+let openedByPointer = false
 
 // An open waiting one Alpine tick for the host it replaces to be released: work started for it
 // already counts as the displayed open's
@@ -164,7 +168,7 @@ export function isInModalHost(el) {
  * goes to `focusSelector`, else to the dialog itself, never a destructive action. On close, focus
  * goes to `returnFocusSelector`, a control chosen to survive the page update the operation
  * triggers, else back to the opener (`openerOf`), or to the control of its ID that the page built
- * in its place meanwhile.
+ * in its place meanwhile; with no ring where a pointer asked for the dialog.
  */
 export function openModal({
     host,
@@ -188,6 +192,7 @@ export function openModal({
             opener: pendingOpen?.opener ?? document.activeElement,
             fallbackSelector: returnFocusSelector,
         }
+        openedByPointer = pendingOpen?.byPointer ?? isLastPressByPointer()
         openIsStale = pendingOpen?.ctx?.isStale ?? null
     }
     const anchorId = pendingOpen?.anchorId
@@ -500,6 +505,7 @@ export function trackModalOpenRequest(event) {
         host,
         opener: openerOf(sourceEl),
         anchorId: sourceEl?.dataset.appDialogAnchor,
+        byPointer: isLastPressByPointer(),
     }
 
     return true
@@ -569,7 +575,12 @@ export function settleModalOpenRequest(event, { onFailure }) {
  * `isStale`. A popover dialog is anchored to the control of `anchorId`, as one a request loads is.
  */
 export function expectHeldOpen({ anchorId } = {}) {
-    pendingOpen = { ctx: null, opener: document.activeElement, anchorId }
+    pendingOpen = {
+        ctx: null,
+        opener: document.activeElement,
+        anchorId,
+        byPointer: isLastPressByPointer(),
+    }
 }
 
 export function isModalOpenRequest(event) {
@@ -611,7 +622,8 @@ function placeInitialFocus({ host, focusSelector, selectOnFocus }) {
         (focusSelector && content.querySelector(focusSelector)) ||
         defaultFocusOf(host)
 
-    focusEl.focus()
+    // A refused form comes back after keys were pressed in it, which would have the browser draw the ring
+    focusBack(focusEl, openedByPointer)
 
     if (selectOnFocus && typeof focusEl.select === "function") {
         focusEl.select()
@@ -640,9 +652,14 @@ function defaultFocusOf(host) {
 function restoreFocus({ opener, fallbackSelector } = {}) {
     const declared =
         fallbackSelector && document.querySelector(fallbackSelector)
-    const target = declared || openerNow(opener)
 
-    target?.focus()
+    // The popover dialog's opener may have the focus already: the browser gives it back as the popover hides
+    focusBack(declared || openerNow(opener), openedByPointer)
+}
+
+/** Whether a pointer opened the latest dialog, also once it has closed */
+export function isDialogOpenedByPointer() {
+    return openedByPointer
 }
 
 /**

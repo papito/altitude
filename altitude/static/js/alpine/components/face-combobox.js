@@ -8,8 +8,10 @@
  */
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
+import { focusBack, isLastPressByPointer } from "../../common/focus.js"
 import { nameKey, partialMatchKey } from "../../common/name-key.js"
 import { showErrorSnackBar } from "../../common/snackbar.js"
+import { isTextEditingTarget } from "../../common/text-editing.js"
 import { getHttpErrorMessage, http } from "../../http/client.js"
 
 // The open listbox is found by this class
@@ -20,6 +22,9 @@ export const MAX_SHOWN_OPTIONS = 50
 
 // The Create row's option key; no Person ID is this word
 export const CREATE_KEY = "create"
+
+// Whether a pointer pressed the open Change, for the focus that its end gives back to the row
+let changedByPointer = false
 
 /** With `faceId` the answer leads with the Suggested group: the people nearest that Face */
 export function assignablePeopleUrl({ repoId, faceId }) {
@@ -72,7 +77,13 @@ export function clearSelectedFaceRow() {
         return false
     }
 
-    rowEl.focus({ preventScroll: true })
+    // Focus in the row's Change field means Escape ends that Change
+    const isChanging =
+        isTextEditingTarget(document.activeElement) &&
+        rowEl
+            .closest(`[${Const.attributes.faceId}]`)
+            ?.contains(document.activeElement)
+    focusBack(rowEl, isChanging && changedByPointer, { preventScroll: true })
     rowEl.click()
     return true
 }
@@ -260,6 +271,7 @@ export function faceCombobox() {
         },
 
         async open() {
+            changedByPointer = isLastPressByPointer()
             this.changing = true
             this.query = ""
             this.activeKey = null
@@ -489,7 +501,9 @@ export function faceCombobox() {
         announcePick(detail) {
             this.hideListbox()
             document.body.dispatchEvent(
-                new CustomEvent(Const.events.facePersonPicked, { detail }),
+                new CustomEvent(Const.events.facePersonPicked, {
+                    detail: { ...detail, byPointer: changedByPointer },
+                }),
             )
         },
 
@@ -499,7 +513,7 @@ export function faceCombobox() {
             this.reset()
             document.body.dispatchEvent(
                 new CustomEvent(Const.events.faceChangeCancelled, {
-                    detail: { faceId },
+                    detail: { faceId, byPointer: changedByPointer },
                 }),
             )
         },
