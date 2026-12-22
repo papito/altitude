@@ -20,8 +20,9 @@ its parameters in [search-panel.md](search-panel.md), the server's side of Triag
   asset has a cell per Location, so a lookup by element ID finds one of them or none.
 - **Change the height of loaded cells only inside `keepingGridViewport`** (`js/search-results/page-window.js`).
   `#assets` has `overflow-anchor: none`, so the browser keeps nothing on screen in place.
-- **Say which assets a change touched.** What changes a triaged asset's folder, Locations, people or Date Taken passes
-  `{ assetIds }` to the count refresh it ends in, or `NONE` when it searches again as well (**TODO row**).
+- **Say which assets a change touched.** What changes an asset's Locations, or a triaged asset's folder, people or Date
+  Taken, passes `{ assetIds }` to the count refresh it ends in, or `NONE` when it searches again as well (**TODO row**,
+  **Location row**).
 - **Render every scope's title through `includes/results_title`**, and have a new scope join its four places at once
   (**Results title**).
 - **Give the crowded-pin panel's fragment no `hx-preserve` host.** htmx finds the page's element by its ID and moves it
@@ -29,7 +30,7 @@ its parameters in [search-panel.md](search-panel.md), the server's side of Triag
 - **Measure whatever sticks above the grid** in `js/search-results/sticky-offsets.js` (**What sticks above the grid**).
 - **Change both halves of what the client repeats of the server's** (**Written on both sides**). No test compares them.
 - **Write a name into a cell as text** (`textContent`), since a folder's or a Location's name can hold markup.
-- **Keep `todo-refresh.js` and `metadata-fields.js` free of the DOM.** `scripts/test-js/triage-todos.test.mjs` runs them
+- **Keep `row-refresh.js` and `metadata-fields.js` free of the DOM.** `scripts/test-js/triage-todos.test.mjs` runs them
   under Node with no page to stand in.
 
 ## The results fragment
@@ -48,7 +49,7 @@ Listen on `#assets` for `htmx:after:settle` and use `detail.newContent` for the 
 |---|---|---|
 | A group's count in words | `Util.humanReadableItemCount` | `itemCountText`, `js/search-results/date-groups.js` |
 | The separator of a path | `NamedPath.SEPARATOR` | `Const.pathSeparator` |
-| The most assets one request for TODO rows names | `Const.Triage.MAX_TODO_ASSETS` | `Const.triage.maxTodoAssets` |
+| The most assets one request for TODO or Location rows names | `Const.Search.MAX_ROW_ASSETS` | `Const.search.maxRowAssets` |
 | The text and the parts of a folder path row | `includes/folder_path_row` | `writeRow`, `js/search-results/folder-paths.js` |
 | When an External asset's eyes are slashed | `UnreadableOriginals` | `writeEyes`, `js/search-results/folder-paths.js` |
 
@@ -99,9 +100,13 @@ the layout. It names no folder, since in the Trash a trigger with a `folderId`, 
 
 **A Person's title** is rendered by `htmx/person`. `#person` is the block itself, the drop zone of a merge
 (`js/dragdrop/people.js`) and the target of Hide, Show and Discard, whose routes answer `htmx/person_inner`. Which of
-those links shows follows the Person's number of Faces, so what changes a Person's name or Faces from elsewhere calls
+those buttons shows follows the Person's number of Faces, so what changes a Person's name or Faces from elsewhere calls
 `reloadPersonTitle` (`js/search-results/person-title.js`). It does nothing unless the title is that Person's. For a holder
-of Edit metadata the name is a button that opens Rename person, the People tab's popover dialog, anchored to it.
+of Edit metadata the name is a button that opens Rename person, the People tab's popover dialog, anchored to it. For a
+holder of Organize the cover is a button that opens Change cover image, and Discard asks first, in a popover dialog that
+the title holds as a `<template>` (`htmx/discard_person_dialog`). Under the name, a `.status-chip` says to every account
+that the Person is hidden or discarded, before the buttons. The title paints a gradient of its own over the pane's
+background.
 
 **A folder's title** is its path, each folder above a search trigger. The root folder has none, as it is the whole
 Library. In an External folder the icon has that one's eye (`includes/scope_icon`), as have the folder's chip and the
@@ -213,7 +218,7 @@ which rows are read again:
 |---|---|---|
 | A list of IDs | Those with a cell in the grid | A change that names its assets: a move, a recycle, an add to a Location |
 | Nothing | Every loaded cell's | A change that cannot: a Person or a Face, a deleted folder or Location, an add over a whole search, Curation, an op on a whole search that ends once the user has selected something on other results |
-| `NONE` (`js/search-results/todo-refresh.js`) | None | A change that searches again beside its refresh, as the new grid is rendered with its rows |
+| `NONE` (`js/search-results/row-refresh.js`) | None | A change that searches again beside its refresh, as the new grid is rendered with its rows |
 
 - An empty list reads none. So pass nothing, never an empty list, for assets that are not known, and say `NONE` rather
   than leave the assets out, which reads every row of a grid about to go.
@@ -242,7 +247,8 @@ A new field is:
    one that shows the row.
 
 A field that some assets have nothing to show for opens only the strips that hold its row, by a rule of its own
-(`:has(…)`), as the TODO row's and the folder path's do. In the shared list it would leave empty strips.
+(`:has(…)`), as the TODO row's, the folder path's and the Location row's do. In the shared list it would leave empty
+strips.
 
 Fields start off, but for the TODO row's, which is on until turned off. It is kept as an opt-out under a key of its own
 (`Const.localStore.hideTriageTodos`, `js/search-results/metadata-fields.js`), so a list saved before the field existed
@@ -268,6 +274,24 @@ explorer tab is on show. So whatever changes a path must lead to a read of the t
 Some cells stay behind until the next tree read or search, which is accepted: a folder renamed in another tab or by
 another account, results rendered before a rename that land after the tree read following it, and an asset moved
 elsewhere, or by an op on a whole search that ends over other results, whose cell keeps its old `data-folder-id`.
+
+## Location row
+
+Each cell has its asset's Locations (`includes/location_row`), in every view: their names in **Path order**
+(`docs/organizing.md`) on one line, cut with an ellipsis, and in the title each with its Category. The server renders
+the row with the page (`SearchResultsController.locationsOf`), whether or not the field is shown. An asset in no
+Location has the row too, empty and `hidden`, so a script only replaces a row and never builds one.
+
+After the account's own changes the rows are read again (`js/search-results/location-rows.js`) from a route that
+answers the same partial:
+
+- `reloadLocationCounts({ assetIds })` reads those its `assetIds` name (**TODO row**). Every add to or removal from a
+  Location ends there, and `refreshCounts` calls it after every action on assets.
+- A Location's rename, move or delete, or a Category's rename or delete, reads every loaded cell's.
+- Turning the "Location" switch on reads every loaded cell's, as nothing is read while it is off.
+
+Only a member reads them, as the route refuses a Guest, who changes no Location. A change made in another tab or by
+another account shows at the next search, which is accepted.
 
 ## The badge of an External asset
 

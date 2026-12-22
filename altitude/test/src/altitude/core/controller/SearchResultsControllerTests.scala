@@ -608,6 +608,94 @@ import altitude.core.util.Util
     }
   }
 
+  /** A cell's Location row as read from its markup: its tooltip and the names it shows, each as the markup escapes it */
+  private case class LocationRow(title: String, names: String, isHidden: Boolean)
+
+  /** The Location row of a cell, which has one and no more, right after its folder path row and led by the Location icon */
+  private def locationRowOf(cell: String): LocationRow = {
+    "class=\"location\"".r.findAllMatchIn(cell).size shouldBe 1
+    val row = divIn(cell, """<div class="location"""")
+    val pathRow = divIn(cell, """<div class="folderPath"""")
+    cell.substring(cell.indexOf(pathRow) + pathRow.length).trim should startWith(row)
+    val icon = """<i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="visually-hidden">[^<]*</span>"""
+    val names = s"""$icon([^<]*?)\\s*</div>""".r.findFirstMatchIn(row).map(_.group(1))
+    withClue(s"The names in: $row\n")(names.isDefined shouldBe true)
+    val opening = row.substring(0, row.indexOf('>') + 1)
+    LocationRow(
+      title = "title=\"([^\"]*)\"".r.findFirstMatchIn(opening).get.group(1),
+      names = names.get,
+      isHidden = opening.endsWith(" hidden>"))
+  }
+
+  test("Each cell shows its asset's Locations by name in path order, and a page reads them in one statement") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the Category "Italy" holding the Location "Rome", and the top-level Locations "Alba" and
+     * one whose name is markup, quotes and an ampersand and sorts after Italy. Three assets, by file name: one in all three
+     * Locations, one in Alba alone, and one in none. Browse's results by file name, flat and grouped by Location, two cells to a
+     * page, followed by cursor to the last page.
+     *
+     * Assertions:
+     *
+     * Every cell has one Location row, right after its folder path row and led by the Location icon. It shows the asset's
+     * Locations by name in path order, joined by commas, and its title has the same list with each Location's Category before it.
+     * Grouped by Location, each of the three cells of the asset in three Locations has that row. Each page, first or
+     * continuation, reads the Locations of its assets in one statement.
+     *
+     * Edge cases:
+     *
+     * The asset in no Location has the row too, empty and hidden. The name that is markup is escaped wherever the row has it.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        val locations = testApp.service.location
+        val italy = locations.addCategory("Italy")
+        val rome = locations.addLocation("Rome", 1, 2, Some(italy.persistedId))
+        val alba = locations.addLocation("Alba", 1, 2)
+        val markup = locations.addLocation("""Milan <b>&</b> "Old"""", 1, 2)
+        def named(filename: String): Asset = testContext.insertAsset(testContext.makeAsset(filename = filename))
+        val inThree = named("a.jpg")
+        val inAlba = named("b.jpg")
+        val inNone = named("c.jpg")
+        for (location <- List(markup, rome, alba)) locations.addAssets(location.persistedId, Set(inThree.persistedId))
+        locations.addAssets(alba.persistedId, Set(inAlba.persistedId))
+
+        val escaped = "Milan &lt;b&gt;&amp;&lt;/b&gt; &quot;Old&quot;"
+        val expected = List(
+          inThree -> LocationRow(s"Alba, Italy › Rome, $escaped", s"Alba, Rome, $escaped", isHidden = false),
+          inAlba -> LocationRow("Alba", "Alba", isHidden = false),
+          inNone -> LocationRow("", "", isHidden = true)
+        )
+
+        // Every page from the cursor on, each with how many reads of Locations it took
+        def walk(params: Map[String, String], after: Option[String] = None): List[(String, Int)] = {
+          var page = ""
+          val asked = params ++ Map("sort" -> "filename0", "rpp" -> "2") ++
+            after.map(cursor => Map("isContinuousScroll" -> "true", "after" -> cursor)).getOrElse(Map.empty)
+          val reads = readsDuring { page = htmlSearch(host, repoId, asked).text() }.count(_.contains("JOIN location_asset la"))
+          (page, reads) :: cursorOf(page).headOption.toList.flatMap(cursor => walk(params, Some(cursor)))
+        }
+
+        val flat = walk(Map.empty)
+        flat.map(_._2) shouldBe List(1, 1)
+        for ((asset, row) <- expected) withClue(s"${asset.fileName}: ") {
+          cellsOf(flat.map(_._1), asset).map(locationRowOf) shouldBe List(row)
+        }
+
+        val byLocation = walk(Map("groupBy" -> "location"))
+        byLocation.map(_._2) shouldBe List(1, 1, 1)
+        for ((asset, row) <- expected) withClue(s"By Location, ${asset.fileName}: ") {
+          cellsOf(byLocation.map(_._1), asset).map(locationRowOf) shouldBe List.fill(if (asset == inThree) 3 else 1)(row)
+        }
+        for ((page, _) <- flat ++ byLocation) (page should not).include("Milan <b>")
+    }
+  }
+
   test("Location grouping renders paths and continues by cursor to No location") {
 
     /**
@@ -3220,7 +3308,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Two people, two Locations, or any two of text, folder, person and Location make a filtered search, under the filtered
-     * title over their chips. One person alone keeps the person's block with the Hide link, one folder its crumbs, one Location
+     * title over their chips. One person alone keeps the person's block with its Hide button, one folder its crumbs, one Location
      * its name and the text its quoted text, none with a chip or Edit.
      *
      * Edge cases:
@@ -3270,7 +3358,7 @@ import altitude.core.util.Util
         }
         val personPage = unfiltered(Map(person))
         personPage should include(s"""id="person" class="results-title dropzone" x-data data-person-id="${alice.persistedId}"""")
-        personPage should include("""class="mark-hidden"""")
+        personPage should include(s"""hx-put="/htmx/people/r/$repoId/p/${alice.persistedId}/hide"""")
         unfiltered(Map(folder)) should include("""<span class="leaf">Trips</span>""")
         unfiltered(Map(location)) should include("""<span class="name">Lisbon</span>""")
         unfiltered(Map(text)) should include("""<span class="query">beach</span>""")

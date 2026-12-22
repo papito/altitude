@@ -2,7 +2,6 @@ package altitude.core.unit
 
 import org.scalatest.{ funsuite, DoNotDiscover }
 import org.scalatest.matchers.should.Matchers.shouldBe
-import org.slf4j.{ Logger, LoggerFactory }
 
 import altitude.core.Api
 import altitude.core.Const
@@ -12,8 +11,6 @@ import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 
 @DoNotDiscover class BaseControllerTests extends funsuite.AnyFunSuite {
-
-  private given Logger = LoggerFactory.getLogger(getClass)
 
   private object controller extends BaseController
 

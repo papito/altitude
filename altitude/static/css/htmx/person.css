@@ -1,26 +1,69 @@
-/* The person scope's results title: the cover face before the name, Hide / Show / Discard after it */
+/* The person scope's results title: the ringed cover face before the name, and under it the person's state and Hide /
+   Show / Discard. It sticks over the photos, so its gradient lies between the view's tint and the page's color, which
+   keep it opaque */
+#person {
+    gap: var(--space-8);
+    background:
+        linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)),
+        linear-gradient(to right, hsl(from var(--theme-secondary) h s l / 0.8), transparent 70%) var(--theme-neutral-2);
+}
+
 #person .cover {
     flex: none;
-    cursor: pointer;
+}
+
+#person .cover :is(img, .no-cover) {
+    width: var(--person-avatar-size);
+    height: var(--person-avatar-size);
+    border-radius: 25%;
+    box-shadow:
+        0 0 0 var(--border-heavy-width) var(--theme-neutral-2),
+        0 0 0 calc(2 * var(--border-heavy-width)) var(--theme-secondary);
 }
 
 #person .cover img {
     display: block;
-    width: var(--person-avatar-size);
-    height: var(--person-avatar-size);
-    border-radius: 50%;
     object-fit: cover;
 }
 
-/* A person with no cover: the placeholder takes the cover's circle */
-#person .cover .no-cover {
-    width: var(--person-avatar-size);
-    height: var(--person-avatar-size);
-    border-radius: 50%;
+/* The cover of an account that may change it */
+button#personCover {
+    position: relative;
+    padding: 0;
+    border: 0;
+    border-radius: 25%;
+    background: none;
+    cursor: pointer;
 }
 
-/* The rename button keeps the title's look */
+#personCover .change {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-1);
+    border-radius: inherit;
+    background: var(--scrim-color);
+    color: var(--theme-neutral-1);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    opacity: 0;
+    transition: opacity 160ms ease-out;
+}
+
+#personCover:is(:hover, :focus-visible) .change {
+    opacity: 1;
+}
+
+#person .title {
+    color: var(--theme-neutral-4);
+}
+
+/* The rename button keeps the title's look. Its name truncates alone, so a long one leaves the pencil in view */
 button#personName {
+    display: flex;
+    align-items: baseline;
     padding: 0;
     border: 0;
     background: none;
@@ -30,38 +73,32 @@ button#personName {
 }
 
 #personName .fa-edit {
+    flex: none;
     padding-left: var(--space-3);
     font-size: var(--font-size-large);
     color: var(--theme-neutral-3);
-    opacity: 0;
-    transition: opacity 160ms ease-out;
-}
-
-#person .title:hover #personName .fa-edit,
-#personName:focus-visible .fa-edit {
-    opacity: 1;
 }
 
 #personName .fa-edit:hover {
     color: var(--theme-neutral-4);
 }
 
-#person .actions a,
-#person .actions span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    text-decoration: none;
+/* The actions lie flat on the gradient: no sheen or shadow, hover included */
+#person .actions .action-button {
+    box-shadow: none;
 }
 
-#person .mark-hidden {
-    color: var(--warning-color);
+#person .actions .action-button:hover:not(:disabled) {
+    box-shadow: none;
 }
 
-#person .mark-visible {
-    color: var(--success-color);
+/* Discard keeps the small button's opaque page fill: its error color reads 4.5:1 on the page alone, not on the
+   gradient */
+#person .actions .action-button.error {
+    border-color: hsl(from currentColor h s l / 0.6);
 }
 
-#person .mark-discarded {
-    color: var(--error-color);
+/* A chip, whose words keep the text's color: the error color misses 4.5:1 on the gradient */
+#person .status-chip.discarded {
+    --status-color: var(--error-color);
 }

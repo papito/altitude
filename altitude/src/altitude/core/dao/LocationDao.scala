@@ -22,8 +22,8 @@ trait LocationDao extends MembershipDao[Location]:
 
   def getAssetsInAnyLocation(assetIds: Set[String]): Set[String]
 
-  /** In path order, with category names and without asset counts */
-  def getLocationsOfAsset(assetId: String): List[Location]
+  /** Each asset's Locations in path order, with category names and without asset counts; an asset in none has no entry */
+  def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]]
 
   /** Moves the Category's Locations to the top level, locked in ID order before they are written; how many moved */
   def moveChildrenToRoot(categoryId: String): Int

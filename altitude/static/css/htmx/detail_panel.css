@@ -243,7 +243,6 @@
     inset: auto;
     position-area: bottom;
     position-try-fallbacks: flip-block;
-    position-visibility: anchors-visible;
     width: anchor-size(width);
     margin: var(--space-2) 0;
 }

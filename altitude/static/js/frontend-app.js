@@ -13,6 +13,7 @@ import { createDetailFullscreen } from "./search-results/detail-fullscreen.js"
 import { createDetailPanel } from "./search-results/detail-panel.js"
 import { createSearchDetailCoordinator } from "./search-results/detail-navigator.js"
 import { createDetailUrl } from "./search-results/detail-url.js"
+import { reloadLocationRows } from "./search-results/location-rows.js"
 import { bindSearchInput } from "./search-results/search-input.js"
 import { bindSearchPanel } from "./search-results/search-panel.js"
 import { reloadTriageTodos } from "./search-results/todo-rows.js"
@@ -117,9 +118,10 @@ export class FrontendApp {
         refreshAlbumCounts(this.context.getRepoId())
     }
 
-    /** `assetIds` as `reloadTriage` takes them */
+    /** Every add to a Location or removal from one ends here; `assetIds` as `reloadTriage` takes them */
     reloadLocationCounts({ assetIds } = {}) {
         refreshLocationCounts(this.context.getRepoId())
+        reloadLocationRows(assetIds)
         // A membership change can put a triaged asset in its first Location or take it out of its last
         this.reloadTriage({ assetIds })
     }
@@ -128,7 +130,7 @@ export class FrontendApp {
      * Reloads the Triage summary and reads the TODO rows again, which every change it counts can
      * change too: of the assets in `assetIds` where the change names those it touched (an empty list
      * naming none), none for `NONE` (a change whose search renders every cell anew), or with none
-     * given of every loaded cell (`search-results/todo-refresh.js`). Each does nothing where it has
+     * given of every loaded cell (`search-results/row-refresh.js`). Each does nothing where it has
      * nothing to show (`listeners/triage.js`, `search-results/todo-rows.js`).
      */
     reloadTriage({ assetIds } = {}) {

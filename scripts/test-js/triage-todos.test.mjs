@@ -1,7 +1,7 @@
 /**
  * The TODO rows on the client: which metadata fields this browser shows, the TODO row's on until turned off
  * (`altitude/static/js/search-results/metadata-fields.js`), and when rows are read again, of which assets, in how many
- * requests (`altitude/static/js/search-results/todo-refresh.js`). The modules load behind a `window` stand-in, as
+ * requests (`altitude/static/js/search-results/row-refresh.js`). The modules load behind a `window` stand-in, as
  * `constants.js` sets `window.Const`, and the fields are remembered in a stand-in for `localStorage`. Run by
  * `make test-js`.
  */
@@ -14,8 +14,8 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { readShownFields, writeShownFields, TRIAGE_TODOS_FIELD } = await import(
     "../../altitude/static/js/search-results/metadata-fields.js"
 )
-const { ALL, NONE, createTodoRefresh } = await import(
-    "../../altitude/static/js/search-results/todo-refresh.js"
+const { ALL, NONE, createRowRefresh } = await import(
+    "../../altitude/static/js/search-results/row-refresh.js"
 )
 
 /** A stand-in for `localStorage`, holding `entries` */
@@ -82,7 +82,7 @@ function setUp({ loaded = [], batchSize = 3, on = true } = {}) {
     const reads = []
     const failures = []
     const state = { on }
-    const todoRefresh = createTodoRefresh({
+    const todoRefresh = createRowRefresh({
         isOn: () => state.on,
         assetIdsOf: (asked) => [...new Set(asked === ALL ? loaded : asked.filter((id) => loaded.includes(id)))],
         refresh: (assetIds) =>

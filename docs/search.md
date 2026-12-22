@@ -36,7 +36,7 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 - **Resolve a search again for every page, and fingerprint what was asked**, not what it resolved to: the folder as
   given, the text as typed, a date range as its days.
 - **Read what a page's cells need in one statement a page**, after its rows, and in none where no asset of the page
-  needs it, as `folderPathsOf`, `unreadableOf` and `todosOf` in `SearchResultsController` do.
+  needs it, as `folderPathsOf`, `locationsOf`, `unreadableOf` and `todosOf` in `SearchResultsController` do.
 - **Embed a description before the transaction, and rank inside `TransactionManager.withVectorSearch`** (**A vector
   search of a limit**, `docs/database.md`). A pass of the text tower holds no connection.
 - **Never log a description but in `SearchService.logDescribed`**, which escapes it.

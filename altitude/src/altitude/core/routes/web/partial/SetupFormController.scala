@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.AlreadyInitializedException
@@ -21,7 +20,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.smallBody
 import altitude.core.routes.web.SessionController
 
-class SetupFormController(using logger: Logger) extends BaseController:
+class SetupFormController extends BaseController:
   // The Library name is not scrubbed: its rule (Repository.validName) normalizes and checks it, and a trim would hide the
   // control characters at its ends that the rule refuses
   private val dataScrubber = DataScrubber(

@@ -4,6 +4,7 @@ import cask.Request
 import cask.model.Response
 import java.util.Locale
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -38,7 +39,8 @@ object BaseController:
     ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
     ids
 
-abstract class BaseController(using logger: Logger) extends cask.Routes:
+abstract class BaseController extends cask.Routes:
+  protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * The request body as a JSON object, `{}` when empty. A wrong content type, or a body that is not a JSON object, is a
@@ -139,6 +141,17 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
     json.value.get(field).flatMap(_.arrOpt) match
       case None => throw invalid(field, s"Expected $field, an array of UUIDs")
       case Some(values) => values.map(value => uuidIn(value, field)).toSet
+
+  /**
+   * The asset IDs a request for rows of cells names, as [[uuidsOf]] reads them. More than `MAX_ROW_ASSETS` are refused, with the
+   * rows named `what` ("TODO rows").
+   */
+  def rowAssetIds(what: String)(using request: Request): Set[String] =
+    val assetIds = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
+    if assetIds.size > C.Search.MAX_ROW_ASSETS then
+      logger.debug(s"Refused the $what of ${assetIds.size} assets")
+      throw ValidationException(s"$what are read for at most ${C.Search.MAX_ROW_ASSETS} assets at a time")
+    assetIds
 
   /** A JSON body's UUID under `field`, refused as [[uuidsOf]] refuses an entry */
   def uuidOf(json: ujson.Obj, field: String): String =

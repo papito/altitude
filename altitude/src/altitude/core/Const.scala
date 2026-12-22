@@ -125,6 +125,10 @@ object Const:
     // The most options an advanced search combobox is offered for the text typed so far
     val MAX_FILTER_OPTIONS = 50
 
+    // The most assets one request for rows of cells names, so an answer holds no more rows than the largest page holds cells;
+    // the client asks for more in batches (`Const.search.maxRowAssets`)
+    val MAX_ROW_ASSETS: Int = MAX_RPP
+
     object Layout:
       val GRID = "grid"
       val MAP = "map"
@@ -134,14 +138,6 @@ object Const:
       val DEFAULT = "repository"
       val TRIAGE = "triage"
       val TRASHBIN = "trashbin"
-
-  object Triage:
-    // The most assets one request for TODO rows names, so one answer holds no more rows than the largest page holds cells. A page
-    // reads its own to-dos inside the server; the route reads them again after a change, of the cells it touched or of every
-    // cell the grid holds, which can be more than a page (the page window folds pages past 600 cells, `MAX_LOADED_CELLS` in
-    // static/js/search-results/page-window.js), so the client sends them in batches of this size. The IDs are bound as one
-    // parameter, so the cap bounds the answer rather than the statement
-    val MAX_TODO_ASSETS: Int = Search.MAX_RPP
 
   // The Import history and an expanded Import's files: how many each shows at first and adds per step, the most each shows,
   // and the IDs of an Import's elements, which the status feed and the page's script address
@@ -389,6 +385,8 @@ object Const:
       // the asset was recycled meanwhile
       val COPY_NOT_IN_LIBRARY = "Matching copy unavailable in the Library."
       val SAME_PERSON_DETECTED_TWICE = "Same person detected twice."
+      // An Import file's reason for a cause the code does not name, or none (`PipelineUtils.dropReason`)
+      val UNKNOWN_FAILURE = "Unknown error"
       // A restore or a move out of the Trash whose content an import committed meanwhile; tried again, the asset stays a duplicate
       val CONTENT_IMPORTED_MEANWHILE =
         "An identical asset was imported during the operation. Nothing was restored. Please try again."
@@ -472,8 +470,9 @@ object Const:
       // A search in a folder that is not in the Library, as one deleted for good since the page listed it: the page then searches
       // without it (`SearchResultsController`)
       val FOLDER_GONE = "This folder is no longer in the Library"
-      // The TODO rows read on demand, which refresh cells after a change rather than answer a search
+      // The rows of cells read on demand, which refresh cells after a change rather than answer a search
       val TODOS_TIMED_OUT = "Triage to-dos took too long to load."
+      val LOCATIONS_TIMED_OUT = "Locations took too long to load."
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Names such as \"Unknown 42\" are reserved."

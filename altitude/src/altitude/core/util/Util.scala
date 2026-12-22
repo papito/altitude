@@ -1,7 +1,5 @@
 package altitude.core.util
 
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -12,8 +10,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import org.mindrot.jbcrypt.BCrypt
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 
 import altitude.core.Const
 
@@ -43,16 +39,6 @@ object Util:
    * page shows is a `<time>` in the viewer's zone (`includes/local_time`).
    */
   def inServerZone(utc: LocalDateTime): LocalDateTime = instantOf(utc).atZone(ZoneId.systemDefault).toLocalDateTime
-  final protected val logger: Logger = LoggerFactory.getLogger(getClass)
-
-  def logStacktrace(e: Exception): String =
-    e.printStackTrace()
-    val sw: StringWriter = new StringWriter()
-    val pw: PrintWriter = new PrintWriter(sw)
-    e.printStackTrace(pw)
-    val strStacktrace = sw.toString
-    logger.error(s"${e.getClass.getName} exception: $strStacktrace")
-    strStacktrace
 
   def localDateTimeToString(dt: Option[LocalDateTime]): String =
     if dt.isDefined then

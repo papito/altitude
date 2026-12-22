@@ -139,8 +139,8 @@ configures a fragment (`data-app-dialog-*`, `data-app-success-*`), are read from
 
 - **`data-asset-id` belongs to the grid's thumbnail boxes**, and a lookup by it finds every cell of an asset: a Location
   grouping shows one once per Location, so a cell is never looked up by its element's ID. Anything else that names an
-  asset has an attribute of its own. The Detail panel and the TODO rows have `data-app-asset-id`, and a frame in
-  Curation's rail `data-frame-id`.
+  asset has an attribute of its own. The Detail panel and the TODO and Location rows have `data-app-asset-id`, and a
+  frame in Curation's rail `data-frame-id`.
 - Two controls whose clicks are both heard on the body need two attributes, as the two Dock side menus have.
 - A key of `Const.attributes` need not match its attribute: `loupeLevel` is `data-level`, and `sequenceId` is
   `data-app-sequence-id`, which `dataset` reads as `appSequenceId`.
@@ -163,7 +163,7 @@ reports its own refusals (**What a dialog submits**, **A dialog that goes stale*
 | 401 | The window goes to the login (**Requests and a refused session**) |
 | A plain-text 409 | Its text, as a warning |
 | A plain-text 403, or 503 (a read past its time limit) | Its text, as an error |
-| Any other 400 or above | The request's path and status, as an error. A caller of `reportFailure` may pass a message to show instead, which leaves the path and status to the console. The text of a 400 or a 404 is not shown |
+| Any other 400 or above | Plain words, or a message the caller of `reportFailure` passes, as an error. The path and status go to the console. The text of a 400 or a 404 is not shown |
 | A 404 of a search, with `App-Not-Found` | No failure: the header names the parameter, a folder no longer in the Library. The page says so in the server's words, searches on without the folder and reads the tree again (`js/search-results/not-found.js`) |
 | A 200 with `HX-Retarget: this` | A refused form, swapped in with its errors. No success event, unless a dialog's answer has `App-Success-Detail` too: it was carried out, and has more to say |
 | Any other success | The declared event. A source with `role="tab"` is marked selected |
@@ -224,7 +224,9 @@ Pass `isUnasked` in axios for background reads such as folder-tree polling. The 
 - A dialog only reads something. An htmx request from inside a dialog is its submit, and its success closes the dialog.
 
 Such a caller reports its own failure: a JSON refusal (`{"error": …}`) by `getHttpErrorMessage`, and a plain-text one by
-`reportFailure` (`js/common/request-failure.js`), which is the rule of the table above. Override `validateStatus`, with
+`reportFailure` (`js/common/request-failure.js`), which is the rule of the table above. For any other failure,
+`getHttpErrorMessage` answers plain words for its kind (an answer with no reason, a timeout, no connection, a script
+error) and writes the details to the console. Override `validateStatus`, with
 `allowHttpStatuses`, only on a call that handles the status itself.
 
 Requests have no default timeout because operations such as purge can take minutes. A caller that needs a

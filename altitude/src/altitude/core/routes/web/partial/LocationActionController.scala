@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.Api
@@ -12,6 +11,7 @@ import altitude.core.DataScrubber
 import altitude.core.DuplicateException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.QueryTimeoutException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
@@ -22,11 +22,12 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
 /** Location dialogs use the shared operation lifecycle: a field error replaces the submitting form with its values intact. */
-class LocationActionController(using logger: Logger) extends BaseController:
+class LocationActionController extends BaseController:
   private val prefix = "htmx/location"
   private val fields = Api.Field.Location
   private val scrubber =
@@ -52,6 +53,22 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @requireLogin()
   @cask.get(Urls.Location.tab.path)
   def tab(repoId: String)(using request: Request): Response[String] = htmlResponse(htmx.html.locations())
+
+  /**
+   * The Location row of each asset asked for, read again after a change. A Guest is refused, as one changes no Location and the
+   * answer does not hide triaged assets.
+   */
+  @requireLogin()
+  @requireMember()
+  @cask.post(f"/$prefix/r/:repoId/rows")
+  def rows(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val assetIds = rowAssetIds("Location rows")
+      try
+        val locations = App.altitude.service.location.getLocationsOfAssets(assetIds)
+        htmlResponse(htmx.html.location_rows(assetIds.toList.sorted, locations))
+      catch case _: QueryTimeoutException => timedOut(Const.Msg.Err.LOCATIONS_TIMED_OUT)
+    }
 
   /**
    * The explorer requests the dialog with its view, which the form carries back to the add: Triage's adds a Triaged Location. The

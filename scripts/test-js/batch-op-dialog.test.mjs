@@ -202,7 +202,7 @@ const { hydrateModalFragment } =
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { NONE } =
-    await import("../../altitude/static/js/search-results/todo-refresh.js")
+    await import("../../altitude/static/js/search-results/row-refresh.js")
 const { createSearchParamsStore } =
     await import("../../altitude/static/js/stores/search-params.js")
 const { registerAlbumListeners } =

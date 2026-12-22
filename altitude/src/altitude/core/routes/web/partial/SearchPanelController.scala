@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Const
@@ -17,7 +16,7 @@ import altitude.core.routes.decorators.requireLogin
  * The advanced search panel: its comboboxes' options and its form filled in from a search. An options route matches `q` as the
  * Search text matches a name, up to `Const.Search.MAX_FILTER_OPTIONS`; with no usable term, the first names unfiltered.
  */
-class SearchPanelController(using logger: Logger) extends BaseController:
+class SearchPanelController extends BaseController:
   /**
    * In the folder tree's order; the root is no option. A folder is one where a search of it in the panel's `view` and `triaged`
    * scope finds something, as a Person is. A field that picks a destination folder, which no scope bears on, says so

@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import scala.util.Try
 
@@ -35,7 +34,7 @@ import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
 
-class SearchResultsController(using logger: Logger) extends BaseController:
+class SearchResultsController extends BaseController:
   private val prefix = "htmx/search"
 
   /**
@@ -245,8 +244,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val (todos, folderPaths, unreadable) =
-        try (todosOf(view, results.assets), folderPathsOf(results.assets), unreadableOf(results.assets))
+      val (todos, folderPaths, locations, unreadable) =
+        try cellReadsOf(view, results.assets)
         catch case _: QueryTimeoutException => return timedOut()
 
       // With Curate own alone, a Sequence's Curate counts only the account's own frames, as Curation would show them
@@ -266,6 +265,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             curatable = curatable,
             todos = todos,
             folderPaths = folderPaths,
+            locations = locations,
             unreadable = unreadable))
 
       return htmlResponse(
@@ -279,6 +279,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
             curatable = curatable,
             todos = todos,
             folderPaths = folderPaths,
+            locations = locations,
             unreadable = unreadable),
           person = person,
           folderPath = folderPath,
@@ -313,8 +314,8 @@ class SearchResultsController(using logger: Logger) extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val (todos, folderPaths, unreadable) =
-      try (todosOf(view, results.records), folderPathsOf(results.records), unreadableOf(results.records))
+    val (todos, folderPaths, locations, unreadable) =
+      try cellReadsOf(view, results.records)
       catch case _: QueryTimeoutException => return timedOut()
 
     if isContinuousScroll then
@@ -327,6 +328,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           isContinuousScroll = true,
           todos = todos,
           folderPaths = folderPaths,
+          locations = locations,
           unreadable = unreadable))
 
     htmlResponse(
@@ -341,6 +343,7 @@ class SearchResultsController(using logger: Logger) extends BaseController:
           results = results,
           todos = todos,
           folderPaths = folderPaths,
+          locations = locations,
           unreadable = unreadable),
         person = person,
         folderPath = folderPath,
@@ -412,6 +415,9 @@ class SearchResultsController(using logger: Logger) extends BaseController:
       .filter(_ => Const.Search.SORT_FIELDS.contains(field))
       .map(direction => SearchSort(field = field, direction = direction))
 
+  private def cellReadsOf(view: String, assets: List[Asset]) =
+    (todosOf(view, assets), folderPathsOf(assets), locationsOf(assets), unreadableOf(assets))
+
   /**
    * The Triage to-dos of a page's assets by asset, for its cells' TODO rows: in one read in Triage, and none elsewhere or for a
    * page with no asset. An asset under several groups is asked for once, and each of its cells gets the same row.
@@ -430,6 +436,10 @@ class SearchResultsController(using logger: Logger) extends BaseController:
     val folderIds = assets.map(_.folderId).toSet.filterNot(id => id.isEmpty || folders.isRootFolder(id))
     if folderIds.isEmpty then Map.empty
     else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
+
+  /** The Locations of a page's assets, read whether or not the browser shows the field, which the server does not know */
+  private def locationsOf(assets: List[Asset]): Map[String, List[Location]] =
+    App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
 
   /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
   private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)

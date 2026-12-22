@@ -47,8 +47,8 @@ Dialogs below name these sets in bold.
      For example: This path is reserved for the deleted External folder "Old drive". You can restore the folder until Jan 16. To use this path sooner, select Purge now in the External folder history.
   - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name or path. For a Watch folder that already uses the path, the suffix goes before "already watches this path." For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
 - **Any dialog**, in the snackbar: "The server did not respond. Please try again." where no answer came, and "Action couldn’t be completed." where a refusal comes after its dialog closed.
-- **Request failures**, in the snackbar, for any request of the app with no message of its own: "Request to {path} failed (HTTP {status})." · "No response from the server for {path}." Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
-- **`{error}`**, in a message that ends with it: the server's reason, or "HTTP {status}", or the browser's own words, such as "Network Error".
+- **Request failures**, in the snackbar, for any request of the app with no message of its own: "The server could not complete the request. Please try again." · "The server did not respond. Please try again." where no answer came. The path and the status go to the browser's console. Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
+- **`{error}`**, in a message that ends with it: the server's reason, or else "The server could not complete the request" · "The server took too long to answer" · "The server could not be reached" · "Something went wrong on this page", for a failure of the page's own script. The details go to the browser's console.
 - **Permission refusals**, where a page was open before the account lost what it needs, or a URL was typed. In the snackbar, or as the whole page for a page opened by its URL. Inside an `{error}` the "Forbidden: " is left out.
   - "Forbidden: Requires {permission} in this Library." The Permission is Import · Organize · Edit metadata · Edit images · Purge · Curate own or Curate all · Curate own, Curate all or Trash.
   - Forbidden: Admin only
@@ -682,7 +682,7 @@ When only the source is named, a warning notice follows the people:
 
 ### Change cover image
 
-Opens from a click on a person's cover in the title over their results, for an account that holds Organize.
+Opens from the person's cover in the title over their results, for an account that holds Organize.
 
 **Title:** Change cover image
 
@@ -693,6 +693,19 @@ Under it, up to 24 of the person's faces, none on an asset in the Trash, each re
 **Buttons:** none
 
 **Refused, in the snackbar:** This face belongs to someone else. · The face is on an asset in the Trash *(put there while the dialog was open)*
+
+### Discard person
+
+Opens from Discard under the name in the title over a person's results, for an account that holds Organize, while the
+person is on fewer than 3 assets.
+
+**Title:** Discard person
+
+> Discard **{name}**? This will remove them from People and exclude them from future face matching.
+
+**Buttons:** Cancel · Discard
+
+After it, the title reads "Discarded" in place of its buttons.
 
 ### Unsaved changes (the Edit panel)
 
@@ -1016,7 +1029,7 @@ A path that cannot be a Watch folder's shows this instead.
 
 **Buttons:** Cancel · Save and delete imported files
 
-Where the files cannot be counted, in the snackbar: "Could not count the files in this folder. {error}"
+Where the files cannot be counted, in the snackbar: "Could not count the files in this folder: {error}"
 
 **Errors:**
 
@@ -1064,6 +1077,7 @@ Switches in the left column:
 - Triage To-dos (in Triage only)
 - File Name
 - Folder Path
+- Location
 - Date/Time Created
 - Date/Time Imported
 - Media Dimensions
@@ -1704,8 +1718,8 @@ all results (in new tab)" in Triage.
   Each count is a link, read aloud as "Show the {1 item / n items} in triage with no folder" (with no Location, with
   unknown people, with no Date Taken).
 
-**A person's results**, beside the name in the title, for an account that holds Organize: "Discarded" where the person is
-a bad match.
+**A person's results**, under the name in the title, for every account: "Hidden" where the person is hidden,
+"Discarded" where they are a bad match.
 
 **Select all tooltip:** "Select all results ({keys})"
 
@@ -1714,6 +1728,7 @@ a bad match.
   again without it.
 - "The search took too long", where a read of the results or the map passes the time limit.
 - "Triage to-dos took too long to load.", where Triage's TODO rows pass it.
+- "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
 **Selection count**, after Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
@@ -1736,7 +1751,7 @@ for a chip.
 - "Folder "{name}" moved into "{parent}""
 - Refused, a warning: "Choose a destination outside this folder." · "Cannot move a folder into a folder in the Trash" ·
   "Cannot move a folder in the Trash"
-- Errors: "Error moving folder "{name}". Status: {status}" · "Error moving folder "{name}": {error}"
+- Error: "Error moving folder "{name}": {error}"
 
 **Rename folder, on a folder deleted while the dialog was open**, a warning: "Cannot rename a folder in the Trash"
 
@@ -1841,7 +1856,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Auto-straighten found no usable lines.", a warning.
 - "Auto-straighten is busy with other photos; try again in a moment", a warning.
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
-  asset is missing" · "The original file of this photo cannot be read"
+  asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
+  shows its original", once a saved Edit's render stored no edited images
 
 ## 7. Curation
 
@@ -1879,7 +1895,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **At the end of the queue:** "All done"
 
-**Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue ({error})." Among the
+**Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame
 marked Keep is no longer available."
 
@@ -1946,9 +1962,8 @@ The File upload and Folder upload sections of the Import page.
   - The External folder was removed
   - The External folder's path was changed
   - The file changed or was removed while it was read
-  - Unknown error
   - Same person detected twice.
-  - The name of the error's class for any other cause
+  - Unknown error, for any other cause
 
 **Where the status feed gives up reconnecting**, a warning notice: "Reload to resume live import updates."
 

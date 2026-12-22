@@ -207,7 +207,9 @@ Alpine's reactive object.
   finishes in the background, and stepping back picks it up.
 - An Edit's state reaches the page from three places, in any order: Asset detail's own read, a session's answers and the
   render they wait for (`render-status.js`). The newest one goes to the stage even with the panel closed, and once it is
-  rendered the asset's cells get the new Preview.
+  rendered the asset's cells get the new Preview. When the render a session waited for stores no edited images for an Edit
+  that is not the identity, the Edit could not be rendered, and, while Asset detail still shows the photo, an error says it
+  shows its original.
 
 ### The warning
 

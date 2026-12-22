@@ -297,9 +297,7 @@ export function faceCombobox() {
                     return
                 }
 
-                console.error(
-                    `Error loading the assignable people: ${getHttpErrorMessage(error)}`,
-                )
+                console.error("Error loading the assignable people", error)
                 showErrorSnackBar("Could not load the people")
                 this.reset()
                 return

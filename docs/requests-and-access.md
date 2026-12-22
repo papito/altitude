@@ -89,6 +89,20 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 - Work handed to another thread binds what it reads of it: **Thread handoffs** (`docs/concurrency.md`). The log context
   stays behind, so what runs there logs no request ID and no user.
 
+**What is logged of a request** (`requestResponseLogger`), under its request ID and, once it has one, its account's ID:
+
+| Request | Lines |
+|---|---|
+| Any but a file | START and END, with the path and the query, at DEBUG |
+| An exception the route lets out | ERROR, with the stack trace. cask's own report of it is dropped (`App.handleEndpointError`) |
+| One cask cannot bind | WARN, naming the arguments it got wrong but not their values: the client's mistake |
+| A file, under `/static/`, `/assets/` or `/content` | Its failure alone, with no request ID |
+
+A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
+search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
+`App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
+reaches only cask's own handler, which prints it to stderr.
+
 A request with no login is answered by its kind:
 
 | Request | Answer |
@@ -143,8 +157,9 @@ dev, where `App.debugMode` is on, with the stack trace, which holds SQL and path
 The album and Location membership routes (`AlbumController`, `LocationController`) and several dialogs' submits still
 read their body outside the wrapper, and the first two check no UUID. Copy `AssetController` instead.
 
-**A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO rows (up to 500 asset IDs)
-and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON body.
+**A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
+500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON
+body.
 
 **URLs the server builds.** `Urls` declares each route that the server links to, once. The controller's annotation takes
 its `path` (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or an `HX-` header calls it
@@ -173,7 +188,7 @@ transaction, so of two submissions at once the second is refused.
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
-| `@requireMember()` | No Guest | The Triage summary, the TODO rows, the dialog that confirms a Batch op |
+| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face |

@@ -84,7 +84,7 @@ const { createSelectedAssetsStore } = await import(
     `${js}search-results/selection.js`
 )
 const { createSearchParamsStore } = await import(`${js}stores/search-params.js`)
-const { NONE } = await import(`${js}search-results/todo-refresh.js`)
+const { NONE } = await import(`${js}search-results/row-refresh.js`)
 const { registerExternalFolderListeners } = await import(
     `${js}listeners/external-folders.js`
 )

@@ -1,5 +1,7 @@
 package altitude.core
 import cask.router.Decorator
+import cask.router.EndpointMetadata
+import cask.router.Result
 import io.undertow.Undertow
 import io.undertow.UndertowOptions
 import io.undertow.server.handlers.GracefulShutdownHandler
@@ -13,6 +15,7 @@ import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
+import altitude.core.routes.CaskLog
 import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
@@ -57,7 +60,7 @@ import altitude.core.routes.web.partial.WatchFolderController
 import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
-  given logger: Logger = LoggerFactory.getLogger(getClass)
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * Keep startup out of the object initializer so the shutdown thread can enter `App` during startup. Cache failures so a later
@@ -126,6 +129,16 @@ object App extends cask.Main:
 
   /** In debug mode cask answers an error with its stack trace, which holds SQL and paths: dev alone */
   override def debugMode: Boolean = Environment.isDev
+
+  implicit override def log: cask.util.Logger = CaskLog
+
+  /** Answers as cask does, without its report of the failure: `requestResponseLogger` logged it */
+  override def handleEndpointError(
+      routes: cask.Routes,
+      metadata: EndpointMetadata[?],
+      e: Result.Error,
+      req: cask.Request): cask.Response.Raw =
+    cask.main.Main.defaultHandleError(routes, metadata, e, debugMode, req)(using CaskLog.Silent)
 
   /**
    * Exit on startup failure because the actor system's non-daemon threads could otherwise keep the process alive without an HTTP

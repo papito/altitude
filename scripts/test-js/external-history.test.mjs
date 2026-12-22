@@ -240,16 +240,11 @@ const failures = {
                 data: "",
             },
         }),
-        said: (url) => `Request to ${url} failed (HTTP 500).`,
     },
-    unanswered: {
-        fail: new Error("Network Error"),
-        said: (url) => `No response from the server for ${url}.`,
-    },
+    unanswered: { fail: new Error("Network Error") },
 }
 
 test("A failed history request reports an error, keeps the list and restores its filters", async (t) => {
-    // A read that got no answer is logged too
     t.mock.method(console, "error", () => {})
     const changes = {
         "the toggle's other side": (dialog) => dialog.pressAll(),
@@ -261,7 +256,7 @@ test("A failed history request reports an error, keeps the list and restores its
     for (const fromRoot of [false, true]) {
         for (const [change, make] of Object.entries(changes)) {
             if (fromRoot && change.includes("toggle")) continue
-            for (const [failure, { fail, said }] of Object.entries(failures)) {
+            for (const [failure, { fail }] of Object.entries(failures)) {
                 const why = `${change}, ${failure}${fromRoot ? ", from the root" : ""}`
                 told = []
                 reads.length = 0
@@ -275,7 +270,9 @@ test("A failed history request reports an error, keeps the list and restores its
                 reads[0].fail(fail)
                 await turn()
 
-                assert.deepEqual(told, [["error", said(reads[0].url)]], why)
+                assert.equal(told.length, 1, why)
+                assert.equal(told[0][0], "error", why)
+                assert.ok(!told[0][1].includes(reads[0].url), why)
                 assert.equal(dialog.list(), list, why)
                 assert.deepEqual(dialog.top(), before, why)
                 // Putting the Dates back asked for no read of its own

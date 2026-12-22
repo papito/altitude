@@ -2,7 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import { context } from "../context.js"
 import {
     applySearchFilters,
@@ -225,9 +225,7 @@ async function loadForm(panelEl) {
             return
         }
 
-        console.error(
-            `Error loading the search panel: ${getHttpErrorMessage(error)}`,
-        )
+        console.error("Error loading the search panel", error)
         showErrorSnackBar("Could not load the search panel")
         closeOpenSearchPanel()
     }

@@ -2,12 +2,11 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 
-class ViewSettingsActionController(using logger: Logger) extends BaseController:
+class ViewSettingsActionController extends BaseController:
   private val prefix = "htmx/view-settings"
 
   @requireLogin()

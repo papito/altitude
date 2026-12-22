@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
@@ -24,7 +23,7 @@ import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
 /** The Albums tab shell and the album dialogs. The list itself is rendered client-side from `AlbumController.getAlbumList`. */
-class AlbumActionController(using logger: Logger) extends BaseController:
+class AlbumActionController extends BaseController:
   private val prefix = "htmx/album"
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Album.NAME))

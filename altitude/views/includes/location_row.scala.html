@@ -1,0 +1,9 @@
+@import altitude.core.models.Location
+
+@* An asset's Location row in a cell's metadata (htmx/result_cell), its `location` field: the names of its Locations, given in
+   path order. An asset in none has the row too, `hidden` and empty, as the Location rows' route answers this same partial and a
+   script only replaces a row. *@
+@(locations: Seq[Location])
+<div class="location" title="@{locations.map(_.namedPath.label).mkString(", ")}"@if(locations.isEmpty) { hidden}>
+    <i class="fas fa-map-marker-alt" aria-hidden="true"></i><span class="visually-hidden">Location: </span>@{locations.map(_.name).mkString(", ")}
+</div>

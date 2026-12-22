@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.StatementCall
 import altitude.test.TestContext
 import java.util.Locale
 import org.scalatest.DoNotDiscover
@@ -655,37 +656,54 @@ import altitude.core.util.SearchQuery
     listedNames shouldEqual List("Existing")
   }
 
-  test("An asset's Locations are listed in path order with Category names, and an unassigned asset has none") {
+  test("The Locations of several assets are read at once, each asset's in path order with Category names") {
 
     /**
      * Setup:
      *
-     * A category "Italy" holding "Rome", the top-level Locations "Alba" and "Zurich", and two imported assets: the first in Rome,
-     * Zurich and Alba, the second in none.
+     * A Category "Italy" holding "Rome", and the top-level Locations "Alba" and "Zurich". One asset is in all three, added to
+     * Rome first, one in Zurich alone and one in none. Another Library has an asset in a Location of its own.
      *
      * Assertions:
      *
-     * The first asset's Locations come in path order, Alba, then Rome under Italy, then Zurich, Rome carrying its category's name
-     * and the others none; the second asset has no Locations.
+     * One read of these assets and an unknown ID runs one statement. It answers the first asset's Locations in path order, Alba,
+     * Rome with its Category's name, then Zurich, the other two with no Category name, and the second asset's Zurich. It has no
+     * entry for the asset in no Location, the other Library's asset or the unknown ID.
      *
      * Edge cases:
      *
-     * "Alba" sorts before "Italy › Rome" because a Location under a category sorts by the category's name.
+     * "Alba" comes before "Italy › Rome", as a Location under a Category sorts by the Category's name. A read of no asset runs no
+     * statement.
      */
-    val italy: Location = testApp.service.location.addCategory("Italy")
+    val locations = testApp.service.location
+    val italy: Location = locations.addCategory("Italy")
     val rome: Location = addLocation("Rome", Some(italy.persistedId))
     val alba: Location = addLocation("Alba")
     val zurich: Location = addLocation("Zurich")
 
-    val inThree: Asset = testContext.persistAsset()
-    val inNone: Asset = testContext.persistAsset()
-    List(rome, zurich, alba).foreach(
-      location => testApp.service.location.addAssets(location.persistedId, Set(inThree.persistedId)))
+    val inThree: Asset = testContext.insertAssetAt(rome)
+    List(zurich, alba).foreach(location => locations.addAssets(location.persistedId, Set(inThree.persistedId)))
+    val inZurich: Asset = testContext.insertAssetAt(zurich)
+    val inNone: Asset = testContext.insertAsset()
 
-    val locations = testApp.service.location.getLocationsOfAsset(inThree.persistedId)
-    locations.map(_.persistedId) shouldEqual List(alba.persistedId, rome.persistedId, zurich.persistedId)
-    locations.map(_.categoryName) shouldEqual List(None, Some("Italy"), None)
-    testApp.service.location.getLocationsOfAsset(inNone.persistedId) shouldBe Nil
+    val ownLibrary: Repository = testContext.repository
+    val otherLibrary: Repository = testContext.persistRepository()
+    switchContextRepo(otherLibrary)
+    val foreign: Asset = testContext.insertAssetAt(addLocation("Oslo"), repository = Some(otherLibrary))
+    switchContextRepo(ownLibrary)
+
+    val asked = Set(inThree, inZurich, inNone, foreign).map(_.persistedId) + java.util.UUID.randomUUID.toString
+    def statementsOf(read: => Any): Int = testApp.txManager.asReadOnly(StatementCall.during(read).count(_.isRun))
+
+    var read = Map.empty[String, List[Location]]
+    statementsOf { read = locations.getLocationsOfAssets(asked) } shouldBe 1
+
+    read.view.mapValues(_.map(location => (location.persistedId, location.categoryName))).toMap shouldBe Map(
+      inThree.persistedId -> List((alba.persistedId, None), (rome.persistedId, Some("Italy")), (zurich.persistedId, None)),
+      inZurich.persistedId -> List((zurich.persistedId, None))
+    )
+
+    statementsOf(locations.getLocationsOfAssets(Set.empty) shouldBe Map()) shouldBe 0
   }
 
   test("Locations and Categories appear in natural order on both engines, using their current names") {

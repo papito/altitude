@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -23,7 +22,7 @@ import altitude.core.routes.decorators.requireLogin
  * The New library dialog. A creator who is not an Admin reaches the new Library by a grant of every Permission
  * (`RepositoryService.addRepository`).
  */
-class LibraryActionController(using logger: Logger) extends BaseController:
+class LibraryActionController extends BaseController:
   @requireLogin()
   @requireLibraryCreator()
   @cask.get(Urls.Library.newDialog.path)
