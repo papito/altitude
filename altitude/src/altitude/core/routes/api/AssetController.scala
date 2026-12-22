@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -11,7 +10,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class AssetController(using logger: Logger) extends BaseController:
+class AssetController extends BaseController:
   private val prefix = "api/asset"
 
   // Each body is parsed inside `answeringJson`, so a malformed one, or an ID that is no UUID, is a JSON 400 and reaches no

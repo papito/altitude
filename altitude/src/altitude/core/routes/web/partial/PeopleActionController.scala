@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -21,7 +20,7 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.service.PersonService
 
-class PeopleActionController(using logger: Logger) extends BaseController:
+class PeopleActionController extends BaseController:
   private val prefix = "htmx/people"
 
   @requireLogin()

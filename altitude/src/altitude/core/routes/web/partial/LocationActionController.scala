@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 import play.twirl.api.Html
 
 import altitude.core.Api
@@ -28,7 +27,7 @@ import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
 
 /** Location dialogs use the shared operation lifecycle: a field error replaces the submitting form with its values intact. */
-class LocationActionController(using logger: Logger) extends BaseController:
+class LocationActionController extends BaseController:
   private val prefix = "htmx/location"
   private val fields = Api.Field.Location
   private val scrubber =

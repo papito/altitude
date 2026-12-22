@@ -60,7 +60,7 @@ import altitude.core.routes.web.partial.WatchFolderController
 import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
-  given logger: Logger = LoggerFactory.getLogger(getClass)
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * Keep startup out of the object initializer so the shutdown thread can enter `App` during startup. Cache failures so a later

@@ -3,7 +3,6 @@ package altitude.core.routes.web.partial
 import cask.Request
 import cask.model.Cookie
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -28,7 +27,7 @@ object OwnPasswordController:
       .toSeq
 
 /** Changing one's own password. The routes name no Library, since a password is the account's. */
-class OwnPasswordController(using logger: Logger) extends BaseController:
+class OwnPasswordController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Account.passwordDialog.path)
   def showDialog()(using request: Request): Response[String] =

@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.Const
@@ -18,7 +17,7 @@ import altitude.core.routes.decorators.requirePermission
  * The Import history: the Library's Imports and the files of one. Any holder of Import reads them, whichever account delivered
  * the Import, unlike the upload routes (`ImportController`), which take an Import's own account alone.
  */
-class ImportHistoryController(using logger: Logger) extends BaseController:
+class ImportHistoryController extends BaseController:
   private val sizes = Const.ImportHistory
 
   /** The first `shown` Imports, those in progress first, then the newest; `shown` is clamped to the history's sizes */

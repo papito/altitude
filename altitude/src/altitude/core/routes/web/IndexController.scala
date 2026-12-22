@@ -3,6 +3,7 @@ package altitude.core.routes.web
 import cask.Request
 import cask.model.Response
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import altitude.core.Api
 import altitude.core.App
@@ -17,7 +18,9 @@ import altitude.core.routes.decorators.renewedCookies
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.visibleOnly
 
-class IndexController(using logger: Logger, caskLogger: cask.Logger, context: castor.Context) extends cask.Routes:
+class IndexController extends cask.Routes:
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
+
   @cask.get(Urls.Page.home.path)
   def index()(request: Request): cask.Response[String] =
     if !App.altitude.isInitialized then

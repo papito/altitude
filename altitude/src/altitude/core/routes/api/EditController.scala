@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -44,7 +43,7 @@ object EditController:
     json(fields.RECIPE) = state.recipe.toJson
     json
 
-class EditController(using logger: Logger) extends BaseController:
+class EditController extends BaseController:
   private val prefix = "api/edit"
   private val fields = Api.Field.Edit
 

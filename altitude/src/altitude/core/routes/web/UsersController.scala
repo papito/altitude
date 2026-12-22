@@ -1,7 +1,6 @@
 package altitude.core.routes.web
 
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.App
 import altitude.core.RequestContext
@@ -12,7 +11,7 @@ import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.partial.UserActionController
 
-class UsersController(using logger: Logger) extends BaseController:
+class UsersController extends BaseController:
 
   @requireLogin()
   @requireAccountCreator()

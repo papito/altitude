@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -13,7 +12,7 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
-class CurationController(using logger: Logger) extends BaseController:
+class CurationController extends BaseController:
   private val prefix = "api/curation"
   private val fields = Api.Field.Curation
 

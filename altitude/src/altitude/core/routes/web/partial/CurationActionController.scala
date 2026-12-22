@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import scala.util.Try
 
@@ -15,7 +14,7 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
 /** Curation's partials: the modal's shell, its queue, and a Curation set from one Sequence or a selection */
-class CurationActionController(using logger: Logger) extends BaseController:
+class CurationActionController extends BaseController:
   private val prefix = "htmx/curation"
 
   @requireLogin()
