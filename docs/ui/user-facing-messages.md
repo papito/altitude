@@ -1064,7 +1064,7 @@ Switches in the left column:
 - Triage To-dos (in Triage only)
 - File Name
 - Folder Path
-- Locations
+- Location
 - Date/Time Created
 - Date/Time Imported
 - Media Dimensions

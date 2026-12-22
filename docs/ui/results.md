@@ -284,7 +284,7 @@ answers the same partial:
 - `reloadLocationCounts({ assetIds })` reads those its `assetIds` name (**TODO row**). Every add to or removal from a
   Location ends there, and `refreshCounts` calls it after every action on assets.
 - A Location's rename, move or delete, or a Category's rename or delete, reads every loaded cell's.
-- Turning the "Locations" switch on reads every loaded cell's, as nothing is read while it is off.
+- Turning the "Location" switch on reads every loaded cell's, as nothing is read while it is off.
 
 Only a member reads them, as the route refuses a Guest, who changes no Location. A change made in another tab or by
 another account shows at the next search, which is accepted.
