@@ -388,7 +388,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     if isRecoverable(id, ofFace) then
       throw NotFoundException(
         s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of a Recoverable asset",
-        BaseDao.missingRecordMessage(if ofFace then app.DAO.face.tableName else dao.tableName))
+        BaseDao.missingRecordMessage(if ofFace then "face" else "asset"))
 
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write
 

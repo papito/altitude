@@ -460,7 +460,7 @@ object decorators:
       logger.debug(s"Asset [${asset.persistedId}] not shown to Guest [${RequestContext.getAccount.persistedId}]: Browse alone")
       throw NotFoundException(
         s"Asset [${asset.persistedId}] not found",
-        BaseDao.missingRecordMessage(App.altitude.DAO.asset.tableName))
+        BaseDao.missingRecordMessage("asset"))
 
   def mayCreateLibraries(user: User): Boolean = user.accountType == AccountType.Admin || user.canCreateLibraries
 
