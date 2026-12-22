@@ -181,7 +181,7 @@ The comments of `Const.events` say what each event means and carries. These have
 
 | Event | Announce it when | What follows |
 |---|---|---|
-| `peopleChanged` | A Person's count, name or People bucket may have changed. Of an action on assets, `refreshCounts()` does it | The People tab reloads its panes, and Triage its summary and TODO rows. `detail.assetIds` limits the rows read to those assets. Leave it out where any asset may be concerned, as after a change of a Person |
+| `peopleChanged` | A Person's count, name or People bucket may have changed. Of an action on assets, `refreshCounts()` does it | The People tab reloads its panes, and Triage its summary and TODO rows. `detail.assetIds` limits the rows read to those assets. Leave it out where any asset may be concerned, as after a change of a Person: without the key, the merge suggestions are read again too |
 | `personNameEdited` | A Person was renamed in the Results title or the People tab | `peopleChanged`, since a name can move the Person to another bucket. No cell's text is patched |
 | `personMerged` | The Merge people modal's merge is done | `peopleChanged`. Only results that name one of the two are searched again, with the destination in the source's place |
 | `folderAdded` | Folders were added in `detail.parentId`, by the explorer's Add folder, or by a move that made one, which announces it last | The tree reloads and opens down to that parent. The Triaged folders adopted instead (`adoptedNames`, empty for none) are named |

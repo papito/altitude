@@ -194,7 +194,7 @@ transaction, so of two submissions at once the second is refused.
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
 | `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
-| `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, cover, hide, show and delete |
+| `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face |
 | `@requirePermission(EditImages)` | Its holder | The Edit (`/api/edit/`) |
 | `@requirePermission(CurateOwn, CurateAll)` | The holder of either | Curation |

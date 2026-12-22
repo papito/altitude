@@ -108,6 +108,18 @@ the title holds as a `<template>` (`htmx/discard_person_dialog`). Under the name
 that the Person is hidden or discarded, before the buttons. The title paints a gradient of its own over the pane's
 background.
 
+**A Person's merge suggestions** (**Merge suggestions**, `docs/faces.md`) are a panel between the title and the toolbar,
+for a holder of Organize, in the grid of Browse and Triage. It is part of what scrolls, not of what sticks.
+
+- Its host in `includes/search_results` is empty until the component (`js/alpine/components/merge-suggestions.js`) has
+  read `htmx/merge_suggestions`, so the photos never wait for it. The host's ID carries the Person's, and `hx-preserve`
+  keeps it, with the suggestion shown, through a change of sort or grouping.
+- The partial holds every suggestion, and the component shows one. Each answer, its Undo and a change of a Person read
+  the partial again, its one renderer.
+- In a scrolled pane the panel changes its height through `keepingGridViewport`, so the photos on screen stay in place.
+- After "Not the same person" the focus goes to the same button of the next suggestion, or with none left to the results
+  pane. An Undo pressed once another page is shown forgets the answer and changes nothing there.
+
 **A folder's title** is its path, each folder above a search trigger. The root folder has none, as it is the whole
 Library. In an External folder the icon has that one's eye (`includes/scope_icon`), as have the folder's chip and the
 empty state's icon, and all three follow each folder tree the page reads (`writeScopeEyes`).

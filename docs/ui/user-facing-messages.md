@@ -653,7 +653,8 @@ The button "Merge into {other}…" shows only to an account that holds Organize.
 
 ### Merge people
 
-Opens when one person is dropped on another in the People tab, or from "Merge into {other}…" in Rename person.
+Opens when one person is dropped on another in the People tab, from "Merge…" in a merge suggestion, or from "Merge into
+{other}…" in Rename person.
 
 **Title:** Merge people
 
@@ -1721,6 +1722,15 @@ all results (in new tab)" in Triage.
 
 **A person's results**, under the name in the title, for every account: "Hidden" where the person is hidden,
 "Discarded" where they are a bad match.
+
+**Merge suggestions**, under that title, for an account that holds Organize:
+- The question, `{person}` being whose results these are and `{other}` the person suggested:
+  - "Is this {other}?" where only the suggested person has a name
+  - Otherwise: "Is this also {person}?"
+- Under each side's faces: "{name} · 1 photo" or "{name} · {n} photos"
+- With several: "{x} of {n}"
+- After "Not the same person", in the snackbar: "{other} won’t be suggested here again", with Undo. Screen readers are
+  told ". Undo is available" after it.
 
 **Select all tooltip:** "Select all results ({keys})"
 

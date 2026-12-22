@@ -69,6 +69,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, share of the albums and Locations of the frames it recycles, memberships |
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore |
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people |
+| Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |

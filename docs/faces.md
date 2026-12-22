@@ -250,6 +250,26 @@ for it, as the Merge people modal does when the user keeps the source's name; it
 has none. Either person no longer live is not found, and nothing changes: a stale view may still offer them, and a
 merge of a source already gone would move nothing yet answer as a success.
 
+### Merge suggestions
+
+Recognition never looks back at people who already exist: a person whose early Faces were too far apart stays two people,
+even once later Faces fill the gap. `PersonService.mergeSuggestions` finds such people as a Person's page is opened, up
+to five, closest first. Nothing of it is stored but the answers.
+
+- **Average faces are compared**, each the mean of a Person's enrolled Faces at unit length. The nearest two Faces would
+  say little: one blurred or turned Face can be near anybody's.
+- **How near** is the Setting `face.suggestion.cosine_distance_threshold`. It is looser than recognition's, since a user
+  answers each suggestion.
+- **Never suggested**: a named Person to another named one, as two names say two people; a hidden or discarded Person, or
+  one who counts no asset; two people in one still image, which rules out siblings photographed together (one person may
+  be two in a Video); two people kept as different. A hidden or discarded Person has no suggestions of their own.
+- **Not everyone is averaged**, only the people of the 200 Faces nearest to the Person's average face. So a third person
+  can be missed while the Faces of one very large Person take most of the 200.
+
+`person_distinct` holds each pair kept as different ("Not the same person") in one row, whichever of the two was asked
+about. The answers stay with their Person. A merge gives the source's to nobody, since it would have to lock the other
+people of those pairs, so such a pair may be asked about once more.
+
 ### The Faces of a refreshed asset
 
 An External asset whose file was rewritten keeps its Faces, with every correction, where it is a still image with the
