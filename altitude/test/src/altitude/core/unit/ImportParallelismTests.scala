@@ -22,7 +22,7 @@ import altitude.core.util.ImportParallelism.Resolution
   private val GB: Long = 1024L * 1024 * 1024
   private val NO_CAP = 0
   private val AUTOMATIC = 0
-  private val AUTO_REASON = "Automatic · lower limit from half the CPU cores and half the memory"
+  private val AUTO_REASON = "chosen automatically from half the CPU cores or half the memory, whichever allows fewer"
   private val CAP_KEY = Const.Conf.IMPORT_PARALLELISM_MAX
   private val CAPPED = s"capped by $CAP_KEY"
 
@@ -151,16 +151,16 @@ import altitude.core.util.ImportParallelism.Resolution
      * Each takes 2 threads, and the reason says the floor raised it.
      */
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, NO_CAP) shouldBe
-      Resolution(2, s"$AUTO_REASON, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // One core
     ImportParallelism.resolve(AUTOMATIC, 1, 31 * GB, NO_CAP) shouldBe
-      Resolution(2, s"$AUTO_REASON, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // Half the memory holds the shared models and no whole thread beside them: (2048 MB - 1600 MB) / 512 MB
     ImportParallelism.resolve(AUTOMATIC, 24, 4 * GB, NO_CAP) shouldBe
-      Resolution(2, s"$AUTO_REASON, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
     // Half the memory does not even hold the shared models: a negative count
     ImportParallelism.resolve(AUTOMATIC, 24, 1 * GB, NO_CAP) shouldBe
-      Resolution(2, s"$AUTO_REASON, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
   }
 
   test("Automatic Import parallelism reports the computed reason when the count already equals the minimum") {
@@ -228,7 +228,7 @@ import altitude.core.util.ImportParallelism.Resolution
 
     // The floor is what the value came from, not the cap at the same number
     ImportParallelism.resolve(AUTOMATIC, 2, 3 * GB, 2) shouldBe
-      Resolution(2, s"$AUTO_REASON, never fewer than 2")
+      Resolution(2, s"$AUTO_REASON, with a minimum of 2")
   }
 
   test("A nonzero cap below the minimum reports its key and value for automatic and explicit settings") {

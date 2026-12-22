@@ -2055,15 +2055,16 @@ The same on Defaults and on Library overrides, except where an entry names its p
 - Field labels and help are defined in the [Settings registry](../../altitude/src/altitude/core/models/Settings.scala).
 - Saved but not yet running: "{saved} after restart · {running} now"
 - Import parallelism, what runs: "Running {n} threads: {why}" ("1 thread" where it is one), `{why}` being "the Setting",
-  "capped by import.parallelism.max", or "Automatic · lower limit from half the CPU cores and half the memory", then ", never fewer than 2"
-  where the floor applies.
+  "capped by import.parallelism.max", or "chosen automatically from half the CPU cores or half the memory, whichever
+  allows fewer", then ", with a minimum of 2" where the floor applies.
 - Errors, after Save:
   - Must be a number · Use decimal notation, such as 0.001. · Must be a whole number
   - Must be at least {min} · Must be above {min} · Must be at most {max} · Must be below {max}
   - Must contain {z}, {x} and {y} · Use an HTTP or HTTPS URL.
-  - Must be at least the Smallest face value. · Must be at least four times the match count · Must be at least the keep
-    threshold · Must be at least the Minimum cluster frames value. · Must be under the bright limit · Must be over the dark limit
-    · Use 0 for unlimited history, or at least the Recovery window in days. · Keep the Recovery window within the history retention period.
+  - Must be at least the Smallest face value. · Must be at least four times the Match count value. · Must be at least the
+    Keep threshold value. · Must be at least the Minimum cluster frames value. · Must be below the Curation bright limit
+    value. · Must be above the Curation dark limit value. · Must be at least the External folder recovery window, or 0 to
+    keep the history forever. · Must not be longer than the External folder history.
   - On Defaults, under the Setting just changed, where its new value breaks such a rule against a Library's
     override of the other Setting: “{library}” overrides {setting} with {value}. Use {bound} here, or change that
     override. `{bound}` is "{n} or higher", "{n} or lower", "under {n}" or "over {n}". Where several Libraries break

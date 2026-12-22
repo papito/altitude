@@ -69,8 +69,8 @@ object ImportParallelism:
     val memoryBudget = totalMemoryBytes / 2
     val affordable = math.min(cores / 2, (memoryBudget - FIXED_COST) / THREAD_COST).toInt
     // Without saying so, the floor would read as a contradiction of the halves on a small box
-    val floor = if affordable < MIN_THREADS then s", never fewer than $MIN_THREADS" else ""
-    val reason = s"Automatic · lower limit from half the CPU cores and half the memory$floor"
+    val floor = if affordable < MIN_THREADS then s", with a minimum of $MIN_THREADS" else ""
+    val reason = s"chosen automatically from half the CPU cores or half the memory, whichever allows fewer$floor"
     Resolution(math.max(affordable, MIN_THREADS), reason)
 
   /**

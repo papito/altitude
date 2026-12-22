@@ -311,7 +311,7 @@ object Settings:
   private val postgresOnly = Some(Const.DbEngineName.POSTGRES)
 
   // The four absolute exposure Settings say the same thing about a problem no Pick can fix
-  private val everyFrameNotice = "An issue that affects every frame gets a set-wide notice."
+  private val everyFrameNotice = "If every frame has the issue, one notice is shown for the whole set."
 
   val all: List[SettingDef] = List(
     SettingDef(
@@ -345,21 +345,23 @@ object Settings:
       FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD,
       FaceRecognition,
       "Cosine distance threshold",
-      "Two detections closer than this are the same person, both in the vector index and within one Video.",
+      "Two faces count as the same person when their distance is below this value. Applies to matching against known " +
+        "People and within a Video.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
       FACE_RECOGNITION_MATCH_COUNT,
       FaceRecognition,
       "Match count",
-      "How many nearby matches vote. The closest breaks ties.",
-      Integer(1)),
+      "How many of the closest matches vote on who a Face belongs to. The closest match breaks a tie.",
+      Integer(1)
+    ),
     SettingDef(
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FaceRecognition,
       "Vector index search width",
-      "Vector search candidate limit. Higher values can improve matches and increase the work per search. Use at least " +
-        "four times Match count. Describe raises the limit to its result count when needed, up to 1,000.",
+      "How many candidates a vector search considers. Higher values can improve matches but slow down searches. Must " +
+        "be at least four times Match count. Describe searches raise this to their result limit when needed, up to 1,000.",
       Integer(4),
       engine = postgresOnly,
       // Set on each transaction as it opens, before and without a Library
@@ -369,18 +371,17 @@ object Settings:
       FACE_QUALITY_ENROLL_THRESHOLD,
       FaceRecognition,
       "Enroll threshold",
-      "Face quality is the L2 norm of the raw ArcFace embedding (higher is more recognizable). A Face at or above this is " +
-        "enrolled: it can start a new Person and is a match candidate. Calibrated on the test portraits: sharp faces 18.8 " +
-        "to 22.4, the same faces blurred at 5% of their width 15.1 to 19.6, at 8% 14.3 to 17.3, eyes covered 15.9 to 19.5. " +
-        "At least the keep threshold. Faces already stored keep their tier.",
+      "Minimum quality for a Face to start a new Person and be used to match other Faces. Higher quality means easier " +
+        "to recognize. In test portraits, sharp faces scored 18.8 to 22.4 and blurred ones 14.3 to 19.6. Must be at " +
+        "least the Keep threshold. Changes don't affect Faces already stored.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       FACE_QUALITY_KEEP_THRESHOLD,
       FaceRecognition,
       "Keep threshold",
-      "Minimum quality for keeping a Face. Below Enroll threshold, it can only join an existing Person. " +
-        "Stored Faces keep their tier.",
+      "Minimum quality for keeping a Face. A Face between this and the Enroll threshold can only join an existing " +
+        "Person. Changes don't affect Faces already stored.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
@@ -394,7 +395,7 @@ object Settings:
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       Video,
       "Maximum sampled frames",
-      "The most Sampled frames a Video has. At least the minimum cluster frames.",
+      "Maximum number of frames sampled from a Video. Must be at least the Minimum cluster frames value.",
       Integer(1)
     ),
     SettingDef(
@@ -408,7 +409,8 @@ object Settings:
       VIDEO_PREVIEW_MIN_LUMINANCE,
       Video,
       "Minimum preview brightness",
-      "The Preview uses the first sampled frame bright enough. If none qualifies, it uses the frame 10% into the video.",
+      "The Preview uses the first sampled frame that is at least this bright (0 to 255). If none is, it uses the frame " +
+        "10% into the video.",
       Decimal(0, 255)
     ),
     SettingDef(
@@ -422,14 +424,16 @@ object Settings:
       SEQUENCE_DINOV2_MIN_SIMILARITY,
       Triage,
       "Sequence DINOv2 similarity",
-      "Minimum DINOv2 similarity (−1 to 1). Either Scene model can qualify a pair. Tune each threshold separately.",
+      "Minimum DINOv2 similarity (−1 to 1) for two frames to look alike. Meeting either Scene model's threshold is " +
+        "enough. The two scales differ, so tune each separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
       SEQUENCE_SIGLIP2_MIN_SIMILARITY,
       Triage,
       "Sequence SigLIP 2 similarity",
-      "Minimum SigLIP 2 similarity (−1 to 1). Either Scene model can qualify a pair. Tune each threshold separately.",
+      "Minimum SigLIP 2 similarity (−1 to 1) for two frames to look alike. Meeting either Scene model's threshold is " +
+        "enough. The two scales differ, so tune each separately.",
       Decimal(-1, 1)
     ),
     SettingDef(
@@ -443,25 +447,24 @@ object Settings:
       CURATION_BLUR_RATIO,
       Triage,
       "Curation blur ratio",
-      "A frame is Blurry when a Person it shares with another frame of the Curation set, at a similar size, has under this " +
-        "fraction of that Person's best Face sharpness. A frame with no such Person, in a Sequence, is compared on its whole " +
-        "frame's sharpness against the Sequence's sharpest frame.",
+      "A frame is Blurry when a Person's Face is less sharp than this fraction of their sharpest Face, at a similar " +
+        "size, in the Curation set. If a frame in a Sequence has no Face to compare, its overall sharpness is compared " +
+        "with the Sequence's sharpest frame.",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_FACE_QUALITY_GAP,
       Triage,
       "Curation face quality gap",
-      "A frame has Poor faces when its best Face of a Person is at least this far below that Person's best in the set's " +
-        "other frames. On the scale of the enroll threshold. Above 0, or every frame with a Face would have Poor faces.",
+      "A frame has Poor faces when a Person's best Face in it scores at least this much lower than their best Face in " +
+        "the set's other frames. Uses the same quality scale as the Enroll threshold. Must be above 0.",
       Decimal(0, minExclusive = true)
     ),
     SettingDef(
       CURATION_CLIPPED_FRACTION,
       Triage,
       "Curation clipped highlights",
-      "A frame is Too bright when at least this fraction of its pixels are clipped highlights. Above 0, or every frame would be " +
-        "Too bright. " +
+      "A frame is Too bright when at least this fraction of its pixels are clipped highlights. Must be above 0. " +
         everyFrameNotice,
       Decimal(0, 1, minExclusive = true)
     ),
@@ -469,8 +472,7 @@ object Settings:
       CURATION_CRUSHED_FRACTION,
       Triage,
       "Curation crushed shadows",
-      "A frame is Too dark when at least this fraction of its pixels are crushed shadows. Above 0, or every frame would be " +
-        "Too dark. " +
+      "A frame is Too dark when at least this fraction of its pixels are crushed shadows. Must be above 0. " +
         everyFrameNotice,
       Decimal(0, 1, minExclusive = true)
     ),
@@ -478,24 +480,25 @@ object Settings:
       CURATION_DARK_LUMINANCE,
       Triage,
       "Curation dark limit",
-      "A frame is Too dark when its mean brightness, 0 to 1, is under this. Under the bright limit, or every frame would be " +
-        s"Too dark or Too bright. $everyFrameNotice",
+      "A frame is Too dark when its average brightness (0 to 1) is below this value. Must be below the Curation bright " +
+        s"limit. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_BRIGHT_LUMINANCE,
       Triage,
       "Curation bright limit",
-      s"A frame is Too bright when its mean brightness, 0 to 1, is over this. Over the dark limit. $everyFrameNotice",
+      "A frame is Too bright when its average brightness (0 to 1) is above this value. Must be above the Curation dark " +
+        s"limit. $everyFrameNotice",
       Decimal(0, 1)
     ),
     SettingDef(
       CURATION_LUMINANCE_GAP,
       Triage,
       "Curation brightness gap",
-      "In a Sequence, a frame is Too dark or Too bright when its mean brightness, 0 to 1, is at least this much farther from " +
-        s"the target of ${ImageMeasurement.TARGET_LUMINANCE} than the Sequence's frame nearest the target. Above 0, or every frame " +
-        "of a Sequence but the nearest would be Too dark or Too bright.",
+      s"The target average brightness is ${ImageMeasurement.TARGET_LUMINANCE} on a scale of 0 to 1. In a Sequence, a " +
+        "frame is Too dark or Too bright when it is at least this much farther from the target than the closest frame. " +
+        "Must be above 0.",
       Decimal(0, 1, minExclusive = true)
     ),
     SettingDef(
@@ -524,9 +527,9 @@ object Settings:
       MAP_TILE_URL,
       Maps,
       "Tile URL",
-      "Every tile the browser loads tells the tile host which part of the world you are looking at; the default is the " +
-        "public OpenStreetMap raster service (see https://operations.osmfoundation.org/policies/tiles/). Point the template " +
-        "at a self-hosted tile server to keep that traffic on your own network. {z}, {x} and {y} are filled in by the map.",
+      "Address of the map tiles. Must contain {z}, {x} and {y}, which the map fills in. The tile host can see which " +
+        "areas you view. To keep that private, use your own tile server. The default is the public OpenStreetMap service " +
+        "(see https://operations.osmfoundation.org/policies/tiles/).",
       TileUrl,
       scope = Server
     ),
@@ -535,8 +538,8 @@ object Settings:
       MAP_GEOCODER_ENABLED,
       Maps,
       "Place-name search",
-      "Place-name search in the Add Location dialog. Off by default: every query is sent, through this server, to the " +
-        "geocoder below.",
+      "Lets people search for places by name in the Add Location dialog. This server sends each search to the geocoder " +
+        "below.",
       Flag,
       scope = Server
     ),
@@ -562,11 +565,8 @@ object Settings:
       PIPELINE_SHUTDOWN_TIMEOUT,
       Operations,
       "Pipeline shutdown timeout (seconds)",
-      "At shutdown, the import queue, the purge queue and the Edit renders are each given this long to finish what they " +
-        "have already accepted, before the database closes. Whatever stops the server (a container's stop grace period, a " +
-        "service manager's stop timeout) must allow three times this value plus 30 seconds, or the stop is cut short. " +
-        "Whatever the limit cuts off is handled at the next startup: an unfinished import is discarded (its upload is " +
-        "lost), and a purge or a render is queued again.",
+      "Time for imports, purges and Edit renders each to finish at shutdown. Allow three times this plus 30 seconds in " +
+        "your container or service manager. Unfinished imports are lost.",
       Integer(1),
       scope = Server
     ),
@@ -574,13 +574,8 @@ object Settings:
       IMPORT_PARALLELISM,
       Operations,
       "Import parallelism",
-      "How many threads do the import's work: metadata, face detection and recognition, image measurement, previews and the " +
-        "database writes, for every library at once. Each thread takes up to about 512 MB of native memory at its worst, " +
-        "for its own face detector and the decode of a large image in flight, and the threads share one face recognition " +
-        "network of about 370 MB and the two Scene models of about 1 GB together, so this bounds memory as well as CPU. 0 " +
-        "means half the cores or as many threads as " +
-        "half the machine's memory affords, whichever is fewer, and never fewer than 2. import.parallelism.max in the server " +
-        "config caps this, whatever is set here.",
+      "Import threads, shared by all Libraries. Each uses up to about 512 MB of memory. Use 0 for automatic. Limited " +
+        "by import.parallelism.max in the server config.",
       Integer(0),
       kind = SettingKind.Restart,
       scope = Server
@@ -597,8 +592,8 @@ object Settings:
       WATCH_FOLDER_SCAN_INTERVAL,
       Operations,
       "Watch folder scan interval (min)",
-      "Minutes between two scans of the Watch folders, after the scan at startup. A file is read once it has been seen " +
-        "unchanged for at least 5 seconds, so a new file is normally read by the second scan after it appears.",
+      "Minutes between Watch folder scans. Folders are also scanned at startup. A file is imported only after it has " +
+        "stayed unchanged for at least 5 seconds, so a new file is usually picked up by the second scan.",
       Integer(2, 360),
       scope = Server
     ),
@@ -606,8 +601,7 @@ object Settings:
       EXTERNAL_FOLDER_SCAN_INTERVAL,
       Operations,
       "External folder scan interval (min)",
-      "Minutes between two scans of the External folders, after the scan at startup. A scan only reads their directories: it " +
-        "never writes to one.",
+      "Minutes between External folder scans. Folders are also scanned at startup. Scans never change your files.",
       Integer(2, 360),
       scope = Server
     ),
@@ -615,11 +609,8 @@ object Settings:
       EXTERNAL_FOLDER_REMOVAL_LIMIT,
       Operations,
       "External folder removal limit (files)",
-      "An asset leaves the Library once two scans have found its file gone from an External folder's directory. Where this " +
-        "many files are gone, or more than half of the folder's, none is removed, as a drive may be away or the files be on " +
-        "their way to another one: the folder is on a Removal hold until an Admin removes the assets or the files are back. " +
-        "Counted are the files that are gone now and those of the last 24 hours whose assets the scans have removed, against " +
-        "all that were there before the first of them went.",
+      "If this many files, or more than half of a folder's files, go missing within 24 hours, the folder goes on a " +
+        "Removal hold. No more assets are removed until the files return or an Admin removes them.",
       Integer(1),
       scope = Server
     ),
@@ -627,13 +618,8 @@ object Settings:
       EXTERNAL_FOLDER_RECOVERY_DAYS,
       Operations,
       "External folder recovery window (days)",
-      "An asset that leaves the Library because its file is gone from an External folder's directory, or because the " +
-        "External folder is deleted, can come back for this many days after its removal. Meanwhile it is a Recoverable " +
-        "asset: out of sight, with its albums, Locations, Faces and Edit, which come back with it if its file comes back to " +
-        "the External folder or the External folder is restored. Unless the External folder is deleted, an asset is not " +
-        "purged while its file may still be there unseen, as on a drive that is away. Its Preview, edited images and face " +
-        "images stay in its Library's Storage until it is purged, by the daily purge once the window has ended, or sooner by " +
-        "Purge now in the External folder history. A change applies to every Recoverable asset, also those removed before it.",
+      "Days an asset can be recovered, with its albums, Locations, Faces and Edit, after its file goes missing or its " +
+        "External folder is deleted. Changes also apply to assets already removed.",
       Integer(30, 365),
       scope = Server
     ),
@@ -641,11 +627,7 @@ object Settings:
       EXTERNAL_FOLDER_HISTORY_DAYS,
       Operations,
       "External folder history (days)",
-      "The External folder history, which only an Admin sees, tells what became of each External folder and its files, and " +
-        "why: removals, Removal holds, path edits, pauses, deletions, Restores, returns and purges, with the names of the " +
-        "files and who acted. A daily prune deletes an entry once it is older than this many days, but never while an asset " +
-        "of it can still come back. It is never shorter than the recovery window. A change applies to every entry, also those " +
-        "written before it. 0 keeps the history forever.",
+      "Days to keep External folder history entries. Must be at least the recovery window, or 0 to keep them forever.",
       Integer(0, MAX_HISTORY_DAYS),
       scope = Server
     )
@@ -663,8 +645,12 @@ object Settings:
       FACE_RECOGNITION_HNSW_EF_SEARCH,
       FACE_RECOGNITION_MATCH_COUNT,
       AtLeast(times = 4),
-      "Must be at least four times the match count"),
-    CrossRule(FACE_QUALITY_ENROLL_THRESHOLD, FACE_QUALITY_KEEP_THRESHOLD, AtLeast(), "Must be at least the keep threshold"),
+      "Must be at least four times the Match count value."),
+    CrossRule(
+      FACE_QUALITY_ENROLL_THRESHOLD,
+      FACE_QUALITY_KEEP_THRESHOLD,
+      AtLeast(),
+      "Must be at least the Keep threshold value."),
     CrossRule(
       VIDEO_FACES_MAX_SAMPLED_FRAMES,
       VIDEO_FACES_MIN_CLUSTER_FRAMES,
@@ -675,15 +661,16 @@ object Settings:
       CURATION_DARK_LUMINANCE,
       CURATION_BRIGHT_LUMINANCE,
       Under,
-      "Must be under the bright limit",
-      Some("Must be over the dark limit")),
+      "Must be below the Curation bright limit value.",
+      Some("Must be above the Curation dark limit value.")
+    ),
     // What befell an External folder is told for at least as long as its assets can come back
     CrossRule(
       EXTERNAL_FOLDER_HISTORY_DAYS,
       EXTERNAL_FOLDER_RECOVERY_DAYS,
       AtLeast(orZero = true),
-      "Use 0 for unlimited history, or at least the Recovery window in days.",
-      Some("Keep the Recovery window within the history retention period.")
+      "Must be at least the External folder recovery window, or 0 to keep the history forever.",
+      Some("Must not be longer than the External folder history.")
     )
   )
 

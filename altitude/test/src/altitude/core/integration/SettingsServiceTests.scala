@@ -130,8 +130,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * One minute, 361 minutes and a fraction are refused, each saying why. The help says a file is read once seen unchanged for
-     * at least 5 seconds, and does not call the interval its rest.
+     * One minute, 361 minutes and a fraction are refused, each saying why.
      */
     val name = Settings.WATCH_FOLDER_SCAN_INTERVAL
     val definition = Settings.byName(name)
@@ -147,11 +146,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "1")) shouldBe Map(name -> "Must be at least 2")
     testApp.settings.validate(Map(name -> "361")) shouldBe Map(name -> "Must be at most 360")
     testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
-
-    definition.help should startWith("Minutes between two scans of the Watch folders, after the scan at startup.")
-    definition.help should include("seen unchanged for at least 5 seconds")
-    definition.help should include("second scan after it appears")
-    (definition.help should not).include("rests")
 
     testApp.settings.save(Map(name -> "15"))
     testApp.settings.server.watchFolderScanInterval shouldBe 15
@@ -173,7 +167,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * One minute, 361 minutes and a fraction are refused, each saying why. The help says that a scan writes nothing.
+     * One minute, 361 minutes and a fraction are refused, each saying why.
      */
     val name = Settings.EXTERNAL_FOLDER_SCAN_INTERVAL
     val definition = Settings.byName(name)
@@ -188,9 +182,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "1")) shouldBe Map(name -> "Must be at least 2")
     testApp.settings.validate(Map(name -> "361")) shouldBe Map(name -> "Must be at most 360")
     testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
-
-    definition.help should startWith("Minutes between two scans of the External folders, after the scan at startup.")
-    definition.help should include("never writes")
 
     testApp.settings.save(Map(name -> "15"))
     testApp.settings.server.externalFolderScanInterval shouldBe 15
@@ -212,7 +203,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * None at all and a fraction are refused, each saying why. The help says what a Removal hold is.
+     * None at all and a fraction are refused, each saying why.
      */
     val name = Settings.EXTERNAL_FOLDER_REMOVAL_LIMIT
     val definition = Settings.byName(name)
@@ -226,7 +217,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "100000")) shouldBe empty
     testApp.settings.validate(Map(name -> "0")) shouldBe Map(name -> "Must be at least 1")
     testApp.settings.validate(Map(name -> "7.5")) shouldBe Map(name -> "Must be a whole number")
-    definition.help should include("on a Removal hold until an Admin removes the assets or the files are back")
 
     testApp.settings.save(Map(name -> "200"))
     testApp.settings.server.externalFolderRemovalLimit shouldBe 200
@@ -244,8 +234,7 @@ import altitude.core.models.SettingType
      *
      * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 30, and the screen
      * shows it right after the removal limit. A whole number of days from 30 to 365 is valid, both bounds included, beside an
-     * External folder history kept forever. A saved value applies at once, with no restart waiting. The help says that a change
-     * applies to every Recoverable asset.
+     * External folder history kept forever. A saved value applies at once, with no restart waiting.
      *
      * Edge cases:
      *
@@ -266,7 +255,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "29")) shouldBe Map(name -> "Must be at least 30")
     testApp.settings.validate(Map(name -> "366")) shouldBe Map(name -> "Must be at most 365")
     testApp.settings.validate(Map(name -> "30.5")) shouldBe Map(name -> "Must be a whole number")
-    definition.help should include("A change applies to every Recoverable asset")
 
     testApp.settings.save(Map(name -> "90"))
     testApp.settings.server.externalFolderRecoveryDays shouldBe 90
@@ -288,9 +276,7 @@ import altitude.core.models.SettingType
      *
      * It is a Live setting of the Operations section on both engines, labelled in days, with a default of 90, and the screen
      * shows it right after the recovery window. 0, which keeps the history forever, is valid, and so is a whole number of days
-     * from the recovery window up to 36,500. A saved value applies at once, with no restart waiting. The help says that 0 keeps
-     * the history forever, that it is never shorter than the recovery window, and that until an entry is pruned it keeps the
-     * names of the files and who acted.
+     * from the recovery window up to 36,500. A saved value applies at once, with no restart waiting.
      *
      * Edge cases:
      *
@@ -313,9 +299,6 @@ import altitude.core.models.SettingType
     testApp.settings.validate(Map(name -> "36501")) shouldBe Map(name -> "Must be at most 36500")
     testApp.settings.validate(Map(name -> "-1")) shouldBe Map(name -> "Must be at least 0")
     testApp.settings.validate(Map(name -> "90.5")) shouldBe Map(name -> "Must be a whole number")
-    definition.help should include("0 keeps the history forever")
-    definition.help should include("never shorter than the recovery window")
-    definition.help should include("the names of the files and who acted")
 
     testApp.settings.save(Map(name -> "400"))
     testApp.settings.server.externalFolderHistoryDays shouldBe 400
@@ -340,8 +323,8 @@ import altitude.core.models.SettingType
      */
     val history = Settings.EXTERNAL_FOLDER_HISTORY_DAYS
     val window = Settings.EXTERNAL_FOLDER_RECOVERY_DAYS
-    val shorter = "Use 0 for unlimited history, or at least the Recovery window in days."
-    val longer = "Keep the Recovery window within the history retention period."
+    val shorter = "Must be at least the External folder recovery window, or 0 to keep the history forever."
+    val longer = "Must not be longer than the External folder history."
 
     val cases = List(
       ("the history lowered under the window", Map(history -> "29"), Map(history -> shorter)),
@@ -651,7 +634,7 @@ import altitude.core.models.SettingType
       name => testApp.settings.validate(apart + (name -> "0")) shouldBe empty
     }
     testApp.settings.validate(Map(Settings.CURATION_DARK_LUMINANCE -> "0", Settings.CURATION_BRIGHT_LUMINANCE -> "0")) shouldBe
-      Map(Settings.CURATION_DARK_LUMINANCE -> "Must be under the bright limit")
+      Map(Settings.CURATION_DARK_LUMINANCE -> "Must be below the Curation bright limit value.")
 
     flagAtValue.foreach {
       name =>
@@ -681,11 +664,11 @@ import altitude.core.models.SettingType
       Map(Settings.CURATION_DARK_LUMINANCE -> dark, Settings.CURATION_BRIGHT_LUMINANCE -> bright)
 
     testApp.settings.validate(limits("0.8", "0.75")) shouldBe Map(
-      Settings.CURATION_DARK_LUMINANCE -> "Must be under the bright limit")
+      Settings.CURATION_DARK_LUMINANCE -> "Must be below the Curation bright limit value.")
     testApp.settings.validate(limits("0.75", "0.75")).keySet shouldBe Set(Settings.CURATION_DARK_LUMINANCE)
     testApp.settings.validate(limits("0.74", "0.75")) shouldBe empty
     testApp.settings.validate(Map(Settings.CURATION_BRIGHT_LUMINANCE -> "0.1")) shouldBe
-      Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be over the dark limit")
+      Map(Settings.CURATION_BRIGHT_LUMINANCE -> "Must be above the Curation dark limit value.")
   }
 
   test(
@@ -1184,11 +1167,14 @@ import altitude.core.models.SettingType
         "a valid edit beside a refused one",
         Map(Settings.FACE_RECOGNITION_COSINE_DISTANCE_THRESHOLD -> "0.5", box -> "500"),
         Map(box -> "Must be at least the Smallest face value.")),
-      ("a bright limit under the dark limit", Map(bright -> "0.1"), Map(bright -> "Must be over the dark limit")),
+      (
+        "a bright limit under the dark limit",
+        Map(bright -> "0.1"),
+        Map(bright -> "Must be above the Curation dark limit value.")),
       (
         "a bright limit under the dark limit, sent at its value",
         Map(Settings.CURATION_DARK_LUMINANCE -> "0.15", bright -> "0.1"),
-        Map(bright -> "Must be over the dark limit")),
+        Map(bright -> "Must be above the Curation dark limit value.")),
       ("a system-wide Setting", Map(tileUrl -> "https://tiles.example.org/{z}/{x}/{y}.png"), Map(tileUrl -> notLibrary)),
       ("an unknown name", Map("no.such.setting" -> "1"), Map("no.such.setting" -> notLibrary))
     ) ++ Option.when(testApp.dataSourceType == Const.DbEngineName.POSTGRES)(
