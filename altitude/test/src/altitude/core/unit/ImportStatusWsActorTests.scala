@@ -47,6 +47,15 @@ object ImportStatusWsActorTests {
       events.asScala.toList
     }
   }
+
+  /** A socket whose every send fails, as one closed under the actor may */
+  final class BrokenSocket extends castor.Actor[cask.Ws.Event] {
+    override def send(event: cask.Ws.Event)(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
+      throw new IllegalStateException("The socket is closed")
+
+    override def sendAsync(event: Future[cask.Ws.Event])(implicit fileName: sourcecode.FileName, line: sourcecode.Line): Unit =
+      throw new UnsupportedOperationException("The import status actor sends a socket what it has")
+  }
 }
 
 /**
@@ -54,6 +63,7 @@ object ImportStatusWsActorTests {
  * keep what they are sent and a status rendered as a line of the Import's counters.
  */
 @DoNotDiscover class ImportStatusWsActorTests extends funsuite.AnyFunSuite with TestFocus with BeforeAndAfterEach {
+  import ImportStatusWsActorTests.BrokenSocket
   import ImportStatusWsActorTests.Socket
 
   private val INTERVAL: FiniteDuration = 1.second
@@ -104,6 +114,27 @@ object ImportStatusWsActorTests {
 
   private def changed(repositoryId: String, anImport: Import): Unit =
     system ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
+
+  test("A socket that fails to send stops no other socket's feed") {
+
+    /**
+     * Setup:
+     *
+     * A socket on the Library, and one on another Library whose every send fails, added to the actor and then told of a Watch
+     * folder change. An Import of the first Library then changes.
+     *
+     * Assertions:
+     *
+     * The first Library's socket is sent the Import's status: the failures cost the actor neither its life nor its sockets.
+     */
+    val socket = socketOf(LIBRARY)
+    system ! ImportStatusWsActor.AddClient(OTHER_LIBRARY, "account", new BrokenSocket)
+    system ! ImportStatusWsActor.WatchFoldersChanged(OTHER_LIBRARY)
+
+    val started = anImport("import", imported = 1, total = 4)
+    changed(LIBRARY, started)
+    socket.next() shouldBe pushed(started)
+  }
 
   test("An Import's status goes only to sockets in its Library") {
 

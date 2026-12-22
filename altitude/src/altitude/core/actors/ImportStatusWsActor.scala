@@ -1,6 +1,7 @@
 package altitude.core.actors
 
 import org.apache.pekko.actor.typed.Behavior
+import org.apache.pekko.actor.typed.SupervisorStrategy
 import org.apache.pekko.actor.typed.scaladsl.AbstractBehavior
 import org.apache.pekko.actor.typed.scaladsl.ActorContext
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
@@ -80,9 +81,16 @@ object ImportStatusWsActor:
     anImport.total + (anImport.total - anImport.pending) + (if anImport.isComplete then 1 else 0) +
       (if anImport.isInProgress then 0 else 1)
 
-  /** `pushInterval` is the least time between two pushes of one Import */
+  /**
+   * `pushInterval` is the least time between two pushes of one Import. A socket that fails to send is logged and the message
+   * dropped: a restart would forget every socket.
+   */
   def apply(render: Import => String = statusMessage, pushInterval: FiniteDuration = PUSH_INTERVAL): Behavior[Command] =
-    Behaviors.setup(context => Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval)))
+    Behaviors
+      .supervise(
+        Behaviors.setup[Command](context =>
+          Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval))))
+      .onFailure[Exception](SupervisorStrategy.resume)
 
 class ImportStatusWsActor(
     context: ActorContext[ImportStatusWsActor.Command],
