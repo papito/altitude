@@ -14,7 +14,7 @@
      data-app-success-event="PERSON_MARKED_AS_BAD_MATCH_EVENT"
      data-app-success-detail='{"personId":"@{person.persistedId}"}'>
     <div class="dialog-body">
-        <p>Discard <strong>@{person.name}</strong>? They will leave the People tab, and new photos will no longer be matched to them.</p>
+        <p>Discard <strong>@{person.name}</strong>? This will remove them from People and exclude them from future face matching.</p>
     </div>
     @includes.html.dialog_actions() {<button type="button"
             class="action-button error"

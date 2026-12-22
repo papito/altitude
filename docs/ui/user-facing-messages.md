@@ -701,7 +701,7 @@ person is on fewer than 3 assets.
 
 **Title:** Discard person
 
-> Discard **{name}**? They will leave the People tab, and new photos will no longer be matched to them.
+> Discard **{name}**? This will remove them from People and exclude them from future face matching.
 
 **Buttons:** Cancel · Discard
 
