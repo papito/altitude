@@ -26,7 +26,6 @@
   justify-self: start;
 }
 
-/* Give the Changes legend the same typography as the Dates label in core.css. */
 #externalHistoryDialog .changes {
   min-width: 0;
   margin: 0;
@@ -37,11 +36,6 @@
 #externalHistoryDialog .changes legend {
   margin-bottom: var(--space-2);
   padding: 0;
-  color: hsl(from currentColor h s l / 0.6);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
 }
 
 /* Keep one Changes chip selected because the history query requires at least one kind. */
