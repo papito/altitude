@@ -80,17 +80,6 @@
     padding-inline: var(--space-3);
 }
 
-/* A folder's name, a new one's icon, a Recent destination or a Changes chip, or the filter box around its icon and input. None
-   is the small caps label of a field, as a dialog's labels are */
-#moveToFolder :is(.controls label, .recents label, .box),
-#externalHistoryDialog .changes label {
-    margin: 0;
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
-}
-
 #moveToFolder :is(.controls, .recents) label,
 #externalHistoryDialog .changes label {
     position: relative;

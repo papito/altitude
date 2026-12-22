@@ -20,11 +20,6 @@
 
 #watchFolderForm legend {
   padding: 0 var(--space-3);
-  color: var(--theme-neutral-3);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
 }
 
 #watchFolderForm .field {

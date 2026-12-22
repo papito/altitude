@@ -300,8 +300,8 @@ The FORMS section of `core.css` gives every text-like field one style on every p
   that carries an instant, as the server writes one (`Instant.toString`), shows it as a day in the viewer's zone
   through `includes/error_words`, as the Watch folder and External folder forms' refusal of a deleted External folder's path
   does.
-- **Labels** in either dialog host are small caps. A one-field dialog whose title names the field shows no label and
-  gives the field an `aria-label`.
+- **Labels and legends** in either dialog host are small caps, except labels that wrap their input. A one-field dialog
+  whose title names the field shows no label and gives the field an `aria-label`.
 - **Widths**: a field keeps the width its page gives it, but in a popover dialog it fills the form's body, which is
   `--popover-form-width` wide.
 - **On or off** is a `.switch`: a `button[role="switch"]` before its `<label for>`, whose click flips it with no script,
