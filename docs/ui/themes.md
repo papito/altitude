@@ -189,9 +189,19 @@ one transition rule, at the top of `core.css`. A new control joins its selector.
 ### Keyboard focus
 
 One rule of `core.css` draws the ring on `:focus-visible`, and a panel that clips its rows draws it inside them
-(`outline-offset: -2px`). The browser withholds it after a press of the pointer, and from the focus that a closing
-dialog returns, so no rule removes an outline to hide it after a click. Three kinds of field remove it, as they draw a
-focus of their own, and the two dialog hosts, which are no control:
+(`outline-offset: -2px`). The browser withholds it after a press of the pointer, so no rule removes an outline to hide
+it after a click. It draws it on a focus that a script moves once any key was pressed, such as Enter in a dialog's
+field, so `js/common/focus.js` decides the ring:
+
+- A flow that gives the focus back, such as a dialog, the advanced search panel or the Detail panel's Change and Remove,
+  records whether a pointer or a key started it (`isLastPressByPointer`), and ends with `focusBack`: no ring after a
+  pointer, and as the browser decides after a key.
+- What moves the focus on its own keeps the ring as it was: a list that builds its rows again (`keepFocusWithin`), and
+  htmx, which focuses the new element of the focused one's ID after a swap.
+
+Menus, the Crop tool and the Edit panel give the focus back to their control with a plain `focus()`.
+
+Three kinds of field remove the ring, as they draw a focus of their own, and the two dialog hosts, which are no control:
 
 - A text-like field: its accent edge and ring. It matches `:focus-visible` after a pointer too. In error it keeps its
   `--error-color` edge, with no ring (**Forms**, `docs/ui/dialogs.md`).

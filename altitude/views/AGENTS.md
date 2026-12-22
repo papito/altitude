@@ -68,7 +68,8 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   color is a theme color written in the rule; a new `--theme-*` `light-dark()` pair only when no role fits; a new veil
   token when it must be translucent (**Color tokens**, `docs/ui/themes.md`).
 - **Keyboard focus is one ring**, drawn on every control by `core.css`'s `:focus-visible` rule. No rule removes an
-  outline, but for the three kinds of field that **Keyboard focus** names (`docs/ui/themes.md`).
+  outline, but for the three kinds of field that **Keyboard focus** names (`docs/ui/themes.md`). A new flow that gives
+  the focus back, or a rebuild that keeps it, goes through `js/common/focus.js`.
 - **Spacing is a `--space-*` step** or a role token over one; a radius, a font size, a weight, a tracking and a leading
   are tokens too. Steps and sizes are in rem; border widths, shadow offsets and server-set pixel sizes stay in px. The
   few literals allowed are listed under **Spacing and sizes** and **Type** (`docs/ui/themes.md`).

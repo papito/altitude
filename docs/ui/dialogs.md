@@ -115,6 +115,8 @@ control. The box draws no ring (**Keyboard focus**, `docs/ui/themes.md`). Asset 
 **Where the focus returns.** To the fragment's return-focus selector, else to the control that was focused when the open
 was requested. Where the open takes that control away, what it stands for gets the focus: a menu action's ⋯ trigger, or
 what a replaced popover dialog would have returned to. A control that was rebuilt meanwhile is found again by its ID.
+It returns with no ring where a pointer opened the dialog, also after keys pressed in it (**Keyboard focus**,
+`docs/ui/themes.md`).
 
 **The popover dialog** is a native `<dialog popover="auto">` with no scrim and no focus trap, so the page stays live
 under it. The browser owns its visibility: read `:popover-open`, and never bind `x-show` to it. CSS places it by the

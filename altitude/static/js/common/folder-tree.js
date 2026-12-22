@@ -11,6 +11,7 @@ import {
 } from "./context-menu-markup.js"
 import { createExternalFollower } from "./external-follower.js"
 import { isPaused, isScanning, markExternalRow } from "./external-row.js"
+import { keepFocusWithin } from "./focus.js"
 import { ModalHost } from "./modal.js"
 import { reportFailure } from "./request-failure.js"
 import { isUnauthorized } from "./session.js"
@@ -217,7 +218,7 @@ function _renderTree(treeData, repoId) {
 
     // Focus and expansion can change during the fetch, including when a dialog closes.
     const expandedIds = _getExpandedFolderIds()
-    const focusedId = _getFocusedTreeControlId()
+    const refocus = keepFocusWithin(container)
 
     container.innerHTML = ""
     container.appendChild(_renderRootNode(treeData, repoId))
@@ -235,9 +236,7 @@ function _renderTree(treeData, repoId) {
 
     applyViewedFolderScope()
 
-    if (focusedId) {
-        document.getElementById(focusedId)?.focus()
-    }
+    refocus()
 }
 
 function _patchAssetCounts(folder) {
@@ -307,13 +306,6 @@ function _getFolderNodes() {
     return document.querySelectorAll(
         `#rootFolderList .folder[${Const.attributes.folderId}]`,
     )
-}
-
-function _getFocusedTreeControlId() {
-    const activeEl = document.activeElement
-    const container = document.getElementById("rootFolderList")
-
-    return container?.contains(activeEl) && activeEl.id ? activeEl.id : null
 }
 
 // Visit parents first so a moved branch cannot reopen below a closed parent.

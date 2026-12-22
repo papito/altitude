@@ -10,6 +10,7 @@
  * the Person named meanwhile). One request at a time per Face.
  */
 import { Const } from "../constants.js"
+import { isLastPressByPointer } from "../common/focus.js"
 import { showErrorSnackBar } from "../common/snackbar.js"
 import { allowHttpStatuses, http } from "../http/client.js"
 
@@ -49,21 +50,22 @@ export function createFaceCorrections({
                     sourcePersonId,
                     destPersonId,
                     name,
+                    byPointer,
                 } = event.detail
 
                 if (action === "name") {
-                    namePerson(faceId, sourcePersonId, name)
+                    namePerson(faceId, sourcePersonId, name, byPointer)
                 } else if (action === "merge") {
-                    mergePerson(faceId, sourcePersonId, destPersonId)
+                    mergePerson(faceId, sourcePersonId, destPersonId, byPointer)
                 } else {
-                    move(faceId, personId ? { personId } : { name })
+                    move(faceId, personId ? { personId } : { name }, byPointer)
                 }
             },
         )
 
         document.body.addEventListener(
             Const.events.faceChangeCancelled,
-            (event) => cancelChange(event.detail.faceId),
+            (event) => cancelChange(event.detail),
         )
     }
 
@@ -99,7 +101,7 @@ export function createFaceCorrections({
         }
 
         disarm()
-        remove(faceId)
+        remove(faceId, isLastPressByPointer())
     }
 
     function disarm() {
@@ -110,32 +112,40 @@ export function createFaceCorrections({
     }
 
     /** Deletes the Face and its files */
-    function remove(faceId) {
-        return send(faceId, () =>
-            http.delete(`/htmx/asset/r/${context.getRepoId()}/face/${faceId}`, {
-                validateStatus: allowHttpStatuses(...REFUSED, ...STALE),
-            }),
+    function remove(faceId, byPointer) {
+        return send(
+            faceId,
+            () =>
+                http.delete(
+                    `/htmx/asset/r/${context.getRepoId()}/face/${faceId}`,
+                    {
+                        validateStatus: allowHttpStatuses(...REFUSED, ...STALE),
+                    },
+                ),
+            { byPointer },
         )
     }
 
     /** Gives the Face to `target`, `{ personId }` or `{ name }` */
-    function move(faceId, target) {
-        return send(faceId, () => putPerson(faceId, "", target))
+    function move(faceId, target, byPointer) {
+        return send(faceId, () => putPerson(faceId, "", target), { byPointer })
     }
 
     /** Names the Face's nameless Person, `personId`, as a whole */
-    function namePerson(faceId, personId, name) {
+    function namePerson(faceId, personId, name, byPointer) {
         return send(
             faceId,
             () => putPerson(faceId, "/name", { personId, name }),
-            { namedPersonId: personId },
+            { namedPersonId: personId, byPointer },
         )
     }
 
     /** Merges the Face's nameless Person, `personId`, into the named `destPersonId` */
-    function mergePerson(faceId, personId, destPersonId) {
-        return send(faceId, () =>
-            putPerson(faceId, "/merge", { personId, destPersonId }),
+    function mergePerson(faceId, personId, destPersonId, byPointer) {
+        return send(
+            faceId,
+            () => putPerson(faceId, "/merge", { personId, destPersonId }),
+            { byPointer },
         )
     }
 
@@ -149,7 +159,7 @@ export function createFaceCorrections({
 
     /**
      * Sends one correction and settles its answer. `outcome` is what only the request knows (who was
-     * named), merged with what the section says. The row's controls are disabled while it runs.
+     * named, and whether a pointer started it), merged with what the section says. The row's controls are disabled while it runs.
      */
     async function send(faceId, request, outcome = {}) {
         if (inFlight.has(faceId)) {

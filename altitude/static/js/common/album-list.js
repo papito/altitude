@@ -11,6 +11,8 @@ import {
     buildModalTriggerCtrl,
     buildNoMenuCell,
 } from "./context-menu-markup.js"
+import { focusBack, keepFocusWithin } from "./focus.js"
+import { isDialogOpenedByPointer } from "./modal.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
@@ -88,11 +90,12 @@ export function focusAddAlbumControlIfFocusLost() {
         return
     }
 
-    document
-        .querySelector(
+    focusBack(
+        document.querySelector(
             "#albumActions:not([hidden]) button, #noAlbums:not([hidden]) button",
-        )
-        ?.focus()
+        ),
+        isDialogOpenedByPointer(),
+    )
 }
 
 // ─── rendering ──────────────────────────────────────────────────────────────
@@ -103,7 +106,7 @@ function _render(albums, repoId) {
 
     // Snapshot focus only now, immediately before the DOM is replaced: a dialog may have returned
     // it to a menu control while the fetch was in flight
-    const focusedId = _getFocusedListControlId(container)
+    const refocus = keepFocusWithin(container)
 
     container.replaceChildren(
         ...albums.map((album) => _buildAlbumRow(album, repoId)),
@@ -122,9 +125,7 @@ function _render(albums, repoId) {
 
     _applyViewedAlbum()
 
-    if (focusedId) {
-        document.getElementById(focusedId)?.focus()
-    }
+    refocus()
 }
 
 /** Built once, on the first render after the tab loads; `_showAddControl` decides which one shows */
@@ -180,12 +181,6 @@ function _patchAssetCounts(albums) {
         setAssetCount(el, album.numOfAssets)
         return true
     })
-}
-
-function _getFocusedListControlId(container) {
-    const activeEl = document.activeElement
-
-    return container.contains(activeEl) && activeEl.id ? activeEl.id : null
 }
 
 function _applyViewedAlbum() {

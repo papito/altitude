@@ -11,6 +11,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { ensureChoiceMenus } from "../common/choice-menus.js"
 import { createDock } from "../common/dock.js"
+import { focusBack } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
@@ -341,6 +342,7 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
         mergedPersonId,
         mergedIntoId,
         namedPersonId,
+        byPointer,
     }) {
         showSuccessSnackBar(
             deletedPersonMessage
@@ -390,9 +392,11 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
         paintRows()
         drawHighlights()
         noteViewedPerson(newSectionEl, deletedPersonId)
-        newSectionEl
-            .querySelector(`[${Const.attributes.faceRow}]`)
-            ?.focus({ preventScroll: true })
+        focusBack(
+            newSectionEl.querySelector(`[${Const.attributes.faceRow}]`),
+            byPointer,
+            { preventScroll: true },
+        )
     }
 
     /** A correction found the section stale: shows the server's message and loads the section again */
@@ -405,13 +409,15 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
     }
 
     /** The combobox was cancelled: deselects the row and returns focus to it */
-    function cancelChange(faceId) {
+    function cancelChange({ faceId, byPointer }) {
         if (selectedFaceId === faceId) {
             selectFace(faceId)
         }
-        rowOf(faceId)
-            ?.querySelector(`[${Const.attributes.faceRow}]`)
-            ?.focus({ preventScroll: true })
+        focusBack(
+            rowOf(faceId)?.querySelector(`[${Const.attributes.faceRow}]`),
+            byPointer,
+            { preventScroll: true },
+        )
     }
 
     /**
