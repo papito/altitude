@@ -42,7 +42,7 @@
     text-align: left;
 }
 
-/* The choice of the name to keep: each name under its person, the legend over both */
+/* The name to keep: each name under its person, the legend above both */
 #mergePeople .merged-name {
     display: grid;
     grid-template-columns: 1fr var(--merge-arrow-column) 1fr;

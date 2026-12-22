@@ -863,8 +863,8 @@ footer {
     font-size: var(--font-size-small);
 }
 
-/* A label that wraps its input is the text of a choice, not the name of a field */
-:is(#popoverContent, #modalContent, #loginForm) :is(label:not(:has(input)), legend) {
+/* Only a label apart from its input names a field */
+:is(#popoverContent, #modalContent, #loginForm) :is(label:where(:not(:has(input))), legend) {
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
@@ -872,7 +872,7 @@ footer {
     color: hsl(from currentColor h s l / 0.6);
 }
 
-:is(#popoverContent, #modalContent, #loginForm) label:not(:has(input)) {
+:is(#popoverContent, #modalContent, #loginForm) label:where(:not(:has(input))) {
     display: block;
     margin-bottom: var(--space-2);
 }
