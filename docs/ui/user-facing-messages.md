@@ -1856,7 +1856,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Auto-straighten found no usable lines.", a warning.
 - "Auto-straighten is busy with other photos; try again in a moment", a warning.
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
-  asset is missing" · "The original file of this photo cannot be read"
+  asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
+  shows its original", once a saved Edit's render stored no edited images
 
 ## 7. Curation
 

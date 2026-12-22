@@ -73,6 +73,8 @@ const CONFLICT_MESSAGE =
     "This photo was changed elsewhere; showing its latest Edit"
 const SAVE_FAILED_MESSAGE = "Could not save the Edit"
 const LOAD_FAILED_MESSAGE = "Could not read the Edit"
+const UNRENDERABLE_MESSAGE =
+    "Could not render the Edit of this photo, so it shows its original"
 // The warning's words: changes held, and a Done not answered yet
 const HELD_MESSAGE = "Save your changes to this photo?"
 const SAVE_PENDING_MESSAGE = "Save the last change to this photo?"
@@ -639,6 +641,10 @@ export function createEditPanel({ context, editStage, detailPanel }) {
                     ...latestEdit.get(assetId),
                     renderedVersion: status.renderedVersion,
                     rev: status.rev,
+                }
+                // An Edit rendered with no edited images is one the server could not render
+                if (rendered.edited && rendered.rev === 0) {
+                    showErrorSnackBar(UNRENDERABLE_MESSAGE)
                 }
                 latestEdit.set(assetId, rendered)
                 if (subject?.assetId === assetId) {
