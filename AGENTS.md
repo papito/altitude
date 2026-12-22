@@ -42,7 +42,6 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | The nav, what a Permission shows, the Import, settings, Users, login and setup pages | [docs/ui/pages.md](docs/ui/pages.md) |
 | The look of any component: a color, a size, the themes, the style guide | [docs/ui/themes.md](docs/ui/themes.md) |
 | A JS test or its stand-ins | [scripts/test-js/README.md](scripts/test-js/README.md) |
-| The user guide's figures: their scenes, the animated SVGs, showing one | [scripts/guide-figures/README.md](scripts/guide-figures/README.md) |
 
 ## Reference
 
@@ -50,5 +49,6 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 - [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message, as the app shows them today.
 - [docs/READINESS.md](docs/READINESS.md): security, data safety and operational readiness, what live use needs and where the code stands. Search it for your area first: it lists known gaps, with proposed fixes.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): research and UX notes on Curation.
+- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures: making them, adding a scene, showing one.
 - [altitude/static/js/lib/README.md](altitude/static/js/lib/README.md): vendored libraries.
 - [docs/reference/alpine-components/](docs/reference/alpine-components/README.md): Alpine UI component notes.

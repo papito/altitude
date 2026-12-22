@@ -29,7 +29,7 @@ under `altitude/views/`.
 - **Put what moves in a `@media (prefers-reduced-motion: no-preference)` block**, and leave changes of color and shadow
   out of it.
 - **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.**
-- **Run `make guide-figures` in the same change as one to the look of what a guide figure shows** (**Guide figures**).
+- **Run `make guide-figures` after restyling anything a guide figure shows** (**Guide figures**).
 
 ## Themes
 
