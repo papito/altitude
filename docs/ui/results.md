@@ -104,7 +104,8 @@ those buttons shows follows the Person's number of Faces, so what changes a Pers
 `reloadPersonTitle` (`js/search-results/person-title.js`). It does nothing unless the title is that Person's. For a holder
 of Edit metadata the name is a button that opens Rename person, the People tab's popover dialog, anchored to it. For a
 holder of Organize the cover is a button that opens Change cover image, and Discard asks first, in a popover dialog that
-the title holds as a `<template>` (`htmx/discard_person_dialog`). The title paints a gradient of its own over the pane's
+the title holds as a `<template>` (`htmx/discard_person_dialog`). Under the name, a `.status-chip` says to every account
+that the Person is hidden or discarded, before the buttons. The title paints a gradient of its own over the pane's
 background.
 
 **A folder's title** is its path, each folder above a search trigger. The root folder has none, as it is the whole
