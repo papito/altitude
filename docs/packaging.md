@@ -122,12 +122,12 @@ escalation, and defaults to UID 1000. Set `user:` in an override file to change 
 
 ## The workflows
 
-Manual runs of `jars.yml` can start on any branch. They build, test, and smoke-test each platform's JAR on its own
-system, then discard it. Pushing a version tag triggers `release.yml`, which calls `jars.yml` with the tagged version
-and drafts a GitHub release for manual publication.
+`jars.yml` runs on every push to `trunk`, and manually on any branch. It builds, tests, and smoke-tests each platform's
+JAR on its own system, then discards it. Pushing a version tag triggers `release.yml`, which calls `jars.yml` with the
+tagged version and drafts a GitHub release for manual publication.
 
-- Run the Docker build and smoke test locally, along with the PostgreSQL and Controller suites. Neither workflow runs on
-  branch pushes or pull requests.
+- Run the Docker build and smoke test locally, along with the PostgreSQL and Controller suites. No workflow
+  runs them, and none starts on a pull request or a push to another branch.
 - `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-js` and `smoke-jar`, since Windows has no
   `make`. Keep the workflow steps in sync with the Make targets.
 - The workflow builds its model cache key from the pins in `ModelFiles.scala`. Changes to the file layout can break

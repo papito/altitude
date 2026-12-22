@@ -168,16 +168,22 @@ The native jars, one per platform:
 
     make dist-jars
 
-The "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`) is started by hand, on any branch. On each of
-the four platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar. It keeps
-no jar: the jars are published with a release ([Releases](#releases)).
+A push to `trunk` starts the "Native jars" GitHub Actions workflow (`.github/workflows/jars.yml`). On each of the four
+platforms' own systems it builds the jar, runs the unit, SQLite and JS tests, and smoke-tests the jar. The jars are not kept:
+the jars are only published with a release ([Releases](#releases)).
 
-To run it, use Actions > Native jars > Run workflow, or:
+To skip the workflow for one push, put `[skip ci]` in the message of the last commit pushed:
 
-    gh workflow run jars.yml --ref <branch>
+    git commit -m "Fix a typo [skip ci]"
+
+This skips the build, the tests and the smoke test.
 
 > [!NOTE]
-> Jar testing runs do not start on merge into trunk.
+> Pull requests do not start the workflow. 
+
+To run it on any branch, use Actions > Native jars > Run workflow, or:
+
+    gh workflow run jars.yml --ref <branch>
 
 ### Releases
 
@@ -186,7 +192,7 @@ Pushing a version tag starts the "Release" workflow (`.github/workflows/release.
     git tag v0.2.0
     git push origin v0.2.0
 
-It builds, tests and smoke-tests the four jars as the "Native jars" workflow does, with the tag's version in their names
+It builds, tests and smoke-tests the four jars as a push to `trunk` does, with the tag's version in their names
 (`altitude-0.2.0-<platform>.jar`), and drafts a GitHub Release of the tag. 
 
     gh release edit v0.2.0 --draft=false
