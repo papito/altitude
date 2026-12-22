@@ -76,60 +76,51 @@ class AlbumActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Album.add.path)
   def htmxAddAlbum(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+    answering {
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
-    def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
-      dialogFormValidationResponse(payload)
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
+        dialogFormValidationResponse(payload)
 
-    try nameValidator(required = List(Api.Field.Album.NAME)).validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap)
-
-    try App.altitude.service.album.add(jsonIn(Api.Field.Album.NAME).str)
-    catch
-      // The name rule applied to the normalized name (`Validators.validName`)
-      case ex: ValidationException => return responseWithValidationErrors(ex.errors.toMap)
-      case ex: DuplicateException =>
-        return responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
-
-    cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      try
+        nameValidator(required = List(Api.Field.Album.NAME)).validate(jsonIn)
+        App.altitude.service.album.add(jsonIn(Api.Field.Album.NAME).str)
+        cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      catch
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
+        case ex: DuplicateException =>
+          responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Album.rename.path)
   def htmxRenameAlbum(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-
-    def responseWithValidationErrors(errors: Map[String, String], albumId: String): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.rename_album_dialog(
-        title = C.UI.RENAME_ALBUM_DIALOG_TITLE,
-        fieldErrors = errors,
-        formJson = jsonIn,
-        id = albumId
-      )
-      dialogFormValidationResponse(payload)
-
-    try nameValidator(required = List(Api.Field.Album.NAME, Api.Field.ID), uuid = List(Api.Field.ID)).validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap, albumId = jsonIn(Api.Field.ID).str)
-
-    val newName = jsonIn(Api.Field.Album.NAME).str
-    val albumId = jsonIn(Api.Field.ID).str
-
     answering {
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+      val albumId = fieldText(jsonIn, Api.Field.ID)
+
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.rename_album_dialog(
+          title = C.UI.RENAME_ALBUM_DIALOG_TITLE,
+          fieldErrors = errors,
+          formJson = jsonIn,
+          id = albumId
+        )
+        dialogFormValidationResponse(payload)
+
       try
+        nameValidator(required = List(Api.Field.Album.NAME, Api.Field.ID), uuid = List(Api.Field.ID)).validate(jsonIn)
+        val newName = jsonIn(Api.Field.Album.NAME).str
         App.altitude.service.album.rename(albumId = albumId, newName = newName)
         cask.Response(newName, 200, Seq(("Content-Type", "text/html")))
       catch
-        // The name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, albumId = albumId)
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
         case ex: DuplicateException =>
-          responseWithValidationErrors(
-            Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")),
-            albumId = albumId)
+          responseWithValidationErrors(Map(Api.Field.Album.NAME -> ex.message.getOrElse("Album already exists")))
     }
 
   @requireLogin()

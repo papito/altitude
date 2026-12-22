@@ -103,7 +103,7 @@ class FolderActionController(using logger: Logger) extends BaseController:
             fieldErrors = errors,
             formJson = form,
             // The form names its parent, but for a request that no page made
-            parentId = form.value.get(Api.Field.Folder.PARENT_ID).flatMap(_.strOpt).getOrElse(""),
+            parentId = fieldText(form, Api.Field.Folder.PARENT_ID),
             fromTriage = fromTriage
           )
           dialogFormValidationResponse(payload)
@@ -114,34 +114,28 @@ class FolderActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Folder.rename.path)
   def htmxRenameFolder(repoId: String)(using request: Request): Response[String] =
-    val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
-
-    def responseWithValidationErrors(errors: Map[String, String], folderId: String): Response[String] =
-      val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
-        title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
-        fieldErrors = errors,
-        formJson = jsonIn,
-        id = folderId
-      )
-      dialogFormValidationResponse(payload)
-
-    try FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
-    catch
-      case validationException: ValidationException =>
-        return responseWithValidationErrors(validationException.errors.toMap, folderId = jsonIn(Api.Field.ID).str)
-
-    val newName = jsonIn(Api.Field.Folder.NAME).str
-    val folderId = jsonIn(Api.Field.ID).str
-
     answering {
+      val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
+      val folderId = fieldText(jsonIn, Api.Field.ID)
+
+      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
+        val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
+          title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
+          fieldErrors = errors,
+          formJson = jsonIn,
+          id = folderId
+        )
+        dialogFormValidationResponse(payload)
+
       try
+        FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
+        val newName = fieldText(jsonIn, Api.Field.Folder.NAME)
         App.altitude.service.folder.rename(folderId = folderId, newName = newName)
         cask.Response(newName, 200, Seq(("Content-Type", "text/html")))
       catch
-        // The name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap, folderId = folderId)
-        case ex: DuplicateException =>
-          responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)), folderId = folderId)
+        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
+        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
+        case ex: DuplicateException => responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)))
     }
 
   /** A destination that is not the repository's is a 400, not a 404. A folder of an External folder at either end is a 409. */

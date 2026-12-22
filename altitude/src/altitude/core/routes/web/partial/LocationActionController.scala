@@ -142,23 +142,25 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Location.add.path)
   def add(repoId: String)(using request: Request): Response[String] =
-    val json = scrubber.scrub(unscrubbedJson.get)
-    val fromTriage = submittedInTriage(json)
-    respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), fields.CATEGORY_ID) {
-      normalize(json)
-      validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
-      val added = App.altitude.service.location.addOrAdoptLocation(
-        json(fields.NAME).str,
-        json(fields.LATITUDE).str.toDouble,
-        json(fields.LONGITUDE).str.toDouble,
-        optional(json, fields.CATEGORY_ID),
-        fromTriage
-      )
-      // The client expands the category the Location is in (null at the top level): an adopted Location's own
-      val categoryId = added.row.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
-      val detail = addedDetail(added.adopted, added.row.name)
-      detail(fields.CATEGORY_ID) = categoryId
-      dialogSuccessResponse(detail)
+    answering {
+      val json = scrubber.scrub(unscrubbedJson.get)
+      val fromTriage = submittedInTriage(json)
+      respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), fields.CATEGORY_ID) {
+        normalize(json)
+        validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
+        val added = App.altitude.service.location.addOrAdoptLocation(
+          json(fields.NAME).str,
+          json(fields.LATITUDE).str.toDouble,
+          json(fields.LONGITUDE).str.toDouble,
+          optional(json, fields.CATEGORY_ID),
+          fromTriage
+        )
+        // The client expands the category the Location is in (null at the top level): an adopted Location's own
+        val categoryId = added.row.categoryId.fold[ujson.Value](ujson.Null)(ujson.Str(_))
+        val detail = addedDetail(added.adopted, added.row.name)
+        detail(fields.CATEGORY_ID) = categoryId
+        dialogSuccessResponse(detail)
+      }
     }
 
   /** As [[add]], for a Category: triaged when added in Triage, and in any other view a triaged one of the name is adopted */
@@ -166,52 +168,58 @@ class LocationActionController(using logger: Logger) extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.post(Urls.Location.addCategory.path)
   def addCategory(repoId: String)(using request: Request): Response[String] =
-    val json = scrubber.scrub(unscrubbedJson.get)
-    val fromTriage = submittedInTriage(json)
-    respond(errors => htmx.html.add_category_dialog(errors, json, fromTriage), fields.NAME) {
-      normalize(json)
-      validate(json, required = List(fields.NAME))
-      val added = App.altitude.service.location.addOrAdoptCategory(json(fields.NAME).str, fromTriage)
-      dialogSuccessResponse(addedDetail(added.adopted, added.row.name))
+    answering {
+      val json = scrubber.scrub(unscrubbedJson.get)
+      val fromTriage = submittedInTriage(json)
+      respond(errors => htmx.html.add_category_dialog(errors, json, fromTriage), fields.NAME) {
+        normalize(json)
+        validate(json, required = List(fields.NAME))
+        val added = App.altitude.service.location.addOrAdoptCategory(json(fields.NAME).str, fromTriage)
+        dialogSuccessResponse(addedDetail(added.adopted, added.row.name))
+      }
     }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Location.rename.path)
   def rename(repoId: String)(using request: Request): Response[String] =
-    val json = scrubber.scrub(unscrubbedJson.get)
-    withLocation(optional(json, Api.Field.ID).getOrElse("")) {
-      location =>
-        submit(errors => htmx.html.rename_location_dialog(location, renameTitle(location), errors, json), Api.Field.ID) {
-          normalize(json)
-          validate(json, required = List(fields.NAME))
-          App.altitude.service.location.rename(location.persistedId, json(fields.NAME).str)
-        }
+    answering {
+      val json = scrubber.scrub(unscrubbedJson.get)
+      withLocation(optional(json, Api.Field.ID).getOrElse("")) {
+        location =>
+          submit(errors => htmx.html.rename_location_dialog(location, renameTitle(location), errors, json), Api.Field.ID) {
+            normalize(json)
+            validate(json, required = List(fields.NAME))
+            App.altitude.service.location.rename(location.persistedId, json(fields.NAME).str)
+          }
+      }
     }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.put(Urls.Location.move.path)
   def move(repoId: String)(using request: Request): Response[String] =
-    val json = scrubber.scrub(unscrubbedJson.get)
-    withLocation(optional(json, Api.Field.ID).getOrElse("")) {
-      location =>
-        val showTriaged = submittedOfferingTriaged(json)
-        submit(
-          errors =>
-            htmx.html.move_location_dialog(
-              location,
-              categories(showTriaged),
-              Const.UI.MOVE_LOCATION_DIALOG_TITLE,
-              errors,
-              json,
-              showTriaged),
-          fields.CATEGORY_ID
-        ) {
-          normalize(json)
-          validate(json, required = Nil, uuid = List(fields.CATEGORY_ID))
-          App.altitude.service.location.moveToCategory(location.persistedId, optional(json, fields.CATEGORY_ID))
-        }
+    answering {
+      val json = scrubber.scrub(unscrubbedJson.get)
+      withLocation(optional(json, Api.Field.ID).getOrElse("")) {
+        location =>
+          val showTriaged = submittedOfferingTriaged(json)
+          submit(
+            errors =>
+              htmx.html.move_location_dialog(
+                location,
+                categories(showTriaged),
+                Const.UI.MOVE_LOCATION_DIALOG_TITLE,
+                errors,
+                json,
+                showTriaged),
+            fields.CATEGORY_ID
+          ) {
+            normalize(json)
+            validate(json, required = Nil, uuid = List(fields.CATEGORY_ID))
+            App.altitude.service.location.moveToCategory(location.persistedId, optional(json, fields.CATEGORY_ID))
+          }
+      }
     }
 
   /**

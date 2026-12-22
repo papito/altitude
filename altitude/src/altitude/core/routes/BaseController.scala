@@ -59,6 +59,9 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
       case obj: ujson.Obj => Some(obj)
       case _ => throw ValidationException(C.Msg.Err.MALFORMED_JSON)
 
+  /** A body field's text: empty where the field is missing or is no string */
+  def fieldText(json: ujson.Obj, field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
+
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))
 
@@ -95,7 +98,7 @@ abstract class BaseController(using logger: Logger) extends cask.Routes:
    * (`BaseController.uuidsIn`), and an empty selection is an error on that field.
    */
   def selectionIds(json: ujson.Obj, emptyMessage: String = C.Msg.Err.VALUE_REQUIRED): Set[String] =
-    val ids = BaseController.uuidsIn(json.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse(""), Api.Field.ASSET_IDS)
+    val ids = BaseController.uuidsIn(fieldText(json, Api.Field.ASSET_IDS), Api.Field.ASSET_IDS)
     if ids.isEmpty then
       val errors = ValidationException()
       errors.errors += Api.Field.ASSET_IDS -> emptyMessage

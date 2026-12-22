@@ -140,9 +140,6 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 What a route lets out is cask's to answer: with the status line alone (`Error 500: Internal Server Error`), and only in
 dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.
 
-The album and Location membership routes (`AlbumController`, `LocationController`) and several dialogs' submits still
-read their body outside the wrapper, and the first two check no UUID. Copy `AssetController` instead.
-
 **A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
 500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON
 body.

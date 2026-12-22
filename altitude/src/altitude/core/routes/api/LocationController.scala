@@ -4,8 +4,6 @@ import cask.Request
 import cask.Response
 import org.slf4j.Logger
 
-import scala.util.Try
-
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
@@ -47,14 +45,11 @@ class LocationController(using logger: Logger) extends BaseController:
 
   /** A category as the target is a client error, as a bad payload is */
   private def membershipChange(countKey: String, change: (String, Set[String]) => Int)(using request: Request): Response[String] =
-    val jsonIn = unscrubbedJson.get // a wrong content type keeps its own validation error
-    val (locationId, assetIds) = Try(membershipRequest(jsonIn)).toOption match
-      case None => return jsonError("Expected locationId and an assetIds array of strings", 400)
-      case Some(membership) => membership
-    answeringJson(jsonResponse(ujson.Obj(countKey -> change(locationId, assetIds))))
-
-  private def membershipRequest(jsonIn: ujson.Obj): (String, Set[String]) =
-    (jsonIn(Api.Field.Location.LOCATION_ID).str, jsonIn(Api.Field.ASSET_IDS).arr.map(_.str).toSet)
+    answeringJson {
+      val jsonIn = unscrubbedJson.get
+      val locationId = uuidOf(jsonIn, Api.Field.Location.LOCATION_ID)
+      jsonResponse(ujson.Obj(countKey -> change(locationId, uuidsOf(jsonIn, Api.Field.ASSET_IDS))))
+    }
 
   // Hand-built rather than the model codec: the API is camelCase
   private def toJson(location: Location): ujson.Obj =

@@ -1227,6 +1227,43 @@ import altitude.core.util.Sha256
     }
   }
 
+  test("No route answers a malformed or an incomplete JSON body with a server error") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in Admin's repository.
+     *
+     * Assertions:
+     *
+     * Every route of the table that takes a body, sent one that is not JSON and an empty JSON object, with random IDs as its path
+     * parameters, answers with a status below 500: the client's mistake is its own refusal, never the server's failure.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+
+    withServer(App) {
+      host =>
+        val failed = for {
+          row <- table if Set(POST, PUT, DELETE).contains(row.method)
+          body <- List("{", "{}")
+          values = pathParam.findAllMatchIn(row.path).map(_.group(1) -> UUID.randomUUID.toString).toMap
+          status = requests
+            .send(row.method)(
+              url(host, row.path, repoId, values),
+              headers = Map("Content-Type" -> "application/json", "Accept-Encoding" -> "identity"),
+              data = body,
+              cookies = testContext.cookies,
+              check = false,
+              maxRedirects = 0
+            )
+            .statusCode
+          if status >= 500
+        } yield s"${row.method} ${row.path} [$body]: $status"
+
+        failed shouldBe empty
+    }
+  }
+
   test(
     "The route table agrees with the access decorators, and every Library mutation requires an access gate") {
 
