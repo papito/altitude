@@ -492,6 +492,8 @@ object Const:
       val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
       val LIBRARY_NOT_FOUND = "Library not found"
+      // What a 404 says where its raiser wrote nothing for people (`NotFoundException.userMessage`)
+      val NOT_FOUND = "Not found."
       // Why a route refused an account with 403. FORBIDDEN_PERMISSION names the Permissions any one of which would do.
       val FORBIDDEN_PERMISSION = "Requires %s in this Library."
       val FORBIDDEN_ADMIN = "Admin only"

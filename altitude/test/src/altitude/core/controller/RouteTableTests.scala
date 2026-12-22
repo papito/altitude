@@ -1527,6 +1527,15 @@ import altitude.core.util.Sha256
     )
   }
 
+  private val uuid: Regex = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}".r
+
+  /** A 404 is said in words for people, which hold no ID: an ID the request sent is not repeated back */
+  private def notRepeatingIds(probe: Probe, response: requests.Response): Unit =
+    if (response.statusCode == 404) {
+      val text = response.text()
+      for (id <- uuid.findAllIn(probe.sent)) (text should not).include(id)
+    }
+
   test("Every route treats IDs from another Library as unknown and neither discloses nor changes anything") {
 
     /**
@@ -1539,7 +1548,8 @@ import altitude.core.util.Sha256
      *
      * Through the first repository, every probe answers the second repository's IDs with the table's status, a 404 unless the row
      * says why, and answers IDs that do not exist the same way. No answer carries the mark, the imported asset's file name, or an
-     * ID of the second repository the request did not send. No row of either repository changes.
+     * ID of the second repository the request did not send, and no 404 repeats an ID the request sent. No row of either
+     * repository changes.
      *
      * Edge cases:
      *
@@ -1567,12 +1577,15 @@ import altitude.core.util.Sha256
                 (text should not).include(MARK)
                 (text should not).include(fx.assetFileName)
                 for (id <- fx.theirIds if !probe.sent.contains(id)) (text should not).include(id)
+                notRepeatingIds(probe, response)
 
                 testContext.rowsOf(fx.mine) shouldBe mineBefore
                 testContext.rowsOf(fx.theirs) shouldBe theirsBefore
               }
               withClue(s"[${row.method} ${row.path}] unknown [${unknownProbe.sent}]: ") {
-                send(host, row, unknownProbe, mine.persistedId, testContext.cookies).statusCode shouldBe probe.status
+                val response = send(host, row, unknownProbe, mine.persistedId, testContext.cookies)
+                response.statusCode shouldBe probe.status
+                notRepeatingIds(unknownProbe, response)
                 testContext.rowsOf(fx.mine) shouldBe mineBefore
               }
             }

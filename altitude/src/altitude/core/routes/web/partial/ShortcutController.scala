@@ -77,7 +77,7 @@ class ShortcutController(using logger: Logger) extends BaseController:
     unscrubbedJson.flatMap(_.value.get(name)).flatMap(_.strOpt).getOrElse("")
 
   private def shortcutOf(id: String): Shortcut =
-    Shortcuts.get(id).getOrElse(throw NotFoundException("No such shortcut"))
+    Shortcuts.get(id).getOrElse(throw NotFoundException.forUser("No such shortcut"))
 
   private def changed(shortcut: Shortcut, outcome: ShortcutChange): Response[String] =
     dialogSuccessResponse(ujson.Obj(Api.Field.Shortcut.MESSAGE -> outcome.message, Api.Field.Shortcut.SHORTCUT -> shortcut.id))

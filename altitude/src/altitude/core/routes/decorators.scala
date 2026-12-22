@@ -25,6 +25,7 @@ import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Permission
@@ -457,7 +458,9 @@ object decorators:
     if maySeeAsset(asset) then asset
     else
       logger.debug(s"Asset [${asset.persistedId}] not shown to Guest [${RequestContext.getAccount.persistedId}]: Browse alone")
-      throw NotFoundException(s"Asset [${asset.persistedId}] not found")
+      throw NotFoundException(
+        s"Asset [${asset.persistedId}] not found",
+        BaseDao.missingRecordMessage(App.altitude.DAO.asset.tableName))
 
   def mayCreateLibraries(user: User): Boolean = user.accountType == AccountType.Admin || user.canCreateLibraries
 

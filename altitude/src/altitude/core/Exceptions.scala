@@ -45,10 +45,14 @@ case class SearchCursorException(msg: String) extends IllegalArgumentException(m
 
 case class MetadataExtractorException(asset: Asset, ex: Throwable) extends Exception(ex)
 
+/** `msg` is the log's, which may name a table, a column, an ID or a path; a person reads `displayMessage`, or a fixed text */
 case class NotFoundException(msg: String, displayMessage: Option[String] = None) extends Exception(msg):
-  def userMessage: String = displayMessage.getOrElse(msg)
+  def userMessage: String = displayMessage.getOrElse(Const.Msg.Err.NOT_FOUND)
 
 object NotFoundException:
+  /** One whose message is written for people */
+  def forUser(message: String): NotFoundException = NotFoundException(message, Some(message))
+
   def selectedAssets(ids: Set[String]): NotFoundException =
     val display =
       if ids.size == 1 then "1 selected asset is unavailable."

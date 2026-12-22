@@ -598,7 +598,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       if targetId == sourceId then throw ValidationException(C.Msg.Err.FACE_ALREADY_THEIRS)
 
       val liveIds = dao.lockAndGetLive(Set(sourceId, targetId))
-      if !liveIds.contains(targetId) then throw NotFoundException("Selected person unavailable.")
+      if !liveIds.contains(targetId) then throw NotFoundException.forUser("Selected person unavailable.")
       val (face, asset) = lockedFace(faceId, sourceId)
       val assetId = asset.persistedId
       val source = dao.getById(sourceId)
@@ -688,7 +688,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     val notLive = ids -- dao.lockAndGetLive(ids)
     if notLive.nonEmpty then
       logger.debug(s"Correction of face [$faceId] refused: people [${notLive.mkString(",")}] are not live")
-      throw NotFoundException(if notLive.contains(personId) then C.Msg.Err.PERSON_GONE else C.Msg.Err.MERGE_DEST_GONE)
+      throw NotFoundException.forUser(if notLive.contains(personId) then C.Msg.Err.PERSON_GONE else C.Msg.Err.MERGE_DEST_GONE)
 
     val (face, _) = lockedFace(faceId, personId)
     val person = dao.getById(personId)
@@ -702,7 +702,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     val face = faceToCorrect(faceId)
     if !face.personId.contains(personId) then
       logger.debug(s"Face [$faceId] is no longer person [$personId]'s")
-      throw NotFoundException(C.Msg.Err.FACE_GONE)
+      throw NotFoundException.forUser(C.Msg.Err.FACE_GONE)
     val asset: Asset = app.service.asset.getById(face.assetId.get)
     if asset.isRecycled then throw IllegalOperationException(C.Msg.Err.FACE_OF_RECYCLED_ASSET)
     (face, asset)
@@ -713,7 +713,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     catch
       case _: NotFoundException =>
         logger.debug(s"Face [$faceId] to correct is gone")
-        throw NotFoundException(C.Msg.Err.FACE_GONE)
+        throw NotFoundException.forUser(C.Msg.Err.FACE_GONE)
 
   /**
    * The live Person holding the name, or a new Person with it. The name's lock makes concurrent creators of one name take turns,

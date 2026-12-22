@@ -4,6 +4,7 @@ import altitude.test.IntegrationTestUtil.withJvmTimeZone
 import altitude.test.StatementCall
 import java.sql.SQLException
 import java.time.OffsetDateTime
+import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.tagobjects.Slow
@@ -279,6 +280,41 @@ import altitude.core.util.Util
     error.getMessage should include("account")
     error.getMessage should include(FieldConst.User.EMAIL)
     (error.getMessage should not).include(email)
+  }
+
+  test("A missing row's message for people names no table and no ID") {
+
+    /**
+     * Setup:
+     *
+     * An ID that no row has, read from each table whose rows a route reads by ID.
+     *
+     * Assertions:
+     *
+     * Each read fails with a `NotFoundException` whose message for people is not its internal message, and names neither the
+     * table nor the ID.
+     */
+    val id = UUID.randomUUID.toString
+    val daos: List[BaseDao[?]] = List(
+      testApp.DAO.asset,
+      testApp.DAO.person,
+      testApp.DAO.face,
+      testApp.DAO.imports,
+      testApp.DAO.album,
+      testApp.DAO.location,
+      testApp.DAO.folder,
+      testApp.DAO.watchFolder,
+      testApp.DAO.externalFolder,
+      testApp.DAO.repository,
+      testApp.DAO.user
+    )
+
+    for (dao <- daos) withClue(s"[${dao.tableName}] ") {
+      val error = intercept[NotFoundException](testApp.txManager.asReadOnly(dao.getById(id)))
+      error.userMessage should not be error.getMessage
+      (error.userMessage should not).include(s"'${dao.tableName}'")
+      (error.userMessage should not).include(id)
+    }
   }
 
   test("The violated index identifies a unique constraint violation on either engine") {
