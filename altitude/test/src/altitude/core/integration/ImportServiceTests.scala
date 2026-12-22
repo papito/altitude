@@ -53,6 +53,7 @@ import altitude.core.models.Settings
 import altitude.core.models.Stats
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
+import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.util.Query
@@ -2133,6 +2134,35 @@ import altitude.core.util.Util
     imports.close(opened.persistedId)
     intercept[IllegalOperationException](imports.addFailedFile(opened.persistedId, "late.jpg", sizeBytes = 1))
     testContext.importFiles(opened.persistedId).size shouldBe 2
+  }
+
+  test("A dropped file whose settle by its cause fails is failed with its drop reason, and its Import closes") {
+
+    /**
+     * Setup:
+     *
+     * A completed asset, and a closed upload's Import with one pending file, a copy of the asset dropped as a duplicate. The
+     * database refuses to count a duplicate on the Import.
+     *
+     * Assertions:
+     *
+     * The file is failed with the duplicate's drop reason, no longer pending, and its Import closes.
+     */
+    val original = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    testApp.service.library.completeImport(original): Unit
+    val copy = testContext.makeAsset(isTriaged = true).copy(checksum = original.checksum)
+
+    val (upload, List(file)) = importOf("copy.jpg"): @unchecked
+    imports.close(upload.persistedId)
+    val allowCounting = refuse("UPDATE OF duplicate", "import", upload.persistedId)
+    try imports.settleDropped(file.persistedId, copy, Some(DuplicateException()))
+    finally allowCounting()
+
+    (stored(file).outcome, stored(file).reason) shouldBe (
+      ImportOutcome.Failed,
+      Some(PipelineUtils.dropReason(Some(DuplicateException()))))
+    counters(upload) shouldBe (0, 0, 0, 0, 1)
+    stored(upload).isInProgress shouldBe false
   }
 
   test("A second copy of a file still being imported fails because the first is absent from the Library") {
