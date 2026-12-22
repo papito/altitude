@@ -2126,7 +2126,6 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: var(--viewport-gap);
     position-try-fallbacks: flip-block, --popover-capped, --popover-capped-above;
     position-try-order: most-height;
-    position-visibility: anchors-visible;
     width: max-content;
     max-width: calc(100vw - 2 * var(--viewport-gap));
     overflow: auto;
