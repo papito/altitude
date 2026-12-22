@@ -1961,9 +1961,8 @@ The File upload and Folder upload sections of the Import page.
   - The External folder was removed
   - The External folder's path was changed
   - The file changed or was removed while it was read
-  - Unknown error
   - Same person detected twice.
-  - The name of the error's class for any other cause
+  - Unknown error, for any other cause
 
 **Where the status feed gives up reconnecting**, a warning notice: "Reload to resume live import updates."
 

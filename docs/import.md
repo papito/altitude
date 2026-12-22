@@ -133,7 +133,7 @@ No single asset can stop the pipeline. `PipelineUtils.guarded` makes whatever a 
 | Where | Asks | A cause it does not name |
 |---|---|---|
 | `PipelineUtils.isExpectedDrop` | Is it logged in one line at INFO | ERROR with a stack trace |
-| `PipelineUtils.dropReason` | The reason in the Import history | The name of its class |
+| `PipelineUtils.dropReason` | The reason in the Import history | "Unknown error", as no cause |
 | `PipelineUtils.isStoreFailing`, which the next two ask | Did the app's own store or database fail, as on a full disk, and not refuse what the file has (`BaseDao.isRefusal`) | The file's |
 | `WatchFolderService.whatBecame` | Is the Watch folder's file done, final, to be retried or left as it was | A failed attempt |
 | `ExternalRefreshes.isNoFaultOfFile`, then `ExternalScan.settled` of an import and `ExternalRefreshes.failed` of a refresh | The same of an External folder's file | A failed attempt |

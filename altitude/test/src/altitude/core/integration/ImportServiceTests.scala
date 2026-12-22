@@ -307,7 +307,7 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * An unexpected exception is recorded by its class alone, never its message, and no cause as an unknown error.
+     * An unexpected exception is recorded as an unknown error, as no cause is: neither its class nor its message.
      */
     val existing = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     val copy = testContext.makeAsset().copy(checksum = existing.checksum)
@@ -324,9 +324,9 @@ import altitude.core.util.Util
         other,
         Some(ImporterUnavailableException(Const.Msg.Err.IMPORTER_GONE)),
         (ImportOutcome.Failed, Some(Const.Msg.Err.IMPORTER_GONE), None)),
-      (other, Some(new IllegalStateException("/secret/path")), (ImportOutcome.Failed, Some("IllegalStateException"), None)),
+      (other, Some(new IllegalStateException("/secret/path")), (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None)),
       (other, Some(SceneEmbedderClosedException()), (ImportOutcome.Failed, Some("Interrupted by a restart"), None)),
-      (other, None, (ImportOutcome.Failed, Some("Unknown error"), None))
+      (other, None, (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None))
     )
     val (opened, files) = importOf(causes.indices.map(index => s"$index.jpg")*)
 
@@ -1912,8 +1912,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The Import file is stored failed with the exception's class as reason, the Import counts it failed, and the staged
-     * directory is gone.
+     * The Import file is stored failed as an unknown error, not by the exception's class, the Import counts it failed, and the
+     * staged directory is gone.
      */
     val opened = imports.openUpload()
     val unreadable = Files.createDirectories(testApp.service.staging.dir.resolve(java.util.UUID.randomUUID.toString))
@@ -1924,7 +1924,7 @@ import altitude.core.util.Util
 
     file.outcome shouldBe ImportOutcome.Failed
     stored(file).outcome shouldBe ImportOutcome.Failed
-    stored(file).reason shouldBe Some("IOException")
+    stored(file).reason shouldBe Some(Const.Msg.Err.UNKNOWN_FAILURE)
     counters(opened) shouldBe (0, 0, 0, 0, 1)
     Files.exists(unreadable) shouldBe false
   }
