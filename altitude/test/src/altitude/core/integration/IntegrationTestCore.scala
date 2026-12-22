@@ -512,7 +512,8 @@ abstract class IntegrationTestCore
   /**
    * On PostgreSQL, two of the context repository's assets, the first of a higher ID and a higher checksum but earlier in the
    * table's physical order, so a sequential scan reaches them in the opposite order of a read by an index, whether by ID (the
-   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two are so
+   * primary key) or by content (`asset_01`, which the planner may take for a few rows); assets are imported until two are so.
+   * Each writer of the test picks its read with `SET LOCAL enable_<scan> = off`.
    */
   def assetsOutOfIdOrder(): (Asset, Asset) = {
     val assets = scala.collection.mutable.ListBuffer[Asset]()

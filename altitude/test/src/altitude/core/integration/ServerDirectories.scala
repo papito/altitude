@@ -197,7 +197,8 @@ trait ServerDirectories extends IntegrationTestCore {
 
   /**
    * Real paths in which the directory never answers until `release` is counted down, and every other is where it is on the disk.
-   * `asked` runs first, on the thread that asks the directory, each time one does.
+   * `asked` runs first, on the thread that asks the directory, each time one does. A service of the test's own takes them as its
+   * `realPaths`.
    */
   protected def hangingAt(hung: Path, release: CountDownLatch, limit: FiniteDuration)(asked: => Unit): RealPaths =
     RealPaths(
@@ -240,7 +241,7 @@ trait ServerDirectories extends IntegrationTestCore {
    * Has so many days pass for what the Library keeps of its Recoverable assets and its deleted External folders, and what its
    * External folders remember: each asset was removed so much earlier, and so was each External folder that was deleted, and all
    * that the scans have stamped is so much longer ago, but when each walked the directory last. So a window that is shorter has
-   * ended, and a scan has walked since.
+   * ended, and a scan has walked since. `ExternalFolderService.endRecoveryWindows` then purges what that window kept.
    */
   protected def letDaysPass(days: Int): Unit = {
     testApp.txManager.withTransaction {

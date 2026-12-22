@@ -25,7 +25,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Face detection and recognition, People | [docs/faces.md](docs/faces.md) |
 | Image edits: the Edit, its math, the two renderers | [docs/image-edits.md](docs/image-edits.md) |
 | The jars, the Docker image, the workflows, a dependency with native libraries | [docs/packaging.md](docs/packaging.md) |
-| A test or a fixture | [docs/testing-cookbook.md](docs/testing-cookbook.md) |
+| A Scala test or a fixture | [docs/testing-cookbook.md](docs/testing-cookbook.md) |
 
 ## Frontend
 
@@ -41,6 +41,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | The Curation modal | [docs/ui/curation.md](docs/ui/curation.md) |
 | The nav, what a Permission shows, the Import, settings, Users, login and setup pages | [docs/ui/pages.md](docs/ui/pages.md) |
 | The look of any component: a color, a size, the themes, the style guide | [docs/ui/themes.md](docs/ui/themes.md) |
+| A JS test or its stand-ins | [scripts/test-js/README.md](scripts/test-js/README.md) |
 
 ## Reference
 

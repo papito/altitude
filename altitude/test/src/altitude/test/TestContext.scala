@@ -567,7 +567,7 @@ class TestContext(val testApp: Altitude) {
 
   /**
    * Remembers the files of an External folder that are in `directory` as ones on a volume of their own that is mounted there, as
-   * its scans note it of one that is
+   * its scans note it of one that is. A test that mounts none moves `directory` away to have the volume gone.
    */
   def noteVolume(externalFolder: ExternalFolder, directory: String): Unit =
     testApp.txManager.withTransaction {
