@@ -1,0 +1,14 @@
+{
+  "name": "altitude-guide-figures",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Makes the user guide's animated SVG figures from the running app. A developer's tool: nothing of it ships.",
+  "dependencies": {
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "domotion-svg": "0.35.0",
+    "fontkit": "2.0.4",
+    "wawoff2": "2.0.1"
+  }
+}

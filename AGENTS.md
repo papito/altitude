@@ -49,5 +49,6 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 - [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message, as the app shows them today.
 - [docs/READINESS.md](docs/READINESS.md): security, data safety and operational readiness, what live use needs and where the code stands. Search it for your area first: it lists known gaps, with proposed fixes.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): research and UX notes on Curation.
+- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures: making them, adding a scene, showing one.
 - [altitude/static/js/lib/README.md](altitude/static/js/lib/README.md): vendored libraries.
 - [docs/reference/alpine-components/](docs/reference/alpine-components/README.md): Alpine UI component notes.

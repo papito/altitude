@@ -29,6 +29,7 @@ under `altitude/views/`.
 - **Put what moves in a `@media (prefers-reduced-motion: no-preference)` block**, and leave changes of color and shadow
   out of it.
 - **Name nothing of the Design tweaks panel outside `@if(Environment.isDev)`.**
+- **Run `make guide-figures` after restyling anything a guide figure shows** (**Guide figures**).
 
 ## Themes
 
@@ -266,3 +267,15 @@ type scale, and the tokens that the server sets inline, with their containers (`
 - Its text fields cannot keep the focus while a modal is open, whose focus trap takes it back.
 - Its element picker matches selectors with `closest()`, which cannot match a nested descendant selector. That is why a
   nested rule extends its parent by a pseudo-class or pseudo-element alone.
+
+## Guide figures
+
+The user guide's figures are animated SVGs in `altitude/static/images/guide/`, one per scene and theme
+(`select-drag.dark.svg`). They are generated: never edit one, change its scene and run `make guide-figures`.
+[scripts/guide-figures/README.md](../../scripts/guide-figures/README.md) owns the tool: how a figure is made, how to add
+a scene, and the markup and CSS that show the figure of the app's theme.
+
+- A change to the look of what a figure shows (the results grid, its toolbar, the theme colors) makes it out of date.
+  Nothing rebuilds it, so run the target in the same change.
+- The stage names three of the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS` in `stage.mjs`), and each
+  scene its own. Renaming one fails the figure's build, not the app's.
