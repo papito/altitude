@@ -155,9 +155,17 @@
 #settingsForm .note,
 #settingsForm .pending {
   max-width: var(--settings-help-max-width);
-  font-size: var(--font-size-small);
   line-height: var(--line-height-text);
   overflow-wrap: anywhere;
+}
+
+#settingsForm .help {
+  font-size: var(--font-size-base);
+}
+
+#settingsForm .note,
+#settingsForm .pending {
+  font-size: var(--font-size-small);
 }
 
 #settingsForm .help,
