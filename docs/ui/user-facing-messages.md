@@ -59,6 +59,7 @@ Dialogs below name these sets in bold.
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
+- **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -565,7 +566,7 @@ Opens from "Add location" in the Locations tab, or "Add your first location" whe
 - Under Category: the reason the category is refused, or that it is no longer there.
 - Under the map: Place the pin on the map
 
-**Snackbar:** "Place search failed: {error}". Where the name was a Triaged Location's: "“{name}” is now in Browse with the same pin and Category." or "“{name}” is now in Browse at the top level, with the same pin."
+**Snackbar:** "Place search failed: {error}", where {error} is "The geocoder could not be reached", "The geocoder answered {status}" or "The geocoder did not answer with a list of places". Where the name was a Triaged Location's: "“{name}” is now in Browse with the same pin and Category." or "“{name}” is now in Browse at the top level, with the same pin."
 
 ### Add category
 
@@ -1832,6 +1833,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - This person has a name now
 - The faces of an asset in the trash cannot be changed
 - Selected person unavailable. *(where the person picked was merged away or discarded since the list loaded)*
+- The **Not found** words of Shared errors, such as "Face no longer available."
+- Could not change the face *(where the account lost the Library meanwhile)*
 
 **Errors, in the snackbar:** "Could not change the face" · "Could not load the people"
 
@@ -2012,6 +2015,14 @@ folder is in the Trash".
 ### Login
 
 **Under the form, on a refused login:** "Wrong email, username or password"
+
+### Setup
+
+**Above the form, when a submission fails:**
+- Altitude was set up already, in another tab or by another person: "Altitude is already set up. Log in instead."
+- A request the route refused, in the route's words: any other plain-text 400
+- Any other failure: "Setup failed. The server log says why."
+- No answer: "The server did not respond. Please try again."
 
 ### Opening a Library
 

@@ -156,8 +156,8 @@ object FailingDebugApp extends cask.Main:
         }
       finally System.setErr(was)
 
-    val traced = failed.filter(_.throwable.isDefined)
-    traced.map(line => (line.level, line.throwable)) shouldBe Seq((Level.ERROR, Some(classOf[IllegalStateException].getName)))
+    val traced = failed.filter(_.cause.isDefined)
+    traced.map(line => (line.level, line.cause.map(_.getClassName))) shouldBe Seq((Level.ERROR, Some(classOf[IllegalStateException].getName)))
     traced.head.requestId should not be empty
     failed.filter(_.level == Level.ERROR) should have size 1
     (stderr.toString should not).include(FailingRoutes.DETAIL)
@@ -168,7 +168,7 @@ object FailingDebugApp extends cask.Main:
     warned.head.message should include("/takes-a-number")
     (warned.head.message should not).include("seven")
 
-    failedContent.map(line => (line.level, line.throwable, line.requestId)) shouldBe
+    failedContent.map(line => (line.level, line.cause.map(_.getClassName), line.requestId)) shouldBe
       Seq((Level.ERROR, Some(classOf[IllegalStateException].getName), None))
     (failed ++ refused ++ failedContent).filter(_.message.contains(sig)) shouldBe empty
 

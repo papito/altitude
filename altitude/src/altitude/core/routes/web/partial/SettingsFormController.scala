@@ -88,19 +88,21 @@ class SettingsFormController extends BaseController:
       read: PartialFunction[ujson.Value, V],
       save: Map[String, V] => Unit,
       render: (Map[String, V], Map[String, String]) => Html)(using Request): Response[String] =
-    val json = unscrubbedJson.get
-    val sent = fields.flatMap(setting => json.obj.get(setting.name).map(setting.name -> _)).toMap
-    val (readable, mistyped) = sent.partition((_, value) => read.isDefinedAt(value))
-    val submitted = unsubmitted ++ readable.map((name, value) => name -> read(value))
+    answering {
+      val json = unscrubbedJson.get
+      val sent = fields.flatMap(setting => json.obj.get(setting.name).map(setting.name -> _)).toMap
+      val (readable, mistyped) = sent.partition((_, value) => read.isDefinedAt(value))
+      val submitted = unsubmitted ++ readable.map((name, value) => name -> read(value))
 
-    try
-      val typeErrors = ValidationException()
-      typeErrors.errors ++= mistyped.map((name, _) => name -> C.Msg.Err.INCORRECT_VALUE_TYPE)
-      typeErrors.trigger()
-      save(submitted)
-      htmlResponse(render(Map.empty, Map.empty))
-    catch
-      case ex: ValidationException =>
-        dialogFormValidationResponse("<!doctype html>" + render(submitted, ex.errors.toMap))
+      try
+        val typeErrors = ValidationException()
+        typeErrors.errors ++= mistyped.map((name, _) => name -> C.Msg.Err.INCORRECT_VALUE_TYPE)
+        typeErrors.trigger()
+        save(submitted)
+        htmlResponse(render(Map.empty, Map.empty))
+      catch
+        case ex: ValidationException =>
+          dialogFormValidationResponse("<!doctype html>" + render(submitted, ex.errors.toMap))
+    }
 
   initialize()

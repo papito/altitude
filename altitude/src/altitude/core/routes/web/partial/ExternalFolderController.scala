@@ -174,7 +174,7 @@ class ExternalFolderController extends BaseController:
   def htmxAdd(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = unscrubbedJson.get
-      val form = Form(name = text(json, F.NAME), path = text(json, F.PATH))
+      val form = Form(name = fieldText(json, F.NAME), path = fieldText(json, F.PATH))
       saving(form) {
         val added = externalFolders.add(form.spec)
         scanAtOnce(added.persistedId)
@@ -190,7 +190,7 @@ class ExternalFolderController extends BaseController:
     answering {
       val json = unscrubbedJson.get
       val stored = externalFolders.getById(idIn(json))
-      val form = formOf(stored, text(json, F.NAME), text(json, F.PATH))
+      val form = formOf(stored, fieldText(json, F.NAME), fieldText(json, F.PATH))
       saving(form) {
         val edited = externalFolders.update(stored.persistedId, form.spec)
         scanAtOnce(edited.persistedId)
@@ -460,8 +460,8 @@ class ExternalFolderController extends BaseController:
         PurgeNowAsk(
           idIn(json),
           uuid(required(json, F.ENTRY_ID)),
-          Option(text(json, Api.Field.ASSET_ID)).filter(_.nonEmpty).map(uuid),
-          isDeleted = text(json, F.DELETED) == "true"
+          Option(fieldText(json, Api.Field.ASSET_ID)).filter(_.nonEmpty).map(uuid),
+          isDeleted = fieldText(json, F.DELETED) == "true"
         ))
       val state = historyStateIn(json)
       val shown = shownIn(json)
@@ -585,8 +585,8 @@ class ExternalFolderController extends BaseController:
    */
   private def historyStateIn(json: ujson.Obj): HistoryState =
     val kinds = json.value.get(F.KIND).toList.flatMap(value => value.arrOpt.fold(value.strOpt.toList)(_.toList.flatMap(_.strOpt)))
-    def day(field: String) = Option(text(json, field))
-    historyStateOf(text(json, F.HISTORY_FOLDER_ID), text(json, F.ALL), kinds, day(F.FROM), day(F.TO))
+    def day(field: String) = Option(fieldText(json, field))
+    historyStateOf(fieldText(json, F.HISTORY_FOLDER_ID), fieldText(json, F.ALL), kinds, day(F.FROM), day(F.TO))
 
   /**
    * The External folder of the ID that opened the History dialog, live or deleted, or none where it is empty, or where it was
@@ -629,10 +629,8 @@ class ExternalFolderController extends BaseController:
     externalFolders.entryOf(ask.externalFolderId, ask.entryId): Unit
     ask
 
-  private def text(json: ujson.Obj, field: String): String = json.value.get(field).flatMap(_.strOpt).getOrElse("")
-
   private def required(json: ujson.Obj, field: String): String =
-    Option(text(json, field)).filter(_.nonEmpty).getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED))
+    Option(fieldText(json, field)).filter(_.nonEmpty).getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED))
 
   private def idIn(json: ujson.Obj): String = uuid(required(json, F.EXTERNAL_FOLDER_ID))
   private def shownIn(json: ujson.Obj): String = required(json, F.SHOWN)

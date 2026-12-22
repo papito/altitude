@@ -3,6 +3,7 @@ package altitude.test
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.IThrowableProxy
 import ch.qos.logback.core.AppenderBase
 import java.util.concurrent.ConcurrentLinkedQueue
 import org.slf4j.LoggerFactory
@@ -13,7 +14,7 @@ import altitude.core.Const
 
 /**
  * A log line as it was written: its thread, its message, the request ID and user the MDC held for it, its level, the logger that
- * wrote it, and the class of the throwable logged with it, whose stack trace the line carries
+ * wrote it, and the failure it was logged with
  */
 final case class LoggedLine(
     thread: String,
@@ -22,7 +23,7 @@ final case class LoggedLine(
     user: Option[String],
     level: Level,
     logger: String,
-    throwable: Option[String]) {
+    cause: Option[IThrowableProxy]) {
 
   /** Whether a request thread of the HTTP server wrote it, as against a pipeline, actor or test thread */
   def onRequestThread: Boolean = thread.contains(" task-")
@@ -44,8 +45,7 @@ object LoggedLine {
           Option(mdc.get(Const.LogContext.USER)),
           event.getLevel,
           event.getLoggerName,
-          Option(event.getThrowableProxy).map(_.getClassName)
-        ))
+          Option(event.getThrowableProxy)))
     }
   }
 

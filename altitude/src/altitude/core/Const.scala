@@ -354,7 +354,7 @@ object Const:
       val INCORRECT_VALUE_TYPE = "Incorrect value type"
       val PASSWORDS_DO_NOT_MATCH = "Passwords do not match"
       // A Setup submission to an instance set up already, refused by the server's flag or by the system row
-      val ALREADY_INITIALIZED = "Instance is already initialized"
+      val ALREADY_INITIALIZED = "Altitude is already set up. Log in instead."
       // `User.validUsername`; the bounds are Api.Constraints.MIN_/MAX_USERNAME_LENGTH
       val USERNAME_RULE = "Use 3 to 32 letters, digits, dots, underscores or hyphens"
       // More grants than a login token has room for (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`)
@@ -494,6 +494,8 @@ object Const:
       val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
       val LIBRARY_NOT_FOUND = "Library not found"
+      // What a 404 says where its raiser wrote nothing for people (`NotFoundException.userMessage`)
+      val NOT_FOUND = "Not found."
       // Why a route refused an account with 403. FORBIDDEN_PERMISSION names the Permissions any one of which would do.
       val FORBIDDEN_PERMISSION = "Requires %s in this Library."
       val FORBIDDEN_ADMIN = "Admin only"

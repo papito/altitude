@@ -256,4 +256,7 @@ map too.
 
 **Place names.** The browser never talks to the geocoder. `GeocoderService` asks it, as its usage policy wants a
 `User-Agent` that names the app. Every query goes to a third party, so `map.geocoder.enabled` is off by default, and a
-search is refused while it is. `map.geocoder.url` can be any service that answers as Nominatim does.
+search is refused while it is. `map.geocoder.url` can be any service that answers as Nominatim does. A search that fails,
+as where the geocoder cannot be reached, answers other than 200 or answers no list of places, is logged at WARN by the
+geocoder's host alone, as a provider's URL may hold its key, with the cause where there is one; the user reads only what
+failed.

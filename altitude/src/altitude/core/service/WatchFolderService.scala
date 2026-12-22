@@ -764,8 +764,9 @@ class WatchFolderService(val app: Altitude):
         case _: NoSuchFileException =>
           staged.foreach(app.service.staging.discard)
           Taken.Skipped
-        // The destination went to the Trash since the check above: the Import cannot be opened
-        case _: IllegalOperationException =>
+        // The destination went to the Trash since the check above, or the scan's Import was closed: no file can join it
+        case refused: IllegalOperationException =>
+          logger.info(s"Watch folder [${run.watchFolder.persistedId}] stops its scan: ${refused.getMessage}")
           staged.foreach(app.service.staging.discard)
           Taken.Stop
         // No fault of the file's, so it stays as it is remembered, for every later scan to try again

@@ -386,20 +386,28 @@ class ImportService(val app: Altitude):
    * Settles the Import file of a dropped file by its cause. A duplicate points at the completed asset with its content, with that
    * asset's place as the reason. Nothing need be waited for: the pipeline settles a repository's files in order, so the earlier
    * copy it matched has completed or been discarded. When no completed asset holds the content (the copy failed for another
-   * reason, or was recycled since), the content is in no Library and the file is failed instead.
+   * reason, or was recycled since), the content is in no Library and the file is failed instead. A settle that fails is undone
+   * and the file failed with its drop reason, so that it does not keep its Import in progress until the next start. Called in no
+   * transaction, so that the failed settle is rolled back before the file is failed.
    */
   def settleDropped(fileId: String, asset: Asset, cause: Option[Throwable]): Unit =
-    txManager.withTransaction {
-      cause match
-        case Some(_: DuplicateException) =>
-          app.service.asset.getByChecksum(asset.checksum).filter(_.isPipelineProcessed) match
-            case Some(existing) =>
-              settle(fileId, ImportOutcome.Duplicate, reason = Some(placeOf(existing)), assetId = existing.id)
-            case None => settle(fileId, ImportOutcome.Failed, reason = Some(Const.Msg.Err.COPY_NOT_IN_LIBRARY))
-        case Some(_: UnsupportedMediaTypeException) =>
-          settle(fileId, ImportOutcome.Unsupported, reason = Some(PipelineUtils.dropReason(cause)))
-        case _ => settle(fileId, ImportOutcome.Failed, reason = Some(PipelineUtils.dropReason(cause)))
-    }
+    require(RequestContext.conn.value.isEmpty, "A dropped file is settled in a transaction of its own")
+    try
+      txManager.withTransaction {
+        cause match
+          case Some(_: DuplicateException) =>
+            app.service.asset.getByChecksum(asset.checksum).filter(_.isPipelineProcessed) match
+              case Some(existing) =>
+                settle(fileId, ImportOutcome.Duplicate, reason = Some(placeOf(existing)), assetId = existing.id)
+              case None => settle(fileId, ImportOutcome.Failed, reason = Some(Const.Msg.Err.COPY_NOT_IN_LIBRARY))
+          case Some(_: UnsupportedMediaTypeException) =>
+            settle(fileId, ImportOutcome.Unsupported, reason = Some(PipelineUtils.dropReason(cause)))
+          case _ => settle(fileId, ImportOutcome.Failed, reason = Some(PipelineUtils.dropReason(cause)))
+      }
+    catch
+      case NonFatal(e) =>
+        logger.error(s"Settling Import file [$fileId] by its drop cause failed; failing it instead", e)
+        settle(fileId, ImportOutcome.Failed, reason = Some(PipelineUtils.dropReason(cause)))
 
   /** Where an asset is, as a duplicate's reason: Triage, its folder's path, or the Library's top level */
   private def placeOf(asset: Asset): String =

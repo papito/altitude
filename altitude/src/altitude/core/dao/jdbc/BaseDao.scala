@@ -54,11 +54,23 @@ object BaseDao:
   final def notFound(tableName: String, id: String): NotFoundException =
     NotFoundException(s"Cannot find record in '$tableName' with ID [$id]", missingRecordMessage(tableName))
 
-  private def missingRecordMessage(tableName: String): Option[String] = tableName match
-    case "album" => Some("Album no longer available.")
-    case "location" => Some("Location no longer available.")
-    case "folder" => Some("Folder no longer available.")
-    case _ => None
+  // The tables whose rows a route reads by ID
+  private val ROWS = Map(
+    "asset" -> NotFoundException.Row.Asset,
+    "person" -> NotFoundException.Row.Person,
+    "face" -> NotFoundException.Row.Face,
+    "import" -> NotFoundException.Row.Import,
+    "album" -> NotFoundException.Row.Album,
+    "location" -> NotFoundException.Row.Location,
+    "folder" -> NotFoundException.Row.Folder,
+    "import_watch_folder" -> NotFoundException.Row.WatchFolder,
+    "external_folder" -> NotFoundException.Row.ExternalFolder,
+    "repository" -> NotFoundException.Row.Library,
+    "account" -> NotFoundException.Row.Account
+  )
+
+  /** What a person reads of a missing row of the table, where the UI names its rows */
+  private def missingRecordMessage(tableName: String): Option[String] = ROWS.get(tableName).map(_.gone)
 
   /** The rows a streaming read kept, and how many it scanned, so a caller reading up to a limit can tell it reached the limit */
   final case class Collected[T](kept: List[T], scanned: Int)

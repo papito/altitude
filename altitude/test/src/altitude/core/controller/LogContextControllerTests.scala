@@ -126,6 +126,29 @@ import altitude.core.routes.web.SessionController
     } finally MDC.clear()
   }
 
+  test("A login and an account's creation log no email address") {
+
+    /**
+     * Setup:
+     *
+     * An account created, with a grant in a Library, which then logs in by its email address.
+     *
+     * Assertions:
+     *
+     * No line logged meanwhile, at DEBUG or above, holds the account's email address.
+     */
+    val (account, created) = LoggedLine.capturing {
+      lines =>
+        val added = testContext.persistUser()
+        (added, lines())
+    }
+    val repository = testContext.persistRepository()
+    testContext.grant(account, repository)
+    val loggingIn = onOneThread(host => LoggedLine.during(login(host, account).statusCode shouldBe 302))
+
+    for (line <- created ++ loggingIn) (line.message should not).include(account.email)
+  }
+
   test("Requests with missing or rejected sessions have no user in their logs") {
 
     /**

@@ -40,7 +40,7 @@ class OwnPasswordController extends BaseController:
     answering {
       val account = RequestContext.getAccount
       val json = unscrubbedJson.get
-      def text(field: String) = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
+      def text(field: String) = fieldText(json, field)
       val (current, chosen, repeated) =
         (text(Api.Field.User.CURRENT_PASSWORD), text(Api.Field.User.NEW_PASSWORD), text(Api.Field.User.NEW_PASSWORD2))
 

@@ -126,7 +126,8 @@ their name is offered as new and the server refuses it.
 A 200 is the People section, swapped in whole: the selection clears, focus goes to the first row, the root's message is the
 snackbar's, and `peopleChanged` is announced. A merge's root names both people. The section does not say who was named, so
 that comes from the request (`send`'s `outcome`). A refusal shows the server's message, and a 404 or a 409 loads the
-section again, since it was stale.
+section again, since it was stale, and shows the server's text: a gate's JSON 404, for a Library the account lost, shows
+fixed words instead.
 
 ### The grid after a correction
 

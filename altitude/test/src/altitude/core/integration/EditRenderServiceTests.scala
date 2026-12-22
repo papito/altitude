@@ -465,7 +465,7 @@ import altitude.core.service.EditRenderService.Outcome
       Files.write(testApp.service.fileStore.assetFile(corrupt), "not an image".getBytes): Unit
       renders.render(gone) shouldBe Outcome.Unrenderable(2)
       val corruptLines = LoggedLine.during(renders.render(corrupt) shouldBe Outcome.Unrenderable(1))
-      corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.throwable.isDefined) shouldBe
+      corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.cause.isDefined) shouldBe
         Seq(true)
       for ((assetId, version) <- List(gone -> 2, corrupt -> 1)) {
         val state = edits.status(assetId)

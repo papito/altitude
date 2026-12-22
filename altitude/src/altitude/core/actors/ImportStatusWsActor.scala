@@ -1,6 +1,7 @@
 package altitude.core.actors
 
 import org.apache.pekko.actor.typed.Behavior
+import org.apache.pekko.actor.typed.SupervisorStrategy
 import org.apache.pekko.actor.typed.scaladsl.AbstractBehavior
 import org.apache.pekko.actor.typed.scaladsl.ActorContext
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
@@ -80,9 +81,16 @@ object ImportStatusWsActor:
     anImport.total + (anImport.total - anImport.pending) + (if anImport.isComplete then 1 else 0) +
       (if anImport.isInProgress then 0 else 1)
 
-  /** `pushInterval` is the least time between two pushes of one Import */
+  /**
+   * `pushInterval` is the least time between two pushes of one Import. A failure no handler expects is logged and its message
+   * dropped: a restart would forget every socket.
+   */
   def apply(render: Import => String = statusMessage, pushInterval: FiniteDuration = PUSH_INTERVAL): Behavior[Command] =
-    Behaviors.setup(context => Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval)))
+    Behaviors
+      .supervise(
+        Behaviors.setup[Command](context =>
+          Behaviors.withTimers(timers => new ImportStatusWsActor(context, timers, render, pushInterval))))
+      .onFailure[Exception](SupervisorStrategy.resume)
 
 class ImportStatusWsActor(
     context: ActorContext[ImportStatusWsActor.Command],
@@ -110,14 +118,13 @@ class ImportStatusWsActor(
         context.log.trace(s"Adding client $client of user $userId on repository $repositoryId")
         val ofRepository = sockets.getOrElse(repositoryId, Map.empty)
         sockets.update(repositoryId, ofRepository.updated(userId, client :: ofRepository.getOrElse(userId, Nil)))
-        client.send(cask.Ws.Text(CONNECTED))
+        sendOrDrop(repositoryId, userId, client, cask.Ws.Text(CONNECTED))
 
       case ImportChanged(repositoryId, anImport) =>
         importChanged(repositoryId, anImport)
 
       case WatchFoldersChanged(repositoryId) =>
-        val message = cask.Ws.Text(WATCH_FOLDERS_CHANGED)
-        sockets.getOrElse(repositoryId, Map.empty).values.flatten.foreach(_.send(message))
+        sendAll(repositoryId, cask.Ws.Text(WATCH_FOLDERS_CHANGED))
 
       case PushDue(importId) =>
         feeds.get(importId).foreach {
@@ -139,18 +146,33 @@ class ImportStatusWsActor(
           ofRepository.getOrElse(userId, Nil).foreach {
             client =>
               context.log.debug(s"Closing client $client of user $userId: $reason")
-              client.send(cask.Ws.Close(code, reason))
+              sendOrDrop(repositoryId, userId, client, cask.Ws.Close(code, reason))
           }
           keep(repositoryId, ofRepository - userId)
 
       case RemoveClient(repositoryId, userId, client) =>
         context.log.trace(s"Removing client $client of user $userId on repository $repositoryId")
-        sockets.get(repositoryId).foreach {
-          ofRepository =>
-            val left = ofRepository.getOrElse(userId, Nil).filterNot(_ == client)
-            keep(repositoryId, if left.isEmpty then ofRepository - userId else ofRepository.updated(userId, left))
-        }
+        remove(repositoryId, userId, client)
     Behaviors.same
+
+  private def remove(repositoryId: String, userId: String, client: Client): Unit =
+    sockets.get(repositoryId).foreach {
+      ofRepository =>
+        val left = ofRepository.getOrElse(userId, Nil).filterNot(_ == client)
+        keep(repositoryId, if left.isEmpty then ofRepository - userId else ofRepository.updated(userId, left))
+    }
+
+  private def sendAll(repositoryId: String, event: cask.Ws.Event): Unit =
+    for (userId, clients) <- sockets.getOrElse(repositoryId, Map.empty); client <- clients do
+      sendOrDrop(repositoryId, userId, client, event)
+
+  /** A socket whose send fails is dropped, so that it fails no message for the others */
+  private def sendOrDrop(repositoryId: String, userId: String, client: Client, event: cask.Ws.Event): Unit =
+    try client.send(event)
+    catch
+      case NonFatal(e) =>
+        context.log.warn(s"Dropping client $client of user $userId on repository $repositoryId: a send failed", e)
+        remove(repositoryId, userId, client)
 
   /** The Library's sockets after a change, or no entry once it has none */
   private def keep(repositoryId: String, ofRepository: Map[String, List[Client]]): Unit =
@@ -192,5 +214,5 @@ class ImportStatusWsActor(
       try
         val message = cask.Ws.Text(render(feed.latest))
         context.log.trace(s"Pushing Import ${feed.latest.persistedId} to ${clients.size} clients of ${feed.repositoryId}")
-        clients.foreach(_.send(message))
+        sendAll(feed.repositoryId, message)
       catch case NonFatal(e) => context.log.warn(s"Could not push the status of Import ${feed.latest.persistedId}", e)

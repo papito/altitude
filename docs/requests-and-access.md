@@ -46,7 +46,8 @@ What is never logged or sent:
 
 - **Never log a password or a signed URL's `sig`.** `requestResponseLogger` logs a request's query, so a path that takes
   signed URLs is among those it writes no START or END line for, as `/content` is.
-- **The log context's user is the account's ID**, never a name, a username or an email address.
+- **The log context's user is the account's ID**, never a name, a username or an email address, and so is the account a
+  log line names.
 - **Text a client typed goes into a log line or an audit event through `Util.printable`**, or a line break in it forges
   a line.
 - **Never send an asset's owner or importer record to the browser**, as they name an account to anyone who can see the
@@ -151,11 +152,14 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `QueryTimeoutException`, a read past its time limit | 503 | left to the route |
 | Anything else, a `DuplicateException` too | left to the route | left to the route |
 
+A `NotFoundException` carries two messages: its own, for the log, which may name a table, a column, an ID or a path,
+and the one a person reads (`userMessage`). A missing row of a table a route reads by ID reads as its kind does
+(`NotFoundException.Row`), and so does a refusal that hides a row, a Guest's of an asset Browse does not show or one of a
+Recoverable asset, so it tells nothing an unknown ID does not. A raiser whose message is written for people uses
+`NotFoundException.forUser`; any other reads "Not found."
+
 What a route lets out is cask's to answer: with the status line alone (`Error 500: Internal Server Error`), and only in
 dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.
-
-The album and Location membership routes (`AlbumController`, `LocationController`) and several dialogs' submits still
-read their body outside the wrapper, and the first two check no UUID. Copy `AssetController` instead.
 
 **A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
 500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON

@@ -45,10 +45,34 @@ case class SearchCursorException(msg: String) extends IllegalArgumentException(m
 
 case class MetadataExtractorException(asset: Asset, ex: Throwable) extends Exception(ex)
 
+/** `msg` is the log's, which may name a table, a column, an ID or a path; a person reads `displayMessage`, or a fixed text */
 case class NotFoundException(msg: String, displayMessage: Option[String] = None) extends Exception(msg):
-  def userMessage: String = displayMessage.getOrElse(msg)
+  def userMessage: String = displayMessage.getOrElse(Const.Msg.Err.NOT_FOUND)
 
 object NotFoundException:
+  /** The kinds of row a request names by ID, by the name the UI gives them */
+  enum Row(val name: String):
+    case Asset extends Row("Asset")
+    case Person extends Row("Person")
+    case Face extends Row("Face")
+    case Import extends Row("Import")
+    case Album extends Row("Album")
+    case Location extends Row("Location")
+    case Folder extends Row("Folder")
+    case WatchFolder extends Row("Watch folder")
+    case ExternalFolder extends Row("External folder")
+    case Library extends Row("Library")
+    case Account extends Row("Account")
+
+    /** What a person reads of one that is gone, or that the account may not see */
+    def gone: String = s"$name no longer available."
+
+  /** One whose message is written for people */
+  def forUser(message: String): NotFoundException = NotFoundException(message, Some(message))
+
+  /** One of a row of the kind: `msg` for the log, [[Row.gone]] for people */
+  def ofRow(row: Row, msg: String): NotFoundException = NotFoundException(msg, Some(row.gone))
+
   def selectedAssets(ids: Set[String]): NotFoundException =
     val display =
       if ids.size == 1 then "1 selected asset is unavailable."

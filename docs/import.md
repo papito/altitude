@@ -174,6 +174,9 @@ counters move in one transaction, and a file keeps its first outcome.
 - The completion settles an imported file. `SettleImportFileFlow` settles a dropped one, then tells the Watch folder or
   the External folder what became of its file, imported or dropped. Whoever adds a file that never gets to the pipeline
   settles it there and then, since nothing else would.
+- A dropped file whose settle by its cause fails is `failed` with its drop reason instead, in a transaction of its own
+  (`ImportService.settleDropped`), so its Import can close. Only when that fails too does it stay pending until the next
+  start.
 - A file is a `duplicate` only of an asset whose own import is complete. With none, as where the copy it matched was
   dropped, it is `failed` (`COPY_NOT_IN_LIBRARY`): the history never says that the Library has what it has not.
 - A start fails what a stop left pending and closes its Imports (`ImportService.startup`). That runs before anything is

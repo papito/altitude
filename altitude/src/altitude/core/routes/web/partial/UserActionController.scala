@@ -320,7 +320,7 @@ class UserActionController extends BaseController:
       val admin = RequestContext.getAccount
       val json = unscrubbedJson.get
       val accountId = accountIdOf(json)
-      val password = json.obj.get(Api.Field.User.PASSWORD).flatMap(_.strOpt).getOrElse("")
+      val password = fieldText(json, Api.Field.User.PASSWORD)
       val account = users.getById(accountId)
       try
         users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))

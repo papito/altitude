@@ -65,7 +65,7 @@ class SessionController extends cask.Routes:
 
     App.altitude.service.user.loginAndSetUser(login, password, clientIp) match {
       case Some((user, token, expiresAt)) =>
-        logger.debug(s"User logged in successfully: ${user.email}")
+        logger.debug(s"Account [${user.persistedId}] logged in")
 
         // Without a valid redirect, the Library the user lands in; `/` tells a user who can see none so. The form's parser has
         // decoded the field, so what is left encoded belongs to the page's own query

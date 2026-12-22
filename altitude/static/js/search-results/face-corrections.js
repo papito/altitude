@@ -16,6 +16,7 @@ import { allowHttpStatuses, http } from "../http/client.js"
 
 const REFUSED = [400, 403]
 const STALE = [404, 409]
+const FAILED = "Could not change the face"
 
 export function createFaceCorrections({
     context,
@@ -178,14 +179,17 @@ export function createFaceCorrections({
             }
 
             if (STALE.includes(response.status)) {
-                reloadSection(response.data)
+                // A gate's 404, such as for a Library the account lost, is JSON
+                reloadSection(
+                    typeof response.data === "string" ? response.data : FAILED,
+                )
                 return
             }
 
             afterEdit({ ...parsePeopleSection(response.data), ...outcome })
         } catch (error) {
             console.error("Error correcting a Face", error)
-            showErrorSnackBar("Could not change the face")
+            showErrorSnackBar(FAILED)
         } finally {
             inFlight.delete(faceId)
             setBusy(faceId, false)

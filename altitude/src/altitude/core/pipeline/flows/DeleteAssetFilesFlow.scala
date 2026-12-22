@@ -22,8 +22,8 @@ object DeleteAssetFilesFlow:
           try {
             app.service.fileStore.purgeAssetById(asset.persistedId)
           } catch {
-            case _: Exception =>
-              logger.error(s"Error purging file data for asset ${asset.persistedId}")
+            case e: Exception =>
+              logger.error(s"Error purging file data for asset ${asset.persistedId}", e)
           }
         }
         (asset, ctx)
