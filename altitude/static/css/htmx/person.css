@@ -59,8 +59,10 @@ button#personCover {
     color: var(--theme-neutral-4);
 }
 
-/* The rename button keeps the title's look */
+/* The rename button keeps the title's look. Its name truncates alone, so a long one leaves the pencil in view */
 button#personName {
+    display: flex;
+    align-items: baseline;
     padding: 0;
     border: 0;
     background: none;
@@ -70,6 +72,7 @@ button#personName {
 }
 
 #personName .fa-edit {
+    flex: none;
     padding-left: var(--space-3);
     font-size: var(--font-size-large);
     color: var(--theme-neutral-3);
