@@ -141,6 +141,8 @@ object PipelineUtils:
             val cause = causeOf(failure, dataAsset)
             // An expected cause is logged once, where the asset leaves the pipeline (AssetErrorLoggingSink)
             if !isExpectedDrop(cause) then logger.error(s"$stage failed for ${dataAsset.asset.fileName}", cause)
+            else if (cause ne failure) && !isExpectedDrop(failure) then
+              logger.warn(s"$stage failed for ${DirectoryWalk.logged(dataAsset.asset.fileName)}, which changed meanwhile", failure)
             Right(InvalidAsset(dataAsset, cause))
       (result, ctx)
     }

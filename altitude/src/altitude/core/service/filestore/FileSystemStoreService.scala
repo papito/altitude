@@ -203,37 +203,18 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
     MimedFaceData(data = byteArray.get)
 
   override def purgeAssetById(id: String): Unit =
-    val paths = List(
-      filePath(id),
-      previewFilePath(id)
-    )
-
-    for path <- paths do
-      val srcFile = new File(path)
-
-      try if srcFile.isFile then srcFile.delete()
-      catch
-        case ex: IOException =>
-          logger.error(s"Error deleting file for asset id [$id]: $ex")
-
+    deleteEach(List(filePath(id), previewFilePath(id)), s"asset [$id]")
     discardStagedPreview(id)
     deleteEditedImages(id)
 
   override def purgeFaceById(id: String): Unit =
-    val paths = List(
-      detectedFacePath(id),
-      displayFacePath(id),
-      alignedFacePath(id),
-      alignedGreyscaleFacePath(id)
-    )
+    deleteEach(List(detectedFacePath(id), displayFacePath(id), alignedFacePath(id), alignedGreyscaleFacePath(id)), s"face [$id]")
 
+  /** A file that cannot be deleted is logged and left: the purge goes on with the next */
+  private def deleteEach(paths: List[String], of: String): Unit =
     for path <- paths do
-      val srcFile = new File(path)
-
-      try if srcFile.isFile then srcFile.delete()
-      catch
-        case ex: IOException =>
-          logger.error(s"Error deleting file for face id [$id]: $ex")
+      try Files.deleteIfExists(Path.of(path)): Unit
+      catch case ex: IOException => logger.error(s"Could not delete a file of $of", ex)
 
   private def getBinaryData(srcFile: File): Option[Array[Byte]] =
     if !srcFile.isFile then throw NotFoundException(s"Cannot find file $srcFile")

@@ -36,8 +36,8 @@ object DirectoryWatch:
     /** Something changed in the directory, at the path if the system says where: for the log, as a scan is to find what there is */
     def changed(path: Option[Path]): Unit
 
-    /** Something changed, and directories that came with it may not be watched */
-    def lost(): Unit
+    /** Something changed, and directories that came with it may not be watched; `failure` is the watch's, if one failed */
+    def lost(failure: Option[Throwable]): Unit
 
     /**
      * A directory below the watched one cannot be watched, though it could be listed. Answers whether the watch is to go on
@@ -145,14 +145,14 @@ class TreeWatch(root: Path) extends DirectoryWatch:
   private def told(listener: DirectoryWatch.Listener): DirectoryChangeListener = new DirectoryChangeListener:
     override def onEvent(event: DirectoryChangeEvent): Unit =
       event.eventType match
-        case EventType.OVERFLOW => if tellsOfTrees then listener.changed(None) else listener.lost()
+        case EventType.OVERFLOW => if tellsOfTrees then listener.changed(None) else listener.lost(None)
         case _ =>
           if isChange(event, root, isWindows) then
             if !tellsOfTrees then lookAt(event)
             listener.changed(Some(event.path))
 
     // An event that the library could not make sense of, as one of a directory that went meanwhile
-    override def onException(failure: Exception): Unit = listener.lost()
+    override def onException(failure: Exception): Unit = listener.lost(Some(failure))
 
   // What the event says of the directories that are not watched
   private def lookAt(event: DirectoryChangeEvent): Unit =

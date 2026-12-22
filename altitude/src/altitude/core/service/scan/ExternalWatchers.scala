@@ -252,7 +252,8 @@ class ExternalWatchers(
       if !synchronized(isDropped) then
         of.changed(path.fold("many files changed at once")(at => s"${DirectoryWalk.logged(at.toString)} changed"))
 
-    override def lost(): Unit =
+    override def lost(failure: Option[Throwable]): Unit =
+      failure.foreach(failed => logger.debug(s"${of.named}'s watch at ${extent.root} failed: ${Util.printable(failed)}"))
       if become(State.Incomplete) then of.changed("so many files changed at once that the system has not told of each")
 
     /**

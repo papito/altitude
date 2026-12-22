@@ -242,7 +242,7 @@ import altitude.core.service.scan.ScanRounds
     pass(1.hour)
     scans.clear()
 
-    watches.last.tell(_.lost())
+    watches.last.tell(_.lost(None))
     pass(ScanPace.QUIET)
     scans should have size 1
     watches should have size 5

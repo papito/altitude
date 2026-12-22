@@ -51,7 +51,7 @@ import altitude.core.service.scan.TreeWatch
 
     override def isWatching(): Unit = watches.countDown()
     override def changed(path: Option[Path]): Unit = path.foreach(at => paths.add(nameOf(at)): Unit)
-    override def lost(): Unit = ()
+    override def lost(failure: Option[Throwable]): Unit = ()
     override def goesOnWithout(failure: IOException): Boolean = false
 
     /** The directories below the watched one that the watch does not see into, by their paths */

@@ -219,7 +219,11 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
 
     try written(relocations)
     catch
-      case NonFatal(_) if relocations.size > 1 => relocations.foreach(one => write(run, List(one)))
+      case NonFatal(failure) if relocations.size > 1 =>
+        logger.debug(
+          s"${relocations.size} moves in External folder [${run.read.id}] failed together, so each is written alone: " +
+            Util.printable(failure))
+        relocations.foreach(one => write(run, List(one)))
       case NonFatal(failure) =>
         // Every scan tries again, and one line is enough for that
         for move <- relocations.flatMap(_.moves) if notFollowed.put(move.assetId, move.to) != move.to do
