@@ -20,7 +20,7 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
 
   override protected val sortKeyColumns: Map[String, String] = Map(FieldConst.Location.NAME -> FieldConst.Location.NAME_SORT)
 
-  // `numOfAssets` and `categoryName` come only from `getAll`'s hand-written query; the typed paths never select them
+  // `numOfAssets` and `categoryName` come only from the hand-written queries; the typed paths never select them
   override protected def toModel(row: LocationRow[Sc]): Location =
     Location(
       id = Option(row.id),
@@ -146,21 +146,22 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
       .map(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])
       .toSet
 
-  override def getLocationsOfAsset(assetId: String): List[Location] =
+  override def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]] =
     // By the index that leads with the asset. Path order as in `getAll`, less the category-first key: a member is never a
     // category
     val sql = s"""
-      SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}
+      SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}, la.${FieldConst.Location.ASSET_ID}
         FROM $tableName l
              JOIN $membershipTable la ON la.${FieldConst.Location.LOCATION_ID} = l.${FieldConst.ID}
              LEFT JOIN $tableName p ON p.${FieldConst.ID} = l.${FieldConst.Location.CATEGORY_ID}
        WHERE la.${FieldConst.REPO_ID} = ?
-         AND la.${FieldConst.Location.ASSET_ID} = ?
+         AND la.${FieldConst.Location.ASSET_ID} $inIdSet
        ORDER BY COALESCE(p.${FieldConst.Location.NAME_SORT}, l.${FieldConst.Location.NAME_SORT}), l.${FieldConst.Location.NAME_SORT},
                 l.${FieldConst.ID}
     """
 
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).map(makeModel)
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+      .groupMap(_(FieldConst.Location.ASSET_ID).asInstanceOf[String])(makeModel)
 
   override def getMemberships(assetIds: Set[String]): Map[String, Set[String]] =
     membershipsIn(membershipTable, FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID, assetIds)

@@ -749,6 +749,15 @@ import altitude.core.util.Sha256
     }.ignoring(Api.Field.Location.CATEGORY_ID -> SCRUBBED_CATEGORY).needs(Permission.Organize),
     probed(DELETE, "/htmx/location/r/:repoId")(fx => List(Probe(404, query = Map("id" -> fx.location))))
       .needs(Permission.Organize),
+    probed(POST, "/htmx/location/r/:repoId/rows") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids((fx.asset :: fx.recycled :: fx.frames)*)),
+            why = "assets that are not the repository's are answered the hidden empty row (LocationActionControllerTests)"
+          ))
+    }.forMembers,
     // Map
     probed(GET, "/api/map/r/:repoId/cells") {
       fx =>

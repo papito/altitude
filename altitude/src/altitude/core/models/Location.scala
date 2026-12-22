@@ -45,4 +45,7 @@ case class Location(
   /** The key `location_01` keeps unique per repository, across both kinds */
   val nameKey: String = NameKey.of(name)
 
+  /** `categoryName`, which only some reads set, then its name */
+  def namedPath: NamedPath = NamedPath(persistedId, categoryName.toList :+ name)
+
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]

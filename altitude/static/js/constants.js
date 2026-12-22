@@ -415,13 +415,9 @@ export const Const = {
         maxIds: 10,
         // The longest Describe search description (`Const.Search.MAX_DESCRIPTION_LENGTH`), counted trimmed
         maxDescriptionLength: 300,
-    },
-
-    triage: {
-        // The most assets one request for TODO rows names (`Const.Triage.MAX_TODO_ASSETS`), as many as the largest page
-        // holds; a refresh of more is sent in batches
-        get maxTodoAssets() {
-            return Const.search.maxRpp
+        // The most assets one request for rows of cells names (`Const.Search.MAX_ROW_ASSETS`)
+        get maxRowAssets() {
+            return this.maxRpp
         },
     },
 
@@ -446,8 +442,8 @@ export const Const = {
         // (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
         notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
-        // count, the TODO rows. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on it
-        // for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
+        // count, the rows of cells. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on
+        // it for good. Curation's writes count on it outlasting the server's write limit (`curation-writes.js`)
         requestTimeoutMs: 60_000,
     },
 

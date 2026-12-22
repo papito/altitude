@@ -617,7 +617,7 @@ original's.
 **View settings**:
 Which details the grid shows under each asset, chosen per browser tab in the
 ⚙ View popover. They are not Settings.
-_Avoid_: Display options, Grid options.
+_Avoid_: Display options, Grid options, View options.
 
 **Browse**:
 The view of the sorted library, where the explorer finds assets by folder,

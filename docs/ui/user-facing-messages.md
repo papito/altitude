@@ -1064,6 +1064,7 @@ Switches in the left column:
 - Triage To-dos (in Triage only)
 - File Name
 - Folder Path
+- Location
 - Date/Time Created
 - Date/Time Imported
 - Media Dimensions
@@ -1714,6 +1715,7 @@ a bad match.
   again without it.
 - "The search took too long", where a read of the results or the map passes the time limit.
 - "Triage to-dos took too long to load.", where Triage's TODO rows pass it.
+- "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
 **Selection count**, after Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being

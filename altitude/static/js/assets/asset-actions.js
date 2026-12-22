@@ -216,8 +216,8 @@ export function createAssetActions({
     // summary's and, its Sequence cleared, the Sequences to curate. A sort, a move or an add to a
     // Location can also take a Triaged folder or Location into Browse: the folder tree and the
     // Location list then render in full from the answer their count refresh fetched. `assetIds`, the
-    // assets the mutation touched where it names them, are the TODO rows read again with the summary;
-    // with none given every loaded cell's is, and `NONE` reads none, for a caller that runs a search
+    // assets the mutation touched where it names them, are the TODO and Location rows read again;
+    // with none given every loaded cell's are, and `NONE` reads none, for a caller that runs a search
     // beside it, which renders every cell anew (`app.reloadTriage`). `peopleChanged` carries them
     // for the same reason
     function refreshCounts({ assetIds } = {}) {

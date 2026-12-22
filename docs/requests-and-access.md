@@ -143,8 +143,9 @@ dev, where `App.debugMode` is on, with the stack trace, which holds SQL and path
 The album and Location membership routes (`AlbumController`, `LocationController`) and several dialogs' submits still
 read their body outside the wrapper, and the first two check no UUID. Copy `AssetController` instead.
 
-**A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO rows (up to 500 asset IDs)
-and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON body.
+**A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
+500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON
+body.
 
 **URLs the server builds.** `Urls` declares each route that the server links to, once. The controller's annotation takes
 its `path` (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or an `HX-` header calls it
@@ -173,7 +174,7 @@ transaction, so of two submissions at once the second is refused.
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
-| `@requireMember()` | No Guest | The Triage summary, the TODO rows, the dialog that confirms a Batch op |
+| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face |

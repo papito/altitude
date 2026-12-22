@@ -4,12 +4,10 @@ import cask.Request
 import cask.Response
 import org.slf4j.Logger
 
-import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.QueryTimeoutException
 import altitude.core.Urls
-import altitude.core.ValidationException
 import altitude.core.models.BatchCounts
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
@@ -37,10 +35,7 @@ class TriageController(using logger: Logger) extends BaseController:
   @cask.post(f"/$prefix/r/:repoId/todos")
   def todos(repoId: String)(using request: Request): Response[String] =
     answering {
-      val assetIds = uuidsOf(unscrubbedJson.get, Api.Field.ASSET_IDS)
-      if assetIds.size > Const.Triage.MAX_TODO_ASSETS then
-        logger.debug(s"Refused the TODO rows of ${assetIds.size} assets")
-        throw ValidationException(s"TODO rows are read for at most ${Const.Triage.MAX_TODO_ASSETS} assets at a time")
+      val assetIds = rowAssetIds("TODO rows")
       try htmlResponse(htmx.html.triage_todos(assetIds.toList.sorted, App.altitude.service.library.triageTodos(assetIds)))
       catch case _: QueryTimeoutException => timedOut(Const.Msg.Err.TODOS_TIMED_OUT)
     }
