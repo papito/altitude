@@ -66,8 +66,9 @@
     }
 
     @if(organizes) {
-        @* Hide and Show keep one ID, so the focus stays on the button when the title reloads *@
-        @if(!p.isBadMatch && p.isMatched) {
+        @* Hide and Show keep one ID, so the focus stays on the button when the title reloads. Show stays for a hidden
+           person whose count fell under the threshold, as no other control shows them again *@
+        @if(!p.isBadMatch && (p.isHidden || p.isMatched)) {
             <button type="button"
                     id="personVisibility"
                     class="action-button small"

@@ -1,5 +1,6 @@
-/* The person scope's results title: the ringed cover face before the name, Hide / Show / Discard under it. It sticks
-   over the photos, so its gradient lies between the view's tint and the page's color, which keep it opaque */
+/* The person scope's results title: the ringed cover face before the name, and under it the person's state and Hide /
+   Show / Discard. It sticks over the photos, so its gradient lies between the view's tint and the page's color, which
+   keep it opaque */
 #person {
     gap: var(--space-8);
     background:
@@ -82,8 +83,7 @@ button#personName {
     color: var(--theme-neutral-4);
 }
 
-/* The actions keep the small button's opaque page fill: Discard's error color reads 4.5:1 on the page alone, not on the
-   gradient */
+/* The actions lie flat on the gradient: no sheen or shadow, hover included */
 #person .actions .action-button {
     box-shadow: none;
 }
@@ -92,6 +92,8 @@ button#personName {
     box-shadow: none;
 }
 
+/* Discard keeps the small button's opaque page fill: its error color reads 4.5:1 on the page alone, not on the
+   gradient */
 #person .actions .action-button.error {
     border-color: hsl(from currentColor h s l / 0.6);
 }
