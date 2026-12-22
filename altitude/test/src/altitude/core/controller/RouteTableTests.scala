@@ -1227,7 +1227,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("No route answers a malformed or an incomplete JSON body with a server error") {
+  test("Bad JSON bodies never cause a server error") {
 
     /**
      * Setup:

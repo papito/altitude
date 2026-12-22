@@ -143,7 +143,7 @@ import altitude.core.service.GeocoderService
     }
   }
 
-  test("An unreachable geocoder fails the search in fixed words and logs the cause at WARN, naming its host alone") {
+  test("An unreachable geocoder gives a generic error and logs the cause without the full URL") {
 
     /**
      * Setup:

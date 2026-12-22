@@ -126,7 +126,7 @@ import altitude.core.routes.web.SessionController
     } finally MDC.clear()
   }
 
-  test("A login and an account's creation log no email address") {
+  test("Login and account creation log no email address") {
 
     /**
      * Setup:
@@ -259,7 +259,7 @@ import altitude.core.routes.web.SessionController
     }
   }
 
-  test("A controller's lines name the controller that wrote them") {
+  test("Controller log lines name their controller") {
 
     /**
      * Setup:

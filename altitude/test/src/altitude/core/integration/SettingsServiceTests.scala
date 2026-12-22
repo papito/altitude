@@ -1025,7 +1025,7 @@ import altitude.core.models.SettingType
       }
   }
 
-  test("A Library override applies only there, and saving the default value removes the override") {
+  test("An override affects only its Library, and saving the default removes it") {
 
     /**
      * Setup:
@@ -1070,7 +1070,7 @@ import altitude.core.models.SettingType
     testApp.settings.library.sequenceDinov2MinSimilarity shouldBe 0.85
   }
 
-  test("A Default change that invalidates a Library override is refused with the Library's name") {
+  test("A Default that conflicts with a Library override is refused, naming the Library") {
 
     /**
      * Setup:

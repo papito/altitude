@@ -179,7 +179,7 @@ import altitude.core.models.Shortcuts.Id
     }
   }
 
-  test("Shortcut actions report the result of swaps, resets, resets to defaults now in use and Reset all") {
+  test("Swap, Reset and Reset all each report their result") {
 
     /**
      * Setup:

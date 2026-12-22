@@ -97,7 +97,7 @@ test("Shortcut labels use readable key names", () => {
     assert.equal(keysText(""), "")
 })
 
-test("A keypress first matches its keys, then its typed symbol if Ctrl and Cmd are absent", () => {
+test("A keypress matches by keys, then by typed symbol without Ctrl or Cmd", () => {
     const bindings = {
         "show-original": ["\\"],
         "loupe-up": ["+", "="],

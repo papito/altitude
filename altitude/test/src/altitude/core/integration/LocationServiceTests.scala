@@ -656,7 +656,7 @@ import altitude.core.util.SearchQuery
     listedNames shouldEqual List("Existing")
   }
 
-  test("The Locations of several assets are read at once, each asset's in path order with Category names") {
+  test("One query reads several assets' Locations in path order") {
 
     /**
      * Setup:

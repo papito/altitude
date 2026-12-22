@@ -21,7 +21,7 @@ import altitude.core.models.Shortcuts.Id
   private def accountId = testContext.users.head.persistedId
   private def keysNow(id: String) = shortcuts.keysOf(accountId).keysOf(Shortcuts.get(id).get)
 
-  test("Default shortcuts use the registry format and share no key where both are active") {
+  test("Default shortcuts are valid and never conflict") {
 
     /**
      * Setup:
@@ -39,7 +39,7 @@ import altitude.core.models.Shortcuts.Id
     Shortcuts.all.map(_.id).distinct.size shouldBe Shortcuts.all.size
   }
 
-  test("Unassigned keys can be saved for a single account") {
+  test("A shortcut change affects only its account") {
 
     /**
      * Setup:

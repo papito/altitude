@@ -48,7 +48,7 @@ function logs(logged, detail) {
     )
 }
 
-test("A request whose failure has no words for a person is reported in plain words, its details in the console", (t) => {
+test("Failures without a user-facing message show a plain one and log details", (t) => {
     const logged = t.mock.method(console, "error", () => {})
     const failures = {
         "a 500": {
@@ -80,7 +80,7 @@ test("A request whose failure has no words for a person is reported in plain wor
     }
 })
 
-test("An axios call that failed is told in plain words, one for each kind of failure, its details in the console", (t) => {
+test("Failed axios calls show a plain message and log details", (t) => {
     const logged = t.mock.method(console, "error", () => {})
     const url = "/api/asset/r/2321fb8c/move"
     const failures = {
@@ -124,7 +124,7 @@ test("An axios call that failed is told in plain words, one for each kind of fai
     assert.equal(new Set(said).size, said.length)
 })
 
-test("A refusal the server words for a person shows its words", (t) => {
+test("The server's user-facing rejection message is shown as is", (t) => {
     const logged = t.mock.method(console, "error", () => {})
     const refusals = [
         [409, "warning", "The folder was moved meanwhile"],

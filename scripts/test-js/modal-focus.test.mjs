@@ -92,7 +92,7 @@ test("A closing dialog gives the focus back to the control that opened it", asyn
     assert.equal(focused, opener)
 })
 
-test("The focus returns with no ring where a pointer opened the dialog, and as the browser decides where a key did", async () => {
+test("Returning focus shows no ring after a pointer opened the dialog", async () => {
     const opener = control("personName")
     elements[opener.id] = opener
 

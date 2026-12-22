@@ -627,7 +627,7 @@ import altitude.core.util.Util
       isHidden = opening.endsWith(" hidden>"))
   }
 
-  test("Each cell shows its asset's Locations by name in path order, and a page reads them in one statement") {
+  test("Cells list Locations in path order, loaded in one query per page") {
 
     /**
      * Setup:

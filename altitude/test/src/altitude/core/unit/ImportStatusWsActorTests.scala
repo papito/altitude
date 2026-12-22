@@ -118,7 +118,7 @@ object ImportStatusWsActorTests {
   private def changed(repositoryId: String, anImport: Import): Unit =
     system ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
 
-  test("A socket that fails to send is dropped and stops no other socket's feed") {
+  test("A failed socket is dropped without affecting the others") {
 
     /**
      * Setup:

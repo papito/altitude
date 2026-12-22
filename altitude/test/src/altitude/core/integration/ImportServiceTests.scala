@@ -2136,7 +2136,7 @@ import altitude.core.util.Util
     testContext.importFiles(opened.persistedId).size shouldBe 2
   }
 
-  test("A dropped file whose settle by its cause fails is failed with its drop reason, and its Import closes") {
+  test("A dropped file whose outcome cannot be recorded is marked failed, and its Import closes") {
 
     /**
      * Setup:

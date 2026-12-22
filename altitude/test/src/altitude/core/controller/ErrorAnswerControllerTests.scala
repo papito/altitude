@@ -114,7 +114,7 @@ object FailingDebugApp extends cask.Main:
     }
   }
 
-  test("A route's failure is logged once with its stack trace, and a request that cannot be bound at WARN") {
+  test("Route failures are logged once at ERROR, and unreadable arguments at WARN") {
 
     /**
      * Setup:

@@ -750,7 +750,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A hidden or Recoverable asset is answered in the words of an unknown one") {
+  test("Hidden and Recoverable assets return the same 404 as unknown ones") {
 
     /**
      * Setup:

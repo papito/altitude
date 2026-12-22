@@ -303,7 +303,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The browser tab title holds the Library name HTML-escaped between bidi isolates") {
+  test("The tab title escapes and bidi-isolates the Library name") {
 
     /**
      * Setup:

@@ -282,7 +282,7 @@ import altitude.core.util.Util
     (error.getMessage should not).include(email)
   }
 
-  test("A missing row's message for people names its kind, and no table and no ID") {
+  test("A missing row's user-facing message omits the table and ID") {
 
     /**
      * Setup:

@@ -949,7 +949,7 @@ import altitude.core.models.Permissions
   /** The Location row of the asset's cell in a page of results */
   private def cellRowOf(page: String, asset: Asset): String = divIn(cellsOf(List(page), asset).head, """<div class="location"""")
 
-  test("The Location rows route answers each asset's row, as its cell has it, or a hidden empty row") {
+  test("The Location rows route returns each asset's grid row or a hidden empty one") {
 
     /**
      * Setup:
@@ -1007,7 +1007,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Location rows route takes up to 500 asset UUIDs and refuses other input with a plain-text 400") {
+  test("The Location rows route accepts only a list of up to 500 asset UUIDs") {
 
     /**
      * Setup:
@@ -1044,7 +1044,7 @@ import altitude.core.models.Permissions
     }
   }
 
-  test("The Location rows route answers a User without Permissions and refuses a Guest") {
+  test("The Location rows route allows any User but no Guests") {
 
     /**
      * Setup:
