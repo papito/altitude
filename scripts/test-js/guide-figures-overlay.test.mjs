@@ -1,6 +1,7 @@
 /**
  * The layer over a guide figure (`scripts/guide-figures/overlay.mjs`): when the pointer's button shows as held, when the selection
- * box comes and goes, and that all of it loops with the figure's frames. Run by `make test-js`.
+ * box comes and goes, where the carried picture shows, and that all of it loops with the figure's frames. Run by
+ * `make test-js`.
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -108,6 +109,40 @@ test("With motion turned off, the last frame shows with the box that led to it",
         /\.box { opacity: 1; transform: translate\(10px, 10px\) scale\(40, 30\); }/,
     )
     assert.match(still, /\.pointer { transform: translate\(50px, 40px\); }/)
+})
+
+test("A carried picture shows from lift to drop, and not with motion turned off", () => {
+    const layer = overlay({
+        ...DRAG,
+        carried: [
+            {
+                picture: '<image href="photo"/>',
+                places: [
+                    { at: 400, rect: { x: 30, y: 25, width: 1, height: 1 } },
+                    { at: 600, rect: { x: 50, y: 40, width: 1, height: 1 } },
+                    { at: 700, rect: null },
+                ],
+            },
+        ],
+    })
+    const lifted = "transform: translate(30px, 25px) scale(1, 1)"
+    const dropped = "transform: translate(50px, 40px) scale(1, 1)"
+
+    assert.ok(layer.includes('<g class="carried-0"><image href="photo"/></g>'))
+    assert.ok(
+        layer.includes(
+            `39.999% { opacity: 0; ${lifted}; } 40% { opacity: 1; ${lifted}; } 60% { opacity: 1; ${dropped}; }`,
+        ),
+    )
+    assert.ok(
+        layer.includes(
+            `69.999% { opacity: 1; ${dropped}; } 70% { opacity: 0; ${dropped}; }`,
+        ),
+    )
+    assert.match(
+        layer,
+        /prefers-reduced-motion: reduce\) {.*\.carried-0 { animation: none; opacity: 0; }/,
+    )
 })
 
 test("A scene with no drag has no box, and a pointer all the same", () => {

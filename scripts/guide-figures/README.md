@@ -27,14 +27,15 @@ On one machine the same sources give the same bytes, so a figure that changed in
 
 ## How a figure is made
 
-1. `library.mjs` fetches the sample photos at a pinned commit, runs Setup on a blank Altitude and imports them out of Triage, into
-   the folders, Locations and albums in `example-library.mjs`. The seeded Data directory is kept for later runs, until the
-   photos, those names or the SQLite schema change.
-2. `server.mjs` runs this machine's native jar on a copy of it: as prod, on SQLite and a free port of localhost.
+1. `library.mjs` fetches the sample photos at a pinned commit, runs Setup on a blank Altitude and imports them: the photos of
+   three people into Triage, and the others into the folders, Locations and albums in `example-library.mjs`. The seeded Data
+   directory is kept for later runs, until the photos, those names or the SQLite schema change.
+2. `server.mjs` runs this machine's native jar on a copy of it: as prod, on SQLite and a free port of localhost. Each scene
+   gets a new copy in each theme, so a scene may change the Library.
 3. `stage.mjs` opens the page in one theme and records the scene on the figure's own clock. domotion-svg captures the page's
-   states as vectors.
-4. `overlay.mjs` draws what no capture holds: the pointer, the ring around it while its button is held, and the selection box, in
-   the sizes the app gave it.
+   states as vectors. The figure holds each photo once, at no more than one and a half times its shown size.
+4. `overlay.mjs` draws what no capture holds: the pointer, the ring around it while its button is held, the selection box in
+   the sizes the app gave it, and what the pointer drags.
 5. `check.mjs` refuses a figure that is over its size limit, points at anything outside itself, or differs from the page's
    screenshots.
 6. `build.mjs` writes the scene's description, size and hint to `figures.json`, beside its figures, for the app to read.
@@ -46,7 +47,8 @@ A scene is two files in `scenes/`, named after the figure:
 - `<name>.md`, its **prose**: what the figure shows, in words. The heading is the figure's title and the first paragraph its
   description; the SVG has both for screen readers. Then come `Shows` (the part of the page), `Hint` (a shortcut, if
   any), `Steps` (what the pointer does, and for how long) and `Checks` (what the app has to do for the figure to be true).
-- `<name>.mjs`, the script written from the prose. It exports `proseHash`, `play(stage)` and an optional `hint`.
+- `<name>.mjs`, the script written from the prose. It exports `proseHash`, `play(stage)`, an optional `hint` and an optional
+  `view`: what the scene's page adds to the Library's URL, such as `?view=triage`.
 
 Write or change the prose first, then the script; the `design-guide-scene` skill guides an agent through both. `proseHash` ties
 the two together: the build and `make test-js` refuse a script whose prose has changed, and give the hash to record once the
@@ -79,20 +81,25 @@ What `play` has to work with:
 |---|---|
 | `page` | Playwright's page, for finding things and waiting for them |
 | `clip` | The part of the page to show; set it before the first capture |
+| `root` | A selector for the one element to show, when it lies over the rest of the page, as Curation does |
 | `pointAt(point)` | Puts the pointer somewhere, in no time |
 | `press()`, `release()` | The mouse button |
-| `moveTo(point, { ms })` | Moves the pointer in that time, and follows the selection box |
+| `moveTo(point, { ms, carrying })` | Moves the pointer in that time, and follows the selection box. `carrying` selects what the app moves with the pointer, such as a dragged photo, which the figure then shows moving |
 | `wait(ms)` | Lets the figure's clock run |
 | `capture()` | The figure shows the page as it is now, from this moment on |
 
-`helpers.mjs` adds what scenes share: finding what a figure shows (the grid, its Previews, the picked assets), the
-drag and `expect`. Read it before you write a script, and move into it whatever a second scene needs.
+`helpers.mjs` adds what scenes share: the part of the page to show, finding what is on it (the grid's Previews, the explorer's
+folders, the People tab, a dialog, Curation's frames), the gestures (a drag, a click, a shortcut) and the checks (`expect`,
+`eventually`). Read it before you write a script, and move into it whatever a second scene needs.
 
 Have the scene check what it shows, as `select-drag` checks that the photos the app selected are the ones under the box, and then, once
 its last moment is over, that the hint's Shift+click does select one. A figure then fails to build, rather than mislead, once the app
 behaves another way.
 
 Every figure uses the folders, Locations and albums in `example-library.mjs`. Import names from there; do not invent others.
+
+Triage holds the photos of three people. Altitude finds two Sequences in them. With Unmatched turned on, the People tab starts
+with one woman listed as two people.
 
 Few of the sample photos carry a date, so a figure of dates needs copies that do. None carries a position: the map draws each at
 the pin of its Location. The browser loads nothing from outside, so a map has no tiles.
@@ -112,14 +119,18 @@ With motion turned off in the reader's system, a figure shows its last state and
 
 ## domotion-svg
 
-Version 0.35.0 does not draw three things of the app's as a browser does. `stage.mjs` (`CAPTURE_STYLES`,
-`DRAWN_BY_PSEUDO_ELEMENTS`) changes them for the moment of a capture, and fails the build if the change can be seen:
+Version 0.35.0 does not draw some things of the app's as a browser does. `stage.mjs` (`CAPTURE_STYLES`,
+`DRAWN_BY_PSEUDO_ELEMENTS`) changes three for the moment of a capture, and fails the build if the change can be seen:
 
-- a `::before` or `::after` that is masked, or whose element has no height, such as the check mark's
+- a `::before` or `::after` that is masked or clipped, or whose element has no height, such as the check mark's
 - the children of an element with `display: contents`, such as the batch ops' buttons
 - the shadow of a box with no background, which it paints under the box
 
-A new scene may meet a fourth; the comparison in `check.mjs` is what finds it. The package downloads two native helpers on its own
+Two cannot be changed this way, so the stage's page leaves them out, and so does every figure (`UNDRAWN_STYLES`): a divider's
+dotted grip and the shadow that a dialog casts. The figures' fonts also lack the "⋯" of a menu's button, so three dots stand in
+for it (`STAND_INS`).
+
+A new scene may meet another; the comparison in `check.mjs` is what finds it. The package downloads two native helpers on its own
 unless told not to, which `stage.mjs` does. It is installed with no install scripts, at the version the lockfile pins.
 
 ## Credits

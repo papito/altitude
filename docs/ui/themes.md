@@ -277,8 +277,9 @@ The user guide's figures are animated SVGs in `altitude/static/images/guide/`, o
 a scene, and how a template shows one. `includes/guide_figure` shows the figure of the app's theme with its shortcut
 hint, which the server writes in the account's keys. The style guide shows every figure.
 
-- A change to the look of what a figure shows (the results grid, its toolbar, the theme colors) makes it out of date.
-  Nothing rebuilds it, so run the target in the same change.
-- `stage.mjs` uses the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS`, `ACCOUNT_KEY_STYLES`,
-  `shortcutKeys`, `stylesheet`), and `helpers.mjs` has those the scenes share. Renaming one breaks the figure's build, not the app's. Renaming
-  `.account-keys` breaks neither: figures then show keys that their reader may have changed.
+- A change to the look of what a figure shows (the results grid, the explorer, a dialog, Curation, the theme colors) makes it
+  out of date. Nothing rebuilds it, so run the target in the same change.
+- `stage.mjs` uses the app's selectors (`CAPTURE_STYLES`, `DRAWN_BY_PSEUDO_ELEMENTS`, `UNDRAWN_STYLES`,
+  `ACCOUNT_KEY_STYLES`, `shortcutKeys`, `stylesheet`), and `helpers.mjs` has those the scenes share. Renaming one breaks
+  the figure's build, not the app's. Renaming `.account-keys` breaks neither: figures then show keys that their reader may
+  have changed.

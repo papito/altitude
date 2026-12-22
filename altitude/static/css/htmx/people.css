@@ -116,7 +116,6 @@ html[data-dock-side="bottom"] #people {
     text-decoration: none;
     font-size: var(--font-size-small);
     color: var(--theme-neutral-4);
-    font-family: -apple-system, "system-ui", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     letter-spacing: var(--letter-spacing-wide);
 }
 

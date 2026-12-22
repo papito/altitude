@@ -18,6 +18,8 @@ const PHOTOS_REPOSITORY =
 export const PHOTOS_COMMIT = "23fba28dd032262b5cf4432230de9ebc21aa7f6f"
 const PHOTOS_FOLDER = "images"
 const CARS_FOLDER = "vintage-cars"
+// Three people photographed many times, some twice within a moment: left in Triage, they provide Sequences and People to merge
+const TRIAGED_FOLDERS = ["people/keanu", "people/sam", "people/sandra"]
 
 const IMPORT_TIMEOUT_MS = 600_000
 
@@ -34,6 +36,7 @@ const LIBRARY_NAME = "Personal"
 export const LIBRARY_KEY = JSON.stringify([
     PHOTOS_COMMIT,
     PHOTOS_FOLDER,
+    TRIAGED_FOLDERS,
     ADMIN,
     LIBRARY_NAME,
     FOLDERS,
@@ -42,8 +45,8 @@ export const LIBRARY_KEY = JSON.stringify([
 ])
 
 /**
- * The sample photos in the order to import them, each `{ file, relPath }`, where `relPath` puts it in one of `FOLDERS`; fetched
- * once into `folder`
+ * The sample photos in the order to import them, each `{ file, relPath }`: those that stay in Triage first, their `relPath` the
+ * file's name alone, then the others, which `relPath` puts in one of `FOLDERS`; fetched once into `folder`
  */
 export async function fetchPhotos(folder) {
     await mkdir(folder, { recursive: true })
@@ -72,13 +75,27 @@ export async function fetchPhotos(folder) {
         .filter((name) => name.endsWith(".jpg"))
         .map((name) => name.replaceAll(path.sep, "/"))
 
-    return names.sort(byImportOrder).map((name, index) => ({
+    const isTriaged = (name) =>
+        TRIAGED_FOLDERS.includes(path.posix.dirname(name))
+    const photo = (name, into) => ({
         file: path.join(photosFolder, name),
-        relPath: `${folderOf(name, index)}/${path.posix.basename(name)}`,
-    }))
+        relPath: path.posix.join(into, path.posix.basename(name)),
+    })
+    const inOrder = names.sort(byImportOrder)
+
+    return [
+        // Reversed: an unnamed Person is numbered when its first photo arrives, so the first two are the same woman
+        ...inOrder
+            .filter(isTriaged)
+            .reverse()
+            .map((name) => photo(name, "")),
+        ...inOrder
+            .filter((name) => !isTriaged(name))
+            .map((name, index) => photo(name, folderOf(name, index))),
+    ]
 }
 
-/** The cars go on the road trip, and the other photos evenly into the other folders */
+/** The cars go on the road trip, and the other sorted photos evenly into the other folders */
 function folderOf(name, index) {
     if (path.posix.dirname(name) === CARS_FOLDER) {
         return ROAD_TRIP
@@ -137,18 +154,42 @@ export async function signIn(url) {
     return tokenOf(response)
 }
 
-/** Imports the photos into folders, out of Triage, and waits until the Library holds every one */
+/**
+ * Imports the photos in their order and waits until the Library holds every one: first those that stay in Triage, then the
+ * others into their folders, so that Browse opens with the others
+ */
 export async function importPhotos(session, photos) {
     const { url, libraryId, token } = session
-    const imports = `${url}/import/r/${libraryId}/imports`
+    const tree = async () =>
+        (await get(`${url}/api/folder/r/${libraryId}/tree`, token)).json()
+    const isSorted = ({ relPath }) => relPath.includes("/")
+    const sorted = photos.filter(isSorted)
+    const triaged = photos.filter((photo) => !isSorted(photo))
 
-    const root = await (
-        await get(`${url}/api/folder/r/${libraryId}/tree`, token)
-    ).json()
+    await runImport(session, triaged, {})
+    await runImport(session, sorted, { destFolderId: (await tree()).id })
+
+    const counts = [
+        ["sorted", sorted.length, (await tree()).numOfAssets],
+        ["triaged", triaged.length, await triageCount(session)],
+    ]
+    for (const [kind, expected, imported] of counts) {
+        if (imported !== expected) {
+            throw new Error(
+                `${imported} of ${expected} ${kind} photos were imported: the server's log names the others`,
+            )
+        }
+    }
+}
+
+/** Runs one Import, as the Import page does, until its last file is done: into the folder of `destination`, or into Triage */
+async function runImport(session, photos, destination) {
+    const { url, libraryId, token } = session
+    const imports = `${url}/import/r/${libraryId}/imports`
     const { id } = await (
         await post(
             imports,
-            { destFolderId: root.id, expectedFiles: photos.length },
+            { ...destination, expectedFiles: photos.length },
             token,
         )
     ).json()
@@ -174,15 +215,20 @@ export async function importPhotos(session, photos) {
 
         await sleep(1000)
     }
+}
 
-    const { numOfAssets } = await (
-        await get(`${url}/api/folder/r/${libraryId}/tree`, token)
-    ).json()
-    if (numOfAssets !== photos.length) {
-        throw new Error(
-            `${numOfAssets} of ${photos.length} photos were imported: the server's log names the others`,
-        )
+/** How many assets are in Triage, as the nav says: no API counts them */
+async function triageCount({ url, libraryId, token }) {
+    const page = await (await get(`${url}/r/${libraryId}`, token)).text()
+    const count = page.match(
+        /class="menu triage"[\s\S]*?class="count">(\d+)</,
+    )?.[1]
+
+    if (!count) {
+        throw new Error("The nav does not say how many assets are in Triage")
     }
+
+    return Number(count)
 }
 
 /** Makes the Locations and the albums, and adds to each the photos of its folder */

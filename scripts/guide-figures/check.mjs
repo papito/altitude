@@ -12,6 +12,9 @@ const MAX_BYTES = 300_000
 const BLOCK_PX = 8
 const MAX_BLOCK_DIFFERENCE = 30
 const MAX_MEAN_DIFFERENCE = 2
+// A square counts by its best fit at these offsets, in device pixels: the page and the figure can place a line of text up to a
+// CSS pixel apart
+const SHIFTS = [-2, -1, 0, 1, 2]
 
 /** What is wrong with the file itself, a line each */
 export function problemsOf(svg) {
@@ -110,7 +113,7 @@ function seek(page, at) {
 
 function difference(page, expected, actual) {
     return page.evaluate(
-        async ([pngs, size, scale]) => {
+        async ([pngs, size, scale, shifts]) => {
             const [a, b] = await Promise.all(
                 pngs.map(async (png) => {
                     const response = await fetch(`data:image/png;base64,${png}`)
@@ -133,21 +136,42 @@ function difference(page, expected, actual) {
             }
 
             const rounded = (number) => Math.round(number * 10) / 10
+            // How much a square of the page differs from the same square of the figure, moved by an offset
+            const distance = (left, top, right, bottom, dx, dy) => {
+                let sum = 0
+                for (let y = top; y < bottom; y++) {
+                    const row = Math.min(Math.max(y + dy, 0), a.height - 1)
+                    for (let x = left; x < right; x++) {
+                        const column = Math.min(
+                            Math.max(x + dx, 0),
+                            a.width - 1,
+                        )
+                        const i = 4 * (y * a.width + x)
+                        const j = 4 * (row * a.width + column)
+                        for (let channel = 0; channel < 3; channel++) {
+                            sum += Math.abs(
+                                a.data[i + channel] - b.data[j + channel],
+                            )
+                        }
+                    }
+                }
+
+                return sum
+            }
+
             let worst = { difference: 0, x: 0, y: 0 }
             let total = 0
             for (let top = 0; top < a.height; top += size) {
                 for (let left = 0; left < a.width; left += size) {
                     const right = Math.min(left + size, a.width)
                     const bottom = Math.min(top + size, a.height)
-                    let sum = 0
-                    for (let y = top; y < bottom; y++) {
-                        for (let x = left; x < right; x++) {
-                            const i = 4 * (y * a.width + x)
-                            for (let channel = 0; channel < 3; channel++) {
-                                sum += Math.abs(
-                                    a.data[i + channel] - b.data[i + channel],
-                                )
-                            }
+                    let sum = Infinity
+                    for (const dy of shifts) {
+                        for (const dx of shifts) {
+                            sum = Math.min(
+                                sum,
+                                distance(left, top, right, bottom, dx, dy),
+                            )
                         }
                     }
 
@@ -170,6 +194,7 @@ function difference(page, expected, actual) {
             [expected.toString("base64"), actual.toString("base64")],
             BLOCK_PX * DEVICE_SCALE,
             DEVICE_SCALE,
+            SHIFTS,
         ],
     )
 }

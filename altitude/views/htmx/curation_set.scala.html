@@ -161,9 +161,9 @@
       <div class="caption-actions">
         <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.html(Shortcuts.Id.PIN)</button>
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-          <span x-text="keepLabel(@frame)"></span> <kbd x-text="keepKey(@frame)"></kbd>
+          <span x-text="keepLabel(@frame)"></span> <span class="account-keys"><kbd x-text="keepKey(@frame)"></kbd></span>
         </button>
-        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash <kbd x-text="recycleKey(@frame)"></kbd></button>
+        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash <span class="account-keys"><kbd x-text="recycleKey(@frame)"></kbd></span></button>
       </div>
     </figcaption>
   </figure>

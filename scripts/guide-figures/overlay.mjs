@@ -16,12 +16,15 @@ const ARROW = "M0 0V17.2L4.1 13.4L6.8 19.6L9.9 18.2L7.2 12.2H12.7Z"
  * - `pointer`: `{ at, x, y }`, in the order of time
  * - `holds`: `{ from, to }`, when the button was held
  * - `boxes`: `{ at, rect }`, in the order of time, `rect` null from the moment the box goes
+ * - `carried`: what the pointer drags, each `{ picture, places }`: its SVG, and where it is, in the form of `boxes` but with a
+ *   `rect` one pixel in size
  * - `frameCount`: how many frames the figure has (the classes f-0, f-1, … of the composer)
  */
 export function overlay({
     pointer,
     holds,
     boxes,
+    carried = [],
     frameCount,
     duration,
     colors,
@@ -45,6 +48,16 @@ export function overlay({
         )
         still.push(`.box { opacity: 1; transform: ${placed(lastBox)}; }`)
     }
+
+    carried.forEach(({ picture, places }, index) => {
+        const name = `carried-${index}`
+        layers.push(`<g class="${name}">${picture}</g>`)
+        styles.push(
+            animation(name, boxKeyframes(places, duration), duration, "linear"),
+        )
+        // Dropped by the last frame
+        still.push(`.${name} { animation: none; opacity: 0; }`)
+    })
 
     layers.push(
         `<g class="pointer-fade"><g class="pointer"><circle class="held" r="13" fill="${colors.held}" fill-opacity="0.35" stroke="${colors.held}" stroke-width="1.5"/><path d="${ARROW}" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></g></g>`,

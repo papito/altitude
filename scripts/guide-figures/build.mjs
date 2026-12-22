@@ -100,9 +100,9 @@ async function scenesToMake() {
 /** Performs a scene and writes its figure in one theme, once it passes every check; the pictures to review come first */
 async function makeFigure(browser, { session, scene, theme }) {
     const name = `${scene.name}.${theme}`
-    const { title, description, play } = scene
+    const { title, description, play, view } = scene
 
-    const stage = await openStage(browser, { session, theme })
+    const stage = await openStage(browser, { session, theme, path: view })
     // A hint that names no shortcut ends the build here, before the figure is made
     const hint =
         scene.hint && hintMarkup(scene.hint, await stage.shortcutKeys())

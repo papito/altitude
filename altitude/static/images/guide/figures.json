@@ -1,4 +1,20 @@
 {
+    "curate-sequence": {
+        "description": "Curation shows two photos of one moment side by side, one of them marked as blurry. The pointer marks the sharp one with its Keep button. A shortcut then keeps it, moves the other photo to the Trash and brings up the next Sequence.",
+        "width": 744,
+        "height": 794,
+        "hint": "{keep-left} or {keep-right} to keep a frame, {resolve} to move the rest to Trash"
+    },
+    "drag-to-folder": {
+        "description": "Three photos of a folder are selected. The pointer drags one of them onto another folder in the explorer, and all three move there: they leave the grid, and both folders' counts change.",
+        "width": 1240,
+        "height": 480
+    },
+    "merge-people": {
+        "description": "Altitude shows one woman as two people. The pointer drags one of the two onto the other in the People tab and confirms the merge. One Person is left, with the photos of both.",
+        "width": 890,
+        "height": 480
+    },
     "select-drag": {
         "description": "The pointer presses in the empty space beside the first photo and drags a box across four photos. When it lets go, the four photos have a check mark and the buttons for selected photos appear above the grid.",
         "width": 752,
