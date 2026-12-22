@@ -4,6 +4,7 @@ import cask.Request
 import cask.model.Response
 import java.nio.channels.FileChannel
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
@@ -20,7 +21,8 @@ import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.visibleOnly
 import altitude.core.service.AssetEditService
 
-class ContentViewController(using logger: Logger) extends cask.Routes:
+class ContentViewController extends cask.Routes:
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
    * A preview, an edited asset's Display image, a face or an original. The file store builds paths from the item ID, so a

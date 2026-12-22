@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
@@ -25,7 +24,7 @@ import altitude.core.service.AssetEditService
 import altitude.core.service.PersonService.FaceTarget
 import altitude.core.util.JsonCodec.++
 
-class AssetActionController(using logger: Logger) extends BaseController:
+class AssetActionController extends BaseController:
   private val prefix = "htmx/asset"
 
   // A Person name in a Face correction is trimmed and held to the rename dialog's length rules

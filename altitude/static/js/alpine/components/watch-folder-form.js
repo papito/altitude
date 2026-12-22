@@ -61,7 +61,7 @@ export function watchFolderForm() {
                 }
             } catch (error) {
                 showErrorSnackBar(
-                    `Could not count the files in this folder. ${getHttpErrorMessage(error)}`,
+                    `Could not count the files in this folder: ${getHttpErrorMessage(error)}`,
                 )
             }
         },

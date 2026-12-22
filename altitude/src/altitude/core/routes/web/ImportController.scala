@@ -1,7 +1,6 @@
 package altitude.core.routes.web
 
 import cask.endpoints.WebsocketResult
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -25,7 +24,7 @@ import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.web.partial.WatchFolderController
 import altitude.core.util.Util
 
-class ImportController(using logger: Logger, caskLogger: cask.Logger, context: castor.Context) extends BaseController:
+class ImportController(using caskLogger: cask.Logger, context: castor.Context) extends BaseController:
   private def imports = App.altitude.service.imports
 
   @requireLogin()

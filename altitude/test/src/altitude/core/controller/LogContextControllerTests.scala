@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -232,6 +233,27 @@ import altitude.core.routes.web.SessionController
 
         val requestIds = logged.collect { case (lines, true) => requestIdOf(lines) }
         requestIds.distinct should have size inARow.count(_._3)
+    }
+  }
+
+  test("A controller's lines name the controller that wrote them") {
+
+    /**
+     * Setup:
+     *
+     * A User, who tries to log in with a wrong password.
+     *
+     * Assertions:
+     *
+     * The WARN line of the failed login is written by `SessionController`'s logger, and no line of the request by `App`'s.
+     */
+    val account = testContext.persistUser()
+
+    onOneThread {
+      host =>
+        val lines = linesOf(login(host, account, password = "not the password"))
+        lines.filter(_.level == Level.WARN).map(_.logger) shouldBe Seq(classOf[SessionController].getName)
+        lines.map(_.logger) should not contain App.getClass.getName
     }
   }
 }

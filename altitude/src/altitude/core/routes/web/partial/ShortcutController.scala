@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -21,7 +20,7 @@ import altitude.core.routes.decorators.requireLogin
  * The routes name no Library, since the shortcuts are the account's. A success answers the snackbar's words, and the page reads
  * the list again.
  */
-class ShortcutController(using logger: Logger) extends BaseController:
+class ShortcutController extends BaseController:
   private def service = App.altitude.service.shortcuts
   private def accountId = RequestContext.getAccount.persistedId
 

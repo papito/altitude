@@ -2,7 +2,6 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
-import org.slf4j.Logger
 
 import scala.util.Try
 
@@ -35,7 +34,7 @@ import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
 
-class SearchResultsController(using logger: Logger) extends BaseController:
+class SearchResultsController extends BaseController:
   private val prefix = "htmx/search"
 
   /**

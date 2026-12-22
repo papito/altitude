@@ -73,9 +73,7 @@ export async function runUpload({
                 sizeBytes: file.size,
             })
         } catch (error) {
-            console.warn(
-                `Could not record ${relPath} as failed: ${getHttpErrorMessage(error)}`,
-            )
+            console.warn(`Could not record ${relPath} as failed`, error)
         }
     }
 
@@ -103,9 +101,7 @@ export async function runUpload({
 
                 const status = error?.response?.status
                 if (status === 400) {
-                    console.warn(
-                        `${upload.relPath} was refused: ${getHttpErrorMessage(error)}`,
-                    )
+                    console.warn(`${upload.relPath} was refused`, error)
                     return false
                 }
                 if (!isTransient(error)) {
@@ -152,9 +148,7 @@ export async function runUpload({
                 return true
             } catch (error) {
                 if (!isTransient(error) || attempt === RETRIES) {
-                    console.warn(
-                        `Could not close the Import: ${getHttpErrorMessage(error)}`,
-                    )
+                    console.warn("Could not close the Import", error)
                     return false
                 }
                 await new Promise((resolve) =>

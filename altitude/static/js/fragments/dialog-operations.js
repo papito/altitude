@@ -17,6 +17,7 @@ import {
     isRequestSuccessful,
 } from "../common/htmx-events.js"
 import {
+    NO_RESPONSE_MESSAGE,
     reportRequestFailure,
     requestFailureOf,
 } from "../common/request-failure.js"
@@ -88,7 +89,7 @@ export function trackDialogOperationRequest(event) {
 /** Clear unfinished operations even when a network failure skipped `htmx:after:request`. */
 export function finalizeDialogOperationRequest(event) {
     if (takeOperation(event.detail.ctx)) {
-        showErrorSnackBar("The server did not respond. Please try again.")
+        showErrorSnackBar(NO_RESPONSE_MESSAGE)
     }
 }
 

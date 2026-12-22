@@ -5,6 +5,7 @@ import cask.model.Cookie
 import java.time.Duration
 import java.time.Instant
 import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 import altitude.core.App
 import altitude.core.Urls
@@ -45,7 +46,9 @@ object SessionController:
       !url.contains("\\") &&
       !url.exists(_.isControl)
 
-class SessionController(using logger: Logger) extends cask.Routes:
+class SessionController extends cask.Routes:
+  private val logger: Logger = LoggerFactory.getLogger(getClass)
+
   @cask.get(Urls.Session.login.path)
   def loginPage(redirect: Option[String] = None): cask.Response[String] =
     val payload = "<!doctype html>" + html.login(redirect)

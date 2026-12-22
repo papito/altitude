@@ -16,7 +16,7 @@ import {
 import { assetIdOf, cellsOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
-import { getHttpErrorMessage, http } from "../http/client.js"
+import { http } from "../http/client.js"
 import { loadMediaChrome } from "../common/vendor-loader.js"
 import {
     isOriginalGone,
@@ -431,9 +431,7 @@ export function createSearchDetailCoordinator({
                 return
             }
 
-            console.error(
-                `Error loading asset detail: ${getHttpErrorMessage(error)}`,
-            )
+            console.error("Error loading asset detail", error)
             Alpine.store(Const.state.imageDetailLoading).value = false
             showErrorSnackBar("Could not load the asset")
             return

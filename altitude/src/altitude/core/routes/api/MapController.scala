@@ -2,7 +2,6 @@ package altitude.core.routes.api
 
 import cask.Request
 import cask.Response
-import org.slf4j.Logger
 
 import altitude.core.Api
 import altitude.core.App
@@ -26,7 +25,7 @@ import altitude.core.util.BoundingBox
  * while the map behind it keeps showing the whole search. `viewport` is the map's own clipping box. A visible Location keeps its
  * full matching count even when a member's own GPS point is outside the viewport.
  */
-class MapController(using logger: Logger) extends BaseController:
+class MapController extends BaseController:
   private val prefix = "api/map"
 
   // viewport and zoom are strings, so a missing or bad value (a non-integer zoom too) gets our JSON error
