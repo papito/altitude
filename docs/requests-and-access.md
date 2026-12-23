@@ -121,11 +121,11 @@ browser may hold a newer cookie by now.
 `docs/import.md`). A request with both `exp` and `sig` is judged by its signature alone: a 403 when it is bad or
 expired, never the login. It has no account, so nothing that route calls may need one.
 
-**A WebSocket endpoint checks everything itself**, since no `RawDecorator` can wrap it.
-`ImportController.pipelineStatus` is the pattern, in this order: the Origin (`isSameOriginOrNone`, 403), the login
-(401), the Library (404), the Permission (403, a Guest's too). Without the first, a page of another site could open the
-socket with the visitor's session. The socket closes when the account's versions change
-(`ImportStatusWsActor.CloseAllFor`), or it would outlive the Permission that opened it.
+**A WebSocket endpoint checks everything itself**, since no `RawDecorator` can wrap it. For a feed,
+`BaseController.feedSocket` does it (`ImportController.pipelineStatus` is an example), in this order: the Origin
+(`isSameOriginOrNone`, 403), the login (401), the Library (404), the Permission (403, a Guest's too). Without the first,
+a page of another site could open the socket with the visitor's session. The socket closes when the account's versions
+change (`ImportStatusWsActor.CloseAllFor`), or it would outlive the Permission that opened it.
 
 The log's formats are **Logging** (`docs/runtime.md`), and the content route's caching headers **Serving**
 (`docs/import.md`).
