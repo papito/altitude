@@ -56,23 +56,25 @@ import altitude.core.util.TriageSubset
 
   private val sortButton = "sortOutOfTriage"
 
+  private val curateAllButton = """id="curateSequences""""
+
   /**
-   * What Triage's row holds after the button that moves assets out of Triage, which must be the row's first element: the button's
-   * opening tag follows the row's, and what follows the button runs to the row's own closing tag
+   * The toolbar and Triage's row under it, which holds neither of Triage's two buttons, whichever the toolbar has. The toolbar is
+   * cut before the Batch ops, which its Triage actions come before
    */
-  private def rowAfterSortButton(page: String): String = {
-    val start = """(?s)<div id="triageRow">\s*<button id="""" + sortButton + """"[^>]*>.*?</button>"""
-    val opening = start.r.findFirstMatchIn(page)
-    withClue("No row starting with the button: ")(opening.isDefined shouldBe true)
-    // The row's closing tag is the one that balances its opening, past the divs it holds
-    val tags = """<div\b|</div>""".r.findAllMatchIn(page.substring(opening.get.end))
-    val (_, close) = tags.foldLeft((1, Option.empty[Int])) {
-      case ((depth, found @ Some(_)), _) => (depth, found)
-      case ((depth, None), tag) if tag.matched == "</div>" && depth == 1 => (0, Some(tag.start))
-      case ((depth, None), tag) => (if (tag.matched == "</div>") depth - 1 else depth + 1, None)
-    }
-    withClue("No end to the row: ")(close.isDefined shouldBe true)
-    page.substring(opening.get.end).substring(0, close.get)
+  private def toolbarAndRow(page: String): (String, String) = {
+    val List(toolbar, batchOps, row, sortMenu) = List(
+      """<div id="searchControl"""",
+      """<div class="batch-ops"""",
+      """<div id="triageRow">""",
+      """data-choice-menu="Sort""""
+    ).map(page.indexOf): @unchecked
+    withClue("Toolbar, Batch ops, sort menu and row in order: ")(
+      List(-1, toolbar, batchOps, sortMenu, row).sliding(2).forall(pair => pair.head < pair.last) shouldBe true)
+    val rest = page.substring(row)
+    (rest should not).include(sortButton)
+    (rest should not).include(curateAllButton)
+    (page.substring(toolbar, batchOps), rest)
   }
 
   /** A triaged asset in the folder and with the Date Taken given; in no folder and with no Date Taken by default */
@@ -818,7 +820,7 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("The Triage toolbar starts with the move out of Triage button only for accounts with Organize") {
+  test("The Triage toolbar holds the move out of Triage button before the Batch ops only for accounts with Organize") {
 
     /**
      * Setup:
@@ -829,9 +831,10 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * For the User holding Organize alone, the whole of Triage's results, on the grid and on the map, and the results narrowed to
-     * Trips each hold the button, a small success action button, as the first thing in Triage's row: before the summary's host,
-     * or before the Triage-only notice. For the User holding every Permission it precedes Curate All too. The User without
-     * Organize is shown the same rows with no button. The Guest is refused Triage, and Browse shows them none.
+     * Trips each hold the button, a small success action button, in the toolbar before the Batch ops. Triage's row under it holds
+     * the summary's host or the Triage-only notice, and no button. For the User holding every Permission the button precedes
+     * Curate all in the toolbar over the whole of Triage. The User without Organize is shown the same rows with no button. The
+     * Guest is refused Triage, and Browse shows them none.
      *
      * Edge cases:
      *
@@ -858,12 +861,18 @@ import altitude.core.util.TriageSubset
 
         for (params <- whole) withClue(params) {
           val page = results(host, params, organizer)
-          rowAfterSortButton(page) should include("""id="triageSummary"""")
-          page should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
+          val (toolbar, row) = toolbarAndRow(page)
+          toolbar should include.regex("""<button id="sortOutOfTriage"[^>]*class="action-button small success"""")
+          (toolbar should not).include(curateAllButton)
+          row should include("""id="triageSummary"""")
 
-          rowAfterSortButton(results(host, params, holderOfAll)) should include("""id="curateSequences"""")
+          val (toolbarOfAll, _) = toolbarAndRow(results(host, params, holderOfAll))
+          toolbarOfAll should include.regex(s"""(?s)id="$sortButton".*$curateAllButton""")
         }
-        rowAfterSortButton(results(host, inTrips, organizer)) should include("""id="triageOnlyNotice"""")
+        val (toolbarInTrips, rowInTrips) = toolbarAndRow(results(host, inTrips, holderOfAll))
+        toolbarInTrips should include(sortButton)
+        (toolbarInTrips should not).include(curateAllButton)
+        rowInTrips should include("""id="triageOnlyNotice"""")
 
         for (params <- whole :+ inTrips) withClue(params) {
           val page = results(host, params, withoutOrganize)

@@ -386,7 +386,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A logged-in user's repository.
+     * A logged-in user's repository with a triaged asset, a sorted one and one in the Trash.
      *
      * Assertions:
      *
@@ -395,6 +395,9 @@ import altitude.core.service.FaceDetectionService
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testContext.insertAsset()
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
     withServer(App) {
       host =>
         def results(view: String) =
@@ -411,7 +414,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A logged-in user's repository with one Person and one folder.
+     * A logged-in user's repository with a triaged asset, one Person and one folder.
      *
      * Assertions:
      *
@@ -425,6 +428,7 @@ import altitude.core.service.FaceDetectionService
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     withServer(App) {
       host =>
         val person: Person = testApp.service.person.addPerson(Person())

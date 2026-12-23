@@ -9,7 +9,7 @@ function sequencesText(count) {
 
 /**
  * The number of Sequences in Curation's queue. Only the count endpoint sets it (`refresh`), never client arithmetic. It is
- * null until the first answer, which keeps Triage's Curate row hidden until then. A read gives up after
+ * null until the first answer, which keeps Curate all hidden until then. A read gives up after
  * `Const.http.requestTimeoutMs`, as every request of Curation does, and leaves the count as it was.
  */
 export function createSequencesToCurateStore() {
@@ -39,8 +39,8 @@ export function createSequencesToCurateStore() {
         },
 
         async refresh() {
-            // Curation needs a Curate Permission: without one there is nothing to ask, and the Curate
-            // row stays hidden
+            // Curation needs a Curate Permission: without one there is nothing to ask, and Curate
+            // all stays hidden
             if (
                 !context.holds(
                     Const.permission.curateOwn,

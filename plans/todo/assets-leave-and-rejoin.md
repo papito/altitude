@@ -1,10 +1,9 @@
-# Assets leave and rejoin the live assets through one module
+# Centralize how assets enter and leave the live Library
 
 ## Goals
 
-- One module owns what every way out of a Library's live assets and every way back share: the content rule, the guarded
-  row write, the stats, the Faces' counts, the memberships kept aside, where a Recoverable asset's file was, and what
-  waits for the commit.
+- One module checks for duplicate content, guards the asset write, and updates Library stats and People counts. It
+  preserves album and Location memberships and Recoverable file locations, and schedules cover changes after commit.
 - The six operations of `LibraryService` keep what is their own: the rows they lock, Permission rules, folders, the
   External folder's memory and history, and what they answer.
 - The shared promises are proved once, at the module's interface, in a table of each way out and each way back.
@@ -12,12 +11,9 @@
 
 ## In plain words
 
-A photo can leave the live Library two ways and come back four ways. Each time the same chores are due: correct the
-counts, take the photo out of its albums and Locations or put it back, and correct its people's counts and covers. A
-photo that comes back needs one more: a check that no twin of it is live already. Today each of the six operations
-does its chores by hand.
-
-This plan gives the chores to one module, `LiveAssets`.
+Moving an asset to Trash or making it Recoverable removes it from live counts and memberships. Each of the four
+ways back reverses those changes if its content is available. Both directions also update People counts and covers.
+Today each of the six operations implements those steps separately. This plan moves the shared steps into `LiveAssets`.
 
 ```text
  Ways out                              Ways back
@@ -27,10 +23,11 @@ This plan gives the chores to one module, `LiveAssets`.
            ┌────────────┐          ├── External folder Restore
            │ LiveAssets │◀─────────┘
            └────────────┘
-  counts · albums · Locations · people · covers · "is a twin live?"
+  counts · albums · Locations · people · covers · duplicate check
 ```
 
-On the way back, a photo whose twin is live stays where it is, and the answer names the twin.
+If a live asset already has the same content, leave the returning asset in its current state and report the live asset
+that blocked it.
 
 ## Where this comes from
 
@@ -45,9 +42,9 @@ the content fold; three translations of a violation of `AssetDao.LIVE_CHECKSUM_I
 through its one caller; three try-and-log wrappers for the covers; `dropPlaces` and `enqueueUnrendered` written twice.
 What the code adds to the review:
 
-- Tests call `removeExternalAssets` inside a transaction: `contend` wraps each writer in one, and
-  `ExternalFolderScaleTests` wraps the call to count statements. The cover move then runs in that transaction and writes
-  the people's rows a second time. The scale test counts the cover move only by that accident.
+- When `removeExternalAssets` runs inside a caller's transaction, it currently reassigns covers before the outer
+  commit and updates the same Person rows again. Both `contend` and `ExternalFolderScaleTests` wrap removal in a
+  transaction. The scale test counts the cover writes for that reason.
 - The Scaladoc gives the tree's turn, not the covers, as the reason for "called in no transaction".
 - `TransactionManager.afterCommit` already catches a failing action and logs it at WARN. The wrappers add a message and
   a level: ERROR for a removal, WARN for the other two.
@@ -66,14 +63,14 @@ What the code adds to the review:
 | D2 | The full module or a smaller step? | The full module, in groups that each stand alone. A is the smaller step for the covers, and A with B for the ways out. |
 | D3 | Its name | `LiveAssets`, with `leave` and `rejoin`. The glossary gets **Live asset** (task 7). |
 | D4 | Where it lives | A class of its own, `service/LiveAssets.scala`, held privately by `LibraryService`, as `ExternalFolderService` holds `ExternalHistory`. Not in `Altitude.service`. |
-| D5 | Who locks? | The caller. The module takes locked rows, and refuses rows that are not in the state its way starts from. |
+| D5 | Who locks? | The caller locks the asset rows. `LiveAssets` checks that their current states support the requested transition. |
 | D6 | Who writes the row? | The module, by a named way: two ways out, four ways back, each one of today's `AssetDao` statements. |
-| D7 | How do the stats follow the write? | One private function for each direction runs the way's statement and answers the rows as it left them. The stats are counted from that answer, and `rejoin` returns it. |
-| D8 | Content check and guard | One thing, inside `rejoin`. It answers who stayed, each with the live asset that holds its content. |
-| D9 | The return's wider question | `ExternalReturns` keeps asking about both contents before any folder is made. `rejoin` asks about the asset's own again, which makes `returnExternalAsset` safe alone. |
-| D10 | A return whose content was taken after its caller asked | Refused as imported meanwhile and rolled back, where today the statement fails on `asset_01`. |
+| D7 | How do the stats follow the write? | A private function for each direction runs the transition's DAO statement and returns the resulting asset state for stats accounting. `rejoin` also returns those rows to its caller. |
+| D8 | Content check and guard | Both run inside `rejoin`, which returns restored rows and a map from each skipped asset ID to the matching live asset ID. |
+| D9 | What does a file return check? | Before creating a folder, `ExternalReturns` checks both the asset's stored checksum and the returning file's current checksum. `rejoin` rechecks the stored checksum. |
+| D10 | What if a concurrent import takes the content after the initial check? | Raise `ContentImportedMeanwhileException` and roll back the return. Today the write fails on `asset_01`. |
 | D11 | The refusal's type | `ContentImportedMeanwhileException`, a plain class that extends `IllegalOperationException` with today's message. Every route answers it as before, and `ExternalReturns` catches it by type. |
-| D12 | Covers after the commit | One rule: registered with `afterCommit`, a failure logged at ERROR, the change stands. A removal's cover move and the two WARN lines change. |
+| D12 | Covers after commit | Schedule cover changes after the outermost commit. Log failures at ERROR and keep the completed asset transition. This changes removal timing and replaces two WARN logs. |
 | D13 | `removeExternalAssets` inside a transaction | Allowed where the caller has locked no row yet, as for `onMatching`. |
 | D14 | Kept places and Edit renders | Inside: `keepPlaces` with the removal's row write, `dropPlaces` and `enqueueUnrendered` with a Recoverable asset's way back. |
 | D15 | Folder work | The caller's, before or after the one call. A restore restores folders after `rejoin`. A Move writes its live rows itself. |
@@ -83,8 +80,8 @@ What the code adds to the review:
 
 ## The deepened module
 
-`LiveAssets` takes rows that its caller has locked and a way, and does all that follows from an asset no longer being
-live, or being live again. A way names a row write. Nothing else is a parameter.
+`LiveAssets` takes locked asset rows and the requested transition. Each transition selects an existing DAO statement
+and produces the resulting asset state for stats accounting.
 
 ```scala
 class LiveAssets(app: Altitude):
@@ -108,8 +105,8 @@ What a caller has to know:
 - Call it in the transaction that locked the rows, and `rejoin` under the tree's turn. Hand the rows over as locked.
 - `leave` takes live rows. `rejoin` takes rows in the Trash for its first two ways and Recoverable assets for the other
   two. Anything else is an `IllegalArgumentException`, and so is more than one row for `WithItsFile`.
-- `rejoin` answers `back`, the rows as they are now, and `stayed`: each asset left as it was, by its ID, with the ID of
-  the live asset that holds its content. Of two with the same content, the first comes back and holds it.
+- `rejoin` returns restored rows as `back` and a map from each skipped asset ID to the matching live asset ID as
+  `stayed`. If two input assets have the same content, the first is restored and blocks the second.
 - `rejoin` throws `ContentImportedMeanwhileException` if an import's insert of the same content commits while it runs.
   The whole transaction must then roll back.
 - The module writes each of these rows once. The caller writes none of them in the same transaction, and has nothing
@@ -118,7 +115,7 @@ What a caller has to know:
 Behind the seam, in this order (**Lock order**: assets, stats, people, then what hangs off them):
 
 1. `rejoin` alone: which contents live assets hold (`AssetService.liveWithContent`), folded over the rows.
-2. The way's statement, inside the guard for `rejoin`, and the rows as it leaves them.
+2. The transition's DAO statement and its resulting asset state. For `rejoin`, run the write inside the content guard.
 3. `StatsService.transition`. A row counts on each side unless it is a Recoverable asset there.
 4. The people's counts (`recycleFacesForAssets`, `restoreFacesForAssets`), and on the way back the covers kept for the
    assets (`takeMovedCovers`).
@@ -166,11 +163,11 @@ it has committed" becomes "once the outermost transaction has committed". Run: `
    (`getAssetsToRecycle`, `lockCompleted`) and calls the module in a transaction. Red: the class is not there.
    - "Each way out takes assets from the stats, people, albums and Locations and keeps what a way back needs": for
      `ToTrash` and `AsRecoverable`, with two assets and with six, the Trash's including a sorted and a triaged one. Each
-     is in two albums and two Locations and carries the covers of two people. A keeper stays live. After the commit: the
-     stats moved, bytes too, and `stats.reconcile()` repairs nothing; the people count the keeper alone; the albums and
-     Locations hold the keeper alone and the memberships are kept; the covers are on the keeper's Faces, each move
-     kept; a Recoverable asset has its place (`unheld` is empty). Both sizes run the same number of statements
-     (`StatementCall`).
+     is in two albums and two Locations and carries the covers of two people. Keep one unaffected asset live as a
+     control. After the commit, verify that stored counts and byte totals agree with `stats.reconcile()`. The People
+     counts, albums, and Locations reflect only the control asset. The removed assets retain their saved memberships,
+     and each recorded cover move points to a Face on the control asset. A Recoverable asset retains its file location
+     (`unheld` is empty). Both sizes run the same number of statements (`StatementCall`).
    - "Covers move only after the outermost commit, and a failure then leaves the assets out": for both ways, inside
      the transaction the covers are as they were. With the cover write refused (`refuse`), the rows, stats and counts
      stand, one line is logged at ERROR and no move is kept.
@@ -186,8 +183,8 @@ it has committed" becomes "once the outermost transaction has committed". Run: `
    `moveCoversOffInTrash` and `moveCoversOffRecoverable` wrappers and both `stats.transition` lines.
 7. `CONTEXT.md`, a new entry after **Recoverable asset**: "**Live asset**: An asset that is neither in the Trash, nor a
    Recoverable asset, nor being purged. Only a live asset is in albums and Locations and counts for the people on it.
-   A cover is always a Face on a live asset, and no two live assets of a Library have the same content. _Avoid_:
-   Active asset, Visible asset."
+   A cover belongs on a Face on a live asset. A failed reassignment can leave the old cover in place. No two live
+   assets of a Library have the same content. _Avoid_: Active asset, Visible asset."
 
 Stay green: `LibraryServiceRecycleTests`, `ExternalFolderRemovalTests`, `ExternalFolderDeletionTests`,
 `ExternalFolderScaleTests`, `CurationServiceTests`, `AccountManagementTests`, `FaceCorrectionTests`, `AlbumServiceTests`
@@ -207,17 +204,18 @@ link. Run: `make test-unit`, `make test-sqlite`, `make test-psql`, `make test-co
      are back and `reconcile()` repairs nothing; the asset is in the album and the Location that are left; the
      unchanged cover is back and the changed one stays; nothing is still kept for it; `back` equals the rows read again
      in flags, folder and name. Both sizes run the same number of statements.
-   - "An asset whose content is live stays as it was, named with the asset that has it": for each way back, a live
-     copy of one asset's content. That asset is in `stayed` with the holder, unchanged, with all that was kept for it,
-     and the rest come back. Of two copies handed in together, the first comes back and holds the second. Once the
-     holder has left, a second call brings it back.
+   - "Restore skips duplicate content and reports the matching live asset". For each transition, set up a live copy of
+     one asset's content. Verify that the duplicate stays in its current state with its saved data and that `stayed`
+     maps its ID to the live copy. The other assets return. For two copies in one call, restore the first and skip the
+     second. After the live copy leaves, verify that a second call restores the skipped asset.
    - The covers test gains the ways back: inside the transaction no cover is given back, and a refused cover write
      leaves the assets back, logged at ERROR.
-   - PostgreSQL: "An import's uncommitted insert of the same content refuses the whole way back": for each way,
-     `contend` an insert of a copy, held open, with `rejoin`, which ends in `ContentImportedMeanwhileException`
-     and changes nothing. See it fail with the guard taken out.
-9. **Test first**, `ExternalFolderReturnTests`: "A return refuses content taken after its check and creates no
-   folder". In one transaction a Recoverable asset is locked (`lockRecoverable`), a live copy of its content is there,
+   - PostgreSQL, "A concurrent import of matching content rolls back the entire restore". For each transition,
+     use `contend` to hold an insert of matching content open while `rejoin` runs. When the insert commits, verify
+     that `rejoin` throws `ContentImportedMeanwhileException` and the transaction rolls back. Verify that the test
+     fails without the guard.
+9. **Test first**, `ExternalFolderReturnTests`. "A return blocked by a live duplicate creates no folder".
+   In one transaction a Recoverable asset is locked (`lockRecoverable`), a live copy of its content is there,
    and `returnExternalAsset` is called for a path in a new directory. It is refused with
    `ContentImportedMeanwhileException`, the asset stays a Recoverable asset and no folder mirrors the directory. Red
    today: an `SQLException`.
@@ -257,12 +255,12 @@ Guides:
 
 Run: `make test-unit`, `make test-sqlite`, `make test-psql`, `make test-controllers`.
 
-### D. The per-operation copies go (M)
+### D. Remove redundant operation-level tests (M)
 
-14. Prove the table before anything is deleted. In a scratch change, take out of `leave` and `rejoin` one step at a
-    time (the stats, the people's counts, the memberships, the places, each cover step, the content check, the guard)
-    and see `LiveAssetsTests` fail each time. Commit none of it.
-15. Delete the tests listed under **Tests**, each after a check that the table holds its assertions.
+14. Verify that `LiveAssetsTests` fails when any shared step is removed. In a scratch change, remove each stats,
+    People count, membership, file location, or cover step, the content check, and the guard individually. Discard
+    each scratch change after checking the failure.
+15. Delete the operation-level tests listed under **Tests** once the table covers their assertions.
 16. `docs/READINESS.md`, the same item: `[LiveAssetsTests]` joins the suites it names. `docs/library-operations.md`
     **Do**, "Write sets": `LiveAssetsTests` fails if a way runs more statements for more assets.
 
@@ -365,8 +363,9 @@ whole Restore, a return against an import, the fixed statements of a removal and
 3. **Covers left on Faces in the Trash.** A failed move leaves them there until a restore or a purge, while the daily
    job repairs a Recoverable asset's. READINESS records this as accepted. Leave it, or add the same repair.
    Recommended: leave it here; it is about ten lines in a plan of its own once both moves sit in `LiveAssets`.
-4. **Order.** This plan before `trash-memberships-at-scale.md`, or the measurement first as a baseline. Recommended:
-   this first. It changes no statement of the three cases to measure, and a slow one is then fixed in one place.
+4. **Order.** Run the `trash-memberships-at-scale.md` measurements after this refactor, or run them first for a
+   baseline. The recommendation is to refactor first. The measured SQL statements stay the same, and shared
+   performance fixes can land in `LiveAssets`.
 5. **How much D deletes.** As listed, or keep the PostgreSQL test of an import against a restore at the operation too.
    Recommended: as listed.
 

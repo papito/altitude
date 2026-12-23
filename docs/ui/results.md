@@ -157,13 +157,27 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 
 ### The toolbar
 
+The total and Select all are at its left edge and the view controls (the layout toggle, View, Group, Sort) at its right,
+with Empty Trash after them in the Trash. On the center of the room between stand the actions: in Triage its own two, the
+sort button and Curate all, then the Batch ops.
+
 - An empty grid has no toolbar, in any view: the server leaves `#searchControl` out (`hasToolbar`,
   `includes/search_results`). An empty map keeps it, as its layout toggle leads back to the grid. A control needed
   over an empty grid goes in the empty state too, as the map area's chip does.
 - **Select all** stands for the whole search the total counts, on the map too, and never for the area of an open
   crowded-pin panel. Over a description there is none.
-- What comes and goes in front of the Batch ops hides in its place (`.invisible`), never by `x-show`. The Batch ops
-  after it would jump, and so would their copy in the footer, which is anchored to them.
+- Select all hides in its place (`.invisible`), never by `x-show`. The actions after it would jump, and so would the Batch
+  ops' copy in the footer, which is anchored to them.
+- Curate all opens Curation on the whole queue, so narrowed results (**Triage's row**) have none.
+
+**In a narrow pane words give way to icons**, in steps: the view controls', the Batch ops', then those of the total and the
+Triage actions. `js/search-results/toolbar-steps.js` has the widths, and the observer of `sticky-offsets.js` lists the
+steps in force on the body (`data-toolbar-shrunk`). They go by the pane's width, which the explorer's divider and Dock side
+change with the window's unchanged, and are on the body for the Batch ops' copy in the footer, which shrinks with its twin.
+
+- A new button has an icon, its words in a `.label` and in its `title`, and a `.short` with `aria-hidden` for what
+  must still show, such as a count. The hidden words still name it, so it needs no `aria-label`.
+- A control added or widened means measuring the widths again.
 
 ### Triage's row
 
@@ -171,16 +185,16 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 
 | Results | The row |
 |---|---|
-| The whole of Triage | The sort button, the Triage summary, Curate All; when empty, the summary alone |
-| Narrowed (`isNarrowed`: anything the title names, or a map area) | The sort button, the Triage-only notice |
+| The whole of Triage, empty or not | The Triage summary |
+| Narrowed (`isNarrowed`: anything the title names, or a map area) | The Triage-only notice |
 | Narrowed and empty, on the grid | No row: the empty state takes its place |
 
-The summary counts all of Triage and Curate All opens Curation on the whole queue, so neither may stand beside results
-that are not all of it. A sort, a grouping and the map layout narrow nothing. The map keeps its row even when it plots
+The summary counts all of Triage, so it may not stand over results that are not all of it. A sort, a grouping and the map
+layout narrow nothing. The map keeps its row even when it plots
 nothing, as an empty map is the answer. The notice's link is the store's `allResultsQueryString()`, so it carries every
 filter of the search.
 
-**The sort button** (`#sortOutOfTriage`, "Move … out of Triage") is worded and hidden by the `sortOutOfTriage`
+**The sort button** (`#sortOutOfTriage`, "Move … out of Triage"), in the toolbar, is worded and hidden by the `sortOutOfTriage`
 component. It sorts picked assets on the click, with no confirmation and no way back. With none picked, so after Select
 all too, it offers everything the results hold but the Exclusions, and asks for the **Sort dialog**
 (`docs/ui/batch-ops.md`).

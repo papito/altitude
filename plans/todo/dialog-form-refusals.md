@@ -1,12 +1,12 @@
-# Answer a refused form in one place
+# Centralize dialog form error responses
 
 ## Goals
 
-- One operation of `BaseController` answers a form whose submit refuses a field: the same form, in place, with its
-  errors. Today 17 handlers in 12 controllers write that answer, in three styles.
+- One `BaseController` operation re-renders a dialog form in place after submission returns field errors. Today 17
+  handlers in 12 controllers build that response in three styles.
 - Its rules are decided once: which refusal belongs to a field, where a duplicate name and a missing row are shown, how
   a form names a field that the `service/` layer names, the doctype, the retarget headers and the log line.
-- No form reads differently to a person, and no message changes. The browser's side (`docs/ui/dialogs.md`) is untouched.
+- Normal submissions keep the same messages, field placement, and focus behavior (`docs/ui/dialogs.md`).
 - The forms with rules of their own keep them: Setup, Add folder, Restore External folder, Purge now.
 
 ## In plain words
@@ -14,7 +14,7 @@
 When a small form such as Rename album is refused, it should come back with what was typed and the reason beside the
 field. Today 17 pieces of code each do that in their own way.
 
-This plan adds one operation, `submitting`, that does it for 15 of them. People see no change.
+This plan moves 15 handlers to `submitting` while preserving the existing form behavior for normal submissions.
 
 ```text
 Save is pressed
@@ -33,18 +33,18 @@ Why not?
 
 ## Where this comes from
 
-An architecture review found the refused form shallow. `BaseController.answering` owns the plain-text refusals, but the
-half that turns a refusal into field errors on the form is written again in each controller. Paths are under
-`altitude/src/altitude/core/routes/`; the controllers are in `web/partial/`. Checked in the code:
+Controllers duplicate the code that maps exceptions to fields and re-renders the form. `BaseController.answering`
+already handles plain-text errors. Paths are under `altitude/src/altitude/core/routes/`, with controllers in
+`web/partial/`.
 
-- 17 handlers catch a `ValidationException` to answer the form again. 6 check `errors.nonEmpty` and let a refusal with a
-  message alone go on to `answering`. 7 do not check: three in `AlbumActionController`, and one each in the Location,
-  folder, Settings and People controllers. 4 show the message at their one field.
+- Seventeen handlers catch `ValidationException` and re-render the form. Six leave exceptions carrying only a message
+  to `answering`. Seven re-render the form without displaying that message, including three in `AlbumActionController`
+  and one each in the Location, folder, Settings and People controllers. Four show it at their single field.
 - `dialogFormValidationResponse` and `dialogOutcomeResponse` take a `String`, so 21 callers write `"<!doctype html>" +`
   themselves. 22 more prefixes are written by hand, 18 of them in a `BaseController` that could call `htmlResponse`.
 - `answering` lets a `DuplicateException` out (`docs/requests-and-access.md`: "left to the route"). `BaseService.add`
-  and `updateById` raise it for a violation of any unique index. Every form that can meet one places it today;
-  `AlbumActionController` writes the same handler three times.
+  and `updateById` raise it for a violation of any unique index. Every form that can encounter a `DuplicateException`
+  already handles it at the route. `AlbumActionController` writes the same handler three times.
 - Error keys. `AlbumService`, `FolderService`, `LocationService`, `PersonService` and `ShortcutService` already key by
   the form's name (`Api.Field`). `UserService`, `Repository.validName`, `WatchFolderService` and `ExternalFolderService`
   key by `FieldConst`, and three maps translate (`FIELD_OF_ERROR`, `DIALOG_FIELD_OF_ERROR`, `INPUT_OF_ERROR`), mostly a
@@ -52,8 +52,9 @@ half that turns a refusal into field errors on the form is written again in each
 - Refusals told apart by their text: five in `ExternalFolderController`, one in `FolderForm` (`NO_PARENT`), three in
   `WatchFolderService`. `LocationActionController.addPicked` also rewords a field error by comparing its text.
 
-What each form answers today. **F**: the form again, the reason at a field. **F∅**: the form again with nothing said. A
-number: `answering`'s plain-text status. —: the write raises none. †: accidental, with no guide, comment or test for it.
+The table shows how each form responds today. **F** means the form re-renders with an error at a field. **F∅** means
+the response replaces the form without displaying the validation error. A number is the plain-text status from
+`answering`. — marks a case the write does not raise. † marks an outcome absent from the guides, comments, and tests.
 
 | Form | Field error | Message alone | Duplicate name | Row gone | Refused operation |
 |---|---|---|---|---|---|
@@ -82,9 +83,10 @@ a request that no page sends gets them); (d) `withLocation`'s comment; (e) a res
 refusal a page reaches; (f) the grant limit, by comment and test; (g) `WatchFolderController.htmxAdd`'s comment. Only
 the guard shows that a 400 behind it is deliberate: no comment says why.
 
-The † cells are one defect: the answer shows none of the refusal's errors. No page reaches one today. A message alone
-is raised by the constructors of `Album`, `Folder` and `Location`, which the request validators shield, and by
-`PersonService.validName` for a reserved name, whose handler shows it. No page sends a hidden ID that is no UUID.
+In the † cases, the response replaces the form without displaying the validation error. Normal page requests reach none
+of these cases today. Request validators intercept inputs that would trigger message-only errors in the `Album`,
+`Folder`, and `Location` constructors. For a reserved name, the route displays the message from `PersonService.validName`
+at the name field. Pages send valid UUIDs for hidden IDs.
 
 ## Decisions
 
@@ -92,14 +94,14 @@ is raised by the constructors of `Album`, `Folder` and `Location`, which the req
 |---|---|---|
 | D1 | The operation's shape, name and place | `BaseController.submitting(again, fieldOf, taken, refusedAt)(write)`, run inside `answering` |
 | D2 | One operation or two | One. `taken`, for a form with a name, is optional |
-| D3 | A refusal with a message and no field | Not a form's: it goes on to `answering`, a plain-text 400. `PersonService` raises the reserved name at the name field |
-| D4 | An error at a field the form does not draw | What a dialog cannot repair (a hidden ID) is read with `uuidOf` before `submitting`: a 400 |
+| D3 | An error with a message and no field | Let `answering` return a plain-text 400. `PersonService` attributes reserved-name errors to the name field. |
+| D4 | An error in a hidden field | Validate the hidden ID with `uuidOf` before calling `submitting`. A missing or malformed ID returns HTTP 400. |
 | D5 | `DuplicateException` | Stays the route's. A form places it with `taken`. `answering` does not change |
 | D6 | A missing row, a refused operation | Plain refusals, unless the form names a field for them (`refusedAt`) |
 | D7 | The translation of field names | Data of the route (`fieldOf`), applied by `submitting`. `changeOwnPassword` loses its two field arguments. The three maps keep their names and places |
 | D8 | The doctype | `dialogFormValidationResponse` and `dialogOutcomeResponse` take `Html` and write it (21 prefixes go). 18 more hand-built answers go in group F. 4 in plain `cask.Routes` pages stay |
 | D9 | Which handlers convert | 15 convert. `FolderForm.orErrors` and `ExternalFolderController.htmxRestore` stay |
-| D10 | Does a form change for a person | No. A few answers change for a request that no page sends, or a race (**Risks**) |
+| D10 | Does normal form behavior change? | Normal submissions keep their messages, field placement, and focus. **Risks** lists changes for unusual requests or races. |
 | D11 | Refusals told apart by text | The parent's in `FolderForm` becomes a type. The other eight stay as they are |
 | D12 | Tests | Four unit tests of `submitting`. The controller suites stay as the proof of each form's wiring and rules; one test of mechanics alone goes |
 | D13 | The log line | One DEBUG line in `submitting`, on the controller's logger, the field names through `Util.printable` |
@@ -112,9 +114,9 @@ is raised by the constructors of `Album`, `Folder` and `Location`, which the req
 ```scala
 def submitting(
     again: Map[String, String] => Html,        // the form, with the values sent and these errors by field
-    fieldOf: Map[String, String] = Map.empty,  // the form's field for each key the service/ layer names an error by
-    taken: Option[(String, String)] = None,    // the name's field, and the words of a duplicate that has none
-    refusedAt: Option[String] = None           // the field of a row that is gone, or of an operation that is refused
+    fieldOf: Map[String, String] = Map.empty,  // maps service error keys to the corresponding input names
+    taken: Option[(String, String)] = None,    // the name field and a fallback message for a duplicate
+    refusedAt: Option[String] = None           // the field for a missing record or a rejected operation
 )(write: => Response[String]): Response[String]
 
 def dialogFormValidationResponse(payload: Html): Response[String]
@@ -125,18 +127,18 @@ def dialogOutcomeResponse(payload: Html, detail: ujson.Obj): Response[String]
 |---|---|
 | nothing | what `write` answers |
 | `ValidationException` with field errors | the form again, each error at `fieldOf` of its key, or at its key |
-| `ValidationException` with a message alone | nothing: it goes on to `answering` |
+| `ValidationException` with a message alone | let `answering` return the error |
 | `DuplicateException`, and `taken` is given | the form again, at the name's field: the refusal's own words, else `taken`'s |
 | `NotFoundException` or `IllegalOperationException`, and `refusedAt` is given | the form again, at that field: `userMessage`, or the refusal's words |
-| anything else | nothing: it goes on to `answering`, or to the route |
+| anything else | propagate the exception to `answering` or the route |
 
-A caller must also know: `submitting` runs inside `answering`; whatever the dialog cannot repair is read before it;
-`again` may read the database, and `answering` handles its failure.
+Call `submitting` inside `answering` after validating hidden IDs and other inputs the user cannot fix in the dialog.
+If `again` reads the database and fails, `answering` handles the exception.
 
-**Behind the seam.** The catch and its guard. The translation of keys. The rule that a duplicate says its own words
-before the form's. `userMessage`, never the log's message. The doctype, `HX-Retarget: this` and
-`HX-Reswap: outerHTML settle:0`, which the browser reads as a refused form. The DEBUG line. Every dependency is
-in-process, so there is no adapter and no new seam, and the tests go through the interface in the unit bundle.
+`submitting` maps error keys to form fields and prefers a duplicate exception's own message over the form's fallback.
+Use `NotFoundException.userMessage` when displaying a missing-record error. The response includes the doctype,
+`HX-Retarget: this`, and `HX-Reswap: outerHTML settle:0` so the browser can replace the form. Log the field names at DEBUG.
+Unit tests call the method directly because every dependency runs in process.
 
 **With the callers.** The template and the values (`again`). Which field a name, a missing row and a refused operation
 belong to, as data. What a success answers. A check before the write, thrown inside `write` as a field error. A rule of
@@ -159,16 +161,16 @@ their own, kept in their own `write`, as Rename person's merge offer is.
    and one sentence on keys (a `service/` class names a refused field by `FieldConst`, or by `Api.Field` where every
    form shares the name; a form that calls it otherwise gives `fieldOf`); the table's last row adds that a form places a
    `DuplicateException` with `taken`. `docs/ui/dialogs.md`, **Adding a dialog**, step 6: its first sentence becomes "the
-   route runs its write in `BaseController.submitting`, which answers a refused field with the same template, drawn with
-   the values sent and the errors, in place of the form", citing that section. The rest of the step stays.
+   route runs its write in `BaseController.submitting`, which re-renders the same form in place with the submitted
+   values and field errors", citing that section. The rest of the step stays.
 
 Run `make test-unit` and `make test-controllers`. No group changes a message: `docs/ui/user-facing-messages.md` stays.
 
 ### B. The explorer's forms (M)
 
-5. **Tests first**, one in `AlbumActionControllerTests` and one in `FolderActionControllerTests`: a rename whose `id` is
-   missing or is no UUID is a plain-text 400 and changes no row, as `LocationActionControllerTests` proves of a
-   Location's. Today each answers the form with nothing said.
+5. **Tests first**, one in `AlbumActionControllerTests` and one in `FolderActionControllerTests`. Verify that a rename
+   with a missing or malformed ID returns plain-text 400 and leaves the row unchanged, as the Location test already
+   does. Today both routes return the form with no visible error.
 6. **`AlbumActionController`**: `htmxAddAlbum`, `htmxRenameAlbum` and the two adds of `htmxAddAssets` run in
    `submitting` with one `taken`, a private value of `Api.Field.Album.NAME` and "Album already exists", written once.
    The two adds also give their album field as `refusedAt`. `respondToAdd` and the two local
@@ -195,7 +197,7 @@ malformed action IDs return 400…" and "Explorer routes return 409 for writes t
    and `FieldConst.User.PASSWORD`.
 10. **`FieldConst.User.CURRENT_PASSWORD`**, beside `PASSWORD`, a key with no column. **`UserService.changeOwnPassword`**
     loses `currentField` and `newField`, and keys its refusals by those two, as `setPassword` keys its own.
-11. **`OwnPasswordController.htmxChange`** runs in `submitting` with a `fieldOf` of those two keys to
+11. **`OwnPasswordController.htmxChange`** runs in `submitting`. Its `fieldOf` maps the two service error keys to
     `Api.Field.User.CURRENT_PASSWORD` and `NEW_PASSWORD`. The mismatch is thrown in `write`, as now.
 12. **`UserActionController`**: `submitted` becomes `submitting` with `fieldOf = FIELD_OF_ERROR`; its own two checks
     raise their errors, with those of `users.fieldErrors`, inside `write` (`trigger()`). `htmxSetPassword` runs in
@@ -218,8 +220,8 @@ Stay green: `UsersControllerTests`, `LibraryActionControllerTests`, `ShortcutCon
     `AssetActionController` answer as before.
 17. **`PeopleActionController.renamePersonInDialog`** runs in `submitting` with `taken` of the name's field and
     `PERSON_NAME_ALREADY_EXISTS`. Its `write` keeps the route's own rule: a duplicate whose live holder is found answers
-    the dialog with the merge offer, through `dialogFormValidationResponse`, and any other is thrown on. `RenameRefusal`
-    and `renamePerson` go.
+    the dialog with the merge offer through `dialogFormValidationResponse`. Rethrow duplicate exceptions that the route
+    cannot turn into a merge offer. Remove `RenameRefusal` and `renamePerson`.
 18. **`WatchFolderController.saving`** becomes `submitting` with `fieldOf = DIALOG_FIELD_OF_ERROR`, the missing
     destination thrown inside `write`. **`ExternalFolderController.saving`** is inlined as `submitting` with
     `fieldOf = INPUT_OF_ERROR`. `BaseController.invalid` loses `private`, for the checks that throw one field error.
@@ -228,43 +230,44 @@ Stay green: `PeopleActionControllerTests` ("A duplicate Person name offers to me
 `WatchFolderControllerTests`, `ExternalFolderControllerTests`, `RouteTableTests`. No guide changes. Run task 15's test
 with `make test-focused-sqlite`, then `make test-controllers`.
 
-### E. A type for the refused parent of an add (S)
+### E. A typed exception for rejected parent folders (S)
 
-19. **`Exceptions.scala`**: `ParentFolderRefusedException`, a plain class over `IllegalOperationException`, since a case
-    class may not extend another. **`FolderService.parentOfAdd`** raises its two refusals as it.
+19. **`Exceptions.scala`**: Represent a rejected parent-folder choice with `ParentFolderRefusedException`, a subclass of
+    `IllegalOperationException`. Use a regular class because Scala disallows case-class inheritance. Raise it for both
+    rejections in `FolderService.parentOfAdd`.
     **`FolderForm.orErrors`** matches the type, and `NO_PARENT` goes. Outside `FolderForm` it is still a 409.
 
 A refactor. Stay green: `FolderServiceTests`, `LibraryServiceTests`, `FolderActionControllerTests` ("Adding a folder
 under a folder in Trash re-renders the form with an error"), `BatchControllerTests`. No guide changes. Run
 `make test-sqlite` and `make test-controllers`.
 
-### F. Answers written by hand (S)
+### F. Replace manually assembled HTML responses (S)
 
 20. The 18 answers built as `"<!doctype html>" + …` with a bare 200 in controllers that are `BaseController`s become
     `htmlResponse(…)`: `AlbumActionController` (3), `PeopleActionController` (5), `AssetActionController` (2), and one
     each in `FolderActionController`, `NavController`, `TrashActionController`, `ViewSettingsActionController`,
-    `SetupFormController`, `ImportController`, `UsersController` and `StyleGuideController`. The answers are the same
-    bytes. Run `make test-controllers`.
+    `SetupFormController`, `ImportController`, `UsersController` and `StyleGuideController`. Preserve the exact response
+    bodies. Run `make test-controllers`.
 
 ### G. Verification
 
 21. `make lint`, then `make test`. A browser pass of one refused form in each place: a popover dialog (Rename album, a
     taken name), the general modal (Add location, no pin), a form of several fields (Add User) and the Settings page.
-    Each keeps what was typed, says why at the field, and focuses the first refused field.
+    Each form preserves the submitted values, displays errors next to the relevant inputs, and focuses the first invalid
+    field.
 
 ## Tests
 
 - **Exists.** `BaseControllerTests` proves `answering` with no server. Each controller suite proves its own forms.
 - **New, unit, `BaseControllerTests`** (task 2), through the interface:
-  1. A refused field answers the form again in place, each error at the form's own field: a refusal keyed once by a
-     `fieldOf` key and once by a form's name gives 200, the two `HX-` headers, no success detail, a document that
-     starts as every partial's does, and both errors at the form's names.
+  1. Field errors return HTTP 200 with the doctype and both htmx headers. The form replaces itself, displays both the
+     translated error and the error keyed directly by the input name, and emits no success detail.
   2. A refusal with a message and no field is a plain-text 400, and the form is not drawn.
   3. A duplicate name is shown at the form's name field, in the refusal's words or else the form's. Edge: with no
      `taken` the exception leaves `submitting`.
-  4. A missing row and a refused operation are shown at the field the form names for them: the row's `userMessage`,
-     never the log's message. Edge: with no `refusedAt` they are `answering`'s 404 and 409, and a `ForbiddenException`
-     is a 403 either way.
+  4. Show missing-record and rejected-operation errors at the field configured by `refusedAt`. Use the exception's
+     `userMessage` for the missing record. With no `refusedAt`, `answering` returns 404 or 409. A `ForbiddenException`
+     returns 403 either way.
 - **New, controller** (task 5): the two renames with a bad ID. **Changed** (tasks 9, 15): two integration tests.
 - **Deleted**: `FolderActionControllerTests`, "Rename folder validation error replaces the dialog form in place". It
   proves the mechanics alone. The test after it proves that the rename form comes back, and test 1 the rest.
@@ -285,7 +288,8 @@ under a folder in Trash re-renders the form with an error"), `BatchControllerTes
 - **Parallel plans edit the same methods**: the adds over a whole search in `AlbumActionController`,
   `LocationActionController` and `BatchController`, and `ExternalFolderController`. Merge each group whole.
 - **`submitting` outside `answering`** would make a message-only refusal a 500. Its comment and the unit tests say so.
-- **Group E.** If the compiler or the linter refuses a class over a case class, drop E: the comparison stays as it is.
+- **Group E.** If the compiler or linter rejects the subclass of `IllegalOperationException`, keep the existing message
+  comparison.
 - **Over-generalizing.** The optional parameters stop at three. A form with another rule keeps it in its `write`, or
   stays out.
 

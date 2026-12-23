@@ -39,8 +39,8 @@ What each account sees. The check itself is in the template or the script that m
 | Is a member (no Guest) | The nav's Triage and Trash, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
-| Holds Trash | Move to Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
-| Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; Move to Trash and the drop on the Trash in Triage; Restore |
+| Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
+| Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
 | Holds Edit metadata | A Person's rename, and the corrections of the Detail panel's People section |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
@@ -151,7 +151,7 @@ the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.
 **External assets.** A move and a recycle leave them (**What a user does with its assets**, `docs/external-folders.md`).
 The page learns which they are in two ways:
 
-- After a drop and the Move to Trash button, by the IDs in the JSON answer. An asset whose page of the grid is folded away
+- After a drop and the Batch ops' Trash button, by the IDs in the JSON answer. An asset whose page of the grid is folded away
   stays picked too.
 - After the Move to folder dialog, by the cells (`isExternalAsset`, `js/search-results/cells.js`). A dialog's submit
   answers in a header, which cannot hold thousands of IDs, so it gives their number alone. One with no cell in the grid

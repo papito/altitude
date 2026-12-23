@@ -6,7 +6,7 @@
 .batch-ops > .actions {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-4) var(--space-8);
 }
 
 .batch-ops {
@@ -19,29 +19,31 @@
     white-space: nowrap;
 }
 
-/* The small action button's size, so the toolbar's height holds */
-:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl) > .action-button {
+/* The small action button's size, so the toolbar's height holds. Select all, beside the total, matches */
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .total) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
     font-weight: normal;
     white-space: nowrap;
 
-    /* Curate's border stays in its fill's color */
-    &:not(.curate):hover:not(:disabled) {
+    &:hover:not(:disabled) {
         border-color: var(--warning-background-color);
     }
 }
 
-/* The icon before a label; Deselect all is its icon alone */
-:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl)
-    > .action-button:not(.deselect)
-    > i:first-child {
-    margin-right: var(--space-5);
+/* Those that take the assets on to where they belong */
+:is(.batch-ops > .actions, .batch-ops .menu-ctrl) > .action-button.forward:hover:not(:disabled) {
+    border-color: var(--success-background-color);
+}
+
+/* After an icon, in the Triage actions too. The space goes with the words where a narrow pane hides them */
+:is(.batch-ops, .triage-actions) .action-button > .label {
+    margin-left: var(--space-5);
 }
 
 /* The toolbar copy names the anchor the footer copy is placed by. The crowded-pin panel's names it too, but is not
    displayed (htmx/map_view.css), so it is never the anchor. In a pane too narrow for it on a line of its own its
-   buttons wrap, the count and Deselect all after the last of them, so nothing runs past the pane's edge */
+   buttons wrap, so nothing runs past the pane's edge */
 #searchControl .batch-ops {
     anchor-name: --batch-ops;
     flex-wrap: wrap;

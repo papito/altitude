@@ -139,7 +139,7 @@ With External assets alone:
 
 ### Move to Trash
 
-Opens from Move to Trash after Select all.
+Opens from Trash after Select all.
 
 **Title:** Move to Trash
 

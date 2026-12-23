@@ -704,8 +704,7 @@ _Avoid_: Warnings, Issues row, Status.
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage and, for each Triage to-do in its order, how
 many of them have it; each of those counts above zero shows its Triage
-subset. It follows the button that sorts in the row they share, which with
-nothing selected offers all of Triage.
+subset.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -714,10 +713,8 @@ are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
 in a new tab, which keeps showing them without changing the remembered choice.
-The button that sorts precedes it in the same row, and with nothing selected
-offers what the narrowed results hold. Narrowed results that find nothing on
-the grid show the Empty state instead, with no row and no button, as they do
-as soon as everything they held is sorted.
+Narrowed results that find nothing on the grid show the Empty state instead,
+as they do as soon as everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Empty state**:
