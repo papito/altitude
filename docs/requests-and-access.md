@@ -24,8 +24,9 @@ Who may do what:
   service or a route gives it by throwing a `ForbiddenException` inside `answering` or `answeringJson`.
 - **A rule that depends on the asset belongs in `AssetRules`**, called by the service in the transaction of its write.
   One refused asset rolls the whole operation back.
-- **A Guest sees Browse alone.** A route that takes the view or `triaged` as a parameter asks `refusedView` first; one
-  that takes an asset's ID passes the asset it read through `visibleOnly`.
+- **A Guest sees Browse alone.** A route that takes the view or `triaged` as a parameter asks `refusedView` first, which
+  `searchNamedIn` does for a route that reads a search; one that takes an asset's ID passes the asset it read through
+  `visibleOnly`.
 - **A gate reads the login token alone; an account write reads the database.** No gate makes a query. A write that
   changes an account, gives access or makes its actor an owner reads the actor under a lock in its own transaction, and
   refuses one that was deactivated, demoted or stripped of the right since its token was made. It never trusts the
@@ -235,8 +236,9 @@ fails:
 - a row whose access is not what the decorators declare, and a route that changes a Library with no gate. A route that
   checks access itself has a `LoginInRoute`, `MemberInRoute` or `HolderInRoute` row with the reason;
 - an ID parameter (`id`, `...Id`) or an ID field of the body that no probe sends, unless the row says why it names no
-  row of a Library (`Ids.NotEntity`) or why the route ignores it (`.ignoring`); and a probe that expects other than a
-  404 without a `why`;
+  row of a Library (`Ids.NotEntity`) or why the route ignores it (`.ignoring`). A route that takes its whole query
+  string (`cask.QueryParams`) reads such a field from it, so a probe may send the field in its query;
+- a probe that expects other than a 404 without a `why`;
 - a route that answers another Library's ID otherwise than an unknown one, names anything of that Library, or changes a
   row of either;
 - a route that is not `Public` and lets in a request with no login, one that answers a 403 to other accounts than its

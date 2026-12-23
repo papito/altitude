@@ -1215,6 +1215,39 @@ import altitude.core.util.Util
   /** The header of the trailing group, of the assets with no date, Location or Sequence */
   private val noGroupHeader = header("")
 
+  test("Results reject unknown parameters on first and subsequent pages") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two assets, whose results are read one asset a page.
+     *
+     * Assertions:
+     *
+     * A first page and its continuation are each answered. The same two requests with a parameter the results do not know are
+     * each a 400, so a filter under a misspelled name is never read as a search without it.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    testContext.persistAsset()
+    testContext.persistAsset()
+
+    withServer(App) {
+      host =>
+        val first = Map(Api.Field.Search.RESULTS_PER_PAGE -> "1")
+        val page = htmlSearch(host, repoId, first)
+        page.statusCode shouldBe 200
+        val next = first ++
+          Map(Api.Field.Search.AFTER -> cursorOf(page.text()).head, Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true")
+        htmlSearch(host, repoId, next).statusCode shouldBe 200
+
+        for (params <- List(first, next)) withClue(s"${params.keys.mkString(", ")}: ") {
+          htmlSearch(host, repoId, params + ("folder" -> "trips")).statusCode shouldBe 400
+        }
+    }
+  }
+
   private def pressedLayout(html: String): String =
     "(?s)aria-pressed=\"true\"\\s+data-app-search=\"click\" data-app-search-layout=\"([a-z]+)\"".r
       .findFirstMatchIn(html)

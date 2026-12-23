@@ -23,7 +23,6 @@ import altitude.core.models.UnreadableOriginals
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.decorators.maySeeView
-import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.GroupBy
 import altitude.core.util.GroupedSearchResult
@@ -34,9 +33,21 @@ import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
+import altitude.core.util.Util
 
 class SearchResultsController extends BaseController:
   private val prefix = "htmx/search"
+
+  /** The names of [[htmxSearchResults]]' own parameters, beside a search's: keep them in step with its signature */
+  private val OWN_PARAMETERS = Set(
+    Api.Field.Search.RESULTS_PER_PAGE,
+    Api.Field.Search.SORT,
+    Api.Field.Search.LAYOUT,
+    Api.Field.Search.IS_CONTINUOUS_SCROLL,
+    Api.Field.Search.GROUP_BY,
+    Api.Field.Search.GROUP_DIRECTION,
+    Api.Field.Search.AFTER
+  )
 
   /**
    * Renders search results as HTML because Asset detail navigates the returned grid. The map layout reads bounds and a count
@@ -46,28 +57,21 @@ class SearchResultsController extends BaseController:
   @cask.get(f"/$prefix/r/:repoId")
   def htmxSearchResults(
       repoId: String,
-      view: String = Const.Search.View.DEFAULT,
       rpp: Int = Const.Search.DEFAULT_RPP,
-      q: Option[String] = None,
       sort: Option[String] = None,
-      folderId: Option[String] = None,
-      personId: Option[String] = None,
-      albumId: Option[String] = None,
-      locationId: Option[String] = None,
-      peopleMatch: Option[String] = None,
-      takenFrom: Option[String] = None,
-      takenTo: Option[String] = None,
-      importedFrom: Option[String] = None,
-      importedTo: Option[String] = None,
-      bbox: Option[String] = None,
-      triaged: Option[Boolean] = None,
-      subset: Option[String] = None,
-      describe: Option[String] = None,
       layout: String = Const.Search.Layout.GRID,
       isContinuousScroll: Boolean = false,
       groupBy: Option[String] = None,
       groupDirection: Option[String] = None,
-      after: Option[String] = None)(using request: Request): Response[String] =
+      after: Option[String] = None,
+      params: cask.QueryParams)(using request: Request): Response[String] =
+
+    // A misspelled filter read as none would be a wider search
+    val unknown = params.value.keySet -- OWN_PARAMETERS -- SearchRequestParser.parameterNames
+    if unknown.nonEmpty then
+      val names = unknown.toList.sorted.map(Util.printable(_, 64)).mkString(", ")
+      logger.warn(s"Refused search results with unknown parameters [$names]")
+      return textError(s"Unknown search parameters: $names", 400)
 
     val contentType = request.exchange.getRequestHeaders.getFirst("Content-Type")
     val accept = request.exchange.getRequestHeaders.getFirst("Accept")
@@ -82,30 +86,10 @@ class SearchResultsController extends BaseController:
         400,
         Seq(("Content-Type", "application/json")))
 
-    refusedView(view, triaged) match
-      case Some(refusal) => return refusal
-      case None =>
-
-    val params = SearchRequestParser.Params(
-      view = view,
-      folderId = folderId,
-      personId = personId,
-      albumId = albumId,
-      locationId = locationId,
-      peopleMatch = peopleMatch,
-      takenFrom = takenFrom,
-      takenTo = takenTo,
-      importedFrom = importedFrom,
-      importedTo = importedTo,
-      subset = subset,
-      bbox = bbox,
-      triaged = triaged,
-      q = q,
-      describe = describe
-    )
-    val scope = SearchRequestParser.parse(params, Some(layout)) match
-      case Left(message) => return textError(message, 400)
+    val scope = searchNamedIn(params, Some(layout)) match
+      case Left(refusal) => return refusal
       case Right(scope) => scope
+    import scope.request.{ albumId, bbox, folderId, locationId, triaged, view }
 
     if layout != Const.Search.Layout.GRID && layout != Const.Search.Layout.MAP then return textError("Unknown layout", 400)
 
@@ -171,7 +155,7 @@ class SearchResultsController extends BaseController:
       offers && total == 0 && foundWithTriaged(scope)
 
     val browserUrl = browserViewUrl(
-      params,
+      scope,
       effectiveSort,
       layout,
       if layout == Const.Search.Layout.MAP then None else groupBy,
@@ -522,33 +506,22 @@ class SearchResultsController extends BaseController:
    * are left out so a shared link opens at the first page.
    */
   private def browserViewUrl(
-      search: SearchRequestParser.Params,
+      scope: SearchRequestParser.Scope,
       sort: String,
       layout: String,
       groupBy: Option[String],
       groupDirection: Option[String],
       request: Request): String =
-    val params = Seq(
-      Option.when(search.view != Const.Search.View.DEFAULT)(Api.Field.Search.VIEW -> search.view),
-      search.folderId.map(Api.Field.Search.FOLDER_ID -> _),
-      search.personId.map(Api.Field.Search.PERSON_ID -> _),
-      search.albumId.map(Api.Field.Search.ALBUM_ID -> _),
-      search.locationId.map(Api.Field.Search.LOCATION_ID -> _),
-      search.peopleMatch.map(Api.Field.Search.PEOPLE_MATCH -> _),
-      search.takenFrom.map(Api.Field.Search.TAKEN_FROM -> _),
-      search.takenTo.map(Api.Field.Search.TAKEN_TO -> _),
-      search.importedFrom.map(Api.Field.Search.IMPORTED_FROM -> _),
-      search.importedTo.map(Api.Field.Search.IMPORTED_TO -> _),
-      search.subset.map(Api.Field.Search.SUBSET -> _),
-      search.bbox.map(Api.Field.Search.BBOX -> _),
-      search.triaged.map(Api.Field.Search.TRIAGED -> _.toString),
-      Option.when(layout != Const.Search.Layout.GRID)(Api.Field.Search.LAYOUT -> layout),
-      search.q.map(Api.Field.Search.QUERY_TEXT -> _),
-      search.describe.map(Api.Field.Search.DESCRIBE -> _.strip),
-      Some(Api.Field.Search.SORT -> sort),
-      groupBy.map(Api.Field.Search.GROUP_BY -> _),
+    val search = scope.request.asSpelled.flatMap {
+      case (Api.Field.Search.VIEW, Const.Search.View.DEFAULT) => None
+      case (Api.Field.Search.DESCRIBE, description) => Some(Api.Field.Search.DESCRIBE -> description.strip)
+      case parameter => Some(parameter)
+    }
+    val params = search ++
+      Option.when(layout != Const.Search.Layout.GRID)(Api.Field.Search.LAYOUT -> layout) ++
+      Some(Api.Field.Search.SORT -> sort) ++
+      groupBy.map(Api.Field.Search.GROUP_BY -> _) ++
       groupDirection.map(Api.Field.Search.GROUP_DIRECTION -> _)
-    ).flatten
 
     App.altitude.service.urlService
       .getBrowserViewUrl(queryParams = params, browserUrl = request.exchange.getRequestHeaders.getFirst("HX-Current-URL"))

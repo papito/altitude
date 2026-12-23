@@ -27,9 +27,12 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
 import altitude.core.models.User
+import altitude.core.routes.SearchRequestParser.Params
+import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.routes.decorators.authenticate
 import altitude.core.routes.decorators.forbidden
 import altitude.core.routes.decorators.isSameOriginOrNone
+import altitude.core.routes.decorators.refusedView
 import altitude.core.util.Util
 
 object BaseController:
@@ -103,6 +106,26 @@ abstract class BaseController extends cask.Routes:
    * as written (`reportFailure`, static/js/common/request-failure.js)
    */
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
+
+  /**
+   * The search a GET's query string names, each parameter by its first value, or the refusal to answer with in its place: a 400
+   * for a `triaged` that is neither true nor false, then a Guest's 403 for a view it does not see, then a 400 for a search the
+   * parser refuses. The refusals are JSON for a `json` route. `adjust` changes the request before the view is checked and the
+   * search parsed, and `layout` is the results' own (`SearchRequestParser.parse`).
+   */
+  def searchNamedIn(
+      query: cask.QueryParams,
+      layout: Option[String] = None,
+      json: Boolean = false,
+      adjust: Params => Params = identity): Either[Response[String], Scope] =
+    def refusal(message: String): Response[String] = if json then jsonError(message, 400) else textError(message, 400)
+
+    for
+      named <- SearchRequestParser.paramsNamedBy(name => query.value.get(name).flatMap(_.headOption)).left.map(refusal)
+      request = adjust(named)
+      _ <- refusedView(request.view, request.triaged, json).toLeft(())
+      scope <- SearchRequestParser.parse(request, layout).left.map(refusal)
+    yield scope
 
   /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
   def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =

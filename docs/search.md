@@ -17,8 +17,8 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 - **Take a view's flags from `SearchQuery.repositoryView`, `TRIAGE_VIEW` and `viewOf`**, which the panel's options and
   the folder counts share with the search. A flag written anywhere else makes a count disagree with what a click finds.
 - **Write a filter as a semi-join on `asset.id`**, never as a join, which would list and count an asset twice.
-- **Take a new parameter through every place that has to know it** (**A new search parameter**). Most of them fail in
-  silence when missed: the search is wider than what was asked, or a cursor continues another search.
+- **Take a new parameter through every place that has to know it** (**A new search parameter**). Two still fail in
+  silence when missed: the Results title's lists and the browser's store.
 - **Give a page one total order, the same in its slice, its cursor comparison and its last `ORDER BY`**: the group, the
   sort, then the asset's ID, with NULLs in one place. Where two of them differ, a page repeats or skips rows. Continue a
   page by its cursor alone, never by a page number or an `OFFSET`.
@@ -84,8 +84,8 @@ instants where they begin: a day expression there would lose `asset_search_creat
 every request applies its filters and its gates again.
 
 - A cursor of another search is a 400. The fingerprint is over every field of `SearchQuery` but those that
-  `SearchQuery.BESIDE` names, such as the page size, the Exclusions and the tuning limits. A new field is in it unless it
-  joins that list.
+  `SearchQuery.BESIDE` names, such as the page size, the Exclusions and the tuning limits. A new field is in it unless
+  it joins that list.
 - The fingerprint does not guard the values, since a token can be edited by hand. `statement` refuses a sort value of
   another kind than the sort's, and a group key is read through `cursorKey` as its column's type. A new part of the
   position needs such a check, or an edited token fails its statement: a 500 where a 400 is due.
@@ -211,12 +211,15 @@ matches on both sides of the line is two groups.
 
 `SearchRequestParser.searchParameters` is the one list of a search's parameters: each under the name a request spells
 it with, and the field of `Params` it sets. `paramsNamedBy` reads a request's named values through it, and `parse` turns
-the `Params` into a `Scope`: the request as spelled, the `SearchQuery` of its filters, and the description beside it. The
-results, the map's cells and bounds, an operation on a whole search and the panel's form are all parsed this way, and
-the comment of `parse` says what it refuses. A GET route still builds its `Params` by name. What the parser does not
-show:
+the `Params` into a `Scope`: the request as spelled, the `SearchQuery` of its filters, and the description beside it.
+The results, the map's cells and bounds, an operation on a whole search and the panel's form are all parsed this way,
+and the comment of `parse` says what it refuses. A GET route takes its whole query string (`cask.QueryParams`) and reads
+its search with `BaseController.searchNamedIn`, which also refuses a Guest a view it does not see. A JSON form is read
+by `BatchOpForm.wholeSearch`. What the parser does not show:
 
 - **An unknown view** is read as Browse by the results, and refused for an operation on a whole search.
+- **An unknown parameter** is a 400 from the results. The map and the panel pass it over, as the page sends them its
+  whole search, the grid's sort and paging included.
 - **What only the Advanced search combines** (a date range, several people or Locations, or two of the Search text, a
   folder, a person and a Location) is refused beside an album or a subset. The browser's store drops those two by the
   same rule (`combinesFilters` in `static/js/stores/search-params.js`), so change both.
@@ -236,11 +239,8 @@ can be deleted while a page lists it.
    takes it, or it is refused beside one.
 2. `SearchQuery`: the field, and its line in `toString` unless it must stay out of the logs.
 3. `SearchQueries.matching`, and an index for it (**Search indexes**).
-4. `SearchResultsController`: the route's parameter, `Params`, and `browserViewUrl`, or a reload loses it. `isFiltered`,
-   `filtersOf` and `isNarrowed` if the Results title names it.
-5. Both routes of `MapController`, and the panel's if it has a field there. These take unknown parameters, so one that
-   is missing is ignored, and the map shows more than the grid.
-6. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
+4. `isFiltered`, `filtersOf` and `isNarrowed` in `SearchResultsController`, if the Results title names it.
+5. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
 
 ### A new sort field
 
@@ -290,8 +290,8 @@ path current is **Folder path row** (`docs/ui/results.md`).
 ## Advanced search options
 
 `SearchPanelController` serves the options of the folder, People and Locations fields, and the form filled in from a
-search. A Guest has the panel too, so each route asks `refusedView`. The panel itself is **Advanced search panel**
-(`docs/ui/search-panel.md`).
+search. A Guest has the panel too, so each options route asks `refusedView`, and the form reads its search as the
+results do (`searchNamedIn`). The panel itself is **Advanced search panel** (`docs/ui/search-panel.md`).
 
 - **A folder, a Person or a Location is an option where a search of it finds something** in the `view` and `triaged` of
   the panel's pick. None of the three runs `matching`, so keep them in step with it:
