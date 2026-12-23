@@ -383,7 +383,8 @@ add, or after Select all exclude (the module's comment).
 hydrates `#map`.
 
 - The browser never receives a result set, which can be millions of assets. Each settled move asks for the aggregates of
-  its viewport at its zoom (**Map**, `docs/organizing.md`).
+  its viewport at its zoom (**Map**, `docs/organizing.md`). It asks for the search the map plots (`shownQueryString`),
+  not the store's, which can hold a newer search that the server refuses a map, such as one with a description.
 - One map exists at a time. The results hydrator disposes of it for every fragment of the page's own pane, map or not.
   What awaits the map libraries checks afterwards that its element is still on the page.
 - A crowded pin that no zoom can split opens the panel for the union of its cells' extents. A cell's assets can lie

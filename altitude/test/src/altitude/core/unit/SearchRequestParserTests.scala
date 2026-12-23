@@ -497,7 +497,8 @@ object SearchRequestParserTests {
     val alone = parse(triage, fields.DESCRIBE -> "a cactus").value
     alone shouldBe described(parse(triage).value, alone, "a cactus")
     alone.query.params shouldBe SearchQuery.TRIAGE_VIEW
-    parse(triage, fields.DESCRIBE -> "a cactus", fields.TRIAGED -> "true").value.query shouldBe alone.query
+    val withTriaged = parse(triage, fields.DESCRIBE -> "a cactus", fields.TRIAGED -> "true").value
+    withTriaged shouldBe described(parse(triage).value, withTriaged, "a cactus")
 
     val filters = List(
       fields.QUERY_TEXT -> "beach",

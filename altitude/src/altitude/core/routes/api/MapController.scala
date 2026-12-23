@@ -31,8 +31,11 @@ class MapController extends BaseController:
   // viewport and zoom are strings, so a missing or bad value (a non-integer zoom too) gets our JSON error
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/cells")
-  def cells(repoId: String, viewport: Option[String] = None, zoom: Option[String] = None, params: cask.QueryParams)(using
-      request: Request): Response[String] =
+  def cells(
+      repoId: String,
+      viewport: Option[String] = None,
+      zoom: Option[String] = None,
+      params: cask.QueryParams): Response[String] =
     val scope = plottedSearchIn(params) match
       case Left(refusal) => return refusal
       case Right(scope) => scope
@@ -77,7 +80,7 @@ class MapController extends BaseController:
 
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/bounds")
-  def bounds(repoId: String, params: cask.QueryParams)(using request: Request): Response[String] =
+  def bounds(repoId: String, params: cask.QueryParams): Response[String] =
     val scope = plottedSearchIn(params) match
       case Left(refusal) => return refusal
       case Right(scope) => scope

@@ -7,7 +7,6 @@ import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.FieldConst
 import altitude.core.models.SceneEmbedding
-import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
@@ -156,7 +155,8 @@ import altitude.core.util.TriageSubset
      *
      * Edge cases:
      *
-     * The same days as a Date Taken range and as a Date Imported range are two searches.
+     * The same days as a Date Taken range and as a Date Imported range are two searches. The same people named in another order,
+     * and the same view's flags given in another order, are one search. A search built twice has one fingerprint.
      */
     val june = Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
     val byName = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
@@ -187,7 +187,7 @@ import altitude.core.util.TriageSubset
       "describeExactLimit" -> search.copy(describeExactLimit = 7),
       "described" -> search.copy(described = Some(Described(ranking, DescribedPart.Nearer)))
     )
-    val excluded = Set(
+    val notAsked = Set(
       "rpp",
       "cursor",
       "exceptIds",
@@ -202,17 +202,25 @@ import altitude.core.util.TriageSubset
 
     val fields = search.productElementNames.toList
     copies.keySet shouldBe fields.toSet
+    SearchQuery.BESIDE shouldBe notAsked
 
     for ((field, copy) <- copies) withClue(field) {
       val differing = fields.zip(search.productIterator.zip(copy.productIterator)).collect {
         case (name, (before, after)) if before != after => name
       }
       differing shouldBe List(field)
-      (fingerprint(copy) == fingerprint(search)) shouldBe excluded(field)
+      (fingerprint(copy) == fingerprint(search)) shouldBe notAsked(field)
     }
 
-    val fingerprints = (copies -- excluded).values.map(fingerprint).toList
+    val fingerprints = (copies -- notAsked).values.map(fingerprint).toList
     fingerprints.distinct.size shouldBe fingerprints.size
+
+    fingerprint(new SearchQuery(rpp = 10, searchSort = List(byName))) shouldBe fingerprint(search)
+    fingerprint(search.copy(personIds = Set("person-1", "person-2"))) shouldBe
+      fingerprint(search.copy(personIds = Set("person-2", "person-1")))
+    val (notRecycled, notTriaged) = (FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
+    fingerprint(search.copy(params = Map(notRecycled, notTriaged))) shouldBe
+      fingerprint(search.copy(params = Map(notTriaged, notRecycled)))
   }
 
   test("Describe cursor fingerprints distinguish the exact description, filters, and query variants") {

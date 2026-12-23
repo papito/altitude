@@ -804,13 +804,16 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/search/r/:repoId/options/locations"),
     probed(GET, "/htmx/search/r/:repoId/panel") {
       fx =>
-        List("folderId" -> fx.folder, "personId" -> fx.person, "albumId" -> fx.album, "locationId" -> fx.location).map {
+        List("folderId" -> fx.folder, "personId" -> fx.person, "locationId" -> fx.location).map {
           filter =>
             Probe(
               200,
               query = Map(filter),
               why = "an ID the repository does not hold is dropped from the form, as one that no longer exists is")
-        }
+        } :+ Probe(
+          200,
+          query = Map("albumId" -> fx.album),
+          why = "the form has no album, so the ID is parsed as a search's and never read in the repository")
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
     probed(POST, "/htmx/triage/r/:repoId/todos") {

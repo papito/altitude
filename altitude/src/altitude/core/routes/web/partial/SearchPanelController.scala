@@ -67,7 +67,7 @@ class SearchPanelController extends BaseController:
    */
   @requireLogin()
   @cask.get(Urls.Search.panel.path)
-  def panel(repoId: String, params: cask.QueryParams)(using request: Request): Response[String] =
+  def panel(repoId: String, params: cask.QueryParams): Response[String] =
     val scope = searchNamedIn(params, adjust = search => search.copy(view = viewOf(search.view))) match
       case Left(refusal) => return refusal
       case Right(scope) => scope
