@@ -241,7 +241,8 @@ search panel is no fragment kind (**Advanced search panel**, `docs/ui/search-pan
 
 `buildDialogTriggerCtrl` builds its control once, into `#viewSettingsActions`, which is `hx-preserve`: flipping "Show
 triaged items" runs a search, and the open panel moves into the new results. How a move keeps a popover open is under
-**Nav refresh** (`docs/ui/pages.md`).
+**Nav refresh** (`docs/ui/pages.md`). An empty grid has no toolbar, so the control and its open panel go, and the next
+toolbar gets a new one.
 
 ## Context menus
 

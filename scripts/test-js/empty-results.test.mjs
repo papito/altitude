@@ -161,33 +161,20 @@ test("A tree update waits for a pending search, and the next update can rerun it
     assert.equal(searches().length, 1)
 })
 
-test("The search waits for the next tree update while a results menu is open or focus would be replaced", async () => {
+test("The search waits for the next tree update while it would take the focus", async () => {
     show("view=repository")
-    // A control of the results' toolbar, which a search builds again, and the ⚙ View control, which it carries over
-    const groupBtn = { closest: () => null }
-    const viewBtn = { closest: (selector) => selector === "[hx-preserve]" }
-    const groupMenu = { closest: () => null }
-    let openMenus = []
+    const titleLink = {}
     elements.content = {
         classList: { contains: () => false },
-        contains: (el) => [groupBtn, viewBtn, groupMenu].includes(el),
-        querySelectorAll: () => openMenus,
+        contains: (el) => el === titleLink,
     }
 
-    // The Group menu is open, with the focus on one of its choices
-    openMenus = [groupMenu]
-    document.activeElement = groupMenu
+    document.activeElement = titleLink
     await read({ library: 3 })
     assert.deepEqual(searches(), [])
 
-    // It has closed, and the focus is back on its button
-    openMenus = []
-    document.activeElement = groupBtn
-    await read({ library: 3 })
-    assert.deepEqual(searches(), [])
-
-    // The focus is on what the search leaves in place: the same count runs it, as it was put off and not tried
-    document.activeElement = viewBtn
+    // The focus is outside the results: the same count runs the search, as it was put off and not tried
+    document.activeElement = {}
     await read({ library: 3 })
     assert.equal(searches().length, 1)
     document.activeElement = null

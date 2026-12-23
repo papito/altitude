@@ -736,9 +736,9 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * Triage's results for Trips, Bob and Beach, on the grid and grouped by Sequence, show the empty state as a status under the
-     * folder's, a person's and a Location's icon, with a link to all results opening in a new tab. Their page has no Triage row,
-     * so neither the Triage-only notice nor the summary's host. Search text, an Unknown people subset and a date range that find
-     * nothing show it under the Search text's, the subset's and the filters' icons.
+     * folder's, a person's and a Location's icon, with a link to all results opening in a new tab. Their page has no toolbar and
+     * no Triage row, so neither the Triage-only notice nor the summary's host. Search text, an Unknown people subset and a date
+     * range that find nothing show it under the Search text's, the subset's and the filters' icons.
      *
      * Edge cases:
      *
@@ -777,6 +777,7 @@ import altitude.core.util.TriageSubset
             emptyState should include("""role="status"""")
             emptyState should include(s"""<i class="fas $icon" aria-hidden="true"></i>""")
             emptyState should include("""target="_blank"""")
+            (page should not).include("searchControl")
             (page should not).include("triageRow")
             (page should not).include("triageOnlyNotice")
             (page should not).include("triageSummary")
@@ -836,8 +837,8 @@ import altitude.core.util.TriageSubset
      *
      * The button is rendered only over results that hold something: Triage narrowed to Empty has none, neither on the grid, where
      * the empty state stands in for the row, nor on the map, whose row keeps the notice; and once the asset is sorted the whole
-     * of Triage keeps its row and the summary's host with no button. Browse showing the triaged asset holds none, and neither
-     * does the Trash.
+     * of Triage keeps its row and the summary's host with no button and no toolbar. Browse showing the triaged asset holds none,
+     * and neither does the Trash.
      */
     val library = testContext.persistRepository()
 
@@ -895,6 +896,7 @@ import altitude.core.util.TriageSubset
         val nothingLeft = results(host, Map.empty, organizer)
         nothingLeft should include("""id="triageSummary"""")
         (nothingLeft should not).include(sortButton)
+        (nothingLeft should not).include("searchControl")
     }
   }
 

@@ -41,9 +41,16 @@
    (js/listeners/assets.js) looks for it by its ID *@
 @offersSelectAll = @{ !isDescribed && RequestContext.selectsAllIn(view) }
 
+@* An empty grid has nothing for the toolbar to act on. An empty map keeps it, as its layout toggle leads back to the grid *@
+@hasToolbar = @{ total > 0 || layout == Const.Search.Layout.MAP }
+
 @* Results that find nothing: the grid says so, in Triage in place of its row. The whole of Triage keeps its row, whose
    summary says it is empty. The map shows its own emptiness, so its results keep the row *@
-@isEmpty = @{ total == 0 && layout != Const.Search.Layout.MAP && (view != Const.Search.View.TRIAGE || isNarrowed) }
+@isEmpty = @{ !hasToolbar && (view != Const.Search.View.TRIAGE || isNarrowed) }
+
+@* The crowded-pin panel's map-area scope, in the toolbar or, without one, in the empty state; its × clears `bbox` in
+   either layout *@
+@bboxScope = {@if(bbox.isDefined) {<button id="bboxScope" type="button" class="filter-chip" title="Showing the map area only" data-app-search="click" data-app-search-bbox="">Map area &times;</button>}}
 
 @* The icon of what the results title names, shown by the title and by the empty state. A person's title shows their
    avatar, so the empty state takes a person's glyph; a map area alone has no title, so it takes the map's. A Triage subset
@@ -150,14 +157,12 @@
 @* Three groups in a wrapping row: the lead, the controls and the trail. The side groups share what the controls leave,
    so the controls sit on the bar's center until the lead needs more room and pushes them right, and wrap to a second row
    once they no longer fit. *@
+@if(hasToolbar) {
 <div id="searchControl" x-data>
   <div class="lead">
     <div class="total">
       <strong>Total:</strong> <span class="results-total" x-text="$store.resultsTotal.label"></span>
-      @* The crowded-pin panel's map-area scope; its × clears `bbox` in either layout *@
-      @if(bbox.isDefined) {
-        <button id="bboxScope" type="button" class="filter-chip" title="Showing the map area only" data-app-search="click" data-app-search-bbox="">Map area &times;</button>
-      }
+      @bboxScope
       @* With nothing left to select it is invisible in its place, so the Batch ops after it, and their copy in the footer, stay
          where they are. With Exclusions it shows, and clears them *@
       @if(offersSelectAll) {
@@ -238,6 +243,7 @@
     }
   </div>
 </div>
+}
 
 @* Triage's row, after the toolbar and outside it: it sticks under the toolbar while the grid scrolls, at an offset
    js/search-results/sticky-offsets.js keeps. For the whole of Triage it holds the Triage summary
@@ -295,14 +301,16 @@
   <div id="assets" style="--preview-box: @{Const.AssetView.PREVIEW_BOX_PIXELS}px">
     @grid
     @* Empty results: the headline under the icon of what the title names, or the view's, over ghost cells laid in the grid's
-       own columns, then, when the same search with the triaged assets shown finds something, Triage's way to Browse or
-       Browse's way to its triaged items. A status, so a screen reader announces that the search found nothing *@
+       own columns, then the map area's chip, and, when the same search with the triaged assets shown finds something,
+       Triage's way to Browse or Browse's way to its triaged items. A status, so a screen reader announces that the
+       search found nothing *@
     @if(isEmpty) {
     <div id="emptyResults" role="status">
       <div class="ghost-cells" aria-hidden="true">@for(_ <- 1 to ghostCellCount) {<div></div>}</div>
       <div class="message">
         @includes.html.scope_icon(emptyIcon, external = folderStatus.filter(_ => filters.isEmpty))
         <p class="headline">@emptyHeadline</p>
+        @bboxScope
         @if(foundWithTriaged) {
         <p class="more-results">@if(view == Const.Search.View.TRIAGE) {@showAllResultsLink("Show all results (in new tab)")} else {@showTriagedLink}</p>
         }

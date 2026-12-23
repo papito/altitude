@@ -170,9 +170,10 @@ import altitude.core.models.Permissions
     /**
      * Setup:
      *
-     * A Library with an asset bearing a Face of a Person, another Person named "Taken", and with access to it: a User holding
-     * every Permission, a User holding none, a Guest, a User holding none with the Create Libraries flag, Users holding Organize,
-     * Recycle, Curate own, Curate all or Edit metadata alone, a User holding Curate own and Recycle, and an Admin.
+     * A Library with an asset bearing a Face of a Person, an asset in the Trash, another Person named "Taken", and with access to
+     * it: a User holding every Permission, a User holding none, a Guest, a User holding none with the Create Libraries flag,
+     * Users holding Organize, Recycle, Curate own, Curate all or Edit metadata alone, a User holding Curate own and Recycle, and
+     * an Admin.
      *
      * Assertions:
      *
@@ -195,6 +196,7 @@ import altitude.core.models.Permissions
     val person = testApp.service.person.addPerson(altitude.core.models.Person())
     val asset = testContext.insertAsset()
     testContext.addTestFace(person, asset, altitude.test.TestContext.unitVector(1))
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
 
     def account(accountType: AccountType, permissions: Permissions, canCreateLibraries: Boolean = false) = {
       val user = testContext.persistUser(

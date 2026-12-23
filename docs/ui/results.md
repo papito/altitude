@@ -157,6 +157,9 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 
 ### The toolbar
 
+- An empty grid has no toolbar, in any view: the server leaves `#searchControl` out (`hasToolbar`,
+  `includes/search_results`). An empty map keeps it, as its layout toggle leads back to the grid. A control needed
+  over an empty grid goes in the empty state too, as the map area's chip does.
 - **Select all** stands for the whole search the total counts, on the map too, and never for the area of an open
   crowded-pin panel. Over a description there is none.
 - What comes and goes in front of the Batch ops hides in its place (`.invisible`), never by `x-show`. The Batch ops
@@ -168,7 +171,7 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 
 | Results | The row |
 |---|---|
-| The whole of Triage | The sort button, the Triage summary, Curate All |
+| The whole of Triage | The sort button, the Triage summary, Curate All; when empty, the summary alone |
 | Narrowed (`isNarrowed`: anything the title names, or a map area) | The sort button, the Triage-only notice |
 | Narrowed and empty, on the grid | No row: the empty state takes its place |
 
@@ -197,9 +200,9 @@ Empty results on the grid show the empty state (`#emptyResults`, the glossary's 
 whole of Triage, whose summary says it. `removeAssetsFromGrid` searches again when the last match leaves, so the server
 renders this state after a sort or a recycle too. No script builds it.
 
-- Its one link, if any, is offered where `foundWithTriaged` says that the same search with the triaged assets shown
-  finds some: in Triage in a new tab, in Browse in place (**Triage summary and empty Triage results**,
-  `docs/organizing.md`).
+- Over a map area it holds the chip that clears it (`#bboxScope`), as there is no toolbar to.
+- Its link, if any, is offered where `foundWithTriaged` says that the same search with the triaged assets shown finds
+  some: in Triage in a new tab, in Browse in place (**Triage summary and empty Triage results**, `docs/organizing.md`).
 - It is searched again by itself once there is something to find, such as the first photos of a new External folder
   (`searchOnceFilled`, `js/search-results/empty-results.js`). Each folder tree the page reads tells, so nothing is asked
   for it, and only for the whole Library or one folder in Browse, which is all the tree counts. Results that hold

@@ -463,7 +463,7 @@ import altitude.core.service.FaceDetectionService
     /**
      * Setup:
      *
-     * A logged-in user's repository.
+     * A logged-in user's repository with a triaged asset, a sorted one and one in the Trash.
      *
      * Assertions:
      *
@@ -478,6 +478,9 @@ import altitude.core.service.FaceDetectionService
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
     login()
+    testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+    testContext.insertAsset()
+    testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
     withServer(App) {
       host =>
         def resultsAndMainPage(params: Map[String, String]) =

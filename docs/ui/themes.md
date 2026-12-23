@@ -220,10 +220,10 @@ entry, in `--success-color`.
   must be opaque, or the grid shows through: it paints
   `linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2)`, the tint alone
   over the page.
-- The **view band**, which names the view down the left edge of the results from the toolbar's bottom
-  (`css/pages/index.css`), lies in the gutter that the pane's left padding leaves. A bar that spans the pane above the
-  band takes a negative left margin of `--view-band-width`. One beside it stays inside the padding, at a `z-index` of 1
-  at most, under the band's edge.
+- The **view band**, which names the view down the left edge of the results from the bottom of the toolbar, or of the
+  results title when there is no toolbar (`css/pages/index.css`), lies in the gutter that the pane's left padding
+  leaves. A bar that spans the pane above the band takes a negative left margin of `--view-band-width`. One beside it
+  stays inside the padding, at a `z-index` of 1 at most, under the band's edge.
 - A Triaged folder's or Location's icon is in the accent in Triage and in Browse (**Folder tree expansion and viewed
   scope**, `docs/ui/explorer.md`).
 

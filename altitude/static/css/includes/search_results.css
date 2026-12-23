@@ -77,9 +77,9 @@
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* The row's line, laid over its top border and stopping at the side padding, where the background goes on to the pane's
-   edges. The toolbar's bottom padding is the space above it */
-#triageRow::before {
+/* The line between the toolbar and the row, laid over the row's top border and stopping at the side padding, where the
+   background goes on to the pane's edges. The toolbar's bottom padding is the space above it */
+#searchControl + #triageRow::before {
   content: '';
   position: absolute;
   inset: auto var(--space-8) 100%;

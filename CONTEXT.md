@@ -723,9 +723,10 @@ _Avoid_: Banner, Filter warning.
 **Empty state**:
 What the grid shows when results find nothing, faint, under the icon of what
 the results title names, or of the view when nothing is named, a line for
-the view and, when the same search finds something with the triaged items in,
-a link to them. The whole of Triage shows its Triage summary instead. The words
-are under **Results** in `docs/ui/user-facing-messages.md`.
+the view, the chip that clears a map area if one is set and, when the same
+search finds something with the triaged items in, a link to them. The whole of
+Triage shows its Triage summary instead. Neither has a toolbar. The words are
+under **Results** in `docs/ui/user-facing-messages.md`.
 _Avoid_: Popup, Placeholder, No results message, Triage empty state.
 
 **Sequence**:

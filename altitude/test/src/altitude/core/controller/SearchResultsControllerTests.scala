@@ -927,7 +927,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two frames of one Sequence in triage and an asset in the library, read in each view with and without `groupBy=sequence`.
+     * Two frames of one Sequence in triage, two assets in the library and one in the Trash, read in each view with and without
+     * `groupBy=sequence`.
      *
      * Assertions:
      *
@@ -950,6 +951,7 @@ import altitude.core.util.Util
         inSequence(a, b)
         persistDated("2026-09-06T11:00:00", "c.jpg")
         persistDated("2026-09-06T12:00:00", "d.jpg")
+        testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
         val locationOption = """data-app-search-group-by="location""""
 
         val triage = htmlSearch(host, repoId, Map(Api.Field.Search.VIEW -> "triage")).text()
@@ -2153,14 +2155,15 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A folder Iceland under Trips, an album, a Location Reykjavik under the category Countries, and one asset named beach.jpg.
+     * A folder Iceland under Trips, holding an asset, an album, a Location Reykjavik under the category Countries, and an asset
+     * named beach.jpg.
      *
      * Assertions:
      *
      * Unscoped results render no title block. A folder scope's block has the folder icon, the ancestors as search triggers, the
      * folder as the leaf and the way back to all results (a trigger clearing the person scope, which the search store widens to
      * every scope). An album's shows its name and creation day, a Location's its name and category, Search text the text and
-     * where it searches. The toolbar keeps its total throughout.
+     * where it searches. The folder's results keep the toolbar's total.
      *
      * Edge cases:
      *
@@ -2176,6 +2179,7 @@ import altitude.core.util.Util
         persistDated("2026-09-06T10:00:00", "beach.jpg")
         val trips = testApp.service.folder.add("Trips")
         val iceland = testApp.service.folder.add("Iceland", parentId = trips.id)
+        testContext.insertAssetIn(iceland)
         val album = testApp.service.album.add("Best of Iceland")
         val countries = testApp.service.location.addCategory("Countries")
         val reykjavik = testApp.service.location.addLocation("Reykjavik", 64.1466, -21.9426, categoryId = countries.id)
@@ -2224,6 +2228,8 @@ import altitude.core.util.Util
     }
   }
 
+  private val toolbar = """<div id="searchControl""""
+
   private val selectAll = """<button id="selectAll""""
 
   test("Select all uses the total when a Batch op is available in the view and is absent from Describe results") {
@@ -2232,7 +2238,8 @@ import altitude.core.util.Util
      * Setup:
      *
      * A Library whose owner holds every Permission, with a User for each Permission holding that one alone, a User holding none
-     * and a Guest. It holds two assets looking like "a cactus", one of them triaged, both taken on 6 September 2026.
+     * and a Guest. It holds two assets looking like "a cactus", one of them triaged, both taken on 6 September 2026, and one
+     * asset in the Trash. The sorted one lies in the map area.
      *
      * Assertions:
      *
@@ -2240,8 +2247,7 @@ import altitude.core.util.Util
      * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: exactly those to whom the Batch ops bar of
      * the same results offers an op on everything. The bar offers Organize the three of the Move to menu and the two removals,
      * and the others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat
-     * grid, on a grouped one, on the map, over a map area, where it also follows the chip, and over empty results, where the page
-     * hides it.
+     * grid, on a grouped one, on the map and over a map area, where it also follows the chip.
      *
      * Edge cases:
      *
@@ -2281,7 +2287,9 @@ import altitude.core.util.Util
         for (triaged <- List(false, true)) {
           val asset = lookingLike(description, 0.9, seed = 1, isTriaged = triaged)
           testContext.setAssetDates(asset.persistedId, Some(taken), OffsetDateTime.of(taken, ZoneOffset.UTC))
+          if (!triaged) testContext.setAssetCoordinates(asset.persistedId, 5, 5)
         }
+        testApp.service.library.recycleAssets(Set(testContext.insertAsset().persistedId))
 
         def results(cookies: Map[String, java.net.HttpCookie], view: String): String = {
           val response = requests
@@ -2316,8 +2324,7 @@ import altitude.core.util.Util
             Map.empty,
             Map(Api.Field.Search.GROUP_BY -> "dateTaken"),
             onMap,
-            Map(Api.Field.Search.VIEW -> trash),
-            Map(Api.Field.Search.QUERY_TEXT -> "nothing is named so")
+            Map(Api.Field.Search.VIEW -> trash)
           )
         ) withClue(s"$params: ") {
           val page = htmlSearch(host, repoId, params).text()
@@ -2358,13 +2365,14 @@ import altitude.core.util.Util
      * Browse with triaged items hidden, for Trips and for the whole of it, on the grid and grouped by date, shows the empty state
      * as a status under the folder's icon, or Browse's own for the whole of it, then a search trigger showing the triaged items
      * in place. Empty shows it with no link. The empty Trash shows it under the Trash's icon; once an asset of "Old" is recycled,
-     * the Trash narrowed to Empty has another headline, under the folder's icon.
+     * the Trash narrowed to Empty has another headline, under the folder's icon. None of these pages has the toolbar.
      *
      * Edge cases:
      *
      * With triaged items shown, Trips holds its cell and no empty state, and Empty offers no link, as they are shown already. The
-     * map shows no empty state. The Guest, who never sees triaged items, is shown Browse's empty state with no link. The whole
-     * Trash, holding an asset, shows none.
+     * empty map shows no empty state and keeps the toolbar, which leads back to the grid. A map area with nothing in it is named
+     * in the empty state by the chip that clears it. The Guest, who never sees triaged items, is shown Browse's empty state with
+     * no link. The whole Trash, holding an asset, shows none.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -2382,6 +2390,7 @@ import altitude.core.util.Util
         val emptyStateStart = """<div id="emptyResults""""
         def emptyStateOf(page: String): String = {
           page should include(emptyStateStart)
+          (page should not).include(toolbar)
           // The results title comes before it, so an icon found from here on is the empty state's
           page.substring(page.indexOf(emptyStateStart))
         }
@@ -2404,6 +2413,7 @@ import altitude.core.util.Util
 
         val tripsShown = htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> trips.persistedId) ++ triagedShown).text()
         tripsShown should include(cell(triaged))
+        tripsShown should include(toolbar)
         (tripsShown should not).include("emptyResults")
 
         for (params <- List(Map.empty, triagedShown))
@@ -2414,8 +2424,14 @@ import altitude.core.util.Util
             (emptyState should not).include(showTriaged)
           }
 
-        val onTheMap = Map(Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.Search.LAYOUT -> "map")
-        (htmlSearch(host, repoId, onTheMap).text() should not).include("emptyResults")
+        val onTheMap =
+          htmlSearch(host, repoId, Map(Api.Field.Search.FOLDER_ID -> trips.persistedId, Api.Field.Search.LAYOUT -> "map")).text()
+        onTheMap should include("""data-results-total="0"""")
+        onTheMap should include(toolbar)
+        (onTheMap should not).include("emptyResults")
+
+        emptyStateOf(htmlSearch(host, repoId, Map(Api.Field.Search.BBOX -> "0,0,10,10")).text()) should include(
+          """id="bboxScope"""")
 
         val asGuest = requests
           .get(s"$host/htmx/search/r/$repoId", cookies = cookiesOf(host, guest), headers = Map("Accept-Encoding" -> "identity"))
@@ -3192,8 +3208,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * No single scope's title is rendered. With no description, the Sort and Group menus are enabled with no Similarity option,
-     * the layout toggle offers the map, and the title says nothing of the empty result.
+     * No single scope's title is rendered. With no description, the title says nothing of the empty result; and over results that
+     * find Alice's asset, the Sort and Group menus are enabled with no Similarity option, and the layout toggle offers the map.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -3249,10 +3265,14 @@ import altitude.core.util.Util
 
         page should include("""data-results-total="0"""")
         (page should not).include(emptyNotice)
-        (menuHost(page, "sortMenuHost") should not).include(menuDisabled)
-        (menuHost(page, "groupMenuHost") should not).include(menuDisabled)
-        (page should not).include(s"""data-app-search-sort="${Const.Search.SORT_SIMILARITY}"""")
-        page should include(mapSegment)
+
+        val people = List(Api.Field.Search.PERSON_ID, Api.Field.Search.PEOPLE_MATCH)
+        val found = htmlSearch(host, repoId, filters.view.filterKeys(people.contains).toMap).text()
+        found should include(editFilters)
+        (menuHost(found, "sortMenuHost") should not).include(menuDisabled)
+        (menuHost(found, "groupMenuHost") should not).include(menuDisabled)
+        (found should not).include(s"""data-app-search-sort="${Const.Search.SORT_SIMILARITY}"""")
+        found should include(mapSegment)
 
         val allOf = htmlSearch(host, repoId, filters - Api.Field.Search.PEOPLE_MATCH).text()
         ordered(allOf, peopleMatch, "Bob")

@@ -5,6 +5,8 @@
   position: sticky;
   top: 0;
   z-index: 2;
+  /* The view band's top edge where no toolbar follows (pages/index.css) */
+  anchor-name: --results-title;
   display: flex;
   align-items: center;
   gap: var(--space-6);

@@ -5,7 +5,8 @@
    "Triage To-dos", shows the TODO row, which Triage's cells alone have, so it is offered in Triage alone; it is on until
    turned off (search-results/metadata-fields.js). The right column's "Show triaged items" is the repository view's
    `triaged` search parameter, so flipping it runs a search; the ⚙ View host is `hx-preserve`d, so the panel stays open
-   over the new results. A button is a labelable element, so the label's click flips its switch with no script. *@
+   over the new results, unless they are empty and have no toolbar. A button is a labelable element, so the label's click
+   flips its switch with no script. *@
 
 @switch(id: String, label: String, checked: String, flip: String) = {
   <div>

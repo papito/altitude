@@ -8,8 +8,8 @@ import { isSearchOut, searchAgain } from "./search.js"
  * Results that found nothing (`#emptyResults`, `includes/search_results`) are searched again once assets have come meanwhile, as
  * after an External folder was added to an empty Library, whose scans the explorer's tree follows. The tree read for its rows says
  * so (`common/folder-tree.js`), and nothing is asked for this. Only then: with anything on show, a search would take the place, the
- * Selection and the scroll of whoever looks at it. Nor while it would close a menu of the results, or take the focus from what it
- * replaces: it waits for the next tree then.
+ * Selection and the scroll of whoever looks at it. Nor while it would take the focus from what it replaces: it waits for the next
+ * tree then.
  */
 
 // The search that was run again and what the tree counted then. Where it found nothing all the same, it runs no more for that count
@@ -37,22 +37,9 @@ export function searchOnceFilled(tree) {
     }
 }
 
-/**
- * Whether somebody is at something that a search would take away: a menu of the results that is open (the toolbar's Group and
- * Sort), or the focus on an element of the results. What a search carries over (`hx-preserve`, the ⚙ View control) is not
- */
+/** Whether the focus is on something that a search would take away, such as a link of the results title */
 function isInUse() {
-    const contentEl = document.getElementById("content")
-    const isReplaced = (el) =>
-        Boolean(el) && contentEl.contains(el) && !el.closest("[hx-preserve]")
-
-    return (
-        Boolean(contentEl) &&
-        [
-            document.activeElement,
-            ...contentEl.querySelectorAll(".context-menu:popover-open"),
-        ].some(isReplaced)
-    )
+    return document.getElementById("content")?.contains(document.activeElement)
 }
 
 /** How many assets the tree counts in the folder and below it: none for one it does not list */
