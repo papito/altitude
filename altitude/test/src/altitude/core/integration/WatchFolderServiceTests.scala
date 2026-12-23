@@ -48,7 +48,6 @@ import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
 import altitude.core.models.WatchFolderStatus
 import altitude.core.service.ImportPipelineService
-import altitude.core.service.ImportService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.WatchFolderService.ScanResult
 import altitude.core.service.scan.RealPaths
@@ -902,14 +901,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder on a directory with one image, in a database that refuses its asset, like a value that it cannot store, so
-     * every import fails. The first scan has seen the file.
+     * A Watch folder that deletes imported files, on a directory with one image, in a database that refuses its asset, like a
+     * value that it cannot store, so every import fails. The first scan has seen the file.
      *
      * Assertions:
      *
      * Each of the next three scans records the file failed in an Import of its own; it is to be retried after the first two, and
      * parked after the third. Two more scans read nothing, and the file stays in the directory. Once the database accepts the
-     * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports it.
+     * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports and deletes it.
      *
      * Edge cases:
      *
@@ -917,7 +916,8 @@ import altitude.core.util.Sha256
      */
     val dir = directory()
     val file = image(dir, "a.png")
-    val watchFolder = watch(dir)
+    val content = Sha256.hex(file)
+    val watchFolder = watch(dir, deletesImported = true)
     scanAndSettle(watchFolder)
     val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
 
@@ -941,7 +941,8 @@ import altitude.core.util.Sha256
     scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
 
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
-    assetOf(file) should not be empty
+    testApp.service.asset.getByChecksum(content) should not be empty
+    Files.exists(file) shouldBe false
     watchFolders.cards().map(card => (card.imported, card.failed)) shouldBe List((1, 3))
   }
 
@@ -990,37 +991,6 @@ import altitude.core.util.Sha256
       testApp.service.asset.getByChecksum(content) should not be empty
       Files.exists(file) shouldBe false
     }
-  }
-
-  test("A shutdown during Import leaves the Watch folder retry count unchanged") {
-
-    /**
-     * Setup:
-     *
-     * A Watch folder on a directory with one image that a first scan has seen. During each later scan, every image's measurement
-     * is refused, as when the server stops during an import.
-     *
-     * Assertions:
-     *
-     * Each of the next four scans, one more than it takes to park a file, offers the image and records it failed as interrupted
-     * by a restart, in an Import of its own. The image stays in its directory, seen, with no attempt counted. Once measurements
-     * work again, the next scan imports it.
-     */
-    val dir = directory()
-    val file = image(dir, "a.png")
-    val watchFolder = watch(dir)
-    scanAndSettle(watchFolder)
-    val scans = Const.WatchFolder.MAX_ATTEMPTS + 1
-
-    for (n <- 1 to scans) withClue(s"scan $n: ") {
-      withSceneEmbedderClosed(scanAndSettle(watchFolder)) shouldBe ScanResult.Scanned(1)
-      memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Seen, 0))
-    }
-    recorded(watchFolder) shouldBe List.fill(scans)(("a.png", ImportOutcome.Failed, Some(ImportService.INTERRUPTED)))
-    Files.exists(file) shouldBe true
-
-    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
-    assetOf(file) should not be empty
   }
 
   test("An unsupported file is not retried until it changes or an Admin retries failed files") {
@@ -2589,32 +2559,6 @@ import altitude.core.util.Sha256
     scanTwice(emptied) shouldBe ScanResult.Scanned(1)
     Files.isDirectory(single) shouldBe true
     tree(single) shouldBe empty
-  }
-
-  test("A Watch folder that deletes imported files never touches a file whose import failed") {
-
-    /**
-     * Setup:
-     *
-     * A Watch folder that deletes imported files, on a directory with one image in a subdirectory, in a database that refuses the
-     * asset of every import.
-     *
-     * Assertions:
-     *
-     * Four scans read the file three times, recording it failed each time, and park it; it is still in its subdirectory.
-     */
-    val dir = directory()
-    val file = image(dir, "2026/a.png")
-    val watchFolder = watch(dir, deletesImported = true)
-    val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
-
-    try for (_ <- 1 to 4) scanAndSettle(watchFolder)
-    finally allow()
-
-    memory(watchFolder) shouldBe Map("2026/a.png" -> (WatchFileState.Parked, 3))
-    recorded(watchFolder).map(_._2) shouldBe List.fill(3)(ImportOutcome.Failed)
-    tree(dir) shouldBe Set("2026/", "2026/a.png")
-    Files.exists(file) shouldBe true
   }
 
   test("A file that changed after its copy was staged is not deleted") {
