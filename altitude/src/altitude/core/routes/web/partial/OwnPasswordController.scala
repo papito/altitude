@@ -62,7 +62,7 @@ class OwnPasswordController extends BaseController:
           .copy(cookies = OwnPasswordController.renewedSession(account.persistedId))
       catch
         case ex: ValidationException if ex.errors.nonEmpty =>
-          dialogFormValidationResponse("<!doctype html>" + htmx.html.own_password_dialog(ex.errors.toMap))
+          dialogFormValidationResponse(htmx.html.own_password_dialog(ex.errors.toMap))
     }
 
   initialize()

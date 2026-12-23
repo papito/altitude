@@ -221,7 +221,7 @@ class WatchFolderController extends BaseController:
     def again(errors: Map[String, String]): Response[String] =
       val fieldErrors = errors.map((key, error) => DIALOG_FIELD_OF_ERROR.getOrElse(key, key) -> error)
       logger.debug(s"Watch folder form refused: ${fieldErrors.keys.mkString(", ")}")
-      dialogFormValidationResponse("<!doctype html>" + rendered(form, fieldErrors))
+      dialogFormValidationResponse(rendered(form, fieldErrors))
 
     if form.keepsStructure && form.destFolderId.isEmpty then
       again(Map(Api.Field.WatchFolder.DEST_FOLDER_ID -> C.Msg.Err.DESTINATION_REQUIRED))

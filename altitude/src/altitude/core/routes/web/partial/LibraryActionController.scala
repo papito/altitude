@@ -43,7 +43,7 @@ class LibraryActionController extends BaseController:
       def responseWithValidationError(error: String): Response[String] =
         logger.debug(s"New library refused for account [${account.persistedId}]: $error")
         dialogFormValidationResponse(
-          "<!doctype html>" + htmx.html.new_library_dialog(fieldErrors = Map(Api.Field.Library.NAME -> error), formJson = jsonIn))
+          htmx.html.new_library_dialog(fieldErrors = Map(Api.Field.Library.NAME -> error), formJson = jsonIn))
 
       try
         val repo = App.altitude.service.repository

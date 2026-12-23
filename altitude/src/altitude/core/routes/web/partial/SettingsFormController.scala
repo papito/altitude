@@ -102,7 +102,7 @@ class SettingsFormController extends BaseController:
         htmlResponse(render(Map.empty, Map.empty))
       catch
         case ex: ValidationException =>
-          dialogFormValidationResponse("<!doctype html>" + render(submitted, ex.errors.toMap))
+          dialogFormValidationResponse(render(submitted, ex.errors.toMap))
     }
 
   initialize()

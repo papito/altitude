@@ -142,7 +142,7 @@ class PeopleActionController extends BaseController:
             .flatMap(_.strOpt)
             .filter(Const.PeoplePane.ALL.contains)
           dialogFormValidationResponse(
-            "<!doctype html>" + htmx.html.rename_person_dialog(
+            htmx.html.rename_person_dialog(
               person,
               C.UI.RENAME_PERSON_DIALOG_TITLE,
               pane,

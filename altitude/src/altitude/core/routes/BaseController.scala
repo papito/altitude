@@ -10,6 +10,7 @@ import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
+import altitude.core.DuplicateException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
@@ -280,15 +281,40 @@ abstract class BaseController extends cask.Routes:
    * `settle:0` restates the global `defaultSettleDelay: 0`. A settle would copy the old text field's empty value attribute over
    * the submitted value, which the field then keeps once it has focus.
    */
-  def dialogFormValidationResponse(payload: String): Response[String] =
-    cask.Response(
-      payload,
-      200,
-      Seq(
-        ("Content-Type", "text/html"),
-        ("HX-Retarget", "this"),
-        ("HX-Reswap", "outerHTML settle:0")
-      ))
+  def dialogFormValidationResponse(payload: Html): Response[String] =
+    htmlResponse(payload, ("HX-Retarget", "this"), ("HX-Reswap", "outerHTML settle:0"))
+
+  /**
+   * Runs a dialog form's `write`. When the write is refused for a reason the form can show, answers the form again in place
+   * ([[dialogFormValidationResponse]]) with the reason at its field:
+   *   - a `ValidationException` with field errors: each error at `fieldOf` of its key, else at its key. `fieldOf` maps a field as
+   *     the `service/` layer names it to the form's input;
+   *   - a `DuplicateException`, when `taken` gives the name's field and a fallback message: at that field, in the refusal's own
+   *     words, else the fallback;
+   *   - a `NotFoundException` or an `IllegalOperationException`, when `refusedAt` gives a field: at that field.
+   *
+   * Must run inside [[answering]], which answers every other failure: a `ValidationException` with a message alone is its 400,
+   * and a 500 outside it. Validate what the user cannot correct in the dialog, such as a hidden ID, before calling this: inside
+   * `write` its error would go to a field the form does not show.
+   */
+  def submitting(
+      again: Map[String, String] => Html,
+      fieldOf: Map[String, String] = Map.empty,
+      taken: Option[(String, String)] = None,
+      refusedAt: Option[String] = None)(write: => Response[String]): Response[String] =
+    def refusedWith(errors: Map[String, String]): Response[String] =
+      logger.debug(s"Form refused at ${errors.keys.map(Util.printable(_, 64)).mkString(", ")}")
+      dialogFormValidationResponse(again(errors))
+
+    try write
+    catch
+      case ex: ValidationException if ex.errors.nonEmpty =>
+        refusedWith(ex.errors.toMap.map((key, error) => fieldOf.getOrElse(key, key) -> error))
+      case ex: DuplicateException if taken.nonEmpty =>
+        val (nameField, words) = taken.get
+        refusedWith(Map(nameField -> ex.message.getOrElse(words)))
+      case ex: NotFoundException if refusedAt.nonEmpty => refusedWith(Map(refusedAt.get -> ex.userMessage))
+      case ex: IllegalOperationException if refusedAt.nonEmpty => refusedWith(Map(refusedAt.get -> ex.getMessage))
 
   /**
    * For a dialog operation whose outcome only the server knows (how many assets a membership change applied): `detail` goes as
@@ -306,7 +332,7 @@ abstract class BaseController extends cask.Routes:
    * replaces the submitting form, as [[dialogFormValidationResponse]]'s does, so it stays open. `detail` announces the success
    * all the same, as [[dialogSuccessResponse]]'s does.
    */
-  def dialogOutcomeResponse(payload: String, detail: ujson.Obj): Response[String] =
+  def dialogOutcomeResponse(payload: Html, detail: ujson.Obj): Response[String] =
     val replacement = dialogFormValidationResponse(payload)
     replacement.copy(headers = replacement.headers :+ successDetail(detail))
 

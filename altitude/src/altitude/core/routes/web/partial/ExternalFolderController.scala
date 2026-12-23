@@ -283,7 +283,7 @@ class ExternalFolderController extends BaseController:
           val kept = s"${Util.counted(outcome.kept, "file stays", "files stay")} on hold"
           val removed = if outcome.removed > 0 then s"$assets removed" else "Nothing removed"
           dialogOutcomeResponse(
-            "<!doctype html>" + overview(id, outcome = Some(outcome)),
+            overview(id, outcome = Some(outcome)),
             ujson.Obj("message" -> s"$removed from $name: $kept", F.ASSETS_LEFT -> (outcome.removed > 0), F.KEPT -> outcome.kept)
           )
         else if outcome.removed > 0 then done(s"$assets removed from $name", haveAssetsLeft = true)
@@ -466,8 +466,8 @@ class ExternalFolderController extends BaseController:
         ))
       val state = historyStateIn(json)
       val shown = shownIn(json)
-      def again(notice: Option[String]): String =
-        "<!doctype html>" + historyDialog(state, notice = notice, opened = Some(ask.entryId))
+      def again(notice: Option[String]): Html =
+        historyDialog(state, notice = notice, opened = Some(ask.entryId))
       try
         // Before, as the purge of a deleted External folder with no asset deletes it at once. One whose row is gone already is
         // refused here, as Purge now would refuse it
@@ -535,14 +535,14 @@ class ExternalFolderController extends BaseController:
           catch
             case IllegalOperationException(C.Msg.Err.EXTERNAL_FOLDER_PURGED) =>
               historyDialog(state, notice = Some(C.Msg.Err.EXTERNAL_FOLDER_PURGED), opened = Some(entryId))
-        dialogFormValidationResponse("<!doctype html>" + again)
+        dialogFormValidationResponse(again)
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
         val restored = Restored(nameOf(stored), outcome, stored.isPaused)
         val again = historyDialog(state, restored = Some(restored), opened = Some(entryId))
         val detail = ujson.Obj("message" -> restored.message, F.ASSETS_LEFT -> false, F.ASSETS_CAME -> outcome.restored.nonEmpty)
-        dialogOutcomeResponse("<!doctype html>" + again, detail)
+        dialogOutcomeResponse(again, detail)
       catch
         case held: ValidationException if held.errors.nonEmpty =>
           val FC = FieldConst.ExternalFolder
@@ -681,7 +681,7 @@ class ExternalFolderController extends BaseController:
     try decision
     catch
       case IllegalOperationException(C.Msg.Err.EXTERNAL_HOLD_CHANGED) =>
-        dialogFormValidationResponse("<!doctype html>" + overview(id, notice = Some(CHANGED_SINCE)))
+        dialogFormValidationResponse(overview(id, notice = Some(CHANGED_SINCE)))
 
   /** Runs the write, or answers the form again with its errors */
   private def saving(form: Form)(write: => Response[String]): Response[String] =
@@ -690,6 +690,6 @@ class ExternalFolderController extends BaseController:
       case ex: ValidationException if ex.errors.nonEmpty =>
         val fieldErrors = ex.errors.toMap.map((key, error) => INPUT_OF_ERROR.getOrElse(key, key) -> error)
         logger.debug(s"External folder form refused: ${fieldErrors.keys.mkString(", ")}")
-        dialogFormValidationResponse("<!doctype html>" + rendered(form, fieldErrors))
+        dialogFormValidationResponse(rendered(form, fieldErrors))
 
   initialize()

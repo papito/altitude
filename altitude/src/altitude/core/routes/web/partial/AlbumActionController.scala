@@ -79,7 +79,7 @@ class AlbumActionController extends BaseController:
       val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
 
       def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-        val payload = "<!doctype html>" + htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
+        val payload = htmx.html.add_album_dialog(fieldErrors = errors, formJson = jsonIn)
         dialogFormValidationResponse(payload)
 
       try
@@ -102,7 +102,7 @@ class AlbumActionController extends BaseController:
       val albumId = fieldText(jsonIn, Api.Field.ID)
 
       def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-        val payload = "<!doctype html>" + htmx.html.rename_album_dialog(
+        val payload = htmx.html.rename_album_dialog(
           title = C.UI.RENAME_ALBUM_DIALOG_TITLE,
           fieldErrors = errors,
           formJson = jsonIn,
@@ -200,7 +200,7 @@ class AlbumActionController extends BaseController:
   private def respondToAdd(form: Map[String, String] => Html, albumField: String)(add: => Response[String]): Response[String] =
     def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
       logger.debug(s"Add to album validation failed for ${errors.keys.mkString(", ")}")
-      dialogFormValidationResponse("<!doctype html>" + form(errors))
+      dialogFormValidationResponse(form(errors))
 
     try add
     catch

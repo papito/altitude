@@ -325,7 +325,7 @@ class UserActionController extends BaseController:
       catch
         case ex: ValidationException =>
           dialogFormValidationResponse(
-            "<!doctype html>" + htmx.html.set_password_dialog(account, ex.errors.getOrElse(FieldConst.User.PASSWORD, ex.message)))
+            htmx.html.set_password_dialog(account, ex.errors.getOrElse(FieldConst.User.PASSWORD, ex.message)))
     }
 
   @requireLogin()
@@ -382,7 +382,7 @@ class UserActionController extends BaseController:
     def again(errors: Map[String, String]): Response[String] =
       val fieldErrors = errors.map((key, error) => FIELD_OF_ERROR.getOrElse(key, key) -> error)
       logger.debug(s"Account form refused: ${fieldErrors.keys.mkString(", ")}")
-      dialogFormValidationResponse("<!doctype html>" + htmx.html.account_form(form, ceiling, fieldErrors))
+      dialogFormValidationResponse(htmx.html.account_form(form, ceiling, fieldErrors))
 
     val adding = form.accountId.isEmpty
     val formErrors =

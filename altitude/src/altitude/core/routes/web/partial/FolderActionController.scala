@@ -98,7 +98,7 @@ class FolderActionController extends BaseController:
         case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
         case Left(errors) =>
           logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
-          val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
+          val payload = htmx.html.add_folder_dialog(
             fieldErrors = errors,
             formJson = form,
             // The form names its parent, but for a request that no page made
@@ -118,7 +118,7 @@ class FolderActionController extends BaseController:
       val folderId = fieldText(jsonIn, Api.Field.ID)
 
       def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-        val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
+        val payload = htmx.html.rename_folder_dialog(
           title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
           fieldErrors = errors,
           formJson = jsonIn,

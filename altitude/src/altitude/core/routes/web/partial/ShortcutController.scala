@@ -47,7 +47,7 @@ class ShortcutController extends BaseController:
       catch
         case ex: ValidationException =>
           dialogFormValidationResponse(
-            "<!doctype html>" + htmx.html
+            htmx.html
               .change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(ex.message)))
     }
 

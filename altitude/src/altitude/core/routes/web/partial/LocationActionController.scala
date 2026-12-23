@@ -325,7 +325,7 @@ class LocationActionController extends BaseController:
 
   private def invalid(render: Map[String, String] => Html, errors: Map[String, String]): Response[String] =
     logger.debug(s"Location dialog validation failed for ${errors.keys.mkString(", ")}")
-    dialogFormValidationResponse("<!doctype html>" + render(errors))
+    dialogFormValidationResponse(render(errors))
 
   /**
    * Forms submit strings; API callers may use JSON numbers for the pin, and an empty or null optional field means no Category.
