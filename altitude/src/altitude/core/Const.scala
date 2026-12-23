@@ -68,6 +68,8 @@ object Const:
     val DISPLAY_LONG_EDGE = 3840
     // WebP quality on the encoder's 0–100 scale.
     val DISPLAY_WEBP_QUALITY = 90
+    // JPEG quality, on the encoder's 0–100 scale, of an edited photo in an Export
+    val EXPORT_JPEG_QUALITY = 95
     // An Edit's render is queued this long after its last save; each save restarts the wait
     val RENDER_DEBOUNCE_MS = 1500
 
