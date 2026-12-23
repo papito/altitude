@@ -3,8 +3,8 @@ import { dropzoneListeners } from "./helpers.js"
 
 /**
  * Album rows accept a thumbnail; one among the selected carries the whole selection (`startBatchOp`
- * decides, from its event's listener). A drop adds the assets to the album without moving them, so the grid
- * stays as it is. Albums are not draggable: a flat list has nowhere to move.
+ * decides, called by the listener of the drop's event). A drop adds the assets to the album without moving
+ * them, so the grid stays as it is. Albums are not draggable: a flat list has nowhere to move.
  */
 export function bindAlbumDragDrop({ dispatch }) {
     interact("#albumList .dropzone").dropzone({

@@ -154,10 +154,10 @@ export function registerAssetListeners(app) {
 
     /**
      * What follows an op that a dialog confirmed, by what its detail says the op was of. The assets left the results it was
-     * confirmed over: picked ones (`assetIds`, a purge's and a restore's alone), with one the server left out, which had left the
-     * Trash already, or everything `search` matched. A restore says how many it left in the Trash (`duplicates`) and not which, as
-     * the header it answers in cannot hold thousands of IDs. The folder a move took any of a search to (`targetId`) is kept as a
-     * Recent destination.
+     * confirmed over: the picked ones (`assetIds`, a purge's and a restore's alone), including any that the server left out
+     * because it had left the Trash already, or everything `search` matched. A restore says how many it left in the Trash
+     * (`duplicates`) and not which, as the header it answers in cannot hold thousands of IDs. The folder to which a move took
+     * any of a search's assets (`targetId`) is kept as a Recent destination.
      */
     function followUp({ op, assetIds, search, targetId, taken, duplicates }) {
         if (op === Const.batchOps.move) {

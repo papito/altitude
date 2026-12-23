@@ -10,7 +10,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * show, the TODO and Location rows of the cells, and the counts. A caller says what it knows of the change and
  * nothing of the updates:
  *
- * - `assetIds`: the assets the change names, without those its answer names as left where they were
+ * - `assetIds`: the assets the change names, minus those its answer says were left where they were
  * - `search`: the search whose every match the change took (`dialogSubject`)
  * - neither: the change does not say which assets it touched
  * - `left`: the assets left the displayed results, or may have
@@ -18,22 +18,23 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - `came`: assets came back to the Library, and the change does not say which
  * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed
  *
- * | The change says                           | The Selection                      | The grid              | Rows read again     |
- * |-------------------------------------------|------------------------------------|-----------------------|---------------------|
- * | `assetIds`                                | Those are unpicked (`unpickTaken`) | Stays                 | Theirs              |
- * | `assetIds`, `left`                        | The same                           | Their cells leave     | Theirs, so none     |
- * | `assetIds`, `left`, `stayed`              | Those are unpicked                 | Kept where possible   |                     |
- * | `search`                                  | The all state made over it ends    | Stays                 | Every loaded cell's |
- * | `search`, `left`, the same search on show | Goes at once                       | The search runs again | None                |
- * | `search`, `left`, another search on show  |                                    | Kept where possible   |                     |
- * | Nothing                                   | Stays                              | Stays                 | Every loaded cell's |
- * | `left`                                    | Goes at once                       | The search runs again | None                |
- * | `came`, without `left`                    |                                    | Kept where possible   |                     |
+ * | The change says                           | The Selection                      | The grid              | Rows read again              |
+ * |-------------------------------------------|------------------------------------|-----------------------|------------------------------|
+ * | `assetIds`                                | Those are unpicked (`unpickTaken`) | Stays                 | Theirs                       |
+ * | `assetIds`, `left`                        | The same                           | Their cells leave     | None: no cell is left        |
+ * | `assetIds`, `left`, `stayed`              | Those are unpicked                 | Kept where possible   | Every loaded cell's, or none |
+ * | `search`                                  | The all state made over it ends    | Stays                 | Every loaded cell's          |
+ * | `search`, `left`, the same search on show | Goes at once                       | The search runs again | None                         |
+ * | `search`, `left`, another search on show  | Kept where possible                | Kept where possible   | Every loaded cell's, or none |
+ * | Nothing                                   | Stays                              | Stays                 | Every loaded cell's          |
+ * | `left`                                    | Goes at once                       | The search runs again | None                         |
+ * | `came`, without `left`                    | Kept where possible                | Kept where possible   | Every loaded cell's, or none |
  *
  * - **Kept where possible.** The grid holds cells of assets that are gone, or lacks some that came, and nothing says
  *   which. With something selected and no search out, the Selection and the grid stay and every loaded cell's rows are
- *   read again: a change has no time limit, so the user has selected it since, and a search would clear it. Otherwise
- *   the search runs again, as for `left` alone: one that is out clears the Selection as it lands anyway.
+ *   read again: a change has no time limit, so what is selected may have been picked since, and a search would clear
+ *   it. Otherwise the search runs again, as for `left` alone: a search that is already out clears the Selection as it
+ *   lands anyway.
  * - **The search runs again** as `searchAgain` has it, and the Selection goes first: until the new results land it
  *   would stand over the old cells, and a second Batch op could be started from it. No row is read, as the search
  *   renders every cell anew.

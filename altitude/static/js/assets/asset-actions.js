@@ -215,8 +215,8 @@ export function createAssetActions({ context, afterChange }) {
 
     /**
      * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
-     * message, the folder kept as a Recent destination and put on the assets' cells, and what follows any
-     * change to assets, which have left the grid or not (`moveLeavesView`). The caller leaves out those
+     * message, the folder kept as a Recent destination and put on the assets' cells, and `afterChange`,
+     * told whether the assets left the grid (`moveLeavesView`). The caller leaves out those
      * it knows the server left where they were. `folderPath` holds the IDs of the folders from the root folder's
      * down to the destination's, fixed as the folder was chosen, but for the ID of one added with the move, which
      * its answer gives, and the destination's alone where the explorer does not list it. What the grid shows is

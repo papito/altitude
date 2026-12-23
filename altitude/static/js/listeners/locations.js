@@ -73,8 +73,8 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets lose it, and which they were is not known here. Before the list's reload, for
-            // which the Location counts' read stands down
+            // Its assets lose it, and which they were is not known here. Called before the list's reload,
+            // for which the Location counts' read stands down
             app.afterChange({ only: LOCATIONS })
 
             await reloadLocationList(repoId())

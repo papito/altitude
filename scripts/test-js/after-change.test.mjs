@@ -73,7 +73,7 @@ const selected = () => ({
     isAll: selection().isAll,
 })
 
-/** What is selected as a change is told of: nothing, A and B with C picked since, or everything */
+/** What is selected when `afterChange` is told of a change: nothing, A and B with C picked since, or everything */
 const SELECTIONS = {
     nothing: () => {},
     picks: () => ["A", "B", "C"].forEach((id) => selection().select(id)),
@@ -99,7 +99,8 @@ const EVERY_ROW = [
 /**
  * Each change with what follows it: what it `leaves` of the Selection, the `rows` read again, the `counts` asked for,
  * and whether it `removes` the cells of A and B. `searches` names the Selections under which the displayed search runs
- * again: the Selection is then cleared, and no row is read. `isOut` says that a search is out as the change is told of.
+ * again: the Selection is then cleared, and no row is read. `isOut` says that a search is out when `afterChange` is told
+ * of the change.
  */
 const CHANGES = [
     {

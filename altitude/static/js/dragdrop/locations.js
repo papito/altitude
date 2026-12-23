@@ -3,8 +3,9 @@ import { dropzoneListeners } from "./helpers.js"
 
 /**
  * Location rows accept a thumbnail; one among the selected carries the whole selection (`startBatchOp`
- * decides, from its event's listener). A drop adds the assets to the Location without moving them, so the
- * grid stays as it is. Category rows hold no assets and take no drops; no row is draggable.
+ * decides, called by the listener of the drop's event). A drop adds the assets to the Location without
+ * moving them, so the grid stays as it is. Category rows hold no assets and take no drops; no row is
+ * draggable.
  */
 export function bindLocationDragDrop({ dispatch }) {
     interact("#locationList .dropzone").dropzone({

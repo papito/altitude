@@ -235,10 +235,10 @@ One listener of `js/listeners/assets.js` ends every op the shared dialog confirm
 dialog. Both report the server's numbers, which can differ from the one stated, in the words of the same action on
 picked assets. None taken, or any left behind, is a warning.
 
-Both then hand `afterChange` (`js/assets/after-change.js`) what the detail says the op was of, the `assetIds` or the
-`search`, as assets that `left`, with the number that a restore left in the Trash as `stayed`. A move of picked assets
-goes through `assetsMoved`, as after a drop, which says whether they left. The module's head comment has what follows
-each: the cells, the Selection, the search and the counts.
+Both then pass `afterChange` (`js/assets/after-change.js`) the op's subject from the detail, the `assetIds` or the
+`search`, marked as `left`, and the number that a restore left in the Trash as `stayed`. A move of picked assets goes
+through `assetsMoved`, as it does after a drop, and that function says whether they left. The module's head comment has
+what follows each: the cells, the Selection, the search and the counts.
 
 - **The External assets a move by the dialog left are told by their cells** (`isExternalAsset`), since its answer has
   only their number. A drop's answer names them (**Nav refresh**, `docs/ui/pages.md`).
