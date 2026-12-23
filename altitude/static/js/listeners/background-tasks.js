@@ -31,9 +31,10 @@ export function registerBackgroundTaskListeners() {
         )
     })
 
-    onFeed("htmx:ws:close", () => {
-        // `hx-ws` itself closes the socket of a hidden tab, which needs the last message to tell the outcome on return
-        if (!document.hidden) {
+    onFeed("htmx:ws:close", ({ detail }) => {
+        // `hx-ws` itself closes the socket of a hidden tab, which needs the last message to tell the outcome on return.
+        // That close (1000) can arrive after the return
+        if (!document.hidden && detail.code !== 1000) {
             Alpine.store(Const.state.backgroundTasks).forget()
         }
     })

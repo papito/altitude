@@ -300,8 +300,10 @@ Swaps:
 - It connects again after a close with 1013 (the account has changed), and not after one with 1008 (its sessions were
   revoked). After a change of its own password the page swaps the element for a copy, which connects
   (`js/listeners/account.js`).
-- The socket is closed while the tab is hidden, so `htmx:ws:close` means a lost connection only in a visible tab. When
-  it reopens, the Import page reads its history again, and the progress feed sends its whole state.
+- `hx-ws` closes the socket of a hidden tab. That close has the code 1000 and can arrive after the tab's return, so
+  `htmx:ws:close` means a lost connection only in a visible tab and with another code. The `htmx-config` meta adds 1000
+  to the codes after which `hx-ws` connects again. When the socket reopens, the Import page reads its history again, and
+  the progress feed sends its whole state.
 
 ## Selection
 
