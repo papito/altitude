@@ -213,7 +213,7 @@ there. None is picked there, by hand or for them. When it goes, they take the be
   transaction of its own, as the recycle or removal wrote these people's counts (**A transaction writes a row once**,
   `docs/concurrency.md`). Each move is kept in `recoverable_cover`. They come back once the asset's way out of the
   Trash, return or Restore has committed, again in a transaction of its own, where the Person still has the cover they
-  were given, or none (`LibraryService.rejoinEverything`, **The covers** in `docs/external-recovery.md`). Then each
+  were given, or none (`LiveAssets.rejoin`, **The covers** in `docs/external-recovery.md`). Then each
   Person with a Face on those assets and no cover takes their best Face, as one whose Faces were all in the Trash has
   none (`PersonService.restoreCovers`). A failure or a crash between leaves the covers where they were, and the purge
   queue moves any that it finds.

@@ -5,10 +5,12 @@ must keep to, how any of them runs on everything a search matches, as a Batch op
 folders go for good. Read it before you change or add an operation on assets, a stat, a step of the purge, or a dialog
 or route of a Batch op.
 
-The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), the routes of
-the Batch ops in [BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), and
-the reader of their forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page
-does is in `docs/ui/batch-ops.md`.
+The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), and the steps
+they share as assets leave the live ones or come back are in
+[LiveAssets.scala](../altitude/src/altitude/core/service/LiveAssets.scala). The routes of the Batch ops are in
+[BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), and the reader of their
+forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page does is in
+`docs/ui/batch-ops.md`.
 
 ## Do
 
@@ -39,12 +41,11 @@ How an operation writes:
 - **Write the stats through `StatsService.transition` alone**, in the operation's own transaction, from those rows.
 - **Write sets, never asset by asset.** A search can match a whole Library, and as long as the statements run the
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
-  restore's statements grow with its assets.
-- **Take an asset out of the Trash only by way of `leavingTheTrash`**, under the tree's turn, write it inside
-  `refusingAContentImportedMeanwhile`, and give it back its Faces, memberships and covers (`rejoinEverything`), as a
-  membership left kept can refuse its next recycle (`recoverable_membership_02`, `_03`). A Library holds one live copy
-  of a content (the index `asset_01`), so a duplicate of a live asset stays in the Trash and is named in the answer,
-  while the rest go on.
+  restore's statements grow with its assets, and `LiveAssetsTests` once those that a way out or back runs in its
+  transaction do, where a file brings back one asset a call.
+- **Take an asset out of the live ones only through `LiveAssets.leave`**, on the rows the operation locked.
+- **Bring an asset back among the live ones only through `LiveAssets.rejoin`**, on rows locked under the tree's turn: a
+  duplicate of a live asset stays as it is and is named in the answer.
 - **Hand assets to the purge queue only after the transaction that marked them has committed**, the outermost one
   (`afterCommit`, as `purgeMarked` does): the last step deletes only a row that it finds marked, and on PostgreSQL a
   marking not yet committed is not found. Over a whole search that is with the answer of `onMatching`, never in the

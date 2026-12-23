@@ -4,7 +4,6 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.LoggedLine
 import altitude.test.StatementCall
-import altitude.test.TestContext
 import altitude.test.TestVideos
 import java.nio.file.Files
 import java.nio.file.Path
@@ -17,6 +16,7 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.ContentImportedMeanwhileException
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.RequestContext
@@ -507,54 +507,35 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A returning asset omits deleted albums and does not overwrite covers changed since removal") {
+  test("A return blocked by a live duplicate creates no folder") {
 
     /**
      * Setup:
      *
-     * An External folder with three images, beside images that stay. The first is in two albums and at a Location, and has a Face
-     * of each of two people, whose cover each is. Each has a Face on the second image too, and the second person one on the
-     * third. The first file is deleted, and scans remove its asset, which moves each cover to another Face of theirs. Meanwhile
-     * one of the albums is deleted, and the second person is given their other Face as cover. Then the file comes back.
+     * An External folder with an image beside images that stay. The image's file is deleted and scans remove its asset. An asset
+     * of the same content is then imported. In one transaction, as a scan's return runs, the asset is locked as a Recoverable
+     * asset and asked to come back with a file in a directory that no folder mirrors yet.
      *
      * Assertions:
      *
-     * The asset is back in the album that is left and at the Location. The first person has their cover on it again, and the
-     * second keeps the one they were given meanwhile. Nothing of what the removal kept is left.
+     * The return is refused because its content was imported meanwhile. The asset stays a Recoverable asset as its removal left
+     * it, and no folder mirrors the directory.
      */
-    val files = (1 to 3).map(n => s"$n.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(40 + n)).toMap
-    val (dir, archive) = indexed(files)
-    val List(first, second, third) = List("1.png", "2.png", "3.png").map(assetAt(archive, _)): @unchecked
-    val id = first.persistedId
-    val (kept, deleted) = (
-      testApp.service.album.addAssetsToNewAlbum(s"Kept ${UUID.randomUUID}", Set(id))._1,
-      testApp.service.album.addAssetsToNewAlbum(s"Deleted ${UUID.randomUUID}", Set(id))._1)
-    val location = testApp.service.location.addLocation(s"Place ${UUID.randomUUID}", 1, 2)
-    testApp.service.location.addAssets(location.persistedId, Set(id))
-    val List(left, changed) = List.fill(2)(people.addPerson(Person())): @unchecked
-    val List((leftCover, _), (changedCover, onSecond)) = List(left, changed).zipWithIndex.map {
-      (person, n) =>
-        testContext.addTestFace(person, first, TestContext.unitVector(n)) ->
-          testContext.addTestFace(person, second, TestContext.unitVector(n + 10))
-    }: @unchecked
-    val onThird = testContext.addTestFace(changed, third, TestContext.unitVector(20))
-    // Once each has all their Faces, as a Face added may become the cover
-    for ((person, cover) <- List(left -> leftCover, changed -> changedCover))
-      people.setFaceAsCover(person.persistedId, cover.persistedId)
-    def coverOf(person: Person) = people.getById(person.persistedId).coverFaceId
+    val png = IntegrationTestUtil.generateRandomImagBytesBgr(44)
+    val (_, archive, ids) = removedFrom(Map("1.png" -> png), Set("1.png"))
+    val id = ids("1.png")
+    val kept = keptOf(id)
+    testContext.insertAsset(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(png)))
 
-    removed(dir, archive, Set("1.png"))
-    coversMovedOf(left, changed).map(_._2) shouldBe Set(leftCover.persistedId, changedCover.persistedId)
-    val chosen = List(onSecond, onThird).filterNot(face => coverOf(changed) == face.id).head
-    people.setFaceAsCover(changed.persistedId, chosen.persistedId)
-    testApp.service.album.deleteById(deleted.persistedId)
-    written(dir, "1.png", files("1.png"))
-    scanTwice(archive) shouldBe ScanResult.Scanned(0)
+    intercept[ContentImportedMeanwhileException] {
+      testApp.txManager.withTransaction {
+        testApp.service.folder.lockTree()
+        val asset = assets.lockRecoverable(id).get
+        testApp.service.library.returnExternalAsset(asset, archive, "new/1.png", Set(List("new")))
+      }
+    }
 
-    testApp.service.album.getAlbumsOfAsset(id).map(_.persistedId) shouldBe List(kept.persistedId)
-    testApp.service.location.getLocationsOfAsset(id).map(_.persistedId) shouldBe List(location.persistedId)
-    (coverOf(left), coverOf(changed)) shouldBe (leftCover.id, chosen.id)
-    (keptOf(id), coversMovedOf(left, changed)) shouldBe (Kept(isRecoverable = false, None, Set()), Set())
+    (keptOf(id), mirroredFolders(archive)) shouldBe (kept, Set("stay"))
   }
 
   test("Returning an asset queues its pending Edit render without waiting for another scan") {

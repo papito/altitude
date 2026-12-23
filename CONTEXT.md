@@ -163,6 +163,14 @@ Coming back is no Import.
 _Avoid_: Waiting, Parked, Kept (said of files that a scan still remembers),
 Soft-deleted, Pending purge.
 
+**Live asset**:
+An asset that is neither in the Trash, nor a Recoverable asset, nor being
+purged. Only a live asset is in albums and Locations and counts for the people
+on it. A cover belongs on a Face on a live asset. A failed reassignment can
+leave the old cover in place. No two live assets of a Library have the same
+content.
+_Avoid_: Active asset, Visible asset.
+
 **External folder history**:
 An Admin's record of what became of a Library's External folders and their
 files, and why: removals with every file, Removal holds, path edits, pauses,

@@ -227,7 +227,13 @@ import altitude.core.util.Sha256
       // How many statements it runs, and how many of them write rows of assets
       def statementsOf(removable: (ExternalFolder, Set[String])): (Int, Int) = testApp.txManager.withTransaction {
         val (archive, ids) = removable
-        val calls = StatementCall.during(remove(archive, ids) shouldBe ids.size).filter(_.isRun)
+        // The covers move once this transaction has committed, so the move is run here to be counted
+        val calls = StatementCall
+          .during {
+            remove(archive, ids) shouldBe ids.size
+            testApp.service.person.moveCoversOffRecoverable(ids): Unit
+          }
+          .filter(_.isRun)
         (calls.size, calls.count(_.sql.matches("(?s).*UPDATE asset\\s.*")))
       }
 

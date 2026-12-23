@@ -275,49 +275,33 @@ import altitude.core.util.Util
     }
   }
 
-  test("After removal commits, cover reassignment can fail without reversing the removal") {
+  test("A removal inside a caller's transaction moves covers only after that transaction commits") {
 
     /**
      * Setup:
      *
-     * External folders with three assets each. A Person has a Face on one of them, which is their cover, and one on another, and
-     * the file of the first is deleted. Two scans remove its asset, while the database allows or refuses the change of the
-     * Person's cover.
+     * An External folder with three assets. A Person has their cover on a Face of the first and another Face on the second. The
+     * first asset is removed inside a transaction that the caller opened.
      *
      * Assertions:
      *
-     * Where the cover can move, the Person has their other Face as cover once the removal is done, and the move is kept. Where it
-     * cannot, the removal still stands: the asset is a Recoverable asset with a row of where its file was, and the Person no
-     * longer counts it, while their cover stays on its Face and no move is kept. That is logged at ERROR.
+     * Inside the caller's transaction the Person's cover is still on the first asset's Face and no move is kept. Once that
+     * transaction has committed, their cover is their other Face and the move is kept.
      */
-    for (isRefused <- List(false, true)) withClue(s"refused: $isRefused: ") {
-      val dir = directory()
-      val archive = withImages(dir, numbered(1 to 3))
-      val List(asset, other) = numbered(1 to 2).map(assetAt(archive, _)).toList: @unchecked
-      val person = people.addPerson(Person())
-      val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
-      val otherFace = testContext.addTestFace(person, other, TestContext.unitVector(2))
-      people.setFaceAsCover(person.persistedId, cover.persistedId)
-      Files.delete(dir.resolve("1.png"))
-      scanAndSettle(archive)
+    val archive = withImages(directory(), numbered(1 to 3))
+    val List(asset, other) = numbered(1 to 2).map(assetAt(archive, _)).toList: @unchecked
+    val person = people.addPerson(Person())
+    val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
+    val otherFace = testContext.addTestFace(person, other, TestContext.unitVector(2))
+    people.setFaceAsCover(person.persistedId, cover.persistedId)
+    def coverAndMoves = (people.getById(person.persistedId).coverFaceId, coversMovedOf(person))
 
-      val letGo = if (isRefused) refuse("UPDATE OF cover_face_id", "person", person.persistedId) else () => ()
-      val lines =
-        try LoggedLine.during(scanAndSettle(archive))
-        finally letGo()
-      keptOf(asset.persistedId).place.map(_._2) shouldBe Some("1.png")
-      keptOf(asset.persistedId).isRecoverable shouldBe true
-      val stored = people.getById(person.persistedId)
-      stored.numOfFaces shouldBe 1
-      val moved = coversMovedOf(person)
-      if (isRefused) {
-        (stored.coverFaceId, moved) shouldBe (cover.id, Set())
-        lines.exists(line => line.level == Level.ERROR && line.message.contains("covers")) shouldBe true
-      } else {
-        (stored.coverFaceId, moved) shouldBe (otherFace.id, Set((person.persistedId, cover.persistedId, otherFace.id)))
-        lines.filter(_.level == Level.ERROR) shouldBe empty
-      }
+    testApp.txManager.withTransaction {
+      library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+      coverAndMoves shouldBe (cover.id, Set())
     }
+
+    coverAndMoves shouldBe (otherFace.id, Set((person.persistedId, cover.persistedId, otherFace.id)))
   }
 
   test("Removal gives affected People their best remaining Face or no cover and preserves live assets' covers") {

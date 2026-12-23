@@ -69,12 +69,6 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       if existing.nonEmpty then Some(existing.records.head) else None
     }
 
-  /** Into the trash stamped with when the recycle ran, or with none out of it (`AssetDao.setRecycled`) */
-  def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Unit =
-    txManager.withTransaction {
-      dao.setRecycled(assetIds, recycledAt): Unit
-    }
-
   /** Into the folder and out of the trash, without a recycle stamp (`AssetDao.moveTo`); how many rows changed */
   def moveTo(assetIds: Set[String], folderId: String): Int =
     txManager.withTransaction {

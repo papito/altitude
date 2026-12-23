@@ -2,7 +2,6 @@ package altitude.core.service
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.sql.SQLException
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import org.apache.pekko.NotUsed
@@ -18,13 +17,13 @@ import scala.util.control.NonFatal
 
 import altitude.core.{ Const => _, _ }
 import altitude.core.ImportDestinationException.Why
-import altitude.core.dao.AssetDao
-import altitude.core.dao.PersonDao
-import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models._
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
+import altitude.core.service.LiveAssets.Leaving
+import altitude.core.service.LiveAssets.Rejoined
+import altitude.core.service.LiveAssets.Rejoining
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
 import altitude.core.util.GroupedSearchResult
@@ -63,6 +62,7 @@ object LibraryService:
 class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
+  private val liveAssets = LiveAssets(app)
 
   def checkMediaType(asset: Asset): Unit = if !isSupported(asset) then throw UnsupportedMediaTypeException(asset)
 
@@ -408,11 +408,11 @@ class LibraryService(val app: Altitude):
     }
 
   /**
-   * Restores recycled assets in one transaction, back into the albums and Locations they left that are still there, and with the
-   * covers moved off their Faces ([[rejoinEverything]]). An asset whose content is live again (imported anew since) stays in the
-   * Trash, its memberships and covers still kept aside, and is reported ([[leavingTheTrash]]); any other failure restores
-   * nothing. A live or purge-marked asset is ignored, but a Recoverable asset is not found, as no read by ID finds one. Restoring
-   * takes what recycling would, checked after the read, so another repository's asset is not found rather than refused.
+   * Restores recycled assets in one transaction: the assets back among the live ones ([[LiveAssets.rejoin]]), then their folders.
+   * An asset whose content is live again (imported anew since) stays in the Trash, its memberships and covers still kept aside,
+   * and is reported; any other failure restores nothing. A live or purge-marked asset is ignored, but a Recoverable asset is not
+   * found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so another repository's
+   * asset is not found rather than refused.
    */
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
@@ -425,16 +425,9 @@ class LibraryService(val app: Altitude):
       requireAssets(assetIds -- recycled.map(_.persistedId))
       AssetRules.requireRestore(recycled)
 
-      val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
-      val restoredIds = restored.map(_.persistedId).toSet
-
-      if restored.nonEmpty then
-        refusingAContentImportedMeanwhile(app.service.asset.setRecycled(restoredIds, None))
-        restoreFoldersOf(restored)
-        app.service.stats.transition(before = restored, after = restored.map(_.copy(isRecycled = false)))
-        rejoinEverything(restoredIds)
-
-      RestoreResult(restored = restoredIds, duplicates = duplicates.map(_.persistedId).toSet)
+      val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrash)
+      restoreFoldersOf(back)
+      RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet)
     }
 
     logger.debug(s"Restored ${result.restored.size} assets; ${result.duplicates.size} left in the trash as duplicates")
@@ -443,39 +436,6 @@ class LibraryService(val app: Altitude):
   /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs ([[onMatching]]) */
   def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
     onMatching("Restore", query, description)(restoreRecycledAssets).counts
-
-  /** The recycled assets of a restore or a move that leave the Trash, and the `duplicates` that stay */
-  private case class TrashExit(leaving: List[Asset], duplicates: List[Asset])
-
-  /**
-   * Which recycled assets may leave the Trash: `asset_01` allows one live copy of a content, so an asset stays when its content
-   * is live (imported anew since it was recycled) or leaves earlier in the same operation, whose rows are in ID order. The live
-   * contents are read in one statement. Reads only: the caller writes the assets that leave, under the tree's turn, which every
-   * restore and move takes first, so a second operation reads what the first left live.
-   */
-  private def leavingTheTrash(recycled: List[Asset]): TrashExit =
-    val live = app.service.asset.liveChecksums(recycled.map(_.checksum).toSet)
-    val (leaving, duplicates, _) = recycled.foldLeft((List.empty[Asset], List.empty[Asset], live)) {
-      case ((leaving, duplicates, taken), asset) =>
-        if taken.contains(asset.checksum) then
-          logger.debug(s"Leaving asset [${asset.persistedId}] in the trash: an asset with the same content is live")
-          (leaving, asset :: duplicates, taken)
-        else (asset :: leaving, duplicates, taken + asset.checksum)
-    }
-    TrashExit(leaving.reverse, duplicates.reverse)
-
-  /**
-   * Writes assets out of the Trash. An import is the one writer of a content that takes no turn with them: on PostgreSQL its row,
-   * inserted but not committed when [[leavingTheTrash]] read the live contents, makes the write fail on `asset_01` once it
-   * commits. The operation is then refused whole, as one to try again, which then leaves that asset in the Trash. (On SQLite the
-   * one write connection serializes the two.)
-   */
-  private def refusingAContentImportedMeanwhile[T](write: => T): T =
-    try write
-    catch
-      case ex: SQLException if BaseDao.violates(ex, AssetDao.LIVE_CHECKSUM_INDEX) =>
-        logger.info(s"An asset with the content of one leaving the trash was imported meanwhile: ${ex.getMessage}")
-        throw IllegalOperationException(altitude.core.Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
 
   /** Fails with NotFoundException when an ID is no asset of the context repository, a Recoverable asset's included */
   private def requireAssets(assetIds: Set[String]): Unit =
@@ -507,15 +467,14 @@ class LibraryService(val app: Altitude):
    * Moves assets into a folder, taking them out of the Trash. A triaged asset stays in Triage and in its Sequence: only
    * [[sortAssets]] takes an asset out of Triage. A Triaged folder that is given a sorted asset, one out of the Trash included,
    * enters Browse with every folder above it (`FolderService.enterBrowse`); triaged assets alone leave it triaged. An asset moved
-   * out of the Trash is restored, taking what recycling it would and going back in its albums and Locations still there; as in
-   * [[restoreRecycledAssets]], one whose content is live again stays in the Trash and is reported among the `duplicates`, and the
-   * rest move ([[leavingTheTrash]]). An External asset stays in its folder, which mirrors the directory its file is in, and is
-   * named as left; only [[placeExternalAssets]] puts one elsewhere. A destination in the Trash, as a stale folder picker may
-   * still offer one, or of an External folder is refused (`IllegalOperationException`, `FolderService.requireDestination`). It
-   * takes the tree's turn first, as a restore and a folder delete do, so of two restores or moves of copies of one content the
-   * second sees the first's, and a delete of the destination at the same time is seen done. Answers the destination, read whether
-   * or not there is anything to move, the assets it moved, of the recycled ones which it restored and which stayed, and the
-   * External ones it left.
+   * out of the Trash is restored, taking what recycling it would and coming back among the live ones ([[LiveAssets.rejoin]]); as
+   * in [[restoreRecycledAssets]], one whose content is live again stays in the Trash and is reported among the `duplicates`, and
+   * the rest move. An External asset stays in its folder, which mirrors the directory its file is in, and is named as left; only
+   * [[placeExternalAssets]] puts one elsewhere. A destination in the Trash, as a stale folder picker may still offer one, or of
+   * an External folder is refused (`IllegalOperationException`, `FolderService.requireDestination`). It takes the tree's turn
+   * first, as a restore and a folder delete do, so of two restores or moves of copies of one content the second sees the first's,
+   * and a delete of the destination at the same time is seen done. Answers the destination, read whether or not there is anything
+   * to move, the assets it moved, of the recycled ones which it restored and which stayed, and the External ones it left.
    *
    * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
    * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
@@ -531,27 +490,20 @@ class LibraryService(val app: Altitude):
       val destination = app.service.folder.requireDestination(destFolderId)
       val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRestore(recycled)
-      val TrashExit(restored, duplicates) = leavingTheTrash(recycled)
-      val assetsToMove = live ++ restored
 
-      logger.debug(s"Moving assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}, ${assetsToMove.length} to move")
-      if assetsToMove.nonEmpty then
-        // Out of the trash, if it came from there, in one write of each row
-        refusingAContentImportedMeanwhile(app.service.asset.moveTo(assetsToMove.map(_.persistedId).toSet, destFolderId))
+      // Each row is written once: a live one here, which stays in its stat, and one in the Trash by `rejoin`
+      if live.nonEmpty then app.service.asset.moveTo(live.map(_.persistedId).toSet, destFolderId): Unit
+      val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrashInto(destFolderId))
+      val moved = live ++ back
+      logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId], of those asked: ${Util.inBrief(assetIds)}")
 
-        // A recycled asset counts as recycled even when it was recycled from triage and keeps its triage flag; out of the trash it
-        // counts in Triage again, and an asset moved from one folder to another stays sorted
-        app.service.stats.transition(before = assetsToMove, after = assetsToMove.map(_.copy(isRecycled = false)))
-
-        if restored.nonEmpty then rejoinEverything(restored.map(_.persistedId).toSet)
-
-        // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
-        if destination.isTriaged && assetsToMove.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
+      // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
+      if destination.isTriaged && moved.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
 
       MoveResult(
         destination = destination,
-        moved = assetsToMove.map(_.persistedId).toSet,
-        fromTrash = RestoreResult(restored = restored.map(_.persistedId).toSet, duplicates = duplicates.map(_.persistedId).toSet),
+        moved = moved.map(_.persistedId).toSet,
+        fromTrash = RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet),
         external = app.service.asset.getExternalIds(assetIds)
       )
     }
@@ -714,11 +666,8 @@ class LibraryService(val app: Altitude):
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
-   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left.
-   *
-   * Once the outermost transaction has committed, the covers move off the Faces of the recycled assets, each move kept for their
-   * way out of the Trash to give back (`PersonService.moveCoversOffInTrash`). A failure there leaves the recycle as it is, and
-   * the covers on those Faces.
+   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. All else that leaving the live
+   * assets takes, the move of their covers included, is in [[LiveAssets.leave]].
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
     txManager.withTransaction {
@@ -731,52 +680,9 @@ class LibraryService(val app: Altitude):
       else
         // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
         val recycledAt = Util.utcNow
-        val recycledIds = assetsToRecycle.map(_.persistedId).toSet
-        app.service.asset.setRecycled(recycledIds, Some(recycledAt))
-
-        // Only the assets not already in the recycle bin are counted and lose their faces
-        app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
-        leaveEverything(recycledIds)
-        txManager.afterCommit(moveCoversOffInTrash(recycledIds))
-        RecycleResult(recycledIds, Some(recycledAt.toLocalDateTime), external)
+        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt))
+        RecycleResult(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt.toLocalDateTime), external)
     }
-
-  // The covers off the Faces of assets whose recycle has committed, which stands whatever becomes of this
-  private def moveCoversOffInTrash(assetIds: Set[String]): Unit =
-    try app.service.person.moveCoversOffInTrash(assetIds): Unit
-    catch
-      case NonFatal(failure) =>
-        logger.warn(
-          s"Cannot move the covers off the Faces of assets in the Trash, recycled all the same: ${Util.inBrief(assetIds)}",
-          failure)
-
-  /**
-   * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
-   * alone: their Faces leave the counts of their people, and the assets every album and Location. Those memberships are kept
-   * aside first (`AssetDao.keepMemberships`) for [[rejoinEverything]] to put back.
-   */
-  private def leaveEverything(assetIds: Set[String]): Unit =
-    app.service.person.recycleFacesForAssets(assetIds)
-    val kept = app.DAO.asset.keepMemberships(assetIds)
-    logger.debug(
-      s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving for the Trash or as Recoverable assets")
-    app.service.album.removeAssetsFromAllAlbums(assetIds)
-    app.service.location.removeAssetsFromAllLocations(assetIds)
-
-  /**
-   * Has assets that the caller has written out of the Trash, or back from being Recoverable assets, take back what
-   * [[leaveEverything]] and the move of their covers took: their Faces the counts of their people, the albums and Locations kept
-   * aside for them, those still there, and the covers moved off their Faces, given back once the outermost transaction has
-   * committed where nobody changed them meanwhile (`PersonService.restoreCovers`). The people first, before the covers kept of
-   * their Faces are read (**Lock order**).
-   */
-  private def rejoinEverything(assetIds: Set[String]): Unit =
-    app.service.person.restoreFacesForAssets(assetIds)
-    val covers = app.service.person.takeMovedCovers(assetIds)
-    val returned = app.DAO.asset.returnMemberships(assetIds)
-    logger.debug(
-      s"Put back $returned album and Location memberships of ${assetIds.size} assets, and ${covers.size} covers to give back")
-    txManager.afterCommit(giveCoversBack(assetIds, covers))
 
   /**
    * [[recycleAssets]] of every asset a search matches as the recycle runs ([[onMatching]]); answers how many it recycled and how
@@ -874,11 +780,10 @@ class LibraryService(val app: Altitude):
    *
    * In one transaction they are recycled, stamped with the time of their removal (`at`, now unless the caller's removal has a
    * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
-   * stat and result. Their Faces leave their people's counts and they leave their albums and Locations. They are Recoverable
-   * assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where their files were and the memberships
-   * they left, and nothing is handed to the purge queue, then or at a start ([[requeuePurgePending]]). Once the transaction has
-   * committed, the covers move off their Faces, each move kept (`PersonService.moveCoversOffRecoverable`). A failure there leaves
-   * the removal as it is, and the covers on those Faces.
+   * stat and result. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where
+   * their files were and the memberships they left, and nothing is handed to the purge queue, then or at a start
+   * ([[requeuePurgePending]]). All else that leaving the live assets takes, the move of their covers included, is in
+   * [[LiveAssets.leave]].
    *
    * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
@@ -893,37 +798,19 @@ class LibraryService(val app: Altitude):
    * folder's memory of their files or its own row, and the entry of the External folder history that records the removal, all in
    * that transaction. Where their files were is kept before. It takes the tree's turn first, so `choose` decides on what no
    * import, edit or other removal of the External folder changes any more, and then locks the assets before `after` writes
-   * (**Lock order**). So it is called in no transaction.
+   * (**Lock order**). So a caller with a transaction of its own calls it before it locks a row, as with [[onMatching]].
    */
   def removeExternalAssets(externalFolderId: String, at: OffsetDateTime = Util.utcNow)(choose: => Set[String])(
       after: Set[String] => Unit): Int =
-    val removed = txManager.withTransaction {
+    txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
-      val removedIds = assets.map(_.persistedId).toSet
-      if assets.nonEmpty then
-        app.DAO.asset.setRemoved(removedIds, at): Unit
-        app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(removedIds)
+      // Before `after`: it keeps where the files were, and a scan's removal then forgets the files
+      liveAssets.leave(assets, Leaving.AsRecoverable(at))
       app.service.folder.recycleEmptied(externalFolderId)
-      // Before `after`, which forgets the files of a scan's removal
-      val kept = app.DAO.externalFile.keepPlaces(removedIds)
-      logger.debug(s"Kept where the files of $kept Recoverable assets were")
-      after(removedIds)
-      assets
+      after(assets.map(_.persistedId).toSet)
+      assets.size
     }
-    moveCoversOffRecoverable(removed.map(_.persistedId).toSet)
-    removed.size
-
-  // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
-  private def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
-    if assetIds.nonEmpty then
-      try app.service.person.moveCoversOffRecoverable(assetIds): Unit
-      catch
-        case NonFatal(failure) =>
-          logger.error(
-            s"Cannot move the covers off the Faces of Recoverable assets, which are removed all the same: ${Util.inBrief(assetIds)}",
-            failure)
 
   /**
    * Puts External assets where their files are now, each by its path below the directory, after the files were moved or renamed
@@ -990,15 +877,10 @@ class LibraryService(val app: Altitude):
    * the caller's transaction has locked as such (`AssetService.lockRecoverable`) under the tree's turn, once the contents that it
    * would have are free. In that transaction, and answers the asset as it is now.
    *
-   * It comes out of the Trash and is no longer marked for purging, in the folder that mirrors the file's directory, made or
-   * restored as for an import ([[completeImport]]), under the file's name, which the Search document follows: its row is written
-   * once (`AssetDao.setReturned`). It counts in the stats again and its Faces in their people's counts, and it is put back into
-   * the albums and Locations that its removal kept aside, those still there. Where its file was is forgotten. All else stayed
-   * with it: its Faces, Edit, metadata values and Preview.
-   *
-   * Once the transaction has committed, the covers that were moved off its Faces come back where nobody changed them meanwhile
-   * (`PersonService.restoreCovers`), which is best effort: a failure or a crash in between leaves the covers that the move gave.
-   * An Edit whose render did not get through while it was hidden is queued again (`EditRenderService.enqueueUnrendered`).
+   * It comes back among the live ones ([[LiveAssets.rejoin]]) in the folder that mirrors the file's directory, made or restored
+   * as for an import ([[completeImport]]), under the file's name, which the Search document follows. All else stayed with it: its
+   * Faces, Edit, metadata values and Preview. It is refused where an import of its content has committed since the caller found
+   * that content free (`ContentImportedMeanwhileException`); the caller's transaction then rolls back, the folder with it.
    *
    * The locks are those of a library operation (**Lock order**): the tree's turn and the asset, which the caller holds, folder
    * names, the stats, the people, then the rows that hang off the asset.
@@ -1008,17 +890,16 @@ class LibraryService(val app: Altitude):
       val assetId = asset.persistedId
       val names = relPath.split(RelPath.SEPARATOR).toList
       val folder = mirrorOf(externalFolder, LibraryService.mirroredNames(names.init), mirrored)
-      val returned = asset.copy(folderId = folder.persistedId, fileName = names.last, isRecycled = false)
-      app.DAO.asset.setReturned(assetId, folder.persistedId, returned.fileName): Unit
-      app.service.stats.addAsset(returned)
-      rejoinEverything(Set(assetId))
+      val returned =
+        liveAssets.rejoin(List(asset), Rejoining.WithItsFile(folder.persistedId, names.last)).back.headOption.getOrElse {
+          // The caller found the content free under the tree's turn, which every operation that brings an asset back takes first.
+          // An import takes no turn, so only one that has committed since can have the content
+          throw ContentImportedMeanwhileException()
+        }
       // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
       if returned.fileName != asset.fileName then app.service.search.reindexAsset(returned)
-      app.DAO.externalFile.dropPlaces(Set(assetId)): Unit
       logger.debug(
         s"Asset [$assetId] of External folder [${externalFolder.persistedId}] has come back into folder [${folder.persistedId}]")
-
-      txManager.afterCommit(app.service.editRender.enqueueUnrendered(Set(assetId)))
       returned
     }
 
@@ -1030,51 +911,24 @@ class LibraryService(val app: Altitude):
    * They are its Recoverable assets whose files it still remembers (`ExternalFileDao.recoverableRemembered`): not by the time of
    * their removal, which two removals may share, and an asset that came back with no file would be an External asset that nothing
    * removes again. Those that its scans removed before stay Recoverable assets, as they would have. Locked as such in ID order
-   * (`AssetService.lockRecoverableAmong`), they come back as a return brings one back ([[returnExternalAsset]]), but all at once,
-   * one statement for each table however many they are: out of the Trash and no longer marked for purging, in the folders and
-   * under the names they had (`AssetDao.setRestored`), which come back with the top folder (`FolderService.restoreExternal`); in
-   * the stats, their Faces in their people's counts, in the albums and Locations that the deletion kept aside, and with the
-   * covers that it moved off their Faces, given back once this has committed. Where their files were is forgotten.
+   * (`AssetService.lockRecoverableAmong`), they come back among the live ones ([[LiveAssets.rejoin]]) all at once, one statement
+   * for each table however many they are, in the folders and under the names they had; those folders then come back with the top
+   * folder (`FolderService.restoreExternal`).
    *
    * One whose content a live asset has now, imported since, cannot come back while that one has it (`asset_01`), as in a restore
-   * from the Trash ([[leavingTheTrash]]): it stays a Recoverable asset, and the answer names that one as the holder, read in the
-   * same statement. An import of such a content whose insert has not committed refuses the whole of it
-   * ([[refusingAContentImportedMeanwhile]]).
+   * from the Trash: it stays a Recoverable asset, and the answer names that one as the holder. An import of such a content whose
+   * insert has not committed refuses the whole of it (`ContentImportedMeanwhileException`).
    */
   def restoreExternalAssets(externalFolder: ExternalFolder): ExternalRestore =
     txManager.withTransaction {
       val id = externalFolder.persistedId
       val recoverable = app.service.asset.lockRecoverableAmong(app.DAO.externalFile.recoverableRemembered(id))
-      val live = app.service.asset.liveWithContent(recoverable.map(_.checksum).toSet).map(one => one.checksum -> one.assetId)
-      // In ID order, so that of two with one content the first comes back and holds it
-      val (back, taken, _) = recoverable.foldLeft((List.empty[Asset], Map.empty[String, String], live.toMap)) {
-        case ((back, taken, holders), asset) =>
-          holders.get(asset.checksum) match
-            case Some(holder) => (back, taken + (asset.persistedId -> holder), holders)
-            case None => (asset :: back, taken, holders + (asset.checksum -> asset.persistedId))
-      }
-      val restored = back.reverse
-      val restoredIds = restored.map(_.persistedId).toSet
-
-      refusingAContentImportedMeanwhile(app.DAO.asset.setRestored(restoredIds)): Unit
+      val Rejoined(back, stayed) = liveAssets.rejoin(recoverable, Rejoining.WithItsExternalFolder)
+      // After the assets: it brings back the folders that hold a live one
       app.service.folder.restoreExternal(externalFolder): Unit
-      app.service.stats.transition(before = Nil, after = restored.map(_.copy(isRecycled = false)))
-      rejoinEverything(restoredIds)
-      app.DAO.externalFile.dropPlaces(restoredIds): Unit
-      logger.debug(s"${restored.size} assets of External folder [$id] came back with it")
-
-      txManager.afterCommit(app.service.editRender.enqueueUnrendered(restoredIds))
-      ExternalRestore(restoredIds, taken)
+      logger.debug(s"${back.size} assets of External folder [$id] came back with it")
+      ExternalRestore(back.map(_.persistedId).toSet, stayed)
     }
-
-  // The covers back on the Faces of assets whose way back has committed, which stands whatever becomes of this
-  private def giveCoversBack(assetIds: Set[String], moved: List[PersonDao.MovedCover]): Unit =
-    try app.service.person.restoreCovers(assetIds, moved)
-    catch
-      case NonFatal(failure) =>
-        logger.warn(
-          s"Cannot give back the covers on the Faces of assets that have come back all the same: ${Util.inBrief(assetIds)}",
-          failure)
 
   /**
    * Purges Recoverable assets whose Recovery windows have ended, or that an Admin purges now, whose rows the caller's transaction
