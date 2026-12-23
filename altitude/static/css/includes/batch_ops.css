@@ -31,6 +31,11 @@
     }
 }
 
+/* Those that take the assets on to where they belong */
+:is(.batch-ops > .actions, .batch-ops .menu-ctrl) > .action-button.forward:hover:not(:disabled) {
+    border-color: var(--success-background-color);
+}
+
 /* After an icon, in the Triage actions too. The space goes with the words where a narrow pane hides them */
 :is(.batch-ops, .triage-actions) .action-button > .label {
     margin-left: var(--space-5);
