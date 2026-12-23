@@ -178,6 +178,44 @@ import altitude.core.models.Folder
     }
   }
 
+  test("Renaming an album with a missing or malformed ID returns a plain-text 400 and leaves the album unchanged") {
+
+    /**
+     * Setup:
+     *
+     * A Library with one album, "before". A rename to a valid name is sent with no ID, with an empty ID and with an ID that is no
+     * UUID.
+     *
+     * Assertions:
+     *
+     * Each response is a plain-text 400, not the rename form, and the album keeps its name.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+
+    withServer(App) {
+      host =>
+        val album: Album = testApp.service.album.add("before")
+        val named = ujson.Obj(Api.Field.Album.NAME -> "after")
+
+        for (id <- List(None, Some(""), Some("bad-id"))) withClue(s"ID $id: ") {
+          val body = ujson.Obj.from(named.value ++ id.map(Api.Field.ID -> ujson.Str(_)))
+          val response = requests.put(
+            s"$host/htmx/album/r/$repoId/rename",
+            headers = jsonHeaders,
+            data = ujson.write(body),
+            cookies = testContext.cookies,
+            check = false)
+
+          response.statusCode shouldBe 400
+          response.headers("content-type") shouldBe Seq("text/plain")
+        }
+
+        (testApp.service.album.getById(album.persistedId): Album).name shouldBe "before"
+    }
+  }
+
   test("An album name that fails validation after NFC normalization re-renders the form with its error") {
 
     /**

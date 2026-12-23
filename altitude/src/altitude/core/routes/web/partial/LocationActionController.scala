@@ -8,9 +8,6 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.DataScrubber
-import altitude.core.DuplicateException
-import altitude.core.IllegalOperationException
-import altitude.core.NotFoundException
 import altitude.core.QueryTimeoutException
 import altitude.core.Urls
 import altitude.core.ValidationException
@@ -19,6 +16,7 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
+import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireLogin
@@ -92,34 +90,37 @@ class LocationActionController extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/rename-location")
   def renameDialog(repoId: String, id: String)(using request: Request): Response[String] =
-    withLocation(id) {
-      location =>
-        htmlResponse(
-          htmx.html.rename_location_dialog(location, renameTitle(location), formJson = ujson.Obj(fields.NAME -> location.name)))
+    answering {
+      val location = locationOf(id)
+      htmlResponse(
+        htmx.html.rename_location_dialog(location, renameTitle(location), formJson = ujson.Obj(fields.NAME -> location.name)))
     }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/delete-location")
   def deleteDialog(repoId: String, id: String)(using request: Request): Response[String] =
-    withLocation(id)(location => htmlResponse(htmx.html.delete_location_dialog(location, deleteTitle(location))))
+    answering {
+      val location = locationOf(id)
+      htmlResponse(htmx.html.delete_location_dialog(location, deleteTitle(location)))
+    }
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/move-location")
   def moveDialog(repoId: String, id: String, view: Option[String] = None, triaged: Option[Boolean] = None)(using
       request: Request): Response[String] =
-    withLocation(id) {
-      location =>
-        val showTriaged = offersTriaged(view, triaged)
-        htmlResponse(
-          htmx.html.move_location_dialog(
-            location,
-            categories(showTriaged),
-            Const.UI.MOVE_LOCATION_DIALOG_TITLE,
-            formJson = ujson.Obj(fields.CATEGORY_ID -> location.categoryId.getOrElse("")),
-            offersTriaged = showTriaged
-          ))
+    answering {
+      val location = locationOf(id)
+      val showTriaged = offersTriaged(view, triaged)
+      htmlResponse(
+        htmx.html.move_location_dialog(
+          location,
+          categories(showTriaged),
+          Const.UI.MOVE_LOCATION_DIALOG_TITLE,
+          formJson = ujson.Obj(fields.CATEGORY_ID -> location.categoryId.getOrElse("")),
+          offersTriaged = showTriaged
+        ))
     }
 
   /** Offers the Triaged Locations with the others when it is opened in Triage or with `triaged=true` ([[offersTriaged]]) */
@@ -144,7 +145,7 @@ class LocationActionController extends BaseController:
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
       val fromTriage = submittedInTriage(json)
-      respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), fields.CATEGORY_ID) {
+      respond(errors => addForm(errors, json, fromTriage, submittedOfferingTriaged(json)), Some(fields.CATEGORY_ID)) {
         normalize(json)
         validate(json, required = List(fields.NAME), uuid = List(fields.CATEGORY_ID), coordinates = true)
         val added = App.altitude.service.location.addOrAdoptLocation(
@@ -170,7 +171,7 @@ class LocationActionController extends BaseController:
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
       val fromTriage = submittedInTriage(json)
-      respond(errors => htmx.html.add_category_dialog(errors, json, fromTriage), fields.NAME) {
+      respond(errors => htmx.html.add_category_dialog(errors, json, fromTriage)) {
         normalize(json)
         validate(json, required = List(fields.NAME))
         val added = App.altitude.service.location.addOrAdoptCategory(json(fields.NAME).str, fromTriage)
@@ -184,13 +185,11 @@ class LocationActionController extends BaseController:
   def rename(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
-      withLocation(optional(json, Api.Field.ID).getOrElse("")) {
-        location =>
-          submit(errors => htmx.html.rename_location_dialog(location, renameTitle(location), errors, json), Api.Field.ID) {
-            normalize(json)
-            validate(json, required = List(fields.NAME))
-            App.altitude.service.location.rename(location.persistedId, json(fields.NAME).str)
-          }
+      val location = locationOf(fieldText(json, Api.Field.ID))
+      submit(errors => htmx.html.rename_location_dialog(location, renameTitle(location), errors, json)) {
+        normalize(json)
+        validate(json, required = List(fields.NAME))
+        App.altitude.service.location.rename(location.persistedId, json(fields.NAME).str)
       }
     }
 
@@ -200,24 +199,23 @@ class LocationActionController extends BaseController:
   def move(repoId: String)(using request: Request): Response[String] =
     answering {
       val json = scrubber.scrub(unscrubbedJson.get)
-      withLocation(optional(json, Api.Field.ID).getOrElse("")) {
-        location =>
-          val showTriaged = submittedOfferingTriaged(json)
-          submit(
-            errors =>
-              htmx.html.move_location_dialog(
-                location,
-                categories(showTriaged),
-                Const.UI.MOVE_LOCATION_DIALOG_TITLE,
-                errors,
-                json,
-                showTriaged),
-            fields.CATEGORY_ID
-          ) {
-            normalize(json)
-            validate(json, required = Nil, uuid = List(fields.CATEGORY_ID))
-            App.altitude.service.location.moveToCategory(location.persistedId, optional(json, fields.CATEGORY_ID))
-          }
+      val location = locationOf(fieldText(json, Api.Field.ID))
+      val showTriaged = submittedOfferingTriaged(json)
+      submit(
+        errors =>
+          htmx.html
+            .move_location_dialog(
+              location,
+              categories(showTriaged),
+              Const.UI.MOVE_LOCATION_DIALOG_TITLE,
+              errors,
+              json,
+              showTriaged),
+        Some(fields.CATEGORY_ID)
+      ) {
+        normalize(json)
+        validate(json, required = Nil, uuid = List(fields.CATEGORY_ID))
+        App.altitude.service.location.moveToCategory(location.persistedId, optional(json, fields.CATEGORY_ID))
       }
     }
 
@@ -247,7 +245,7 @@ class LocationActionController extends BaseController:
         htmx.html
           .add_to_location_dialog(Const.UI.ADD_TO_LOCATION_DIALOG_TITLE, locations(showTriaged), dialogErrors, json, showTriaged)
       ,
-      fields.LOCATION_ID
+      Some(fields.LOCATION_ID)
     ) {
       normalize(json)
       validate(json, required = List(fields.LOCATION_ID, Api.Field.ASSET_IDS), uuid = List(fields.LOCATION_ID))
@@ -259,7 +257,7 @@ class LocationActionController extends BaseController:
     val target = Api.Field.TARGET_ID
     respond(
       errors => WholeSearchAdds.addToLocationForm(search.counted(BatchOp.AddToLocation), json, errors),
-      target
+      Some(target)
     ) {
       validate(json, required = List(target), uuid = List(target))
       addedResponse(App.altitude.service.location.addMatching(json(target).str, search.query, search.scope.description))
@@ -272,20 +270,16 @@ class LocationActionController extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.delete(Urls.Location.delete.path)
   def delete(repoId: String, id: String)(using request: Request): Response[String] =
-    withLocation(id) {
-      location =>
-        App.altitude.service.location.deleteById(location.persistedId)
-        empty
+    answering {
+      App.altitude.service.location.deleteById(locationOf(id).persistedId)
+      empty
     }
 
-  /** An invalid hidden ID cannot be repaired in the dialog; reject it before lookup, without exposing a foreign row. */
-  private def withLocation(id: String)(action: Location => Response[String]): Response[String] =
-    try
-      ApiRequestValidator(required = List(Api.Field.ID), uuid = List(Api.Field.ID)).validate(ujson.Obj(Api.Field.ID -> id))
-      action(App.altitude.service.location.getById(id))
-    catch
-      case _: ValidationException => textError("Invalid Location id", 400)
-      case ex: NotFoundException => textError(ex.userMessage, 404)
+  /**
+   * The Location a route acts on. The user cannot correct its ID in a dialog, so a route reads it before its form's write: an ID
+   * that is not a UUID is a 400, and an ID of no Location in the Library is a 404.
+   */
+  private def locationOf(id: String): Location = App.altitude.service.location.getById(uuid(id))
 
   private def addForm(
       errors: Map[String, String] = Map.empty,
@@ -305,27 +299,24 @@ class LocationActionController extends BaseController:
       showTriaged
     )
 
-  /** Every refusal is a field error; only a success completes the dialog */
-  private def submit(render: Map[String, String] => Html, operationField: String)(action: => Any): Response[String] =
+  /** Only a success completes the dialog */
+  private def submit(render: Map[String, String] => Html, operationField: Option[String] = None)(
+      action: => Any): Response[String] =
     respond(render, operationField) {
       action
       empty
     }
 
-  /** `submit` for an operation whose success response is its own (`dialogSuccessResponse`) */
-  private def respond(render: Map[String, String] => Html, operationField: String)(
+  /**
+   * `submit` for an operation whose success response is its own (`dialogSuccessResponse`). A missing row and a refused operation
+   * are errors at `operationField`, for a form that has one.
+   */
+  private def respond(render: Map[String, String] => Html, operationField: Option[String] = None)(
       action: => Response[String]): Response[String] =
-    try action
-    catch
-      case ex: ValidationException => invalid(render, ex.errors.toMap)
-      case ex: DuplicateException =>
-        invalid(render, Map(fields.NAME -> ex.message.getOrElse("A Location or Category with this name already exists")))
-      case ex: IllegalOperationException => invalid(render, Map(operationField -> ex.getMessage))
-      case ex: NotFoundException => invalid(render, Map(operationField -> ex.userMessage))
-
-  private def invalid(render: Map[String, String] => Html, errors: Map[String, String]): Response[String] =
-    logger.debug(s"Location dialog validation failed for ${errors.keys.mkString(", ")}")
-    dialogFormValidationResponse(render(errors))
+    submitting(
+      render,
+      taken = Some(fields.NAME -> "A Location or Category with this name already exists"),
+      refusedAt = operationField)(action)
 
   /**
    * Forms submit strings; API callers may use JSON numbers for the pin, and an empty or null optional field means no Category.

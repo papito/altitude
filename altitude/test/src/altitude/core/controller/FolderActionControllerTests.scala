@@ -186,16 +186,17 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("Rename folder validation error replaces the dialog form in place") {
+  test("Renaming a folder with a missing or malformed ID returns a plain-text 400 and leaves the folder unchanged") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with one folder, "to-rename", renamed to a blank name.
+     * A Library with one folder, "to-rename". A rename to a valid name is sent with no ID, with an empty ID and with an ID that
+     * is no UUID.
      *
      * Assertions:
      *
-     * The answer is the rename form carrying the error, in place of the submitted one.
+     * Each response is a plain-text 400, not the rename form, and the folder keeps its name.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -204,24 +205,17 @@ import altitude.core.util.BatchOp
     withServer(App) {
       host =>
         val folder: Folder = testApp.service.folder.add("to-rename")
-        val payload = ujson.Obj(
-          Api.Field.Folder.NAME -> "",
-          Api.Field.ID -> folder.persistedId
-        )
+        val named = ujson.Obj(Api.Field.Folder.NAME -> "renamed")
 
-        val response = requests.put(
-          s"$host/htmx/folder/r/$repoId/rename",
-          headers = Map("Content-Type" -> "application/json"),
-          data = ujson.write(payload),
-          cookies = testContext.cookies,
-          check = false
-        )
+        for (id <- List(None, Some(""), Some("bad-id"))) withClue(s"ID $id: ") {
+          val body = ujson.Obj.from(named.value ++ id.map(Api.Field.ID -> ujson.Str(_)))
+          val response = folderRoute(requests.put, host, repoId, "rename", body = Some(body))
 
-        response.statusCode shouldBe 200
-        response.headers("hx-retarget") shouldBe Seq("this")
-        response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
-        response.text() should include("""id="renameFolder"""")
-        response.text() should include("""class="error"""")
+          response.statusCode shouldBe 400
+          response.headers("content-type") shouldBe Seq("text/plain")
+        }
+
+        testApp.service.folder.getById(folder.persistedId).name shouldBe "to-rename"
     }
   }
 
