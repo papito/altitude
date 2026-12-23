@@ -175,7 +175,7 @@ class ExternalFolderController extends BaseController:
     answering {
       val json = unscrubbedJson.get
       val form = Form(name = fieldText(json, F.NAME), path = fieldText(json, F.PATH))
-      saving(form) {
+      submitting(rendered(form, _), fieldOf = INPUT_OF_ERROR) {
         val added = externalFolders.add(form.spec)
         scanAtOnce(added.persistedId)
         done(s"External folder ${nameOf(added)} added")
@@ -191,7 +191,7 @@ class ExternalFolderController extends BaseController:
       val json = unscrubbedJson.get
       val stored = externalFolders.getById(idIn(json))
       val form = formOf(stored, fieldText(json, F.NAME), fieldText(json, F.PATH))
-      saving(form) {
+      submitting(rendered(form, _), fieldOf = INPUT_OF_ERROR) {
         val edited = externalFolders.update(stored.persistedId, form.spec)
         scanAtOnce(edited.persistedId)
         done(s"External folder ${nameOf(edited)} saved")
@@ -682,14 +682,5 @@ class ExternalFolderController extends BaseController:
     catch
       case IllegalOperationException(C.Msg.Err.EXTERNAL_HOLD_CHANGED) =>
         dialogFormValidationResponse(overview(id, notice = Some(CHANGED_SINCE)))
-
-  /** Runs the write, or answers the form again with its errors */
-  private def saving(form: Form)(write: => Response[String]): Response[String] =
-    try write
-    catch
-      case ex: ValidationException if ex.errors.nonEmpty =>
-        val fieldErrors = ex.errors.toMap.map((key, error) => INPUT_OF_ERROR.getOrElse(key, key) -> error)
-        logger.debug(s"External folder form refused: ${fieldErrors.keys.mkString(", ")}")
-        dialogFormValidationResponse(rendered(form, fieldErrors))
 
   initialize()

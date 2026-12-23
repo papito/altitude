@@ -132,27 +132,43 @@ class PeopleActionController extends BaseController:
   def renamePersonInDialog(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person = App.altitude.service.person.getLiveInRepository(personId)
-      renamePerson(person) match
-        case None => cask.Response("", 200, Seq(("Content-Type", "text/html")))
-        case Some(RenameRefusal(form, errors, holder)) =>
-          logger.debug(s"Rename dialog refused a name for person [${person.persistedId}]")
-          // The form sends its pane back so the replacement form names the same pencil
-          val pane = form.obj
-            .get(Api.Field.Person.PANE)
-            .flatMap(_.strOpt)
-            .filter(Const.PeoplePane.ALL.contains)
-          dialogFormValidationResponse(
-            htmx.html.rename_person_dialog(
-              person,
-              C.UI.RENAME_PERSON_DIALOG_TITLE,
-              pane,
-              fieldErrors = errors,
-              formJson = form,
-              conflictingPerson = holder))
-    }
+      val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
+      // The form sends its pane back so the replacement form names the same pencil
+      val pane = jsonIn.obj.get(Api.Field.Person.PANE).flatMap(_.strOpt).filter(Const.PeoplePane.ALL.contains)
+      val saved = cask.Response("", 200, Seq(("Content-Type", "text/html")))
 
-  /** `holder` is the live Person who holds the name, whom the form offers to merge into */
-  private case class RenameRefusal(form: ujson.Obj, errors: Map[String, String], holder: Option[Person])
+      // `holder` is the live Person who holds the name, whom the form offers to merge into
+      def renameForm(errors: Map[String, String], holder: Option[Person] = None) =
+        htmx.html.rename_person_dialog(
+          person,
+          C.UI.RENAME_PERSON_DIALOG_TITLE,
+          pane,
+          fieldErrors = errors,
+          formJson = jsonIn,
+          conflictingPerson = holder)
+
+      submitting(renameForm(_), taken = Some(Api.Field.Person.NAME -> C.Msg.Err.PERSON_NAME_ALREADY_EXISTS)) {
+        nameValidator.validate(jsonIn)
+        val newName = jsonIn(Api.Field.Person.NAME).str
+
+        // Only the exact stored name is no change: a name that differs in case alone is a rename, and saves
+        if PersonService.normalizedName(newName) == person.name.get then
+          logger.debug("Name has not changed")
+          saved
+        else
+          try
+            App.altitude.service.person.updateName(person, newName = newName)
+            saved
+          catch
+            case taken: DuplicateException =>
+              // No live holder when it was merged away meanwhile, or the constraint was not the name's: the plain error then
+              App.altitude.service.person.getLiveByNameKey(newName) match
+                case Some(holder) =>
+                  logger.debug(s"Name [$newName] is held by person [${holder.persistedId}], offering to merge into them")
+                  dialogFormValidationResponse(renameForm(Map.empty, Some(holder)))
+                case None => throw taken
+      }
+    }
 
   private val nameScrubber = DataScrubber(trim = List(Api.Field.Person.NAME))
 
@@ -161,40 +177,6 @@ class PeopleActionController extends BaseController:
     maxLengths = Map(Api.Field.Person.NAME -> Api.Constraints.MAX_NAME_LENGTH),
     minLengths = Map(Api.Field.Person.NAME -> Api.Constraints.MIN_NAME_LENGTH)
   )
-
-  /** None once saved, also for an unchanged name */
-  private def renamePerson(person: Person)(using request: Request): Option[RenameRefusal] =
-    val jsonIn: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
-
-    def refused(errors: Map[String, String], holder: Option[Person] = None): Option[RenameRefusal] =
-      Some(RenameRefusal(jsonIn, errors, holder))
-
-    try nameValidator.validate(jsonIn)
-    catch
-      case validationException: ValidationException =>
-        return refused(validationException.errors.toMap)
-
-    val newName = jsonIn(Api.Field.Person.NAME).str
-
-    // Only the exact stored name is no change: a name that differs in case alone is a rename, and saves
-    if PersonService.normalizedName(newName) == person.name.get then
-      logger.debug("Name has not changed")
-      return None
-
-    try App.altitude.service.person.updateName(person, newName = newName)
-    catch
-      case _: DuplicateException =>
-        // No live holder when it was merged away meanwhile, or the constraint was not the name's: the plain error then
-        App.altitude.service.person.getLiveByNameKey(newName) match
-          case Some(holder) =>
-            logger.debug(s"Name [$newName] is held by person [${holder.persistedId}], offering to merge into them")
-            return refused(Map.empty, holder = Some(holder))
-          case None =>
-            return refused(Map(Api.Field.Person.NAME -> C.Msg.Err.PERSON_NAME_ALREADY_EXISTS))
-      case ex: ValidationException =>
-        return refused(Map(Api.Field.Person.NAME -> ex.message))
-
-    None
 
   /**
    * `pane` comes only from the rename dialog's offer to merge: the modal takes that dialog's place, so focus returns to the

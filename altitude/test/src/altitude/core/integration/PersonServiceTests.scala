@@ -615,8 +615,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Renaming him "unknown 42", "Unknown 42" with two spaces, "UNKNOWN 0042", or "Unknown 42" followed by a Unicode no-break
-     * space fails validation with the reserved-name error, and he keeps his name. "Unknown Soldier", with no number, is a name
-     * like any other.
+     * space fails validation with the reserved-name error, as its message and as the error of the name's field, and he keeps his
+     * name. "Unknown Soldier", with no number, is a name like any other.
      *
      * Edge cases:
      *
@@ -630,7 +630,10 @@ import altitude.core.util.Util
     (List("unknown 42", "Unknown  42", "UNKNOWN 0042") ++ trailingNoBreakSpaces).foreach {
       name =>
         val ex = intercept[ValidationException](testApp.service.person.updateName(bob, name))
-        withClue(name)(ex.message shouldBe Const.Msg.Err.RESERVED_PERSON_NAME)
+        withClue(name) {
+          ex.message shouldBe Const.Msg.Err.RESERVED_PERSON_NAME
+          ex.errors.toMap shouldBe Map(Api.Field.Person.NAME -> Const.Msg.Err.RESERVED_PERSON_NAME)
+        }
     }
 
     val persistedBob: Person = testApp.service.person.getById(bob.persistedId)

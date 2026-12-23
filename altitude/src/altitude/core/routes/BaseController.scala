@@ -181,7 +181,8 @@ abstract class BaseController extends cask.Routes:
   private def uuidIn(value: ujson.Value, field: String): String =
     value.strOpt.filter(Validators.isUuid).getOrElse(throw invalid(field, C.Msg.Err.VALUE_NOT_A_UUID))
 
-  private def invalid(field: String, message: String): ValidationException =
+  /** A refusal of one field, for a check of a route's own */
+  def invalid(field: String, message: String): ValidationException =
     val ex = ValidationException()
     ex.errors += field -> message
     ex

@@ -10,7 +10,6 @@ import altitude.core.App
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.Urls
-import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.SessionController
@@ -51,10 +50,7 @@ class OwnPasswordController extends BaseController:
           FieldConst.User.CURRENT_PASSWORD -> Api.Field.User.CURRENT_PASSWORD,
           FieldConst.User.PASSWORD -> Api.Field.User.NEW_PASSWORD)
       ) {
-        if chosen != repeated then
-          val ex = ValidationException(C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
-          ex.errors += Api.Field.User.NEW_PASSWORD2 -> C.Msg.Err.PASSWORDS_DO_NOT_MATCH
-          throw ex
+        if chosen != repeated then throw invalid(Api.Field.User.NEW_PASSWORD2, C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
         App.altitude.service.user
           .changeOwnPassword(account.persistedId, current, chosen, clientIp = BaseController.clientIpOf(request))
         logger.info(s"Account [${account.persistedId}] changed its password")

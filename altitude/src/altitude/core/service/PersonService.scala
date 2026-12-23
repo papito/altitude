@@ -875,7 +875,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /**
    * The name as stored, if it passes the name rule: 2 to 80 characters in NFC, a name key not too long, and not reserved
-   * ([[PersonService.isReservedName]]); otherwise a `ValidationException`
+   * ([[PersonService.isReservedName]]); otherwise a `ValidationException` with its message as the error of the name's field
    */
   private def validName(name: String): String =
     val (min, max) = (Api.Constraints.MIN_NAME_LENGTH, Api.Constraints.MAX_NAME_LENGTH)
@@ -883,7 +883,9 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
     if isReservedName(normalized) then
       logger.debug(s"Refusing the reserved name [$normalized]")
-      throw ValidationException(C.Msg.Err.RESERVED_PERSON_NAME)
+      val reserved = ValidationException(C.Msg.Err.RESERVED_PERSON_NAME)
+      reserved.errors += Api.Field.Person.NAME -> C.Msg.Err.RESERVED_PERSON_NAME
+      throw reserved
     normalized
 
   /** The live person (hidden or not) holding a name in any case or Unicode form: the one `person_01` refuses the name for */
