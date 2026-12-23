@@ -1,11 +1,11 @@
-# After a change: one owner for what follows
+# Centralize how results update after asset changes
 
 ## Goals
 
-- One module decides what follows a change to assets: which cells leave the grid, what becomes of the Selection,
-  whether the search on show runs again, which TODO rows and Location rows are read again, and which counts reload.
-- A caller says what changed, in facts it already has: these assets, everything a search matched, or assets it cannot
-  name; whether they left the results on show; whether only album or Location memberships changed. It picks no reload.
+- One module decides which cells the grid removes, how the Selection changes, whether to rerun the search that
+  produced the displayed results, which TODO and Location rows to reload, and which counts to refresh.
+- Callers identify the affected assets or search when known and describe what changed. They can report that assets
+  left the displayed results or that only album or Location memberships changed. `afterChange` chooses the updates.
 - Differences between today's hand-written follow-ups go away where no guide records them. Those a user can see are
   fixed behind a test that fails first, where a JS test can reach them.
 - The protocol that `docs/ui/batch-ops.md` (**What follows**), `docs/ui/pages.md` (**Nav refresh**) and
@@ -13,24 +13,24 @@
 
 ## In plain words
 
-After photos are moved to the Trash, moved to a folder or added somewhere, the page has to tidy up: take thumbnails
-off the grid, clear the Selection, perhaps search again, and refresh the counts. Today every button decides its own
-tidy-up, and they disagree. A folder delete forgets the Location counts, and some places rerun the wrong search.
+After an asset is moved, recycled, or added to an album or Location, the page may need to update the grid, clear the
+Selection, rerun the displayed search, or refresh counts. Today handlers implement these updates separately. Deleting
+a folder leaves its Location counts stale, and some handlers rerun the wrong search.
 
-This plan adds one module for it. A caller only says what happened, and the module decides the rest. The main
-cases:
+With `afterChange`, the caller describes what changed and the module decides how to update the page.
 
 ```text
 What changed?
  ├─ these photos
- │    ├─ they left the results on show ─▶ they are unpicked, and their cells leave the grid
+ │    ├─ they left the displayed results ─▶ they are unpicked, and their cells leave the grid
  │    └─ they stayed ───────────────────▶ they are unpicked
- ├─ all a search found, now out of its results
- │    ├─ those results are still on show ─▶ the Selection goes, and the search runs again
- │    └─ other results are on show ───────▶ a newer Selection stays; with none, the search on show runs again
- └─ photos the page cannot name
+ ├─ an operation removed all matches from its search results
+ │    ├─ those results are still displayed ─▶ clear the Selection and rerun the search
+ │    └─ different results are displayed ───▶ preserve a newer Selection if no search is pending
+ │                                            otherwise clear the Selection and rerun the displayed search
+ └─ the change does not identify the affected assets
       ├─ they may have left ─────▶ the Selection goes, and the search runs again
-      └─ nothing more is known ──▶ the grid stays, and every loaded row is read again
+      └─ nothing more is known ──▶ keep the grid and refresh the rows for all loaded cells
 ```
 
 The counts are then refreshed: all of them, or the album counts alone after an add to an album.
@@ -41,7 +41,7 @@ An architecture review named this a deepening candidate. JS paths are under `alt
 
 - `refreshCounts({ assetIds })` (`assets/asset-actions.js`) has 9 call sites in 4 files. `assetIds` means a list, an
   empty list, "every loaded cell" when left out, or `NONE`. `frontend-app.js` holds five reloads that only delegate,
-  and one change asks for the Triage summary three times; a microtask joins the asks.
+  and a single change schedules three Triage summary reloads. A microtask coalesces them into one request.
 - "Search again, then count with `NONE`" is written in `listeners/assets.js` (`showWhatIsLeft`), twice in
   `listeners/curation.js` and in `listeners/external-folders.js`, and no two are alike. "Keep what is selected and
   only count" is written twice, as two rules: what was selected since the op began, and anything selected where
@@ -50,8 +50,9 @@ An architecture review named this a deepening candidate. JS paths are under `alt
   four of its seven reloads. So nothing noticed that the list written by hand for Empty Trash lacks two.
 - `LibraryService.deleteFolderById` recycles the folder's assets (`recycleAssets`, `leaveEverything`): they leave
   every album, every Location and their people's counts. The page reloads the nav and the tree alone.
-- `searchAgain()` (`search-results/search.js`) goes back to the search on show unless one is out. Four places that
-  mean "the results on show, again" call `runSearch()`, which asks again for a newer search that failed.
+- `searchAgain()` (`search-results/search.js`) reruns the search that produced the displayed results unless another
+  search request is in flight. Four handlers call `runSearch()` to refresh the displayed results, which can retry
+  a newer search that already failed.
 
 ### What follows today
 
@@ -63,14 +64,14 @@ An architecture review named this a deepening candidate. JS paths are under `alt
 | Location add or removal, picked | Unpicked | None | Theirs | Locations, Triage summary | Deliberate |
 | An add by its dialog (`listeners/albums.js`, `locations.js`) | `unselectAdded` | None | Theirs, or all | As the two above | The follow-up written a second time: accidental |
 | Op on a whole search (`wholeResultsTaken`) | Goes, or stays if selected since on other results | `searchAgain` | None, or all | All, for an album or Location removal too | The over-reload: accidental, not visible |
-| Restore that left some (`pickedTakenInPart`) | Unpicked; the rest as above | `searchAgain` | None, or all | All | Deliberate |
+| Restore skipped some assets as duplicates (`pickedTakenInPart`) | Unpick affected assets, then apply the rule above | `searchAgain` | None, or all | All | Deliberate |
 | Empty Trash (`trashPurged`) | Goes | None: the answer replaces the results | Every loaded Location row | Four by hand, without People and Sequences to curate | Accidental; its comment says "no exceptions" |
 | Folder delete (`folderDeleted`) | Stays | None (deliberate, `docs/ui/explorer.md`) | Every TODO row | Nav and Triage summary | Accidental, a bug, logged for Locations |
 | External folder change | Goes, or stays where assets only came back | `searchAgain`; `runSearch` once a gone folder left the search | None, or all | All | Deliberate; its own copy of the keep rule |
 | Curation write saved (`curationChanged`) | Untouched | None | All | All | Deliberate (**TODO row**) |
 | Curation's late write (`curationWriteSettled`) | Not reset | `runSearch` | None | All | No reset, `runSearch`: accidental |
 | Curation closed, outcome unknown | Reset | `runSearch` | None | All | `runSearch`: accidental |
-| Curation closed, cells cannot tell | Reset | `runSearch` | None | None, done already | `runSearch`: accidental |
+| Curation closed and the grid could not determine which cells to remove | Reset | `runSearch` | None | None, done already | `runSearch`: accidental |
 | Location delete | Stays | `replaceId`, `runSearch` if named | All | Triage summary | Deliberate |
 
 ## Decisions
@@ -80,10 +81,10 @@ An architecture review named this a deepening candidate. JS paths are under `alt
 | D1 | Name and home | `js/assets/after-change.js`, `createAfterChange`, beside `asset-actions.js` and `batch-op.js`: "the after-change module" |
 | D2 | Replace `refreshCounts` or sit above it | Replace. `refreshCounts`, `assetsLeftView`, `showWhatIsLeft`, `wholeResultsTaken` and `pickedTakenInPart` go; `unpickTaken` and `unselectAdded` become private to the module |
 | D3 | Interface | `afterChange(change)`, and `afterResultsReplaced()` for a caller whose own answer or search replaces the results |
-| D4 | The vocabulary of a change | `assetIds`, or `search`, or neither; `left`; `stayed`; `came`; `only`. Each is a fact of the change, none an effect |
-| D5 | The four meanings of `assetIds` | Gone. The module reads the rows of a list, of every loaded cell, or none, and `NONE` leaves `row-refresh.js` |
-| D6 | Who knows that a newer search is out, and what was selected since | The first: `search-results/search.js` (`isSearchOut`, `searchAgain`). The second: the module, from what the change names, as nothing records when an op began |
-| D7 | Assets the page cannot name, with `left` alone | Always searched again, and the Selection goes. Only `came`, `stayed` and a search not on show put the user's Selection first |
+| D4 | What describes a change? | Callers identify the affected assets or search with `assetIds` or `search` when known, and describe what changed with `left`, `stayed`, `came`, and `only`. `afterChange` chooses what to refresh. |
+| D5 | Which rows does the module reload? | Reload rows for the named assets, for every loaded cell, or for none, based on the change. Remove `NONE` from `row-refresh.js`. |
+| D6 | How does the module recognize a pending search and a newer Selection? | `search-results/search.js` tracks pending requests with `isSearchOut` and `searchAgain`. The module uses the Selection and the affected assets or search because operations have no recorded start time. |
+| D7 | What does `left` mean if the affected assets are unknown? | Clear the Selection and rerun the displayed search. Preserve the Selection when possible only for `came`, `stayed`, or a change targeting a different search. |
 | D8 | Reloads injected or imported | Injected as nine named reloads, built in `frontend-app.js`, whose five reload methods go; the grid's removal too. `search.js` is imported |
 | D9 | The triple Triage reload | Goes: one ask per change. `peopleChanged` of a change to assets carries `countsOnly`, and the microtask join goes |
 | D10 | Location rows | Read after a Location change, and after a change that names no asset. A move reads none |
@@ -104,10 +105,10 @@ export const ALBUMS = "albums"
 export const LOCATIONS = "locations"
 
 export function createAfterChange({ removeFromGrid, reloads }) {
-    /** What follows a change to assets, once its write has answered. Answers the search it ran, or null */
+    /** Updates the page after a successful asset write. Returns the search it ran, or null. */
     function afterChange({ assetIds, search, left = false, stayed = 0, came = false, only } = {}) {}
 
-    /** The caller's own answer or search replaces the results: the Selection goes, every count reloads */
+    /** Clears the Selection and reloads all counts after the caller replaces the results. */
     function afterResultsReplaced() {}
 
     return { afterChange, afterResultsReplaced }
@@ -118,12 +119,12 @@ export function createAfterChange({ removeFromGrid, reloads }) {
 
 | Fact | Say it when | Where the caller has it |
 |---|---|---|
-| `assetIds` | The change names its assets, without those the answer names as left behind | Its request, or the dialog's detail |
+| `assetIds` | The change identifies the affected assets. Omit IDs the response explicitly identifies as skipped. | Its request or the dialog's detail |
 | `search` | It took every match of a search | The dialog's detail (`dialogSubject`) |
-| Neither | The page cannot name them | A folder delete, Curation, an External folder |
-| `left` | They left the results on show, or may have | The action: a recycle always, a move by its folder |
-| `stayed` | How many of `assetIds` stayed, where the answer does not say which | A restore's `duplicates` |
-| `came` | Assets came back. `left` outranks it, and it is read only where the change names nothing | `assetsCame` |
+| Neither | The change does not identify the affected assets or search. | A folder delete, Curation, or an External folder |
+| `left` | Assets left or may have left the displayed results. | A recycle always sets it. A move checks the displayed folder. |
+| `stayed` | Set the count of skipped assets when the response does not identify them individually. | A restore's `duplicates` |
+| `came` | Assets returned and the affected assets are unidentified. Apply the `left` rule first if both are set. | `assetsCame` |
 | `only` | `ALBUMS` or `LOCATIONS`: memberships alone changed | The action |
 
 **Behind the seam.** This table moves into the module's head comment, its one home:
@@ -132,26 +133,26 @@ export function createAfterChange({ removeFromGrid, reloads }) {
 |---|---|---|---|
 | `assetIds` | Those are unpicked; after Select all nothing changes | Stays | Theirs |
 | `assetIds`, `left` | The same | Their cells leave | Theirs, so none: no cell is left |
-| `assetIds`, `left`, `stayed` | Those are unpicked | The user's Selection first | |
+| `assetIds`, `left`, `stayed` | Those are unpicked | Preserve the Selection when possible | |
 | `search` | The all state made over it ends | Stays | Every loaded cell's |
-| `search`, `left`, its results on show | Goes at once | The search on show runs again | None |
-| `search`, `left`, other results on show | | The user's Selection first | |
+| `search`, `left`, same search displayed | Clears immediately | Rerun the displayed search | None |
+| `search`, `left`, different search displayed | | Preserve the Selection when possible | |
 | Nothing | Stays | Stays | Every loaded cell's |
-| `left` | Goes at once | The search on show runs again | None |
-| `came` | | The user's Selection first | |
+| `left` | Clears immediately | Rerun the displayed search | None |
+| `came` | | Preserve the Selection when possible | |
 
-- **The user's Selection first**: with something selected and no search out, the Selection and the grid stay, and
-  every loaded cell's rows are read. Otherwise the Selection goes, and then the search on show runs again: no second
-  op may start from it over the old cells.
-- **Counts.** Every count is the nav, the folder tree, the albums, the Locations, the Triage summary, the Sequences to
-  curate and the People tab, each asked once. `ALBUMS` reloads the album counts and reads no row. `LOCATIONS` reloads
-  the Location counts and the Triage summary, and reads TODO and Location rows.
+- **Preserve the Selection when possible.** Preserve the Selection and grid when something is selected and no search
+  is pending. Reload TODO and Location rows for every loaded cell. Otherwise clear the Selection before rerunning the
+  displayed search, so another Batch op cannot use stale results.
+- **Counts.** Request each count once: nav, folder tree, albums, Locations, Triage summary, Sequences to curate, and
+  People tab. `ALBUMS` reloads album counts only. `LOCATIONS` reloads Location counts, the Triage summary, and TODO and
+  Location rows.
 - **Location rows** are otherwise read only where every loaded cell's rows are: a change that names its assets and is
   no Location change leaves their Locations as they were.
 
 **Dependencies.** The Selection and the search parameters are the page's own stores. `search.js` is imported: it reads
 one class off the results pane and calls htmx, which two stand-ins cover. The nine reloads and the grid's removal touch
-the DOM and the server, so they are injected: the page's adapters in `frontend-app.js`, a noting one in the tests.
+the DOM and the server, so inject the page's adapters from `frontend-app.js`. Tests use a double that records reload calls.
 
 **What stays with callers**: the request and its message, the Recent destination, `setFolderOf` before the follow-up,
 a move's `left` (`moveLeavesView`), the External assets told by their cells, a list's reload after the follow-up
@@ -162,27 +163,27 @@ folder takes out of the search.
 
 A, B and C each merge alone, in any order. D comes after them and rewrites the lines they touch. E stands alone.
 
-### A. The search on show runs again, not the one asked for last (S)
+### A. Refresh the displayed search (S)
 
-1. **Test first**, in `scripts/test-js/batch-op-dialog.test.mjs`: with the results of a folder on show, a later search
-   in the store (`searchParams().merge`) and a total of one, `removeAssetsFromGrid` of the last asset sends the search
-   on show, and the store is back at it. It fails today: the later search is sent.
+1. **Test first**, in `scripts/test-js/batch-op-dialog.test.mjs`. Display one result from a folder and put a later search
+   in the store with `searchParams().merge`. When `removeAssetsFromGrid` removes the last asset, verify that the page
+   reruns the displayed search and restores it in the store. Today it sends the later search.
 2. **`assets/asset-actions.js`**, `removeAssetsFromGrid`: `runSearch()` becomes `searchAgain()`.
 3. **`listeners/curation.js`**: the three `runSearch()` become `searchAgain()`. `resumeAssetDetail` awaits its promise.
 
-Browser checks, with a failed newer search in place (DevTools: block the search request of another folder, click that
-folder, unblock): recycle every cell of the results on show, and see their own Empty state, not the other folder. In
-Triage on the map, open Curation from Triage's row, recycle a frame and close: the map on show is read again.
+For the browser check, block another folder's search request in DevTools, open that folder, then unblock the request.
+Recycle every asset in the displayed results and verify that the page shows the empty state for that search. In
+Triage on the map, open Curation from Triage's row, recycle a frame, close Curation, and verify that the map refreshes.
 
 Guides: `docs/ui/search-panel.md` **The search on show**, the `searchAgain()` bullet: the rule covers every
-search that a change to the results on show asks for, including after an emptied grid and Curation's close.
+refresh of the displayed results, including after the grid empties and after Curation closes.
 
 ### B. A folder delete and Empty Trash refresh every count (S, a user sees it)
 
 4. **Tests first**, in `batch-op-dialog.test.mjs`: `folderDeleted` asks for the count refresh, and so does
    `trashPurged`. Both fail today, on `reloadNav`.
 5. **`listeners/folders.js`**, `folderDeleted`: `app.reloadNav()` becomes `app.assetActions.refreshCounts()`, before
-   the tree's reload; the tree's count refresh stands down for it.
+   the tree's reload. Skip the separate tree count request because the list reload includes it.
 6. **`listeners/assets.js`**, `trashPurged`: the four reloads become `app.assetActions.refreshCounts()`.
 
 A user sees: after a folder delete the album and Location counts, the cells' Location rows, the People tab and
@@ -201,8 +202,8 @@ stale after a folder delete" from `triage/bugs.md`.
    The factory answers them in place of `reportAddedToAlbum` and `reportAddedToLocation`; `unselectAdded` is no longer
    exported.
 8. **`listeners/albums.js`, `listeners/locations.js`**: the listeners of `assetsAddedToAlbum` and
-   `assetsAddedToLocation` call the one function with the event's detail. The album's then reloads the list where the
-   album is new (`created`), after the follow-up, whose count refresh stands down for it.
+   `assetsAddedToLocation` call the corresponding function with the event's detail. If the operation created an album
+   (`created`), the album listener reloads the list after the follow-up. Skip its separate count request in that case.
 9. **Tests**: `batch-op.test.mjs`, "An add with no additions…", calls `assetsAddedToAlbum`. The two "An add via …"
    tests of `batch-op-dialog.test.mjs` stay as they are and stay green.
 
@@ -242,10 +243,11 @@ Guides: `docs/ui/explorer.md` **Albums tab**: the add is followed up, not only r
     and `showWhatIsLeft` go. `trashPurged` calls `app.afterResultsReplaced()`.
 16. **`listeners/curation.js`**: `curationChanged` calls `app.afterChange()`, and `curationWriteSettled`
     `app.afterChange({ left: true })`. The close with `searchesAgain` keeps its reset and takes its `searching` from
-    `app.afterChange({ left: true })`. The close where the cells cannot tell keeps `searchAgain()`.
-17. **`listeners/external-folders.js`**: where a gone folder left the search, `runSearch()` then
-    `app.afterResultsReplaced()`. Otherwise, where assets left or came, `app.afterChange({ left: assetsLeft, came:
-    assetsCame })`. Its own keep rule, its reset and `NONE` go.
+    `app.afterChange({ left: true })`. When the grid cannot determine which cells to remove on close, call `searchAgain()`.
+17. **`listeners/external-folders.js`**. If the deleted External folder is part of the current search, remove it from
+    the search parameters and run the updated search with `runSearch()` before calling `app.afterResultsReplaced()`.
+    Otherwise, when assets left or returned, call `app.afterChange({ left: assetsLeft, came: assetsCame })`. Remove the
+    listener's Selection preservation rule, reset, and use of `NONE`.
 18. **`listeners/folders.js`**: `folderDeleted` calls `app.afterChange()`. **`listeners/locations.js`**:
     `locationDeleted` calls `app.afterChange({ only: LOCATIONS })` in place of its two reloads, before the list's.
 19. **`peopleChanged`**: the `people` reload announces it with `{ countsOnly: true }`. With that key,
@@ -259,7 +261,7 @@ Nothing changes for a user but this: a move reads no Location row; Curation's la
 not as its results land; Empty Trash reads no row of the cells it replaces.
 
 Browser checks:
-- Browse, another folder on show: drop two picked assets on a folder. Their cells leave and every count follows.
+- In Browse, drag two selected assets to a different folder. Verify that their cells disappear and all counts refresh.
 - Triage: move two picked assets by the dialog. The cells stay, "No folder" leaves their TODO rows, and the Network
   tab shows one request for the Triage summary and none for Location rows.
 - Select all, Recycle, confirm: the Selection goes at once, then the results and the counts are new. Again, but close
@@ -303,26 +305,27 @@ passes its asset as `droppedId`.
 
 ## Tests
 
-**New: `after-change.test.mjs`**, a table at the module's interface. A row is a page (the results on show, the search
-asked for, whether one is out, what is selected), a change, and what must follow: the Selection, the searches sent,
-the cells taken off, the rows read and the counts asked. The stores and `search.js` are the page's own.
+**New: `after-change.test.mjs`**. Each test row supplies the displayed results, latest requested search, pending status,
+Selection, and asset change. Assert the resulting Selection, search, grid updates, row reloads, and count requests.
+Use the page's real stores and `search.js`.
 
 - Every row of **Behind the seam**, with nothing selected, with picks made since, and after Select all.
-- "The user's Selection first", both ways, and with a search out.
-- A newer search that failed: every search the module runs is the one on show, and the store is back at it.
+- "Preserve the Selection when possible" with and without a Selection, including when a search is pending.
+- After a newer search fails, verify that the module reruns the displayed search and restores it in the store.
 - `only`: `ALBUMS` asks one count and no row; `LOCATIONS` its two counts and both kinds of row.
 - Wherever all counts reload they are the same seven, and the Triage summary is asked once.
 - Location rows: none for named assets, every loaded cell's for a change that names none.
 - `afterResultsReplaced`: the Selection goes, the seven counts reload, with no row and no search.
 - `afterChange` answers the search it ran, and null where it ran none.
 
-**Replaced**, never layered:
+**Existing test updates**
+
 - `batch-op-dialog.test.mjs`: the app is built on the module with `notingReloads`. The `counts` stubs and the
   `refreshCounts` override go, and the assertions on callback names (`refreshCounts`, `reloadNav`,
-  `reloadLocationCounts`, the adds' counts) become assertions on the rows read. Five tests prove through a dialog what
-  the table now proves: "After an operation, the displayed search runs again…", both "A late operation response…",
-  "A late move response…" and "A late restore…". They go, but one late answer stays, to prove that an answer still
-  reaches the module once its dialog is closed.
+  `reloadLocationCounts`, the adds' counts) become assertions on the rows read. Move duplicate dialog coverage to
+  the table, including "After an operation, the displayed search runs again…", both "A late operation response…",
+  "A late move response…" and "A late restore…". Keep one dialog test that verifies a late response still reaches
+  the module after the dialog closes.
 - `external-folders.test.mjs`: the same app. Its assertions on what `refreshCounts` was passed become the rows read.
 - `selection.test.mjs`, `folder-paths.test.mjs`, `batch-op.test.mjs`: `createAssetActions({ context, afterChange })`,
   the first two on the module with the real removal. The tail of "Move reports the server's count…" that counts four
@@ -334,8 +337,8 @@ Selection and the grid. No test asserts a message's words beyond what the suites
 
 ## Risks
 
-- **The descriptor grows.** A seventh fact, or one that names an effect (rows, counts), brings back today's protocol.
-  The table test is the guard: a new fact needs a new row there, which a review then sees.
+- **The descriptor grows.** A new input should describe a change that the current interface cannot express. Add a
+  test case showing the required behavior.
 - **Order.** `setFolderOf` comes before the follow-up, a list's reload after it, `folderAdded` last. The module keeps
   the Selection before the search. The rest is the callers', as today.
 - **One more read of a list** where a reload follows the count refresh: a folder delete and a Location delete read

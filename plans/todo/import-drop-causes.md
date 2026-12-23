@@ -1,33 +1,30 @@
-# Import drop causes: judge each cause once
+# Classify each import failure once
 
 ## Goals
 
-- Each cause of a dropped import is judged in one place: what it says of the file, the reason kept in the Import
-  history, and how it is logged.
-- The Import record, Watch folders and External folders only map that judgment to a state of their own. They share the
-  kind, never the state: `handled`, the one state that lets a Watch folder delete a user's file, is still decided in
-  `WatchFolderService` alone.
-- No asker can miss a cause that another knows. A stop of the server costs a Watch folder's file no attempt.
-- Every deliberate verdict stays exactly as it is. Three accidental ones change, each behind a test that fails first.
+- Classify each import failure once and record its kind, the reason shown in Import history, and how to log it.
+- Every caller uses the same failure classification and maps it to its own outcome. `WatchFolderService` alone
+  decides when a file is `handled`, the state that permits deletion of a user's file.
+- A server shutdown during Import leaves the Watch folder file's retry count unchanged.
+- Fix three reachable outcomes, each with a test that fails first. The type change also rules out drops with no cause.
 
 ## In plain words
 
-When a file fails to import, the app has to decide what that says about the file. A file that can never be
-imported, such as a broken picture, is not tried again. The app's own failure, such as a full disk or a server stop,
-leaves the file for the next try. Most other failures are a strike against the file, and after three strikes the
-app stops trying. Today eight places make that call and they disagree, so a server stop gives a Watch folder's file
-a strike.
+When a file fails to import, the app decides whether to try again. An undecodable file gets no retry. A full disk or
+server shutdown leaves the file eligible for another try without counting an attempt. Most other failures count as
+one attempt, up to a limit of three. Today eight places classify failures and disagree on some of them. A server
+shutdown currently counts as an attempt for Watch folder files.
 
-This plan has one judge name the kind of failure. Each of the three places below then looks up what to do.
+Classify the failure once. Each caller uses that kind to decide whether to retry, count an attempt, or stop.
 
 | Kind of failure | The Import history says | A Watch folder | An External folder |
 |---|---|---|---|
-| The Library has it already | Duplicate | Done with the file | Duplicate |
+| The Library has it already | Duplicate | The outcome depends on where the existing copy is stored | Duplicate |
 | Its type is not supported | Unsupported | Never tries again | Never tries again |
 | It cannot be decoded | Failed | Never tries again | Never tries again |
-| Its folder has an External folder's name | Failed | Tries later, no strike | Cannot happen |
-| Not the file's fault | Failed | Leaves it as it was | Leaves it as it was |
-| The file's fault, or unknown | Failed | A strike | A strike |
+| Its folder has an External folder's name | Failed | Retries later without counting an attempt | Cannot happen |
+| Not the file's fault | Failed | Unchanged | Unchanged |
+| The file's fault, or unknown | Failed | Counts an attempt | Counts an attempt |
 
 The exact verdicts, with their exceptions, are in the table under **The deepened module**.
 
@@ -50,37 +47,37 @@ the code:
 - Past causes show the cost. `SceneEmbedderClosedException` was added to `PipelineUtils` (commit 7fb3fc79) and later to
   `isNoFaultOfFile` (1ae12068). `whatBecame`, which was there both times, never got it.
 
-**The Watch folder bug is real**, by reading. `Altitude.cleanup` stops the scans, drains the queues (the import drain
-can time out and leave the stream running), closes the Scene embedder, and only later closes the database. An image
-still before `MeasureImageFlow` is then refused (`AssetService.measureImage` rethrows the cause), discarded, settled as
-"Interrupted by a restart" and reported to `WatchFolderService.settled`. Nothing there asks whether the server is
-stopping, and `whatBecame` has no case for the cause, so `fileDao.failed` counts an attempt while the pool is still
-open. Three such stops park a good file. **The states of a file** (`docs/watch-folders.md`) already says that a stop
-leaves the memory as it was. External folders handle it, with a test; Watch folders have none.
+If the import queue outlasts shutdown, the Scene embedder can close while an image is still waiting. `Altitude.cleanup`
+stops scans and tries to drain the queues before closing the embedder, then closes the database. If the drain times
+out, `AssetService.measureImage` rethrows the failure, the pipeline records "Interrupted by a restart", and
+`WatchFolderService.settled` receives the cause. `whatBecame` falls back to `fileDao.failed`, which counts an attempt
+while the database pool is still open. Three interruptions can stop retries for a valid file. **The states of a file**
+(`docs/watch-folders.md`) already specifies that shutdown leaves the file's state and retry count unchanged. External
+folder tests cover that behavior.
 
 ### The matrix today
 
-"As it was" counts no attempt and writes nothing. ° marks a cell that cannot be reached. Bold marks an accident.
+"Unchanged" means no state update or retry attempt. ° marks an unreachable outcome. Bold marks an unintended outcome.
 
-| Cause | Log | Reason kept | Import file | Watch folder | External import | Refresh |
+| Cause | Log | Reason recorded in Import history | Import file | Watch folder | External import | Refresh |
 |---|---|---|---|---|---|---|
-| `DuplicateException` | INFO | the copy's place | `duplicate` of a completed asset, else `failed` | by the copy: `handled`; `final` for an External asset's or the asset's own stored file; as it was with none | `duplicate` with a completed copy, else as it was | as it was |
-| `UnsupportedMediaTypeException` | INFO | fixed | `unsupported` | `final` | `final` | given up at once |
-| `ImageException`, `VideoException` | INFO | fixed | `failed` | `final` | `final` | given up at once |
+| `DuplicateException` | INFO | the copy's place | `duplicate` of a completed asset, else `failed` | by the copy: `handled`; `final` for an External asset's or the asset's own stored file; unchanged with none | `duplicate` with a completed copy, else unchanged | unchanged |
+| `UnsupportedMediaTypeException` | INFO | fixed | `unsupported` | `final` | `final` | stop retrying immediately |
+| `ImageException`, `VideoException` | INFO | fixed | `failed` | `final` | `final` | stop retrying immediately |
 | `SamePersonDetectedTwiceException` | INFO | fixed | `failed` | attempt | attempt | ° |
-| `ImporterUnavailableException` | INFO | its message | `failed` | as it was | as it was | as it was |
-| `ImportDestinationException`: destination in the Trash | INFO | its message | `failed` | as it was | attempt ° | ° |
+| `ImporterUnavailableException` | INFO | its message | `failed` | unchanged | unchanged | unchanged |
+| `ImportDestinationException`: destination in the Trash | INFO | its message | `failed` | unchanged | attempt ° | ° |
 | the same: an External folder in the way | INFO | its message | `failed` | `retry`, no attempt | attempt ° | ° |
 | the same: a name refused or taken | INFO | its message | `failed` | attempt | attempt | ° |
-| `ExternalFolderClosedException`, `FileChangedException` | INFO | its message | `failed` | attempt ° | as it was | as it was |
-| `SceneEmbedderClosedException` | INFO | "Interrupted by a restart" | `failed` | **attempt** | as it was | as it was |
+| `ExternalFolderClosedException`, `FileChangedException` | INFO | its message | `failed` | attempt ° | unchanged | unchanged |
+| `SceneEmbedderClosedException` | INFO | "Interrupted by a restart" | `failed` | **attempt** | unchanged | unchanged |
 | `UnreadableFileException` | ERROR | fixed | `failed` | attempt | attempt | attempt |
-| `StorageException` | ERROR | "Storage error" | `failed` | as it was | as it was | as it was |
-| `SQLException`, the database's own failure | ERROR | "Unknown error" | `failed` | as it was | as it was | as it was |
-| `SQLException`, a refusal (`BaseDao.isRefusal`) | ERROR | "Unknown error" | `failed` | attempt | attempt | **as it was** |
+| `StorageException` | ERROR | "Storage error" | `failed` | unchanged | unchanged | unchanged |
+| `SQLException`, the database's own failure | ERROR | "Unknown error" | `failed` | unchanged | unchanged | unchanged |
+| `SQLException`, a refusal (`BaseDao.isRefusal`) | ERROR | "Unknown error" | `failed` | attempt | attempt | **unchanged** |
 | `QueryTimeoutException` (PostgreSQL's read limit) | ERROR | "Unknown error" | `failed` | **attempt** | **attempt** | attempt ° |
 | any other cause | ERROR | "Unknown error" | `failed` | attempt | attempt | attempt |
-| `QueueRefusedException` (never a stage's) | by the queue | fixed | `failed` | as it was, by `ScanRun.offerAll` | as it was | as it was |
+| `QueueRefusedException` (never a stage's) | by the queue | fixed | `failed` | unchanged, by `ScanRun.offerAll` | unchanged | unchanged |
 | no cause (`InvalidAsset.cause` is an `Option`) ° | none | "Unknown error" | `failed` | **`handled`: reads as imported** | nothing | nothing |
 
 Deliberate differences, each recorded in a guide or a comment, all kept:
@@ -98,13 +95,16 @@ passes on a second try; `UnreadableFileException` is logged with its stack trace
 
 Accidental:
 
-1. **Watch folder, a stop.** The bug above. User-visible, narrowly: a good file is parked after three such stops.
+1. **Watch folder shutdown.** Three interrupted imports can exhaust retries for a valid file.
 2. **Refresh, a refused write.** `failed` matches any `SQLException`, while its comment and `docs/external-folders.md`
-   speak of a database that fails. A rewritten original that the database refuses is retried by every scan forever, with
-   a WARN each time, and never appears in the scan's note. User-visible, mildly.
-3. **A read past PostgreSQL's time limit.** It is no `SQLException`, so `isStoreFailing` misses it, though
-   `BaseDao.isRefusal` counts a database that is too busy as the database's own failure. Not seen in practice.
-4. **A drop with no cause reads as an import** to all three scan askers. No code builds one today. A type hazard.
+   describe database failures. When the database rejects an update to a changed original, every scan retries it and
+   logs a WARN without counting an attempt or adding it to the scan summary.
+3. **PostgreSQL read timeout.** PostgreSQL read timeouts currently count against the file. `QueryTimeoutException`
+   falls outside `isStoreFailing`'s `SQLException` check, even though `BaseDao.isRefusal` treats database overload
+   as a database failure. This has not been observed in practice.
+
+The existing type also allows an `InvalidAsset` without a cause to be treated as a successful import by scan callers.
+Every current drop includes a cause.
 
 ## Decisions
 
@@ -114,13 +114,13 @@ Accidental:
 | D2 | The kinds | Six: `Duplicate`, `Unsupported`, `Undecodable`, `ExternalInTheWay`, `NoFaultOfFile`, `FaultOfFile`. |
 | D3 | Is a failing store its own kind? | No. It is `NoFaultOfFile`: no asker gives it another state. The refresh's WARN for it follows `isExpected`. |
 | D4 | Where, and what is it called? | `pipeline/DropCause.scala`: `DropCause`, with `DropCause.Kind` and `DropCause.of`. No glossary term: "drop" is the guides' word for code, and users read Import file outcomes. |
-| D5 | When is a cause judged? | Once, as the drop is made. `InvalidAsset.cause` becomes a `DropCause`, and is no `Option` any more. |
+| D5 | When is the failure classified? | Classify the exception when the drop is created. `InvalidAsset.cause` becomes a required `DropCause`. |
 | D6 | Reason and log level | They sit in the cause's row beside its kind. Neither follows from the kind. |
 | D7 | A cause with no row | `FaultOfFile`, "Unknown error", ERROR with its stack trace: today's default for every asker, in one line. |
-| D8 | How is it exhaustive? | `Kind` is a closed enum, and every asker matches it with no wildcard. A non-exhaustive match becomes a compile error. A unit table pins every cause's row and the default. |
+| D8 | How is it exhaustive? | `Kind` is a closed enum, and every caller matches each kind explicitly. A non-exhaustive match becomes a compile error. A table-driven unit test covers every listed exception and the fallback. |
 | D9 | `BaseDao.isRefusal` | It moves behind `DropCause.of`, its one caller. |
 | D10 | The two `ImportDestinationException`s | One type that carries `why`: `InTrash`, `ExternalInTheWay` or `Uncreatable`. No asker reads a message. |
-| D11 | How does `sortInto` know that an External folder is in the way? | It asks `ImportService.externalInTheWay` again, under the tree's turn that the completion holds. It reads no message. |
+| D11 | How does `sortInto` identify an External folder name conflict? | Recheck the name conflict with `ImportService.externalInTheWay` while import completion holds the folder-tree turn. External folder creation and rename acquire the same turn. |
 | D12 | Failures before the pipeline | `WatchFolderService.take`, `ImportService.upload` and `ScanRun.offerAll` judge theirs with `DropCause.of` too. |
 | D13 | The Watch folder bug | Fixed first, alone, by one case in `whatBecame`. The refactor then removes the case. |
 | D14 | The other accidental verdicts | Fixed before the refactor, in today's code, so that the refactor changes no reachable verdict. |
@@ -138,8 +138,8 @@ final case class DropCause private (failure: Throwable, kind: DropCause.Kind, re
 object DropCause:
   enum Kind:
     case Duplicate        // The Library has the file's content
-    case Unsupported      // No import takes its type
-    case Undecodable      // Its type is taken, and no decoder reads it
+    case Unsupported      // The importer does not support this media type
+    case Undecodable      // The importer supports the type but cannot decode the file
     case ExternalInTheWay // Its folder would have the name of an External folder
     case NoFaultOfFile    // Says nothing of the file: a stop, the app's own store or database, the importer,
                           // the External folder, a destination in the Trash, a file that changed while it was read
@@ -156,11 +156,11 @@ object DropCause:
 
 | Kind | Import file | Watch folder | External import | Refresh |
 |---|---|---|---|---|
-| `Duplicate` | `duplicate`, or `failed` with no completed copy | `whatCopyBecame` | `duplicate`, or as it was | as it was |
-| `Unsupported` | `unsupported` | `final` | `final` | given up at once |
-| `Undecodable` | `failed` | `final` | `final` | given up at once |
+| `Duplicate` | `duplicate`, or `failed` with no completed copy | `whatCopyBecame` | `duplicate`, or unchanged | unchanged |
+| `Unsupported` | `unsupported` | `final` | `final` | stop retrying immediately |
+| `Undecodable` | `failed` | `final` | `final` | stop retrying immediately |
 | `ExternalInTheWay` | `failed` | `retry`, no attempt | attempt ° | attempt ° |
-| `NoFaultOfFile` | `failed` | as it was | as it was | as it was |
+| `NoFaultOfFile` | `failed` | unchanged | unchanged | unchanged |
 | `FaultOfFile` | `failed` | attempt | attempt | attempt |
 
 ## Changes
@@ -168,13 +168,13 @@ object DropCause:
 A to C are small, change today's code and can each merge alone. D is the refactor and needs C. E needs D. Run test
 names, comments and guide text through `fix-english` as they are written.
 
-### A. A stop counts no attempt for a Watch folder's file
+### A. Watch folder retry counts survive shutdown unchanged
 
-1. **Test first**, `WatchFolderServiceTests`: "Stopping the server during an import counts no attempt for a Watch
-   folder's file". A Watch folder on a directory with one image that a first scan has seen. `MAX_ATTEMPTS + 1` scans
+1. **Test first**, `WatchFolderServiceTests`: "A shutdown during Import leaves the Watch folder retry count unchanged".
+   A Watch folder on a directory with one image that a first scan has seen. `MAX_ATTEMPTS + 1` scans
    each run inside `withSceneEmbedderClosed`. It proves that each scan offers the file, records it failed with
    `ImportService.INTERRUPTED`, and leaves it `seen` with no attempt and in its directory, and that the next scan
-   imports it. Today the first scan leaves `retry` with one attempt, and the third parks the file.
+   imports it. Today the first scan leaves `retry` with one attempt, and the third exhausts retries.
 2. `WatchFolderService.whatBecame`: add `case Some(_: SceneEmbedderClosedException) => Settled.Untouched`. Name the stop
    in the Scaladoc of `settled`.
 
@@ -183,15 +183,15 @@ untag it, then run `make test-sqlite` and `make test-psql`.
 
 ### B. Two database failures, judged as the guides say
 
-3. **Test first**, `ExternalFolderRefreshTests`: "A rewritten original that the database refuses is given up after
-   three scans". An External folder from `archiveOf`, one picture rewritten with another, and `refuse` on the update of
+3. **Test first**, `ExternalFolderRefreshTests`: "A changed original stops retrying after three database refusals".
+   An External folder from `archiveOf`, one picture rewritten with another, and `refuse` on the update of
    that asset's row. It proves three attempts, then `(State.Changed, MAX_ATTEMPTS)`, a scan note that names the file,
    and an asset left as it was. Today the attempts stay 0. If the scan itself updates that row, refuse
    `UPDATE OF checksum`, which `AssetDao.setOfFile` alone writes.
 4. `ExternalRefreshes.failed`: replace `case _: StorageException | _: SQLException` by
    `case _ if PipelineUtils.isStoreFailing(cause)`.
-5. **Test first**, `PipelineUtilsTests`: "A read cancelled at its time limit is the database's failure, not the
-   file's". Then `isStoreFailing` gains `case _: QueryTimeoutException => true`.
+5. **Test first**, `PipelineUtilsTests`: "A PostgreSQL read timeout is classified as a database failure".
+   Then `isStoreFailing` gains `case _: QueryTimeoutException => true`.
 
 Guides: none; the code catches up with them. Update the two Scaladocs. Run `make test-unit`, `make test-sqlite`,
 `make test-psql`.
@@ -203,9 +203,8 @@ Guides: none; the code catches up with them. Update the two Scaladocs. Run `make
 7. `ImportService.destinationOf` throws `InTrash`. `LibraryService.sortInto` throws `Uncreatable` for a
    `ValidationException`. For a `DuplicateException` it asks
    `app.service.imports.externalInTheWay(Some(destination.persistedId), folderPath)`: a reason makes it
-   `ExternalInTheWay` with that reason, none makes it `Uncreatable`. The words are the same as today's. The comment
-   says why the second ask is sound: the completion holds the tree's turn, which an External folder's add and rename
-   take too.
+   `ExternalInTheWay` with that reason, none makes it `Uncreatable`. Keep the existing messages. Explain that the
+   recheck runs while import completion holds the folder-tree turn shared with External folder creation and rename.
 8. `WatchFolderService.whatBecame`: the two guards read `why`.
 
 No behavior changes. Must stay green: `WatchFolderServiceTests` "An External folder name conflict during import defers
@@ -219,9 +218,9 @@ Guides: `docs/import.md`, **Failures**: delete the sentence on telling the two a
 
 ### D. `DropCause`: one judgment, read by every asker
 
-9. **Pin first.** Add a torn PNG to `WatchFolderServiceTests` "With deletion enabled, a Watch folder removes imported
-   and duplicate files and the directories they leave empty": it is recorded failed, remembered `final` and stays. No
-   test covers an undecodable Watch folder file today.
+9. **Test first.** Add a corrupt PNG to `WatchFolderServiceTests` "With deletion enabled, a Watch folder removes imported
+   and duplicate files and the directories they leave empty". Verify that the Import records a failure, the Watch
+   folder marks the file `final`, and the original remains on disk.
 10. **Test first**, new unit suite `DropCauseTests`, added to `AllUnitTestSuites`: one table with a row for every cause
     of the matrix, giving its kind, reason and `isExpected`. It covers the three `why`s, `SQLException` as each engine
     raises a refusal and a failure of its own (an SQLState, a `SQLiteException` code), the row of B,
@@ -294,7 +293,7 @@ No guide changes. No changed test is tagged `Slow`. Run `make test-sqlite`, `mak
 
 - **Exist:** `PipelineUtilsTests` (4 tests, none of a verdict), the 10-row table of `ImportServiceTests`, and the scan
   suites named above, which prove verdicts one scan at a time.
-- **New:** `DropCauseTests` (D), the stop test (A), the refused refresh (B), the torn PNG (D).
+- **New:** `DropCauseTests` (D), the stop test (A), the refused refresh (B), the corrupt PNG (D).
 - **Replaced:** the `ImportServiceTests` table by the unit table and one row per kind; the read-limit test by its row.
 - **Deleted in E:** two stop cases and one repeated case. `ImportServiceTests` "Measuring an upload after the Scene
   embedder closes…" still proves that a stop's refusal becomes the drop's cause, the unit table its kind, and the
@@ -334,8 +333,8 @@ No guide changes. No changed test is tagged `Slow`. Run `make test-sqlite`, `mak
 - **Three exception types for the destination.** One type with `why` leaves every catch and test of it as it is.
 - **Reading `DuplicateException.message` in `sortInto`.** It moves the text match one hop and keeps it.
 - **A table type with a field per kind**, to force exhaustiveness with no compiler flag. Clumsier than a `match`.
-- **Untouched, or `final`, for a cause with no row.** The first has every scan retry and record it forever; the second
-  buries a good file after one passing failure. Three attempts bound both.
+- **Untouched or `final` for an unrecognized cause.** Unlimited retries would keep logging the same failure. Giving up
+  immediately could leave a valid file unimported after a transient error. Keep the three-attempt limit.
 
 ## Out of scope
 

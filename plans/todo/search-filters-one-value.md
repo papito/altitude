@@ -1,29 +1,27 @@
-# One reader for a search's parameters, and a query that copies and fingerprints itself
+# Share search parameter parsing and derive cursor fingerprints from SearchQuery
 
 ## Goals
 
-- A search parameter is declared once, in one table. Every route that takes a search then reads it: the results, the
-  map's cells and bounds, the Advanced search panel's form and a Batch op on a whole search. None can read fewer
-  parameters than another.
-- A search is copied by the language and its cursor's fingerprint is taken over all of it. Nothing is lost as the
-  search is resolved, and no cursor continues a search with another value.
+- The results grid, map, Advanced search panel, and whole-search Batch ops read the same parameter definitions and
+  apply their own validation rules.
+- Use the case class's `copy` method to preserve other fields when resolving a search. Reject cursors when a field
+  included in the fingerprint changes.
 - **A new search parameter** (`docs/search.md`) loses its steps that fail in silence: `copyWith`, the fingerprint, the
   four routes' copies, the bookmarkable URL and the whole search's own list.
 - What a search matches does not change. Two requests that were passed over in silence are refused instead (D10, D11).
 
 ## In plain words
 
-A search has about 15 settings: text, a folder, people, dates and so on. Today that list is written out by hand in
-about a dozen places. Add a setting and miss one place, and nothing complains: the search quietly ignores the setting
-and matches more photos than were asked for. That is dangerous when the next click is Move to Trash on everything it
-found.
+Search requests accept about 15 parameters, including text, folders, People, and dates. Today about a dozen places
+list them by hand. If a route misses one, it can return more assets than the user intended. A subsequent Move to
+Trash on the whole search can then affect more assets than expected.
 
 This plan writes the list once, and every page that searches reads from it.
 
-| If a new setting is left out of... | Today | After this plan |
+| If a new parameter is left out of... | Today | After this plan |
 |---|---|---|
-| the step that copies a search | The setting is quietly dropped | Cannot be left out |
-| the stamp that ties a later page to its search | The page may continue another search | In it by default |
+| the step that copies a search | The parameter is quietly dropped | The case class copies every field |
+| the cursor fingerprint for later results pages | The page may continue another search | New query fields contribute unless explicitly excluded |
 | the map | The map shows more than the grid | Cannot be left out |
 | a Batch op on a whole search | The op takes more photos than the results show | Cannot be left out |
 
@@ -47,13 +45,13 @@ Corrections to the review's evidence:
 
 - Only the grid declares every parameter. `cells` and `bounds` declare 13 (no `bbox`, no `describe`), `panel` 12 (no
   `albumId`, `subset`, `bbox`).
-- The map's `bbox` is no gap. It is dropped on purpose (`MapController`'s comment), and `MapControllerTests` expects
-  a 200 for a malformed one. Only `describe` is passed over in silence.
+- The map deliberately ignores `bbox`, as documented in `MapController`. `MapControllerTests` expects a 200 for a
+  malformed value. The map also currently ignores `describe` silently.
 - No test proves that the grid refuses an unknown parameter. Cask does it, untested.
 - `RouteTableTests` follows members by name, so `SearchRequestParser.parse` is reached from every route that names any
   `parse` (`DateRange.parse` in `ExternalFolderController`, `EditRecipe.parse`). Nothing `parse` reaches may name an
   ID's `Api.Field`. Members of a class nested in an object (`Scope.query`, `WholeSearch.query`) are not followed.
-- `SearchQuery extends Query(params = metadataFilters)` hands its base a value that `override val params` hides.
+- `SearchQuery` passes `metadataFilters` to `Query`, then overrides the inherited `params` with its own value.
 - The warning about the map is in two places: step 6 of **A new search parameter** and the **Do** of
   `docs/organizing.md`.
 - By my count 10, not 11, of the last 400 commits touched five or more of nine search files (the parser, the query,
@@ -65,17 +63,17 @@ Corrections to the review's evidence:
 |---|---|---|
 | D1 | Where does the seam go? | At a request's named values: `valueOf: String => Option[String]`. Two adapters cross it: a query string's first value and a JSON form's text. |
 | D2 | Do the GET routes keep named cask arguments for the parameters? | No. They take `cask.QueryParams`. Each keeps named arguments for what is its own (paging, sort, layout, grouping, viewport, zoom). |
-| D3 | What does `RouteTableTests` see? | The table still spells out `Api.Field.Search.*`, so the test finds the four IDs by name. It learns one rule: a route that takes its query whole is sent its named ID fields in a probe's query. |
+| D3 | What does `RouteTableTests` see? | The table spells out `Api.Field.Search.*`, so the test finds the four IDs by name. It sends named ID fields as query parameters when probing a route that accepts `cask.QueryParams`. |
 | D4 | Unknown parameters on the grid | The route refuses them itself, with a 400, since cask no longer does. A new test holds it. |
 | D5 | Case class, or a value of filters inside `SearchQuery`? | A case class with today's flat parameters. See **Rejected** and the open question. |
 | D6 | How is the fingerprint derived? | Over every field of the query but a named list, `SearchQuery.BESIDE`. A new field is in it unless it joins the list. |
-| D7 | Open cursors | A cursor issued before a deploy of group A, or before a later field, is refused once with a 400. `SearchCursor.VERSION` stays: the token holds what it held. |
+| D7 | Open cursors | After deployment of group A or a later fingerprint change, a cursor from the previous fingerprint scheme returns 400 on continuation. The token format and `SearchCursor.VERSION` stay the same. |
 | D8 | Does the Guest refusal move into the reader? | Into `BaseController.searchNamedIn`, the one function the four GET routes call. Not into the parser, which stays pure. |
-| D9 | `Params` and `Scope`: two types or one? | Two. `Params` is the request as spelled; `Scope` is what it parses to, and holds the `SearchQuery` whole. |
+| D9 | Why keep `Params` and `Scope`? | `Params` preserves the request values for URLs and form fields. `Scope` holds the parsed `SearchQuery` and associated request data. |
 | D10 | The map and `describe`, `bbox` | A description is refused with the 400 the grid gives the map layout. `bbox` is dropped before the parse, as today. |
 | D11 | The panel's parameters | It reads the whole table. An `albumId`, `subset` or `bbox` in a hand-made request is parsed, and refused where the results refuse it. |
 | D12 | `browserViewUrl` | Written from `Params.asSpelled`. `layout` now follows the parameters; nothing else moves. |
-| D13 | `descriptionOf`'s list of what a description takes | Stays. A parameter missing from it is refused beside a description: loud and safe. |
+| D13 | Parameters compatible with Describe search | Keep `descriptionOf`'s list of compatible parameters. Reject requests that combine a description with a parameter outside that list. |
 | D14 | `SearchQuery.toString` | Stays hand-written. A derived one would log a new field by default, and a description must never be logged. |
 | D15 | Glossary | No new term. "Search filter" stays the Advanced search's; the table holds "search parameters", the guides' word. |
 | D16 | The browser's lists | Out of scope (see **Out of scope**). |
@@ -106,8 +104,8 @@ case class SearchQuery(/* today's 23 parameters, unchanged */):
 ```
 
 - **Behind the seam**: the table `searchParameters` (one line a parameter: its name and the field it sets), how
-  `triaged` is read, every refusal, the building of the query, what a description takes. `searchNamedIn` adds the
-  Guest's 403 and turns a refusal into a 400, as text or JSON.
+  `triaged` is read, every refusal, query construction, and which parameters are compatible with Describe search.
+  `searchNamedIn` adds the Guest's 403 and turns a refusal into a 400, as text or JSON.
 - **With callers**: paging, sort, grouping, layout, the map's viewport, the Results title, the Exclusions
   (`WholeSearch`) and the stricter rules of a whole search. `adjust` is for the two callers that change the request
   before it is parsed: the map drops `bbox`, the panel reads the Trash as Browse.
@@ -126,9 +124,9 @@ A needs nothing. B needs A (`scope.query.copy`). C needs B.
    `toString` stays as written (D14). No caller changes: `new SearchQuery(...)` still compiles. A refactoring:
    `SearchQueryModelTests`, `SearchSqlTests`, `SearchServiceTests`, `SearchCursorTests` and `DescribeSearchTests` stay
    green.
-2. **Test first, in `SearchQueryModelTests`: "A cursor's fingerprint changes with every field of a search but those
-   carried beside it".** It walks the fields, which task 1 makes possible. For each field, it compares a default
-   query with the same query with only that field changed. The samples are keyed by field name and must be exactly
+2. **Test first, in `SearchQueryModelTests`.** "Changing a query field changes the cursor fingerprint unless the field
+   is explicitly excluded". The test enumerates the fields, which task 1 makes possible. For each field, it compares a
+   default query with one that changes only that field. The samples are keyed by field name and must be exactly
    `productElementNames`, so a new field fails the test until its author says which side it is on. The fingerprint
    differs for every field but `rpp`, `cursor`, `exceptIds`, `resolvedText`, `described`, `totalCap`, `countsTotal`,
    `textProbeLimit` and `describeExactLimit`, which leave it as it is. Edge case: the same days as a Date Taken range
@@ -152,16 +150,16 @@ Run `make test-unit`, `make test-sqlite` and `make test-psql` (the cursor suites
 
 6. **Test first, in `SearchRequestParserTests`: "Every search parameter is read under its name in a request".** For each
    of `parameterNames`, a request gives only that parameter, as the text `true`, which each accepts.
-   `paramsNamedBy` answers `Params` whose `asSpelled` is that pair, after the default view unless the pair is the
-   view's. The names are the fields of `Params`, in order. So a field with no line in the table, or a line that sets
-   another field, fails. The suite's helper `parse(view, params*)` reads through `paramsNamedBy` and loses its own
+   `paramsNamedBy` returns `Params`. Its `asSpelled` returns the default view followed by the supplied pair. When the
+   pair sets the view, return that view alone. The names are the fields of `Params`, in order. A field missing from the
+   table or set by the wrong key fails the test. The suite's helper `parse(view, params*)` reads through `paramsNamedBy` and loses its own
    name-to-`Params` copy.
 7. **`SearchRequestParser`.**
    - `Params` loses `layout` and takes the order shown above, which is the URL's order today. `asSpelled` zips the
      field names with the values given.
    - `searchParameters` is `BatchOpForm.wholeSearchFilters` moved here, its comment with it. `parameterNames` are its
-     names. `paramsNamedBy` folds it over `Params()`. A `triaged` that is no boolean is refused by name, in the words
-     `BatchOpForm.triagedOf` has today.
+     names. `paramsNamedBy` folds it over `Params()`. Reject non-boolean `triaged` values by name with the existing
+     `BatchOpForm.triagedOf` message.
    - `parse` takes the layout beside the request and hands it to `descriptionOf`, which still clears what a
      description takes by `copy` (D13) and must still name no `Api.Field` of an ID.
    - `Scope` becomes the five fields shown above. Its `query(...)` method and ten of its fields go: `parse` builds the
@@ -172,9 +170,9 @@ Run `make test-unit`, `make test-sqlite` and `make test-psql` (the cursor suites
    `scope.query`. `namesPickedAssets` uses `parameterNames`.
 9. **Callers follow the scope's shape.** `SearchResultsController` reads `scope.query.*`, pages with
    `scope.query.copy(rpp, searchSort, grouping, cursor)`, plots `scope.query.copy(bbox = None)` in the map layout, and
-   hands its `layout` to `parse`. `foundWithTriaged` takes the scope and swaps the view:
-   `scope.query.copy(params = SearchQuery.repositoryView(withTriaged = true))`. Its second parse and its
-   `IllegalStateException` go. `MapController`, `SearchPanelController`, `BatchController.albumOf`, `AssetQueryTests`
+   hands its `layout` to `parse`. `foundWithTriaged` copies the parsed query with the Triage-inclusive view using
+   `scope.query.copy(params = SearchQuery.repositoryView(withTriaged = true))`. This removes the second parse and its
+   `IllegalStateException`. `MapController`, `SearchPanelController`, `BatchController.albumOf`, `AssetQueryTests`
    and `PersonServiceTests` read `scope.query`. The four GET routes still build `Params(...)` by name in this group.
    Green throughout: `SearchResultsControllerTests`, `MapControllerTests`, `SearchPanelControllerTests`,
    `BatchControllerTests`, `TriageControllerTests` and `RouteTableTests`.
@@ -188,15 +186,15 @@ Run `make test-unit`, `make test-sqlite` and `make test-psql` (the cursor suites
 
 Run `make test-unit`, `make test-controllers` and `make test-sqlite`.
 
-### C. The four GET routes take their query whole (M)
+### C. The four GET routes accept cask.QueryParams (M)
 
 12. **Tests first.**
-    - `MapControllerTests`, new: "The map refuses a description". `cells` and `bounds` with `describe` answer a JSON
-      400. Red today: both answer 200.
+    - `MapControllerTests`, new test "Map endpoints reject Describe search with JSON 400". Verify a JSON 400 from both
+      `cells` and `bounds` with `describe`. Both return 200 today.
     - `MapControllerTests`, "Map input errors are JSON 400s and a disabled geocoder is a JSON 404": add `triaged=maybe`
       on both routes, a JSON 400 with an `error`. Red today: cask's 400 is not the route's JSON.
-    - `SearchResultsControllerTests`, new: "The results refuse a parameter that no search takes", for a first page and
-      a continuation. Green today through cask; it must be red after task 15's signature and green after its check.
+    - `SearchResultsControllerTests`, new test "Results reject unknown parameters on first and subsequent pages".
+      It passes today through cask. Verify that it fails after task 15 changes the signature and passes after adding the check.
 13. **`RouteTableTests`.** `Endpoint` gains `takesQuery`: an argument whose reader sets cask's `unknownQueryParams`. In
     "The table covers every route and probes every named ID parameter and field", a named ID field of such a route may
     be sent in a probe's query; any other route still needs it in a body. Green before the routes change: the rule only
@@ -239,8 +237,8 @@ Run `make test-controllers` and `make test-unit`. Then `make lint` and `make tes
 | `SearchQueryModelTests` | New: task 2. Deleted: three tests, and half of a fourth (task 4). The language now keeps a copy's fields, and task 2 covers every field of the fingerprint. The Describe fingerprint test stays. |
 | `SearchRequestParserTests` | New: task 6. Its helper reads through `paramsNamedBy`; every other test stays and now crosses the seam the routes cross. |
 | `BatchOpFormTests`, `BatchControllerTests` | One test deleted (task 10): the table is proved at the parser. The fixed-order test expects the new order. Both take the names from `parameterNames`. |
-| `MapControllerTests` | New: "The map refuses a description". One case added: a malformed `triaged`. The ignored `bbox` stays. |
-| `SearchResultsControllerTests` | New: "The results refuse a parameter that no search takes". The rest is unchanged and relied on. |
+| `MapControllerTests` | Add "Map endpoints reject Describe search with JSON 400" and a case for a malformed `triaged`. Keep the case for an ignored `bbox`. |
+| `SearchResultsControllerTests` | Add "Results reject unknown parameters on first and subsequent pages". Keep the other tests. |
 | `RouteTableTests` | One rule and the panel's row (task 13). |
 | `SearchCursorTests`, `DescribeSearchTests`, `SearchPanelControllerTests`, `PermissionControllerTests` | Unchanged and relied on. |
 
@@ -310,8 +308,9 @@ No test of `copy`: it would test the language. No test asserts a refusal's exact
    options: just after the route signatures (the four copies stay), or a cask reader type (hidden from the route table).
    Chosen because only it removes the by-name copies, and a JSON form is a second adapter of the same seam.
 3. **What does `RouteTableTests` see then?** No ID arguments, and four named ID fields through the table. It learns
-   that a query-whole route is probed in its query. Other option: derive the IDs from `Params` in the test (a special
-   case per route kind). Chosen because the test keeps one rule and fails loudly if the detection breaks.
+   to probe routes that accept `cask.QueryParams` with IDs in the query string. Another option is to derive the IDs
+   from `Params` in the test, with a special case per route kind. The chosen test uses one rule and fails if route
+   detection breaks.
 4. **Who refuses unknown parameters?** The grid, itself. The map and the panel keep taking them, as the browser sends
    its whole search. Other option: the reader refuses for all (the map would refuse `sort`).
 5. **Does the Guest refusal move into the reader?** Into `searchNamedIn`. Other options: the parser (impure), or each
@@ -336,7 +335,7 @@ No test of `copy`: it would test the language. No test asserts a refusal's exact
     parse. Other options: honor a description (a feature), or parse `bbox` (breaks a tested behavior for nothing).
 15. **The panel: the whole table or its own fields?** The whole table (D11). Its own fields would be one more list.
 16. **Does the URL come from the table?** Yes, for free (D12). The Results title's lists do not (candidate 7).
-17. **Does `foundWithTriaged` parse again?** No. The view is two flags of the query, and `copy` swaps them.
+17. **How does `foundWithTriaged` include Triage?** It copies the parsed query with the Triage-inclusive view.
 18. **Does the description go into the query?** Not here. It would let a count refuse a description itself, but it
     reaches every operation on a whole search (**Out of scope**).
 19. **The browser's lists?** Named, not touched (D16). They hold rules of the page (what clears what), not only names.
