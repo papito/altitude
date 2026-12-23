@@ -876,9 +876,9 @@ class LibraryService(val app: Altitude):
    * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
    * stat and result. Their Faces leave their people's counts and they leave their albums and Locations. They are Recoverable
    * assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where their files were and the memberships
-   * they left, and nothing is handed to the purge queue, then or at a start ([[requeuePurgePending]]). Once the transaction has
-   * committed, the covers move off their Faces, each move kept (`PersonService.moveCoversOffRecoverable`). A failure there leaves
-   * the removal as it is, and the covers on those Faces.
+   * they left, and nothing is handed to the purge queue, then or at a start ([[requeuePurgePending]]). Once the outermost
+   * transaction has committed, the covers move off their Faces, each move kept (`PersonService.moveCoversOffRecoverable`). A
+   * failure there leaves the removal as it is, and the covers on those Faces.
    *
    * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
@@ -893,11 +893,11 @@ class LibraryService(val app: Altitude):
    * folder's memory of their files or its own row, and the entry of the External folder history that records the removal, all in
    * that transaction. Where their files were is kept before. It takes the tree's turn first, so `choose` decides on what no
    * import, edit or other removal of the External folder changes any more, and then locks the assets before `after` writes
-   * (**Lock order**). So it is called in no transaction.
+   * (**Lock order**). So a caller with a transaction of its own calls it before it locks a row, as it calls [[onMatching]].
    */
   def removeExternalAssets(externalFolderId: String, at: OffsetDateTime = Util.utcNow)(choose: => Set[String])(
       after: Set[String] => Unit): Int =
-    val removed = txManager.withTransaction {
+    txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
       val removedIds = assets.map(_.persistedId).toSet
@@ -905,25 +905,23 @@ class LibraryService(val app: Altitude):
         app.DAO.asset.setRemoved(removedIds, at): Unit
         app.service.stats.transition(before = assets, after = Nil)
         leaveEverything(removedIds)
+        txManager.afterCommit(moveCoversOffRecoverable(removedIds))
       app.service.folder.recycleEmptied(externalFolderId)
       // Before `after`, which forgets the files of a scan's removal
       val kept = app.DAO.externalFile.keepPlaces(removedIds)
       logger.debug(s"Kept where the files of $kept Recoverable assets were")
       after(removedIds)
-      assets
+      assets.size
     }
-    moveCoversOffRecoverable(removed.map(_.persistedId).toSet)
-    removed.size
 
   // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
   private def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
-    if assetIds.nonEmpty then
-      try app.service.person.moveCoversOffRecoverable(assetIds): Unit
-      catch
-        case NonFatal(failure) =>
-          logger.error(
-            s"Cannot move the covers off the Faces of Recoverable assets, which are removed all the same: ${Util.inBrief(assetIds)}",
-            failure)
+    try app.service.person.moveCoversOffRecoverable(assetIds): Unit
+    catch
+      case NonFatal(failure) =>
+        logger.error(
+          s"Cannot move the covers off the Faces of Recoverable assets, which are removed all the same: ${Util.inBrief(assetIds)}",
+          failure)
 
   /**
    * Puts External assets where their files are now, each by its path below the directory, after the files were moved or renamed

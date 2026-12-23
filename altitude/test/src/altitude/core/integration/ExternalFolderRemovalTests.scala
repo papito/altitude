@@ -320,6 +320,35 @@ import altitude.core.util.Util
     }
   }
 
+  test("A removal inside a caller's transaction moves covers only after it commits") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three assets. A Person has their cover on a Face of the first and another Face on the second. The
+     * first asset is removed inside a transaction that the caller opened.
+     *
+     * Assertions:
+     *
+     * Inside the caller's transaction the Person's cover is still on the first asset's Face and no move is kept. Once it has
+     * committed, their cover is their other Face and the move is kept.
+     */
+    val archive = withImages(directory(), numbered(1 to 3))
+    val List(asset, other) = numbered(1 to 2).map(assetAt(archive, _)).toList: @unchecked
+    val person = people.addPerson(Person())
+    val cover = testContext.addTestFace(person, asset, TestContext.unitVector(1))
+    val otherFace = testContext.addTestFace(person, other, TestContext.unitVector(2))
+    people.setFaceAsCover(person.persistedId, cover.persistedId)
+    def coverAndMoves = (people.getById(person.persistedId).coverFaceId, coversMovedOf(person))
+
+    testApp.txManager.withTransaction {
+      library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+      coverAndMoves shouldBe (cover.id, Set())
+    }
+
+    coverAndMoves shouldBe (otherFace.id, Set((person.persistedId, cover.persistedId, otherFace.id)))
+  }
+
   test("Removal gives affected People their best remaining Face or no cover and preserves live assets' covers") {
 
     /**
