@@ -7,8 +7,12 @@ import scala.collection.mutable
 import altitude.core.models.ExportedAsset
 
 /** Whether an Export holds its files all together, or in the folders of the Library */
-enum ExportLayout:
-  case Files, Tree
+enum ExportLayout(val apiValue: String):
+  case Files extends ExportLayout("files")
+  case Tree extends ExportLayout("tree")
+
+object ExportLayout:
+  def fromApiValue(value: String): Option[ExportLayout] = ExportLayout.values.find(_.apiValue == value)
 
 /**
  * The paths of an Export's files. No two share a Name key, and each is safe to unpack on Windows, macOS and Linux: none leads out

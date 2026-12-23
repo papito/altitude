@@ -120,7 +120,11 @@ object Urls:
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
   object Export:
+    val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")
     val archive: InLibrary = InLibrary("/export/r/:repoId/archive")
+
+    /** One asset's file: the edited photo of an edited asset, any other's original */
+    val file: OfItem = OfItem("/export/r/:repoId/file/:assetId")
 
   /** Every one an Admin's */
   object ExternalFolder:

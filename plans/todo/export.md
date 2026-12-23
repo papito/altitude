@@ -155,7 +155,7 @@ Decided without a question, each easy to change:
 - **An answer's body is written after the decorators are done**, when `RequestContext` is cleared already. What writes the
   archive has to bind the Library and the account itself (**Thread handoffs**, `docs/concurrency.md`).
 - `@formPost` limits a body to 64 KB, which is about 1,700 asset IDs.
-- `commons-compress` 1.26.2, which writes tars, is in the dependency cache but not in `build.mill`.
+- Nothing on the classpath writes a tar. `commons-compress` does, and brings `commons-lang3` with it.
 
 ## Changes
 
@@ -189,8 +189,9 @@ Groups run in this order. Each can be reviewed and merged alone, and nothing is 
 
 ### C. The download
 
-7. **Declare `commons-compress`** in `build.mill` for tar. A zip is `java.util.zip.ZipOutputStream` at level 0, which
-   writes ZIP64 by itself. *Why: a tar's long names and files over 8 GB are not worth writing by hand.*
+7. **Declare `commons-compress`** in `build.mill`, for tar and zip. The JDK's `ZipOutputStream` cannot state a file's size
+   ahead of its bytes, and macOS then unpacks nothing after a file over 4 GB. *Why: a tar's long names and files over 8 GB,
+   and ZIP64 that every system reads, are not worth writing by hand.*
 8. **`ExportStreaming`** (`core/routes/`), a `geny.Writable` over the contents: opens each original as its turn comes,
    copies it through a buffer, closes it, and writes `NOT EXPORTED.txt` last if there is anything to list. It binds the
    context it was made in. A tar states an entry's size first, so a file that comes out shorter is padded to it and

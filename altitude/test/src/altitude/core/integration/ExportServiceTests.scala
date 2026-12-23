@@ -21,18 +21,18 @@ import org.opencv.core.Scalar
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.concurrent.duration.DurationInt
-
 import altitude.core.Altitude
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.models.*
-import altitude.core.service.EditRenderService
 import altitude.core.service.ExportService.EditedFile
 import altitude.core.util.ImageUtil
 import altitude.core.util.SearchQuery
 
-@DoNotDiscover class ExportServiceTests(override val testApp: Altitude) extends IntegrationTestCore with ExternalDirectories {
+@DoNotDiscover class ExportServiceTests(override val testApp: Altitude)
+  extends IntegrationTestCore
+  with ExternalDirectories
+  with EditedAssets {
 
   private def exports = testApp.service.exports
 
@@ -197,14 +197,6 @@ import altitude.core.util.SearchQuery
     byView.filter(_.isUnreadable).map(_.assetId).toSet shouldBe idsOf(gone +: onDrive*)
     exports.contents(external ++ idsOf(own, removed)) shouldBe byView
   }
-
-  /** Saves the Edit on top of `base`, with no render of it queued during the test */
-  private def edit(asset: Asset, recipe: EditRecipe, base: Int = 0): Unit =
-    testApp.service.editRender.debounce = 1.hour
-    try testApp.service.assetEdit.save(asset.persistedId, base, recipe, admin): Unit
-    finally testApp.service.editRender.debounce = EditRenderService.DEBOUNCE
-
-  private val brighter = EditRecipe.Identity.copy(exposure = 0.4)
 
   private def directoryOf[D <: Directory](data: Array[Byte], kind: Class[D]): Option[D] =
     Option(ImageMetadataReader.readMetadata(new ByteArrayInputStream(data)).getFirstDirectoryOfType(kind))

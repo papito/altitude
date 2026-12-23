@@ -322,6 +322,77 @@ With no asset left at all:
 - A date and time, "Created date" for one asset and "Earliest created date" for several
 - "Shift": "Enter a date and time", "No change", or the change such as "+1 day, 4 hours" or "−2 hours, 30 minutes"
 
+### Export
+
+Opens from Tools › Export in the toolbar of the selection, and from Export in a folder's menu.
+
+**Title:** Export
+
+**Buttons:** Cancel · Download
+
+#### 1 asset
+
+> 1 asset, {size}
+
+#### Several assets, some edited, some that cannot be read (the fullest case)
+
+The number and the size are without the assets that cannot be read.
+
+> {n} assets, {size}
+
+> {x} edited photos will include their edits.
+
+> {y} assets can’t be read right now and will be left out.
+
+For one, "1 edited photo will include its edits." and "1 asset can’t be read right now and will be left out."
+
+#### Nothing to export
+
+> There is nothing to export.
+
+Where no original can be read, for one asset and for several:
+
+> This asset can’t be read right now.
+
+> None of these assets can be read right now.
+
+**Fields:**
+
+- "What to export": "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
+- "Download as": Separate files · Zip · Tar
+- Under them, where separate files are not offered: Separate files are limited to 25 assets.
+- For an archive: Saves as {archive name}
+
+### Export: `NOT EXPORTED.txt`
+
+The last file of an archive, at its top level, only where something in the export is not as it should be. After the first line it has the parts that apply, in this order, each with one line for each file.
+
+> Exported from the Library "{library}" on {year-month-day}.
+
+> NOT EXPORTED
+> These files are not in this export:
+>
+> {folder path}/{name}: {reason}
+
+The reasons:
+
+- The original is missing or could not be read.
+- For an asset in an External folder: The original could not be read. Its drive may have been disconnected.
+- An error occurred while reading the original.
+- The asset was no longer in the Library.
+
+> INCOMPLETE
+> Only a part of each of these files is in this export, as its original could not be read to the end. It may not open:
+>
+> {folder path}/{name}
+
+> EXPORTED WITHOUT EDITS
+> The edits to these photos could not be applied, so this export has their originals:
+>
+> {folder path}/{name}
+
+In the last two parts, a file with another path in the export than in the Library has ` (in this export: {path})` after it.
+
 ### Move to folder (the Move to menu)
 
 Opens from Move to… › Folder in the toolbar of the selection.

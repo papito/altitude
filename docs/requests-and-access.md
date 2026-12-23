@@ -16,7 +16,8 @@ Who may do what:
 
 - **Every route says who may call it.** `@requireLogin()` comes first, then at most one gate, then
   `@rememberRepository()` on a full page of a Library. A route that changes a Library (any method but GET under
-  `/r/:repoId`) needs a gate past the login, and every new route a row in `RouteTableTests` (**Permissions on routes**).
+  `/r/:repoId`, unless it only reads) needs a gate past the login, and every new route a row in `RouteTableTests`
+  (**Permissions on routes**).
 - **What an account cannot reach is a 404, never a 403**: a Library it has no access to, another Library's ID, an asset
   Browse does not show a Guest. Answer it as one that does not exist, or the two can be told apart. So read every ID
   scoped to the Library first, and check a Permission only over the rows found.
@@ -103,7 +104,8 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
 search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
 `App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
-reaches only cask's own handler, which prints it to stderr.
+reaches only cask's own handler, which prints it to stderr, and an answer that stated no length then ends as if it were
+whole. So `ExportStreaming` logs its failure itself and closes the connection.
 
 A request with no login is answered by its kind:
 
@@ -137,7 +139,7 @@ The log's formats are **Logging** (`docs/runtime.md`), and the content route's c
 
 | Directory | What it answers |
 |---|---|
-| `routes/web/` | Full pages, the upload and status routes of an Import, the progress feed, and stored content |
+| `routes/web/` | Full pages, the upload and status routes of an Import, the progress feed, stored content, and an Export |
 | `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype, as do `dialogFormValidationResponse` and `dialogOutcomeResponse` for a dialog that stays open; `noContentResponse` is a 204 with nothing to swap |
 | `routes/api/` | The JSON API, under `/api/` |
 
@@ -182,8 +184,8 @@ What a route lets out is cask's to answer: with the status line alone (`Error 50
 dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.
 
 **A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
-500 asset IDs) and the dialog that confirms a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON
-body.
+500 asset IDs) and the dialog of a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON body. The
+archive of an Export is a POST too, of a plain form, since the browser itself has to receive the file.
 
 **URLs the server builds.** `Urls` declares each route that the server links to, once. The controller's annotation takes
 its `path` (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or an `HX-` header calls it
@@ -211,7 +213,7 @@ transaction, so of two submissions at once the second is refused.
 |---|---|---|
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
-| `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
+| `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav, an Export; one's own account and password |
 | `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
@@ -233,8 +235,9 @@ then its access (`.needs(Permission...)`, `.forMembers`, `.forAccountCreators`, 
 fails:
 
 - a route with no row, and a row with no route;
-- a row whose access is not what the decorators declare, and a route that changes a Library with no gate. A route that
-  checks access itself has a `LoginInRoute`, `MemberInRoute` or `HolderInRoute` row with the reason;
+- a row whose access is not what the decorators declare, and a route that changes a Library with no gate. One that only
+  reads, but is no GET, says why in its row (`.onlyReading`). A route that checks access itself has a `LoginInRoute`,
+  `MemberInRoute` or `HolderInRoute` row with the reason;
 - an ID parameter (`id`, `...Id`) or an ID field of the body that no probe sends, unless the row says why it names no
   row of a Library (`Ids.NotEntity`) or why the route ignores it (`.ignoring`). A route that takes its whole query
   string (`cask.QueryParams`) reads such a field from it, so a probe may send the field in its query;
