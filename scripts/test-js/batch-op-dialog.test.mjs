@@ -1111,6 +1111,26 @@ test("After an operation, the displayed search runs again even if a newer search
     assert.equal(searchParams().folderId, "trips")
 })
 
+test("When the last displayed asset leaves the grid, the displayed search runs again even if a newer search failed", () => {
+    const query = "view=repository&folderId=trips"
+    at(query)
+    grid = ["A"]
+    Alpine.store(Const.state.resultsTotal, {
+        count: 1,
+        isCapped: false,
+        decrement(by) {
+            this.count -= by
+        },
+    })
+    searchParams().merge({ folderId: "gone" })
+
+    app.assetActions.removeAssetsFromGrid(["A"])
+
+    assert.deepEqual(grid, [])
+    assert.deepEqual(searches(), [query])
+    assert.equal(searchParams().folderId, "trips")
+})
+
 test("An operation clears its Selection and reruns the search whether its dialog is open or closed", async () => {
     for (const meanwhile of [
         () => {},

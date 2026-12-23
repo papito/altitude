@@ -72,8 +72,9 @@ what the total counts.
 
 - The main results hydrator records the query in `data-results-request` together with the total.
   Continuations, reloaded grid pages and crowded-pin results leave that pair alone.
-- After an operation on the whole visible search, use `searchAgain()` so a newer failed search does
-  not take its place. On the map the visible query omits `bbox`, which belongs to the crowded-pin panel.
+- To refresh the visible results, use `searchAgain()` so a newer failed search does not take their
+  place: after an operation on the whole visible search, once the grid's last cell has left, and after
+  Curation closes. On the map the visible query omits `bbox`, which belongs to the crowded-pin panel.
 - Asynchronous work that depends on the visible search captures `shownParams()` at the start.
   Use `shows(search)` and `isSearchOut()` to check whether the result can still be applied.
 

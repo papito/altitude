@@ -11,7 +11,7 @@ import { cellsOf } from "../search-results/cells.js"
 import { decrementDateGroupOf } from "../search-results/date-groups.js"
 import { setFolderOf } from "../search-results/folder-paths.js"
 import { keepingCursor } from "../search-results/infinite-scroll.js"
-import { runSearch } from "../search-results/search.js"
+import { searchAgain } from "../search-results/search.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
 const { batchOps } = Const
@@ -294,7 +294,7 @@ export function createAssetActions({
             resultsTotal.count === 0
 
         if (!continues || isEmptied) {
-            runSearch()
+            searchAgain()
         }
     }
 

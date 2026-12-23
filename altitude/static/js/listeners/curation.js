@@ -7,7 +7,7 @@ import { context } from "../context.js"
 import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { NONE } from "../search-results/row-refresh.js"
-import { runSearch } from "../search-results/search.js"
+import { searchAgain } from "../search-results/search.js"
 
 const CURATE_PARAM = "curate"
 
@@ -194,7 +194,7 @@ export function registerCurationListeners(app) {
      * outgoing grid's.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
-        runSearch()
+        searchAgain()
         app.assetActions.refreshCounts({ assetIds: NONE })
     })
 
@@ -220,7 +220,7 @@ export function registerCurationListeners(app) {
 
         let searching = null
         if (searchesAgain) {
-            searching = runSearch()
+            searching = searchAgain()
             // The search renders every cell anew, so no row is read again
             app.assetActions.refreshCounts({ assetIds: NONE })
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
@@ -229,7 +229,7 @@ export function registerCurationListeners(app) {
                 recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
                 !context.holds(Const.permission.curateAll)
             if (cellsCannotTell) {
-                searching = runSearch()
+                searching = searchAgain()
             } else {
                 app.assetActions.removeAssetsFromGrid(recycledIds)
                 removeCurateButtons(clearedSequenceIds)
