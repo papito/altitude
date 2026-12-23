@@ -199,6 +199,8 @@ const { bindDialogOpeners } =
     await import("../../altitude/static/js/fragments/dialog-openers.js")
 const { hydrateModalFragment } =
     await import("../../altitude/static/js/fragments/modal.js")
+const { removeAssetsFromGrid } =
+    await import("../../altitude/static/js/search-results/cell-removal.js")
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { NONE } =
@@ -1124,7 +1126,7 @@ test("When the last displayed asset leaves the grid, the displayed search runs a
     })
     searchParams().merge({ folderId: "gone" })
 
-    app.assetActions.removeAssetsFromGrid(["A"])
+    removeAssetsFromGrid(["A"])
 
     assert.deepEqual(grid, [])
     assert.deepEqual(searches(), [query])

@@ -36,7 +36,6 @@ export class FrontendApp {
         this.detailUrl = createDetailUrl({ context })
         this.detailPanel = createDetailPanel({
             context,
-            assetActions: this.assetActions,
             detailUrl: this.detailUrl,
         })
         this.editStage = createEditStage({

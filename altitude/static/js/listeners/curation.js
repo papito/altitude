@@ -4,6 +4,7 @@ import { isModalActiveOrOpening } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
+import { removeAssetsFromGrid } from "../search-results/cell-removal.js"
 import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { NONE } from "../search-results/row-refresh.js"
@@ -231,7 +232,7 @@ export function registerCurationListeners(app) {
             if (cellsCannotTell) {
                 searching = searchAgain()
             } else {
-                app.assetActions.removeAssetsFromGrid(recycledIds)
+                removeAssetsFromGrid(recycledIds)
                 removeCurateButtons(clearedSequenceIds)
             }
         }

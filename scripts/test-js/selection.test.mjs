@@ -75,6 +75,8 @@ const { Alpine } =
 const { Const } = await import("../../altitude/static/js/constants.js")
 const { totalLabel } =
     await import("../../altitude/static/js/common/total-label.js")
+const { removeAssetsFromGrid } =
+    await import("../../altitude/static/js/search-results/cell-removal.js")
 const { bindAssetSelection, createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
 const { boxModeOf, commitBox } =
@@ -1358,7 +1360,6 @@ test("A move leaves the current grid unchanged when it contains none of the orig
 })
 
 test("Removing all cells for an asset clears its pick or Exclusion", () => {
-    const { removeAssetsFromGrid } = actionsIn(Const.views.repository)
     // A twice, as under two Locations
     show("A", "B", "A", "C", "D")
     selection().select("A")
