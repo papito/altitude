@@ -501,20 +501,19 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Pausing, changing the file during Import or stopping the server does not consume a file attempt") {
+  test("Pausing or changing the file during Import does not consume a file attempt") {
 
     /**
      * Setup:
      *
      * An External folder on a directory with two images, found by a first scan. As the next scan hands the first of them to the
-     * pipeline, the External folder is paused. In the scan after its resume, every image's measurement is refused, as when the
-     * server stops during it. As the next scan hands over the first image, the file is rewritten.
+     * pipeline, the External folder is paused. As the scan after its resume hands over the first image, the file is rewritten.
      *
      * Assertions:
      *
      * Each time the file fails in the scan's Import for that reason, and is remembered as not read, with no attempt. The scan
-     * ends at the pause and hands over no second file. The second image is imported by the third scan, and the first once scans
-     * have found it twice in its current state.
+     * ends at the pause and hands over no second file. The second image is imported by the scan after the resume, and the first
+     * once scans have found it twice in its current state.
      */
     val dir = directory()
     val first = image(dir, "a.png")
@@ -532,10 +531,6 @@ import altitude.core.util.Sha256
     lastReason shouldBe Some(E.EXTERNAL_FOLDER_PAUSED)
     memory(archive) shouldBe unread
     externalFolders.resume(archive.persistedId)
-
-    withSceneEmbedderClosed(scanAndSettle(archive)) shouldBe ScanResult.Scanned(2)
-    lastReason shouldBe Some("Interrupted by a restart")
-    memory(archive) shouldBe unread
 
     withPipeline(pipelineThat(Files.write(first, IntegrationTestUtil.generateRandomImagBytesBgr(60)))) {
       scan(archive, _) shouldBe ScanResult.Scanned(2)

@@ -502,8 +502,9 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     requireManaged(requireLive(getById(folderId), C.Msg.Err.DESTINATION_IN_TRASH))
 
   /**
-   * Whether an External folder has the name of a folder that an import would put under `parentId`, where [[ensurePath]] then
-   * refuses the file. It is a read that takes no turn, to refuse a file before it is read: the completion decides for itself.
+   * Whether an External folder has the name of a folder that an import would put under `parentId`. It takes no turn itself: asked
+   * before a file is read, it only spares the work, and the completion decides by it under the tree's turn that it holds
+   * (`LibraryService.sortInto`). [[ensurePath]] refuses such a name too, as a backstop.
    */
   def isNameOfExternal(parentId: String, name: String): Boolean =
     txManager.asReadOnly {

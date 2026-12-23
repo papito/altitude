@@ -12,6 +12,7 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.models.Asset
 import altitude.core.models.AssetRefresh
+import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.withContext
 
@@ -30,7 +31,7 @@ object SettleRefreshFlow:
       element =>
         val (ended, ctx) = element
         val (asset, refresh, cause) =
-          ended.fold(done => (done.asset, done.refresh, None), dropped => (dropped.payload, dropped.refresh, dropped.cause))
+          ended.fold(done => (done.asset, done.refresh, None), dropped => (dropped.payload, dropped.refresh, Some(dropped.cause)))
         Future {
           // Not under the guard: the drop is reported with its own cause
           try withContext(ctx)(refresh.foreach(settle(app, asset, _, cause)))
@@ -39,7 +40,7 @@ object SettleRefreshFlow:
         }
     }
 
-  private def settle(app: Altitude, asset: Asset, refresh: AssetRefresh, cause: Option[Throwable]): Unit =
+  private def settle(app: Altitude, asset: Asset, refresh: AssetRefresh, cause: Option[DropCause]): Unit =
     try
       if cause.isDefined then app.service.fileStore.discardStagedPreview(asset.persistedId)
       app.service.externalFolder.refreshEnded(refresh.file, asset, cause)

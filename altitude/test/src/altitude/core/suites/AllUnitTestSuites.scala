@@ -15,6 +15,7 @@ import altitude.core.unit.CurationRuleTests
 import altitude.core.unit.DataScrubberTests
 import altitude.core.unit.DescribeEmbedderTests
 import altitude.core.unit.DirectoryWalkTests
+import altitude.core.unit.DropCauseTests
 import altitude.core.unit.DynamicFilterTests
 import altitude.core.unit.EditRecipeTests
 import altitude.core.unit.EditRendererTests
@@ -111,6 +112,7 @@ abstract class AllUnitTestSuites
     new NameKeyTests,
     new PermissionsTests,
     new PipelineUtilsTests,
+    new DropCauseTests,
     new EnvironmentTests,
     new StartupConfigTests,
     new ClearDbTests,

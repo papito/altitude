@@ -901,14 +901,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A Watch folder on a directory with one image, in a database that refuses its asset, like a value that it cannot store, so
-     * every import fails. The first scan has seen the file.
+     * A Watch folder that deletes imported files, on a directory with one image, in a database that refuses its asset, like a
+     * value that it cannot store, so every import fails. The first scan has seen the file.
      *
      * Assertions:
      *
      * Each of the next three scans records the file failed in an Import of its own; it is to be retried after the first two, and
      * parked after the third. Two more scans read nothing, and the file stays in the directory. Once the database accepts the
-     * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports it.
+     * asset, retrying the failed files resets it to seen with no attempts, and the next scan imports and deletes it.
      *
      * Edge cases:
      *
@@ -916,7 +916,8 @@ import altitude.core.util.Sha256
      */
     val dir = directory()
     val file = image(dir, "a.png")
-    val watchFolder = watch(dir)
+    val content = Sha256.hex(file)
+    val watchFolder = watch(dir, deletesImported = true)
     scanAndSettle(watchFolder)
     val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
 
@@ -940,7 +941,8 @@ import altitude.core.util.Sha256
     scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
 
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
-    assetOf(file) should not be empty
+    testApp.service.asset.getByChecksum(content) should not be empty
+    Files.exists(file) shouldBe false
     watchFolders.cards().map(card => (card.imported, card.failed)) shouldBe List((1, 3))
   }
 
@@ -2495,13 +2497,14 @@ import altitude.core.util.Sha256
      *
      * A Library holding an asset, and a Watch folder that deletes imported files, on a directory holding an image at its top, one
      * alone in "2026/Trip", a copy of the existing asset alone in "copies", an image beside a `.DS_Store` in "kept", a text file
-     * in "docs", and an empty directory "empty".
+     * in "docs", a PNG cut off halfway in "broken", and an empty directory "empty".
      *
      * Assertions:
      *
      * After two scans the three new images are assets and the copy is a duplicate; all four are deleted, as are the directories
      * they left empty, and remembered as handled. What stays: the watched directory, "kept" with its `.DS_Store`, "docs" with the
-     * text file (unsupported, final), and "empty", which no deleted file was in.
+     * text file (unsupported, final), "broken" with the PNG that cannot be decoded (failed, final), and "empty", which no deleted
+     * file was in.
      *
      * Edge cases:
      *
@@ -2519,21 +2522,24 @@ import altitude.core.util.Sha256
     val beside = image(dir, "kept/beside.png")
     Files.write(dir.resolve("kept/.DS_Store"), "finder".getBytes)
     textFile(dir, "docs/notes.txt")
+    val whole = IntegrationTestUtil.generateRandomImagBytesBgr(50)
+    written(dir, "broken/cut.png", whole.take(whole.length / 2))
     Files.createDirectory(dir.resolve("empty"))
     val watchFolder = watch(dir, deletesImported = true)
     val checksums = List(top, trip, beside).map(Sha256.hex)
 
-    scanTwice(watchFolder) shouldBe ScanResult.Scanned(5)
+    scanTwice(watchFolder) shouldBe ScanResult.Scanned(6)
 
     recorded(watchFolder).map(file => (file._1, file._2)).toSet shouldBe Set(
       ("top.png", ImportOutcome.Imported),
       ("2026/Trip/trip.png", ImportOutcome.Imported),
       ("kept/beside.png", ImportOutcome.Imported),
       ("copies/copy.png", ImportOutcome.Duplicate),
-      ("docs/notes.txt", ImportOutcome.Unsupported)
+      ("docs/notes.txt", ImportOutcome.Unsupported),
+      ("broken/cut.png", ImportOutcome.Failed)
     )
     checksums.map(testApp.service.asset.getByChecksum(_).isDefined) shouldBe List(true, true, true)
-    tree(dir) shouldBe Set("kept/", "kept/.DS_Store", "docs/", "docs/notes.txt", "empty/")
+    tree(dir) shouldBe Set("kept/", "kept/.DS_Store", "docs/", "docs/notes.txt", "broken/", "broken/cut.png", "empty/")
     Files.isDirectory(dir) shouldBe true
     Files.exists(copy) shouldBe false
     memory(watchFolder) shouldBe Map(
@@ -2541,7 +2547,8 @@ import altitude.core.util.Sha256
       "2026/Trip/trip.png" -> (WatchFileState.Handled, 0),
       "kept/beside.png" -> (WatchFileState.Handled, 0),
       "copies/copy.png" -> (WatchFileState.Handled, 0),
-      "docs/notes.txt" -> (WatchFileState.Final, 0)
+      "docs/notes.txt" -> (WatchFileState.Final, 0),
+      "broken/cut.png" -> (WatchFileState.Final, 0)
     )
     // The Watch folder that does not delete kept its file
     Files.exists(known) shouldBe true
@@ -2552,32 +2559,6 @@ import altitude.core.util.Sha256
     scanTwice(emptied) shouldBe ScanResult.Scanned(1)
     Files.isDirectory(single) shouldBe true
     tree(single) shouldBe empty
-  }
-
-  test("A Watch folder that deletes imported files never touches a file whose import failed") {
-
-    /**
-     * Setup:
-     *
-     * A Watch folder that deletes imported files, on a directory with one image in a subdirectory, in a database that refuses the
-     * asset of every import.
-     *
-     * Assertions:
-     *
-     * Four scans read the file three times, recording it failed each time, and park it; it is still in its subdirectory.
-     */
-    val dir = directory()
-    val file = image(dir, "2026/a.png")
-    val watchFolder = watch(dir, deletesImported = true)
-    val allow = refuse("INSERT", "asset", testContext.repository.persistedId, key = "repository_id")
-
-    try for (_ <- 1 to 4) scanAndSettle(watchFolder)
-    finally allow()
-
-    memory(watchFolder) shouldBe Map("2026/a.png" -> (WatchFileState.Parked, 3))
-    recorded(watchFolder).map(_._2) shouldBe List.fill(3)(ImportOutcome.Failed)
-    tree(dir) shouldBe Set("2026/", "2026/a.png")
-    Files.exists(file) shouldBe true
   }
 
   test("A file that changed after its copy was staged is not deleted") {

@@ -142,7 +142,7 @@ import altitude.core.util.Sha256
     for (((dataAsset, context), result) <- elements.zip(testContext.runImport(elements)))
       yield () =>
         PipelineUtils.withContext(context) {
-          service.settled(dataAsset.origin.get, result.fold(identity, _.payload), result.toOption.flatMap(_.cause))
+          service.settled(dataAsset.origin.get, result.fold(identity, _.payload), result.toOption.map(_.cause))
         }
   }
 

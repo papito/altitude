@@ -41,7 +41,8 @@ Failures:
 - **Let a `DuplicateException` out of a stage only for a content the Library has.** It settles the file as a copy of
   that content, for the history and for the scans. Turn any other into a cause of its own, as `RecognizeFacesFlow` and
   `LibraryService.sortInto` do.
-- **Judge a new drop cause in all four places** (**Failures**).
+- **Give a new drop cause its row in `DropCause.of`**: its kind, its reason, and whether it is expected. Judge a cause
+  nowhere else, by its class or by its message. A new kind is named by every asker, or the build fails (**Failures**).
 
 Import records:
 
@@ -131,18 +132,24 @@ refusal and a restart do. For a new one:
 ### Failures
 
 No single asset can stop the pipeline. `PipelineUtils.guarded` makes whatever a stage throws the cause of a drop, an
-`InvalidAsset`, and each drop is logged once. A cause is judged in five places:
+`InvalidAsset`, and each drop is logged once. The cause is judged once, as the drop is made (`DropCause.of`): its kind,
+the reason that the Import history shows, and whether it is expected. An expected cause is logged in one line at INFO,
+any other at ERROR with its stack trace.
 
-| Where | Asks | A cause it does not name |
+| Kind | What it says of the file | Its Import file |
 |---|---|---|
-| `PipelineUtils.isExpectedDrop` | Is it logged in one line at INFO | ERROR with a stack trace |
-| `PipelineUtils.dropReason` | The reason in the Import history | "Unknown error", as no cause |
-| `PipelineUtils.isStoreFailing`, which the next two ask | Did the app's own store or database fail, as on a full disk, and not refuse what the file has (`BaseDao.isRefusal`) | The file's |
-| `WatchFolderService.whatBecame` | Is the Watch folder's file done, final, to be retried or left as it was | A failed attempt |
-| `ExternalRefreshes.isNoFaultOfFile`, then `ExternalScan.settled` of an import and `ExternalRefreshes.failed` of a refresh | The same of an External folder's file | A failed attempt |
+| `Duplicate` | The Library has its content | `duplicate` of a completed asset, else `failed` |
+| `Unsupported` | No import takes its type | `unsupported` |
+| `Undecodable` | Its type is supported, and it cannot be decoded | `failed` |
+| `ExternalInTheWay` | Its folder would have the name of an External folder (**Sorted on arrival**) | `failed` |
+| `NoFaultOfFile` | Nothing: the server stopped, the app's own store or database failed, as on a full disk, the importer is gone, the destination is in the Trash, the External folder takes no more files, or the file changed while it was read | `failed` |
+| `FaultOfFile` | It may fail again: any other cause | `failed` |
 
-`whatBecame` tells one `ImportDestinationException` from another by its message, so a new reason for one is judged there
-too.
+A cause with no row in `DropCause.of` is `FaultOfFile`, unexpected, and an "Unknown error" in the history. A statement
+that the database refuses for what it says, which it would refuse again, is the file's fault. Any other failure of the
+database is its own. What a scan makes of a kind is in **The states of a file** (`docs/watch-folders.md`) and in **Do**
+and **A file that was rewritten** (`docs/external-folders.md`). A failure before the pipeline gets the same judgment
+(`WatchFolderService.take`, `ImportService.upload`, `ScanRun.offerAll`).
 
 - **A file of an External folder can change while the stages read it.** Whatever a stage throws then, the guard reports
   a `FileChangedException`: what a decoder makes of half a file says nothing of the file.

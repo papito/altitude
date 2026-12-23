@@ -57,6 +57,9 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     "-rewrite",
     "-source", "3.4-migration",
     "-Wconf:msg=.*E198.*&src=.*/out/altitude/compileTwirl.dest/.*:s",
+    // A match that misses a case fails the build (E029): whatever maps a `DropCause.Kind` to a state names every kind. Not in
+    // the tests, where a match may name only the shape that it expects
+    "-Wconf:id=E029&src=.*/altitude/src/.*:e",
     // Java 21 is the floor the jar runs on: the compiler refuses an API newer than it, whatever JDK builds
     "-release", "21"
   )

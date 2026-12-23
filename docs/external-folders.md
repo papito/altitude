@@ -48,8 +48,9 @@ are in [external-recovery.md](external-recovery.md).
 - **Read no asset whole for each file.** A program may touch a whole library at once, and an asset's metadata is several
   KB. Give what is asked of the assets of many files a read of the columns it needs (`AssetDao.getSizes`,
   `getContentHolders`, `getWork`). `ExternalFolderScaleTests` spoils the metadata and fails on a whole read.
-- **Count no attempt for what is no fault of the file's** (`ExternalRefreshes.isNoFaultOfFile`,
-  `PipelineUtils.isStoreFailing`; **Failures**, `docs/import.md`), or a few pauses or a full disk park a good file.
+- **Count no attempt for what is no fault of the file's** (`DropCause.Kind.NoFaultOfFile`; **Failures**,
+  `docs/import.md`), or a few pauses or a full disk park a good file. `ExternalScan.settle` and
+  `ExternalRefreshes.failed` map a kind and name no cause.
 - **Add a new time that the scans stamp to `ExternalFile.isOfLater` and `ExternalFileDao.clockWasSetBack`**, or a clock
   that is set back makes it evidence that a file is gone.
 - **Put `@requireAdmin` on every route.** The service refuses an editor who is no active Admin, as they become the

@@ -12,6 +12,7 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.models.Asset
 import altitude.core.models.ImportOrigin
+import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.InvalidAsset
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
@@ -37,7 +38,7 @@ object SettleImportFileFlow:
             catch
               // The file stays pending, and its Import in progress, until the next startup fails and closes them
               case NonFatal(e) => logger.error(s"Settling the Import file of the dropped ${asset.fileName} failed", e)
-            tellSource(app, origin, asset, cause)
+            tellSource(app, origin, asset, Some(cause))
           }
           dropped
         }
@@ -52,7 +53,7 @@ object SettleImportFileFlow:
   private def isScanned(origin: ImportOrigin): Boolean = origin.source != ImportOrigin.Source.Staged
 
   // A failure leaves what is remembered of the file as it was, so a later scan reads the file again, and deletes nothing
-  private def tellSource(app: Altitude, origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
+  private def tellSource(app: Altitude, origin: ImportOrigin, asset: Asset, cause: Option[DropCause]): Unit =
     try
       origin.source match
         case ImportOrigin.Source.Staged => ()

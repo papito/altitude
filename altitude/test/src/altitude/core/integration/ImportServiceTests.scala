@@ -30,14 +30,10 @@ import altitude.core.DuplicateException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
-import altitude.core.ImporterUnavailableException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
-import altitude.core.SceneEmbedderClosedException
-import altitude.core.StorageException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
-import altitude.core.VideoException
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.Asset
 import altitude.core.models.ExternalFolder
@@ -53,7 +49,7 @@ import altitude.core.models.Settings
 import altitude.core.models.Stats
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
-import altitude.core.pipeline.PipelineUtils
+import altitude.core.pipeline.DropCause
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
 import altitude.core.util.Query
@@ -296,45 +292,30 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An asset in Triage, and an Import's files each dropped for one cause: a duplicate of that asset, a duplicate of an asset
-     * not there, an unsupported type, an undecodable image and Video, a storage error, a missing importer, an unexpected
-     * exception whose message names a path, a Scene embedder closed by a stop, and no cause.
+     * An asset in Triage, and an Import's files each dropped for a cause of another kind: a duplicate of that asset, a duplicate
+     * of an asset not there, an unsupported type and an undecodable image.
      *
      * Assertions:
      *
      * The duplicate points at the asset with "Triage" as reason. The duplicate of nothing is failed, its copy not in the Library.
-     * The unsupported type is unsupported, and every other cause failed with its named reason. The closed embedder's file gets
-     * the reason that files left pending by a stop get at the next start: interrupted by a restart.
-     *
-     * Edge cases:
-     *
-     * An unexpected exception is recorded as an unknown error, as a missing cause is, without its class or message.
+     * The unsupported type is unsupported and the undecodable image failed, each with the reason of its cause.
      */
     val existing = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
     val copy = testContext.makeAsset().copy(checksum = existing.checksum)
     val other = testContext.makeAsset()
 
-    val causes: List[(Asset, Option[Throwable], (ImportOutcome, Option[String], Option[String]))] = List(
-      (copy, Some(DuplicateException()), (ImportOutcome.Duplicate, Some("Triage"), existing.id)),
-      (other, Some(DuplicateException()), (ImportOutcome.Failed, Some(Const.Msg.Err.COPY_NOT_IN_LIBRARY), None)),
-      (other, Some(UnsupportedMediaTypeException(other)), (ImportOutcome.Unsupported, Some("Unsupported media type"), None)),
-      (other, Some(ImageException("no reader")), (ImportOutcome.Failed, Some("Cannot decode image"), None)),
-      (other, Some(VideoException("no frame")), (ImportOutcome.Failed, Some("Cannot decode video"), None)),
-      (other, Some(StorageException("/data/files is full")), (ImportOutcome.Failed, Some("Storage error"), None)),
-      (
-        other,
-        Some(ImporterUnavailableException(Const.Msg.Err.IMPORTER_GONE)),
-        (ImportOutcome.Failed, Some(Const.Msg.Err.IMPORTER_GONE), None)),
-      (other, Some(new IllegalStateException("/secret/path")), (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None)),
-      (other, Some(SceneEmbedderClosedException()), (ImportOutcome.Failed, Some("Interrupted by a restart"), None)),
-      (other, None, (ImportOutcome.Failed, Some(Const.Msg.Err.UNKNOWN_FAILURE), None))
+    val causes: List[(Asset, Throwable, (ImportOutcome, Option[String], Option[String]))] = List(
+      (copy, DuplicateException(), (ImportOutcome.Duplicate, Some("Triage"), existing.id)),
+      (other, DuplicateException(), (ImportOutcome.Failed, Some(Const.Msg.Err.COPY_NOT_IN_LIBRARY), None)),
+      (other, UnsupportedMediaTypeException(other), (ImportOutcome.Unsupported, Some(DropCause.UNSUPPORTED), None)),
+      (other, ImageException("no reader"), (ImportOutcome.Failed, Some(DropCause.UNDECODABLE_IMAGE), None))
     )
     val (opened, files) = importOf(causes.indices.map(index => s"$index.jpg")*)
 
-    for ((file, (asset, cause, _)) <- files.zip(causes)) imports.settleDropped(file.persistedId, asset, cause)
+    for ((file, (asset, cause, _)) <- files.zip(causes)) imports.settleDropped(file.persistedId, asset, DropCause.of(cause))
 
     files.map(stored).map(file => (file.outcome, file.reason, file.assetId)) shouldBe causes.map(_._3)
-    counters(opened) shouldBe (0, 0, 1, 1, 8)
+    counters(opened) shouldBe (0, 0, 1, 1, 2)
   }
 
   test("An Import closes once it is marked complete and none of its files is pending") {
@@ -2154,12 +2135,10 @@ import altitude.core.util.Util
     val (upload, List(file)) = importOf("copy.jpg"): @unchecked
     imports.close(upload.persistedId)
     val allowCounting = refuse("UPDATE OF duplicate", "import", upload.persistedId)
-    try imports.settleDropped(file.persistedId, copy, Some(DuplicateException()))
+    try imports.settleDropped(file.persistedId, copy, DropCause.of(DuplicateException()))
     finally allowCounting()
 
-    (stored(file).outcome, stored(file).reason) shouldBe (
-      ImportOutcome.Failed,
-      Some(PipelineUtils.dropReason(Some(DuplicateException()))))
+    (stored(file).outcome, stored(file).reason) shouldBe (ImportOutcome.Failed, Some(DropCause.DUPLICATE))
     counters(upload) shouldBe (0, 0, 0, 0, 1)
     stored(upload).isInProgress shouldBe false
   }
@@ -2189,7 +2168,7 @@ import altitude.core.util.Util
     val early = imports.addFile(sorting.persistedId, "early.jpg", sizeBytes = 10)
     val late = imports.addFile(sorting.persistedId, "late.jpg", sizeBytes = 10)
 
-    imports.settleDropped(early.persistedId, copy, Some(DuplicateException()))
+    imports.settleDropped(early.persistedId, copy, DropCause.of(DuplicateException()))
 
     (stored(early).outcome, stored(early).reason, stored(early).assetId) shouldBe (
       ImportOutcome.Failed,
@@ -2198,7 +2177,7 @@ import altitude.core.util.Util
     counters(sorting) shouldBe (1, 0, 0, 0, 1)
 
     testApp.service.library.completeImport(unfinished): Unit
-    imports.settleDropped(late.persistedId, copy, Some(DuplicateException()))
+    imports.settleDropped(late.persistedId, copy, DropCause.of(DuplicateException()))
 
     (stored(late).outcome, stored(late).reason, stored(late).assetId) shouldBe (
       ImportOutcome.Duplicate,

@@ -370,7 +370,7 @@ import altitude.core.util.Sha256
     editTo(archive, other)
 
     val result = testContext.runImport(elements)
-    result.map(_.toOption.flatMap(_.cause).map(_.getClass)) shouldBe List(Some(classOf[ExternalFolderClosedException]))
+    result.map(_.toOption.map(_.cause.failure.getClass)) shouldBe List(Some(classOf[ExternalFolderClosedException]))
     testContext.importFiles(opened.persistedId).map(file => (file.outcome, file.reason)) shouldBe
       List((ImportOutcome.Failed, Some(E.EXTERNAL_FOLDER_MOVED)))
     (allAssets, mirroredFolders(archive)) shouldBe (Nil, Set())

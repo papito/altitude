@@ -105,7 +105,7 @@ import altitude.core.util.Util
   }
 
   private def causeOf(result: TAssetOrInvalid): Throwable =
-    result.fold(asset => fail(s"$asset was imported"), _.cause.get)
+    result.fold(asset => fail(s"$asset was imported"), _.cause.failure)
 
   private def placeOf(asset: Asset): List[String] = folders.getPath(asset.folderId).map(_.name)
 
@@ -154,7 +154,7 @@ import altitude.core.util.Util
     val statsBefore = storedStats
 
     val (opened, elements) = testContext.offeredExternal(archive, paths*)
-    val results = testContext.runImport(elements).map(_.fold(identity, drop => fail("A file was dropped", drop.cause.get)))
+    val results = testContext.runImport(elements).map(_.fold(identity, drop => fail("A file was dropped", drop.cause.failure)))
 
     for ((relPath, asset) <- paths.zip(results)) withClue(s"$relPath: ") {
       val file = dir.resolve(relPath)

@@ -133,7 +133,7 @@ import altitude.core.util.Sha256
           failures.lift(times - 1).foreach(throw _)
           Left(dataAsset)
         }
-        (result.toOption.flatMap(_.cause), times)
+        (result.toOption.map(_.cause.failure), times)
       }
 
       for (undecodable <- List(ImageException("no image"), VideoException("no video"))) {
