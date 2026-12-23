@@ -60,13 +60,18 @@
   border-left: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
 }
 
-/* The accent fill, which the small button's own fill would replace */
+/* Both solid, or the outlined one looks shorter. `.small` would replace their fills */
+#sortOutOfTriage {
+  --button-fill: var(--success-color);
+  color: var(--theme-on-primary);
+}
+
 #curateSequences {
   --button-fill: var(--theme-accent);
-  font-weight: normal;
 }
 
 #searchControl .triage-actions .action-button {
+  font-weight: normal;
   white-space: nowrap;
 }
 
