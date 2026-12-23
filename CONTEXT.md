@@ -46,6 +46,27 @@ faces and embed scenes and descriptions. Everything in it can be downloaded
 again, so it is never part of a backup.
 _Avoid_: Models folder, Model cache, Data directory.
 
+**Backup**:
+A copy of the whole server as it was at one moment: every account, Library and
+Setting, and every file of the Libraries kept on This server. It never holds the
+originals of External assets or the model files. It is an Incremental backup or
+an Archive backup.
+_Avoid_: Snapshot, Export, Dump, Library backup (it is never of one Library).
+
+**Incremental backup**:
+A Backup that shares its files with the others in the same place, so it copies
+only the files that none of them has yet.
+_Avoid_: Partial backup, Differential backup (it restores the whole server).
+
+**Archive backup**:
+A Backup that is one file holding everything, and needs no other Backup.
+_Avoid_: Full backup (every Backup is one), Zip, Export.
+
+**Server restore**:
+Loading a Backup into an empty server, before that server starts.
+_Avoid_: Restore on its own, which brings back assets from the Trash or a
+deleted External folder; Import, Recovery.
+
 **Date Taken**:
 The date and time an asset was captured, distinct from when it was added to the
 library. Its calendar day follows the camera's recorded date and does not change

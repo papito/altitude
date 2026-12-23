@@ -247,3 +247,11 @@ Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
 No suite loads `alpine/components/merge-suggestions.js` or `frontend-app.js`. If the key were misspelled where the `people` reload announces `peopleChanged`, or if the merge suggestions ignored it, the page would fetch the merge suggestions again after every change to assets, and no test would fail. The Triage listener's handling of the key is tested.
 
 Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
+
+## Call a web address after each backup
+
+`MINOR` · fix `LOW` · operations · 2026-12-23 13:36 EST
+
+A failed or missed backup shows only inside Altitude: on the Backup page and as a mark in the nav. An optional web address, called after each backup with its outcome, would let a service such as Healthchecks or ntfy alert an Admin who is away, also when the server is down and no backup runs at all.
+
+Source: When planning backup and Server restore
