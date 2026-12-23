@@ -8,6 +8,7 @@
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import {
+    EVERY_COUNT,
     notingReloads,
     StandInElement,
     standInForBrowser,
@@ -89,15 +90,6 @@ const KEPT = {
 const UNPICKED = { ...KEPT, picks: picked("C") }
 const ENDED = { ...KEPT, all: picked() }
 
-const EVERY_COUNT = [
-    "nav",
-    "folders",
-    "albums",
-    "locations",
-    "triage",
-    "sequences",
-    "people",
-]
 const LOCATION_COUNTS = ["locations", "triage"]
 const EVERY_ROW = [
     ["todoRows", ALL],

@@ -92,15 +92,16 @@ const { createSelectedAssetsStore } = await import(
 )
 
 const nothing = () => {}
+const { afterChange } = createAfterChange({
+    removeFromGrid: removeAssetsFromGrid,
+    reloads: {
+        ...notingReloads(nothing),
+        folders: () => refreshFolderCounts("library"),
+    },
+})
 const actions = createAssetActions({
     context: { getRepoId: () => "library" },
-    ...createAfterChange({
-        removeFromGrid: removeAssetsFromGrid,
-        reloads: {
-            ...notingReloads(nothing),
-            folders: () => refreshFolderCounts("library"),
-        },
-    }),
+    afterChange,
 })
 
 /** A folder of the tree as the server answers it, its ID its name in small letters, with those in it */

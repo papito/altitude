@@ -243,9 +243,9 @@ with none has no row, and Browse and the Trash render none. The server renders t
 anew on demand from the same partial (**TODO rows**, `docs/organizing.md`), so no script builds one.
 
 The rows read again follow from what a change tells `afterChange` (`js/assets/after-change.js`): those of the assets it
-names, every loaded cell's where it names none, and none where the search runs again. An empty list reads none, so a
-change that does not know its assets leaves `assetIds` out. A change asks once its write has answered, so that the read
-sees it.
+names, every loaded cell's where it names none, and none where the search runs again or album memberships alone changed
+(`only: ALBUMS`). An empty list reads none, so a change that does not know its assets leaves `assetIds` out. A change
+asks only after its write has answered, so that the read sees it.
 
 - The rows are read with the host of the summary or without it, so also in a Triage subset. A to-do fixed there leaves
   the cell in the grid without its badge, since the results are not searched again.

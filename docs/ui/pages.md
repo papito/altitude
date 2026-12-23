@@ -115,18 +115,18 @@ store. `afterChange` asks for it beside the other counts.
 htmx moves the live elements into the response's placeholders, keeping listeners and draft input. It uses
 `Element.moveBefore` where available to keep an open popover open. The `insertBefore` fallback closes it.
 
-**The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. It asks
-once for each count: the nav, the folder tree, the albums, the Locations, the Triage summary, the Sequences
-to curate, and the People tab by `peopleChanged`. The folder tree refreshes even while another tab is active,
-because the grid reads folder paths from it. Album and Location counts refresh only while their tabs are
-active. [Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
+**The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. Its
+module, `js/assets/after-change.js`, has the list of the counts, each asked for once, and what `only` narrows
+it to. The folder tree refreshes even while another tab is active, because the grid reads folder paths from
+it. Album and Location counts refresh only while their tabs are active.
+[Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
 
-A caller says `only: ALBUMS` for a change of album memberships, which needs the album counts alone, and
-`only: LOCATIONS` for one of Location memberships, which also needs Triage's counts. A list that has to be
-built again is reloaded after `afterChange`, whose count read then stands down. Changes to the folder
-hierarchy use `reloadFolderTree`. Deleting a folder recycles the folder's assets, so it calls `afterChange()`
-before that reload, as a deleted Location calls `afterChange({ only: LOCATIONS })` before its list's. For a
-move that creates a folder, let `folderAdded` handle the tree reload.
+A caller says `only: ALBUMS` where album memberships alone changed, and `only: LOCATIONS` where Location
+memberships alone did. A list that has to be built again is reloaded after `afterChange`, whose count read
+then stands down. Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles its
+assets, so the delete calls `afterChange()` before reloading the tree, and deleting a Location calls
+`afterChange({ only: LOCATIONS })` before reloading its list. For a move that creates a folder, let
+`folderAdded` handle the tree reload.
 [What follows](batch-ops.md#what-follows) describes the event order.
 
 ### After an action on assets

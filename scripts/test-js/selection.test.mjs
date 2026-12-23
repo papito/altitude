@@ -14,6 +14,7 @@
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import {
+    EVERY_COUNT,
     keepingStorage,
     notingReloads,
     refusingStorage,
@@ -29,8 +30,9 @@ let thumbnailQueries = 0
 let requests = []
 /** The folders the explorer lists, each ID with its parent's: none while another of its tabs is open */
 let explorer = {}
-/** The assets whose TODO rows the actions read again, a list each time */
+/** The assets whose TODO rows the actions read again, a list each time, and the counts they asked for */
 let rowsRead = []
+let countsAsked = []
 
 const request = () =>
     new Promise((resolve) => {
@@ -209,6 +211,7 @@ beforeEach(() => {
     globalThis.localStorage = keepingStorage()
     requests = []
     rowsRead = []
+    countsAsked = []
     show("A", "B", "C", "D")
     setTotal(1234)
     explorer = {}
@@ -889,6 +892,8 @@ const { afterChange } = createAfterChange({
     reloads: notingReloads((name, assetIds) => {
         if (name === "todoRows") {
             rowsRead.push(assetIds)
+        } else if (name !== "locationRows") {
+            countsAsked.push(name)
         }
     }),
 })
@@ -915,9 +920,8 @@ async function moveByDialog(actions, assetIds) {
 
 /**
  * Each action on given assets: the view it is taken in, its call, the server's answer, whether the cells of
- * the assets it took leave the grid, and for a move the folder it is to. The request of a purge and of a
- * restore is its dialog's, whose answer the listener hands to `afterChange`. A restore that left some in
- * the Trash is `batch-op-dialog.test.mjs`'s
+ * the assets it took leave the grid, for a move the folder it is to, and the `counts` it asks for where those
+ * are not every count. A purge and a restore go through their dialog: `batch-op-dialog.test.mjs` has them
  */
 const ACTIONS = [
     {
@@ -972,22 +976,13 @@ const ACTIONS = [
         leaves: true,
     },
     {
-        name: "A purge or a restore",
-        view: "trashbin",
-        act: async (_actions, assetIds) => {
-            await request()
-            afterChange({ assetIds, left: true })
-        },
-        answer: () => ({}),
-        leaves: true,
-    },
-    {
         name: "An add to an album",
         view: "repository",
         act: (actions, assetIds) =>
             actions.addAssetsToAlbum({ albumId: "portfolio", assetIds }),
         answer: (assetIds) => ({ added: assetIds.length }),
         leaves: false,
+        counts: ["albums"],
     },
     {
         name: "A removal from an album",
@@ -996,6 +991,7 @@ const ACTIONS = [
             actions.removeAssetsFromAlbum({ albumId: "portfolio", assetIds }),
         answer: () => ({}),
         leaves: true,
+        counts: ["albums"],
     },
     {
         name: "An add to a Location",
@@ -1004,6 +1000,7 @@ const ACTIONS = [
             actions.addAssetsToLocation({ locationId: "lisbon", assetIds }),
         answer: (assetIds) => ({ added: assetIds.length }),
         leaves: false,
+        counts: ["locations", "triage"],
     },
     {
         name: "A removal from a Location",
@@ -1015,6 +1012,7 @@ const ACTIONS = [
             }),
         answer: () => ({}),
         leaves: true,
+        counts: ["locations", "triage"],
     },
 ]
 
@@ -1031,10 +1029,10 @@ for (const { name, view, act, answer } of ACTIONS.filter(
     })
 }
 
-for (const { name, view, act, answer, leaves } of ACTIONS) {
+for (const { name, view, act, answer, leaves, counts } of ACTIONS) {
     const taken = ["A", "B"]
 
-    test(`${name} deselects affected assets even on collapsed pages and preserves newer picks`, async () => {
+    test(`${name} deselects affected assets even on collapsed pages, preserves newer picks and asks for its counts`, async () => {
         const assetIds = [...taken, "folded"]
         assetIds.forEach((id) => selection().select(id))
 
@@ -1048,6 +1046,7 @@ for (const { name, view, act, answer, leaves } of ACTIONS) {
             painted(),
             leaves ? ["C", "D selected"] : ["A", "B", "C", "D selected"],
         )
+        assert.deepEqual(countsAsked, counts ?? EVERY_COUNT)
     })
 
     test(`${name} preserves Select all and its Exclusions when it finishes after Select all`, async () => {

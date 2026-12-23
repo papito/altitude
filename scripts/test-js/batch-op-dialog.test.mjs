@@ -5,14 +5,15 @@
  * message (`js/assets/asset-actions.js`), the Selection, the search run again and the rows read again
  * (`js/assets/after-change.js`), the announcement of a folder a move added and the Recent
  * destination a move makes (`js/assets/recent-destinations.js`), also where the answer comes once the dialog is
- * closed. The modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on
- * stand-ins for the document, for the elements of the modal host, the grid and the explorer, and for the
- * browser's storage; the stores are Alpine's own. The stand-in for htmx holds every request until a test answers
- * it, and tells of it by htmx's own events. Run by `make test-js`.
+ * closed; and what `peopleChanged` reloads of Triage (`js/listeners/triage.js`). The modules are the page's own, the
+ * dialogs' lifecycle among them (`js/listeners/dialogs.js`), on stand-ins for the document, for the elements of the
+ * modal host, the grid and the explorer, and for the browser's storage; the stores are Alpine's own. The stand-in for
+ * htmx holds every request until a test answers it, and tells of it by htmx's own events. Run by `make test-js`.
  */
 import { beforeEach, mock, test } from "node:test"
 import assert from "node:assert/strict"
 import {
+    EVERY_COUNT,
     keepingStorage,
     notingReloads,
     refusingStorage,
@@ -28,8 +29,13 @@ mock.method(performance, "now", () => (clock += 1000))
 let out = []
 /** The dialogs that opened, as the elements `dialogFor` made */
 let opened = []
-/** What the page was asked to reload and the folders announced, each as its name and what it was asked for */
+/**
+ * What the page was asked to reload, the folders announced and each read of the album list, in order, each as its name
+ * and what it was asked for
+ */
 let done = []
+/** The TODO rows read from the server, each as the assets asked for */
+let todosRead = []
 /** What the user was told, each as its type and its text */
 let said = []
 /** The picked assets the server no longer finds in the Trash, which it leaves out of the dialog of a purge or a restore */
@@ -126,10 +132,26 @@ standInForBrowser({
                 : []
         },
     },
-    http: { get: () => new Promise((_, fail) => failTree.push(fail)) },
+    http: {
+        get: (url) =>
+            new Promise((_, fail) => {
+                if (url.endsWith("/album/r/library/list")) {
+                    done.push(["albumList"])
+                }
+                failTree.push(fail)
+            }),
+        // The TODO rows, answered with none
+        post: async (_url, { assetIds }) => {
+            todosRead.push(assetIds)
+            return { data: "" }
+        },
+    },
 })
 globalThis.Document = class {}
 globalThis.HTMLTemplateElement = class {}
+globalThis.DOMParser = class {
+    parseFromString = () => ({ querySelectorAll: () => [] })
+}
 globalThis.getComputedStyle = () => ({ display: "grid" })
 
 /** Tells of a request by an event on its source, which goes up to the document; answers whether nothing prevented it */
@@ -170,15 +192,17 @@ globalThis.htmx = {
     process() {},
     find: (selector) => elementOf(selector.slice(1)),
     ajax(method, url, { source, target, ...options }) {
-        const id = (selector) => selector.slice(1)
+        // Each is named by the selector of its ID, or is the element itself
+        const named = (ref) =>
+            typeof ref === "string"
+                ? Object.assign(elements[ref.slice(1)], { id: ref.slice(1) })
+                : ref
         return send(
             {
                 ...options,
                 method,
-                target: Object.assign(elements[id(target)], {
-                    id: id(target),
-                }),
-                sourceElement: elements[id(source ?? target)],
+                target: named(target),
+                sourceElement: named(source ?? target),
                 request: { action: url },
             },
             url,
@@ -206,6 +230,8 @@ const { removeAssetsFromGrid } =
     await import("../../altitude/static/js/search-results/cell-removal.js")
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
+const { TRIAGE_TODOS_FIELD } =
+    await import("../../altitude/static/js/search-results/metadata-fields.js")
 const { ALL } =
     await import("../../altitude/static/js/search-results/row-refresh.js")
 const { createSearchParamsStore } =
@@ -640,6 +666,7 @@ beforeEach(async () => {
     failAll()
     opened = []
     done = []
+    todosRead = []
     said = []
 })
 
@@ -2211,25 +2238,63 @@ test("Purging Trash clears the selection and removes its results from the page",
     }
 })
 
-test("A folder delete and Empty Trash refresh every count, and a folder delete every loaded cell's rows", () => {
-    const counts = [
-        "nav",
-        "folders",
-        "albums",
-        "locations",
-        "triage",
-        "sequences",
-        "people",
-    ].map((count) => [count])
-
-    for (const [event, detail, rows] of [
-        [events.folderDeleted, { id: "trips" }, EVERY_ROW],
-        [events.trashPurged, undefined, []],
+test("A folder delete and Empty Trash refresh every count, a Location delete its own, and each delete every loaded cell's rows", () => {
+    for (const [event, detail, counts, rows] of [
+        [events.folderDeleted, { id: "trips" }, EVERY_COUNT, EVERY_ROW],
+        [events.trashPurged, undefined, EVERY_COUNT, []],
+        [
+            events.locationDeleted,
+            { id: "lisbon" },
+            ["locations", "triage"],
+            EVERY_ROW,
+        ],
     ]) {
         done = []
         app.dispatch(event, detail)
-        assert.deepEqual(done, [...counts, ...rows], event)
+        assert.deepEqual(
+            done,
+            [...counts.map((count) => [count]), ...rows],
+            event,
+        )
     }
+})
+
+test("An add that created its album reloads the album list after the follow-up", () => {
+    app.dispatch(events.assetsAddedToAlbum, {
+        assetIds: ["A"],
+        added: 1,
+        name: "Fresh",
+        created: true,
+    })
+    // The count read stands down for a reload of the list that starts after it
+    assert.deepEqual(done, [["albums"], ["albumList"]])
+})
+
+test("peopleChanged reloads the Triage summary and every loaded cell's TODO rows, unless it carries countsOnly", async () => {
+    Alpine.store(Const.state.currentView, {
+        isTriageView: () => true,
+        isTrashBinView: () => false,
+    })
+    Alpine.store(
+        Const.context.gridMetadataFields,
+        new Set([TRIAGE_TODOS_FIELD]),
+    )
+    // The summary's host, found by its ID as the explorer's elements are
+    explorer = { triageSummary: element() }
+    explorer.triageSummary.setAttribute("hx-get", "/htmx/triage/summary")
+    grid = ["A", "B"]
+    const summaryReads = () =>
+        out.filter(({ url }) => url === "/htmx/triage/summary").length
+
+    app.dispatch(events.peopleChanged, { countsOnly: true })
+    await turn()
+    assert.equal(summaryReads(), 0)
+    assert.deepEqual(todosRead, [])
+
+    app.dispatch(events.peopleChanged)
+    await turn()
+    assert.equal(summaryReads(), 1)
+    assert.deepEqual(todosRead, [["A", "B"]])
 })
 
 for (const { event, rows, added } of [

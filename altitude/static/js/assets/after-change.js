@@ -37,9 +37,10 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - **The search runs again** as `searchAgain` has it, and the Selection goes first: until the new results land it
  *   would stand over the old cells, and a second Batch op could be started from it. No row is read, as the search
  *   renders every cell anew.
- * - **The counts** are each asked for once. After `ALBUMS` the album counts alone are, since albums only point at
- *   assets. After `LOCATIONS` the Location counts and the Triage summary are, with the TODO rows and the Location
- *   rows: an asset can have joined its first Location or left its last, which the summary counts and a TODO row says.
+ * - **The counts** are each asked for once. After `ALBUMS` only the album counts are asked for, and no row is read,
+ *   since albums only point at assets. After `LOCATIONS` the Location counts and the Triage summary are asked for,
+ *   with the TODO rows and the Location rows: an asset can have joined its first Location or left its last, which the
+ *   summary counts and a TODO row says.
  * - **Location rows** are otherwise read only where every loaded cell's rows are: a change that names its assets and
  *   is no change of Locations leaves their Locations as they were.
  *
@@ -147,7 +148,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
         return searching
     }
 
-    /** Clears the Selection and reloads all counts after the caller replaces the results. */
+    /** Clears the Selection and reloads all counts, for a caller whose own answer or search replaces the results. */
     function afterResultsReplaced() {
         selectedAssets().reset()
         reload(undefined, null)

@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import {
+    EVERY_COUNT,
     notingReloads,
     StandInElement,
     standInForBrowser,
@@ -113,6 +114,9 @@ registerExternalFolderListeners({
 /** The rows the page was asked to read again, each as its kind and the assets */
 const rowsRead = () => done.filter(([name]) => name.endsWith("Rows"))
 
+/** Every count, asked for once each, and no row */
+const COUNTS_ALONE = EVERY_COUNT.map((count) => [count])
+
 const external = (id, ...children) => ({
     id,
     externalFolderId: "external",
@@ -189,9 +193,7 @@ test("Removed External assets trigger a refresh of the current folder results an
         ]),
         [["archive", "2019-01-01"]],
     )
-    // The counts, and no row beside the search
-    assert.ok(done.length > 0)
-    assert.deepEqual(rowsRead(), [])
+    assert.deepEqual(done, COUNTS_ALONE)
 })
 
 test("Returned External assets trigger a refresh of the displayed search and all counts", async () => {
@@ -201,9 +203,7 @@ test("Returned External assets trigger a refresh of the displayed search and all
         searches.map((params) => params.get("folderId")),
         ["trips"],
     )
-    // The counts, and no row beside the search
-    assert.ok(done.length > 0)
-    assert.deepEqual(rowsRead(), [])
+    assert.deepEqual(done, COUNTS_ALONE)
 })
 
 test("Returned External assets refresh counts without disturbing the grid and Selection when assets are selected", async () => {
@@ -225,7 +225,7 @@ test("Returned External assets refresh counts without disturbing the grid and Se
     assert.deepEqual(selection.toArray(), [])
 })
 
-test("A removed External folder is dropped from the displayed search while its other filters stay in place", async () => {
+test("A removed External folder is dropped from the displayed search while its other filters stay in place, and the Selection is cleared and every count reloaded", async () => {
     // A folder of the External folder's that a removal left empty, then the External folder itself
     await view("2019", external("archive", external("2019")))
     folders = [external("archive")]
@@ -233,6 +233,9 @@ test("A removed External folder is dropped from the displayed search while its o
 
     await view("archive", external("archive"), own)
     folders = [own]
+    const selection = Alpine.store(Const.state.selectedAssets)
+    selection.select("picked")
+    done = []
     await change({ assetsLeft: false })
 
     assert.deepEqual(
@@ -245,6 +248,9 @@ test("A removed External folder is dropped from the displayed search while its o
             [null, "2019-01-01"],
         ],
     )
+    // The picks were of the results that the search replaces
+    assert.deepEqual(selection.toArray(), [])
+    assert.deepEqual(done, COUNTS_ALONE)
 })
 
 test("A Library-managed folder stays in the search even when absent from the tree", async () => {

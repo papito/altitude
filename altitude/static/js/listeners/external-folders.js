@@ -22,9 +22,9 @@ export function registerExternalFolderListeners(app) {
             expectExternalChanges()
             await refreshFolderCounts(app.context.getRepoId())
             if (leaveFoldersGoneSince(listed)) {
+                app.afterResultsReplaced()
                 // The search on show would put the folder back
                 runSearch()
-                app.afterResultsReplaced()
             } else if (assetsLeft || assetsCame) {
                 app.afterChange({ left: assetsLeft, came: assetsCame })
             }
