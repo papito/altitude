@@ -11,7 +11,6 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
 import altitude.core.models.PurgeBound
-import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.util.BatchOp
 import altitude.core.util.SearchQuery
@@ -31,18 +30,23 @@ object BatchOpForm:
   /**
    * A whole search, as a request of an operation on everything it matches names it.
    *
-   * `filters` are those of [[wholeSearchFilters]] the request gave, in that list's order and as it spelled them: a dialog writes
-   * them back as its hidden fields, so its submit names the same search. `exceptIds` are the Exclusions given, whether the search
-   * matches them or not. The `scope` is what the filters parse to; its description stands beside the query, for the operation to
-   * refuse, or before it a route that counts the search ([[refuseDescription]]).
+   * `exceptIds` are the Exclusions given, whether the search matches them or not. The `scope` is what the search's parameters
+   * parse to; its description stands beside the query, for the operation to refuse, or before it a route that counts the search
+   * ([[refuseDescription]]).
    */
-  case class WholeSearch(filters: Seq[(String, String)], exceptIds: Set[String], scope: Scope):
+  case class WholeSearch(exceptIds: Set[String], scope: Scope):
+
+    /**
+     * The search parameters the request gave, in the order of `SearchRequestParser.parameterNames`: a dialog writes them back as
+     * its hidden fields, so its submit names the same search
+     */
+    def filters: Seq[(String, String)] = scope.request.asSpelled
 
     /**
      * What the operation acts on and its dialog counts: everything the filters match but the Exclusions. They enter a query here
      * alone, so no paged search, which is built from a scope, leaves one out of its results.
      */
-    def query: SearchQuery = scope.query().withExceptIds(exceptIds)
+    def query: SearchQuery = scope.query.withExceptIds(exceptIds)
 
     /**
      * Refuses a description in the words the operation does (`LibraryService.onMatching`). A count knows nothing of one, so a
@@ -60,7 +64,7 @@ object BatchOpForm:
       else CountedSearch(this, library.count(query))
 
     /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
-    def reachesTriaged: Boolean = !scope.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
+    def reachesTriaged: Boolean = !scope.query.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
 
   /**
    * A whole search and how many assets an operation takes of what it matches without its Exclusions, which the operation's dialog
@@ -72,34 +76,9 @@ object BatchOpForm:
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
 
   /**
-   * The filters of a whole search, each under the name a request spells it with, and the field of the search it sets. What a
-   * dialog reads, what it writes back as hidden fields and what its submit reads are this one list. A search's other parameters
-   * (sort, grouping, layout, paging) narrow nothing and are none of them, so every `Params` field but the layout is here
-   * (`BatchOpFormTests` fails without one). The names are spelled out because `RouteTableTests` reads the routes' ID fields off
-   * them, and an alias named as another object's is could resolve to that one.
-   */
-  private val wholeSearchFilters: Seq[(String, (Params, String) => Params)] = Seq(
-    Api.Field.Search.VIEW -> ((search, value) => search.copy(view = value)),
-    Api.Field.Search.QUERY_TEXT -> ((search, value) => search.copy(q = Some(value))),
-    Api.Field.Search.FOLDER_ID -> ((search, value) => search.copy(folderId = Some(value))),
-    Api.Field.Search.PERSON_ID -> ((search, value) => search.copy(personId = Some(value))),
-    Api.Field.Search.ALBUM_ID -> ((search, value) => search.copy(albumId = Some(value))),
-    Api.Field.Search.LOCATION_ID -> ((search, value) => search.copy(locationId = Some(value))),
-    Api.Field.Search.PEOPLE_MATCH -> ((search, value) => search.copy(peopleMatch = Some(value))),
-    Api.Field.Search.TAKEN_FROM -> ((search, value) => search.copy(takenFrom = Some(value))),
-    Api.Field.Search.TAKEN_TO -> ((search, value) => search.copy(takenTo = Some(value))),
-    Api.Field.Search.IMPORTED_FROM -> ((search, value) => search.copy(importedFrom = Some(value))),
-    Api.Field.Search.IMPORTED_TO -> ((search, value) => search.copy(importedTo = Some(value))),
-    Api.Field.Search.BBOX -> ((search, value) => search.copy(bbox = Some(value))),
-    Api.Field.Search.TRIAGED -> ((search, value) => search.copy(triaged = Some(triagedOf(value)))),
-    Api.Field.Search.SUBSET -> ((search, value) => search.copy(subset = Some(value))),
-    Api.Field.Search.DESCRIBE -> ((search, value) => search.copy(describe = Some(value)))
-  )
-
-  /**
    * The whole search a form's fields name for `op`, with its Exclusions; any field that is neither is ignored, so a client sends
    * its search parameters as they are, but for picked assets (`Api.Field.ASSET_IDS`), which are refused. The form must name one
-   * of the [[VIEWS]], whatever the op. `triaged` is none of the filters in Triage, where every asset is triaged and
+   * of the [[VIEWS]], whatever the op. `triaged` is not read in Triage, where every asset is triaged and
    * `SearchRequestParser.parse` refuses `triaged=false`.
    *
    * Picked assets, whatever the field holds, a value that is no text, an Exclusion that is no UUID and a search the results
@@ -117,19 +96,20 @@ object BatchOpForm:
 
     if !op.actsIn(view) then throw ValidationException(s"${op.apiValue} does not act in the $view view")
 
-    val named = wholeSearchFilters
-      .filterNot((name, _) => name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)
-      .flatMap((name, set) => textOf(form, name).map(value => (name, value, set)))
-    val params = named.foldLeft(Params(view = view)) { case (search, (_, value, set)) => set(search, value) }
+    def refusal(message: String) = throw ValidationException(message)
+    val params = SearchRequestParser
+      .paramsNamedBy {
+        name => Option.unless(name == Api.Field.Search.TRIAGED && view == Const.Search.View.TRIAGE)(name).flatMap(textOf(form, _))
+      }
+      .fold(refusal, identity)
     List(Api.Field.Search.PERSON_ID -> params.personId, Api.Field.Search.LOCATION_ID -> params.locationId).foreach {
       (name, ids) =>
         if ids.isDefined && SearchRequestParser.idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
     }
 
     WholeSearch(
-      filters = named.map((name, value, _) => name -> value),
       exceptIds = textOf(form, Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),
-      scope = SearchRequestParser.parse(params).fold(message => throw ValidationException(message), identity)
+      scope = SearchRequestParser.parse(params).fold(refusal, identity)
     )
 
   /**
@@ -144,7 +124,7 @@ object BatchOpForm:
    */
   def namesPickedAssets(form: ujson.Obj, op: BatchOp): Boolean =
     val picked = form.value.contains(Api.Field.ASSET_IDS)
-    val ofSearch = List(Api.Field.EXCEPT_IDS, Api.Field.TARGET_ID) ++ wholeSearchFilters.map((name, _) => name)
+    val ofSearch = List(Api.Field.EXCEPT_IDS, Api.Field.TARGET_ID) ++ SearchRequestParser.parameterNames
     if picked && ofSearch.filterNot(fieldsBesidePickedAssets(op)).exists(form.value.contains) then throw pickedBesideASearch
     picked
 
@@ -187,7 +167,3 @@ object BatchOpForm:
 
   private def pickedBesideASearch: ValidationException =
     ValidationException(s"${Api.Field.ASSET_IDS} and a search cannot be sent together")
-
-  /** As the results' route reads it (cask's `Boolean` parameter), which refuses anything else too */
-  private def triagedOf(value: String): Boolean =
-    value.toBooleanOption.getOrElse(throw ValidationException(s"${Api.Field.Search.TRIAGED} must be true or false"))

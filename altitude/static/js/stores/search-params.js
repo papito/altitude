@@ -481,6 +481,14 @@ export function createSearchParamsStore() {
             return { ...this.shown }
         },
 
+        /** The query of a request about the visible results: their search, then what the request adds to it */
+        shownQueryString(additions = {}) {
+            return new URLSearchParams({
+                ...this.shown,
+                ...additions,
+            }).toString()
+        },
+
         // The same search always serializes its parameters in the same order.
         shows(search) {
             return JSON.stringify(search) === JSON.stringify(this.shown)

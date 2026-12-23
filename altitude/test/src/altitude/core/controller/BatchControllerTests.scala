@@ -2065,8 +2065,8 @@ import altitude.core.util.TriageSubset
     login()
     val fixture = new Trips
     val picked = fixture.inTrash.head.persistedId
-    // Every search parameter but the layout, as the request spells it, with a valid value where one is easy
-    val filters = SearchRequestParser.Params().productElementNames.toList.filterNot(_ == fields.LAYOUT)
+    // Every search parameter, as the request spells it, with a valid value where one is easy
+    val filters = SearchRequestParser.parameterNames.toList
     (filters should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.TRIAGED, fields.DESCRIBE)
     val besideASearch = (Api.Field.EXCEPT_IDS :: filters).flatMap(name => List(name -> "", name -> picked)) ++
       List(fields.VIEW -> Const.Search.View.TRASHBIN, fields.TRIAGED -> "true", fixture.inTrips)

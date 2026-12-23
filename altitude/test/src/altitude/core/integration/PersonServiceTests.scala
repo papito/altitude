@@ -1359,7 +1359,7 @@ import altitude.core.util.Util
     val scope = SearchRequestParser
       .parse(SearchRequestParser.Params(personId = Some(person.persistedId)))
       .getOrElse(fail("The repository view of a Person is a valid scope"))
-    testApp.service.library.count(scope.query())
+    testApp.service.library.count(scope.query)
   }
 
   private def markAsStillImporting(asset: Asset): Unit = testApp.txManager.withTransaction {

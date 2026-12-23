@@ -67,54 +67,21 @@ class SearchPanelController extends BaseController:
    */
   @requireLogin()
   @cask.get(Urls.Search.panel.path)
-  def panel(
-      repoId: String,
-      q: Option[String] = None,
-      folderId: Option[String] = None,
-      personId: Option[String] = None,
-      locationId: Option[String] = None,
-      peopleMatch: Option[String] = None,
-      takenFrom: Option[String] = None,
-      takenTo: Option[String] = None,
-      importedFrom: Option[String] = None,
-      importedTo: Option[String] = None,
-      view: String = Const.Search.View.DEFAULT,
-      triaged: Option[Boolean] = None,
-      describe: Option[String] = None,
-      params: cask.QueryParams /* allow unknown params */ )(using request: Request): Response[String] =
-    val searched = viewOf(view)
-    refusedView(searched, triaged) match
-      case Some(refusal) => return refusal
-      case None =>
-    val parsed = SearchRequestParser.parse(
-      SearchRequestParser.Params(
-        view = searched,
-        triaged = triaged,
-        describe = describe,
-        q = q,
-        folderId = folderId,
-        personId = personId,
-        locationId = locationId,
-        peopleMatch = peopleMatch,
-        takenFrom = takenFrom,
-        takenTo = takenTo,
-        importedFrom = importedFrom,
-        importedTo = importedTo
-      ))
-    val scope = parsed match
-      case Left(message) => return textError(message, 400)
+  def panel(repoId: String, params: cask.QueryParams): Response[String] =
+    val scope = searchNamedIn(params, adjust = search => search.copy(view = viewOf(search.view))) match
+      case Left(refusal) => return refusal
       case Right(scope) => scope
 
     htmlResponse(
       htmx.html.search_panel(
         description = scope.description.getOrElse(""),
-        text = q.getOrElse(""),
-        names = App.altitude.service.search.filterNames(scope.folderIds.headOption, scope.personIds, scope.locationIds),
-        peopleMatch = scope.peopleMatch,
-        takenRange = scope.takenRange,
-        importedRange = scope.importedRange,
-        view = searched,
-        showTriaged = triaged.contains(true)
+        text = scope.request.q.getOrElse(""),
+        names = App.altitude.service.search.filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds),
+        peopleMatch = scope.query.peopleMatch,
+        takenRange = scope.query.takenRange,
+        importedRange = scope.query.importedRange,
+        view = scope.request.view,
+        showTriaged = scope.request.triaged.contains(true)
       ))
 
   /**

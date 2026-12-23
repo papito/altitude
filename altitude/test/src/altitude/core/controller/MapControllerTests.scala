@@ -306,6 +306,37 @@ import altitude.core.models.Person
     }
   }
 
+  test("Map endpoints reject a Describe search with a JSON 400") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with no assets, and requests for the map's cells and bounds with a description.
+     *
+     * Assertions:
+     *
+     * Each is a JSON 400 with an `error`, as the results refuse a description in the map layout: the map would plot every asset
+     * the other filters match, ranked or not.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    withServer(App) {
+      host =>
+        for (endpoint <- List("cells", "bounds")) withClue(s"$endpoint: ") {
+          val response = requests.get(
+            s"$host/api/map/r/$repoId/$endpoint",
+            params = Map("viewport" -> "-90,-180,90,180", "zoom" -> "5", "describe" -> "a cactus"),
+            cookies = testContext.cookies,
+            check = false
+          )
+          response.statusCode shouldBe 400
+          response.headers("content-type").head should include("application/json")
+          ujson.read(response.text())("error").str should include("description")
+        }
+    }
+  }
+
   test("Map input errors are JSON 400s and a disabled geocoder is a JSON 404") {
 
     /**
@@ -315,8 +346,8 @@ import altitude.core.models.Person
      *
      * Assertions:
      *
-     * A malformed viewport or zoom on the cells route is a JSON 400 naming the bad parameter, search text in the trash is refused
-     * on both map routes, and the disabled geocoder is a JSON 404.
+     * A malformed viewport or zoom on the cells route is a JSON 400 naming the bad parameter. Search text in the trash, and a
+     * `triaged` that is neither true nor false, are a JSON 400 on both map routes, and the disabled geocoder is a JSON 404.
      *
      * Edge cases:
      *
@@ -361,6 +392,15 @@ import altitude.core.models.Person
           refused.headers("content-type").head should include("application/json")
           ujson.read(refused.text())("error").str should include("trash")
           inTrash("- OR").statusCode shouldBe 200
+
+          val malformed = requests.get(
+            s"$host/api/map/r/$repoId/$endpoint",
+            params = valid + ("triaged" -> "maybe"),
+            cookies = testContext.cookies,
+            check = false)
+          malformed.statusCode shouldBe 400
+          malformed.headers("content-type").head should include("application/json")
+          ujson.read(malformed.text())("error").str should include("triaged")
         }
         // The bbox search filter is not the map's
         val ignoredBounds = requests.get(

@@ -105,5 +105,5 @@ import altitude.core.util.Query
   private def viewAssetIds(view: String, triaged: Option[Boolean] = None, albumId: Option[String] = None): Set[String] =
     val params = SearchRequestParser.Params(view = view, albumId = albumId, triaged = triaged)
     val scope = SearchRequestParser.parse(params).toOption.value
-    testApp.service.library.search(scope.query(rpp = 10)).records.map(_.persistedId).toSet
+    testApp.service.library.search(scope.query.copy(rpp = 10)).records.map(_.persistedId).toSet
 }
