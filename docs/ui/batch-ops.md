@@ -14,8 +14,8 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
   `hx-get`. Its requests go through `openWhileOnShow`, so that no dialog confirms an op on other assets than the page
   shows as selected (**What keeps a dialog true to the page**).
 - **Start an op on the Selection with `startBatchOp`**, from a button, a menu item or a drop alike. After Select all
-  there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. Only the sort and Curate
-  Selected decide for themselves.
+  there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. A drop passes its asset as
+  `droppedId`, and one that is not in the Selection goes alone. Only the sort and Curate Selected decide for themselves.
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
   target.** A purge and a restore ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens

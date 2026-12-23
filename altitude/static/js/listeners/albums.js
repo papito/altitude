@@ -8,10 +8,7 @@ import {
 import { showSuccessSnackBar } from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
-/** A single-asset drop escalates to a batch when that asset is in the Selection */
 export function registerAlbumListeners(app) {
-    const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
-
     document.body.addEventListener(Const.events.albumAdded, async () => {
         await reloadAlbumList(app.context.getRepoId())
         // The first album hides the empty-state button that opened the dialog
@@ -41,19 +38,14 @@ export function registerAlbumListeners(app) {
 
     document.body.addEventListener(Const.events.assetAddedToAlbum, (event) => {
         const { albumId, assetId } = event.detail
-        const add = (assetIds) =>
-            app.assetActions.addAssetsToAlbum({ albumId, assetIds })
 
-        if (selectedAssets().contains(assetId)) {
-            startBatchOp({
-                op: Const.batchOps.addToAlbum,
-                targetId: albumId,
-                onPicked: add,
-            })
-            return
-        }
-
-        add([assetId])
+        startBatchOp({
+            op: Const.batchOps.addToAlbum,
+            targetId: albumId,
+            droppedId: assetId,
+            onPicked: (assetIds) =>
+                app.assetActions.addAssetsToAlbum({ albumId, assetIds }),
+        })
     })
 
     document.body.addEventListener(

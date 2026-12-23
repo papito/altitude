@@ -11,10 +11,6 @@ import { isExternalAsset } from "../search-results/cells.js"
 import { NONE } from "../search-results/row-refresh.js"
 import { isSearchOut, searchAgain } from "../search-results/search.js"
 
-/**
- * A single-asset drop escalates to a batch when the asset is in the Selection; an excluded one is not,
- * and goes alone
- */
 export function registerAssetListeners(app) {
     const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 
@@ -42,19 +38,14 @@ export function registerAssetListeners(app) {
 
     document.body.addEventListener(Const.events.assetMoved, (event) => {
         const { assetId, folderId } = event.detail
-        const move = (assetIds) =>
-            app.assetActions.moveAssets({ folderId, assetIds })
 
-        if (selectedAssets().contains(assetId)) {
-            startBatchOp({
-                op: Const.batchOps.move,
-                targetId: folderId,
-                onPicked: move,
-            })
-            return
-        }
-
-        move([assetId])
+        startBatchOp({
+            op: Const.batchOps.move,
+            targetId: folderId,
+            droppedId: assetId,
+            onPicked: (assetIds) =>
+                app.assetActions.moveAssets({ folderId, assetIds }),
+        })
     })
 
     // The dialog of picked assets has its selection field filled when it is hydrated
@@ -77,23 +68,17 @@ export function registerAssetListeners(app) {
         },
     )
 
+    const recycle = {
+        op: Const.batchOps.recycle,
+        onPicked: (assetIds) => app.assetActions.recycleAssets({ assetIds }),
+    }
+
     document.body.addEventListener(Const.events.assetTrashed, (event) => {
-        const assetId = event.detail.assetId
-
-        if (selectedAssets().contains(assetId)) {
-            app.dispatch(Const.events.batchAssetsRecycled)
-            return
-        }
-
-        app.assetActions.recycleAssets({ assetIds: [assetId] })
+        startBatchOp({ ...recycle, droppedId: event.detail.assetId })
     })
 
     document.body.addEventListener(Const.events.batchAssetsRecycled, () => {
-        startBatchOp({
-            op: Const.batchOps.recycle,
-            onPicked: (assetIds) =>
-                app.assetActions.recycleAssets({ assetIds }),
-        })
+        startBatchOp(recycle)
     })
 
     // The Trash's own ops are confirmed on picked assets too

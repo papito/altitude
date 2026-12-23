@@ -11,12 +11,10 @@ import { reloadLocationRows } from "../search-results/location-rows.js"
 import { runSearch } from "../search-results/search.js"
 
 /**
- * A single-asset drop escalates to a batch when that asset is in the Selection. A list reload
- * restores the expanded categories; an add also reveals the new Location's category, while a move
- * leaves a collapsed category collapsed.
+ * A list reload restores the expanded categories; an add also reveals the new Location's category,
+ * while a move leaves a collapsed category collapsed.
  */
 export function registerLocationListeners(app) {
-    const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
     const repoId = () => app.context.getRepoId()
 
     document.body.addEventListener(
@@ -98,19 +96,17 @@ export function registerLocationListeners(app) {
         Const.events.assetAddedToLocation,
         (event) => {
             const { locationId, assetId } = event.detail
-            const add = (assetIds) =>
-                app.assetActions.addAssetsToLocation({ locationId, assetIds })
 
-            if (selectedAssets().contains(assetId)) {
-                startBatchOp({
-                    op: Const.batchOps.addToLocation,
-                    targetId: locationId,
-                    onPicked: add,
-                })
-                return
-            }
-
-            add([assetId])
+            startBatchOp({
+                op: Const.batchOps.addToLocation,
+                targetId: locationId,
+                droppedId: assetId,
+                onPicked: (assetIds) =>
+                    app.assetActions.addAssetsToLocation({
+                        locationId,
+                        assetIds,
+                    }),
+            })
         },
     )
 

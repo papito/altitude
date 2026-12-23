@@ -200,8 +200,9 @@ The comments of `Const.events` say what each event means and carries. These have
 
 1. A drop, a button or a menu item dispatches its event, with IDs alone.
 2. The domain's listener acts through `app.assetActions`, whose requests go by axios, or asks for a dialog with
-   `htmx.ajax`. A drop is always of one thumbnail: if the store `contains` its asset, the whole Selection goes, by
-   `startBatchOp`. An asset that is excluded, or not selected, goes alone, with no dialog.
+   `htmx.ajax`. A drop is always of one thumbnail, which it passes to `startBatchOp` as `droppedId`: if the store
+   `contains` the asset, the whole Selection goes. An asset that is excluded, or not selected, goes alone, with no
+   dialog.
 3. One function per action does all that follows: the message, the cells, the Selection and the counts (**Nav refresh**,
    `docs/ui/pages.md`). A move and an add of picked assets come by a drop and from a dialog: `assetsMoved`,
    `assetsAddedToAlbum` and `assetsAddedToLocation` follow up both ways.
