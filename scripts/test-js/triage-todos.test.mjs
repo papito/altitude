@@ -14,7 +14,7 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { readShownFields, writeShownFields, TRIAGE_TODOS_FIELD } = await import(
     "../../altitude/static/js/search-results/metadata-fields.js"
 )
-const { ALL, NONE, createRowRefresh } = await import(
+const { ALL, createRowRefresh } = await import(
     "../../altitude/static/js/search-results/row-refresh.js"
 )
 
@@ -181,37 +181,22 @@ test("A failed read is reported and queued refreshes continue", async () => {
     assert.deepEqual(reads.at(-1).assetIds, ["a"])
 })
 
-for (const [name, none] of [
-    ["NONE", NONE],
-    ["An empty list", []],
-]) {
-    test(`${name} adds no IDs to a request, even alongside a request for every loaded cell`, async () => {
-        const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
-
-        todoRefresh.ask(none)
-        await settled()
-        assert.equal(reads.length, 0, "it is no ask for every cell")
-
-        todoRefresh.ask()
-        todoRefresh.ask(none)
-        await settled()
-        assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b"]])
-
-        todoRefresh.ask(none)
-        reads[0].resolve()
-        await settled()
-        assert.equal(reads.length, 1, "made while a read is out, it adds no read after it")
-    })
-}
-
-test("NONE keeps requests for individual assets made in the same task", async () => {
+test("An empty list adds no IDs to a request, even alongside a request for every loaded cell", async () => {
     const { todoRefresh, reads } = setUp({ loaded: ["a", "b"] })
 
-    todoRefresh.ask(["a"])
-    todoRefresh.ask(NONE)
+    todoRefresh.ask([])
     await settled()
+    assert.equal(reads.length, 0, "it is no ask for every cell")
 
-    assert.deepEqual(reads.map((read) => read.assetIds), [["a"]])
+    todoRefresh.ask()
+    todoRefresh.ask([])
+    await settled()
+    assert.deepEqual(reads.map((read) => read.assetIds), [["a", "b"]])
+
+    todoRefresh.ask([])
+    reads[0].resolve()
+    await settled()
+    assert.equal(reads.length, 1, "made while a read is out, it adds no read after it")
 })
 
 test("A timed-out read lets queued refresh requests continue", async () => {

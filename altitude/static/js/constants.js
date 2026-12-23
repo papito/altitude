@@ -76,7 +76,8 @@ export const Const = {
         personNameEdited: "PERSON_NAME_EDITED_EVENT",
         personMarkedAsBadMatch: "PERSON_MARKED_AS_BAD_MATCH_EVENT",
         personCoverFaceSet: "PERSON_COVER_FACE_SET_EVENT",
-        // Any change to a Person or to a Face's Person; the People tab reloads its panes
+        // Any change to a Person or to a Face's Person; the People tab reloads its panes. With `detail.countsOnly`, a
+        // change to assets, which can change only the counts of People
         peopleChanged: "PEOPLE_CHANGED_EVENT",
         // The Undo of a "Not the same person", on the merge suggestions' host: `detail.personId` is suggested again
         mergeSuggestionBack: "MERGE_SUGGESTION_BACK_EVENT",

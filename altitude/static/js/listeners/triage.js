@@ -1,22 +1,26 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { requestBatchOpDialog } from "../assets/batch-op.js"
+import { reloadTriageTodos } from "../search-results/todo-rows.js"
 
 /**
  * Triage's row under the results toolbar, and the toolbar's button that moves assets out of Triage. The
- * Triage summary loads once and is reloaded after any change it counts, with the TODO rows of the cells
- * (`app.reloadTriage`): `peopleChanged` covers asset mutations, Person changes and Face corrections, any
- * of which can make a Person Unknown or named or take an asset out of triage. The button moves picked
+ * Triage summary loads once and is reloaded after any change it counts, with the TODO rows of the cells:
+ * after a change to assets by the after-change module (`assets/after-change.js`), and here after a Person
+ * change or a Face correction, which can make a Person Unknown or named. The button moves picked
  * assets out of Triage on the click, with no confirmation; with nothing selected, and after Select all,
  * it moves everything the search matches but the Exclusions, which a dialog confirms first; what follows
  * is every confirmed Batch op's (`assets.js`).
  */
 export function registerTriageListeners(app) {
-    // An asset mutation names the assets it touched (`refreshCounts`), whose rows alone can change.
-    // A change of a Person or of a Face's Person names none: it can make any asset's people Unknown
-    // or named, so every loaded cell's row is read again
+    // A change of a Person or of a Face's Person names no asset: it can make any asset's people Unknown
+    // or named, so every loaded cell's row is read again. With `countsOnly` the after-change module has
+    // asked already
     document.body.addEventListener(Const.events.peopleChanged, (event) => {
-        app.reloadTriage({ assetIds: event.detail?.assetIds })
+        if (!event.detail?.countsOnly) {
+            reloadTriageSummary()
+            reloadTriageTodos()
+        }
     })
 
     // Whether a sort of picked assets is out. Until it settles, failed or not, the button does nothing:
@@ -54,31 +58,20 @@ export function registerTriageListeners(app) {
     )
 }
 
-// Whether a reload is already asked for in the running task
-let reloadPending = false
-
 /**
- * Does nothing while no summary is shown: outside Triage, or over narrowed results. One change
- * asks several times in one task (`refreshCounts` reloads the nav and the Location counts and
- * announces `peopleChanged`), so the asks join one microtask: one change, one request. The host's
+ * Does nothing while no summary is shown: outside Triage, or over narrowed results. The host's
  * requests queue (htmx's default `hx-sync`), so a reload asked while one is in flight reads the counts
  * after it lands, and no response is swapped in after a newer one.
  */
 export function reloadTriageSummary() {
-    if (reloadPending || !document.getElementById("triageSummary")) {
+    const hostEl = document.getElementById("triageSummary")
+    if (!hostEl) {
         return
     }
 
-    reloadPending = true
-
-    queueMicrotask(() => {
-        reloadPending = false
-
-        const hostEl = document.getElementById("triageSummary")
-        htmx.ajax("GET", hostEl.getAttribute("hx-get"), {
-            source: hostEl,
-            target: hostEl,
-            swap: "innerHTML",
-        })
+    htmx.ajax("GET", hostEl.getAttribute("hx-get"), {
+        source: hostEl,
+        target: hostEl,
+        swap: "innerHTML",
     })
 }

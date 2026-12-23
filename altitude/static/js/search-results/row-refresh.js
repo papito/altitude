@@ -3,23 +3,17 @@
  *
  * When to read a kind of row of the cells again (TODO rows, Location rows), and of which assets;
  * `cell-rows.js` gives it the reads and the swaps. A change asks for the assets it touched (a list,
- * which names none when empty), or with none given (`ALL`) for every loaded cell's. A change whose
- * own search renders every cell anew asks for no row by name (`NONE`), never by an empty list or by
- * leaving its assets out, which would ask for every row. A read that fails, its time run out
- * included, is reported and the reads after it go on.
- * The asks of one task join after a microtask, as the Triage summary's reloads do: their IDs as one
- * set, an ask for every cell taking all of them in. Only assets with a cell are read, at most
- * `batchSize` a request, one request at a time, so an answer never lands after a newer one: an ask
- * made while one is out waits for it to land and is read after it, joined with every other ask made
- * meanwhile. DOM-free, so `scripts/test-js/` runs it under Node.
+ * which names none when empty), or with none given (`ALL`) for every loaded cell's. A read that fails,
+ * its time run out included, is reported and the reads after it go on.
+ * The asks of one task join after a microtask: their IDs as one set, an ask for every cell taking all
+ * of them in. Only assets with a cell are read, at most `batchSize` a request, one request at a time,
+ * so an answer never lands after a newer one: an ask made while one is out waits for it to land and is
+ * read after it, joined with every other ask made meanwhile. DOM-free, so `scripts/test-js/` runs it
+ * under Node.
  */
 
 // An ask for every loaded cell's row, what an ask with no assets given is
 export const ALL = Symbol("every loaded cell")
-
-// An ask for no row: a change that runs a search beside it, which renders every cell anew, while the
-// cells on screen until it lands are the outgoing grid's
-export const NONE = Symbol("no cell")
 
 /**
  * - `isOn()`: whether rows are refreshed now; an ask made otherwise is dropped
@@ -44,10 +38,10 @@ export function createRowRefresh({
 
     /**
      * Asks for the rows of `assetIds` (any iterable of IDs), or with none given for every loaded
-     * cell's; `NONE` asks for nothing, and so does an empty list, which names no asset
+     * cell's; an empty list, which names no asset, asks for nothing
      */
     function ask(assetIds = ALL) {
-        if (assetIds === NONE || !isOn()) {
+        if (!isOn()) {
             return
         }
 

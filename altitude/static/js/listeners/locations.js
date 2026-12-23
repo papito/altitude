@@ -1,5 +1,5 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
-import { unselectAdded } from "../assets/asset-actions.js"
+import { LOCATIONS } from "../assets/after-change.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
@@ -12,12 +12,10 @@ import { reloadLocationRows } from "../search-results/location-rows.js"
 import { runSearch } from "../search-results/search.js"
 
 /**
- * A single-asset drop escalates to a batch when that asset is in the Selection. A list reload
- * restores the expanded categories; an add also reveals the new Location's category, while a move
- * leaves a collapsed category collapsed.
+ * A list reload restores the expanded categories; an add also reveals the new Location's category,
+ * while a move leaves a collapsed category collapsed.
  */
 export function registerLocationListeners(app) {
-    const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
     const repoId = () => app.context.getRepoId()
 
     document.body.addEventListener(
@@ -75,11 +73,9 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets lose it, and may now be in no Location, one of the Triage summary's counts and
-            // a TODO row's badge; which assets were in it is not known here, so every loaded cell's
-            // rows are read again
-            reloadLocationRows()
-            app.reloadTriage()
+            // Its assets lose it, and which they were is not known here. Called before the list's reload,
+            // for which the Location counts' read stands down
+            app.afterChange({ only: LOCATIONS })
 
             await reloadLocationList(repoId())
             // Deleting the last row hides the top button the dialog returned focus to
@@ -99,19 +95,17 @@ export function registerLocationListeners(app) {
         Const.events.assetAddedToLocation,
         (event) => {
             const { locationId, assetId } = event.detail
-            const add = (assetIds) =>
-                app.assetActions.addAssetsToLocation({ locationId, assetIds })
 
-            if (selectedAssets().contains(assetId)) {
-                startBatchOp({
-                    op: Const.batchOps.addToLocation,
-                    targetId: locationId,
-                    onPicked: add,
-                })
-                return
-            }
-
-            add([assetId])
+            startBatchOp({
+                op: Const.batchOps.addToLocation,
+                targetId: locationId,
+                droppedId: assetId,
+                onPicked: (assetIds) =>
+                    app.assetActions.addAssetsToLocation({
+                        locationId,
+                        assetIds,
+                    }),
+            })
         },
     )
 
@@ -147,14 +141,11 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // What the dialog added: `added` is the server's count, and `assetIds` the picked assets it was of.
-    // Over a whole search it names none, so every loaded cell's rows are read again
+    // What the dialog added, picked assets or a whole search: `added` is the server's count
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
-            app.assetActions.reportAddedToLocation(event.detail)
-            unselectAdded(event.detail)
-            app.reloadLocationCounts({ assetIds: event.detail.assetIds })
+            app.assetActions.assetsAddedToLocation(event.detail)
         },
     )
 }

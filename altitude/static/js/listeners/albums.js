@@ -1,5 +1,4 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
-import { unselectAdded } from "../assets/asset-actions.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
@@ -9,10 +8,7 @@ import {
 import { showSuccessSnackBar } from "../common/snackbar.js"
 import { runSearch } from "../search-results/search.js"
 
-/** A single-asset drop escalates to a batch when that asset is in the Selection */
 export function registerAlbumListeners(app) {
-    const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
-
     document.body.addEventListener(Const.events.albumAdded, async () => {
         await reloadAlbumList(app.context.getRepoId())
         // The first album hides the empty-state button that opened the dialog
@@ -42,19 +38,14 @@ export function registerAlbumListeners(app) {
 
     document.body.addEventListener(Const.events.assetAddedToAlbum, (event) => {
         const { albumId, assetId } = event.detail
-        const add = (assetIds) =>
-            app.assetActions.addAssetsToAlbum({ albumId, assetIds })
 
-        if (selectedAssets().contains(assetId)) {
-            startBatchOp({
-                op: Const.batchOps.addToAlbum,
-                targetId: albumId,
-                onPicked: add,
-            })
-            return
-        }
-
-        add([assetId])
+        startBatchOp({
+            op: Const.batchOps.addToAlbum,
+            targetId: albumId,
+            droppedId: assetId,
+            onPicked: (assetIds) =>
+                app.assetActions.addAssetsToAlbum({ albumId, assetIds }),
+        })
     })
 
     document.body.addEventListener(
@@ -89,15 +80,12 @@ export function registerAlbumListeners(app) {
     )
 
     // What the dialog added, picked assets or a whole search: `added` is the server's count. A new album
-    // (`created`) needs its row, so the list is reloaded; otherwise only the counts change
+    // (`created`) needs its row: the list is reloaded after the follow-up, whose count read stands down for it
     document.body.addEventListener(Const.events.assetsAddedToAlbum, (event) => {
-        app.assetActions.reportAddedToAlbum(event.detail)
-        unselectAdded(event.detail)
+        app.assetActions.assetsAddedToAlbum(event.detail)
 
         if (event.detail.created) {
             reloadAlbumList(app.context.getRepoId())
-        } else {
-            app.reloadAlbumCounts()
         }
     })
 }

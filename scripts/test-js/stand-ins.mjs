@@ -163,5 +163,29 @@ export class StandInElement extends EventTarget {
 const dataName = (key) =>
     `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
 
+/** The counts that the after-change module asks for where it asks for every count, in its order */
+export const EVERY_COUNT = [
+    "nav",
+    "folders",
+    "albums",
+    "locations",
+    "triage",
+    "sequences",
+    "people",
+]
+
+/**
+ * The nine reloads that the after-change module takes (`js/assets/after-change.js`). Each tells `note` its name and
+ * what it was asked for: nothing for a count, the assets for a kind of row
+ */
+export function notingReloads(note) {
+    return Object.fromEntries(
+        [...EVERY_COUNT, "todoRows", "locationRows"].map((name) => [
+            name,
+            (...asked) => note(name, ...asked),
+        ]),
+    )
+}
+
 /** Lets what waits for an answer, and the effects of a change, go on */
 export const turn = () => new Promise((resolve) => setTimeout(resolve))
