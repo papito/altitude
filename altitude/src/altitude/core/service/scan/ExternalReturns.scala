@@ -1,13 +1,11 @@
 package altitude.core.service.scan
 
-import java.sql.SQLException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import altitude.core.Altitude
-import altitude.core.dao.AssetDao
+import altitude.core.ContentImportedMeanwhileException
 import altitude.core.dao.ExternalFileDao.Recoverable
-import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
@@ -210,9 +208,10 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
   /**
    * The return as a completion is made, in the **Lock order**: the file is asked to be as it was read before the transaction, and
    * the External folder to take files in it, under the tree's turn. Then the asset is locked while it is a Recoverable asset, and
-   * the contents that it would have are asked to be free under those locks: the one it was made from, which it keeps until it is
-   * refreshed, and the `newContent` of a file with its picture. An import of the asset's content whose insert has not committed
-   * by then fails the return on `asset_01`, once it has.
+   * the contents that it would have are asked to be free under those locks, before a folder is made for it: the one it was made
+   * from, which it keeps until it is refreshed, and the `newContent` of a file with its picture, which nothing else asks about,
+   * as `asset_01` guards the content that the asset keeps. An import of the asset's content that commits after that refuses the
+   * return (`ContentImportedMeanwhileException`).
    *
    * Not so an import of the `newContent`, which the asset takes only as it is refreshed: one that commits its asset after the
    * contents were asked stands, and the scans then take the file as they take an original rewritten with another asset's content,
@@ -248,7 +247,7 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
       }
     catch
       // The import has committed by then, so its asset has the content now
-      case imported: SQLException if BaseDao.violates(imported, AssetDao.LIVE_CHECKSUM_INDEX) =>
+      case _: ContentImportedMeanwhileException =>
         val holder = app.service.asset.liveWithContent(Set(found.checksum)).headOption.map(_.assetId)
         Outcome.NotReturned(Why.ImportedMeanwhile(assetId, holder))
 

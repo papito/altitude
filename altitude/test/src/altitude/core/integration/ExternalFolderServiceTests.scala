@@ -1417,7 +1417,7 @@ import altitude.core.util.Util
     val archive = external(directory())
     val lisbon = mirrored(archive, "Lisbon")
     val astray = asset(Some(lisbon))
-    testApp.service.asset.setRecycled(Set(astray.persistedId), Some(Util.utcNow))
+    testApp.txManager.withTransaction(testApp.DAO.asset.setRecycled(Set(astray.persistedId), Some(Util.utcNow)): Unit)
     intoTheTrash(lisbon)
 
     refusesExternal(library.restoreRecycledAssets(Set(astray.persistedId)))

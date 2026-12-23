@@ -40,6 +40,12 @@ case class IllegalOperationException(msg: String) extends IllegalArgumentExcepti
  */
 class ParentFolderRefusedException(msg: String) extends IllegalOperationException(msg)
 
+/**
+ * An asset cannot come back among the live ones (`LiveAssets.rejoin`): an import of its content committed while it was on its
+ * way. The whole operation is refused, as one to try again. No case class, as a case class cannot extend another.
+ */
+class ContentImportedMeanwhileException extends IllegalOperationException(Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
+
 /** Setup of an instance that a Setup has already set up (`SystemService.initializeSystem`) */
 case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY_INITIALIZED)
 

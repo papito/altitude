@@ -17,6 +17,7 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.ContentImportedMeanwhileException
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.RequestContext
@@ -555,6 +556,37 @@ import altitude.core.util.Sha256
     testApp.service.location.getLocationsOfAsset(id).map(_.persistedId) shouldBe List(location.persistedId)
     (coverOf(left), coverOf(changed)) shouldBe (leftCover.id, chosen.id)
     (keptOf(id), coversMovedOf(left, changed)) shouldBe (Kept(isRecoverable = false, None, Set()), Set())
+  }
+
+  test("A return blocked by a live duplicate creates no folder") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with an image beside images that stay. Its file is deleted and scans remove its asset. An asset of the
+     * same content is then imported. In one transaction, as a scan's return runs, the asset is locked as a Recoverable asset and
+     * asked to come back with a file in a directory that no folder mirrors yet.
+     *
+     * Assertions:
+     *
+     * The return is refused as one of a content imported meanwhile. The asset stays a Recoverable asset as its removal left it,
+     * and no folder mirrors the directory.
+     */
+    val png = IntegrationTestUtil.generateRandomImagBytesBgr(44)
+    val (_, archive, ids) = removedFrom(Map("1.png" -> png), Set("1.png"))
+    val id = ids("1.png")
+    val kept = keptOf(id)
+    testContext.insertAsset(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(png)))
+
+    intercept[ContentImportedMeanwhileException] {
+      testApp.txManager.withTransaction {
+        testApp.service.folder.lockTree()
+        val asset = assets.lockRecoverable(id).get
+        testApp.service.library.returnExternalAsset(asset, archive, "new/1.png", Set(List("new")))
+      }
+    }
+
+    (keptOf(id), mirroredFolders(archive)) shouldBe (kept, Set("stay"))
   }
 
   test("Returning an asset queues its pending Edit render without waiting for another scan") {
