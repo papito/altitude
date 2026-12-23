@@ -1457,7 +1457,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     color: hsl(from currentColor h s l / 0.6);
 }
 
-/* The caret after the label of a menu's trigger: a choice menu's, and the Move to menu's in the Batch ops bar */
+/* The caret after the label of a menu's trigger: a choice menu's, and those of the menus in the Batch ops bar */
 .menu-caret {
     margin-left: var(--space-3);
     color: hsl(from currentColor h s l / 0.6);

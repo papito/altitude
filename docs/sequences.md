@@ -140,7 +140,8 @@ of two kinds that never share a Sequence:
 - **Any other image is neither kind, and joins no Sequence.** A new `CaptureDateSource` goes into `CameraClockSources`
   only where it represents the camera's clock to the second. That includes a time from a filename written by a camera
   app. A date with no time reads as midnight, so all images of one day would be 0 s apart, and an export gives a whole
-  batch one modification time.
+  batch one modification time. A shifted date is not the camera's clock either, so a frame imported later is not
+  matched to the asset by it.
 - **Ownership and dimensions keep unrelated frames apart.** The camera model is shared by everyone using that model.
   Grouping across owners would also split what each owner could see under Curate own. Embeddings can rate a resized
   copy highly, so the size check uses stored dimensions. The hash is a fallback when no Scene model embedded both
@@ -180,8 +181,8 @@ A completion, which makes an import's assignment, locks its own asset before the
 | A resolve, Keep all included | Decides for each Sequence of its Picks. Where the set holds every live frame of it that the account is shown, its Picks leave it. Otherwise they stay, to be compared later with the rest. The frames it recycles keep theirs |
 | A reopen | Puts back a Pick that is still in triage and in no Sequence, and only into a Sequence where it would not be alone |
 
-A move, a recycle and a restore leave it. So a frame imported while another of its burst is in the trash joins that one,
-and a restore brings the two together. A Pick that left its Sequence stays a candidate too.
+A move, a recycle, a restore and a date shift leave it. So a frame imported while another of its burst is in the trash
+joins that one, and a restore brings the two together. A Pick that left its Sequence stays a candidate too.
 
 Sequence and Curation Settings are Live. The next assignment uses the new Sequence thresholds with the embeddings
 already stored on assets. Existing Sequences keep their assignments until an operation changes membership. The next

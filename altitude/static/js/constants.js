@@ -40,6 +40,8 @@ export const Const = {
         batchAssetsRecycled: "BATCH_ASSETS_RECYCLED_EVENT",
         batchAssetsPurged: "BATCH_ASSETS_PURGED_EVENT",
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
+        // The Tools menu's Shift Created Date
+        batchShiftDateRequested: "BATCH_SHIFT_DATE_REQUESTED_EVENT",
         // "Select all" beside the results' total, or Ctrl/Cmd+A, whose event says in `detail.repeat` that the key is held. The
         // listener cancels it where the page takes it, and `global.js` then keeps the key from the browser
         selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
@@ -140,7 +142,8 @@ export const Const = {
         // the ID of a move's folder, the root folder's too. The server adds how many assets it took (`detail.taken`), how many it
         // left in the Trash as duplicates (`detail.duplicates`), how many External ones it left
         // (`detail.external`) and, of a move, what its folder is called by then. What the op was
-        // of is `detail.search`, or for a purge or a restore of picked assets their `detail.assetIds`. The dialogs a folder, an
+        // of is `detail.search`, or for a purge, a restore or a date shift of picked assets their `detail.assetIds`. A
+        // date shift's own dialog announces it too, with its amount in words (`detail.shift`). The dialogs a folder, an
         // album or a Location is chosen in announce events of their own (`assetsMovedToFolder`, `assetsAddedToAlbum`,
         // `assetsAddedToLocation`)
         batchOpDone: "BATCH_OP_DONE_EVENT",
@@ -438,6 +441,7 @@ export const Const = {
         addToAlbum: "addToAlbum",
         addToLocation: "addToLocation",
         sort: "sort",
+        shiftDate: "shiftDate",
     },
 
     http: {

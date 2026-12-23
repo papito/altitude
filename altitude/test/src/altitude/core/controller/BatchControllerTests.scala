@@ -10,6 +10,7 @@ import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
 import altitude.test.Markup.searchesAgain
 import altitude.test.Markup.shown
+import altitude.test.Markup.strongIn
 import altitude.test.Markup.successDetailOf
 import altitude.test.Markup.textFieldIn
 import altitude.test.Markup.valuesOf
@@ -17,6 +18,7 @@ import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import java.net.HttpCookie
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -44,8 +46,8 @@ import altitude.core.util.Sha256
 import altitude.core.util.TriageSubset
 
 /**
- * Covers whole-search Batch ops and the picked-asset move, purge and restore over HTTP. The asset API handles sorting a
- * selection.
+ * Covers whole-search Batch ops and the picked-asset move, purge, restore and date shift over HTTP. The asset API handles sorting
+ * a selection.
  */
 @DoNotDiscover class BatchControllerTests extends ControllerTestCore {
   private val fields = Api.Field.Search
@@ -57,6 +59,10 @@ import altitude.core.util.TriageSubset
 
   /** The ops confirmed in the dialog where their target is picked */
   private val adds: List[BatchOp] = List(BatchOp.AddToAlbum, BatchOp.AddToLocation)
+
+  /** The fields of a shift's submit: the date its dialog opened with and the one it was left at */
+  private def shifting(from: String, to: String): Map[String, String] =
+    Map(Api.Field.SHIFT_FROM -> from, Api.Field.SHIFT_TO -> to)
 
   private def repoId: String = testContext.repositories.head.persistedId
 
@@ -773,9 +779,9 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds and the removals of a search of the
-     * Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that names the op and the view, from the
-     * dialog and from the submit.
+     * A restore and a purge of a search of Browse or of Triage, a move, a recycle, the adds, the removals and a date shift of a
+     * search of the Trash, and a sort of a search of Browse or of the Trash are each a plain-text 400 that names the op and the
+     * view, from the dialog and from the submit.
      *
      * Edge cases:
      *
@@ -803,6 +809,7 @@ import altitude.core.util.TriageSubset
       AddToLocation -> (ofTrash + fixture.inTrips + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId)),
       ofOp(RemoveFromAlbum, ofTrash),
       ofOp(RemoveFromLocation, ofTrash),
+      ShiftDate -> (ofTrash + fixture.inTrips ++ shifting("2024-07-04T08:09", "2024-07-04T09:09")),
       ofOp(Sort, ofBrowse),
       ofOp(Sort, ofTrash)
     )
@@ -850,7 +857,8 @@ import altitude.core.util.TriageSubset
     val added = ofBrowse + fixture.inTrips
     val searches: List[(BatchOp, (Map[String, String], List[Asset]))] = fixture.searches.toList ++ List(
       BatchOp.AddToAlbum -> (added + (Api.Field.TARGET_ID -> fixture.portfolio.persistedId), fixture.browsed),
-      BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed)
+      BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
+      BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed)
     )
     searches.map(_._1).toSet shouldBe BatchOp.values.toSet
 
@@ -1201,7 +1209,7 @@ import altitude.core.util.TriageSubset
     val fixture = new Trips
     val requested = BatchOp.values.toList.map {
       case op: BatchOp.Confirmed => op -> fixture.searches(op)._1
-      case add => add -> ofBrowse
+      case other => other -> ofBrowse
     } :+ (BatchOp.Move -> (ofBrowse + fixture.inTrips))
 
     withServer(App) {
@@ -2038,14 +2046,14 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Move, purge and restore distinguish picked assets from a search, and the other operations reject picked assets here") {
+  test("Move, purge, restore and date shift distinguish picked assets from a search, and other operations reject picked assets") {
 
     /**
      * Setup:
      *
      * A logged-in user's repository with the folder "Trips" holding three assets in Browse, in an album and a Location, three in
-     * Triage and three in the Trash, and the empty folder "Summer". A purge's and a restore's dialog and submit, and a move's
-     * submit with Summer for its folder, are sent `assetIds` in every form below.
+     * Triage and three in the Trash, and the empty folder "Summer". The dialog and submit of a purge, a restore and a date shift,
+     * and a move's submit with Summer for its folder, are sent `assetIds` in every form below.
      *
      * Assertions:
      *
@@ -2074,9 +2082,8 @@ import altitude.core.util.TriageSubset
     withServer(App) {
       host =>
         val before = testContext.rowsOf(library)
-        // This dialog confirms a purge and a restore of picked assets, but not a move, which has its own dialog to choose the
-        // folder
-        val dialogTakesPicked = List(BatchOp.Purge, BatchOp.Restore)
+        // This route's dialog takes picked assets for these ops, but not for a move, which has its own to choose the folder
+        val dialogTakesPicked = List(BatchOp.Purge, BatchOp.Restore, BatchOp.ShiftDate)
         val submitTakesPicked = BatchOp.Move :: dialogTakesPicked
         val malformed = List[ujson.Value]("", " ", ",,", "not-an-id", s"$picked,not-an-id", ujson.Arr(picked), 5, ujson.Null)
         for (op <- submitTakesPicked) withClue(s"$op: ") {
@@ -2086,6 +2093,8 @@ import altitude.core.util.TriageSubset
                 Api.Field.TARGET_ID -> fixture.summer.persistedId,
                 fields.VIEW -> Const.Search.View.DEFAULT,
                 fields.TRIAGED -> "true")
+            else if (op == BatchOp.ShiftDate)
+              shifting("2024-07-04T08:09", "2024-07-04T09:09").view.mapValues(ujson.Str(_)).toList
             else Nil
           val urls = Option.when(dialogTakesPicked.contains(op))(s"$host/htmx/batch/r/$repoId/dialogs/confirm").toList :+
             host + op.submitUrl(repoId)
@@ -2160,6 +2169,145 @@ import altitude.core.util.TriageSubset
         countsOf(submit(host, BatchOp.RemoveFromLocation, searches(BatchOp.RemoveFromLocation)._1 + excluded)) shouldBe (3, 0)
         inLisbon shouldBe Set(browsed.head.persistedId)
         (outside :: browsed).map(stored(_).isRecycled).toSet shouldBe Set(false)
+    }
+  }
+
+  /** A dated asset in the folder, whose date a dialog shows to the minute */
+  private def takenAt(at: String, folder: Folder): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = Some(folder), originalCreatedAt = Some(LocalDateTime.parse(at))))
+
+  test("The date shift dialog opens on the earliest capture date and hands on the picked assets or the search") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding three dated assets, one with no date and an older one in the
+     * Trash. The dialog is asked for on all of them by their IDs, and on a search of the folder.
+     *
+     * Assertions:
+     *
+     * Either way the dialog is a modal fragment that posts to the shift's submit route. Its date field holds the earliest date of
+     * the three, to the minute, and so does the hidden field for the date it opened with. Its other hidden fields are the IDs, or
+     * the search. It says that it shifts 3 assets and skips 1, and names the op in its success detail.
+     *
+     * Edge cases:
+     *
+     * An Exclusion is handed on and not counted. For one asset it states no number. Over assets with no date there is no field
+     * and no action; only where nothing is left at all does the page search again. A description is refused.
+     */
+    testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val dated = List("2024-07-05T10:00", "2024-07-04T08:09:10.250", "2024-07-06T00:00").map(takenAt(_, trips))
+    val undated = asset(Some(trips))
+    val older = takenAt("2020-01-01T00:00", trips)
+    testApp.service.library.recycleAssets(Set(older.persistedId))
+    val inTrips = ofBrowse + (fields.FOLDER_ID -> trips.persistedId)
+    val op = BatchOp.ShiftDate
+
+    withServer(App) {
+      host =>
+        def dialog(named: Map[String, String]): String = {
+          val response = dialogOf(host, op.apiValue, named)
+          response.statusCode shouldBe 200
+          response.text() should include("""data-app-fragment="modal"""")
+          response.text()
+        }
+        def opensOn(page: String): String = {
+          val dateField = """<input type="datetime-local"[^>]*>""".r.findFirstIn(page).get
+          valuesOf(dateField, "name") shouldBe List(Api.Field.SHIFT_TO)
+          valuesOf(dateField, "value").head
+        }
+
+        // The IDs come back in any order
+        def handedOn(page: String): Map[String, Set[String]] =
+          hiddenFieldsOf(page).toMap.view.mapValues(_.split(",").toSet).toMap
+
+        for (named <- List(picking((undated :: older :: dated).map(_.persistedId)*), inTrips)) withClue(s"$named: ") {
+          val page = dialog(named)
+          opensOn(page) shouldBe "2024-07-04T08:09"
+          handedOn(page) shouldBe
+            (named + (Api.Field.SHIFT_FROM -> "2024-07-04T08:09")).view.mapValues(_.split(",").toSet).toMap
+          page should include(s"""hx-post="${op.submitUrl(repoId)}"""")
+          successDetailOf(page) shouldBe Some(ujson.Obj(Api.Field.OP -> op.apiValue))
+          strongIn(page) shouldBe List("3 assets")
+          plain(page) should include("skip 1 asset ")
+        }
+
+        val excluding = inTrips + (Api.Field.EXCEPT_IDS -> List(undated, dated(1)).map(_.persistedId).mkString(","))
+        val without = dialog(excluding)
+        opensOn(without) shouldBe "2024-07-05T10:00"
+        hiddenFieldsOf(without).toMap shouldBe excluding + (Api.Field.SHIFT_FROM -> "2024-07-05T10:00")
+        strongIn(without) shouldBe List("2 assets")
+        plain(without) shouldNot include("skip")
+        strongIn(dialog(picking(dated.head.persistedId))) shouldBe Nil
+
+        for ((assetIds, isGone) <- List(undated.persistedId -> false, older.persistedId -> true)) withClue(s"$isGone: ") {
+          val nothing = dialog(picking(assetIds))
+          nothing shouldNot include("<input")
+          nothing shouldNot include("<button")
+          plain(nothing).trim should not be empty
+          searchesAgain(nothing) shouldBe isGone
+        }
+
+        refused(dialogOf(host, op.apiValue, ofBrowse + (fields.DESCRIBE -> "a dog")), 409) shouldBe
+          Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
+    }
+  }
+
+  test("Submitting a date shift moves the picked assets or the search by the change made in the dialog") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with the folder "Trips" holding two dated assets and one with no date. The shift is submitted
+     * for picked assets and then for a search of the folder, each with the date the dialog opened with and the one it was left
+     * at.
+     *
+     * Assertions:
+     *
+     * Each answers how many assets it moved, and each date is later or earlier by the difference of the two dates sent, whatever
+     * the earliest date is by then.
+     *
+     * Edge cases:
+     *
+     * Each of these is refused in plain text and changes no row. A 400: a date that is missing, malformed or of a year past 9999,
+     * and two that are the same. A 409: a shift that takes an asset's date past the year 9999, which says so.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val trips = testApp.service.folder.add("Trips")
+    val dated = List("2024-07-04T08:09:10", "2024-07-05T10:00").map(takenAt(_, trips))
+    val undated = asset(Some(trips))
+    val picked = picking((undated :: dated).map(_.persistedId)*)
+    val inTrips = ofBrowse + (fields.FOLDER_ID -> trips.persistedId)
+    def dates = dated.map(stored(_).originalCreatedAt.get.toString)
+
+    withServer(App) {
+      host =>
+        countsOf(submit(host, BatchOp.ShiftDate, picked ++ shifting("2024-07-04T08:09", "2024-07-05T12:10"))) shouldBe (2, 0)
+        dates shouldBe List("2024-07-05T12:10:10", "2024-07-06T14:01")
+
+        countsOf(submit(host, BatchOp.ShiftDate, inTrips ++ shifting("2024-07-04T08:09", "2024-07-03T08:09"))) shouldBe (2, 0)
+        dates shouldBe List("2024-07-04T12:10:10", "2024-07-05T14:01")
+
+        val before = testContext.rowsOf(library)
+        val at = "2024-07-04T08:09"
+        val malformed = List(
+          Map(Api.Field.SHIFT_FROM -> at),
+          Map(Api.Field.SHIFT_TO -> at),
+          shifting(at, ""),
+          shifting(at, "2024-07-04"),
+          shifting(at, "+10000-01-01T00:00"),
+          shifting(at, at)
+        )
+        for (named <- List(picked, inTrips)) withClue(s"$named: ") {
+          for (shift <- malformed)
+            withClue(s"$shift: ")(refused(submit(host, BatchOp.ShiftDate, named ++ shift), 400) should not be empty)
+          refused(submit(host, BatchOp.ShiftDate, named ++ shifting(at, "9999-12-31T23:59")), 409) shouldBe
+            Const.Msg.Err.SHIFTED_OUT_OF_YEARS
+        }
+        testContext.rowsOf(library) shouldBe before
     }
   }
 

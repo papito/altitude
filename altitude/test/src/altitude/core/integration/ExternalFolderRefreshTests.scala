@@ -471,6 +471,36 @@ import altitude.core.util.Sha256
     (personOf(after).name, after.personId) shouldBe (Some("Ben"), before.personId)
   }
 
+  test("Refreshing keeps a shifted capture date") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with two pictures that have a capture date. The date of one is shifted by an hour. Both files are then
+     * rewritten with another date.
+     *
+     * Assertions:
+     *
+     * Both assets are refreshed, with the checksum of the file as it is now. The shifted one keeps its shifted date, still marked
+     * as shifted, and the other has the date of the file.
+     */
+    def dated(size: Int, date: String): Array[Byte] =
+      pngWithTextChunk(IntegrationTestUtil.generateRandomImagBytesBgr(size), "Creation Time", s"Thu, $date 08:09:10 GMT")
+    val (dir, archive) = archiveOf("shifted.png" -> dated(60, "4 Jul 2024"), "other.png" -> dated(61, "4 Jul 2024"))
+    val List(shifted, other) = List("shifted.png", "other.png").map(assetAt(archive, _)): @unchecked
+    library.shiftDates(Set(shifted.persistedId), minutes = 60) shouldBe 1
+
+    written(dir, "shifted.png", dated(60, "11 Jul 2024"))
+    written(dir, "other.png", dated(61, "11 Jul 2024"))
+    refreshed(dir, archive)
+
+    now(shifted).checksum shouldBe Sha256.hex(dir.resolve("shifted.png"))
+    (now(shifted).originalCreatedAt, now(shifted).originalCreatedAtSource) shouldBe
+      (Some(LocalDateTime.of(2024, 7, 4, 9, 9, 10)), Some(CaptureDateSource.Shifted))
+    now(other).checksum shouldBe Sha256.hex(dir.resolve("other.png"))
+    now(other).originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 11, 8, 9, 10))
+  }
+
   test("Refreshing preserves the saved Edit and recalculates its size for the new image") {
 
     /**

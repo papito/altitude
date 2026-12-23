@@ -119,11 +119,12 @@ import altitude.core.util.BatchOp
      * Edge cases:
      *
      * Over no asset the dialog is one sentence saying that there is nothing to do, with no action, and it has the page search
-     * again once it closes, since the results shown hold assets that are gone. Only the adds have no such dialog: their own
-     * dialogs confirm them.
+     * again once it closes, since the results shown hold assets that are gone. Only the adds and the date shift have no such
+     * dialog: their own dialogs confirm them.
      */
     BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }.toSet shouldBe words.keySet
-    BatchOp.values.toSet.diff(words.keySet.toSet[BatchOp]) shouldBe Set(BatchOp.AddToAlbum, BatchOp.AddToLocation)
+    BatchOp.values.toSet.diff(words.keySet.toSet[BatchOp]) shouldBe
+      Set(BatchOp.AddToAlbum, BatchOp.AddToLocation, BatchOp.ShiftDate)
 
     for (op <- words.keys) withClue(s"$op: ") {
       val expected = words(op)

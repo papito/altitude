@@ -209,7 +209,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
      *
      * Assertions:
      *
-     * The candidates come back in priority order, one for every source but the filename, an XMP date alone and the XMP
+     * The candidates come back in priority order, one for every source in the metadata, an XMP date alone and the XMP
      * modification time last, and dropping the sources one at a time from the top lets the next one win. Implausible values,
      * though ranked higher, stay among the candidates while resolution skips them for the first plausible one.
      */
@@ -228,7 +228,7 @@ import altitude.core.util.{ CaptureDate, CaptureDateInputs, CaptureDateResolver,
       List(("XMP", "photoshop:DateCreated", "2024-01-04")),
       List(("XMP", "xmp:ModifyDate", "2024-01-04T02:00:00Z"))
     )
-    val expectedSources = CaptureDateSource.values.toList.filterNot(_ == CaptureDateSource.FileName)
+    val expectedSources = CaptureDateSource.values.toList.diff(List(CaptureDateSource.FileName, CaptureDateSource.Shifted))
     CaptureDateResolver.candidates(inputs(bySource.flatten*)).map(_.source) shouldBe expectedSources
     expectedSources.indices.foreach {
       n => CaptureDateResolver.resolve(inputs(bySource.drop(n).flatten*), ceiling).map(_.source) shouldBe Some(expectedSources(n))

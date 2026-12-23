@@ -76,6 +76,10 @@ trait SqliteOverrides:
 
   override protected def dayOf(column: String): String = SqliteSearchDialect.dayOf(column)
 
+  // The seconds and their fraction are kept as they are written: `strftime` rounds them to the millisecond
+  override protected def plusMinutes(column: String): String =
+    s"strftime('%Y-%m-%d %H:%M', substr($column, 1, 16), ? || ' minutes') || substr($column, 17)"
+
   // Parsed as the wall-clock time it spells; a JVM-zone round trip would shift a time inside the server's DST gap
   override protected def getDateTimeField(value: Option[AnyRef]): Option[LocalDateTime] =
     if value.isEmpty || value.get == null then return None

@@ -161,6 +161,8 @@ const batchOpReports = {
     [batchOps.removeFromLocation]: ({ name, taken }) =>
         reportDone(taken, removedFromLocation(countedAssets(taken), name)),
     [batchOps.sort]: ({ taken }) => reportSorted(taken),
+    [batchOps.shiftDate]: ({ shift, taken }) =>
+        reportDone(taken, `${countedAssets(taken)} shifted by ${shift}`),
 }
 
 /**

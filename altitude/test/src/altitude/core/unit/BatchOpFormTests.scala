@@ -185,9 +185,9 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * For each op that takes picked assets in place of a search (a move, a purge, a restore and the two adds), a form with
-     * `assetIds`, its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each
-     * search parameter, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
+     * For each op that takes picked assets in place of a search (a move, a purge, a restore, a date shift and the two adds), a
+     * form with `assetIds`, its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a
+     * time: each parameter but the layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
      *
      * Assertions:
      *
@@ -212,6 +212,7 @@ import altitude.core.util.Sha256
       BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED),
       BatchOp.Purge -> Set.empty[String],
       BatchOp.Restore -> Set.empty[String],
+      BatchOp.ShiftDate -> Set.empty[String],
       BatchOp.AddToAlbum -> Set(Api.Field.Album.ALBUM_ID),
       BatchOp.AddToLocation -> Set(Api.Field.Location.LOCATION_ID, fields.TRIAGED)
     )
@@ -256,9 +257,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * A move, a recycle, the adds and the removals are taken in Browse and Triage and refused in the Trash, whose assets are in
-     * no album and no Location and leave it by a restore; a restore and a purge are taken in the Trash and refused elsewhere, and
-     * a sort in Triage and refused elsewhere. The refusal names the op and the view.
+     * A move, a recycle, the adds, the removals and a date shift are taken in Browse and Triage and refused in the Trash, whose
+     * assets are in no album and no Location and leave it by a restore; a restore and a purge are taken in the Trash and refused
+     * elsewhere, and a sort in Triage and refused elsewhere. The refusal names the op and the view.
      */
     import BatchOp.*
     import Const.Search.View.{ DEFAULT, TRASHBIN, TRIAGE }
@@ -271,6 +272,7 @@ import altitude.core.util.Sha256
       RemoveFromLocation -> Set(DEFAULT, TRIAGE),
       AddToAlbum -> Set(DEFAULT, TRIAGE),
       AddToLocation -> Set(DEFAULT, TRIAGE),
+      ShiftDate -> Set(DEFAULT, TRIAGE),
       Sort -> Set(TRIAGE)
     )
     taken.keySet shouldBe BatchOp.values.toSet

@@ -14,9 +14,9 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
  * of one thumbnail, which names its asset (`droppedId`). A dropped asset that is not in the Selection,
  * excluded or not selected, goes to `onPicked` alone, with no dialog. Picked assets are named by their IDs
  * and go to `onPicked`, which acts on them with no confirmation, but for two cases: a move or an add whose
- * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge
- * and a restore ask for the op's dialog on them (`requestPickedBatchOpDialog`). After Select all there are
- * no IDs to name, so the server is asked to confirm the op on everything the results hold instead
+ * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge,
+ * a restore and a date shift ask for the op's dialog on them (`requestPickedBatchOpDialog`). After Select all
+ * there are no IDs to name, so the server is asked to confirm the op on everything the results hold instead
  * (`requestBatchOpDialog`, which says what `targetId` is), and nothing changes until its dialog is submitted.
  *
  * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
@@ -77,8 +77,8 @@ export function requestBatchOpDialog({ op, targetId }) {
 }
 
 /**
- * Opens the same dialog for a purge or a restore of the picked assets, the ops confirmed on them: the server
- * takes them for no other. The request names them by their IDs and has nothing of the search, since the
+ * Opens the dialog of a purge, a restore or a date shift for the picked assets. The server accepts picked
+ * assets for no other op's dialog here. The request names them by their IDs and has nothing of the search, since the
  * server refuses the two together.
  */
 export function requestPickedBatchOpDialog(op) {

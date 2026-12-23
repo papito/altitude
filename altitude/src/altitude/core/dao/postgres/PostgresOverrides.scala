@@ -70,6 +70,8 @@ trait PostgresOverrides:
 
   override protected def dayOf(column: String): String = PostgresSearchDialect.dayOf(column)
 
+  override protected def plusMinutes(column: String): String = s"$column + ? * INTERVAL '1 minute'"
+
   override protected def rowProcessor: RowProcessor = PostgresOverrides.javaTimeRowProcessor
 
   // A wall-clock `timestamp` is returned as-is; an instant (`timestamptz`) as its UTC wall clock, as `toLocalDateTime` gives it

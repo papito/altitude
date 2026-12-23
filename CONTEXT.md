@@ -372,8 +372,8 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
-Add to location and Remove from location; in Triage, Sort and Curate Selected
-too; in the Trash, Purge and Restore. After Select all every Batch op is
+Add to location, Remove from location and Date shift; in Triage, Sort and Curate
+Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
 own, are confirmed. A Move or a Move to Trash leaves the Selection's External assets
@@ -394,6 +394,13 @@ Location an Add to location and Album an Add to album. Its name is the menu's
 alone: the dialogs its Location and Album open, and the messages after them,
 say "add".
 _Avoid_: Move button, Destination menu, Add menu.
+
+**Date shift**:
+Moving the Date Taken of every asset of the Selection by the same amount, for
+example to correct a camera's wrong clock. In the Tools menu it is Shift Created
+Date. It changes only the Library, never an original file, and leaves an asset
+with no Date Taken as it is. An External asset keeps its shifted date when its file is rewritten.
+_Avoid_: Date change, Time adjustment.
 
 **Recent destination**:
 A folder assets were last moved into from this browser, listed in the dialog

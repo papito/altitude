@@ -79,10 +79,11 @@ export function registerAssetListeners(app) {
         startBatchOp(recycle)
     })
 
-    // The Trash's own ops are confirmed on picked assets too
+    // These open a dialog on picked assets too
     for (const [event, op] of [
         [Const.events.batchAssetsPurged, Const.batchOps.purge],
         [Const.events.batchAssetsRestored, Const.batchOps.restore],
+        [Const.events.batchShiftDateRequested, Const.batchOps.shiftDate],
     ]) {
         document.body.addEventListener(event, () => {
             startBatchOp({
@@ -93,9 +94,9 @@ export function registerAssetListeners(app) {
     }
 
     /**
-     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) is done. The dialogs a folder, an album or a Location
-     * is chosen in announce events of their own. The numbers reported are the server's, which can differ from the one the dialog
-     * stated.
+     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`), or a date shift, is done. The dialogs a folder, an
+     * album or a Location is chosen in announce events of their own. The numbers reported are the server's, which can differ from
+     * the one the dialog stated.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
         reportBatchOp(event.detail)
@@ -154,17 +155,24 @@ export function registerAssetListeners(app) {
 
     /**
      * What follows an op that a dialog confirmed, by what its detail says the op was of. The assets left the results it was
-     * confirmed over: the picked ones (`assetIds`, a purge's and a restore's alone), including any that the server left out
-     * because it had left the Trash already, or everything `search` matched. A restore says how many it left in the Trash
-     * (`duplicates`) and not which, as the header it answers in cannot hold thousands of IDs. The folder to which a move took
-     * any of a search's assets (`targetId`) is kept as a Recent destination.
+     * confirmed over: the picked ones (`assetIds`, a purge's, a restore's and a date shift's alone), including any that the
+     * server left out because it had left the Trash already, or everything `search` matched. A restore says how many it left in
+     * the Trash (`duplicates`) and not which, as the header it answers in cannot hold thousands of IDs. A shifted asset may
+     * still match the search, at another place in the results, so after a date shift every picked one counts as `stayed`. The
+     * folder to which a move took any of a search's assets (`targetId`) is kept as a Recent destination.
      */
     function followUp({ op, assetIds, search, targetId, taken, duplicates }) {
         if (op === Const.batchOps.move) {
             app.assetActions.recordDestination(targetId, taken)
         }
 
-        app.afterChange({ assetIds, search, left: true, stayed: duplicates })
+        app.afterChange({
+            assetIds,
+            search,
+            left: true,
+            stayed:
+                op === Const.batchOps.shiftDate ? assetIds?.length : duplicates,
+        })
     }
 
     // Empty Trash puts its message in place of the results, so nothing is left to be selected

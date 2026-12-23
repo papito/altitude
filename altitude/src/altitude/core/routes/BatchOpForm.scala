@@ -1,6 +1,7 @@
 package altitude.core.routes
 
 import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 
 import scala.util.Try
 
@@ -114,8 +115,8 @@ object BatchOpForm:
 
   /**
    * Whether a form names picked assets (`Api.Field.ASSET_IDS`) in place of a whole search. A route of an op that takes either (a
-   * purge, a restore, and the submits of a move and of the two adds) asks this before it reads anything else, and then reads the
-   * IDs or the [[wholeSearch]].
+   * purge, a restore, a date shift, and the submits of a move and of the two adds) asks this before it reads anything else, and
+   * then reads the IDs or the [[wholeSearch]].
    *
    * The field tells by being there, whatever it holds, so an empty or a malformed list is refused as a list and never read as a
    * search, which would take assets nobody picked. Beside it anything of a search (a filter, the Exclusions, the target an op on
@@ -150,16 +151,26 @@ object BatchOpForm:
    * `ValidationException`.
    */
   def purgeBound(form: ujson.Obj): PurgeBound =
-    def read[T](name: String)(parse: String => Option[T]): T =
-      textOf(form, name).flatMap(parse).getOrElse(throw ValidationException(s"$name is missing or malformed"))
-
     PurgeBound(
-      digest = read(Api.Field.CONFIRMED_DIGEST)(text => Option.when(text.matches("[0-9a-f]{64}"))(text)),
-      // `parse` takes years no database does
-      recycledUpTo = read(Api.Field.RECYCLED_UP_TO) {
-        text => Try(LocalDateTime.parse(text)).toOption.filter(at => at.getYear > 0 && at.getYear <= 9999)
-      }
+      digest = requiredIn(form, Api.Field.CONFIRMED_DIGEST)(text => Option.when(text.matches("[0-9a-f]{64}"))(text)),
+      recycledUpTo = dateIn(form, Api.Field.RECYCLED_UP_TO)
     )
+
+  /**
+   * The minutes a date shift moves its assets by, read from its submitted form: the difference between the date its dialog opened
+   * with and the date it was left at. A missing or malformed date is a `ValidationException`, and so are two equal dates.
+   */
+  def dateShift(form: ujson.Obj): Long =
+    val minutes = ChronoUnit.MINUTES.between(dateIn(form, Api.Field.SHIFT_FROM), dateIn(form, Api.Field.SHIFT_TO))
+    if minutes == 0 then throw ValidationException(s"${Api.Field.SHIFT_FROM} and ${Api.Field.SHIFT_TO} are the same")
+    minutes
+
+  private def dateIn(form: ujson.Obj, name: String): LocalDateTime =
+    // `parse` takes years no database does
+    requiredIn(form, name)(text => Try(LocalDateTime.parse(text)).toOption.filter(at => at.getYear > 0 && at.getYear <= 9999))
+
+  private def requiredIn[T](form: ujson.Obj, name: String)(parse: String => Option[T]): T =
+    textOf(form, name).flatMap(parse).getOrElse(throw ValidationException(s"$name is missing or malformed"))
 
   /** The text of a form's field: a form sends every field as text, so anything else is no dialog's, a `ValidationException` */
   private def textOf(form: ujson.Obj, name: String): Option[String] =

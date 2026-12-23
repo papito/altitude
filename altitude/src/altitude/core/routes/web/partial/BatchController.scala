@@ -30,10 +30,11 @@ import altitude.core.util.BatchOp
  * submits to. The submits here are those of every op but the sort, which is Triage's (`TriageController.sort`), and the two adds,
  * which submit to the routes their own dialogs use for picked assets.
  *
- * A purge and a restore are confirmed on picked assets too, by the same dialog and the same submits: each takes their IDs
- * (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well, from the dialog their folder is chosen
- * in, which `FolderActionController` serves. Anything else here refuses them: the two adds have a dialog of their own for them,
- * where the target is picked (`AlbumActionController`, `LocationActionController`), and the rest act on them with no dialog.
+ * A purge, a restore and a date shift are confirmed on picked assets too, each by the dialog and submit it uses for a search,
+ * which take their IDs (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well, from the dialog
+ * their folder is chosen in, which `FolderActionController` serves. Anything else here refuses them: the two adds have a dialog
+ * of their own for them, where the target is picked (`AlbumActionController`, `LocationActionController`), and the rest act on
+ * them with no dialog.
  */
 class BatchController extends BaseController:
   private val prefix = "htmx/batch"
@@ -48,7 +49,8 @@ class BatchController extends BaseController:
    * sent, in either layout, unlike the map layout of the results, which counts the whole search behind the crowded-pin panel.
    *
    * The body of a purge or a restore may name picked assets in place of the search (`Api.Field.ASSET_IDS`), of which its dialog
-   * then counts and hands on those in the Trash ([[overPicked]]).
+   * then counts and hands on those in the Trash ([[overPicked]]). So may the body of a date shift, whose dialog has the date
+   * field ([[shiftForm]]).
    *
    * An add is confirmed by the dialog its target is picked in, in its form for a search (`WholeSearchAdds`). Its body may name
    * the album or the Location too, as a drop on one does, which the form then shows chosen. A move that names no folder is
@@ -70,11 +72,12 @@ class BatchController extends BaseController:
       requireAnyOf(request, op.apiValue)(op.anyOf*)
 
       htmlResponse(op match
-        // The dialogs of these two take picked assets; a search is read for any other op, which refuses them
+        // The dialogs of these three take picked assets; a search is read for any other op, which refuses them
         case BatchOp.Purge => pickedIn(form, BatchOp.Purge).map(overPicked(BatchOp.Purge, _)).getOrElse(overTrash(form))
         case BatchOp.Restore =>
-          pickedIn(form, BatchOp.Restore).map(overPicked(BatchOp.Restore, _)).getOrElse(overSearch(op, form))
-        case _ => overSearch(op, form))
+          pickedIn(form, BatchOp.Restore).map(overPicked(BatchOp.Restore, _)).getOrElse(overSearch(BatchOp.Restore, form))
+        case BatchOp.ShiftDate => shiftForm(form)
+        case op: BatchOp.Counted => overSearch(op, form))
     }
 
   /**
@@ -137,6 +140,21 @@ class BatchController extends BaseController:
       batchOpResponse(BatchCounts(purged))
     }
 
+  /** Moves the capture dates of picked assets, or of what a search matches, by the change made in the dialog ([[shiftForm]]) */
+  @requireLogin()
+  @requirePermission(BatchOp.ShiftDate.anyOf*)
+  @cask.post(Urls.Batch.shiftDate.path)
+  def shiftDate(repoId: String)(using request: Request): Response[String] =
+    answering {
+      val form = unscrubbedJson.get
+      val library = App.altitude.service.library
+      batchOpResponse(BatchCounts(pickedIn(form, BatchOp.ShiftDate) match
+        case Some(assetIds) => library.shiftDates(assetIds, BatchOpForm.dateShift(form))
+        case None =>
+          val search = BatchOpForm.wholeSearch(form, BatchOp.ShiftDate)
+          library.shiftDatesMatching(search.query, search.scope.description, BatchOpForm.dateShift(form))))
+    }
+
   @requireLogin()
   @requirePermission(BatchOp.RemoveFromAlbum.anyOf*)
   @cask.post(Urls.Batch.removeFromAlbum.path)
@@ -169,8 +187,8 @@ class BatchController extends BaseController:
     }
 
   /**
-   * The picked assets the form of a purge, a restore or a move names in place of a search, each ID a UUID and at least one; none
-   * for a form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
+   * The picked assets the form of a purge, a restore, a date shift or a move names in place of a search, each ID a UUID and at
+   * least one; none for a form with no such field, which names a search (`BatchOpForm.namesPickedAssets`)
    */
   private def pickedIn(form: ujson.Obj, op: BatchOp): Option[Set[String]] =
     Option.when(BatchOpForm.namesPickedAssets(form, op))(selectionIds(form))
@@ -253,8 +271,21 @@ class BatchController extends BaseController:
     val fields = search.filters ++ BatchOpForm.fieldsOf(counted.bound)
     htmx.html.batch_confirm_dialog(BatchOp.Purge, counted.count, fields, search.exceptIds)
 
+  /** The dialog of a date shift, of the picked assets or the whole search the form names */
+  private def shiftForm(form: ujson.Obj): Html =
+    val library = App.altitude.service.library
+    val (dates, assets, exceptIds) = pickedIn(form, BatchOp.ShiftDate) match
+      case Some(assetIds) =>
+        (library.countDates(assetIds), Seq(Api.Field.ASSET_IDS -> assetIds.mkString(",")), Set.empty[String])
+      case None =>
+        val search = BatchOpForm.wholeSearch(form, BatchOp.ShiftDate)
+        search.refuseDescription()
+        (library.countDatesMatching(search.query), search.filters, search.exceptIds)
+    logger.debug(s"Dialog of ${BatchOp.ShiftDate.apiValue}: ${dates.dated} assets, ${dates.undated} with no date left")
+    htmx.html.shift_date_dialog(dates, assets, exceptIds)
+
   /** The dialog of any other op over the whole search the form names */
-  private def overSearch(op: BatchOp, form: ujson.Obj): Html =
+  private def overSearch(op: BatchOp.Counted, form: ujson.Obj): Html =
     val search = BatchOpForm.wholeSearch(form, op)
     search.refuseDescription()
     // Before the count, so that a refused target counts nothing
@@ -297,7 +328,7 @@ class BatchController extends BaseController:
    * What an op acts with, as its dialog names it, refused as the op refuses it; none for an op that names nothing, and for a move
    * or an add whose target is still to be picked in its dialog
    */
-  private def targetOf(op: BatchOp, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
+  private def targetOf(op: BatchOp.Counted, form: ujson.Obj, search: WholeSearch): Option[BatchOp.Target] = op match
     case BatchOp.Move =>
       folderOfMove(form).map(folder => BatchOp.Target(folder.persistedId, folder.name))
     case BatchOp.RemoveFromAlbum =>

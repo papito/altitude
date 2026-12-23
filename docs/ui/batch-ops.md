@@ -17,7 +17,7 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
   there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. A drop passes its asset as
   `droppedId`, and one that is not in the Selection goes alone. Only the sort and Curate Selected decide for themselves.
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
-  target.** A purge and a restore ask on picked assets too.
+  target.** A purge, a restore and a date shift ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens
   with the focus on the dialog itself (**Where the focus opens**, `docs/ui/dialogs.md`). In the Move to folder dialog
   Enter in a text field does nothing, Enter on a folder that is not the choice only chooses it, and a held key does
@@ -65,6 +65,7 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 | The same, by the Move to menu | The add's dialog | The add's dialog |
 | Move to Trash (the Trash button, a drop on the Trash), the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore, in the Trash | **Batch op confirmation** | **Batch op confirmation** |
+| Shift Created Date, by the Tools menu | **Date shift dialog** | The same dialog over the search |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
 | Curate Selected, in Triage, for two assets or more | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered: Curation takes IDs |
 
@@ -87,11 +88,12 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 
 ## Batch op confirmation
 
-`htmx/batch_confirm_dialog` (`#batchConfirm`) confirms every op but the adds and a move whose folder is still to be
-chosen, which the dialog their target is chosen in confirms. `POST /htmx/batch/r/:repoId/dialogs/confirm` answers
-whichever of the four dialogs confirms the op it is asked for. `batch-op.js` sends it from the footer, since a button
-can leave with its results and a drop has none. The footer declares `hx-sync="replace"`, so of two requests the last
-one's dialog opens, where htmx would queue the second and open it over the first.
+`htmx/batch_confirm_dialog` (`#batchConfirm`) confirms every op except the adds, a move whose folder is still to be
+chosen, and a date shift. Each of those is confirmed by the dialog where its target or amount is chosen.
+`POST /htmx/batch/r/:repoId/dialogs/confirm` answers whichever of the five dialogs confirms the op it is asked for.
+`batch-op.js` sends it from the footer, since a button can leave with its results and a drop has none. The footer
+declares `hx-sync="replace"`, so of two requests the last one's dialog opens, where htmx would queue the second and open
+it over the first.
 
 Its frame, its band of Cancel and the action, and the action's color are the base of every dialog (**The dialog base**,
 `docs/ui/dialogs.md`). Its own look is what it says of the assets, a larger sentence with the numbers and names set off
@@ -139,12 +141,12 @@ was asked for, so every further op would find nothing too. No search runs in thr
 ### What the success detail carries
 
 The page learns what an op did from the detail of the success event: what the dialog declares, with the server's answer
-merged over it. In all four dialogs `dialogSubject` (`js/fragments/dialog-subject.js`) declares what the op was of, the
+merged over it. In all five dialogs `dialogSubject` (`js/fragments/dialog-subject.js`) declares what the op was of, the
 picked `assetIds` or the `search`.
 
 | Event | The dialog declares besides | The server adds |
 |---|---|---|
-| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId` | `taken`, `duplicates`, `external`; for a move `name` |
+| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId`; for a date shift `shift`, its amount in words | `taken`, `duplicates`, `external`; for a move `name` |
 | `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | The same four, and `newFolder` for one the move made |
 | `assetsAddedToAlbum` | `albumId`, `name` | Both again, of a new album too, with `added` and `created` |
 | `assetsAddedToLocation` | `locationId`, `name` | `added` |
@@ -229,16 +231,30 @@ alone takes everything the results hold with nothing selected too.
 - Its number is without the Exclusions, which the button names: "Move all 120 but 3" opens a dialog of 117.
 - What follows is every confirmed op's. The server's rules are **Sorting a whole search** (`docs/organizing.md`).
 
+## Date shift dialog
+
+`htmx/shift_date_dialog` opens on the earliest Date Taken of the Selection, to the minute, for picked assets and over a
+search alike. The amount the user changes it by is the shift applied to every asset. `js/fragments/shift-date.js` shows
+that amount, and enables OK once it is not zero.
+
+- **The submit sends both dates**, the one the dialog opened on (`shiftFrom`) and the one it was left at (`shiftTo`),
+  and the server moves every asset by the difference. So the shift applied is the one shown, even if the earliest date
+  has changed since.
+- Assets with no date are left as they are, and the dialog says how many. With no dated asset the dialog has no field.
+  Closing it runs the search again only if no asset was found at all.
+- What the server does with a shifted date is `LibraryService.shiftDates`.
+
 ## What follows
 
-One listener of `js/listeners/assets.js` ends every op the shared dialog confirmed, and another a move by its own
-dialog. Both report the server's numbers, which can differ from the one stated, in the words of the same action on
-picked assets. None taken, or any left behind, is a warning.
+One listener of `js/listeners/assets.js` ends every op the shared dialog confirmed and a date shift, and another a move
+by its own dialog. Both report the server's numbers, which can differ from the one stated, in the words of the same
+action on picked assets. None taken, or any left behind, is a warning.
 
 Both then pass `afterChange` (`js/assets/after-change.js`) the op's subject from the detail, the `assetIds` or the
-`search`, marked as `left`, and the number that a restore left in the Trash as `stayed`. A move of picked assets goes
-through `assetsMoved`, as it does after a drop, and that function says whether they left. The module's head comment has
-what follows each: the cells, the Selection, the search and the counts.
+`search`, marked as `left`, and the number that a restore left in the Trash as `stayed`. After a date shift of picked
+assets that number is all of them, since a shifted asset may now be elsewhere in the results, or not in them. A move of
+picked assets goes through `assetsMoved`, as it does after a drop, and that function says whether they left. The
+module's head comment has what follows each: the cells, the Selection, the search and the counts.
 
 - **The External assets a move by the dialog left are told by their cells** (`isExternalAsset`), since its answer has
   only their number. A drop's answer names them (**Nav refresh**, `docs/ui/pages.md`).

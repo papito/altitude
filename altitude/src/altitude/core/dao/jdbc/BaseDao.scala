@@ -243,6 +243,9 @@ abstract class BaseDao[Model <: BaseModel]:
    */
   protected def dayOf(column: String): String
 
+  /** SQL for a wall-clock timestamp column plus a number of minutes, bound to its single `?` */
+  protected def plusMinutes(column: String): String
+
   /** Engines override it to read temporal columns without an instant round trip */
   protected def rowProcessor: RowProcessor = new BasicRowProcessor()
 

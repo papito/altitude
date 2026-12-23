@@ -2,7 +2,7 @@ package altitude.core.models
 
 import altitude.core.util.JsonCodec
 
-/** Which metadata rung produced a capture time. Persist dbValue, never the enum name. */
+/** Which metadata rung produced a capture time, or that a user shifted it. Persist dbValue, never the enum name. */
 enum CaptureDateSource(val dbValue: String):
   case ExifOriginal extends CaptureDateSource("exif_original")
   case ExifDigitized extends CaptureDateSource("exif_digitized")
@@ -20,6 +20,8 @@ enum CaptureDateSource(val dbValue: String):
   case XmpDateOnly extends CaptureDateSource("xmp_date_only")
   // `xmp:ModifyDate`, the last save's time, which an export sets for a whole batch; ranked last
   case XmpModifyDate extends CaptureDateSource("xmp_modify_date")
+  // Not read off the file: a refresh keeps the date
+  case Shifted extends CaptureDateSource("shifted")
 
   /** The source as the Detail panel names it after "from" */
   def label: String = this match
@@ -36,6 +38,7 @@ enum CaptureDateSource(val dbValue: String):
     case ContainerCreationTime => "the container"
     case GpsTimestamp => "GPS"
     case FileName => "the file name"
+    case Shifted => "a date shift"
 
 object CaptureDateSource:
   def fromDbValue(value: String): Option[CaptureDateSource] = values.find(_.dbValue == value)
