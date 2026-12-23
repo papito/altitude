@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export dialog playground</title>
+<style>
+/* ---------- playground chrome ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+header.top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+header.top h1 { font-size: 14px; margin: 0; font-weight: 600; }
+header.top .sub { color: var(--fg2); font-size: 12px; }
+.presets { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.presets > span { color: var(--fg2); font-size: 12px; }
+.pbtn { background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+.pbtn:hover { border-color: var(--fg2); }
+.pbtn.on { border-color: var(--acc); color: var(--acc); }
+.shell { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
+aside.controls { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 6px 12px 30px; }
+aside.controls section { border-bottom: 1px solid var(--line); padding: 8px 0 10px; }
+aside.controls h2 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg2); }
+.ctl { margin: 9px 0; }
+.ctl .lbl { display: block; font-size: 12px; color: var(--fg2); margin-bottom: 3px; }
+.ctl .hint { font-size: 11px; color: var(--fg2); margin-top: 3px; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { flex: 1 1 auto; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--acc); color: #06201f; border-color: var(--acc); font-weight: 600; }
+.range { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; }
+.range input { accent-color: var(--acc); width: 100%; }
+.range output { font: 12px var(--mono); color: var(--fg2); text-align: right; }
+textarea { width: 100%; min-height: 58px; resize: vertical; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 6px; font: inherit; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.panes { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); min-height: 0; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start; max-height: 24vh; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); }
+.copybtn { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; position: sticky; top: 0; }
+.result { border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; }
+.result h2 { margin: 0 0 2px; font-size: 13px; }
+.result .sub { color: var(--fg2); font-size: 12px; margin: 0 0 10px; }
+.result pre { margin: 0; font: 12px/1.65 var(--mono); white-space: pre; }
+.result .dir { color: #a4bbfe; }
+.result .tag { color: var(--acc); }
+.result .warn { color: #ebb16b; }
+.result .dim { color: var(--fg2); }
+.result .why { margin: 14px 0 0; padding: 0 0 0 16px; color: var(--fg2); font-size: 12px; }
+
+/* ---------- the mock app: Altitude's tokens and rules, after static/css/core.css ---------- */
+#app {
+  --theme-primary: light-dark(#4159d4, #005bff);
+  --theme-secondary: light-dark(#dfe1e6, #484b52); --theme-accent: light-dark(#1e7777, #3bcfce); --theme-on-accent: light-dark(#f5f9f8, #0a1919);
+  --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa); --theme-neutral-2: light-dark(#f4f5f7, #353639);
+  --theme-neutral-3: light-dark(#565b66, #babdc5); --theme-neutral-4: light-dark(#12161f, #f7f8fa); --shadow-color: #000;
+  --warning-color: light-dark(#976212, #ebb16b);
+  --panel-border-color: hsl(from var(--shadow-color) h s l / .18); --popover-border-color: hsl(from var(--theme-neutral-3) h s l / .3);
+  --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / .08); --soft-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 2px 6px rgb(0 0 0 / .15);
+  --lift-shadow: 0 4px 12px rgb(0 0 0 / .3); --float-shadow: 0 12px 32px rgb(0 0 0 / .45);
+  --radius: .3125rem; --radius-large: .5rem;
+  --space-1: .125rem; --space-2: .25rem; --space-3: .375rem; --space-4: .5rem; --space-5: .625rem; --space-6: 1rem; --space-8: 1.5rem;
+  --font-size-small: .75rem; --font-size-base: .875rem; --font-size-medium: 1rem; --font-size-large: 1.3rem;
+  position: relative; min-width: 0; overflow: auto; display: grid; place-items: center; padding: 20px;
+  color: var(--theme-neutral-4); background-color: var(--theme-neutral-2); font: var(--font-size-base)/1.4 var(--sans);
+}
+#app::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .55); }
+#app :focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 2px; }
+.modal-box {
+  position: relative; width: calc(var(--width) * 1rem); max-width: 100%;
+  background: hsl(from var(--theme-neutral-2) h s l / .96); border: 1px solid var(--popover-border-color); border-radius: var(--radius-large);
+  box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+.modal-toolbar { height: 2.75rem; display: flex; align-items: center; justify-content: space-between; padding: 0 calc(var(--space-8) - var(--space-2)) 0 var(--space-8); border-bottom: 1px dotted hsl(from var(--theme-accent) h s l / .6); }
+.modal-title { font-size: var(--font-size-large); font-weight: 700; }
+.close-modal { border: 0; background: none; color: inherit; font: 700 var(--font-size-large)/1 var(--sans); cursor: pointer; padding: var(--space-2); }
+.dialog-body { display: grid; gap: var(--space-6); padding: var(--space-8); }
+.dialog-body p { margin: 0; }
+.dialog-body fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-4); }
+.dialog-body legend { padding: 0; margin-bottom: var(--space-4); color: var(--theme-neutral-3); }
+.summary { font-size: var(--font-size-medium); }
+.notes { display: grid; gap: var(--space-2); color: var(--theme-neutral-3); }
+.notes.warning .away { color: var(--warning-color); }
+.muted { color: var(--theme-neutral-3); font-size: var(--font-size-small); }
+.choice { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); align-items: baseline; cursor: pointer; }
+.choice input { accent-color: var(--theme-accent); margin: 0; align-self: center; }
+.choice .about { grid-column: 2; color: var(--theme-neutral-3); font-size: var(--font-size-small); }
+.choice:has(:disabled) { opacity: .5; cursor: default; }
+.cards { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-5); }
+.cards .choice { padding: var(--space-5); border: 1px solid var(--popover-border-color); border-radius: var(--radius); align-content: start; }
+.cards .choice:has(:checked) { border-color: var(--theme-accent); background: hsl(from var(--theme-accent) h s l / .12); }
+.inline { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); }
+.toggle-group { display: flex; padding: var(--space-1); border-radius: var(--radius-large); background: hsl(from var(--theme-secondary) h s l / .5); }
+.toggle-group button { flex: 1; padding: var(--space-3) var(--space-5); border: 0; border-radius: calc(var(--radius-large) - var(--space-1)); background: none; color: var(--theme-neutral-3); font: inherit; cursor: pointer; }
+.toggle-group button[aria-pressed="true"] { color: var(--theme-neutral-4); background: var(--theme-neutral-2); box-shadow: var(--soft-shadow); }
+.toggle-group button:disabled { opacity: .45; cursor: default; }
+.archive-name { overflow-wrap: anywhere; }
+.actions { display: flex; gap: var(--space-8); padding: var(--space-6) var(--space-8); background: hsl(from var(--theme-accent) h s l / .1); border-radius: 0 0 var(--radius-large) var(--radius-large); }
+.action-button { flex: 1 1 0; background: var(--theme-secondary); color: var(--theme-neutral-4); font: 600 var(--font-size-base) var(--sans); border: 1px solid hsl(from var(--theme-neutral-3) h s l / .45); border-radius: var(--radius-large); box-shadow: var(--sheen-shadow), var(--soft-shadow); cursor: pointer; padding: var(--space-4) var(--space-6); }
+.action-button.primary { background: var(--theme-accent); border-color: var(--theme-accent); color: var(--theme-on-accent); }
+.closed { position: relative; text-align: center; display: grid; gap: 12px; justify-items: center; color: #f7f8fa; }
+.closed .action-button { flex: none; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Export dialog</h1>
+  <span class="sub">The dialog works: click in it, then press its button.</span>
+  <div class="presets" id="presets"><span>Presets</span></div>
+</header>
+<div class="shell">
+  <aside class="controls" id="controls"></aside>
+  <div class="right">
+    <div class="panes">
+      <div id="app"></div>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+    <div class="promptbox"><pre id="prompt"></pre><button class="copybtn" id="copy">Copy prompt</button></div>
+  </div>
+</div>
+<script>
+const PLAIN_CAP = 25
+const COUNTS = [1, 2, 3, 10, 25, 26, 50, 400, 12480]
+const MB_EACH = 8.4
+const LIBRARY = "Family"
+const DATE = "2026-12-23"
+
+/* What the user decides here. The scenario (where it opens, how many) is only for trying it out */
+const DESIGN = {
+  start: "place", layoutStyle: "radios", formatStyle: "toggle", about: true, plainName: "Plain", plainOff: "disable",
+  awayTone: "quiet", showName: false, action: "Export", width: 28,
+}
+const SCENE = { source: "selection", count: 50, edited: 3, away: 2, rootTaken: false, theme: "dark" }
+const state = { ...DESIGN, ...SCENE, notes: "", layout: "files", format: "zip", open: true, last: { layout: "files", format: "zip" } }
+
+const PRESETS = {
+  "Recommended": {},
+  "Cards": { layoutStyle: "cards", awayTone: "warning", showName: true, width: 32 },
+  "Compact": { layoutStyle: "toggle", about: false, plainOff: "hide", width: 22 },
+  "All radios": { formatStyle: "radios", plainName: "Separate files" },
+}
+
+const CONTROLS = [
+  ["Try it with", [
+    { key: "source", label: "Opened from", options: { selection: "Selection", folder: "Travel/Paris", external: "External folder", root: "Root folder" } },
+    { key: "count", label: "Assets", steps: COUNTS },
+    { key: "edited", label: "Of them edited", max: 20 },
+    { key: "away", label: "Of them unreadable now", max: 20, hint: "External assets alone: a drive that is away." },
+    { key: "rootTaken", label: "A top-level folder is already named “root”", options: { false: "No", true: "Yes" } },
+    { key: "theme", label: "Theme", options: { dark: "Dark", light: "Light" } },
+  ]],
+  ["Question 11: the starting choice", [
+    { key: "start", label: "It opens on", options: { place: "A. What fits where it opened", last: "B. My last choice" }, hint: "For B, press the button, then open it again from somewhere else." },
+  ]],
+  ["Choices", [
+    { key: "layoutStyle", label: "Files or tree", options: { radios: "Radios", cards: "Cards", toggle: "Toggle" } },
+    { key: "about", label: "A line explaining each", options: { true: "Show", false: "Hide" } },
+    { key: "formatStyle", label: "Plain, zip or tar", options: { toggle: "Toggle", radios: "Radios" } },
+    { key: "plainName", label: "Plain is called", options: { "Plain": "Plain", "Separate files": "Separate files", "No archive": "No archive" } },
+    { key: "plainOff", label: "Where plain is not possible", options: { disable: "Disable, say why", hide: "Leave it out" } },
+  ]],
+  ["Details", [
+    { key: "awayTone", label: "Unreadable assets", options: { quiet: "Quiet note", warning: "Warning color" } },
+    { key: "showName", label: "The archive's name", options: { false: "Hide", true: "Show" } },
+    { key: "action", label: "The button reads", options: { Export: "Export", Download: "Download" } },
+    { key: "width", label: "Width (rem)", min: 20, max: 36 },
+  ]],
+]
+
+/* ---------- the sample Library: folder path, file name, External or not ---------- */
+const file = (path, name, external = false) => ({ path, name, external })
+const PARIS = [
+  file("Travel/Paris", "IMG_1021.jpg"), file("Travel/Paris", "scan.tif"), file("Travel/Paris/Louvre", "IMG_1021.jpg"),
+  file("Travel/Paris/Louvre", "IMG_1040.jpg"), file("Travel/Paris/Hotel", "room: view.png"), file("Travel/Paris/Hotel", "VID_0007.mov"),
+]
+const DRIVE = [
+  file("Old drive/2012", "DSC_0001.jpg", true), file("Old drive/2012", "DSC_0002.jpg", true),
+  file("Old drive/2013", "DSC_0001.jpg", true), file("Old drive/2013", "DSC_0417.jpg", true),
+]
+const MIXED = [
+  file("Travel/Paris", "IMG_1021.jpg"), file("", "scan.tif"), file("Old drive/2012", "DSC_0001.jpg", true), file("Travel/Rome", "IMG_1021.jpg"),
+  file("", "IMG_1021.jpg"), file("Work", "site: plan.png"), file("Family/2019", "VID_0007.mov"), file("Old drive/2013", "DSC_0001.jpg", true),
+  file("root", "backup.jpg"),
+]
+const SAMPLES = { selection: MIXED, root: MIXED, folder: PARIS, external: DRIVE }
+
+const holdsExternal = () => state.source !== "folder"
+const counts = () => {
+  const away = holdsExternal() ? Math.min(state.away, state.count) : 0
+  const taken = state.count - away
+  return { away, taken, edited: Math.min(state.edited, taken) }
+}
+const counted = (n, one = "asset", many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`
+const sizeOf = (n) => {
+  const mb = n * MB_EACH
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`
+}
+const whyNoPlain = () => {
+  if (state.layout === "tree") return `Export tree needs zip or tar.`
+  if (counts().taken > PLAIN_CAP) return `${state.plainName} takes up to ${PLAIN_CAP} files.`
+  return ""
+}
+const archiveName = () => {
+  const base = { folder: "Paris", external: "Old drive" }[state.source] ?? `${LIBRARY} ${DATE}`
+  return `${base}.${state.format}`
+}
+
+function openDialog() {
+  const inFolder = state.source !== "selection"
+  const fitting = inFolder ? { layout: "tree", format: "zip" } : { layout: "files", format: counts().taken === 1 ? "plain" : "zip" }
+  Object.assign(state, state.start === "place" ? fitting : state.last, { open: true })
+  keepPossible()
+}
+function keepPossible() {
+  if (state.format === "plain" && whyNoPlain()) state.format = "zip"
+}
+
+/* ---------- the dialog ---------- */
+const LAYOUTS = { files: ["Export files", "All files together, without folders"], tree: ["Export tree", "Files in their Library folders"] }
+
+function choiceGroup({ name, style, legend, choices }) {
+  if (style === "toggle") {
+    const buttons = choices.map(({ value, label, off }) =>
+      `<button type="button" id="${name}-${value}" data-pick="${name}" data-value="${value}" aria-pressed="${state[name] === value}"${off ? " disabled" : ""}>${label}</button>`)
+    return `<fieldset><legend>${legend}</legend><div class="toggle-group">${buttons.join("")}</div></fieldset>`
+  }
+  const radios = choices.map(({ value, label, about, off }) =>
+    `<label class="choice"><input type="radio" name="${name}" id="${name}-${value}" data-pick="${name}" data-value="${value}"${state[name] === value ? " checked" : ""}${off ? " disabled" : ""}><span>${label}</span>${about ? `<span class="about">${about}</span>` : ""}</label>`)
+  const wrap = style === "cards" ? "cards" : about(name) ? "" : "inline"
+  return `<fieldset><legend>${legend}</legend>${wrap ? `<div class="${wrap}">${radios.join("")}</div>` : radios.join("")}</fieldset>`
+}
+const about = (name) => name === "layout" && state.about
+
+function renderDialog() {
+  const app = document.getElementById("app")
+  const focusedId = app.contains(document.activeElement) ? document.activeElement.id : ""
+  app.style.colorScheme = state.theme
+  app.style.setProperty("--width", state.width)
+
+  if (!state.open) {
+    app.innerHTML = `<div class="closed"><strong>${state.closedBy}</strong><button type="button" class="action-button" id="reopen">Open the dialog again</button></div>`
+    document.getElementById("reopen").onclick = () => { openDialog(); render() }
+    return
+  }
+
+  const { away, taken, edited } = counts()
+  const reason = whyNoPlain()
+  const formats = [
+    ...(reason && state.plainOff === "hide" ? [] : [{ value: "plain", label: state.plainName, off: Boolean(reason) }]),
+    { value: "zip", label: "Zip" }, { value: "tar", label: "Tar" },
+  ]
+  const notes = [
+    edited > 0 && `<p>${counted(edited, "edited photo")} will include ${edited === 1 ? "its" : "their"} edits.</p>`,
+    away > 0 && `<p class="away">${counted(away)} can't be read right now and will be left out.</p>`,
+  ].filter(Boolean)
+
+  const body = taken === 0
+    ? `<p class="summary">${away === 1 ? "This asset can't be read right now." : "None of these assets can be read right now."}</p>`
+    : `<p class="summary"><strong>${counted(taken)}</strong>, ${sizeOf(taken)}</p>
+       ${notes.length ? `<div class="notes ${state.awayTone}">${notes.join("")}</div>` : ""}
+       ${choiceGroup({ name: "layout", style: state.layoutStyle, legend: "What to export",
+          choices: Object.entries(LAYOUTS).map(([value, [label, text]]) => ({ value, label, about: state.about && text })) })}
+       <div>${choiceGroup({ name: "format", style: state.formatStyle, legend: "Download as", choices: formats })}
+       ${reason && state.plainOff === "disable" ? `<p class="muted" style="margin-top:.375rem">${reason}</p>` : ""}</div>
+       ${state.showName && state.format !== "plain" ? `<p class="muted archive-name">Saves as ${archiveName()}</p>` : ""}`
+
+  app.innerHTML = `<div class="modal-box" role="dialog" aria-labelledby="title">
+      <div class="modal-toolbar"><div class="modal-title" id="title">Export</div><button type="button" class="close-modal" id="x" aria-label="Close">×</button></div>
+      <div class="dialog-body">${body}</div>
+      ${taken ? `<div class="actions"><button type="button" class="action-button" id="cancel">Cancel</button><button type="button" class="action-button primary" id="go">${state.action}</button></div>` : ""}
+    </div>`
+
+  const close = (closedBy) => () => { Object.assign(state, { open: false, closedBy }); render() }
+  document.getElementById("x").onclick = close("Closed, nothing exported.")
+  if (taken) {
+    document.getElementById("cancel").onclick = close("Closed, nothing exported.")
+    document.getElementById("go").onclick = () => {
+      state.last = { layout: state.layout, format: state.format }
+      close(state.format === "plain" ? `Downloading ${counted(taken, "file")}…` : `Downloading ${archiveName()}…`)()
+    }
+  }
+  app.querySelectorAll("[data-pick]").forEach((el) => {
+    el.onclick = () => {
+      state[el.dataset.pick] = el.dataset.value
+      keepPossible()
+      render()
+    }
+  })
+  if (focusedId) document.getElementById(focusedId)?.focus()
+}
+
+/* ---------- what lands on the computer ---------- */
+const cleaned = (name) => name.replace(/[<>:"\\|?*]/g, "_")
+const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+
+function exportedFiles() {
+  const { away, taken, edited } = counts()
+  const rootDir = state.rootTaken ? "root (2)" : "root"
+  const pool = SAMPLES[state.source].filter((one) => state.rootTaken || one.path !== "root")
+  const readable = pool.filter((one) => away === 0 || !one.external)
+  const shown = (readable.length ? readable : pool).slice(0, taken)
+  let editsLeft = edited
+  const seen = new Set()
+  return shown.map((one) => {
+    const isEdited = editsLeft > 0 && !one.name.endsWith(".mov")
+    if (isEdited) editsLeft--
+    const own = isEdited ? one.name.replace(/\.tif$/, ".png") : one.name
+    const dir = state.layout === "tree" ? cleaned(one.path || rootDir) : ""
+    const dot = cleaned(own).lastIndexOf(".")
+    const [stem, ext] = [cleaned(own).slice(0, dot), cleaned(own).slice(dot)]
+    let name = stem + ext
+    for (let n = 2; seen.has(`${dir}/${name}`.toLowerCase()); n++) name = `${stem} (${n})${ext}`
+    seen.add(`${dir}/${name}`.toLowerCase())
+    return { dir, name, isEdited, isRenamed: name !== own }
+  })
+}
+
+function renderResult() {
+  const { away, taken } = counts()
+  const el = document.getElementById("result")
+  if (taken === 0) {
+    el.innerHTML = `<h2>What you get</h2><p class="sub">Nothing: no file can be read.</p>`
+    return
+  }
+  const files = exportedFiles()
+  const isArchive = state.format !== "plain"
+  const line = (one, indent) =>
+    `${indent}${escaped(one.name)}${one.isEdited ? ' <span class="tag">edited</span>' : ""}${one.isRenamed ? ' <span class="warn">renamed</span>' : ""}`
+  const lines = []
+  if (isArchive && away) lines.push('<span class="warn">NOT EXPORTED.txt</span>')
+  if (state.layout === "tree") {
+    const printed = new Set()
+    const byDir = [...files].sort((a, b) => a.dir.localeCompare(b.dir))
+    byDir.forEach((one) => {
+      const parts = one.dir.split("/")
+      parts.forEach((part, depth) => {
+        const path = parts.slice(0, depth + 1).join("/")
+        if (!printed.has(path)) lines.push(`${"  ".repeat(depth)}<span class="dir">${escaped(part)}/</span>`)
+        printed.add(path)
+      })
+      lines.push(line(one, "  ".repeat(parts.length)))
+    })
+  } else {
+    files.forEach((one) => lines.push(line(one, "")))
+  }
+  const more = taken - files.length
+  if (more > 0) lines.push(`<span class="dim">… and ${more.toLocaleString("en-US")} more</span>`)
+
+  const why = [
+    state.layout === "tree" && files.some((one) => one.dir.startsWith("root")) && `Photos in the root folder go in <b>${state.rootTaken ? "root (2)" : "root"}</b>${state.rootTaken ? ", as a folder named root is there already" : ""}.`,
+    files.some((one) => one.isRenamed) && "Renamed: the name was taken in that directory, or has a character Windows does not allow.",
+    files.some((one) => one.isEdited) && "Edited: rendered at full size, JPEG for a JPEG and PNG for anything else.",
+    isArchive && away > 0 && "NOT EXPORTED.txt lists what could not be read, and why.",
+    !isArchive && taken > 1 && "The browser asks once whether this page may download several files.",
+  ].filter(Boolean)
+  el.innerHTML = `<h2>What you get${isArchive ? `: ${escaped(archiveName())}` : ""}</h2>
+    <p class="sub">${isArchive ? "One download; inside it:" : counted(taken, "separate download")}</p>
+    <pre>${lines.join("\n")}</pre><ul class="why">${why.map((text) => `<li>${text}</li>`).join("")}</ul>`
+}
+
+/* ---------- controls ---------- */
+const typed = (text) => (text === "true" ? true : text === "false" ? false : text)
+
+function buildControls() {
+  document.getElementById("controls").innerHTML = CONTROLS.map(([title, items]) => `<section><h2>${title}</h2>${items.map((item) => {
+    const hint = item.hint ? `<div class="hint">${item.hint}</div>` : ""
+    if (item.options) {
+      const buttons = Object.entries(item.options).map(([value, label]) => `<button type="button" data-set="${item.key}" data-value="${value}">${label}</button>`)
+      return `<div class="ctl"><span class="lbl">${item.label}</span><div class="seg">${buttons.join("")}</div>${hint}</div>`
+    }
+    const [min, max] = item.steps ? [0, item.steps.length - 1] : [item.min ?? 0, item.max]
+    return `<div class="ctl"><label class="lbl" for="r-${item.key}">${item.label}</label><div class="range"><input type="range" id="r-${item.key}" data-range="${item.key}" min="${min}" max="${max}"><output id="o-${item.key}"></output></div>${hint}</div>`
+  }).join("")}</section>`).join("") +
+    `<section><h2>Anything else</h2><textarea id="notes" aria-label="Anything else" placeholder="What you would change that has no control here"></textarea></section>`
+
+  document.querySelectorAll("[data-set]").forEach((el) => { el.onclick = () => change(el.dataset.set, typed(el.dataset.value)) })
+  document.querySelectorAll("[data-range]").forEach((el) => {
+    el.oninput = () => change(el.dataset.range, el.dataset.range === "count" ? COUNTS[el.value] : Number(el.value))
+  })
+  document.getElementById("notes").oninput = (event) => { state.notes = event.target.value; renderPrompt() }
+
+  Object.entries(PRESETS).forEach(([name, values]) => {
+    const btn = document.createElement("button")
+    btn.className = "pbtn"
+    btn.textContent = name
+    btn.dataset.preset = name
+    btn.onclick = () => { Object.assign(state, DESIGN, values); openDialog(); render() }
+    document.getElementById("presets").append(btn)
+  })
+}
+
+function change(key, value) {
+  state[key] = value
+  if (["source", "count", "away", "start"].includes(key)) openDialog()
+  render()
+}
+
+function syncControls() {
+  document.querySelectorAll("[data-set]").forEach((el) => el.setAttribute("aria-pressed", String(state[el.dataset.set] === typed(el.dataset.value))))
+  document.querySelectorAll("[data-range]").forEach((el) => {
+    const key = el.dataset.range
+    el.value = key === "count" ? COUNTS.indexOf(state.count) : state[key]
+    document.getElementById(`o-${key}`).textContent = state[key].toLocaleString("en-US")
+  })
+  document.getElementById("r-away").disabled = !holdsExternal()
+  document.querySelectorAll("[data-preset]").forEach((el) => {
+    const wanted = { ...DESIGN, ...PRESETS[el.dataset.preset] }
+    el.classList.toggle("on", Object.keys(DESIGN).every((key) => state[key] === wanted[key]))
+  })
+}
+
+/* ---------- prompt ---------- */
+const SAYS = {
+  layoutStyle: { cards: "show Export files and Export tree as two cards side by side", toggle: "show Export files and Export tree as one toggle" },
+  about: { false: "drop the line that explains each of the two" },
+  formatStyle: { radios: "use radios for the format in place of the toggle" },
+  plainName: { "Separate files": "call the plain format “Separate files”", "No archive": "call the plain format “No archive”" },
+  plainOff: { hide: "leave the plain format out where it is not possible, in place of disabling it with a reason" },
+  awayTone: { warning: "show the note on assets that can't be read in the warning color" },
+  showName: { true: "show the name the archive will be saved under" },
+  action: { Download: "label the button “Download”" },
+}
+
+function renderPrompt() {
+  const start = state.start === "place"
+    ? "Question 11: A. The Export dialog opens on what fits where it was opened: Export tree with zip from a folder's menu, Export files from a Selection, plain for one asset and zip for more."
+    : "Question 11: B. The Export dialog opens on whatever I chose last in this browser, falling back to zip where plain is not possible."
+  const changes = Object.entries(SAYS).map(([key, says]) => says[state[key]]).filter(Boolean)
+  if (state.width !== DESIGN.width) changes.push(`make it ${state.width}rem wide in place of ${DESIGN.width}rem`)
+  const look = changes.length ? `Take the dialog as you drew it, with these changes: ${changes.join("; ")}.` : "Take the dialog as you drew it."
+  const notes = state.notes.trim() ? `\nAlso: ${state.notes.trim()}` : ""
+  document.getElementById("prompt").textContent = `${start}\n${look}${notes}`
+}
+
+function render() {
+  renderDialog()
+  renderResult()
+  syncControls()
+  renderPrompt()
+}
+
+document.getElementById("copy").onclick = async (event) => {
+  const btn = event.currentTarget
+  try {
+    await navigator.clipboard.writeText(document.getElementById("prompt").textContent)
+    btn.textContent = "Copied!"
+  } catch {
+    getSelection().selectAllChildren(document.getElementById("prompt"))
+    btn.textContent = "Selected: press ⌘C"
+  }
+  setTimeout(() => { btn.textContent = "Copy prompt" }, 1400)
+}
+
+buildControls()
+openDialog()
+render()
+</script>
+</body>
+</html>
