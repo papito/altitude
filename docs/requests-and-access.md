@@ -122,10 +122,12 @@ browser may hold a newer cookie by now.
 expired, never the login. It has no account, so nothing that route calls may need one.
 
 **A WebSocket endpoint checks everything itself**, since no `RawDecorator` can wrap it. For a feed,
-`BaseController.feedSocket` does it (`ImportController.pipelineStatus` is an example), in this order: the Origin
-(`isSameOriginOrNone`, 403), the login (401), the Library (404), the Permission (403, a Guest's too). Without the first,
-a page of another site could open the socket with the visitor's session. The socket closes when the account's versions
-change (`ImportStatusWsActor.CloseAllFor`), or it would outlive the Permission that opened it.
+`BaseController.feedSocket` does it, in this order: the Origin (`isSameOriginOrNone`, 403), the login (401), the Library
+(404), a Guest (403), then the Permission that the feed takes, if any (403). Without the Origin check, a page of another
+site could open the socket with the visitor's session. `ImportController.pipelineStatus` takes Import.
+`ProgressController.feed` takes none, and sends each socket what its account's Permissions let it see (**Who sees
+what**, `docs/progress.md`). Both read the account's access once, as the socket opens. So an account's sockets close
+when its versions change (`FeedSockets.closeAllFor`). Otherwise a socket would outlive the access that opened it.
 
 The log's formats are **Logging** (`docs/runtime.md`), and the content route's caching headers **Serving**
 (`docs/import.md`).
@@ -134,7 +136,7 @@ The log's formats are **Logging** (`docs/runtime.md`), and the content route's c
 
 | Directory | What it answers |
 |---|---|
-| `routes/web/` | Full pages, the upload and status routes of an Import, and stored content |
+| `routes/web/` | Full pages, the upload and status routes of an Import, the progress feed, and stored content |
 | `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype; `noContentResponse` is a 204 with nothing to swap |
 | `routes/api/` | The JSON API, under `/api/` |
 
@@ -192,7 +194,7 @@ transaction, so of two submissions at once the second is refused.
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav; one's own account and password |
-| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op |
+| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face |
@@ -214,7 +216,7 @@ fails:
 
 - a route with no row, and a row with no route;
 - a row whose access is not what the decorators declare, and a route that changes a Library with no gate. A route that
-  checks access itself has a `LoginInRoute` or `HolderInRoute` row with the reason;
+  checks access itself has a `LoginInRoute`, `MemberInRoute` or `HolderInRoute` row with the reason;
 - an ID parameter (`id`, `...Id`) or an ID field of the body that no probe sends, unless the row says why it names no
   row of a Library (`Ids.NotEntity`) or why the route ignores it (`.ignoring`); and a probe that expects other than a
   404 without a `why`;

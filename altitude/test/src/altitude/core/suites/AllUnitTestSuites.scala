@@ -46,6 +46,8 @@ import altitude.core.unit.PathRulesTests
 import altitude.core.unit.PermissionsTests
 import altitude.core.unit.PersonModelTests
 import altitude.core.unit.PipelineUtilsTests
+import altitude.core.unit.ProgressTests
+import altitude.core.unit.ProgressWsActorTests
 import altitude.core.unit.RangeStreamingTests
 import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
@@ -122,6 +124,8 @@ abstract class AllUnitTestSuites
     new ImportParallelismTests,
     new ImportStatusTests,
     new ImportStatusWsActorTests,
+    new ProgressTests,
+    new ProgressWsActorTests,
     new ScanRoundsTests,
     new ScanPaceTests,
     new TreeWatchTests,

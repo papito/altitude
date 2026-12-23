@@ -54,6 +54,7 @@ import altitude.core.util.Sha256
     case Login
     case LoginInRoute(reason: String)
     case Member
+    case MemberInRoute(reason: String)
     case Holder(anyOf: Set[Permission])
     case HolderInRoute(anyOf: Set[Permission], reason: String)
     case AccountCreator
@@ -66,7 +67,7 @@ import altitude.core.util.Sha256
      */
     def allows(accountType: AccountType, permissions: Permissions, canCreateLibraries: Boolean): Boolean = this match {
       case Public(_) | Login | LoginInRoute(_) => true
-      case Member => accountType != AccountType.Guest
+      case Member | MemberInRoute(_) => accountType != AccountType.Guest
       case Holder(anyOf) => accountType == AccountType.Admin || anyOf.exists(permissions.has)
       case HolderInRoute(anyOf, _) => accountType == AccountType.Admin || anyOf.exists(permissions.has)
       case AccountCreator =>
@@ -77,7 +78,7 @@ import altitude.core.util.Sha256
 
     /** What the route's decorators declare of this: nothing for a public route or one that makes the check itself */
     def declared: Option[Access] = this match {
-      case Public(_) | LoginInRoute(_) | HolderInRoute(_, _) => None
+      case Public(_) | LoginInRoute(_) | MemberInRoute(_) | HolderInRoute(_, _) => None
       case access => Some(access)
     }
 
@@ -361,6 +362,11 @@ import altitude.core.util.Sha256
       WEBSOCKET,
       "/import/r/:repoId/status",
       Access.HolderInRoute(Set(Permission.Import), "a WebSocket handshake, which no decorator wraps, checks the login and Import")
+    ),
+    none(
+      WEBSOCKET,
+      "/progress/r/:repoId/feed",
+      Access.MemberInRoute("a WebSocket handshake, which no decorator wraps, checks the login and refuses a Guest")
     ),
     none(GET, "/htmx/import/r/:repoId/history").needs(Permission.Import),
     probed(GET, "/htmx/import/r/:repoId/imports/:importId/files")(fx => List(Probe(404, path = Map("importId" -> fx.anImport))))
@@ -1112,7 +1118,7 @@ import altitude.core.util.Sha256
       values: Map[String, String],
       cookies: Map[String, java.net.HttpCookie]): Int =
     if (row.method == WEBSOCKET)
-      ImportControllerTests.importStatusHandshake(host, cookies, path = url("", row.path, repoId, values)).left.getOrElse(101)
+      handshake(host, cookies, path = url("", row.path, repoId, values)).left.getOrElse(101)
     else send(host, row, Probe(0, path = values), repoId, cookies).statusCode
 
   private def send(
@@ -1232,8 +1238,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The public routes are the login, logout, setup, the health check and the app's own static files. The import status
-     * WebSocket refuses an anonymous handshake.
+     * The public routes are the login, logout, setup, the health check and the app's own static files. A WebSocket refuses an
+     * anonymous handshake.
      */
     val repoId = testContext.persistRepository().persistedId
 
@@ -1297,8 +1303,7 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A public row, and a route that checks who calls it itself (`/` and the import status WebSocket), have none of these
-     * decorators.
+     * A public row, and a route that checks who calls it itself (`/` and the WebSockets), have none of these decorators.
      */
     val rows = table.map(row => row.key -> row).toMap
 
@@ -1390,8 +1395,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * The requests carry no body and random IDs, so an account let through may get a 400 or a 404, but never a 403. The import
-     * status WebSocket's handshake is refused with a 403 or opens.
+     * The requests carry no body and random IDs, so an account let through may get a 400 or a 404, but never a 403. A WebSocket
+     * handshake is refused with a 403 or succeeds.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId

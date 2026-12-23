@@ -7,6 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.pekko.actor.typed.ActorSystem
+import org.apache.pekko.actor.typed.Behavior
 import org.apache.pekko.testkit.ExplicitlyTriggeredScheduler
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.DoNotDiscover
@@ -26,6 +27,20 @@ import altitude.core.models.ImportSource
 import altitude.core.service.AccountVersions
 
 object ImportStatusWsActorTests {
+
+  /** An actor system of `behavior` alone, whose clock the test moves with [[timePasses]] */
+  def onManualClock[T](behavior: Behavior[T], name: String): ActorSystem[T] =
+    ActorSystem(
+      behavior,
+      name,
+      ConfigFactory
+        .parseString("""pekko.scheduler.implementation = "org.apache.pekko.testkit.ExplicitlyTriggeredScheduler"""")
+        .withFallback(ConfigFactory.load())
+    )
+
+  /** Lets `duration` pass on the clock of a system made by [[onManualClock]], which fires the timers due by then */
+  def timePasses(system: ActorSystem[?], duration: FiniteDuration): Unit =
+    system.classicSystem.scheduler.asInstanceOf[ExplicitlyTriggeredScheduler].timePasses(duration)
 
   /** A socket that keeps what it is sent, in order */
   final class Socket extends castor.Actor[cask.Ws.Event] {
@@ -76,13 +91,8 @@ object ImportStatusWsActorTests {
   private var system: ActorSystem[ImportStatusWsActor.Command] = scala.compiletime.uninitialized
 
   override def beforeEach(): Unit =
-    system = ActorSystem(
-      ImportStatusWsActor(render = status, pushInterval = INTERVAL),
-      "import-status-test",
-      ConfigFactory
-        .parseString("""pekko.scheduler.implementation = "org.apache.pekko.testkit.ExplicitlyTriggeredScheduler"""")
-        .withFallback(ConfigFactory.load())
-    )
+    system =
+      ImportStatusWsActorTests.onManualClock(ImportStatusWsActor(render = status, pushInterval = INTERVAL), "import-status-test")
 
   override def afterEach(): Unit = system.terminate()
 
@@ -111,7 +121,7 @@ object ImportStatusWsActorTests {
 
   /** Lets `duration` pass on the actor system's clock, which sends the timers due by then, and waits for the actor */
   private def after(duration: FiniteDuration): Unit = {
-    system.classicSystem.scheduler.asInstanceOf[ExplicitlyTriggeredScheduler].timePasses(duration)
+    ImportStatusWsActorTests.timePasses(system, duration)
     settle()
   }
 

@@ -24,11 +24,11 @@ import altitude.core.service.AccountVersions
 object ImportStatusWsActor:
   sealed trait Command
 
-  final case class AddClient(repositoryId: String, userId: String, client: castor.Actor[cask.Ws.Event])
+  final case class AddClient(repositoryId: String, userId: String, client: FeedSockets.Client)
     extends AltitudeActorSystem.Command
     with Command
 
-  final case class RemoveClient(repositoryId: String, userId: String, client: castor.Actor[cask.Ws.Event])
+  final case class RemoveClient(repositoryId: String, userId: String, client: FeedSockets.Client)
     extends AltitudeActorSystem.Command
     with Command
 
@@ -65,14 +65,6 @@ object ImportStatusWsActor:
         Api.Field.ImportStatus.IMPORT_ID -> anImport.persistedId,
         Api.Field.ImportStatus.IS_CLOSED -> !anImport.isInProgress
       ))
-
-  /**
-   * A number every change to an Import raises, since a file added, a file settled, completion and close each only add to one of
-   * its parts: of two states of one Import, the later has the greater
-   */
-  private def progress(anImport: Import): Int =
-    anImport.total + (anImport.total - anImport.pending) + (if anImport.isComplete then 1 else 0) +
-      (if anImport.isInProgress then 0 else 1)
 
   /**
    * `pushInterval` is the least time between two pushes of one Import. A failure no handler expects is logged and its message
@@ -142,7 +134,7 @@ class ImportStatusWsActor(
   private def importChanged(repositoryId: String, anImport: Import): Unit =
     val importId = anImport.persistedId
     val feed = feeds.get(importId) match
-      case Some(known) if progress(anImport) <= progress(known.latest) =>
+      case Some(known) if anImport.progress <= known.latest.progress =>
         context.log.trace(s"Import $importId was told no further along than it is known to be")
         return
       case Some(known) =>

@@ -26,6 +26,8 @@ final class FeedSockets[V](log: => Logger):
 
   def of(repositoryId: String): List[Socket[V]] = byRepository.getOrElse(repositoryId, Nil)
 
+  def all: List[Socket[V]] = byRepository.values.flatten.toList
+
   def add(repositoryId: String, userId: String, client: Client, value: V): Socket[V] =
     log.trace(s"Adding client $client of user $userId on repository $repositoryId")
     val socket = Socket(repositoryId, userId, client, value)

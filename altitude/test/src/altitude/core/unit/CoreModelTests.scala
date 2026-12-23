@@ -1,6 +1,7 @@
 package altitude.core.unit
 
 import altitude.test.TestFocus
+import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite
 import org.scalatest.matchers.must.Matchers.be
@@ -18,6 +19,8 @@ import altitude.core.models.Folder
 import altitude.core.models.Histogram
 import altitude.core.models.HoldReason
 import altitude.core.models.ImageQuality
+import altitude.core.models.Import
+import altitude.core.models.ImportSource
 import altitude.core.models.PerceptualHash
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
@@ -330,5 +333,39 @@ import altitude.core.service.scan.ExternalReturns
       )))
     assert(ExternalHistoryReason.ofAll(Nil).isEmpty)
     assertThrows[IllegalArgumentException](ExternalHistoryReason.of(Tuple1(1.5)))
+  }
+
+  test("Each step of an Import raises its progress") {
+
+    /**
+     * Setup:
+     *
+     * An upload's Import expects 10 files and has 3 pending. A fourth is added, one file settles with each outcome, it is marked
+     * complete before the last one settles, and it closes.
+     *
+     * Assertions:
+     *
+     * Each step raises its progress.
+     *
+     * Edge cases:
+     *
+     * Marking it complete at 4 of the 10 files lowers its expected total, and still raises its progress.
+     */
+    val steps = List[(String, Import => Import)](
+      ("a file is added", _.copy(pending = 4)),
+      ("a file is imported", _.copy(pending = 3, imported = 1)),
+      ("a file is a duplicate", _.copy(pending = 2, duplicate = 1)),
+      ("a file is unsupported", _.copy(pending = 1, unsupported = 1)),
+      ("it is marked complete", _.copy(isComplete = true)),
+      ("its last file fails", _.copy(pending = 0, failed = 1)),
+      ("it closes", _.copy(closedAt = Some(LocalDateTime.now())))
+    )
+
+    steps.foldLeft(Import(source = ImportSource.Upload, expectedFiles = Some(10), pending = 3)) {
+      case (before, (step, take)) =>
+        val after = take(before)
+        assert(after.progress > before.progress, step)
+        after
+    }
   }
 }

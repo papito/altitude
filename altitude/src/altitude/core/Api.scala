@@ -341,3 +341,17 @@ object Api:
       val CONNECTED = "connected"
       // Alone in a message: the Library's Watch folders changed, and the page reads them again
       val WATCH_FOLDERS = "watchFolders"
+
+    // A message of the progress feed. It has no `content`, so `hx-ws` swaps nothing.
+    object Progress:
+      val RUNNING = "running"
+      val DONE = "done"
+      val TOTAL = "total"
+      val UNKNOWN = "unknown"
+      val CLASSES = "classes"
+      val CLASS = "class"
+      val TASKS = "tasks"
+      val ID = "id"
+      val LABEL = "label"
+      val PHASE = "phase"
+      val STATE = "state"

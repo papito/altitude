@@ -14,6 +14,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.actors.ImportStatusWsActor
+import altitude.core.actors.ProgressWsActor
 
 object AltitudeActorSystem:
   trait Command
@@ -24,6 +25,7 @@ private class AltitudeActorSystem(context: ActorContext[AltitudeActorSystem.Comm
   extends AbstractBehavior[AltitudeActorSystem.Command](context):
 
   private val websocketImportStatusManagerActor = context.spawn(ImportStatusWsActor(), "importStatusWsActor")
+  private val progressActor = context.spawn(ProgressWsActor(), "progressWsActor")
 
   implicit val timeout: Timeout = 3.seconds
   implicit val scheduler: Scheduler = context.system.scheduler
@@ -34,6 +36,10 @@ private class AltitudeActorSystem(context: ActorContext[AltitudeActorSystem.Comm
     msg match {
       case command: ImportStatusWsActor.Command =>
         websocketImportStatusManagerActor ! command
+        Behaviors.same
+
+      case command: ProgressWsActor.Command =>
+        progressActor ! command
         Behaviors.same
 
       case _ =>

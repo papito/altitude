@@ -244,7 +244,9 @@ for an Import's own account. The page is kept live over a WebSocket (`ImportCont
 
 - `ImportService` tells its listeners of an Import after the commit that changes it, so a change that is rolled back is
   told to nobody. Changes committed at once may be told out of order. The actor therefore drops a state no further along
-  than the one it has, by `progress`: a new kind of change to an Import must raise that number, or it is never pushed.
+  than the one it has, by `Import.progress`: a new kind of change to an Import must raise that number, or it is never
+  pushed. Every Import also reports to the progress feed, which orders by the same number (**How a process reports**,
+  `docs/progress.md`).
 - The actor has no request context, so what renders a message takes all it shows as parameters.
 - A change to a Library's Watch folders is a message of its own, at which the page reads the cards again.
 - Where an Import went is its folder's path as that is now, so a rename shows. A folder deleted for good leaves its last
