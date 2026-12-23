@@ -39,6 +39,9 @@ import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Permissions
 import altitude.core.models.Settings
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.models.User
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolder
@@ -1917,6 +1920,48 @@ import altitude.core.util.Sha256
 
     assetOf(secondFile) shouldBe None
     asAdmin(secondLibrary)(assetOf(firstFile)) shouldBe None
+  }
+
+  test("A Scan now reports its walk as a Background task, and a round's scan reports none") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder named "Camera uploads" on a directory with three images, one of them in a subdirectory, and a listener that
+     * collects the reports of the Library's scanning tasks.
+     *
+     * Assertions:
+     *
+     * A scan of every Watch folder, as a round runs, reports nothing. Then a Scan now reports one Watch folder task, labelled
+     * with the Watch folder's name: it starts with nothing done, never has a total, and ends as finished with the three files
+     * counted.
+     *
+     * Edge cases:
+     *
+     * A Scan now that finds the directory gone reports no task.
+     */
+    val dir = directory()
+    for (relPath <- List("a.png", "b.png", "trip/c.png")) image(dir, relPath)
+    val watchFolder = watch(dir, name = "Camera uploads")
+    val reports = reportsOf(TaskPhase.Scanning)
+
+    def scanNow(): ScanResult = Await.result(watchFolders.scanNow(watchFolder.persistedId), 60.seconds)
+
+    watchFolders.scanAll()
+    settle(watchFolder)
+    reports() shouldBe empty
+
+    scanNow() shouldBe a[ScanResult.Scanned]
+    val ofScan = reports()
+    ofScan.map(_.id).distinct should have size 1
+    ofScan.map(report => (report.taskClass, report.label, report.total)).distinct shouldBe
+      List((TaskClass.WatchFolder, Some("Camera uploads"), None))
+    (ofScan.head.done, ofScan.head.state) shouldBe (0, TaskState.Running)
+    (ofScan.last.done, ofScan.last.state) shouldBe (3, TaskState.Finished)
+
+    FileUtils.deleteDirectory(dir.toFile)
+    scanNow() shouldBe ScanResult.Blocked(Const.WatchFolder.PATH_MISSING)
+    reports() shouldBe ofScan
   }
 
   test("Scanning starts with every Watch folder and schedules each subsequent round using the configured interval") {

@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import ch.qos.logback.classic.Level
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -18,6 +19,9 @@ import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.Settings
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ScanResult
@@ -424,6 +428,57 @@ import altitude.core.util.Sha256
     failures shouldBe List(None)
     val moved = assets.getById(asset.persistedId)
     (moved.folderId, moved.fileName, moved.originalOwner.name) shouldBe (beside.folderId, "3.png", renamed.name)
+  }
+
+  test("A scan reports its check of changed and moved files as a Background task, and a quiet scan reports none") {
+
+    /**
+     * Setup:
+     *
+     * An External folder named "Slides" with four assets, and listeners that collect the reports of the Library's checking and
+     * scanning tasks. One file is rewritten, and a scan finds it changed. Then two others are moved before a scan that nobody
+     * asked for, which reads all three.
+     *
+     * Assertions:
+     *
+     * The scan that reads the three files reports one External folder task, labelled with the External folder's name. It starts
+     * with nothing done and no total, and ends as finished, with three of three files counted. No scan reports a scanning task.
+     *
+     * Edge cases:
+     *
+     * The scans that import the files find nothing gone or changed, and report no checking task. A moved file that a later scan
+     * cannot read is counted too.
+     */
+    val dir = directory()
+    for ((name, n) <- List("a.png", "b.png", "c.png", "d.png").zipWithIndex) image(dir, name, size = 40 + n)
+    val archive = external(dir, name = "Slides")
+    val (checking, scanning) = (reportsOf(TaskPhase.Checking), reportsOf(TaskPhase.Scanning))
+    scanTwice(archive) shouldBe ScanResult.Scanned(4)
+    checking() shouldBe empty
+
+    image(dir, "a.png", size = 70)
+    scanAndSettle(archive)
+    move(dir, "b.png", "Moved/b.png")
+    move(dir, "c.png", "Moved/c.png")
+    val before = checking().size
+    scanAndSettle(archive)
+
+    val ofCheck = checking().drop(before)
+    ofCheck.map(_.id).distinct should have size 1
+    ofCheck.map(report => (report.taskClass, report.label)).distinct shouldBe List((TaskClass.ExternalFolder, Some("Slides")))
+    (ofCheck.head.done, ofCheck.head.total, ofCheck.head.state) shouldBe (0, None, TaskState.Running)
+    (ofCheck.last.done, ofCheck.last.total, ofCheck.last.state) shouldBe (3, Some(3), TaskState.Finished)
+    scanning() shouldBe empty
+
+    move(dir, "d.png", "Moved/d.png")
+    val unreadable = new ExternalFolderService(testApp) {
+      override def describe(externalFolder: ExternalFolder, file: Found): AssetWithData =
+        throw new IOException("The file cannot be read")
+    }
+    val told = checking().size
+    scan(archive, service = unreadable)
+    val last = checking().drop(told).last
+    (last.done, last.total, last.state) shouldBe (1, Some(1), TaskState.Finished)
   }
 
   test("Scanning resumes a renamed tree after shutdown without reading any file twice") {

@@ -51,6 +51,7 @@ import altitude.core.service.MetadataExtractionService
 import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
+import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
@@ -430,6 +431,7 @@ class Altitude(
     val person: PersonService = PersonService(app)
     val faceDetection: FaceDetectionService = FaceDetectionService(app)
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
+    val progress: ProgressService = ProgressService(actorSystem)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
@@ -467,6 +469,7 @@ class Altitude(
         actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId)
   }
   service.watchFolder.onChange(repositoryId => actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId))
+  service.progress.onReport(report => actorSystem ! ProgressWsActor.Reported(report))
 
   service.staging.clear()
 

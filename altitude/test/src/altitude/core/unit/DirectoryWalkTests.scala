@@ -38,6 +38,13 @@ import altitude.core.service.scan.OwnDirectories
     Files.write(path, Array.fill(bytes)(1.toByte))
   }
 
+  /** The path of a new file, too long for a scan to remember; none where the file system refuses it */
+  private def tooLongFile(dir: Path): Option[String] = {
+    val relPath = (List.fill(14)("d" * 200) :+ "deep.png").mkString("/")
+    try { file(dir, relPath); Some(relPath) }
+    catch { case _: java.io.IOException => None }
+  }
+
   private def walk(dir: Path, own: Path*): Walked = DirectoryWalk.walk(dir, OwnDirectories(own.toList))
 
   private def pathsOf(walked: Walked): List[String] = walked.files.map(_.relPath)
@@ -72,10 +79,7 @@ import altitude.core.service.scan.OwnDirectories
         file(dir, "Thumbs.db")
         file(dir, "half.png.part")
         file(dir, ".trash/old.png")
-        val tooLong = (List.fill(14)("d" * 200) :+ "deep.png").mkString("/")
-        val isDeep =
-          try { file(dir, tooLong); true }
-          catch { case _: java.io.IOException => false }
+        val tooLong = tooLongFile(dir)
 
         val walked = walk(dir)
         pathsOf(walked) shouldBe List("Trips/tram.png", "here.png")
@@ -89,10 +93,35 @@ import altitude.core.service.scan.OwnDirectories
           "Trips",
           "here.png/a.png") should have size 6
         gone(walked)("here.png", "Trips/tram.png", "empty.png", "Thumbs.db", "half.png.part", ".trash/old.png") shouldBe Nil
-        if (isDeep) {
-          walked.tooLong shouldBe List(tooLong)
-          gone(walked)(tooLong) shouldBe Nil
-        }
+        walked.tooLong shouldBe tooLong.toList
+        gone(walked)(tooLong.toList*) shouldBe Nil
+    }
+  }
+
+  test("The directory walk calls onFile once for each file it finds") {
+
+    /**
+     * Setup:
+     *
+     * A directory with a file at its top, one in "Trips" and one in "Trips/Lisbon". Beside them are an empty file, a file and a
+     * directory under names that imports ignore, and a file whose path is longer than a scan remembers.
+     *
+     * Assertions:
+     *
+     * onFile is called three times, once for each file that the walk returns.
+     */
+    withDirectory {
+      dir =>
+        List("here.png", "Trips/tram.png", "Trips/Lisbon/hill.png").foreach(file(dir, _))
+        file(dir, "empty.png", bytes = 0)
+        file(dir, "Thumbs.db")
+        file(dir, ".trash/old.png")
+        tooLongFile(dir)
+        var calls = 0
+
+        val walked = DirectoryWalk.walk(dir, OwnDirectories(Nil), onFile = () => calls += 1)
+        pathsOf(walked) shouldBe List("Trips/Lisbon/hill.png", "Trips/tram.png", "here.png")
+        calls shouldBe 3
     }
   }
 

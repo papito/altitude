@@ -51,15 +51,17 @@ class ExternalScan(
 
   /**
    * Scans an External folder in the context Library. The future covers the scan through refresh queue handoff. Imports and
-   * refreshes settle independently in their queues. `whereOneRuns` runs when the scan cannot start.
+   * refreshes settle independently in their queues. `whereOneRuns` runs when the scan cannot start. The walk of a scan that
+   * somebody asked for (`isAskedFor`), never a round's, shows as a Background task (**A scan**, `docs/progress.md`).
    */
   def scan(
       id: String,
       pipeline: ImportPipelineService = app.service.importPipeline,
-      whereOneRuns: => Unit = ()): Future[ScanResult] =
+      whereOneRuns: => Unit = (),
+      isAskedFor: Boolean = false): Future[ScanResult] =
     val repository = RequestContext.getRepository
     val started = rounds.scan(id) {
-      Future(runs.begin(repository, id, pipeline)).flatMap {
+      Future(runs.begin(repository, id, pipeline, isAskedFor)).flatMap {
         case Left(result) =>
           result match
             case _: ScanResult.Blocked => watchers.drop(id)

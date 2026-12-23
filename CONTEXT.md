@@ -173,7 +173,9 @@ files or in assets: how many are done and, once that is known, of how many. It
 has a class (uploads, Watch folders, External folders or purges), and belongs
 to one Library or to the server itself. An account sees its Library's tasks of
 the classes that its Permissions cover. Only an Admin sees the server's. An
-Import is a Background task while it is in progress.
+Import is a Background task while it is in progress. So are the walk of a scan
+that somebody asked for, and the reading, by any scan, of External folder
+files that were rewritten or may have been moved.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 
 **Location**:

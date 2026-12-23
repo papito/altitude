@@ -35,7 +35,11 @@ import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.Import
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
+import altitude.core.models.Report
 import altitude.core.models.Settings
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.models.User
 import altitude.core.models.WatchFolderSpec
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
@@ -1331,6 +1335,83 @@ import altitude.core.util.Sha256
 
     (stored(archive).path, stored(archive).statusReason) shouldBe (moved.toString, None)
     statusOf(archive) shouldBe ExternalFolderStatus.Available
+  }
+
+  test("A Scan now reports its walk as a Background task, and a round's scan reports none") {
+
+    /**
+     * Setup:
+     *
+     * An External folder named "Slides" on a directory with three images, one of them in a subdirectory, and a listener that
+     * collects the reports of the Library's scanning tasks.
+     *
+     * Assertions:
+     *
+     * A scan of every External folder, as a round runs, reports nothing. Then a Scan now reports one External folder task,
+     * labelled with the External folder's name: it starts with nothing done, never has a total, and ends as finished with the
+     * three files counted.
+     *
+     * Edge cases:
+     *
+     * A Scan now that finds the directory gone reports no task.
+     */
+    val dir = directory()
+    for (relPath <- List("a.png", "b.png", "trip/c.png")) image(dir, relPath)
+    val archive = external(dir, name = "Slides")
+    val reports = reportsOf(TaskPhase.Scanning)
+
+    def scanNow(): ScanResult = Await.result(externalFolders.scanNow(archive.persistedId), 60.seconds)
+
+    externalFolders.scanAll()
+    settle(archive)
+    reports() shouldBe empty
+
+    scanNow() shouldBe a[ScanResult.Scanned]
+    val ofScan = reports()
+    ofScan.map(_.id).distinct should have size 1
+    ofScan.map(report => (report.taskClass, report.label, report.total)).distinct shouldBe
+      List((TaskClass.ExternalFolder, Some("Slides"), None))
+    (ofScan.head.done, ofScan.head.state) shouldBe (0, TaskState.Running)
+    (ofScan.last.done, ofScan.last.state) shouldBe (3, TaskState.Finished)
+
+    Files.move(dir, tempRoot.resolve(s"away-${java.util.UUID.randomUUID}"))
+    scanNow() shouldBe ScanResult.Blocked(C.PATH_MISSING)
+    reports() shouldBe ofScan
+  }
+
+  test("A Scan now that waits for a running scan to end still reports its walk") {
+
+    /**
+     * Setup:
+     *
+     * An External folder on a directory with two images, which a first scan found. The next scan, as a round runs it, goes
+     * through a pipeline that asks for a Scan now at its first offer.
+     *
+     * Assertions:
+     *
+     * The Scan now does not start beside the running scan, which reports nothing. Once that scan has ended, the one that waited
+     * runs and reports one External folder task, which ends as finished with both files counted.
+     */
+    val dir = directory()
+    List("a.png", "b.png").foreach(image(dir, _))
+    val archive = external(dir)
+    scanAndSettle(archive)
+    val reports = reportsOf(TaskPhase.Scanning)
+    val repository = testContext.repository
+    var atFirstOffer: Option[(ScanResult, List[Report])] = None
+    val asking = pipelineThat(asAdmin(repository) {
+      atFirstOffer = Some((Await.result(externalFolders.scanNow(archive.persistedId), 10.seconds), reports()))
+    })
+
+    withPipeline(asking)(scan(archive, _)) shouldBe ScanResult.Scanned(2)
+    atFirstOffer shouldBe Some((ScanResult.NotStarted, Nil))
+
+    eventually {
+      reports().lastOption.map(report => (report.taskClass, report.done, report.state)) shouldBe
+        Some((TaskClass.ExternalFolder, 2, TaskState.Finished))
+    }
+    reports().map(_.id).distinct should have size 1
+    settle(archive)
   }
 
   test("Startup scans External folders in every Library, and each round schedules the next using the current Setting") {

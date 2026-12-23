@@ -153,7 +153,7 @@ parameter. The classes named `External…`, the watch (`DirectoryWatch`, `ScanPa
 | Piece | Use it for | Mind |
 |---|---|---|
 | `PathRules` | A path as typed, a directory that can be listed, the overlap | The feature says which directories are in use (`InUse`) and adds its own rule, as a Watch folder that deletes needs a writable one |
-| `DirectoryWalk`, `Compared` | What a directory has, and what of it is new, changed or the same | What each feature makes of that is its own (`remember`) |
+| `DirectoryWalk`, `Compared` | What a directory has, and what of it is new, changed or the same | What each feature makes of that is its own (`remember`). A scan that somebody asked for shows its walk as a Background task (**A scan**, `docs/progress.md`) |
 | `ScanRounds` | When scans run, and one at a time for a directory | An instance for each feature, so their rounds run side by side and stop apart |
 | `ScanRun` | Handing files to the import queue, as the owner | Work on each of many files goes through `oneByOne`, and no thread of the import dispatcher waits for the queue: the stages need those threads to make room in it |
 | `Availability`, `OwnerRules`, `ScannedDirectoryDao`, `ScannedFileDao` | Whether a directory is scanned, its owner, and the columns that the tables of both kinds share | **Status and owner**. A scan writes its directory's row once (**A transaction writes a row once**, `docs/concurrency.md`) |

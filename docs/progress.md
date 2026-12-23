@@ -10,11 +10,16 @@ Library, Permission) are in [CONTEXT.md](../CONTEXT.md).
 
 Reports:
 
+- **Report through a `TaskHandle`**, and an Import through `Report.of`. Nothing else makes a `Report`, so no process
+  can send a change in place of a state (**A handle**).
 - **A report is the whole state of its task, never a change to it**, and its `seq` rises with every change to the
   task. The actor keeps the latest and drops the rest, so a report may be lost, late or out of order.
 - **Give a task an ID that no other task has**, in any Library or class. The actor knows a task by its ID alone.
 - **End every task** with a report that is `Finished` or `Failed`, and report nothing about it afterwards. A task
-  that only goes silent shows as stalled, and is dropped after an hour.
+  that only goes silent shows as stalled, and is dropped after an hour. `track` and `trackAsync` end theirs. Whoever
+  calls `start` ends that task.
+- **Never block in an `onReport` listener.** It runs under the handle's lock, on the thread of the work or of
+  the handle's timer.
 - **Count files or assets**, since the feed adds the counts of all tasks into one sum. Leave `total` empty while it is
   not known.
 - **Put no path on the server and no exception's message into a report.** A label is a name that a user gave, and the
@@ -42,8 +47,11 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
 - **A new class or phase** is a case of `TaskClass` or `TaskPhase`. Its `apiValue` is its name in the feed, and a
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
 
-**An Import** is reported by the `ImportService.onChange` listener in `Altitude.scala`, which sends `Report.of` for
-every committed change to it:
+An Import is reported by a listener, and every other process through a handle. So far only a scan uses one (**A scan**).
+
+### An Import
+
+The `ImportService.onChange` listener in `Altitude.scala` sends `Report.of` for every committed change to an Import:
 
 - `seq` is `Import.progress`, which also orders the import status feed: the listener may be told of changes out of
   order (**Import history and the status feed**, `docs/import.md`).
@@ -54,6 +62,75 @@ every committed change to it:
   Import history.
 - An upload counts files, not bytes. While one large file arrives it reports nothing, and shows as stalled after 2
   minutes.
+
+### A handle
+
+A process names its task with a `TaskOf` (the class, the phase, the scope and the label) and is given a `TaskHandle`
+by `app.service.progress` (`ProgressService`). The handle makes the task's ID, keeps its counts and sends its reports.
+
+| Call | For |
+|---|---|
+| `track(of)(work)` | Work that is done when it returns. The task ends as finished then, or as failed if the work throws; the exception still reaches the caller. Work that answers a `Future` does not compile: its task would end too soon |
+| `trackAsync(of)(work)` | Work that is done when its `Future` is. The task ends as finished or failed with it |
+| `start(of)` | A task that its owner ends with `end`, such as one that lasts while a queue has work |
+
+- `advance` adds to the items done, and `expect` to the total: a task has no total until its first `expect`. Any
+  thread may call them.
+- **A handle reports at three moments:**
+  - as the task starts, running, with nothing done and no total;
+  - `ProgressService.REPORT_AFTER` (250 ms) after the first change not yet reported, with the counts as they are
+    then. Many changes make one report, so a hot loop sends at most 4 a second, and the last change is always sent;
+  - at `end`, at once, with the last counts and the state.
+- After `end`, a call does nothing.
+- The counts are read, numbered and sent under the handle's lock, so a task's reports are sent in the order of their
+  `seq`.
+- Nothing that a handle does throws into the work. A listener's exception is logged. So is a timer refused by the
+  scheduler, as when it has stopped: that task then does not report again until its end.
+- `TaskHandle.none` counts and reports nothing, for work that nobody asked for. `track` with `isReported = false`
+  starts no task and runs the work with this handle.
+- `ProgressService.onReport` adds a listener of every handle's reports. `Altitude.scala` registers the one that sends
+  them to the actor, and a test registers its own.
+- The timer runs on the actor system's scheduler, so `ProgressServiceTests` moves the time as the actor's tests do.
+  The stop does not cancel it: it fires once, and the actor system outlives `Altitude.cleanup`.
+
+### A scan
+
+A scan first looks for work: it walks its directory and remembers what it found. That part is a task only if somebody
+asked for the scan, because a round's scans mostly find nothing. The work that it finds always shows: an External
+folder's `checking` task, below, and then the Import that the scan opens (**An Import**).
+
+| Scan | Asked for by | Its `scanning` task |
+|---|---|---|
+| A Watch folder's (`WatchFolderService.scan`) | Scan now | Of class `watch_folder`, labelled with the Watch folder's name. `walkAndRemember` runs in `track` |
+| An External folder's (`ExternalScan.scan`) | Scan now, or anything else an Admin does that starts a scan, such as an edit or a Restore (`scanNow`, `restore`) | Of class `external_folder`, labelled with the External folder's name. The walk and `ExternalMemory.remember` run in `track` (`ExternalRuns.begin`) |
+
+- `isAskedFor` tells either scan whether somebody asked for it. Its task belongs to the directory's Library and
+  counts each file as the walk finds it, with no total.
+- **Nobody asked for** a round's scan, a scan that a change in an External folder's directory starts, or the scans that
+  follow another (`LookAgain`), even if somebody asked for that one.
+- **An External folder's scans that wait for another start as one** (**Scans**, `docs/external-folders.md`), which
+  counts as asked for if any of them was.
+- **A scan that does not reach its walk starts no task**: one refused while another runs, one of a Watch folder or
+  External folder that is paused or removed, or whose directory is found unavailable before the walk, and one of a
+  Watch folder whose destination is in the Trash.
+- **A scan that stops early ends its task as finished**: the walk met one of the app's own directories, an External
+  folder's directory could not be listed or is empty though it had originals, or the Watch folder or External folder
+  was removed or given another path meanwhile. The Watch folder's card, the External folder's dialog or the log says
+  why. Only an exception ends the task as failed.
+
+**The `checking` task** is an External folder's alone. Before it offers any file, a scan that is not quiet (**Scans**,
+`docs/external-folders.md`) reads the originals that were rewritten and the files that may be moved originals
+(`ExternalMoves.follow`, in `trackAsync`). Whatever started the scan, those reads are a task of class
+`external_folder`, labelled with the External folder's name:
+
+- **It counts each file to read once its read has ended.** The total comes in two parts: the rewritten originals when
+  the task starts, and the files that may be moved originals once the rewritten ones are read.
+- **A file that cannot be read counts too**, and so does one that the scan passes over, because it changed since the
+  walk or because the scan has stopped, as when the server stops or the External folder is paused, edited or removed.
+  So a scan that stops counts the rest within moments, and its task ends as finished, at its total.
+- **It ends once the moves are written**, and as failed only if the scan fails.
+- **A quiet scan has no such task.** One that is not quiet but has nothing to read has a task with a total of 0, which
+  lasts while the moves are worked out and written: usually too short to be shown.
 
 ## The progress actor
 
@@ -114,6 +191,8 @@ yet.
 - The classes come in the order of `TaskClass`. A class is in the message while a task of it is listed or summed, so
   its `tasks` can be empty.
 - Once nothing is listed or summed, `classes` is empty and every count is 0.
+- **A `total` can be 0 while work is under way**: a line's if none of its tasks has a total above 0, a task's if it has
+  nothing to count (**A scan**). A page must not divide by it.
 
 ### Who sees what
 
