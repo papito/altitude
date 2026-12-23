@@ -83,8 +83,9 @@ instants where they begin: a day expression there would lose `asset_search_creat
 `SearchCursor` is an opaque token with a position and the fingerprint of its search. It gives neither access nor SQL:
 every request applies its filters and its gates again.
 
-- A cursor of another search is a 400. Whatever changes the matches or their order is in the fingerprint. The page size,
-  the Exclusions and the tuning limits (`totalCap`, `textProbeLimit`, `describeExactLimit`) are not.
+- A cursor of another search is a 400. The fingerprint is over every field of `SearchQuery` but those that
+  `SearchQuery.BESIDE` names, such as the page size, the Exclusions and the tuning limits. A new field is in it unless it
+  joins that list.
 - The fingerprint does not guard the values, since a token can be edited by hand. `statement` refuses a sort value of
   another kind than the sort's, and a group key is read through `cursorKey` as its column's type. A new part of the
   position needs such a check, or an edited token fails its statement: a 500 where a 400 is due.
@@ -230,17 +231,15 @@ can be deleted while a page lists it.
 1. `Api.Field.Search`, then `SearchRequestParser`: a field of `Params` with the name the request spells, the `Scope`,
    `Scope.query` and the refusals of `parse`. Clear it in `descriptionOf` if a description takes it, or it is refused
    beside one.
-2. `SearchQuery`: the field, its line in `copyWith` and `toString`. One missing from `copyWith` is lost as the search is
-   resolved, so it filters nothing.
-3. `SearchCursor.scopeFingerprint`, or a cursor continues a search with another value.
-4. `SearchQueries.matching`, and an index for it (**Search indexes**).
-5. `SearchResultsController`: the route's parameter, `Params`, and `browserViewUrl`, or a reload loses it. `isFiltered`,
+2. `SearchQuery`: the field, and its line in `toString` unless it must stay out of the logs.
+3. `SearchQueries.matching`, and an index for it (**Search indexes**).
+4. `SearchResultsController`: the route's parameter, `Params`, and `browserViewUrl`, or a reload loses it. `isFiltered`,
    `filtersOf` and `isNarrowed` if the Results title names it.
-6. Both routes of `MapController`, and the panel's if it has a field there. These take unknown parameters, so one that
+5. Both routes of `MapController`, and the panel's if it has a field there. These take unknown parameters, so one that
    is missing is ignored, and the map shows more than the grid.
-7. `BatchOpForm.wholeSearchFilters`, or an operation takes more than the results show. `BatchOpFormTests` fails without
+6. `BatchOpForm.wholeSearchFilters`, or an operation takes more than the results show. `BatchOpFormTests` fails without
    it.
-8. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
+7. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
 
 Browse must take whatever Triage takes: empty Triage results are asked again in Browse (`foundWithTriaged`), where a
 refusal fails the request.

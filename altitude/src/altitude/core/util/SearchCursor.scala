@@ -72,37 +72,21 @@ object SearchCursor:
       case _: Exception => throw malformed
 
   /**
-   * The filters as requested: a folder filter as given, not its current descendants, and a date range as its days, not the
+   * Over what the query asked (`SearchQuery.asked`), so a new field of the query is in it unless `SearchQuery.BESIDE` names it.
+   * The filters are as requested: a folder filter as given, not its current descendants, and a date range as its days, not the
    * instants a Date Imported day spans. Not a secret: it only tells searches apart.
    */
   def scopeFingerprint(query: SearchQuery, repositoryId: String, dbEngine: String): String =
+    // Sorted, so that the order of a filter's IDs is no part of a search
     def canonical(value: Any): String = value match
+      case None => ""
+      case Some(present) => canonical(present)
       case param: QueryParam => s"${param.paramType}:${param.negate}:${param.values.map(_.toString).toList.sorted.mkString(",")}"
+      case pairs: Map[?, ?] => pairs.toList.map((key, value) => s"$key=${canonical(value)}").sorted.mkString(";")
+      case values: Iterable[?] => values.map(canonical).toList.sorted.mkString(",")
       case other => other.toString
 
-    def sortedPairs(values: Map[String, Any]): String =
-      values.toList.map { case (key, value) => s"$key=${canonical(value)}" }.sorted.mkString(";")
-
-    fingerprintOf(
-      dbEngine,
-      repositoryId,
-      query.text.getOrElse(""),
-      sortedPairs(query.params),
-      sortedPairs(query.metadataFilters),
-      query.folderIds.toList.sorted.mkString(","),
-      query.personIds.toList.sorted.mkString(","),
-      query.peopleMatch.apiValue,
-      query.albumIds.toList.sorted.mkString(","),
-      query.locationIds.toList.sorted.mkString(","),
-      query.takenRange.map(_.toString).getOrElse(""),
-      query.importedRange.map(_.toString).getOrElse(""),
-      query.bbox.map(_.toString).getOrElse(""),
-      query.subset.fold("")(_.apiValue),
-      query.grouping.fold("")(_.by.apiValue),
-      query.grouping.fold("")(_.direction.id.toString),
-      query.searchSort.headOption.fold("")(_.field),
-      query.searchSort.headOption.fold("")(_.direction.id.toString)
-    )
+    fingerprintOf(dbEngine +: repositoryId +: query.asked.map((name, value) => s"$name=${canonical(value)}")*)
 
   /**
    * Marked as a description's, so the same filters without the description have another fingerprint, whatever their Search text.

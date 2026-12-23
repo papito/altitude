@@ -55,44 +55,42 @@ enum DescribedPart:
  */
 case class Described(ranking: DescribeRanking, part: DescribedPart)
 
-class SearchQuery(
-    val text: Option[String] = None,
+case class SearchQuery(
+    text: Option[String] = None,
     override val params: Map[String, Any] = Map(),
-    val metadataFilters: Map[String, Any] = Map(),
-    val folderIds: Set[String] = Set(),
-    val personIds: Set[String] = Set(),
+    metadataFilters: Map[String, Any] = Map(),
+    folderIds: Set[String] = Set(),
+    personIds: Set[String] = Set(),
     // Whether the assets hold every one of `personIds` or any of them; it tells nothing apart with fewer than two people
-    val peopleMatch: PeopleMatch = PeopleMatch.All,
-    val albumIds: Set[String] = Set(),
-    val locationIds: Set[String] = Set(),
+    peopleMatch: PeopleMatch = PeopleMatch.All,
+    albumIds: Set[String] = Set(),
+    locationIds: Set[String] = Set(),
     // The capture days and the import days the assets fall in; an asset with no capture time is in no Date Taken range
-    val takenRange: Option[DateRange] = None,
-    val importedRange: Option[DateRange] = None,
-    val bbox: Option[BoundingBox] = None,
+    takenRange: Option[DateRange] = None,
+    importedRange: Option[DateRange] = None,
+    bbox: Option[BoundingBox] = None,
     // The assets one of the Triage summary's counts shows
-    val subset: Option[TriageSubset] = None,
+    subset: Option[TriageSubset] = None,
     // The assets left out of what the other filters match: the Exclusions of an operation on a whole search
-    // (`LibraryService.onMatching`), and of the count its confirmation states. No paged search carries any, as an excluded asset
-    // stays in the results' grid, so they are not in the cursor's fingerprint.
-    val exceptIds: Set[String] = Set(),
-    val rpp: Int = 0,
-    val searchSort: List[SearchSort] = List(),
-    val grouping: Option[SearchGrouping] = None,
-    val cursor: Option[SearchCursor] = None,
-    val resolvedText: Option[ResolvedSearchText] = None,
+    // (`LibraryService.onMatching`), and of the count its confirmation states
+    exceptIds: Set[String] = Set(),
+    rpp: Int = 0,
+    searchSort: List[SearchSort] = List(),
+    grouping: Option[SearchGrouping] = None,
+    cursor: Option[SearchCursor] = None,
+    resolvedText: Option[ResolvedSearchText] = None,
     // How far a first page's total counts: one past it means more. Like the two limits below, tuning carried here so a test can
-    // reach it, and not part of the cursor's fingerprint.
-    val totalCap: Int = Const.Search.TOTAL_CAP,
-    // Off for a caller that needs no count (the empty Triage results' look into Browse); not in the fingerprint
-    val countsTotal: Boolean = true,
+    // reach it.
+    totalCap: Int = Const.Search.TOTAL_CAP,
+    // Off for a caller that needs no count (the empty Triage results' look into Browse)
+    countsTotal: Boolean = true,
     // How many hits a group of the Search text may have and still be answered from them (SearchService.resolveText)
-    val textProbeLimit: Int = Const.Search.TEXT_PROBE_LIMIT,
+    textProbeLimit: Int = Const.Search.TEXT_PROBE_LIMIT,
     // How many matching assets a Describe search ranks one by one on PostgreSQL; past it, it ranks through the vector index
-    val describeExactLimit: Int = Const.Search.DESCRIBE_EXACT_LIMIT,
-    // Set by `SearchService` for a sorted or grouped Describe search; the cursor's fingerprint takes the description and the
-    // part instead (`SearchCursor.describeFingerprint`)
-    val described: Option[Described] = None)
-  extends Query(params = metadataFilters):
+    describeExactLimit: Int = Const.Search.DESCRIBE_EXACT_LIMIT,
+    // Set by `SearchService` for a sorted or grouped Describe search
+    described: Option[Described] = None)
+  extends Query(params):
 
   if rpp < 0 then throw IllegalArgumentException(s"Invalid results per page value: $rpp")
 
@@ -130,80 +128,67 @@ class SearchQuery(
   val isGrouped: Boolean = grouping.isDefined
   val isSorted: Boolean = searchSort.nonEmpty
 
+  /** What the search asks: every field but [[SearchQuery.BESIDE]], under its name */
+  def asked: Seq[(String, Any)] =
+    productElementNames.zip(productIterator).filterNot((name, _) => SearchQuery.BESIDE(name)).toSeq
+
+  // Hand-written: a derived text would log a new field by default, and a description must never be logged
   override def toString: String =
     s"SearchQuery(text=$text, params: $params, searchSort=${searchSort.headOption}, grouping=$grouping, cursor=${cursor.isDefined}, metadataFilters=$metadataFilters, folderIds=$folderIds, personIds=$personIds, peopleMatch=$peopleMatch, albumIds=$albumIds, locationIds=$locationIds, takenRange=$takenRange, importedRange=$importedRange, subset=$subset, exceptIds=${exceptIds.size}, bbox=$bbox, rpp=$rpp)"
 
   def add_metadata_filter(_filters: (String, Any)*): SearchQuery =
-    copyWith(metadataFilters = metadataFilters ++ _filters)
+    copy(metadataFilters = metadataFilters ++ _filters)
 
   def withFolderIds(ids: Set[String]): SearchQuery =
-    copyWith(folderIds = ids)
+    copy(folderIds = ids)
 
   def withExceptIds(ids: Set[String]): SearchQuery =
-    copyWith(exceptIds = ids)
+    copy(exceptIds = ids)
 
   def withResolvedText(resolved: ResolvedSearchText): SearchQuery =
-    copyWith(resolvedText = Some(resolved))
+    copy(resolvedText = Some(resolved))
 
   def withTextProbeLimit(limit: Int): SearchQuery =
-    copyWith(textProbeLimit = limit)
+    copy(textProbeLimit = limit)
 
   def withoutTotal: SearchQuery =
-    copyWith(countsTotal = false)
+    copy(countsTotal = false)
 
   def describedBy(described: Described): SearchQuery =
-    copyWith(described = Some(described))
+    copy(described = Some(described))
 
   /** The search of the filters alone, whose matches a description ranks */
   def undescribed: SearchQuery =
-    copyWith(described = None)
+    copy(described = None)
 
   def paged(rpp: Int, cursor: Option[SearchCursor]): SearchQuery =
-    copyWith(rpp = rpp, cursor = cursor)
+    copy(rpp = rpp, cursor = cursor)
 
   override def add(_params: (String, Any)*): SearchQuery =
-    copyWith(params = params ++ _params)
-
-  // Every copy keeps every other field, so a scoped or filtered copy still describes the same grouped, sorted search. A field
-  // left out here is lost as the scope is resolved, and the search is then wider than what was asked
-  private def copyWith(
-      params: Map[String, Any] = params,
-      metadataFilters: Map[String, Any] = metadataFilters,
-      folderIds: Set[String] = folderIds,
-      exceptIds: Set[String] = exceptIds,
-      resolvedText: Option[ResolvedSearchText] = resolvedText,
-      countsTotal: Boolean = countsTotal,
-      textProbeLimit: Int = textProbeLimit,
-      described: Option[Described] = described,
-      rpp: Int = rpp,
-      cursor: Option[SearchCursor] = cursor): SearchQuery =
-    SearchQuery(
-      text = text,
-      params = params,
-      metadataFilters = metadataFilters,
-      folderIds = folderIds,
-      personIds = personIds,
-      peopleMatch = peopleMatch,
-      albumIds = albumIds,
-      locationIds = locationIds,
-      takenRange = takenRange,
-      importedRange = importedRange,
-      bbox = bbox,
-      subset = subset,
-      exceptIds = exceptIds,
-      rpp = rpp,
-      searchSort = searchSort,
-      grouping = grouping,
-      cursor = cursor,
-      resolvedText = resolvedText,
-      totalCap = totalCap,
-      countsTotal = countsTotal,
-      textProbeLimit = textProbeLimit,
-      describeExactLimit = describeExactLimit,
-      described = described
-    )
+    copy(params = params ++ _params)
 
 object SearchQuery:
+  /**
+   * The fields that are no part of what a search asks, so two queries that differ in them alone are one search to a cursor
+   * (`SearchCursor.scopeFingerprint`). A field not named here is in the fingerprint.
+   *
+   *   - `rpp` and `cursor`: a continuation may change its page size, and the cursor is the position itself.
+   *   - `exceptIds`: no paged search carries Exclusions, as an excluded asset stays in the results' grid.
+   *   - `resolvedText`: what `text` resolved to, where the fingerprint is of the text as typed.
+   *   - `described`: `SearchCursor.describeFingerprint` takes the description and the part instead.
+   *   - `totalCap`, `countsTotal`, `textProbeLimit` and `describeExactLimit`: none changes the matches or their order.
+   */
+  val BESIDE: Set[String] = Set(
+    "rpp",
+    "cursor",
+    "exceptIds",
+    "resolvedText",
+    "described",
+    "totalCap",
+    "countsTotal",
+    "textProbeLimit",
+    "describeExactLimit")
+
   /** The Triage view's flags: the triaged assets outside the trash, since an asset recycled from triage keeps its triage flag */
   val TRIAGE_VIEW: Map[String, Any] = Map(FieldConst.Asset.IS_TRIAGED -> true, FieldConst.Asset.IS_RECYCLED -> false)
 
