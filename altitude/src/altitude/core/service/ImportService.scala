@@ -235,7 +235,8 @@ class ImportService(val app: Altitude):
    * and no folder of the Library's own is in one. None otherwise, and for Triage, where a file gets no folder.
    *
    * It is asked before anything of the file is read, so that no file goes through the pipeline to be refused at its end. The
-   * completion is the one that decides (`FolderService.ensurePath`), for a name that is taken or freed meanwhile.
+   * completion asks it again under the tree's turn (`LibraryService.sortInto`), and so decides for a name that is taken or freed
+   * meanwhile.
    */
   def externalInTheWay(destFolderId: Option[String], folderPath: Seq[String]): Option[String] =
     for

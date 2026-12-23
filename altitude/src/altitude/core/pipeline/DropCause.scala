@@ -76,9 +76,13 @@ object DropCause:
       case _: SamePersonDetectedTwiceException => expected(Kind.FaultOfFile, Const.Msg.Err.SAME_PERSON_DETECTED_TWICE)
       case _: ImporterUnavailableException | _: ExternalFolderClosedException | _: FileChangedException =>
         inItsWords(Kind.NoFaultOfFile)
-      case ImportDestinationException(Why.InTrash, _) => inItsWords(Kind.NoFaultOfFile)
-      case ImportDestinationException(Why.ExternalInTheWay, _) => inItsWords(Kind.ExternalInTheWay)
-      case ImportDestinationException(Why.Uncreatable, _) => inItsWords(Kind.FaultOfFile)
+      case destination: ImportDestinationException =>
+        // No default: a new `Why` that is not named here fails the build
+        val kind = destination.why match
+          case Why.InTrash => Kind.NoFaultOfFile
+          case Why.ExternalInTheWay => Kind.ExternalInTheWay
+          case Why.Uncreatable => Kind.FaultOfFile
+        inItsWords(kind)
       // The server stopped under the file: it reads as the files that the stop left pending do after the next start
       case _: SceneEmbedderClosedException => expected(Kind.NoFaultOfFile, ImportService.INTERRUPTED)
       // The queue has logged its refusal
