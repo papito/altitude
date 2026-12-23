@@ -17,7 +17,7 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
   there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. A drop passes its asset as
   `droppedId`, and one that is not in the Selection goes alone. Only the sort and Curate Selected decide for themselves.
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
-  target.** A purge, a restore and a date shift ask on picked assets too.
+  target.** A purge, a restore, a date shift and an Export ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens
   with the focus on the dialog itself (**Where the focus opens**, `docs/ui/dialogs.md`). In the Move to folder dialog
   Enter in a text field does nothing, Enter on a folder that is not the choice only chooses it, and a held key does
@@ -66,6 +66,7 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 | Move to Trash (the Trash button, a drop on the Trash), the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore, in the Trash | **Batch op confirmation** | **Batch op confirmation** |
 | Shift Created Date, by the Tools menu | **Date shift dialog** | The same dialog over the search |
+| Export, by the Tools menu | **Export dialog** | The same dialog over the search |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
 | Curate Selected, in Triage, for two assets or more | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered: Curation takes IDs |
 
@@ -245,6 +246,26 @@ that amount, and enables OK once it is not zero.
 - Assets with no date are left as they are, and the dialog says how many. With no dated asset the dialog has no field.
   Closing it runs the search again only if no asset was found at all.
 - What the server does with a shifted date is `LibraryService.shiftDates`.
+
+## Export dialog
+
+`htmx/export_dialog` (`#exportAssets`, `js/fragments/export.js`) is where the layout and the format are chosen, for the
+Selection or for a folder. What an Export takes is **An export only reads** (`docs/library-operations.md`).
+
+- **A folder's ⋯ menu opens the same dialog** (`js/common/folder-tree.js`), by the same `postForBatchOpDialog`. It sends
+  the folder, the page's view and triage filter, and `fromFolder`. It does not go through `openWhileOnShow`: a folder's
+  Export does not depend on the results, so the dialog stays open when they change.
+- **Download submits the form to a check first**, `POST /htmx/export/r/:repoId/check`, since the page cannot read why a
+  download is refused. The check refuses what the download would, in the snackbar, with the dialog still open. The
+  download starts once it passes, unless the dialog was closed meanwhile.
+- **An archive's form is then posted into a hidden frame**, so that a late refusal does not replace the page. So the app
+  must be allowed to frame itself: a header that forbids it stops the download in Safari.
+- **Separate files are requested one after another**, each by its own URL. The dialog lists the URLs
+  (`data-app-export-files`), since after Select all the page knows no IDs. Only the dialog holds them to
+  `Const.Export.MAX_SEPARATE_FILES`.
+- **Nothing follows an Export.** It declares no success event and says no message, and the Selection stays as it was.
+- With nothing to export, the close runs the search again only for a Selection whose assets are all gone. Assets that
+  cannot be read are still in the results, and a folder's Export was not made over them.
 
 ## What follows
 

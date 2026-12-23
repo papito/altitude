@@ -51,7 +51,7 @@ object ExportStreaming:
   private val UNREADABLE = "The original is missing or could not be read."
   private val UNREADABLE_EXTERNAL = "The original could not be read. Its drive may have been disconnected."
   private val BROKEN = "An error occurred while reading the original."
-  private val GONE = "The asset was no longer in the Library."
+  private val GONE = "The asset was removed from the Library during the export."
 
   /** An asset's file as it goes into the export, open to read */
   private case class Source(input: InputStream, size: Long, newExtension: Option[String] = None, isWithoutEdit: Boolean = false)
@@ -247,11 +247,11 @@ class ExportStreaming(
         ("NOT EXPORTED", "These files are not in this export:", skipped),
         (
           "INCOMPLETE",
-          "Only a part of each of these files is in this export, as its original could not be read to the end. It may not open:",
+          "These files are incomplete because their originals could not be read to the end. They may not open:",
           incomplete),
         (
           "EXPORTED WITHOUT EDITS",
-          "The edits to these photos could not be applied, so this export has their originals:",
+          "The Edits of these photos could not be applied, so their originals were exported instead:",
           withoutEdits)
       ).collect { case (heading, text, lines) if lines.nonEmpty => s"$heading\n$text\n\n${lines.mkString("\n")}\n" }
 

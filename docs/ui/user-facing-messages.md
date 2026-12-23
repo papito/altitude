@@ -324,7 +324,7 @@ With no asset left at all:
 
 ### Export
 
-Opens from Tools › Export in the toolbar of the selection, and from Export in a folder's menu.
+Opens from Tools › Export in the toolbar of the selection, and from Export in a folder's ⋯ menu.
 
 **Title:** Export
 
@@ -336,7 +336,7 @@ Opens from Tools › Export in the toolbar of the selection, and from Export in 
 
 #### Several assets, some edited, some that cannot be read (the fullest case)
 
-The number and the size are without the assets that cannot be read.
+The count and the size leave out the assets that cannot be read.
 
 > **{n} assets**, {size}
 
@@ -361,13 +361,17 @@ Where no original can be read, for one asset and for several:
 - "What to export": "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
 - "Download as": Separate files · Zip · Tar
 - Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate files are limited to 25 assets." with Export files chosen
-- For an archive: Saves as {archive name}
+- For an archive: Saves as {archive name}. That is "{folder}.zip" for a folder, and "{library} {year-month-day}.zip" for a selection or the root folder, or the same with ".tar". A character that Windows does not allow in a file name becomes "_".
 
-**Refused, in the snackbar**, where the export can no longer be made when Download is pressed: the sentences of "Nothing to export", as a warning, or the **Request failures**.
+**Refused, in the snackbar**, or else the **Request failures**:
+
+- When the dialog is asked for, after Select all on a Describe search: "Select individual Describe search results.", a warning.
+- When Download is pressed and nothing can be exported any more: the sentences of "Nothing to export", as a warning.
+- When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the request. Please try again.", an error.
 
 ### Export: `NOT EXPORTED.txt`
 
-The last file of an archive, at its top level, only where something in the export is not as it should be. After the first line it has the parts that apply, in this order, each with one line for each file.
+The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the first line come the parts that apply, in this order, with one line per file.
 
 > Exported from the Library "{library}" on {year-month-day}.
 
@@ -381,19 +385,19 @@ The reasons:
 - The original is missing or could not be read.
 - For an asset in an External folder: The original could not be read. Its drive may have been disconnected.
 - An error occurred while reading the original.
-- The asset was no longer in the Library.
+- The asset was removed from the Library during the export.
 
 > INCOMPLETE
-> Only a part of each of these files is in this export, as its original could not be read to the end. It may not open:
+> These files are incomplete because their originals could not be read to the end. They may not open:
 >
 > {folder path}/{name}
 
 > EXPORTED WITHOUT EDITS
-> The edits to these photos could not be applied, so this export has their originals:
+> The Edits of these photos could not be applied, so their originals were exported instead:
 >
 > {folder path}/{name}
 
-In the last two parts, a file with another path in the export than in the Library has ` (in this export: {path})` after it.
+In the last two parts, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
 
 ### Move to folder (the Move to menu)
 

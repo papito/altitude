@@ -263,7 +263,7 @@ in the table.
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
-| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees | `refusedView`, `visibleOnly` |
+| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees. An Export of picked assets leaves out what the Guest does not see | `refusedView`, `visibleOnly`, `ExportService.contents` |
 
 With Curate own alone, Curation shows the account its own frames and no others. A new read of Curation takes
 `AssetRules.curatedOwner` too, so that a set never holds a frame its outcome would be refused for (**Curation**,

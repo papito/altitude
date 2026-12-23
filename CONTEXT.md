@@ -376,7 +376,8 @@ Add to location, Remove from location, Date shift and Export; in Triage, Sort an
 Curate Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
-own, are confirmed. A Move or a Move to Trash leaves the Selection's External assets
+own, are confirmed, though another may open a dialog to choose its target,
+amount or format. A Move or a Move to Trash leaves the Selection's External assets
 as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -404,11 +405,13 @@ _Avoid_: Date change, Time adjustment.
 
 **Export**:
 A copy of assets downloaded to the user's computer: the Selection, or a folder
-with every folder below it, the root folder's being the whole Library. It is of
-Export files, all together, or an Export tree, which mirrors the Library's
-folders, with the assets of the root folder in one named "root". An edited asset
-is exported with its Edit, any other as its original. It changes nothing in the
-Library, needs no Permission, and takes nothing from the Trash.
+with every folder below it, the root folder's being the whole Library. A
+folder's takes triaged assets only where the page lists them, and in Triage no
+others. It is of Export files, all together, or an Export tree, which mirrors
+the Library's folders, with the assets of the root folder in one named "root".
+An edited asset is exported with its Edit, any other as its original. It
+changes nothing in the Library, needs no Permission, and takes nothing from the
+Trash.
 _Avoid_: Backup, Save, Download alone (the dialog's button).
 
 **Recent destination**:

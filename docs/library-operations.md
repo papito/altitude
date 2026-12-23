@@ -8,7 +8,8 @@ or route of a Batch op.
 The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), and the steps
 they share as assets leave the live ones or come back are in
 [LiveAssets.scala](../altitude/src/altitude/core/service/LiveAssets.scala). The routes of the Batch ops are in
-[BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), and the reader of their
+[BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), but for the export's
+([ExportController.scala](../altitude/src/altitude/core/routes/web/ExportController.scala)), and the reader of their
 forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page does is in
 `docs/ui/batch-ops.md`.
 
@@ -24,15 +25,14 @@ Which assets an operation may reach:
   asset back (**A purge is held to its count**).
 - **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
   operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
-  keeps every rule the operation has for assets given by ID. An export alone goes around it, as it writes nothing:
-  `ExportService.contentsMatching` resolves the search in a read-only transaction and takes no turn.
+  keeps every rule the operation has for assets given by ID. An export alone goes around it (**An export only reads**).
 - **Exclude Recoverable assets from Library operations.** Treat their IDs as unknown. A statement that writes
   without reading its target first must exclude them itself. See [Who reads and writes
   one](external-recovery.md#who-reads-and-writes-one).
 - **Have the dialog refuse what its submit would**, by the same reader and in the same words, before it counts anything.
-- **Give every route of an operation its Permission gate.** The services check none, but for `AssetRules`, which judges
-  each asset of a recycle, a restore and a move out of the Trash (**Rules past the decorators**,
-  `docs/requests-and-access.md`).
+- **Give every route of an operation its Permission gate**, but an export's, which needs none. The services check none,
+  but for `AssetRules`, which judges each asset of a recycle, a restore and a move out of the Trash (**Rules past the
+  decorators**, `docs/requests-and-access.md`).
 
 How an operation writes:
 
@@ -136,7 +136,7 @@ rolls back whole. What follows from it:
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
 | The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
 | The submit | Those fields | The op's twin, which resolves the search again |
-| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds | What was done, which can differ from the dialog's number |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export | What was done, which can differ from the dialog's number |
 
 - A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
@@ -156,6 +156,24 @@ rolls back whole. What follows from it:
 4. Its words in `htmx/batch_confirm_dialog`. `BatchOp.Confirmed`, the type of the ops that dialog takes, leaves out the
    two adds, the date shift and the export, which have dialogs of their own.
 
+An op that writes nothing has no Permission and no twin. Each of its routes that is no GET says so in `RouteTableTests`
+(`.onlyReading`).
+
+### An export only reads
+
+`ExportService` reads what an export holds, `contents` for picked assets and `contentsMatching` for a search, in one
+read-only transaction that takes no turn. No transaction is open while a file is rendered or sent.
+
+- **The dialog, the check before the download and the download each read the contents anew**, from the same `scope`. So
+  an archive holds what matches as the download starts, not what the dialog counted.
+- **What cannot be exported ends nothing.** The dialog counts the originals that the last scan could not read. The
+  download tries every one, and an archive's `NOT EXPORTED.txt` names those left out, cut short or exported without
+  their Edit (`ExportStreaming`).
+- **A folder's Export is a search** of that folder and every one below it, in the page's view. `fromFolder` changes only
+  the archive's name and what the dialog opens on.
+- How an edited photo is rendered is **An export's render** (`docs/image-edits.md`), and what becomes of an External
+  asset is **The original of an asset** (`docs/external-folders.md`).
+
 ### A purge is held to its count
 
 An asset that lands in the Trash while the dialog is open has to stay there. So the dialog hands on what `countPurge`
@@ -172,10 +190,10 @@ and neither has a purge of picked assets, which are named.
 
 ### Picked assets or a whole search
 
-The submits of a move, a purge, a restore, a date shift and the two adds take either, and so does the dialog of a purge,
-of a restore and of a date shift. The field `assetIds` decides by being there, whatever it holds: an empty or malformed
-list is refused as a list, never read as a search. Beside it any field of a search is a 400, but for those the op's form
-of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
+The submits of a move, a purge, a restore, a date shift, an export and the two adds take either, and so does the dialog
+of a purge, of a restore, of a date shift and of an export. The field `assetIds` decides by being there, whatever it
+holds: an empty or malformed list is refused as a list, never read as a search. Beside it any field of a search is a
+400, but for those the op's form of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
