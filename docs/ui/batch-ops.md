@@ -82,18 +82,20 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 1. Its API value in `Const.batchOps` (`js/constants.js`), and its place in `LEAVES_EXTERNAL` of `batch-op.js` if it
    leaves External assets. No test compares either with `BatchOp`.
 2. Its message in `batchOpReports` (`js/assets/asset-actions.js`), in the same words for picked assets and for a whole
-   search. `scripts/test-js/batch-op-dialog.test.mjs` fails on an op it does not know.
-3. A button under its Permission, and that Permission in `RequestContext.selectsAllIn` for the views that offer the op:
-   an account that holds no other op there would get no Select all.
+   search. `scripts/test-js/batch-op-dialog.test.mjs` fails on an op it does not know. An Export has none, as it changes
+   nothing.
+3. A button under its Permission. For an op of the Trash, that Permission goes in `RequestContext.selectsAllIn` too: an
+   account that holds no other op there would get no Select all.
 
 ## Batch op confirmation
 
 `htmx/batch_confirm_dialog` (`#batchConfirm`) confirms every op except the adds, a move whose folder is still to be
-chosen, and a date shift. Each of those is confirmed by the dialog where its target or amount is chosen.
-`POST /htmx/batch/r/:repoId/dialogs/confirm` answers whichever of the five dialogs confirms the op it is asked for.
-`batch-op.js` sends it from the footer, since a button can leave with its results and a drop has none. The footer
-declares `hx-sync="replace"`, so of two requests the last one's dialog opens, where htmx would queue the second and open
-it over the first.
+chosen, a date shift and an Export. Each of those is confirmed by the dialog where its target, amount or format is
+chosen. `POST /htmx/batch/r/:repoId/dialogs/confirm` answers whichever of the five dialogs confirms the op it is asked
+for. An Export's dialog comes from `POST /htmx/export/r/:repoId/dialog`, which a Guest may ask too. `batch-op-dialog.js`
+sends either request from the footer, since a button can leave with its results and a drop has none. The footer declares
+`hx-sync="replace"`, so of two requests the last one's dialog opens, where htmx would queue the second and open it over
+the first.
 
 Its frame, its band of Cancel and the action, and the action's color are the base of every dialog (**The dialog base**,
 `docs/ui/dialogs.md`). Its own look is what it says of the assets, a larger sentence with the numbers and names set off

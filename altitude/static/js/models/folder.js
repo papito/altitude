@@ -47,8 +47,8 @@ export class Folder {
 
     /**
      * No assets in the folder or in any below it, as the tree last counted them. The count is written on
-     * the node by the tree's render and by every refresh of the counts, in Triage too, which hides the
-     * number the row has, and never on the root's, which has none and so is never empty.
+     * the node by the tree's render and by every refresh of the counts, even where the row shows no
+     * number: in Triage, and on the root's.
      */
     isEmpty() {
         return this.element.getAttribute(Const.attributes.numOfAssets) === "0"

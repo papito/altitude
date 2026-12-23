@@ -44,12 +44,16 @@ standInForBrowser({
         },
     },
 })
+/** The dialogs a script asked for */
+const requested = []
 globalThis.htmx = {
     process() {},
+    ajax: (...request) => requested.push(request),
     find: (selector) => elementOf(selector.slice(1)),
 }
 
 const js = "../../altitude/static/js/"
+const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
 const { Const } = await import(`${js}constants.js`)
 const { Folder } = await import(`${js}models/folder.js`)
 const { buildContextMenuCtrl } = await import(
@@ -125,7 +129,7 @@ function open(panelEl, keyOf = (el) => el.textContent) {
     )
 }
 
-/** An action by the dialog it requests, or by its label where it runs a script and requests none */
+/** An action by the dialog its markup requests, or by its label where it runs a script */
 const dialogOrLabel = (el) =>
     el.getAttribute("hx-get")?.split("/").pop() ?? el.textContent
 
@@ -137,6 +141,9 @@ const actionOf = (folderId, dialog) =>
         (el) => el.type === "button" && dialogOrLabel(el) === dialog,
     )
 
+/** What anyone who sees the Library can do with a folder that is not the root, which holds assets or none */
+const viewing = (hasAssets) => ({ "Search here": hasAssets, Export: hasAssets })
+
 /** The count a user reads in the folder's row */
 const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
 
@@ -147,6 +154,7 @@ beforeEach(() => {
     document.body.hasAttribute = () => false
     asked = 0
     written.length = 0
+    requested.length = 0
 })
 
 // With no External folder in the tree nothing is waiting to read it again, which would keep the run going
@@ -232,7 +240,7 @@ test("A search that finds assets in a folder counted as empty triggers one count
     assert.equal(asked, 2)
     assert.equal(countOf("lisbon"), "(1)")
     assert.equal(countOf("trips"), "(2)")
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
+    assert.deepEqual(openMenuOf("lisbon"), viewing(true))
 
     await recountIfEmpty("library", "lisbon")
     assert.equal(asked, 2)
@@ -257,33 +265,40 @@ test("Search results that arrive while the tree loads wait for its counts", asyn
     assert.equal(countOf("trips"), "(3)")
 })
 
-test("A Guest's only folder action is Search here, which is disabled for an empty subtree", async () => {
+test("A Guest can search and export a folder, both disabled for an empty subtree", async () => {
     await render({ trips: 1, lisbon: 0 })
     const panelEl = elementOf("menu-lisbon")
-    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
+    assert.deepEqual(openMenuOf("trips"), viewing(true))
+    assert.deepEqual(openMenuOf("lisbon"), viewing(false))
 
     // The one asset of Trips is in Lisbon now
     await patch({ trips: 1, lisbon: 1 })
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
-    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
+    assert.deepEqual(openMenuOf("lisbon"), viewing(true))
+    assert.deepEqual(openMenuOf("trips"), viewing(true))
 
     await patch({ trips: 0, lisbon: 0 })
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
-    assert.deepEqual(openMenuOf("trips"), { "Search here": false })
+    assert.deepEqual(openMenuOf("lisbon"), viewing(false))
+    assert.deepEqual(openMenuOf("trips"), viewing(false))
     // The very menu, so it followed the counts with nothing built again
     assert.equal(elementOf("menu-lisbon"), panelEl)
 })
 
-test("The root menu omits Search here and Delete, offers history only to Admins and is unavailable without Organize", async () => {
+test("The root menu omits Search here and Delete, offers history only to Admins and only Export without Organize", async () => {
     await render({ trips: 0 }, organize)
-    assert.deepEqual(openMenuOf("root"), { "add-folder": true })
+    assert.deepEqual(openMenuOf("root"), { Export: false, "add-folder": true })
 
     await render({ trips: 0 }, recycle)
-    assert.equal(elementOf("menu-root"), null)
+    assert.deepEqual(openMenuOf("root"), { Export: false })
+
+    // The Library's count reaches the menu, though the root's row shows none
+    await patch({ trips: 1 })
+    assert.deepEqual(openMenuOf("root"), { Export: true })
+    await patch({ trips: 0 })
+    assert.deepEqual(openMenuOf("root"), { Export: false })
 
     await renderForAdmin({ trips: 0 })
     assert.deepEqual(openMenuOf("root"), {
+        Export: false,
         "add-folder": true,
         history: true,
     })
@@ -299,7 +314,7 @@ test("The root menu omits Search here and Delete, offers history only to Admins 
 
 test("With Organize and without Recycle, Delete is offered but disabled for nonempty folders", async () => {
     const menuWith = ({ isEmpty }) => ({
-        "Search here": !isEmpty,
+        ...viewing(!isEmpty),
         "add-folder": true,
         "rename-folder": true,
         "delete-folder": isEmpty,
@@ -322,8 +337,8 @@ test("Delete is enabled with Recycle and hidden without Organize", async () => {
     assert.equal(openMenuOf("lisbon")["delete-folder"], true)
 
     await render({ trips: 1, lisbon: 0 }, recycle)
-    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
+    assert.deepEqual(openMenuOf("trips"), viewing(true))
+    assert.deepEqual(openMenuOf("lisbon"), viewing(false))
 })
 
 const STATUSES = ["available", "scanning", "paused", "unavailable", "on_hold"]
@@ -416,17 +431,17 @@ test("External folder rows cannot be dragged or accept drops, regardless of Perm
     }
 })
 
-test("Admins can scan, open, view history and delete an External folder, and can only search its descendants", async () => {
+test("Admins can scan, open, view history and delete an External folder, and can only search and export its descendants", async () => {
     for (const status of STATUSES) {
         await renderForAdmin({ trips: 2, lisbon: 1, status })
         assert.deepEqual(openMenuOf("trips"), {
-            "Search here": true,
+            ...viewing(true),
             "Scan now": !["paused", "scanning"].includes(status),
             "external-folder": true,
             history: true,
             delete: true,
         })
-        assert.deepEqual(openMenuOf("lisbon"), { "Search here": true })
+        assert.deepEqual(openMenuOf("lisbon"), viewing(true))
     }
 
     // The dialogs have the room of the general host, and the delete is by the row
@@ -448,15 +463,88 @@ test("Admins can scan, open, view history and delete an External folder, and can
     }
 })
 
-test("Other accounts can only use Search here on an External folder, regardless of Permissions", async () => {
+test("Other accounts can only search and export an External folder, regardless of Permissions", async () => {
     await render({ trips: 2, status: "on_hold" }, organize, recycle)
-    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
-    assert.deepEqual(openMenuOf("lisbon"), { "Search here": false })
-    assert.deepEqual(openMenuOf("root"), { "add-folder": true })
+    assert.deepEqual(openMenuOf("trips"), viewing(true))
+    assert.deepEqual(openMenuOf("lisbon"), viewing(false))
+    assert.deepEqual(openMenuOf("root"), { Export: true, "add-folder": true })
 
     await render({ trips: 2, status: "on_hold" })
-    assert.deepEqual(openMenuOf("trips"), { "Search here": true })
-    assert.equal(elementOf("menu-root"), null)
+    assert.deepEqual(openMenuOf("trips"), viewing(true))
+    assert.deepEqual(openMenuOf("root"), { Export: true })
+})
+
+test("Export follows Search here, above the rule that parts them from the folder's own actions", async () => {
+    const topOf = (folderId) => {
+        const [, actionsEl] = [...elementOf(`menu-${folderId}`).all()]
+        return actionsEl.children
+            .map((el) => el.textContent ?? "rule")
+            .slice(0, 3)
+    }
+
+    await render({ trips: 1 })
+    assert.deepEqual(topOf("trips"), ["Search here", "Export"])
+    assert.deepEqual(topOf("root"), ["Export"])
+
+    for (const status of [undefined, "available"]) {
+        await renderForAdmin({ trips: 1, status })
+        assert.deepEqual(topOf("trips"), ["Search here", "Export", "rule"])
+    }
+    assert.deepEqual(topOf("lisbon"), ["Search here", "Export"])
+    assert.deepEqual(topOf("root"), ["Export", "rule", "Add folder"])
+})
+
+test("Export follows the view and the triage filter in force as the menu is used", async () => {
+    let view = Const.views.repository
+    let showsTriaged = false
+    Alpine.store(Const.context.repoId, "library")
+    Alpine.store(Const.state.currentView, {
+        get view() {
+            return view
+        },
+        isTriageView: () => view === Const.views.triage,
+    })
+    Alpine.store(Const.state.searchParams, { showsTriaged: () => showsTriaged })
+    document.querySelector = () => null
+    await render({ trips: 1 })
+
+    const valuesOf = (folderId) => {
+        actionOf(folderId, "Export").dispatchEvent(new Event("click"))
+        const [method, url, { target, values }] = requested.pop()
+        assert.deepEqual(
+            [method, url, target],
+            ["POST", "/htmx/export/r/library/dialog", "#modalContent"],
+        )
+        return values
+    }
+
+    const ofTrips = { op: "export", folderId: "trips", fromFolder: "true" }
+    assert.deepEqual(valuesOf("trips"), { ...ofTrips, view: "repository" })
+    assert.deepEqual(valuesOf("root"), {
+        ...ofTrips,
+        folderId: "root",
+        view: "repository",
+    })
+
+    // The very menu, so each is read as the menu is used. No count has the triaged assets that are in no folder
+    await patch({ trips: 0 })
+    assert.equal(openMenuOf("root").Export, false)
+    showsTriaged = true
+    assert.equal(openMenuOf("root").Export, true)
+    assert.equal(openMenuOf("trips").Export, false)
+    assert.deepEqual(valuesOf("trips"), {
+        ...ofTrips,
+        view: "repository",
+        triaged: "true",
+    })
+
+    view = Const.views.triage
+    showsTriaged = false
+    assert.deepEqual(valuesOf("trips"), {
+        ...ofTrips,
+        view: "triage",
+        triaged: "true",
+    })
 })
 
 test("Only Admins see Add External folder beside Add folder", async () => {

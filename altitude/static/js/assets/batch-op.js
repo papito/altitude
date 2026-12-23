@@ -1,10 +1,10 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
-import { context } from "../context.js"
 import { externalFolderIds } from "../common/folder-tree.js"
 import { isExternalAsset } from "../search-results/cells.js"
 import { isSearchOut } from "../search-results/search.js"
 import { reportOnlyExternal } from "./asset-actions.js"
+import { postForBatchOpDialog } from "./batch-op-dialog.js"
 
 const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
 const searchParams = () => Alpine.store(Const.state.searchParams)
@@ -15,9 +15,9 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
  * excluded or not selected, goes to `onPicked` alone, with no dialog. Picked assets are named by their IDs
  * and go to `onPicked`, which acts on them with no confirmation, but for two cases: a move or an add whose
  * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge,
- * a restore and a date shift ask for the op's dialog on them (`requestPickedBatchOpDialog`). After Select all
- * there are no IDs to name, so the server is asked to confirm the op on everything the results hold instead
- * (`requestBatchOpDialog`, which says what `targetId` is), and nothing changes until its dialog is submitted.
+ * a restore, a date shift and an Export ask for the op's dialog on them (`requestPickedBatchOpDialog`). After
+ * Select all there are no IDs to name, so the server is asked to confirm the op on everything the results hold
+ * instead (`requestBatchOpDialog`, which says what `targetId` is), and nothing changes until its dialog is submitted.
  *
  * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
  * nothing. Where it cannot, the dialog says it, or the answer of the action.
@@ -68,46 +68,30 @@ function onlyExternal() {
  * over a parameter of the search with their name.
  */
 export function requestBatchOpDialog({ op, targetId }) {
-    return requestConfirmation(() => ({
-        ...searchParams().shownParams(),
-        op,
-        targetId,
-        exceptIds: selectedAssets().excludedIds().join(","),
-    }))
+    return openWhileOnShow((options) =>
+        postForBatchOpDialog(
+            op,
+            {
+                ...searchParams().shownParams(),
+                targetId,
+                exceptIds: selectedAssets().excludedIds().join(","),
+            },
+            options,
+        ),
+    )
 }
 
 /**
- * Opens the dialog of a purge, a restore or a date shift for the picked assets. The server accepts picked
- * assets for no other op's dialog here. The request names them by their IDs and has nothing of the search, since the
- * server refuses the two together.
+ * Opens the dialog of a purge, a restore, a date shift or an Export for the picked assets. The server accepts
+ * picked assets for no other op's dialog here. The request names them by their IDs and has nothing of the search,
+ * since the server refuses the two together.
  */
 export function requestPickedBatchOpDialog(op) {
-    return requestConfirmation(() => ({
-        op,
-        assetIds: selectedAssets().toArray().join(","),
-    }))
-}
-
-/**
- * Asks the server for the dialog that confirms a Batch op on what `fields` names, read as each request is
- * made. One that is not set is left out, since the server refuses an empty target.
- *
- * The request's source is the page's footer, which holds the Batch ops and is there whatever started
- * the op: a button can leave with its results, and a drop has none. A refusal opens nothing and is
- * reported as any failed open is.
- */
-function requestConfirmation(fields) {
     return openWhileOnShow((options) =>
-        htmx.ajax(
-            "POST",
-            `/htmx/batch/r/${context.getRepoId()}/dialogs/confirm`,
-            {
-                ...options,
-                source: "#batchOpRequests",
-                values: Object.fromEntries(
-                    Object.entries(fields()).filter(([, value]) => value),
-                ),
-            },
+        postForBatchOpDialog(
+            op,
+            { assetIds: selectedAssets().toArray().join(",") },
+            options,
         ),
     )
 }

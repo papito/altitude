@@ -73,6 +73,18 @@ class ExportController extends BaseController:
     }
 
   /**
+   * Refuses the scope that [[archive]] would, and is an empty 200 otherwise. The dialog submits its form here first, since the
+   * page cannot read why a download is refused.
+   */
+  @requireLogin()
+  @cask.post(Urls.Export.check.path)
+  def check(repoId: String)(using request: Request): Response[String] =
+    answering {
+      readExportable(fieldText(unscrubbedJson.get, Api.Field.Export.SCOPE))
+      cask.Response("", 200, Seq(("Content-Type", "text/html")))
+    }
+
+  /**
    * The archive, as the dialog's form asks for it. The browser posts the form itself, as it has to receive the file, so what the
    * dialog's request said in JSON is the text of one field, `scope`.
    */
@@ -82,8 +94,7 @@ class ExportController extends BaseController:
     answeringFile {
       val exportLayout = ExportLayout.fromApiValue(layout).getOrElse(throw ValidationException("Unknown layout"))
       val archiveFormat = ArchiveFormat.fromApiValue(format).getOrElse(throw ValidationException("Unknown archive format"))
-      val scoped = read(jsonObject(scope))
-      scoped.refusal.foreach(why => throw IllegalOperationException(why))
+      val scoped = readExportable(scope)
 
       val connection = request.exchange.getConnection
       val streaming =
@@ -130,6 +141,12 @@ class ExportController extends BaseController:
     "Content-Disposition" -> RangeStreaming.contentDisposition(fileName, asAttachment = true)
 
   private def isOfFolder(scope: ujson.Obj): Boolean = fieldText(scope, Api.Field.Export.FROM_FOLDER) == true.toString
+
+  /** What a form's `scope` holds now, refused where nothing can be exported */
+  private def readExportable(scope: String): Scoped =
+    val scoped = read(jsonObject(scope))
+    scoped.refusal.foreach(why => throw IllegalOperationException(why))
+    scoped
 
   /** What the scope holds now, for the account: a view that it does not see is refused, and so is a folder that is not there */
   private def read(scope: ujson.Obj): Scoped =

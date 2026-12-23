@@ -332,13 +332,13 @@ Opens from Tools › Export in the toolbar of the selection, and from Export in 
 
 #### 1 asset
 
-> 1 asset, {size}
+> **1 asset**, {size}
 
 #### Several assets, some edited, some that cannot be read (the fullest case)
 
 The number and the size are without the assets that cannot be read.
 
-> {n} assets, {size}
+> **{n} assets**, {size}
 
 > {x} edited photos will include their edits.
 
@@ -360,8 +360,10 @@ Where no original can be read, for one asset and for several:
 
 - "What to export": "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
 - "Download as": Separate files · Zip · Tar
-- Under them, where separate files are not offered: Separate files are limited to 25 assets.
+- Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate files are limited to 25 assets." with Export files chosen
 - For an archive: Saves as {archive name}
+
+**Refused, in the snackbar**, where the export can no longer be made when Download is pressed: the sentences of "Nothing to export", as a warning, or the **Request failures**.
 
 ### Export: `NOT EXPORTED.txt`
 

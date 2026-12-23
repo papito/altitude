@@ -96,8 +96,7 @@ import altitude.core.util.Sha256
 
   /**
    * A request to a route with IDs of the other repository, and the status it expects. `path` fills the path parameters other than
-   * `:repoId`. A status other than 404 says why in `why`. With `inForm`, the body goes as the form that it makes of the body's
-   * text, in place of JSON.
+   * `:repoId`. A status other than 404 says why in `why`. The body goes as JSON, or as what `sentAs` makes of it.
    */
   private case class Probe(
       status: Int,
@@ -106,7 +105,7 @@ import altitude.core.util.Sha256
       body: Option[ujson.Value] = None,
       json: Boolean = false,
       why: String = "",
-      inForm: Option[String => Map[String, String]] = None) {
+      sentAs: ujson.Value => requests.RequestBlob = body => body) {
     def sent: String = (path.values ++ query.values ++ body.map(ujson.write(_))).mkString(" ")
   }
 
@@ -937,16 +936,18 @@ import altitude.core.util.Sha256
     // Export, which needs no Permission: a Guest exports what Browse shows it (`ExportControllerTests`)
     probed(POST, "/htmx/export/r/:repoId/dialog")(fx => exportProbes(fx, nothing = 200))
       .onlyReading("a dialog, whose Exclusions or picked assets may be too many for a URL"),
+    // Nothing to export is a 409, whatever the IDs
+    probed(POST, "/htmx/export/r/:repoId/check") {
+      fx => exportProbes(fx, nothing = 409).map(_.copy(sentAs = scope => ujson.Obj(Api.Field.Export.SCOPE -> ujson.write(scope))))
+    }.onlyReading("a check, whose Exclusions or picked assets may be too many for a URL"),
     probed(POST, "/export/r/:repoId/archive") {
       fx =>
-        // Nothing to export is a 409, whatever the IDs
         exportProbes(fx, nothing = 409).map(
-          _.copy(inForm = Some(
-            scope =>
-              Map(
-                Api.Field.Export.SCOPE -> scope,
-                Api.Field.Export.LAYOUT -> ExportLayout.Files.apiValue,
-                Api.Field.Export.FORMAT -> ArchiveFormat.Zip.apiValue))))
+          _.copy(sentAs = scope =>
+            Map(
+              Api.Field.Export.SCOPE -> ujson.write(scope),
+              Api.Field.Export.LAYOUT -> ExportLayout.Files.apiValue,
+              Api.Field.Export.FORMAT -> ArchiveFormat.Zip.apiValue)))
     }.onlyReading("a download, whose Exclusions or picked assets may be too many for a URL"),
     probed(GET, "/export/r/:repoId/file/:assetId") {
       fx => List(fx.asset, fx.recycled).map(assetId => Probe(404, path = Map("assetId" -> assetId)))
@@ -1191,18 +1192,16 @@ import altitude.core.util.Sha256
       cookies: Map[String, java.net.HttpCookie]): requests.Response = {
     // Identity, because the client cannot read a compressed empty body (a 204)
     val headers = Map("Accept-Encoding" -> "identity") ++
-      (if probe.body.isDefined && probe.inForm.isEmpty then Map("Content-Type" -> "application/json") else Map.empty) ++
       (if probe.json then Map("Accept" -> "application/json") else Map.empty)
     val requester = requests.send(row.method)
     val target = url(host, row.path, repoId, probe.path)
     probe.body match {
       case Some(body) =>
-        val text = ujson.write(body)
         requester(
           target,
           params = probe.query,
           headers = headers,
-          data = probe.inForm.fold[requests.RequestBlob](text)(_(text)),
+          data = probe.sentAs(body),
           cookies = cookies,
           check = false,
           maxRedirects = 0)

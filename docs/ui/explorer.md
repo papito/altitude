@@ -101,7 +101,8 @@ The viewed scope has nothing to do with expansion (**Markers on a row**).
 
 A folder's number is what a click on it finds in Browse with "Show triaged items" where it is: its own assets and those
 of every folder below it, none from the Trash (`FolderService.getTree`). It is on the row's node too
-(`data-num-of-assets`), so nothing parses the text.
+(`data-num-of-assets`), so nothing parses the text. The root folder's node has it as well, though its row shows
+no number.
 
 - A folder is **empty** (`Folder.isEmpty()`) when the tree as last read counted nothing in it or below. It can still
   hold assets, in the Trash or triaged ones that were not asked for. So a menu disables by it (**Controls follow
@@ -110,14 +111,15 @@ of every folder below it, none from the Trash (`FolderService.getTree`). It is o
   search again of results that found nothing (**Results title**, `docs/ui/results.md`). So the folders' count refresh is
   sent whichever tab is on show, unlike the albums' and the Locations'.
 - The page refreshes counts after its own changes alone, so assets that a Watch folder, another tab or another account
-  brings leave them behind until the next refresh. One case is repaired at once, or Search here would stay disabled over
-  the assets on screen: results that find something in a folder counted empty ask for the counts (`recountIfEmpty`).
+  brings leave them behind until the next refresh. One case is repaired at once, or Search here and Export would stay
+  disabled over the assets on screen: results that find something in a folder counted empty ask for the counts
+  (`recountIfEmpty`).
 
 ## External folders in the explorer
 
 An External folder is a row at the top level with its directory's folders below it, which the app never changes
 (**External folders**, `docs/external-folders.md`). So its rows are neither dragged nor dropped on, and their menus have
-Search here alone, but for an Admin's actions on the top folder.
+Search here and Export alone, but for an Admin's actions on the top folder.
 
 **The tree follows the scans.** The Import status feed does not report External folder scans. Once the
 folder tree has loaded, `external-follower.js` polls for scan status even on other explorer tabs, so

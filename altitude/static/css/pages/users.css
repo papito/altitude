@@ -144,49 +144,11 @@
   row-gap: var(--space-7);
 }
 
-#accountForm fieldset {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
 #accountForm legend {
   margin-bottom: var(--space-4);
 }
 
-#accountForm .type-cards {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: var(--space-5);
-}
-
-#accountForm .type-card {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-5);
-  border: var(--border-hairline) var(--panel-border-color);
-  border-radius: var(--radius);
-  cursor: pointer;
-
-  &:has(:checked) {
-    border-color: var(--theme-accent);
-    background-color: hsl(from var(--theme-accent) h s l / 0.12);
-  }
-}
-
-#accountForm .type-name {
-  font-weight: var(--font-weight-semibold);
-}
-
-#accountForm .type-description {
-  grid-column: 2;
-  font-size: var(--font-size-small);
-  color: var(--theme-neutral-3);
-}
-
-/* The Library switches (Admin only), boxed like a type card */
+/* The Library switches (Admin only), boxed like a choice card */
 #accountForm .admin-only {
   display: grid;
   row-gap: var(--space-5);

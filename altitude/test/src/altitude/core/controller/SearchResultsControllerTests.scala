@@ -2290,17 +2290,17 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Browse's results offer Select all to a holder of Organize, Edit metadata or Recycle, Triage's to one of Organize, Edit
-     * metadata or a Curate Permission, the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: exactly
-     * those to whom the Batch ops bar of the same results offers an op on everything. The bar offers Organize the three of the
-     * Move to menu and the two removals, Edit metadata the date shift, and the others Recycle, or in the Trash Purge or Restore.
-     * The button comes after the total and before the bar, on the flat grid, on a grouped one, on the map and over a map area,
-     * where it also follows the chip.
+     * Browse's and Triage's results offer Select all to every account, a User with no Permission and a Guest included, and the
+     * Trash's to a holder of Purge, Recycle or a Curate Permission alone: exactly those to whom the Batch ops bar of the same
+     * results offers an op on everything. Outside the Trash the bar offers everyone Export, Organize the three of the Move to
+     * menu and the two removals, Edit metadata the date shift, and Recycle or a Curate Permission, by the view, Recycle. In the
+     * Trash it offers Purge or Restore. The button comes after the total and before the bar, on the flat grid, on a grouped one,
+     * on the map and over a map area, where it also follows the chip.
      *
      * Edge cases:
      *
      * Curate Selected, which takes picked assets alone, offers it to nobody. With a description nobody is offered it, in Browse
-     * or Triage, though they are for the same day's results without one. A Guest, who sees Browse alone, never is.
+     * or Triage, though they are for the same day's results without one.
      */
     testContext.persistRepository()
     val library = testContext.repository
@@ -2317,7 +2317,7 @@ import altitude.core.util.Util
     )
     val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
     val shifts = Permission.EditMetadata -> List("batchShiftDateRequested")
-    // Per view, who holds an op on everything there, and the events the bar announces those ops by
+    // Per view, the Permissions that bring an op on everything there, and the events the bar announces those ops by
     val holders = Map(
       browse -> Map(Permission.Organize -> organizes, shifts, Permission.Recycle -> recycles),
       triage -> Map(Permission.Organize -> organizes, shifts, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
@@ -2353,17 +2353,21 @@ import altitude.core.util.Util
           batchEventsIn(if (view == trash) inTrash else elsewhere).filterNot(_ == "batchCurateRequested")
         }
 
+        def offers(cookies: Map[String, java.net.HttpCookie], view: String, byPermission: List[String]) = {
+          val ops = byPermission ++ Option.when(view != trash)("batchExportRequested")
+          val page = results(cookies, view)
+          page.contains(selectAll) shouldBe ops.nonEmpty
+          opsOnEverything(page, view).sorted shouldBe ops.sorted
+        }
+
         for (permission <- Permission.values) {
           val cookies = sessionOf(host, library, AccountType.User, Permissions.of(permission))
-          for ((view, offered) <- holders) withClue(s"[$permission in $view]: ") {
-            val page = results(cookies, view)
-            page.contains(selectAll) shouldBe offered.contains(permission)
-            opsOnEverything(page, view) shouldBe offered.getOrElse(permission, Nil)
-          }
+          for ((view, ops) <- holders)
+            withClue(s"[$permission in $view]: ")(offers(cookies, view, ops.getOrElse(permission, Nil)))
         }
         val bare = sessionOf(host, library, AccountType.User, Permissions.none)
-        for (view <- holders.keys) (results(bare, view) should not).include(selectAll)
-        (results(sessionOf(host, library, AccountType.Guest, Permissions.none), browse) should not).include(selectAll)
+        for (view <- holders.keys) withClue(s"[No Permission in $view]: ")(offers(bare, view, Nil))
+        withClue("A Guest: ")(offers(sessionOf(host, library, AccountType.Guest, Permissions.none), browse, Nil))
 
         val total = """class="results-total""""
         val bar = """class="batch-ops""""

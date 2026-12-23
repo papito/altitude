@@ -47,9 +47,7 @@
     display: grid;
     grid-template-columns: 1fr var(--merge-arrow-column) 1fr;
     place-items: center;
-    margin: var(--space-6) 0 0;
-    padding: 0;
-    border: 0;
+    margin-top: var(--space-6);
 }
 
 #mergePeople .merged-name legend {

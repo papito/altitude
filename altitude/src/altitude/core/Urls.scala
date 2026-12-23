@@ -121,6 +121,9 @@ object Urls:
 
   object Export:
     val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")
+
+    /** Whether an export can be made, asked right before its download */
+    val check: InLibrary = InLibrary("/htmx/export/r/:repoId/check")
     val archive: InLibrary = InLibrary("/export/r/:repoId/archive")
 
     /** One asset's file: the edited photo of an edited asset, any other's original */

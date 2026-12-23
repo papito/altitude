@@ -1,0 +1,60 @@
+#modalContent:has(#exportAssets) {
+  --modal-content-width: 33rem;
+}
+
+#exportAssets .dialog-body {
+  display: grid;
+  row-gap: var(--space-6);
+}
+
+#exportAssets .summary {
+  font-size: var(--font-size-medium);
+}
+
+#exportAssets .notes {
+  display: grid;
+  row-gap: var(--space-2);
+  color: var(--theme-neutral-3);
+}
+
+#exportAssets .unreadable {
+  color: var(--warning-color);
+}
+
+#exportAssets legend {
+  margin-bottom: var(--space-4);
+  padding: 0;
+}
+
+#exportAssets .choice-card {
+  accent-color: var(--theme-accent);
+}
+
+#exportAssets .choice-card:not(:has(:checked)) {
+  border-color: var(--popover-border-color);
+}
+
+/* Narrower than the dialog's whole width */
+@media (width < 36rem) {
+  #exportAssets .choice-cards {
+    grid-auto-flow: row;
+  }
+}
+
+#exportAssets .toggle-group label {
+  flex: 1;
+}
+
+#exportAssets :is(.reason, .saves-as) {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+#exportAssets .reason {
+  margin-top: var(--space-3);
+}
+
+/* A folder's name can be long with nowhere to break */
+#exportAssets .saves-as {
+  overflow-wrap: anywhere;
+}

@@ -53,15 +53,20 @@ import altitude.core.util.ExportLayout
 
   private def textOf(scope: Map[String, String]): String = ujson.write(ujson.Obj.from(scope.view.mapValues(ujson.Str(_))))
 
-  private def dialogOf(
-      host: String,
-      scope: Map[String, String],
-      cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
+  private def dialogOf(host: String, scope: Map[String, String]): requests.Response = dialogOf(host, textOf(scope))
+
+  private def dialogOf(host: String, scope: String): requests.Response = sent(host + Urls.Export.dialog(repoId), scope)
+
+  /** What the page asks before it starts a download. `scope` is the text of the dialog's hidden field. */
+  private def checkOf(host: String, scope: String): requests.Response =
+    sent(host + Urls.Export.check(repoId), textOf(Map(Api.Field.Export.SCOPE -> scope)))
+
+  private def sent(url: String, json: String): requests.Response =
     requests.post(
-      host + Urls.Export.dialog(repoId),
+      url,
       headers = Map("Content-Type" -> "application/json"),
-      data = textOf(scope),
-      cookies = cookies,
+      data = json,
+      cookies = testContext.cookies,
       check = false)
 
   /** The answer to the dialog's form, sent as a browser sends it. `scope` is the text of its hidden field. */
@@ -161,7 +166,8 @@ import altitude.core.util.ExportLayout
      * Assertions:
      *
      * A folder's dialog opens on a tree as a zip, also with one asset. That of one asset picked opens on separate files, and of
-     * more on files as a zip. Up to 25 assets it has the URL of each one's file.
+     * more on files as a zip. Separate files are offered beside files alone, and up to 25 assets the dialog has the URL of each
+     * one's file.
      *
      * Edge cases:
      *
@@ -199,7 +205,7 @@ import altitude.core.util.ExportLayout
         ) withClue(s"${exported.size} assets on $opensOn: ") {
           val page = dialog(scope)
           checkedIn(page) shouldBe opensOn
-          offersSeparateFiles(page) shouldBe true
+          offersSeparateFiles(page) shouldBe (opensOn.head == files)
           urlsIn(page) shouldBe urlsOf(exported)
         }
 
@@ -221,7 +227,7 @@ import altitude.core.util.ExportLayout
     }
   }
 
-  test("An export that cannot be made is refused in plain text, by the dialog too") {
+  test("An export that cannot be made is refused in plain text, by the check and the dialog too") {
 
     /**
      * Setup:
@@ -231,12 +237,13 @@ import altitude.core.util.ExportLayout
      * Assertions:
      *
      * An archive is a 400 for separate files, for another layout or format that there is not, for a search of the Trash, for a
-     * folder's export that names no folder and for a scope that is no JSON object, and a 409 for a Describe search. The dialog
-     * refuses the scopes in the same words.
+     * folder's export that names no folder and for a scope that is no JSON object, and a 409 for a Describe search. The check and
+     * the dialog refuse the scopes in the same words.
      *
      * Edge cases:
      *
-     * With nothing to export, as when the asset has gone since the dialog opened, the answer is a 409 and no empty archive.
+     * With nothing to export, as when the asset has gone since the dialog opened, the archive and the check are a 409. The check
+     * is an empty 200 where there is something.
      */
     testContext.persistRepository()
     login()
@@ -248,25 +255,37 @@ import altitude.core.util.ExportLayout
     withServer(App) {
       host =>
         for (
-          (scope, layout, format, status) <- List(
-            (picked, files, separate, 400),
-            (picked, "folders", zip, 400),
-            (picked, files, "rar", 400),
-            ("[]", files, zip, 400),
-            ("{", files, zip, 400),
-            (textOf(picking(recycled)), files, zip, 409)
+          (layout, format) <- List(
+            (files, separate),
+            ("folders", zip),
+            (files, "rar")
           )
-        ) withClue(s"$scope, $layout, $format: ") {
-          refused(archiveOf(host, scope, layout, format), status) should not be empty
+        ) withClue(s"$layout, $format: ") {
+          refused(archiveOf(host, picked, layout, format), 400) should not be empty
         }
+
+        val nothing = textOf(picking(recycled))
+        val why = refused(archiveOf(host, nothing), 409)
+        why should not be empty
+        refused(checkOf(host, nothing), 409) shouldBe why
+
+        val allowed = checkOf(host, picked)
+        allowed.statusCode shouldBe 200
+        allowed.text() shouldBe empty
 
         for (
           (scope, status) <- List(
-            ofTrash -> 400,
-            (ofBrowse + (Api.Field.Export.FROM_FOLDER -> "true")) -> 400,
-            (ofBrowse + (fields.DESCRIBE -> "a dog on a beach")) -> 409)
+            "[]" -> 400,
+            "{" -> 400,
+            textOf(ofTrash) -> 400,
+            textOf(ofBrowse + (Api.Field.Export.FROM_FOLDER -> "true")) -> 400,
+            textOf(ofBrowse + (fields.DESCRIBE -> "a dog on a beach")) -> 409
+          )
         ) withClue(s"$scope: ") {
-          refused(archiveOf(host, textOf(scope)), status) shouldBe refused(dialogOf(host, scope), status)
+          val why = refused(archiveOf(host, scope), status)
+          why should not be empty
+          refused(checkOf(host, scope), status) shouldBe why
+          refused(dialogOf(host, scope), status) shouldBe why
         }
     }
   }
@@ -281,7 +300,7 @@ import altitude.core.util.ExportLayout
      * Assertions:
      *
      * The Guest gets the sorted asset by a search of Browse, in the dialog and in the archive, and its file. A search of Triage,
-     * and one of Browse with the triaged items shown, are 403s in both. The triaged asset's file is a 404.
+     * and one of Browse with the triaged items shown, are 403s in both, and in the check. The triaged asset's file is a 404.
      *
      * Edge cases:
      *
@@ -301,6 +320,7 @@ import altitude.core.util.ExportLayout
 
         for (scope <- List(ofTriage, ofBrowse + (fields.TRIAGED -> "true"))) withClue(s"$scope: ") {
           refused(dialogOf(host, scope), 403)
+          refused(checkOf(host, textOf(scope)), 403)
           refused(archiveOf(host, textOf(scope)), 403)
         }
 

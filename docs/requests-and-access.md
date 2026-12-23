@@ -184,8 +184,9 @@ What a route lets out is cask's to answer: with the status line alone (`Error 50
 dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.
 
 **A partial that only reads is a GET**, unless its request can be longer than a URL: the TODO and Location rows (up to
-500 asset IDs) and the dialog of a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON body. The
-archive of an Export is a POST too, of a plain form, since the browser itself has to receive the file.
+500 asset IDs) and the dialog of a Batch op (the Exclusions, or the picked assets) are POSTs with a JSON body, as is the
+check that the page makes before an Export's download. The archive of an Export is a POST too, of a plain form, since the
+browser itself has to receive the file.
 
 **URLs the server builds.** `Urls` declares each route that the server links to, once. The controller's annotation takes
 its `path` (`@cask.get(Urls.Album.tab.path)`), and a template, a redirect or an `HX-` header calls it

@@ -194,11 +194,15 @@
             <button type="button" class="action-button" disabled>Disabled</button>
             <button type="button" class="action-button primary" disabled>.primary, disabled</button>
             <button type="button" class="action-button small" disabled><i class="fas fa-layer-group" aria-hidden="true"></i><span>.small, disabled</span></button>
-            <div class="toggle-group" role="group" aria-label="Toggle group specimen">
-              <button type="button" aria-pressed="true">Current</button>
-              <button type="button" aria-pressed="false">Other</button>
+            <div class="toggle-group" role="radiogroup" aria-label="Toggle group specimen">
+              <label><input type="radio" name="sgToggle" checked>Current</label>
+              <label><input type="radio" name="sgToggle">Other</label>
             </div>
-            <span>.toggle-group</span>
+            <span>.toggle-group, of radios in a form and of pressed buttons elsewhere</span>
+          </div>
+          <div class="choice-cards">
+            <label class="choice-card"><input type="radio" name="sgCard" checked><span class="name">.choice-card</span><span class="description">Lorem ipsum dolor sit amet</span></label>
+            <label class="choice-card"><input type="radio" name="sgCard"><span class="name">.choice-card</span><span class="description">Consectetur adipiscing elit</span></label>
           </div>
         </section>
 
