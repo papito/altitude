@@ -215,14 +215,20 @@ refresh queue until the last one is settled (**Refresh of an External asset**, `
   report.
 - **A new socket** is sent its message at once, even when nothing is under way. That message is the feed's first:
   there is no greeting.
-- **A silent task** shows as `stalled` once it has not reported for `STALLED_AFTER` (2 minutes), and still counts as
-  under way. After `DROPPED_AFTER` (1 hour) it is dropped with a WARN, and leaves the list and the sums at once.
+- **A silent task** shows as `stalled` once it has not reported for `STALLED_AFTER` (2 minutes). It still counts as
+  under way, with its own counts, and its next report makes it `running` again. After `DROPPED_AFTER` (1 hour) it is
+  dropped with a WARN, and leaves the list and the sums at once.
 - **An ended task** stays in the list for `LISTED_FOR` (1 minute).
-- **The sums** keep an ended task's counts until its scope has had nothing under way for `LISTED_FOR`, so a bar fills
-  as tasks end and does not jump back. If nothing else of its scope is under way when a task is first shown, the sums
-  start anew then, not at its first report.
-- **An ended task is remembered** while it is listed or summed, and a report of it is dropped meanwhile. Once it is
-  forgotten, a report of it makes a new task. The same goes for a dropped task.
+- **The sums** keep an ended task's counts until its scope has been idle for `LISTED_FOR`, so a bar fills as tasks end
+  and does not jump back. A scope is idle while it has no tasks under way except stalled ones: a stalled task would
+  otherwise hold the sums until it is dropped.
+  - The wait starts when a task ends or stalls and its scope is then idle.
+  - A stalled task that reports again during the wait cancels it, and the sums are kept. If it reports only after the
+    wait, the ended tasks are already out of the sums.
+  - If a task is first shown while its scope is idle, the sums start anew then, not at its first report.
+- **An ended task is remembered** while it is listed or summed, and a report of it is dropped meanwhile. One that
+  ended with no total is in no sum, but is remembered just as long. Once an ended task is forgotten, a report of it
+  makes a new task. The same goes for a dropped task.
 - Tasks are listed in the order of their first reports.
 
 A restart forgets every task. A second server process would know only the tasks reported to it (High availability,
@@ -255,7 +261,7 @@ yet.
 | Field | Of | What it holds |
 |---|---|---|
 | `running` | the top line, a class | How many of its tasks are under way, stalled ones too |
-| `done`, `total` | the top line, a class | The sums of its tasks that are under way and have a total, and of its ended ones while the sums keep them (**The progress actor**). An ended task's `done` is also counted as its total, so a failed one does not keep the bar from filling |
+| `done`, `total` | the top line, a class | The sums of its tasks that have a total: those under way, and the ended ones while the sums keep them (**The progress actor**). An ended task's `done` is also counted as its total, so a failed one does not keep the bar from filling. A task that ended with no total, as a scan's walk does, is in neither sum: the files that it found are not work done |
 | `unknown` | the top line, a class | How many of its tasks under way have no total. Those are in neither sum |
 | `class`, `phase` | a class, a task | The `apiValue` of a `TaskClass` or a `TaskPhase` |
 | `id`, `label` | a task | The report's. `label` is null where there is none |

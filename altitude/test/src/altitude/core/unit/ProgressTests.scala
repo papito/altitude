@@ -135,8 +135,9 @@ import altitude.core.models.TaskState
      *
      * Edge cases:
      *
-     * An ended task's `done` is also its total, whatever total it had. One no longer listed stays in the sums, and one no longer
-     * summed is still listed. No tasks make an empty frame.
+     * An ended task's `done` is also its total, whatever total it had. One that ended with no total is in neither sum, nor in
+     * `unknown`. One no longer listed stays in the sums, and one no longer summed is still listed. The frame is empty with no
+     * tasks, or with only one that ended with no total and is no longer listed.
      */
     val half = Progress.Task(report("half", done = 120, total = Some(300)))
     val walk = Progress.Task(report("walk", done = 40, total = None))
@@ -149,7 +150,7 @@ import altitude.core.models.TaskState
       ("tasks with a total", List(half, silent), (2, 370, 1000, 0), List("half" -> "running", "silent" -> "stalled")),
       ("a task with no total", List(half, walk), (2, 120, 300, 1), List("half" -> "running", "walk" -> "running")),
       ("a finished task", List(half, finished), (1, 170, 350, 0), List("half" -> "running", "finished" -> "finished")),
-      ("failed tasks", List(failed, cutShort), (0, 37, 37, 0), List("failed" -> "failed", "cut short" -> "failed")),
+      ("failed tasks", List(failed, cutShort), (0, 30, 30, 0), List("failed" -> "failed", "cut short" -> "failed")),
       (
         "an ended task no longer listed",
         List(half, finished.copy(isListed = false)),
@@ -173,7 +174,9 @@ import altitude.core.models.TaskState
         ofClass("tasks").arr.toList.map(task => task("id").str -> task("state").str) shouldBe states
       }
 
-    Progress.frame(Nil, admin) shouldBe ujson.read("""{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": []}""")
+    for nothing <- List(Nil, List(cutShort.copy(isListed = false))) do
+      Progress.frame(nothing, admin) shouldBe
+        ujson.read("""{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": []}""")
   }
 
   test("A frame lists each class with its tasks, and its top line sums the classes") {

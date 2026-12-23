@@ -46,7 +46,7 @@ object ProgressWsActor:
 
   final private case class Unlist(taskId: String) extends Command
 
-  // Nothing of the scope has been under way for `LISTED_FOR`
+  // The scope has been idle for `LISTED_FOR`
   final private case class Idle(scope: TaskScope) extends Command
 
   private case object PushDue extends Command
@@ -115,6 +115,7 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
             known.task = known.task.copy(isStalled = true)
             // Under the task's key, so that its next report replaces this timer too
             timers.startSingleTimer(taskId, Drop(taskId), DROPPED_AFTER - STALLED_AFTER)
+            endedOrStalledIn(known.scope)
             changedIn(known.scope)
         }
 
@@ -124,7 +125,6 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
             val report = known.task.report
             context.log.warn(
               s"Dropping the ${report.taskClass} task $taskId of ${known.scope}: it has not reported for $DROPPED_AFTER")
-            noLongerUnderWay(known.scope)
             changedIn(known.scope)
         }
 
@@ -159,6 +159,8 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
         context.log.trace(s"Dropped a report of task ${report.id}: it is out of date, or the task has ended")
         return
       case Some(known) =>
+        // Its scope is no longer idle, so the sums keep what they hold
+        if known.task.isStalled then timers.cancel(Idle(known.scope))
         known.task = known.task.copy(report = report, isStalled = false)
         known
       case None =>
@@ -172,15 +174,16 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
     else
       context.log.debug(s"Task ${report.id} ended as ${report.state}")
       timers.startSingleTimer(report.id, Unlist(report.id), LISTED_FOR)
-      if known.isShown then noLongerUnderWay(known.scope)
+      if known.isShown then endedOrStalledIn(known.scope)
       // Not summed, so that `Unlist` forgets it
       else known.task = known.task.copy(isSummed = false)
     if known.isShown then changedIn(known.scope)
 
+  /** Ignores stalled tasks: one would otherwise hold the sums until it is dropped */
   private def isIdle(scope: TaskScope): Boolean =
-    !tasks.values.exists(known => known.isShown && known.task.isUnderWay && known.scope == scope)
+    !tasks.values.exists(known => known.isShown && known.task.isUnderWay && !known.task.isStalled && known.scope == scope)
 
-  private def noLongerUnderWay(scope: TaskScope): Unit =
+  private def endedOrStalledIn(scope: TaskScope): Unit =
     if isIdle(scope) then timers.startSingleTimer(Idle(scope), LISTED_FOR)
 
   /** Takes the scope's ended tasks out of its sums, and forgets those no longer listed */

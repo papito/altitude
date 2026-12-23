@@ -86,19 +86,19 @@ object Progress:
       case TaskState.Finished => "finished"
       case TaskState.Failed => "failed"
 
-    // An ended task's `done` is also its total, so that a failed one does not keep the bar from filling
+    // An ended task's `done` is also its total, so that a failed one does not keep the bar from filling. A task with no total
+    // is in no sum, even once ended: the files that a walk found are not work done.
     private[Progress] def summed: Option[(Long, Long)] =
       if !isSummed then None
-      else if isUnderWay then report.total.map(report.done -> _)
-      else Some(report.done -> report.done)
+      else report.total.map(total => report.done -> (if isUnderWay then total else report.done))
 
   /**
-   * The message for one viewer, of the tasks it sees. A line's `done` and `total` sum the ended tasks and those under way that
-   * have a total, and `unknown` counts those under way that have none. The classes are in the order of [[TaskClass]], each with
-   * its tasks in the order given.
+   * The message for one viewer, of the tasks it sees. A line's `done` and `total` sum the tasks that have a total, and `unknown`
+   * counts those under way that have none. The classes are in the order of [[TaskClass]], each with its tasks in the order given.
    */
   def frame(tasks: Iterable[Task], viewer: Viewer): ujson.Obj =
-    val seen = tasks.filter(task => viewer.sees(task.report)).toList
+    // A task that is neither listed nor in a sum must not keep its class in the message
+    val seen = tasks.filter(task => viewer.sees(task.report) && (task.isListed || task.summed.isDefined)).toList
     val classes = seen.groupBy(_.report.taskClass).toList.sortBy(_._1.ordinal).map {
       (taskClass, ofClass) =>
         ujson.Obj.from((F.CLASS -> ujson.Str(taskClass.apiValue)) +: line(ofClass) :+

@@ -273,6 +273,41 @@ import altitude.core.service.AccountVersions
     socket.taken().last shouldBe told(further, ended.copy(isListed = false))
   }
 
+  test("A stalled task keeps a finished task in the sums only if it reports again within `LISTED_FOR`") {
+
+    /**
+     * Setup:
+     *
+     * A socket on a Library with two tasks shown. The first finishes, and the second goes silent until it is stalled.
+     *
+     * Assertions:
+     *
+     * The second task reports again before `LISTED_FOR` has passed since it stalled: the sums still hold the first task's counts
+     * once that time is over. The second task then stalls for good, and `LISTED_FOR` later the first is in no sum.
+     *
+     * Edge cases:
+     *
+     * The stalled task stays in the frame with its own counts.
+     */
+    val socket = socketOf(LIBRARY)
+    reported("first", done = 4, total = 10, seq = 1)
+    reported("second", done = 5, total = 20, seq = 1)
+    afterShown()
+    val first = Progress.Task(reported("first", done = 10, total = 10, seq = 2, TaskState.Finished))
+
+    after(STALLED_AFTER)
+    after(LISTED_FOR / 2)
+    val awake = Progress.Task(reported("second", done = 6, total = 20, seq = 2))
+    after(LISTED_FOR / 2)
+    after(PUSH_AFTER)
+    socket.taken().last shouldBe told(first.copy(isListed = false), awake)
+
+    after(STALLED_AFTER)
+    after(LISTED_FOR)
+    after(PUSH_AFTER)
+    socket.taken().last shouldBe told(awake.copy(isStalled = true))
+  }
+
   test("A silent task is told as stalled, then dropped, and a later report brings it back") {
 
     /**
