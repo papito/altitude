@@ -24,7 +24,8 @@ Which assets an operation may reach:
   asset back (**A purge is held to its count**).
 - **Run an operation on a whole search through `LibraryService.onMatching` alone**, in a twin named `…Matching` over the
   operation on IDs. Never resolve a search to IDs in a route, and never write the operation a second time: the twin
-  keeps every rule the operation has for assets given by ID.
+  keeps every rule the operation has for assets given by ID. An export alone goes around it, as it writes nothing:
+  `ExportService.contentsMatching` resolves the search in a read-only transaction and takes no turn.
 - **Exclude Recoverable assets from Library operations.** Treat their IDs as unknown. A statement that writes
   without reading its target first must exclude them itself. See [Who reads and writes
   one](external-recovery.md#who-reads-and-writes-one).
@@ -153,7 +154,7 @@ rolls back whole. What follows from it:
 2. Its views in `BatchOp.actsIn`, and a place in `leavesExternal` if it leaves External assets where they are.
 3. A twin over `onMatching`, and a submit that reads its form with `BatchOpForm.wholeSearch(form, op)`.
 4. Its words in `htmx/batch_confirm_dialog`. `BatchOp.Confirmed`, the type of the ops that dialog takes, leaves out the
-   two adds and the date shift, which are confirmed by the dialogs where their target or amount is picked.
+   two adds, the date shift and the export, which have dialogs of their own.
 
 ### A purge is held to its count
 

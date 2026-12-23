@@ -119,6 +119,9 @@ object Urls:
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
+  object Export:
+    val archive: InLibrary = InLibrary("/export/r/:repoId/archive")
+
   /** Every one an Admin's */
   object ExternalFolder:
     val addDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/add")

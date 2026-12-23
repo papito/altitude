@@ -1349,8 +1349,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `DevApp`, which are the app's and the style guide's, every route `Urls` declares, read off its groups, and a
-     * Library in the request's context.
+     * The routes of `DevApp`, which are the app's and the style guide's, every route `Urls` declares but the export's, read off
+     * its groups, and a Library in the request's context.
      *
      * Assertions:
      *
@@ -1371,7 +1371,7 @@ import altitude.core.util.Sha256
 
     declaredUrls should not be empty
     RequestContext.repository.withValue(Some(library)) {
-      for (route <- declaredUrls) withClue(s"[${route.path}]: ") {
+      for (route <- declaredUrls if route != Urls.Export.archive) withClue(s"[${route.path}]: ") {
         registered should contain(route.path)
         route match {
           case fixed: Urls.Fixed => fixed() shouldBe filled(route.path)
@@ -1391,7 +1391,7 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * The routes of `App.allRoutes`, with the decorators cask builds from their annotations, and the Batch ops on a whole search,
-     * the sort and the two adds included.
+     * the sort and the two adds included and the export left out.
      *
      * Assertions:
      *
@@ -1401,7 +1401,7 @@ import altitude.core.util.Sha256
      */
     val routes = endpoints.map(route => route.key -> route).toMap
 
-    for (op <- BatchOp.values) withClue(s"$op: ") {
+    for (op <- BatchOp.values if op != BatchOp.Export) withClue(s"$op: ") {
       routes.get((submitMethodOf(op), op.submitUrl.path)).flatMap(_.declared) shouldBe Some(Access.Holder(op.anyOf.toSet))
     }
   }

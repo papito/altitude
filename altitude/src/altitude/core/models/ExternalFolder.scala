@@ -56,7 +56,10 @@ case class UnreadableOriginals(gone: Set[String] = Set.empty, unavailable: Set[S
   /** Whether the directory that has the asset's original cannot be read as a whole */
   def isFolderUnavailable(asset: Asset): Boolean = asset.externalFolderId.exists(unavailable.contains)
 
-  def has(asset: Asset): Boolean = isGone(asset) || isFolderUnavailable(asset)
+  def has(asset: Asset): Boolean = has(asset.persistedId, asset.externalFolderId)
+
+  def has(assetId: String, externalFolderId: Option[String]): Boolean =
+    gone.contains(assetId) || externalFolderId.exists(unavailable.contains)
 
 /** What an Admin enters to add or edit an External folder: the name is its top folder's */
 case class ExternalFolderSpec(name: String, path: String)

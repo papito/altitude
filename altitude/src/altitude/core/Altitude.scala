@@ -38,6 +38,7 @@ import altitude.core.service.AuditService
 import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.EditRenderService
+import altitude.core.service.ExportService
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
@@ -435,6 +436,7 @@ class Altitude(
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
+    val exports: ExportService = ExportService(app)
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
