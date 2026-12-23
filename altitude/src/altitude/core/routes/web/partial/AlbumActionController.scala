@@ -36,15 +36,13 @@ class AlbumActionController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Album.tab.path)
   def showAlbumsTab(repoId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.albums()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.albums())
 
   @requireLogin()
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-album")
   def showAddAlbumDialog(repoId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.add_album_dialog()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.add_album_dialog())
 
   @requireLogin()
   @requirePermission(Permission.Organize)
@@ -106,9 +104,7 @@ class AlbumActionController extends BaseController:
   @requirePermission(Permission.Organize)
   @cask.get(f"/$prefix/r/:repoId/dialogs/add-to-album")
   def showAddToAlbumDialog(repoId: String)(using request: Request): Response[String] =
-    val payload =
-      "<!doctype html>" + htmx.html.add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, App.altitude.service.album.getAll)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.add_to_album_dialog(C.UI.ADD_TO_ALBUM_DIALOG_TITLE, App.altitude.service.album.getAll))
 
   /**
    * Adds the picked assets, or everything a search matches but its Exclusions (`BatchOpForm.namesPickedAssets`), to the chosen

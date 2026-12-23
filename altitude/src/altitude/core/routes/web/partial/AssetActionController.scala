@@ -100,8 +100,7 @@ class AssetActionController extends BaseController:
     answering {
       val detail = App.altitude.service.asset.detailOf(assetId)
       visibleOnly(detail.asset): Unit
-      val payload = "<!doctype html>" + htmx.html.detail_panel(detail)
-      cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+      htmlResponse(htmx.html.detail_panel(detail))
     }
 
   /**
@@ -220,7 +219,6 @@ class AssetActionController extends BaseController:
       merge: Option[(Person, Person)] = None): Response[String] =
     val asset: Asset = App.altitude.service.asset.getById(assetId)
     val faces = App.altitude.service.person.getAssetFacesForDetail(assetId)
-    val payload = "<!doctype html>" + htmx.html.detail_panel_people(asset, faces, Some(message), deletedPerson, merge)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.detail_panel_people(asset, faces, Some(message), deletedPerson, merge))
 
   initialize()

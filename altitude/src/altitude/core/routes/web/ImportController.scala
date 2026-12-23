@@ -26,8 +26,7 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
   def pipeline(repoId: String): cask.Response[String] =
     val stats = App.altitude.service.stats.getStats
     val history = imports.history(Const.ImportHistory.IMPORTS_STEP)
-    val payload = "<!doctype html>" + html.pipeline(stats = stats, history = history, watchFolders = WatchFolderController.list)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(html.pipeline(stats = stats, history = history, watchFolders = WatchFolderController.list))
 
   /**
    * Opens an upload's Import. A `destFolderId` (none is Triage) takes Organize as well as Import; `expectedFiles` lets the Import

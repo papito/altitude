@@ -119,9 +119,7 @@ class SetupFormController extends BaseController:
           error => validationException.errors += (Api.Field.Setup.REPOSITORY_NAME -> error)
         }
 
-    if validationException.errors.nonEmpty then
-      val payload = "<!doctype html>" + htmx.html.setup_form(jsonIn, validationException.errors.toMap)
-      cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    if validationException.errors.nonEmpty then htmlResponse(htmx.html.setup_form(jsonIn, validationException.errors.toMap))
     else
       // The Library is recorded as the Admin's last active one when the redirect loads its page
       // The flag is set once a Setup commits, so a submission racing one that has not yet is refused by the system row. That

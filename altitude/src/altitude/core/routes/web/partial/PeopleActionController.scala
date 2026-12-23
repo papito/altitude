@@ -28,8 +28,7 @@ class PeopleActionController extends BaseController:
   @cask.get(Urls.Person.tab.path)
   def showPeopleTab(repoId: String)(using request: Request): Response[String] =
     // The shell only; each pane's list comes from `listPeople`
-    val payload = "<!doctype html>" + htmx.html.people()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.people())
 
   /**
    * The people in the comma-separated People `buckets`. Only `triaged=true` shows triaged items, as in the repository view.
@@ -51,8 +50,7 @@ class PeopleActionController extends BaseController:
     if !Const.PeoplePane.ALL.contains(pane) then return unknownPane(pane)
 
     val listed = App.altitude.service.person.getListedInBuckets(requested, showTriaged = triaged.contains(true))
-    val payload = "<!doctype html>" + htmx.html.people_list(listed = listed, pane = pane)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.people_list(listed = listed, pane = pane))
 
   private def unknownPane(pane: String): Response[String] = textError(s"Unknown People pane: $pane", 400)
 
@@ -66,8 +64,7 @@ class PeopleActionController extends BaseController:
   def listAssignablePeople(repoId: String, faceId: Option[String] = None)(using request: Request): Response[String] =
     answering {
       val assignable = App.altitude.service.person.assignablePeople(faceId)
-      val payload = "<!doctype html>" + htmx.html.assignable_people(people = assignable.others, suggested = assignable.suggested)
-      cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+      htmlResponse(htmx.html.assignable_people(people = assignable.others, suggested = assignable.suggested))
     }
 
   /** A person's results title, read again after a Face correction because its Hide and Discard buttons depend on the count */
@@ -76,8 +73,7 @@ class PeopleActionController extends BaseController:
   def showPersonTitle(repoId: String, personId: String)(using request: Request): Response[String] =
     answering {
       val person: Person = App.altitude.service.person.getById(personId)
-      val payload = "<!doctype html>" + htmx.html.person_inner(person = person)
-      cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+      htmlResponse(htmx.html.person_inner(person = person))
     }
 
   /** The Faces a cover can be chosen from, best first, leaving out those on an asset in the Trash */
@@ -121,8 +117,7 @@ class PeopleActionController extends BaseController:
 
     answering {
       val person: Person = App.altitude.service.person.getLiveInRepository(personId)
-      val payload = "<!doctype html>" + htmx.html.rename_person_dialog(person, C.UI.RENAME_PERSON_DIALOG_TITLE, pane)
-      cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+      htmlResponse(htmx.html.rename_person_dialog(person, C.UI.RENAME_PERSON_DIALOG_TITLE, pane))
     }
 
   /** A refused name answers the form again, with its error or the offer to merge into the Person holding the name */

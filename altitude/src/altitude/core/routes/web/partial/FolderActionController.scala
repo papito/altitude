@@ -76,8 +76,7 @@ class FolderActionController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Folder.tab.path)
   def showFoldersTab(repoId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.folders()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.folders())
 
   /**
    * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is

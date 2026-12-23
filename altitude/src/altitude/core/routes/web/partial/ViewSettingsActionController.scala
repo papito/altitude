@@ -12,7 +12,6 @@ class ViewSettingsActionController extends BaseController:
   @requireLogin()
   @cask.get(f"/$prefix/r/:repoId/dialogs/view-settings")
   def showViewSettingsDialog(repoId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.view_settings_dialog()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.view_settings_dialog())
 
   initialize()

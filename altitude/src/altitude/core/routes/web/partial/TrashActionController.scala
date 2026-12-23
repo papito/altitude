@@ -20,7 +20,6 @@ class TrashActionController extends BaseController:
     App.altitude.service.library.purgeRecycleBin()
 
     // The purge queue deletes the files in the background, so the answer is a message rather than a reloaded trash
-    val payload = "<!doctype html>" + htmx.html.trashbin_purged()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.trashbin_purged())
 
   initialize()
