@@ -7,91 +7,119 @@
   /* The view band's top edge (pages/index.css) */
   anchor-name: --results-toolbar;
   padding: var(--space-6) var(--space-8);
-  /* Three groups in a wrapping row. The lead (the total, the batch ops) and the trail (the trash view's Purge) grow from
-     the same zero basis, so they split what the controls leave evenly and the controls sit at the bar's center whatever
-     the sides hold. Neither side shrinks below its content, so the batch ops push the controls right, and once the lead
-     and the controls no longer fit one row the controls and the trail wrap. A lead that no longer fits a row by itself
-     wraps the batch ops under the total, and batch ops wider than the row wrap in turn (includes/batch_ops.css) */
+  /* The lead takes what the controls leave. Once the two no longer fit one row the controls wrap under it, still at the
+     right edge */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6) var(--space-9);
-  /* A lead alone on its row reaches past the bar's side padding with nothing but its margin (below) */
-  overflow-x: clip;
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
 }
 
-/* At least as wide as its content, up to the bar: `min-width: auto` would let it wrap while the controls still could */
-#searchControl .lead {
+/* The lead holds the total, then the actions on the center of what is left. Each is at least as wide as its content, up
+   to the bar: `min-width: auto` would let it wrap while the controls still could */
+#searchControl :is(.lead, .action-groups) {
   flex: 1 1 0;
   min-width: fit-content;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  row-gap: var(--space-6);
-  margin-right: calc(-1 * var(--space-9));
+  gap: var(--space-6) var(--space-9);
 }
 
-/* Each side group reaches over the gap beside the controls and what it holds keeps clear of it, so a group with nothing in it
-   takes no room: an empty trail would otherwise take a row of its own once the lead, the controls and two gaps did not fit one.
-   Both do, or the controls would stand half a gap off the center */
-#searchControl .lead > * {
-  margin-right: var(--space-9);
+#searchControl .action-groups {
+  justify-content: center;
 }
 
 #searchControl .controls {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-9);
+  gap: var(--space-6);
 }
 
-#searchControl .trail {
-  flex: 1 1 0;
+/* `hidden` keeps the group away until one of its buttons shows */
+#searchControl .triage-actions:not([hidden]) {
   display: flex;
-  justify-content: flex-end;
-  margin-left: calc(-1 * var(--space-9));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
 }
 
-#searchControl .trail > * {
+/* The line between the Triage actions and the Batch ops, in the middle of the space between them. It hangs outside the
+   Batch ops' box, whose left edge places their copy in the footer (includes/batch_ops.css) */
+#searchControl .triage-actions:not([hidden]) + .batch-ops {
+  position: relative;
   margin-left: var(--space-9);
+}
+
+#searchControl .triage-actions:not([hidden]) + .batch-ops::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(-1 * var(--space-9));
+  border-left: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+}
+
+/* Both solid, or the outlined one looks shorter. `.small` would replace their fills */
+#sortOutOfTriage {
+  --button-fill: var(--success-color);
+  color: var(--theme-on-primary);
+}
+
+#curateSequences {
+  --button-fill: var(--theme-accent);
+}
+
+#searchControl .triage-actions .action-button {
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+/* THE NARROW PANE. The body lists what the toolbar gives up (js/search-results/toolbar-steps.js). Hidden words stay in the
+   buttons' names, hidden as `.visually-hidden` hides them */
+body[data-toolbar-shrunk~="controls"] #searchControl .controls :is(.choice-menu-ctrl, .dialog-trigger-ctrl) > .action-button > :not(:first-child),
+body[data-toolbar-shrunk~="batch-ops"] .batch-ops .label,
+body[data-toolbar-shrunk~="lead"] #searchControl :is(.total, .triage-actions) .label,
+body[data-toolbar-shrunk~="lead"] #searchControl .total strong {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+body:not([data-toolbar-shrunk~="batch-ops"]) .batch-ops .short,
+body:not([data-toolbar-shrunk~="lead"]) #searchControl :is(.total, .triage-actions) .short {
+  display: none;
+}
+
+body[data-toolbar-shrunk~="controls"] #searchControl .controls,
+body[data-toolbar-shrunk~="batch-ops"] :is(.batch-ops, .batch-ops > .actions),
+body[data-toolbar-shrunk~="lead"] #searchControl .triage-actions {
+  column-gap: var(--space-5);
+}
+
+body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops {
+  margin-left: 0;
+}
+
+body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::before {
+  display: none;
 }
 
 /* Triage's row sticks under the toolbar, at the title's and the toolbar's heights together (--results-toolbar-bottom,
    js/search-results/sticky-offsets.js): below the toolbar in the stack, above the grid and its group headers. As the
    toolbar does, it paints the pane's background and takes padding at its sides, not a margin, so the grid does not show
-   through. What it holds sits on its center, the scale's largest step apart: the button that moves assets out of
-   Triage, then the summary and Curate All, or the Triage-only notice. The summary and the notice wrap their text and
-   the buttons keep their own width; a pane too narrow for them side by side wraps the row, the toolbar's gap between
-   its lines. The transparent top border keeps the height of the row's line */
+   through. The Triage summary or the Triage-only notice sits on its center */
 #triageRow {
   position: sticky;
   top: var(--results-toolbar-bottom, 0);
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   justify-content: center;
-  align-items: center;
-  gap: var(--space-6) var(--space-9);
   padding: var(--space-6) var(--space-8);
-  border-top: var(--border-hairline) transparent;
   background: linear-gradient(var(--view-tint, transparent), var(--view-tint, transparent)) var(--theme-neutral-2);
-}
-
-/* The line between the toolbar and the row, laid over the row's top border and stopping at the side padding, where the
-   background goes on to the pane's edges. The toolbar's bottom padding is the space above it */
-#searchControl + #triageRow::before {
-  content: '';
-  position: absolute;
-  inset: auto var(--space-8) 100%;
-  border-top: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
-}
-
-/* The row's text takes what its line's buttons leave, up to its own width, so the row stays centered. Its basis is
-   zero, so the row wraps only once the text at its narrowest no longer fits beside the buttons */
-#triageSummary,
-#triageOnlyNotice {
-  flex: 1 1 0;
-  max-width: max-content;
 }
 
 /* The way to more results in the text's own color, as the summary's links: "Show all results (in new tab)" in the notice
@@ -174,27 +202,16 @@
   color: var(--theme-neutral-3);
 }
 
-#curateSequences,
-#sortOutOfTriage {
-  flex: none;
-}
-
-#curateSequences {
-  padding-inline: var(--space-9);
-}
-
-/* The icon's gap, as in the batch ops' buttons */
-#curateSequences span {
-  margin-left: var(--space-5);
-}
-
 #searchControl .total {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   white-space: nowrap;
 }
 
-/* The "Total:" label is an eyebrow before the count; tabular digits keep the count's width steady as assets leave the
-   grid */
-#searchControl .total strong {
+/* The "Total:" and "Triage" labels are eyebrows before what they name; tabular digits keep the count's width steady as
+   assets leave the grid */
+#searchControl :is(.total, .triage-actions) strong {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-wide);
@@ -220,7 +237,7 @@
   margin-left: var(--space-5);
 }
 
-/* Select all with nothing left to select keeps its place, so the batch ops after it do not move as it comes and goes */
+/* Select all with nothing left to select keeps its place, so the actions after it do not move as it comes and goes */
 #searchControl .total .invisible {
   visibility: hidden;
 }

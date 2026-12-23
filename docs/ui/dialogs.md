@@ -268,7 +268,8 @@ focus leaves it and on a scroll or resize. So whatever hides a trigger first clo
 **Rendered by the server** with `includes/menu_ctrl`, the same markup: the menus of account and Watch folder cards, and
 the Batch ops' Move to menu.
 
-- A trigger in words takes no `label`, which would be read in place of them, and ends with a `.menu-caret`.
+- A trigger in words takes no `label`, which would be read in place of them, and ends with a `.menu-caret`. One whose words a
+  narrow pane hides repeats them in its `title`.
 - An action that dispatches an event in place of a request calls `handleActionClick($event)` first. That closes the menu
   and puts the focus on the trigger, where a dialog the event asks for then returns it.
 

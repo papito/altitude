@@ -12,7 +12,7 @@ import { Const } from "../constants.js"
  *             panel's grid layout while the store says map)
  * `target`    / `swap` are the htmx swap for this caller. Results swap in without settling (`settle:0`
  *             restates the global `defaultSettleDelay: 0`): settling would restore the server's
- *             attributes over what Alpine set meanwhile, and Triage's Curate row would hide again
+ *             attributes over what Alpine set meanwhile, and Triage's buttons would hide again
  * `source`    is the element htmx issues the request from, for a caller that must recognise the
  *             response in the lifecycle events (the map panel)
  *

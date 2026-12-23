@@ -166,7 +166,8 @@ import altitude.core.models.Permissions
      *
      * Edge cases:
      *
-     * The trigger is named by the words it shows: it has no label and no title that would be read in their place.
+     * The trigger is named by the words it shows, which a narrow pane hides: its title repeats them, and it has no label that
+     * would be read in their place.
      */
     val repoId = testContext.persistRepository().persistedId
     login()
@@ -194,7 +195,8 @@ import altitude.core.models.Permissions
             val opening = menu.substring(menu.indexOf("<button"), menu.indexOf("</button>"))
             opening should include(s"""id="$trigger"""")
             plain(opening).nonEmpty shouldBe true
-            valuesOf(opening, "aria-label") ++ valuesOf(opening, "title") shouldBe Nil
+            valuesOf(opening, "aria-label") shouldBe Nil
+            valuesOf(opening, "title") shouldBe List(plain(opening).trim)
             panel
           }
           panels.distinct should have size 2

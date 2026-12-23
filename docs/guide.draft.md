@@ -211,7 +211,7 @@ Good to know:
 
 Removing a photo takes two steps, and only the second is final.
 
-1. Select photos and press **Move to Trash**. They move to the **Trash**, at the top.
+1. Select photos and press **Trash**. They move to the **Trash**, at the top.
 2. Open the Trash to see them. Select any you want back and press **Restore**.
 3. To delete for good, select photos there and press **Purge**. **Empty Trash** empties the whole Trash.
 
@@ -231,7 +231,7 @@ Several sections above start with "select some photos". There are three ways:
 - Press **Select all**, beside the total, or Ctrl+A (Cmd+A on a Mac). This selects everything the results hold, the
   photos you have not scrolled to included, and Altitude asks you to confirm before it acts on that many.
 
-Once photos are selected, the buttons for them appear above the grid. **Move to Trash** sends them to the Trash. **Move to…**
+Once photos are selected, the buttons for them appear above the grid. **Trash** sends them to the Trash. **Move to…**
 opens a menu of the places they can go:
 
 - **Folder** shows your folders. Choose one by its name and press **Move**. A click on a folder's icon shows the folders

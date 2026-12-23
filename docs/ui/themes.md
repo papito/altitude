@@ -67,16 +67,15 @@ What each color is for is in **Color tokens**, and the focus ring is in **Keyboa
 - `--theme-neutral-3`, `-4` and `--theme-primary-text` reach 4.5:1 on the page and on `--theme-secondary`. The accent
   and the semantic colors reach it on the page alone: on `--theme-secondary`, warning falls to 3.9:1 in the light theme
   and error to 3.7:1 in the dark one.
-- `--theme-on-primary` reads 3.4:1 on the primary in the dark theme. The solid Curate button is lettered in
-  `--theme-neutral-1`, which reads 5:1 there.
+- `--theme-on-primary` reads 3.4:1 on the primary in the dark theme, where `--theme-neutral-1` reads 5:1.
 
 **Semantic colors** (`--success-color`, `--warning-color`, `--error-color`, `--info-color`) are a status's text, icon
 and edge. Info is a cooler blue than the primary, so that a notice does not read as a selection.
 
 - Text on a semantic fill (`--success-background-color` and its siblings) is `--theme-neutral-4`: in the dark theme a
   color reads about 3:1 on its own fill. One recipe per theme makes the four fills, so that they lie at one lightness.
-- A success, warning or error button has its color as text and edge, on a tint of it at 0.16. Only the action of the
-  **Batch op confirmation** is solid.
+- A success, warning or error button has its color as text and edge, on a tint of it at 0.16. Only the
+  **Batch op confirmation**'s action and Triage's sort button are solid.
 - Text over a picture lies on a ground of its own, such as `--scrim-color`, in `--theme-neutral-4`. A Face highlight's
   name is in `--theme-neutral-1`.
 - In small type on a tint, the words are `--theme-neutral-4` and the edge has the color (`.status-chip`): a color on its
@@ -179,7 +178,7 @@ one transition rule, at the top of `core.css`. A new control joins its selector.
 
 - A button variant declares `--button-fill` and not `background`: one hover rule lightens the fill of them all. `.small`
   comes after the variants and sets a fill of its own, so a small button that must keep its variant's declares it again,
-  as Done in the crop's bar does.
+  as Done in the crop's bar and the two Triage actions do.
 - `.primary`, the accent, is the main action of a dialog, a form or a panel. A destructive one is `.error`. Semantic colors say an
   outcome, not emphasis.
 - A disabled control has neither the hover nor the press look (`:hover:not(:disabled)`). A button is dimmed whole, once:

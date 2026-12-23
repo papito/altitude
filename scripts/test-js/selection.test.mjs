@@ -740,6 +740,18 @@ test("Triage's button and the Selection label show the Exclusions, and the butto
     assert.equal(sortOffered(), "Move all 3 out of Triage")
 })
 
+test("The Triage button counts what it would move: picked assets, or all matches but the Exclusions", () => {
+    const button = sortOutOfTriage()
+    assert.equal(button.countLabel, "1234")
+
+    selection().select("A")
+    assert.equal(button.countLabel, "1")
+
+    selection().selectAll()
+    selection().toggleExclusion("A")
+    assert.equal(button.countLabel, "1233")
+})
+
 test("The Triage button offers only picked assets for Describe results", () => {
     const described = "view=triage&describe=dogs+on+a+beach"
     assert.equal(sortOffered(described), null)

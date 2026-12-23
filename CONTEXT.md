@@ -13,8 +13,9 @@ unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Storage**:
-Where a Library keeps its originals, Previews and face images: This server, or
-an Object store. It is chosen when the Library is created and does not change.
+Where a Library keeps its originals, Previews, edited images and face images:
+This server, or an Object store. It is chosen when the Library is created and
+does not change.
 An External asset's original is not in it: only what the app derives from it
 is.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
@@ -24,6 +25,13 @@ An S3-compatible service that the server's operator has set up and named, on
 which a Library can keep its files instead of on the server's own disk.
 _Avoid_: Bucket (a People bucket is something else), S3, Cloud storage, Remote
 storage.
+
+**Unreachable**:
+The state of a Library whose Object store does not answer, refuses the server,
+or is not the one that has the Library's files. Its names, folders and searches
+still work, but no file of it can be shown, added or deleted until it is
+reachable again. Nothing is lost.
+_Avoid_: Unavailable (an External folder's state), Offline, Blocked, Down.
 
 **Data directory**:
 The one directory on the server that holds its database, the files of every
@@ -717,8 +725,7 @@ _Avoid_: Warnings, Issues row, Status.
 The sentence above Triage's results, while they are all of Triage, stating
 how many assets are in triage and, for each Triage to-do in its order, how
 many of them have it; each of those counts above zero shows its Triage
-subset. It follows the button that sorts in the row they share, which with
-nothing selected offers all of Triage.
+subset.
 _Avoid_: Banner, Callout, Tally, Info message.
 
 **Triage-only notice**:
@@ -727,10 +734,8 @@ are narrowed (by a folder, a Person, a Location, a Triage subset, Search text,
 the advanced search's filters or a map area), saying they are only the
 triaged assets, with a link to the same search in Browse, triaged items shown,
 in a new tab, which keeps showing them without changing the remembered choice.
-The button that sorts precedes it in the same row, and with nothing selected
-offers what the narrowed results hold. Narrowed results that find nothing on
-the grid show the Empty state instead, with no row and no button, as they do
-as soon as everything they held is sorted.
+Narrowed results that find nothing on the grid show the Empty state instead,
+as they do as soon as everything they held is sorted.
 _Avoid_: Banner, Filter warning.
 
 **Empty state**:

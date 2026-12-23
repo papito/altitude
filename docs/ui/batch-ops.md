@@ -63,7 +63,7 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 | Move, by the Move to menu's Folder | **Move to folder dialog** | The same dialog over the search, which is then the confirmation too |
 | Add to album, Add to location, by a drop | Runs at once | The add's dialog, with the target chosen (**The add dialogs**) |
 | The same, by the Move to menu | The add's dialog | The add's dialog |
-| Move to Trash (the button, a drop on the Trash), the two removals | Runs at once | **Batch op confirmation** |
+| Move to Trash (the Trash button, a drop on the Trash), the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore, in the Trash | **Batch op confirmation** | **Batch op confirmation** |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
 | Curate Selected, in Triage, for two assets or more | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered: Curation takes IDs |

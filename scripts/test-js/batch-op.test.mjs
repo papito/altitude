@@ -486,7 +486,7 @@ const EXTERNAL = { isExternal: "true" }
 const taking = [
     [
         "move to Trash",
-        "The Move to Trash button",
+        "The Trash button",
         () => app.dispatch(events.batchAssetsRecycled),
     ],
     [

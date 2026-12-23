@@ -12,48 +12,48 @@
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
+    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 selected except 3" *@
+    <span class="selected-count" :title="$store.selectedAssets.label"><span class="label" x-text="$store.selectedAssets.label"></span><span class="short" aria-hidden="true" x-text="$store.selectedAssets.countLabel"></span></span>
+    <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
             @if(organizes) {
             @* A pick closes the menu, which puts the focus on its trigger, before it asks for the dialog: closed again, the dialog
                returns the focus to the control that had it then *@
-            @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", triggerClass = "action-button success", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i>Move to…<i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+            @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", title = "Move to…", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i><span class="label">Move to…</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)">Album</button>
             }
             }
             @if(RequestContext.recyclesIn(view)) {
-            <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRecycled)"><i class="fas fa-trash"></i>Move to Trash</button>
+            <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRecycled)" title="Trash"><i class="fas fa-trash" aria-hidden="true"></i><span class="label">Trash</span></button>
             }
             @if(organizes) {
             @* Takes the Selection out of the viewed album; the assets themselves are untouched *@
             <template x-if="$store.searchParams.shownAlbumId()">
-                <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromAlbum)"><i class="fas fa-minus-circle"></i>Remove from album</button>
+                <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromAlbum)" title="Remove from album"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from album</span></button>
             </template>
             @* Only while one Location is viewed, not an advanced search's several *@
             <template x-if="$store.searchParams.shownLocationId()">
-                <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)"><i class="fas fa-minus-circle"></i>Remove from location</button>
+                <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)" title="Remove from location"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from location</span></button>
             </template>
             }
             @if(view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
             @* For two picked assets or more. After Select all none is picked, so `size` is 0 and it is hidden: Curation takes its
                assets by their IDs *@
-            <button type="button" class="action-button curate" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)"><i class="fas fa-check-double"></i>Curate Selected</button>
+            <button type="button" class="action-button forward" x-show="$store.selectedAssets.size > 1" data-max-selection="@{Const.Curation.MAX_SELECTION}" @@click="$dispatch(window.Const.events.batchCurateRequested)" title="Curate Selected"><i class="fas fa-check-double" aria-hidden="true"></i><span class="label">Curate Selected</span></button>
             }
         </div>
     </template>
     <template x-if="$store.currentView.isTrashBinView()">
         <div class="actions">
             @if(RequestContext.holds(Permission.Purge)) {
-            <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsPurged)"><i class="fas fa-fire"></i>Purge</button>
+            <button type="button" class="action-button warning" @@click="$dispatch(window.Const.events.batchAssetsPurged)" title="Purge"><i class="fas fa-fire" aria-hidden="true"></i><span class="label">Purge</span></button>
             }
             @if(RequestContext.restores) {
-            <button type="button" class="action-button success" @@click="$dispatch(window.Const.events.batchAssetsRestored)"><i class="fas fa-undo"></i>Restore</button>
+            <button type="button" class="action-button success" @@click="$dispatch(window.Const.events.batchAssetsRestored)" title="Restore"><i class="fas fa-undo" aria-hidden="true"></i><span class="label">Restore</span></button>
             }
         </div>
     </template>
-    @* "12 selected", or after Select all "All 1234 selected" and "All 1234 but 3 selected" *@
-    <span class="selected-count" x-text="$store.selectedAssets.label"></span>
-    <button type="button" class="action-button deselect" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
 </div>
