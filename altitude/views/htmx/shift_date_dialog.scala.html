@@ -1,0 +1,64 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.models.DatesToShift
+@import altitude.core.util.BatchOp
+@import altitude.core.util.Util
+@import java.time.temporal.ChronoUnit
+@import play.twirl.api.StringInterpolation
+
+@* The dialog of a date shift, of picked assets or of everything a search matches but its Exclusions, which `assets` and
+   `exceptIds` say as in htmx/batch_confirm_dialog; its attributes for the request are explained there too. Its field opens on
+   the earliest capture date, to the minute, and the amount the user changes it by is the shift. js/fragments/shift-date.js
+   shows that amount and enables OK once it is not zero. The date it opened on is submitted too, so the shift applied is the
+   one shown, even if the earliest date has changed by then. *@
+@(dates: DatesToShift, assets: Seq[(String, String)], exceptIds: Set[String])
+
+@skipped = @{ if (dates.undated > 0) s"Altitude will skip ${Util.counted(dates.undated, "asset")} with no created date." else "" }
+
+<form action="#"
+      id="shiftDate"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.SHIFT_DATE_DIALOG_TITLE }"
+      data-app-dialog-kind="shift-date"
+      data-app-dialog-autofocus-selector="#field-@{ Api.Field.SHIFT_TO }"
+      data-app-success-event="BATCH_OP_DONE_EVENT"
+      data-app-success-detail='@{ ujson.Obj(Api.Field.OP -> BatchOp.ShiftDate.apiValue) }'
+      @if(dates.dated + dates.undated == 0) {data-app-dialog-search-again="true"}
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{ BatchOp.ShiftDate.submitUrl() }"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        @dates.earliest.map(_.truncatedTo(ChronoUnit.MINUTES)).map { from =>
+        <div>
+            <label for="field-@{ Api.Field.SHIFT_TO }">@if(dates.dated == 1) {Created date} else {Earliest created date}</label>
+            <input type="datetime-local" id="field-@{ Api.Field.SHIFT_TO }" name="@{ Api.Field.SHIFT_TO }" value="@from" max="9999-12-31T23:59">
+        </div>
+        <div>
+            <label for="shiftAmount">Shift</label>
+            <output id="shiftAmount"></output>
+        </div>
+        <input type="hidden" name="@{ Api.Field.SHIFT_FROM }" value="@from">
+        @includes.html.batch_assets(
+          dates.dated,
+          one = html"$skipped",
+          many = html"Shifts all <strong>${dates.dated} assets</strong> by the same amount. $skipped",
+          assets,
+          exceptIds)
+        }
+        @if(dates.earliest.isEmpty) {
+        <p>@{ dates.undated match {
+          case 0 => "There is nothing to shift."
+          case 1 => "This asset has no created date."
+          case _ => "None of the selected assets have a created date."
+        } }</p>
+        }
+    </div>
+    @if(dates.earliest.nonEmpty) {
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">OK</button>}
+    }
+</form>
