@@ -1575,13 +1575,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: auto;
 }
 
-/* Successes and warnings: bottom left, over the footer, growing upward. While the general modal is open they keep to the room
-   on the left of its box, which is centered, so that a message after an action in a dialog that stays open, as the History
-   dialog does, hides none of it; down to --snackbar-min-width, at which they lie over its edge. Its box is an anchor only
-   while it is displayed: with no anchor, as in a browser without anchor-size(), the max-width is none */
+/* Successes and warnings: bottom left, growing upward, above the main page's footer and at that height on every page.
+   While the general modal is open they keep to the left of its centered box, to hide none of a dialog that stays open after
+   an action; down to --snackbar-min-width, at which they lie over its edge. With no box displayed, or in a browser without
+   anchor-size(), the max-width is none */
 #snackbarNotices {
     left: var(--viewport-gap);
-    bottom: var(--viewport-gap);
+    bottom: calc(var(--footer-height) + var(--space-3));
     max-width: max(var(--snackbar-min-width), (100% - anchor-size(--general-modal-box width)) / 2 - 2 * var(--viewport-gap));
 }
 

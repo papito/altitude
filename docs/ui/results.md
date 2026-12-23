@@ -163,7 +163,8 @@ fractional height counts rounded down, or the grid shows in a gap above the head
 - **Select all** stands for the whole search the total counts, on the map too, and never for the area of an open
   crowded-pin panel. Over a description there is none.
 - What comes and goes in front of the Batch ops hides in its place (`.invisible`), never by `x-show`. The Batch ops
-  after it would jump, and so would their copy in the footer, which is anchored to them.
+  after it would jump, and so would their copy in the footer where it is aligned with them (**Batch ops**,
+  `docs/ui/batch-ops.md`).
 
 ### Triage's row
 
