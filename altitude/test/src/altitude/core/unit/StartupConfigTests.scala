@@ -8,6 +8,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.typesafe.config.ConfigException
 import com.typesafe.config.ConfigFactory
 import java.io.File
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import org.apache.commons.io.FileUtils
@@ -21,12 +22,13 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
+import altitude.core.service.filestore.ObjectStore
 import altitude.core.util.ImportParallelism
 
 /**
  * The config a dev or prod start reads (`Altitude.loadConfig`: the `ALTITUDE_` variables over the config file over
- * `reference.conf`) and what the start makes of it before anything opens: the Data directory, the PostgreSQL password, and the
- * disk SQLite is on. No test reads the process's own environment: each passes the variables it means.
+ * `reference.conf`) and what the start makes of it before anything opens: the Data directory, the PostgreSQL password, the Object
+ * stores, and the disk SQLite is on. No test reads the process's own environment: each passes the variables it means.
  */
 @DoNotDiscover class StartupConfigTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -42,6 +44,26 @@ import altitude.core.util.ImportParallelism
   }
 
   private def write(file: Path, text: String): Path = Files.writeString(file, text)
+
+  private val ACCESS_KEY = "AKIAEXAMPLE"
+  private val SECRET_KEY = "wJalrEXAMPLEKEY"
+
+  /** The keys of an Object store that can work, each with its value as the config file has it */
+  private val WORKING = Map(
+    "endpoint" -> "\"https://s3.example.com\"",
+    "region" -> "eu-central-1",
+    "bucket" -> "my-photos",
+    "access_key" -> ACCESS_KEY,
+    "secret_key" -> SECRET_KEY
+  )
+
+  /** An Object store as the config file has it */
+  private def objectStore(name: String, keys: Map[String, String]): String =
+    keys.map((key, value) => s"  $key = $value").mkString(s"${Const.Conf.OBJECT_STORES}.$name {\n", "\n", "\n}\n")
+
+  /** The messages of the failure and of its causes: what a failed start logs of it */
+  private def messagesOf(failure: Throwable): String =
+    Iterator.iterate(failure)(_.getCause).takeWhile(_ != null).map(_.getMessage).mkString("\n")
 
   /** The WARN messages `ImportParallelism` logs while the block runs */
   private def parallelismWarnings(block: => Unit): Seq[String] = {
@@ -341,18 +363,139 @@ import altitude.core.util.ImportParallelism
     /**
      * Setup:
      *
-     * An `application.conf` in the jar's folder that is not HOCON.
+     * An `application.conf` in the jar's folder that is not HOCON, and one with a substitution that no variable sets.
      *
      * Assertions:
      *
-     * Loading the config throws a parse error naming the file, rather than running on the defaults.
+     * Loading the config throws, naming the file, rather than running on the defaults.
+     *
+     * Edge cases:
+     *
+     * A secret key whose `=` was forgotten is not quoted in the failure, which is logged.
      */
     withRoot {
       root =>
-        val file = write(root.resolve("application.conf"), "server.port=[")
+        val file = root.resolve("application.conf")
+        Seq("server.port=[", s"secret_key $SECRET_KEY\nserver.port=1", "server.host=${ALTITUDE_UNSET}").foreach {
+          text =>
+            withClue(s"[$text]: ") {
+              write(file, text)
+              val failure = the[ConfigException] thrownBy Altitude.loadConfig(PROD, noVariables, root.toString)
+              failure.getMessage should include(file.getFileName.toString)
+              messagesOf(failure) shouldNot include(SECRET_KEY)
+            }
+        }
+    }
+  }
 
-        val failure = the[ConfigException] thrownBy Altitude.loadConfig(PROD, noVariables, root.toString)
-        failure.getMessage should include(file.getFileName.toString)
+  test("Object stores are read from the config file") {
+
+    /**
+     * Setup:
+     *
+     * A config file with three Object stores: one at an endpoint, whose keys are substitutions of two `ALTITUDE_` variables; one
+     * at AWS, with no endpoint, under a name with a space and accents; and one with the endpoint and the bucket of the first,
+     * which turns path-style off.
+     *
+     * Assertions:
+     *
+     * Each is found by its name and has the values of the file, and the keys are the variables'. Path-style is on where there is
+     * an endpoint, unless the file says otherwise, and off for AWS.
+     *
+     * Edge cases:
+     *
+     * With no config file there is no Object store.
+     */
+    withRoot {
+      root =>
+        write(
+          root.resolve("application.conf"),
+          objectStore("archive", WORKING + ("access_key" -> "${ALTITUDE_A}") + ("secret_key" -> "${?ALTITUDE_S}")) +
+            objectStore("\"Été 2\"", WORKING - "endpoint") +
+            objectStore("second", WORKING + ("path_style" -> "false"))
+        )
+        val variables = Map("ALTITUDE_A" -> "key of a variable", "ALTITUDE_S" -> "secret of a variable")
+        val stores = ObjectStore.allOf(Altitude.loadConfig(PROD, variables, root.toString))
+
+        stores.keySet shouldBe Set("archive", "Été 2", "second")
+        val archive = stores("archive")
+        archive.name shouldBe "archive"
+        archive.endpoint shouldBe Some(URI.create("https://s3.example.com"))
+        archive.region shouldBe "eu-central-1"
+        archive.bucket shouldBe "my-photos"
+        archive.accessKey shouldBe "key of a variable"
+        archive.secretKey shouldBe "secret of a variable"
+        archive.isPathStyle shouldBe true
+
+        stores("Été 2").endpoint shouldBe None
+        stores("Été 2").isPathStyle shouldBe false
+        stores("Été 2").secretKey shouldBe SECRET_KEY
+        stores("second").isPathStyle shouldBe false
+    }
+
+    withRoot(root => ObjectStore.allOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe empty)
+  }
+
+  test("An Object store that cannot work stops startup and names its key") {
+
+    /**
+     * Setup:
+     *
+     * Config files whose Object stores are each wrong in one way: a value that is missing, empty or a substitution of an unset
+     * variable, one of the wrong type, an endpoint that is no web address, an unknown key, a name that is not allowed, two names
+     * that differ in case alone, and a section or an entry that is none.
+     *
+     * Assertions:
+     *
+     * Reading the Object stores throws, and the message has the full key of all that is wrong. No secret key or access key is in
+     * it, or in the failure behind it.
+     *
+     * Edge cases:
+     *
+     * Loading the config alone passes: `make clear-db` does so with no variable.
+     */
+    val section = Const.Conf.OBJECT_STORES
+    def archive(keys: (String, String)*) = objectStore("archive", WORKING ++ keys)
+
+    val refused: Seq[(String, Seq[String])] = Seq(
+      objectStore("archive", WORKING - "region" - "bucket") -> Seq("archive.region", "archive.bucket"),
+      archive("bucket" -> "\" \"") -> Seq("archive.bucket"),
+      archive("endpoint" -> "\"\"") -> Seq("archive.endpoint"),
+      archive("access_key" -> "${ALTITUDE_UNSET}") -> Seq("archive.access_key"),
+      archive("secret_key" -> "${?ALTITUDE_UNSET}") -> Seq("archive.secret_key"),
+      archive("endpoint" -> "${ALTITUDE_UNSET}") -> Seq("archive.endpoint"),
+      archive("path_style" -> "${ALTITUDE_UNSET}") -> Seq("archive.path_style"),
+      archive("region" -> "[eu]") -> Seq("archive.region"),
+      archive("secret_key" -> s"{ a = $SECRET_KEY }") -> Seq("archive.secret_key"),
+      archive("path_style" -> SECRET_KEY) -> Seq("archive.path_style"),
+      archive("endpoint" -> "s3.example.com") -> Seq("archive.endpoint"),
+      archive("endpoint" -> "\"ftp://s3.example.com\"") -> Seq("archive.endpoint"),
+      archive("endpoint" -> s"\"https://me:$SECRET_KEY@s3.example.com\"") -> Seq("archive.endpoint"),
+      archive("regoin" -> "eu") -> Seq("archive.regoin"),
+      objectStore("s3.example", WORKING) -> Seq("s3.example", "s3.region"),
+      objectStore("\"s3.example\"", WORKING) -> Seq("\"s3.example\""),
+      objectStore("\"\"", WORKING) -> Seq("\"\""),
+      objectStore("\"archive \"", WORKING) -> Seq("\"archive \""),
+      objectStore("archive", WORKING) + objectStore("Archive", WORKING) -> Seq("archive", "Archive"),
+      s"$section.archive = $SECRET_KEY" -> Seq("archive"),
+      s"$section.archive = $${ALTITUDE_UNSET} { secret_key = $SECRET_KEY }" -> Seq("archive"),
+      s"$section = $${ALTITUDE_UNSET} { archive { secret_key = $SECRET_KEY } }" -> Seq(""),
+      s"$section = $SECRET_KEY" -> Seq("")
+    )
+
+    refused.foreach {
+      (text, keys) =>
+        withClue(s"[$text]: ") {
+          withRoot {
+            root =>
+              write(root.resolve("application.conf"), text)
+              val config = Altitude.loadConfig(PROD, noVariables, root.toString)
+
+              val failure = the[Exception] thrownBy ObjectStore.allOf(config)
+              keys.foreach(key => failure.getMessage should include(s"$section.$key".stripSuffix(".")))
+              messagesOf(failure) shouldNot (include(SECRET_KEY).or(include(ACCESS_KEY)))
+          }
+        }
     }
   }
 

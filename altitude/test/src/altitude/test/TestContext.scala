@@ -257,6 +257,30 @@ class TestContext(val testApp: Altitude) {
     persistedRepo
   }
 
+  /**
+   * Rewrites where the Library keeps its files, as nothing in the app does, and answers the Library as it is then, for the test
+   * to switch to. `config` is the JSON of its `file_store_config`. Files that it has already stay where they are.
+   */
+  def setStorage(repository: Repository, storeType: String, config: String): Repository = {
+    val json = if (testApp.dataSourceType == C.DbEngineName.POSTGRES) "CAST(? AS jsonb)" else "?"
+    testApp.txManager.withTransaction {
+      new QueryRunner().update(
+        RequestContext.getConn,
+        s"UPDATE repository SET file_store_type = ?, file_store_config = $json WHERE id = ?",
+        storeType,
+        config,
+        repository.persistedId): Unit
+    }
+    testApp.clearState()
+    val changed = testApp.service.repository.getById(repository.persistedId)
+    repositories = repositories.map(library => if (library.id == changed.id) changed else library)
+    changed
+  }
+
+  /** [[setStorage]] to an Object store that the test instance was built with (`TestAltitudeApp.build`) */
+  def keepOnObjectStore(repository: Repository, name: String): Repository =
+    setStorage(repository, C.StorageEngineName.S3, ujson.write(ujson.Obj(FieldConst.Repository.OBJECT_STORE -> name)))
+
   /** Gives a User or a Guest access to the Library with `permissions` (none for a Guest, who holds none) */
   def grant(account: User, repository: Repository, permissions: Permissions = Permissions.all): Unit =
     testApp.service.repository.setGrant(account.persistedId, repository.persistedId, permissions)
@@ -438,18 +462,19 @@ class TestContext(val testApp: Altitude) {
     testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
 
   /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
-  def storedFile(assetId: String): Path = storeDirectory(C.DataStore.FILES).resolve(assetId.take(2)).resolve(assetId)
+  def storedFile(assetId: String): Path = onDisk(storedName(C.DataStore.FILES, assetId))
 
   /** [[storedFile]] of a version of the asset's images */
-  def storedImage(assetId: String, image: AssetImage): Path =
-    storeDirectory(image.kind).resolve(assetId.take(2)).resolve(assetId + image.suffix)
+  def storedImage(assetId: String, image: AssetImage): Path = onDisk(storedName(image.kind, assetId, image.suffix))
 
   /** [[storedFile]] of one of the four images of a Face */
-  def storedFaceImage(faceId: String): Path =
-    storeDirectory(C.DataStore.FACES).resolve(faceId.take(2)).resolve(s"$faceId-detected.png")
+  def storedFaceImage(faceId: String): Path = onDisk(storedName(C.DataStore.FACES, faceId, "-detected.png"))
 
-  private def storeDirectory(kind: String): Path =
-    Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, kind)
+  /** What a file of the context repository is called in every kind of store */
+  def storedName(kind: String, id: String, suffix: String = ""): String =
+    s"${RequestContext.getRepository.persistedId}/$kind/${id.take(2)}/$id$suffix"
+
+  private def onDisk(name: String): Path = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, name)
 
   /**
    * Every version of the asset's images that the store of the context repository has, and what a write has left: each as its kind
@@ -499,7 +524,7 @@ class TestContext(val testApp: Altitude) {
 
   /** Every file that the store has of the Faces of the context repository */
   def faceFiles: List[Path] = {
-    val faces = storeDirectory(C.DataStore.FACES)
+    val faces = onDisk(s"${RequestContext.getRepository.persistedId}/${C.DataStore.FACES}")
     if (!Files.exists(faces)) Nil
     else Using.resource(Files.walk(faces))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList.sorted)
   }
@@ -761,7 +786,7 @@ class TestContext(val testApp: Altitude) {
       asset,
       person
     )
-    if (withFiles) testApp.service.fileStore.addFace(face, randomFaceImages(generateRandomImagBytesGray()))
+    if (withFiles) testApp.service.fileStore.addFaces(List((face, randomFaceImages(generateRandomImagBytesGray()))))
     face
   }
 
@@ -801,7 +826,7 @@ class TestContext(val testApp: Altitude) {
           )
 
           val persistedFace = testApp.service.person.addFace(face, asset, person)
-          testApp.service.fileStore.addFace(persistedFace, randomFaceImages(randomGrImage))
+          testApp.service.fileStore.addFaces(List((persistedFace, randomFaceImages(randomGrImage))))
       }
     }
   }

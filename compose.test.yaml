@@ -1,5 +1,6 @@
-# The test database, which the PostgreSQL suites reach on port 5433. Every make target that runs them starts it
-# (`make test-db`); `make db` starts it with compose.dev.yaml's.
+# What the tests run against: PostgreSQL on port 5433, and Garage, an S3-compatible Object store, on port 13900. Every make
+# target that needs one starts it (`make test-db` both, `make test-garage` Garage alone); `make db` starts both with
+# compose.dev.yaml's.
 
 # The same project as compose.dev.yaml: see the comment there.
 name: altitude
@@ -23,6 +24,45 @@ services:
       interval: 10s
       start_period: 30s
       start_interval: 1s
+
+  altitude_core_garage_test:
+    image: dxflrs/garage:v2.6.0
+    # Garage itself makes the one-node cluster, the access key and the bucket, from the variables below
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    ports:
+      - "127.0.0.1:13900:3900"
+    networks:
+      - db
+    # TestObjectStore has the same port, region, bucket and keys
+    environment:
+      - GARAGE_DEFAULT_BUCKET=altitude-test
+      - GARAGE_DEFAULT_ACCESS_KEY=GK616c7469747564652d746573
+      - GARAGE_DEFAULT_SECRET_KEY=616c7469747564652d746573742d6f626a6563742d73746f72652d6b65792121
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    container_name: altitude-core-garage-test
+    healthcheck:
+      test: ["CMD", "/garage", "bucket", "info", "altitude-test"]
+      interval: 10s
+      start_period: 30s
+      start_interval: 1s
+
+# Inline, not a file to mount: the container outlives the worktree that started it
+configs:
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      replication_factor = 1
+
+      rpc_bind_addr = "[::]:3901"
+      rpc_secret = "616c7469747564652d746573742d6761726167652d7270632d7365637265742e"
+
+      [s3_api]
+      api_bind_addr = "[::]:3900"
+      s3_region = "garage"
+
 networks:
   db:
     driver: bridge

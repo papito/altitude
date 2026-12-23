@@ -85,6 +85,9 @@ test-focused-unit:
 test-focused-controllers:
 	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *ControllerSuiteBundle -- -n focused -oD
 
+test-focused-object-store: test-garage
+	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *ObjectStoreSuiteBundle -- -n focused -oD
+
 test-psql: test-db
 	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *PostgresSuiteBundle --show-output -- $(SKIP_SLOW)
 
@@ -97,23 +100,31 @@ test-unit:
 test-controllers:
 	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ControllerSuiteBundle --show-output -- $(SKIP_SLOW)
 
+# Against Garage, unless ALTITUDE_TEST_OBJECT_STORE_* name another Object store (TestObjectStore)
+test-object-store: test-garage
+	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ObjectStoreSuiteBundle --show-output -- $(SKIP_SLOW)
+
 # The client modules' tests, under Node's built-in runner with no dependencies. Node's own localStorage and sessionStorage
 # are off (a global from Node 25 on), so a module that reads a storage no suite stood in fails here as on any Node
 test-js:
 	node --no-experimental-webstorage --test 'scripts/test-js/*.test.mjs'
 
-# The dev and test databases of a server run from the sources; compose.yaml is Altitude itself under Docker
+# The dev and test databases of a server run from the sources, and the tests' Garage; compose.yaml is Altitude itself
+# under Docker
 db:
 	docker compose -f compose.dev.yaml -f compose.test.yaml up
 
-# The test database the PostgreSQL bundle reaches on port 5433 (compose.test.yaml), started unless it is up already;
-# --wait returns once its health check passes, and fails if it turns unhealthy. The dev container is in the same compose
+# The test database and the Garage of the Object store bundle (compose.test.yaml), started unless they are up already;
+# --wait returns once their health checks pass, and fails if one turns unhealthy. The dev container is in the same compose
 # project but not in this file, so compose would call it an orphan: COMPOSE_IGNORE_ORPHANS keeps that warning out and
 # leaves the container alone.
 test-db:
 	COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.test.yaml up --wait
 
-.PHONY: dist-jars smoke-jar guide-figures docker smoke-docker test-db
+test-garage:
+	COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.test.yaml up --wait altitude_core_garage_test
+
+.PHONY: dist-jars smoke-jar guide-figures docker smoke-docker test-db test-garage
 
 # Builds the image and loads it as altitude:local, for this machine's architecture. DOCKER_PLATFORM=linux/arm64 (or
 # linux/amd64) builds the other one's, which needs QEMU for the image's one RUN:

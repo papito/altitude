@@ -1,6 +1,7 @@
 package altitude.core
 
 import com.typesafe.config.Config
+import com.typesafe.config.ConfigException
 import com.typesafe.config.ConfigFactory
 import com.typesafe.config.ConfigParseOptions
 import com.typesafe.config.ConfigResolveOptions
@@ -68,8 +69,9 @@ import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
+import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
-import altitude.core.service.filestore.FileSystemStoreService
+import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
@@ -80,11 +82,15 @@ import altitude.core.util.OnnxDescribeEmbedder
 import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
-/** The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off. */
+/**
+ * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, and Object stores that
+ * no config file has.
+ */
 class Altitude(
     val dbEngineOverride: Option[String] = None,
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
-    newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_)):
+    newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
+    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   logger.debug(s"Environment is: ${Environment.CURRENT}")
 
@@ -94,10 +100,20 @@ class Altitude(
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
   /** Test config accepts only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment. */
-  private val preConfig: Config = Environment.CURRENT match {
+  private val loadedConfig: Config = Environment.CURRENT match {
     case Environment.Name.TEST => Altitude.testConfig(dbEngineOverride)
     case _ => Altitude.loadConfig()
   }
+
+  final val objectStores: Map[String, ObjectStore] = objectStoresOf(loadedConfig)
+  objectStores.values.foreach {
+    store =>
+      val service = store.endpoint.getOrElse("AWS")
+      logger.info(s"Object store [${store.name}]: bucket [${store.bucket}] at $service, region ${store.region}")
+  }
+
+  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
+  private val preConfig: Config = loadedConfig.withoutPath(Const.Conf.OBJECT_STORES)
 
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
@@ -136,9 +152,6 @@ class Altitude(
 
   /** Whether the session cookie is `Secure` (`server.secure_cookies`); off only for plain HTTP on a LAN or VPN address */
   final val secureCookies: Boolean = config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
-
-  final val fileStoreType: String = config.getString(Const.Conf.DEFAULT_STORAGE_ENGINE)
-  logger.debug(s"File store type: $fileStoreType")
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
@@ -434,10 +447,10 @@ class Altitude(
     val geocoder: GeocoderService = GeocoderService(() => settings.server)
     val video: VideoService = VideoService(() => settings.library)
 
-    val fileStore: FileStoreService = fileStoreType match {
-      case Const.StorageEngineName.FS => FileSystemStoreService(app)
-      case _ => throw NotImplementedError()
-    }
+    val fileStores: FileStores = FileStores(app)
+
+    /** The store of the context's Library; a `StorageException` when its Storage names none */
+    def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
   }
 
   // Sizes the queue buffers and the purge's concurrent deletes, not an import's concurrency (`importParallelism`). Must be set
@@ -489,6 +502,7 @@ class Altitude(
     service.purgePipeline.shutdown()
     // A render cut off, or not yet queued, is queued again at the next startup
     service.editRender.shutdown()
+    service.fileStores.close()
     // A timed-out drain may leave an embedding under way. Closing waits for it and rejects subsequent work.
     sceneEmbedder.close()
     // Waits for a description being embedded; one that arrives later is refused
@@ -515,6 +529,8 @@ class Altitude(
 
 object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  private val MUST_EXIST = ConfigParseOptions.defaults.setAllowMissing(false)
 
   /**
    * An explicitly configured file must exist. When no file was selected explicitly, a missing default file leaves the defaults in
@@ -551,7 +567,6 @@ object Altitude:
       case None => logger.info(s"No config file in $rootPath: the defaults and the environment variables apply")
     }
 
-    val mustExist = ConfigParseOptions.defaults.setAllowMissing(false)
     val ofVariablesAlone = ConfigResolveOptions.defaults.setUseSystemEnvironment(false)
     // Keys of the root, not paths: a variable's name is taken as it is
     val variablesConfig = ConfigValueFactory.fromMap(variables.asJava, "the ALTITUDE_ environment variables").toConfig
@@ -559,19 +574,34 @@ object Altitude:
     // Only the keys whose variable is set. Layered unresolved, a key with no variable would still put an empty object on its
     // path, and so hide a leftover number at `import.parallelism` in the file from `ImportParallelism.configuredCap`.
     val fromVariables = ConfigFactory
-      .parseResources(classOf[Altitude].getClassLoader, "environment.conf", mustExist)
+      .parseResources(classOf[Altitude].getClassLoader, "environment.conf", MUST_EXIST)
       .resolveWith(variablesConfig, ofVariablesAlone)
       .entrySet
       .asScala
       .foldLeft(ConfigFactory.empty)((config, entry) => config.withValue(entry.getKey, entry.getValue))
 
     val layered = fromVariables
-      .withFallback(file.fold(ConfigFactory.empty)(ConfigFactory.parseFile(_, mustExist)))
+      .withFallback(file.fold(ConfigFactory.empty)(parseConfigFile))
       .withFallback(ConfigFactory.defaultReference())
 
     // The variables are the last fallback while the file's substitutions resolve, then leave the config: they are no keys of it
-    val resolved = layered.withFallback(variablesConfig).resolve(ofVariablesAlone)
+    val withVariables = layered.withFallback(variablesConfig)
+    // An unset variable of an Object store is left for `ObjectStore.allOf` to refuse, which names the key. `clearDb` reads none.
+    val lenient = withVariables.resolve(ofVariablesAlone.setAllowUnresolved(true))
+    val resolved =
+      if lenient.withoutPath(Const.Conf.OBJECT_STORES).isResolved then lenient else withVariables.resolve(ofVariablesAlone)
     variables.keys.foldLeft(resolved)((config, name) => config.withoutPath(ConfigUtil.joinPath(name)))
+
+  /** The library's own error can quote the text around it, such as a secret key whose `=` was forgotten: only the line is told. */
+  private def parseConfigFile(file: File): Config =
+    try ConfigFactory.parseFile(file, MUST_EXIST)
+    catch
+      case e: ConfigException.Parse =>
+        throw ConfigException.Parse(
+          e.origin,
+          "The config file has a mistake at or just before this line. Check for a missing =, a bracket or quote that is not closed, " +
+            "and a value with special characters that is not in double quotes"
+        )
 
   /** Reject a blank path because resolving it would make the working directory itself the Data directory, including for `clearDb`. */
   def dataPathOf(config: Config, rootPath: String = Environment.ROOT_PATH): String =

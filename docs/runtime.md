@@ -46,6 +46,12 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
   a Setting (for a machine no Admin tunes), has this trap, and is read through `ImportParallelism.configuredCap` alone.
 - `make clear-db` reads `application-dev.conf` and no variable. It does not clear a dev server that was started with
   `ALTITUDE_DATA_DIR` or an `ALTITUDE_DB_` variable.
+- **Read an Object store from `app.objectStores`, never from `app.config`.** The operator names each one, so its keys
+  have no line in `environment.conf`: the config file takes them from variables of the operator's own, as
+  `${ALTITUDE_…}`. `ObjectStore.allOf` checks them all, and the instance then drops the section from its config, which
+  the actor system also gets and can be set to log.
+- **Never put a refused value of an Object store, or the config library's own parse error, into a message or a log
+  line.** Either can hold a secret key.
 
 **Environment variables.** The lines of `environment.conf` are those that set a key. The others:
 
@@ -106,6 +112,9 @@ Which file a JVM logs by is decided outside the application:
   `logback.xml`. `compose.yaml` passes it with no value.
 - **A new appender in `logback.xml` also joins the logger `altitude.core.LogSettings.unselected`.** Otherwise logback
   warns of it, and one warning makes it print its whole status ahead of the first line of every start.
+- **Keep the client of the Object stores (`org.apache.hc`, `software.amazon.awssdk`) at WARN or above in every
+  configuration**, whatever the level asked for: below it writes the headers of its requests, with the access key and the
+  signature.
 
 What is logged of a request: **Request Lifecycle** (`docs/requests-and-access.md`).
 
@@ -235,7 +244,7 @@ HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what br
 
 1. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
 2. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
-3. The embedders, which those threads ran.
+3. The clients of the Object stores and the embedders, which those threads used.
 4. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.

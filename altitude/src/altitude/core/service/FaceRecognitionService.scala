@@ -159,7 +159,7 @@ class FaceRecognitionService(val app: Altitude):
     val identified = detected.faces.map { case (face, images) => (face.copy(id = Some(BaseDao.genId)), images) }
     val faces = identified.map(_._1)
     try
-      identified.foreach { case (face, images) => app.service.fileStore.addFace(face, images) }
+      app.service.fileStore.addFaces(identified)
       store(faces)
     finally discardImages(assetId, faces)
 

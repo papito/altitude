@@ -22,6 +22,9 @@
     <logger name="org.xnio" level="WARN" />
     <logger name="com.zaxxer.hikari" level="WARN" />
     <logger name="io.undertow" level="INFO" />
+    <!-- The client of the Object stores: below WARN it writes headers with the access key and the signature -->
+    <logger name="org.apache.hc" level="WARN" />
+    <logger name="software.amazon.awssdk" level="WARN" />
     <logger name="org.apache.tika.config.TikaConfig" level="ERROR" />
 
 </configuration>

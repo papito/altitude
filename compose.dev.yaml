@@ -1,4 +1,4 @@
-# The dev database, for a server run from the sources (make run). `make db` starts it with compose.test.yaml's.
+# The dev database, for a server run from the sources (make run). `make db` starts it with what compose.test.yaml holds.
 # Running Altitude itself under Docker is compose.yaml's.
 
 # The project these containers were made under, and so the one compose finds them by: under any other name it would

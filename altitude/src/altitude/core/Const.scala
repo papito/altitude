@@ -9,7 +9,7 @@ object Const:
     val SERVER_PORT = "server.port"
     val SERVER_SECURE_COOKIES = "server.secure_cookies"
     val FS_DATA_DIR = "fs.data.dir"
-    val DEFAULT_STORAGE_ENGINE = "storage.engine.default"
+    val OBJECT_STORES = "storage.object_stores"
     val DB_ENGINE = "db.engine"
     val POSTGRES_USER = "db.postgres.user"
     val POSTGRES_PASSWORD = "db.postgres.password"
@@ -82,6 +82,7 @@ object Const:
 
   object StorageEngineName:
     val FS = "fs"
+    val S3 = "s3"
 
   object Search:
     val DEFAULT_RPP = 50

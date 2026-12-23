@@ -121,7 +121,7 @@ and directory-watcher reports changes in External folders. See `build.mill` for 
 | `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge and edit-render queues, plus the import status and progress feeds |
 | `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
 | `views/`, `static/` | Twirl templates (edit here, never the generated copies under `out/`), JS, CSS |
-| `test/` | Unit, SQLite, PostgreSQL and Controller suites. The root `scripts/test-js/` directory contains the client module tests. |
+| `test/` | Unit, SQLite, PostgreSQL, Controller and Object store suites. The root `scripts/test-js/` directory contains the client module tests. |
 
 ### Other source files
 
@@ -138,12 +138,12 @@ and directory-watcher reports changes in External folders. See `build.mill` for 
 ```sh
 make compile              # always do this after editing
 make watch                # hot-reload dev server on port 8080
-make db                   # dev and test Postgres containers
+make db                   # dev and test Postgres containers, and Garage, the tests' Object store
 make lint                 # run once at the end of a task, before the final tests: eslint --fix, prettier, scalafix, scalafmt
-make test                 # `make test-js`, then all four bundles at once, about 4 minutes (needs Docker)
+make test                 # `make test-js`, then all five bundles at once, about 4 minutes (needs Docker)
 make test-js              # the client modules' tests under Node, seconds
-make test-unit            # one bundle; also test-sqlite, test-controllers and test-psql (the last needs Docker)
-make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers
+make test-unit            # one bundle; also test-sqlite, test-controllers, test-psql and test-object-store (the last two need Docker)
+make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers, -object-store
 make test-with-slow       # NEVER run it unless the user asks for it
 make clear-db             # drops the dev database and its stored files
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder

@@ -21,9 +21,9 @@ object StagingService:
   private val BUFFER_BYTES = 64 * 1024
 
 /**
- * The staging directory, `data/staging`, where a file to import waits until the file store renames it into place or the pipeline
- * drops the asset. It shares the store's filesystem, so that rename is atomic. Staged files are named by a fresh UUID, never by
- * their upload name.
+ * The staging directory, `data/staging`, where a file to import waits until the file store has it or the pipeline drops the
+ * asset. It shares the filesystem of the store on the server's disk, which renames the file into place at once. Staged files are
+ * named by a fresh UUID, never by their upload name.
  */
 class StagingService(app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -63,6 +63,10 @@ class StagingService(app: Altitude):
    * itself, so a path that leads out of it, or into another one through it, is none.
    */
   def holds(path: Path): Boolean = path.toAbsolutePath.normalize.getParent == dir.toAbsolutePath.normalize
+
+  /** A `StorageException` for any other file, as a store takes away the file that it is given */
+  def requireStaged(path: Path): Unit =
+    if !holds(path) then throw StorageException(s"Not a staged file, so not moved into the store: $path")
 
   /** Deletes a staged file; a path outside staging, such as a file already renamed into the store, is left alone */
   def discard(path: Path): Unit =

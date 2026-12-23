@@ -984,8 +984,9 @@ class WatchFolderService(val app: Altitude):
    * the file stays imported, and the next scan has it looked at again ([[recheck]]).
    */
   private def isStored(flown: InFlight, asset: Asset): Boolean =
-    val (store, assetId) = (app.service.fileStore, asset.persistedId)
+    val assetId = asset.persistedId
     try
+      val store = app.service.fileStore
       if store.isOriginal(assetId, flown.file.path) then
         logger.warn(
           s"${flown.file.path} is the stored file of asset [$assetId] itself, under another path: Watch folder " +

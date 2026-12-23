@@ -4,14 +4,17 @@ import java.nio.file.Path
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import altitude.core.{ Const => C }
 import altitude.core.RequestContext
 import altitude.core.StorageException
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
+import altitude.core.models.FaceImage
 import altitude.core.models.FaceImages
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
+import altitude.core.service.filestore.FileStoreService.deleteEach
 
 object FileStoreService:
   private val logger: Logger = LoggerFactory.getLogger(classOf[FileStoreService])
@@ -38,15 +41,18 @@ object FileStoreService:
 /**
  * A store of a Library's files. A write or a delete while the thread has a transaction open, be it a read's, is an
  * `IllegalStateException`: a store may be slow, and the transaction would hold its locks meanwhile. An after-commit action
- * (`TransactionManager.afterCommit`) runs with none open. A store implements the protected methods, which that check comes
- * before.
+ * (`TransactionManager.afterCommit`) runs with none open.
  *
  * A delete of what is not there succeeds. One that fails is a `StorageException` that names what is left, and a delete of several
  * files tries them all first. Whoever is not a purge logs it and goes on (`FileStoreService.deleteOrLog`).
+ *
+ * A file has the same name in every kind of store ([[nameOf]]), so that copying them moves a Library. A store implements the
+ * protected methods, which take that name and run after the check for a transaction.
  */
 trait FileStoreService:
   /** Takes the asset's staged file into the store. Any other file is a `StorageException` and stays where it is. */
-  final def addAsset(assetWithData: AssetWithData): Unit = outsideTransaction(storeAsset(assetWithData))
+  final def addAsset(assetWithData: AssetWithData): Unit =
+    outsideTransaction(storeOriginal(originalOf(assetWithData.asset.persistedId), assetWithData))
 
   /**
    * The asset's original, open to read, for the caller to close. A `NotFoundException` when the store has none, as of an External
@@ -65,12 +71,14 @@ trait FileStoreService:
    * before the transaction that makes it current, and delete the one it replaces once that has committed.
    */
   final def addImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit =
-    outsideTransaction(storeImage(assetId, image, data))
+    outsideTransaction(storeImage(nameOf(image.kind, assetId, image.suffix), data))
 
   /** That version of the image; a `NotFoundException` when the store has none, and a `StorageException` when it cannot be read */
-  def getImage(assetId: String, image: AssetImage): MimedPreviewData
+  final def getImage(assetId: String, image: AssetImage): MimedPreviewData =
+    MimedPreviewData(assetId = assetId, data = read(nameOf(image.kind, assetId, image.suffix)))
 
-  final def deleteImage(assetId: String, image: AssetImage): Unit = outsideTransaction(removeImage(assetId, image))
+  final def deleteImage(assetId: String, image: AssetImage): Unit =
+    outsideTransaction(delete(nameOf(image.kind, assetId, image.suffix)))
 
   /**
    * The names of the asset's files in the directory `kind` (`Const.DataStore`): every one that begins with its ID, whatever comes
@@ -79,22 +87,43 @@ trait FileStoreService:
   def namesOf(assetId: String, kind: String): List[String]
 
   /** Deletes the asset's original and every version of its images, those that a crash or a failed delete left behind too */
-  final def purgeAssetById(id: String): Unit = outsideTransaction(removeAsset(id))
+  final def purgeAssetById(id: String): Unit =
+    outsideTransaction {
+      deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.DISPLAY)) {
+        kind => deleteEach(namesOf(id, kind))(name => delete(nameOf(kind, id, name.stripPrefix(id))))
+      }
+    }
 
-  /** Stores the four images of a Face under its ID, some of them perhaps where that fails (`FaceRecognitionService.withImages`) */
-  final def addFace(face: Face, faceImages: FaceImages): Unit = outsideTransaction(storeFace(face, faceImages))
-  def getDisplayFaceById(faceId: String): MimedFaceData
-  def getAlignedGreyscaleFaceById(faceId: String): MimedFaceData
-  def getDetectedFaceById(faceId: String): MimedFaceData
-  def getAlignedFaceById(faceId: String): MimedFaceData
-  final def purgeFaceById(id: String): Unit = outsideTransaction(removeFace(id))
+  /** Stores the four images of each Face under its ID, some of them perhaps where that fails (`FaceRecognitionService.withImages`) */
+  final def addFaces(faces: List[(Face, FaceImages)]): Unit =
+    outsideTransaction {
+      storeFaceImages(
+        for (face, images) <- faces; kind <- FaceImage.values yield faceImageOf(face.persistedId, kind) -> images.of(kind))
+    }
 
-  protected def storeAsset(assetWithData: AssetWithData): Unit
-  protected def storeImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit
-  protected def removeImage(assetId: String, image: AssetImage): Unit
-  protected def removeAsset(id: String): Unit
-  protected def storeFace(face: Face, faceImages: FaceImages): Unit
-  protected def removeFace(id: String): Unit
+  final def getDisplayFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Display)
+  final def getAlignedGreyscaleFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.AlignedGreyscale)
+  final def getDetectedFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Detected)
+  final def getAlignedFaceById(faceId: String): MimedFaceData = faceImage(faceId, FaceImage.Aligned)
+
+  final def purgeFaceById(id: String): Unit =
+    outsideTransaction(deleteEach(FaceImage.values)(kind => delete(faceImageOf(id, kind))))
+
+  protected def storeOriginal(name: String, assetWithData: AssetWithData): Unit
+  protected def storeImage(name: String, data: Array[Byte]): Unit
+  protected def storeFaceImages(images: List[(String, Array[Byte])]): Unit
+  protected def read(name: String): Array[Byte]
+  protected def delete(name: String): Unit
+
+  final protected def originalOf(assetId: String): String = nameOf(C.DataStore.FILES, assetId)
+
+  /** What the context Library's file of the asset or the Face with the ID is called, below the store's root */
+  final protected def nameOf(kind: String, id: String, suffix: String = ""): String =
+    s"${RequestContext.getRepository.persistedId}/$kind/${id.take(2)}/$id$suffix"
+
+  private def faceImageOf(faceId: String, kind: FaceImage): String = nameOf(C.DataStore.FACES, faceId, kind.suffix)
+
+  private def faceImage(faceId: String, kind: FaceImage): MimedFaceData = MimedFaceData(read(faceImageOf(faceId, kind)))
 
   private def outsideTransaction(change: => Unit): Unit =
     if RequestContext.conn.value.isDefined then

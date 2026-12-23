@@ -22,6 +22,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
   
   private val logbackVersion = "1.5.16"
   private val pekkoVersion = "1.1.2"
+  private val awsSdkVersion = "2.61.6"
   private val javacppVersion = "1.5.10"
 
   def mainClass: T[Option[String]] = Some("altitude.core.App")
@@ -112,6 +113,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"org.postgresql:postgresql:42.7.4",
     mvn"org.xerial:sqlite-jdbc:3.51.2.0",
     mvn"com.zaxxer:HikariCP:7.1.0",
+
+    // The client of the Object stores. Without the HTTP client of its asynchronous API, which nothing here uses
+    mvn"software.amazon.awssdk:s3:$awsSdkVersion".exclude("software.amazon.awssdk" -> "netty-nio-client"),
+    mvn"software.amazon.awssdk:apache5-client:$awsSdkVersion",
 
     // ICU's root collation behind SortKey, the stored order of every list of names: a new version can reorder names, and a
     // stored key is then stale until the database is recreated (SortKey's scaladoc)

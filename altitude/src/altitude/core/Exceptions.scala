@@ -96,6 +96,28 @@ case class ForbiddenException(msg: String) extends Exception(msg)
 
 case class StorageException(msg: String) extends Exception(msg)
 
+/** An Object store did not do what it was asked, or a Library names none to ask */
+class ObjectStoreException(val reason: ObjectStoreException.Reason, msg: String) extends StorageException(msg)
+
+object ObjectStoreException:
+  enum Reason:
+    /** The Library's Storage names no Object store of the config */
+    case NotConfigured
+
+    /** The Object store refuses the keys, or what they ask for */
+    case Refused
+
+    case BucketMissing
+
+    /** It answers, and asks for fewer requests */
+    case Throttled
+
+    /** It does not answer in time, or answers that it is out of order */
+    case Unreachable
+
+    /** Says nothing of the Object store: the thread was interrupted, or this one request was no good */
+    case Other
+
 /** The account an imported file is inserted for is gone or deactivated by then, so nobody can own the asset: the file fails */
 case class ImporterUnavailableException(msg: String) extends Exception(msg)
 

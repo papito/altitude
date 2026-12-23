@@ -1,7 +1,7 @@
 # Altitude under Docker: `docker compose up -d` builds the image on its first run and starts the server on port 8080,
 # on SQLite, with no .env file needed. What a person may set goes in .env beside this file: .env.example lists it.
 #
-# The dev and test databases of a server run from the sources are not here: compose.dev.yaml and compose.test.yaml.
+# What a server run from the sources and the tests need is not here: compose.dev.yaml and compose.test.yaml.
 
 # The project's name, which the volumes' names start with (altitude-app_data, altitude-app_models). Named here, and not
 # left to the folder's name, so a renamed or moved folder still finds its volumes, and so this project is never the

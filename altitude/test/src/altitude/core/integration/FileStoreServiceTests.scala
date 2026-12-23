@@ -201,7 +201,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val (detected, images) = TestContext.detection(TestContext.unitVector(1))
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addImage(id, preview, Array[Byte](1))
-    store.addFace(face, images)
+    store.addFaces(List((face, images)))
     val deletes = List[(String, FileStoreService => Unit)](
       "deleteImage" -> (_.deleteImage(id, preview)),
       "purgeAssetById" -> (_.purgeAssetById(id)),
@@ -242,7 +242,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val staged = testApp.service.staging.stage(Array[Byte](4))
     store.addAsset(AssetWithData(old, testApp.service.staging.stage(Array[Byte](1))))
     store.addImage(old.persistedId, preview, Array[Byte](2))
-    store.addFace(oldFace, images)
+    store.addFaces(List((oldFace, images)))
     def has(asset: Asset, face: Face): List[Boolean] =
       List(
         () => store.openOriginal(asset.persistedId).close(),
@@ -253,7 +253,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val changes = List[(String, () => Unit)](
       "addAsset" -> (() => store.addAsset(AssetWithData(added, staged))),
       "addImage" -> (() => store.addImage(added.persistedId, preview, Array[Byte](5))),
-      "addFace" -> (() => store.addFace(addedFace, images)),
+      "addFaces" -> (() => store.addFaces(List((addedFace, images)))),
       "deleteImage" -> (() => store.deleteImage(old.persistedId, preview)),
       "purgeAssetById" -> (() => store.purgeAssetById(old.persistedId)),
       "purgeFaceById" -> (() => store.purgeFaceById(oldFace.persistedId))
@@ -314,7 +314,7 @@ trait FileStoreCases extends IntegrationTestCore {
     val face = detected.copy(id = Some(BaseDao.genId))
     store.addAsset(AssetWithData(testContext.makeAsset().copy(id = Some(id)), testApp.service.staging.stage(Array[Byte](1))))
     for (image <- AssetImage.Preview(None) :: AssetImage.editedAt(1)) store.addImage(id, image, Array[Byte](2))
-    store.addFace(face, images)
+    store.addFaces(List((face, images)))
     val preview = testContext.storedImage(id, AssetImage.Preview(None))
     val faceImage = testContext.storedFaceImage(face.persistedId)
 

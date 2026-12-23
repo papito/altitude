@@ -24,6 +24,8 @@ object FieldConst:
     val ROOT_FOLDER_ID = "root_folder_id"
     val FILE_STORE_TYPE = "file_store_type"
     val FILES_STORE_CONFIG = "file_store_config"
+    // In the `file_store_config` of a Library on an Object store: that one's name in the config file
+    val OBJECT_STORE = "store"
 
   object User:
     val EMAIL = "email"

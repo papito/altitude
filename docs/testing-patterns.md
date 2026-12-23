@@ -36,6 +36,8 @@ reach for.
   that it does not set itself (**Creating assets**).
 - **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
 - **Put a read that only tests need into `TestContext`**, never into a service.
+- **Never name Garage's address or keys**: the Object store bundle also runs against other services, whose bucket keeps
+  what a test leaves. `OnObjectStore` gives a suite the Library, and empties it.
 - **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
 - **Search for a helper before you write one**: `TestContext`, `IntegrationTestCore` and the traits. Keep a new one
   private to its suite. Move it up only when a second suite needs it: to the feature's trait, or to

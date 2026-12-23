@@ -69,3 +69,9 @@ class LogFormatDefiner extends LogSettingDefiner(LogSettings.FORMAT)
 
 /** `logback.xml`'s `LOG_LEVEL`: the root logger's level */
 class LogLevelDefiner extends LogSettingDefiner(LogSettings.LEVEL)
+
+/** `logback.xml`'s `CLIENT_LOG_LEVEL`, of the Object stores' client: the root logger's level, but WARN at the least */
+class ClientLogLevelDefiner extends LogLevelDefiner:
+  override def getPropertyValue: String =
+    val level = super.getPropertyValue
+    if Set("ERROR", "OFF")(level) then level else "WARN"

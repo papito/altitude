@@ -119,7 +119,7 @@ The path is absolute, so git runs the main checkout's hook even for a branch tha
 ### Build & Run
 
 ```sh
-# Bring up the Postgres database (dev and test at once)
+# Bring up the Postgres databases (dev and test) and the tests' Object store
 make db
 # Run the tests (README-TESTING.md has the rest)
 make test

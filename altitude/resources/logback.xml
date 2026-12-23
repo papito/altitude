@@ -12,6 +12,7 @@
     -->
     <define name="LOG_FORMAT" class="altitude.core.LogFormatDefiner" />
     <define name="LOG_LEVEL" class="altitude.core.LogLevelDefiner" />
+    <define name="CLIENT_LOG_LEVEL" class="altitude.core.ClientLogLevelDefiner" />
 
     <!--
         The date and time in ISO 8601 with the zone's offset; no colours, and no caller data, which costs a stack walk a line.
@@ -42,10 +43,14 @@
         </encoder>
     </appender>
 
-    <!-- No logger below has a level of its own, so ALTITUDE_LOG_LEVEL is every logger's; the request lines are at DEBUG -->
+    <!-- ALTITUDE_LOG_LEVEL is every logger's but the two of the next lines; the request lines are at DEBUG -->
     <root level="${LOG_LEVEL}">
         <appender-ref ref="${LOG_FORMAT}" />
     </root>
+
+    <!-- The client of the Object stores: below WARN it writes headers with the access key and the signature -->
+    <logger name="org.apache.hc" level="${CLIENT_LOG_LEVEL}" />
+    <logger name="software.amazon.awssdk" level="${CLIENT_LOG_LEVEL}" />
 
     <!--
         Nothing logs to this logger. It refers to both appenders because logback warns of an appender no logger refers to,

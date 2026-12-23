@@ -84,7 +84,7 @@ In this order. "Many" is `importParallelism` assets of a repository at once.
 | `MeasureImageFlow` | many | the file | Needs the detections: it scores the image by them and gives each its Face sharpness. It writes nothing: the completion stores what it measured |
 | `RecognizeFacesFlow` | one | database, face files | Needs the row, and the detections with their sharpness, as a Face is stored in one insert. One asset at a time, so a Face can join a Person the asset before it started |
 | `AddPreviewFlow` | many | the file, the Preview | Last of the stages that read the file |
-| `FileStoreFlow` | many | renames the staged file | Nothing is at `path` from here on, and the store gives no path to an original. A file of an External folder is passed on as it is |
+| `FileStoreFlow` | many | the staged file, which the store takes: it renames or uploads it | Nothing is at `path` from here on, and the store gives no path to an original. A file of an External folder is passed on as it is |
 | `MarkAsCompleteFlow` | one | database | Last of the stages that write the asset: a search finds it from this commit on |
 | `DiscardDroppedFlow` | one | database, files | After every stage that can drop |
 | `SettleImportFileFlow` | one | database, a Watch folder's file | After the discard, so a file that reads as failed can be sent again, and the earlier copy a duplicate matched has completed or is gone |
@@ -104,7 +104,7 @@ An element carries its file's path, never its bytes: a Video would fill the heap
 alone.
 
 - **A staged file** is the app's own copy, in `data/staging`. An upload and a Watch folder's scan stream it there. One
-  import consumes it: it is renamed into the store, or deleted with the drop. `ImportPipelineService.addToQueue` deletes
+  import consumes it: the store takes it, or it is deleted with the drop. `ImportPipelineService.addToQueue` deletes
   it when the queue refuses it.
 - **A file of an External folder** is read where it is, and the app has no copy of it. `ownFile` and
   `InvalidAsset.stagedFile` are none for one. Behind them, `StagingService.holds` keeps the store and the discard from
