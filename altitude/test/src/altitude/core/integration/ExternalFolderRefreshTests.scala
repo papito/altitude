@@ -705,6 +705,39 @@ import altitude.core.util.Sha256
     }
   }
 
+  test("A changed original stops retrying after three database refusals") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture that is rewritten with another one, which a scan has found changed. The database refuses
+     * the write of the asset's row that a refresh makes, as it refuses a value that it cannot store.
+     *
+     * Assertions:
+     *
+     * Each of the next three scans tries the refresh and counts an attempt. The file is then given up: a further scan counts
+     * nothing more, and its note names the file. The asset stays as it was.
+     */
+    val (dir, archive) = archiveOf("picture.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(60))
+    val asset = assetAt(archive, "picture.png")
+    val before = ofFile(asset)
+    written(dir, "picture.png", IntegrationTestUtil.generateRandomImagBytesBgr(70))
+    scanAndSettle(archive)
+    // Only a refresh writes the checksum of a live asset (`AssetDao.setOfFile`)
+    val allow = refuse("UPDATE OF checksum", "asset", asset.persistedId)
+
+    try {
+      for (attempt <- 1 to C.MAX_ATTEMPTS) withClue(s"scan $attempt: ") {
+        scanAndSettle(archive)
+        memory(archive)("picture.png") shouldBe (State.Changed, attempt)
+      }
+      scanAndSettle(archive)
+      memory(archive)("picture.png") shouldBe (State.Changed, C.MAX_ATTEMPTS)
+      stored(archive).scanNote shouldBe Some(C.ORIGINAL_GIVEN_UP.format("picture.png"))
+    } finally allow()
+    ofFile(now(asset)) shouldBe before
+  }
+
   test("An original replaced with a duplicate preserves its asset or follows its own content if available elsewhere") {
 
     /**

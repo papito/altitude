@@ -1,7 +1,6 @@
 package altitude.core.service.scan
 
 import java.io.IOException
-import java.sql.SQLException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -20,7 +19,6 @@ import altitude.core.FileChangedException
 import altitude.core.ImageException
 import altitude.core.ImporterUnavailableException
 import altitude.core.SceneEmbedderClosedException
-import altitude.core.StorageException
 import altitude.core.UnreadableFileException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.VideoException
@@ -30,6 +28,7 @@ import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ImportOrigin
 import altitude.core.models.TaskScope
+import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ExternalOriginals.sourceOf
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.util.Query
@@ -153,7 +152,8 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
    * image and no video is not read again until it changes, and neither is one that failed `Const.ExternalFolder.MAX_ATTEMPTS`
    * times ([[ExternalFile.isGivenUp]]); the next scan's note says which. What is no fault of the file's counts for nothing, as in
    * [[ExternalScan.settled]], nor does a content that another asset has come to have: the next scan judges that ([[Losses]]). And
-   * where the app's own store or database fails, each scan tries again: a full disk is not to have the assets given up.
+   * where the app's own store or database fails (`PipelineUtils.isStoreFailing`), each scan tries again: a full disk is not to
+   * have the assets given up. A write that the database refuses for what the file has counts as an attempt.
    */
   def failed(file: ImportOrigin.Source.External, assetId: String, cause: Throwable): Unit =
     val named = s"${DirectoryWalk.logged(file.relPath)} of External folder [${file.externalFolderId}]"
@@ -170,7 +170,7 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
       case _: UnsupportedMediaTypeException | _: ImageException | _: VideoException =>
         logger.warn(s"Asset [$assetId] stays as it was: its file, $named, is no image or video any more ($why)")
         count(Const.ExternalFolder.MAX_ATTEMPTS)
-      case _: StorageException | _: SQLException =>
+      case _ if PipelineUtils.isStoreFailing(cause) =>
         logger.warn(s"Asset [$assetId] stays as it was for now: what $named has cannot be stored: $why")
       case _ =>
         logger.warn(s"Asset [$assetId] stays as it was for now: its file, $named, cannot be read: $why")

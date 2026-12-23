@@ -18,6 +18,7 @@ import altitude.core.FileChangedException
 import altitude.core.ImageException
 import altitude.core.ImportDestinationException
 import altitude.core.ImporterUnavailableException
+import altitude.core.QueryTimeoutException
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
 import altitude.core.SamePersonDetectedTwiceException
@@ -69,12 +70,12 @@ object PipelineUtils:
     case _ => false
 
   /**
-   * Whether a file failed as the app's own store or database did, as on a full disk: no fault of the file's, which the next scan
-   * of its directory may well import. A file whose own data the database refuses is none of these (`BaseDao.isRefusal`): it would
-   * be refused again by every scan.
+   * Whether a file failed as the app's own store or database did, as on a full disk or with a read ended at its time limit: no
+   * fault of the file's, which the next scan of its directory may well import. A file whose own data the database refuses is none
+   * of these (`BaseDao.isRefusal`): it would be refused again by every scan.
    */
   def isStoreFailing(cause: Throwable): Boolean = cause match
-    case _: StorageException => true
+    case _: StorageException | _: QueryTimeoutException => true
     case failure: SQLException => !BaseDao.isRefusal(failure)
     case _ => false
 
