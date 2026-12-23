@@ -234,11 +234,6 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   margin-left: var(--space-5);
 }
 
-/* Against the gap the small button gives its text after an icon */
-#searchControl #selectAll > span {
-  margin-left: 0;
-}
-
 /* Select all with nothing left to select keeps its place, so the actions after it do not move as it comes and goes */
 #searchControl .total .invisible {
   visibility: hidden;

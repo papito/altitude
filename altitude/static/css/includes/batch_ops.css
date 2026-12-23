@@ -19,8 +19,8 @@
     white-space: nowrap;
 }
 
-/* The small action button's size, so the toolbar's height holds */
-:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl) > .action-button {
+/* The small action button's size, so the toolbar's height holds. Select all, beside the total, matches */
+:is(.batch-ops, .batch-ops > .actions, .batch-ops .menu-ctrl, .total) > .action-button {
     padding: var(--space-4) var(--space-5);
     font-size: var(--font-size-small);
     font-weight: normal;

@@ -180,7 +180,7 @@
       @if(offersSelectAll) {
         <button id="selectAll"
                 type="button"
-                class="action-button small"
+                class="action-button"
                 :class="{ invisible: !$store.selectedAssets.canSelectAll }"
                 title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
                 @@click="$dispatch(window.Const.events.selectAllRequested)"><span class="label">Select all</span><span class="short" aria-hidden="true">All</span></button>
