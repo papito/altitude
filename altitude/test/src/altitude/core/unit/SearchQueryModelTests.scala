@@ -139,7 +139,7 @@ import altitude.core.util.TriageSubset
     text.contains("asset-") shouldBe false
   }
 
-  test("Changing a query field changes the cursor fingerprint unless the field is explicitly excluded") {
+  test("Changing a query field changes the cursor fingerprint unless the field is no part of what the search asks") {
 
     /**
      * Setup:
@@ -149,9 +149,10 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * The copies are of exactly the query's fields, so a new field fails here until it has a copy. A copy has a fingerprint that
-     * neither the search nor another copy has, so a cursor of one cannot continue another. The page size, the cursor, the
-     * Exclusions, the resolved text, a Describe search's part and the four tuning values leave the fingerprint as it is.
+     * There is one copy for each field of the query and no other, so a new field fails here until it has a copy. Each copy has a
+     * fingerprint that neither the search nor another copy has, so a cursor of one cannot continue another, except the copies
+     * that differ in the page size, the cursor, the Exclusions, the resolved text, a Describe search's part or one of the four
+     * tuning values: those keep the search's fingerprint. Those fields are the ones `SearchQuery.BESIDE` names.
      *
      * Edge cases:
      *

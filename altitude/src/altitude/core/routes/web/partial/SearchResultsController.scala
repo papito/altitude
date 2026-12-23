@@ -66,7 +66,7 @@ class SearchResultsController extends BaseController:
       after: Option[String] = None,
       params: cask.QueryParams)(using request: Request): Response[String] =
 
-    // A misspelled filter read as none would be a wider search
+    // Ignoring a misspelled filter would widen the search
     val unknown = params.value.keySet -- OWN_PARAMETERS -- SearchRequestParser.parameterNames
     if unknown.nonEmpty then
       val names = unknown.toList.sorted.map(Util.printable(_, 64)).mkString(", ")

@@ -128,7 +128,7 @@ case class SearchQuery(
   val isGrouped: Boolean = grouping.isDefined
   val isSorted: Boolean = searchSort.nonEmpty
 
-  /** What the search asks: every field but [[SearchQuery.BESIDE]], under its name */
+  /** What the search asks: every field but those [[SearchQuery.BESIDE]] names, each under its own name */
   def asked: Seq[(String, Any)] =
     productElementNames.zip(productIterator).filterNot((name, _) => SearchQuery.BESIDE(name)).toSeq
 
@@ -174,7 +174,7 @@ object SearchQuery:
    *
    *   - `rpp` and `cursor`: a continuation may change its page size, and the cursor is the position itself.
    *   - `exceptIds`: no paged search carries Exclusions, as an excluded asset stays in the results' grid.
-   *   - `resolvedText`: what `text` resolved to, where the fingerprint is of the text as typed.
+   *   - `resolvedText`: what `text` resolved to, while the fingerprint takes the text as typed.
    *   - `described`: `SearchCursor.describeFingerprint` takes the description and the part instead.
    *   - `totalCap`, `countsTotal`, `textProbeLimit` and `describeExactLimit`: none changes the matches or their order.
    */

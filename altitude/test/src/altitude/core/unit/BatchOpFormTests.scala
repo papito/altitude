@@ -301,7 +301,7 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * A value the results' route cannot read as true or false, an empty one included, is refused in Browse and the Trash, and one
-     * it reads in another case is handed on in lower case. In Triage it is dropped whatever it is.
+     * it reads in upper case (`TRUE`) is handed on in lower case. In Triage it is dropped whatever it is.
      */
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRASHBIN); triaged <- List("true", "false"))
       withClue(s"$view, $triaged: ") {

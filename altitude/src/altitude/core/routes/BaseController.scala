@@ -108,10 +108,10 @@ abstract class BaseController extends cask.Routes:
   def timedOut(message: String = C.Msg.Err.SEARCH_TIMED_OUT): Response[String] = textError(message, 503)
 
   /**
-   * The search a GET's query string names, each parameter by its first value, or the refusal to answer with in its place: a 400
-   * for a `triaged` that is neither true nor false, then a Guest's 403 for a view it does not see, then a 400 for a search the
-   * parser refuses. The refusals are JSON for a `json` route. `adjust` changes the request before the view is checked and the
-   * search parsed, and `layout` is the results' own (`SearchRequestParser.parse`).
+   * The search a GET's query string names, each parameter by its first value, or the refusal to answer with instead: a 400 for a
+   * `triaged` that is neither true nor false, then a Guest's 403 for a view it does not see, then a 400 for a search the parser
+   * refuses. The refusals are JSON for a `json` route. `adjust` changes the request before the view is checked and the search
+   * parsed. `layout` is the layout the search is shown in, which a description can refuse (`SearchRequestParser.parse`).
    */
   def searchNamedIn(
       query: cask.QueryParams,

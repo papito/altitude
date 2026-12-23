@@ -72,9 +72,9 @@ object SearchCursor:
       case _: Exception => throw malformed
 
   /**
-   * Over what the query asked (`SearchQuery.asked`), so a new field of the query is in it unless `SearchQuery.BESIDE` names it.
-   * The filters are as requested: a folder filter as given, not its current descendants, and a date range as its days, not the
-   * instants a Date Imported day spans. Not a secret: it only tells searches apart.
+   * A fingerprint of what the query asks (`SearchQuery.asked`), so a new field of the query is in it unless `SearchQuery.BESIDE`
+   * names it. The filters are as requested: a folder filter as given, not its current descendants, and a date range as its days,
+   * not the instants a Date Imported day spans. Not a secret: it only tells searches apart.
    */
   def scopeFingerprint(query: SearchQuery, repositoryId: String, dbEngine: String): String =
     // Sorted, so that the order of a filter's IDs is no part of a search

@@ -17,8 +17,8 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 - **Take a view's flags from `SearchQuery.repositoryView`, `TRIAGE_VIEW` and `viewOf`**, which the panel's options and
   the folder counts share with the search. A flag written anywhere else makes a count disagree with what a click finds.
 - **Write a filter as a semi-join on `asset.id`**, never as a join, which would list and count an asset twice.
-- **Take a new parameter through every place that has to know it** (**A new search parameter**). Two still fail in
-  silence when missed: the Results title's lists and the browser's store.
+- **Take a new parameter through every place that has to know it** (**A new search parameter**). Two fail in silence
+  when missed: the Results title's lists and the browser's store.
 - **Give a page one total order, the same in its slice, its cursor comparison and its last `ORDER BY`**: the group, the
   sort, then the asset's ID, with NULLs in one place. Where two of them differ, a page repeats or skips rows. Continue a
   page by its cursor alone, never by a page number or an `OFFSET`.
@@ -83,7 +83,7 @@ instants where they begin: a day expression there would lose `asset_search_creat
 `SearchCursor` is an opaque token with a position and the fingerprint of its search. It gives neither access nor SQL:
 every request applies its filters and its gates again.
 
-- A cursor of another search is a 400. The fingerprint is over every field of `SearchQuery` but those that
+- A cursor of another search is a 400. The fingerprint covers every field of `SearchQuery` but those that
   `SearchQuery.BESIDE` names, such as the page size, the Exclusions and the tuning limits. A new field is in it unless
   it joins that list.
 - The fingerprint does not guard the values, since a token can be edited by hand. `statement` refuses a sort value of
@@ -218,7 +218,7 @@ its search with `BaseController.searchNamedIn`, which also refuses a Guest a vie
 by `BatchOpForm.wholeSearch`. What the parser does not show:
 
 - **An unknown view** is read as Browse by the results, and refused for an operation on a whole search.
-- **An unknown parameter** is a 400 from the results. The map and the panel pass it over, as the page sends them its
+- **An unknown parameter** is a 400 from the results. The map and the panel ignore it, because the page sends them its
   whole search, the grid's sort and paging included.
 - **What only the Advanced search combines** (a date range, several people or Locations, or two of the Search text, a
   folder, a person and a Location) is refused beside an album or a subset. The browser's store drops those two by the
@@ -268,9 +268,10 @@ can be deleted while a page lists it.
 ### A whole search's parameters
 
 `BatchOpForm.wholeSearch` is the one reader of a request of a Batch op on everything a search matches, for its dialog
-and its submit (**An operation on a whole search**, `docs/library-operations.md`). It reads the parser's table
-(`paramsNamedBy`), and the dialog writes back what was given as hidden fields (`Params.asSpelled`). A field that narrows
-nothing (the sort, the grouping, the layout, paging) is ignored, so a client sends its search as it is.
+and its submit (**An operation on a whole search**, `docs/library-operations.md`). It reads the request through the
+parser's list of parameters (`paramsNamedBy`), and the dialog writes back what was given as hidden fields
+(`Params.asSpelled`). A field that narrows nothing (the sort, the grouping, the layout, paging) is ignored, so a client
+sends its search as it is.
 
 It is stricter than the results, because a search read without its view, a filter or an Exclusion is a search of more
 assets. So it refuses a missing or unknown view, a view the op does not act in, a `personId` or `locationId` that names

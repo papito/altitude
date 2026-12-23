@@ -37,8 +37,8 @@ object BatchOpForm:
   case class WholeSearch(exceptIds: Set[String], scope: Scope):
 
     /**
-     * The search's parameters the request gave, in the order of `SearchRequestParser.parameterNames`: a dialog writes them back
-     * as its hidden fields, so its submit names the same search
+     * The search parameters the request gave, in the order of `SearchRequestParser.parameterNames`: a dialog writes them back as
+     * its hidden fields, so its submit names the same search
      */
     def filters: Seq[(String, String)] = scope.request.asSpelled
 

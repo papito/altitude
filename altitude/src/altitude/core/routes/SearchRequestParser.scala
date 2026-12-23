@@ -32,7 +32,7 @@ object SearchRequestParser:
 
   /**
    * A search's parameters as the request spells them, each field under the name the request gives it and in the order of the
-   * bookmarkable URL. [[paramsNamedBy]] reads one.
+   * bookmarkable URL. [[paramsNamedBy]] builds one from a request.
    */
   case class Params(
       view: String = Const.Search.View.DEFAULT,
@@ -75,9 +75,9 @@ object SearchRequestParser:
 
   /**
    * Every search parameter, under the name a request spells it with, and the field of [[Params]] it sets: the one list of what a
-   * search's results, the map, the panel's form and an operation on a whole search read. A search's other parameters (sort,
-   * grouping, layout, paging) narrow nothing and are none of them. The names are spelled out because `RouteTableTests` reads the
-   * routes' ID fields off them, and an alias named as another object's is could resolve to that one.
+   * search's results, the map, the panel's form and an operation on a whole search read. A request's other parameters (sort,
+   * grouping, layout, paging) narrow nothing and are not among them. The names are spelled out because `RouteTableTests` reads
+   * the routes' ID fields off them, and an alias with the same name as another object's could resolve to that one.
    */
   private val searchParameters: Seq[(String, (Params, String) => Either[String, Params])] = Seq(
     Api.Field.Search.VIEW -> ((search, value) => Right(search.copy(view = value))),
@@ -112,7 +112,7 @@ object SearchRequestParser:
       case (read, (name, set)) => read.flatMap(search => valueOf(name).fold(Right(search))(set(search, _)))
     }
 
-  /** `layout` is the results' own, handed in by a route that has one: a description refuses the map layout */
+  /** `layout` is the layout the search is shown in, handed in by a route that has one: a description refuses the map layout */
   def parse(request: Params, layout: Option[String] = None): Either[String, Scope] =
     val view = request.view
     val triaged = request.triaged

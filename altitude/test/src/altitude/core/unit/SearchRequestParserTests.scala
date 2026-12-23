@@ -37,7 +37,10 @@ object SearchRequestParserTests {
 
   private def ids(count: Int): String = (1 to count).map(n => s"id-$n").mkString(",")
 
-  /** The scope of the same request without its description, as `parsed` reads the request with `description` */
+  /**
+   * What the request of `parsed` should parse to: `without`, the scope of the same request with no description, given that
+   * request and `description`
+   */
   private def described(without: Scope, parsed: Scope, description: String): Scope =
     without.copy(request = parsed.request, description = Some(description))
 
@@ -51,8 +54,8 @@ object SearchRequestParserTests {
      * Assertions:
      *
      * The parameters are the fields of `Params`, in their order. Each request reads as the default view followed by its
-     * parameter, under the name and with the text it was given. So a field with no line in the parser's table, or a line that
-     * sets another field, fails here.
+     * parameter, under the name and with the text it was given. So a field with no line in the parser's list, or a line that sets
+     * another field, fails here.
      *
      * Edge cases:
      *

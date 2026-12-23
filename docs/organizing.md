@@ -29,8 +29,8 @@ The browser's halves are **Albums tab** and **Locations tab** (`docs/ui/explorer
   `docs/concurrency.md`).
 - **Test a Triage to-do with `SearchQueries.subsetFilter` and nothing else**, so that a count, a badge and the results
   behind it agree.
-- **Give a new search parameter to Triage's row.** `SearchResultsController` counts it among what narrows the results
-  (`isFiltered`, `isNarrowed`), or Triage shows the summary of all of Triage over them. No test notices.
+- **Give a new search parameter to Triage's row.** `SearchResultsController` must count it among what narrows the
+  results (`isFiltered`, `isNarrowed`), or Triage shows the summary of all of Triage over them. No test notices a miss.
 - **Send the map aggregates, never a list of assets**: a Library can hold millions.
 
 ## Names

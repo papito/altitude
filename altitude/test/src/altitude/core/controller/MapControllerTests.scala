@@ -306,7 +306,7 @@ import altitude.core.models.Person
     }
   }
 
-  test("Map endpoints reject Describe search with JSON 400") {
+  test("Map endpoints reject a Describe search with a JSON 400") {
 
     /**
      * Setup:
