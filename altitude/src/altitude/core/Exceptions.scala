@@ -88,10 +88,15 @@ case class StorageException(msg: String) extends Exception(msg)
 case class ImporterUnavailableException(msg: String) extends Exception(msg)
 
 /**
- * A file of an Import cannot be sorted into its folder: the Import's destination is in the Trash, or a folder of the file's path
- * has a name the folder rule refuses or an External folder has. The file fails with this, saying which.
+ * A file of an Import cannot be sorted into its folder, and `why` says which it is: the Import's destination is in the Trash, an
+ * External folder has the name of the file's top folder, or a folder of the file's path cannot be created, as its name is one the
+ * folder rule refuses or another folder holds. The file fails with this, and the message says the same to people.
  */
-case class ImportDestinationException(msg: String) extends Exception(msg)
+case class ImportDestinationException(why: ImportDestinationException.Why, msg: String) extends Exception(msg)
+
+object ImportDestinationException:
+  enum Why:
+    case InTrash, ExternalInTheWay, Uncreatable
 
 /**
  * An External folder takes no more files, or not this one: it was paused, removed or led to another directory since the file was

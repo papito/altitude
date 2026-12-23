@@ -32,6 +32,7 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.ImportDestinationException
+import altitude.core.ImportDestinationException.Why
 import altitude.core.ImporterUnavailableException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -905,9 +906,8 @@ class WatchFolderService(val app: Altitude):
       case Some(_: ImporterUnavailableException) => Settled.Untouched
       case Some(_: SceneEmbedderClosedException) => Settled.Untouched
       case Some(failure) if PipelineUtils.isStoreFailing(failure) => Settled.Untouched
-      case Some(lost: ImportDestinationException) if lost.getMessage == Const.Msg.Err.DESTINATION_IN_TRASH => Settled.Untouched
-      case Some(refused: ImportDestinationException) if refused.getMessage == ImportService.EXTERNAL_IN_THE_WAY =>
-        Settled.Now(WatchFileState.Retry)
+      case Some(ImportDestinationException(Why.InTrash, _)) => Settled.Untouched
+      case Some(ImportDestinationException(Why.ExternalInTheWay, _)) => Settled.Now(WatchFileState.Retry)
       case Some(_) => Settled.Failed
 
   // The same of a file whose content the Library has already, by its checksum. Only a copy whose own import is complete stands

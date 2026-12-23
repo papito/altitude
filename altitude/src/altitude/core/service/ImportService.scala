@@ -19,6 +19,7 @@ import altitude.core.DuplicateException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.ImportDestinationException
+import altitude.core.ImportDestinationException.Why
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
 import altitude.core.UnsupportedMediaTypeException
@@ -168,7 +169,7 @@ class ImportService(val app: Altitude):
     txManager.asReadOnly {
       val anImport = importDao.getById(fileDao.getById(importFileId).importId)
       if anImport.destFolderId.isDefined then app.service.folder.lockTree()
-      lostDestination(anImport).foreach(reason => throw ImportDestinationException(reason))
+      lostDestination(anImport).foreach(reason => throw ImportDestinationException(Why.InTrash, reason))
       anImport.destFolderId.map(app.service.folder.getById)
     }
 

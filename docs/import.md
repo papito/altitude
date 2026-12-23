@@ -141,9 +141,6 @@ No single asset can stop the pipeline. `PipelineUtils.guarded` makes whatever a 
 | `WatchFolderService.whatBecame` | Is the Watch folder's file done, final, to be retried or left as it was | A failed attempt |
 | `ExternalRefreshes.isNoFaultOfFile`, then `ExternalScan.settled` of an import and `ExternalRefreshes.failed` of a refresh | The same of an External folder's file | A failed attempt |
 
-`whatBecame` tells one `ImportDestinationException` from another by its message, so a new reason for one is judged there
-too.
-
 - **A file of an External folder can change while the stages read it.** Whatever a stage throws then, the guard reports
   a `FileChangedException`: what a decoder makes of half a file says nothing of the file.
 - **It is undecodable, or of an unsupported type, only on a second look**, because that verdict is final. The guard
