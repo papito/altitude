@@ -42,7 +42,7 @@ class ParentFolderRefusedException(msg: String) extends IllegalOperationExceptio
 
 /**
  * An asset cannot come back among the live ones (`LiveAssets.rejoin`): an import of its content committed while it was on its
- * way. The whole operation is refused, as one to try again. No case class, as a case class cannot extend another.
+ * way. The whole operation is refused, as one to try again. Not a case class: a case class cannot extend another.
  */
 class ContentImportedMeanwhileException extends IllegalOperationException(Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE)
 

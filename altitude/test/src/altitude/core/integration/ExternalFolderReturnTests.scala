@@ -512,14 +512,14 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with an image beside images that stay. Its file is deleted and scans remove its asset. An asset of the
-     * same content is then imported. In one transaction, as a scan's return runs, the asset is locked as a Recoverable asset and
-     * asked to come back with a file in a directory that no folder mirrors yet.
+     * An External folder with an image beside images that stay. The image's file is deleted and scans remove its asset. An asset
+     * of the same content is then imported. In one transaction, as a scan's return runs, the asset is locked as a Recoverable
+     * asset and asked to come back with a file in a directory that no folder mirrors yet.
      *
      * Assertions:
      *
-     * The return is refused as one of a content imported meanwhile. The asset stays a Recoverable asset as its removal left it,
-     * and no folder mirrors the directory.
+     * The return is refused because its content was imported meanwhile. The asset stays a Recoverable asset as its removal left
+     * it, and no folder mirrors the directory.
      */
     val png = IntegrationTestUtil.generateRandomImagBytesBgr(44)
     val (_, archive, ids) = removedFrom(Map("1.png" -> png), Set("1.png"))

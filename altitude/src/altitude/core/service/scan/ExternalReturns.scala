@@ -209,8 +209,8 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
    * The return as a completion is made, in the **Lock order**: the file is asked to be as it was read before the transaction, and
    * the External folder to take files in it, under the tree's turn. Then the asset is locked while it is a Recoverable asset, and
    * the contents that it would have are asked to be free under those locks, before a folder is made for it: the one it was made
-   * from, which it keeps until it is refreshed, and the `newContent` of a file with its picture, which nothing else asks about,
-   * as `asset_01` guards the content that the asset keeps. An import of the asset's content that commits after that refuses the
+   * from, which it keeps until it is refreshed, and the `newContent` of a file with its picture, which nothing else checks:
+   * `asset_01` guards only the content that the asset keeps. An import of the asset's content that commits after that fails the
    * return (`ContentImportedMeanwhileException`).
    *
    * Not so an import of the `newContent`, which the asset takes only as it is refreshed: one that commits its asset after the

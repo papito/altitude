@@ -22,9 +22,9 @@ import altitude.core.service.LiveAssets.Rejoining
 import altitude.core.util.Util
 
 /**
- * What every way out of a Library's live assets and every way back among them does alike, at `LiveAssets`: the stats, the
+ * What every way out of a Library's live assets and every way back among them does alike, in `LiveAssets`: the stats, the
  * people's counts and covers, the albums and Locations, where a Recoverable asset's file was, and the one live asset that a
- * content may have. What is an operation's own is tested in its own suite.
+ * content may have. What is an operation's own is tested in that operation's suite.
  */
 @DoNotDiscover class LiveAssetsTests(override val testApp: Altitude) extends IntegrationTestCore with ExternalDirectories {
 
@@ -62,7 +62,7 @@ import altitude.core.util.Util
   }
 
   /**
-   * So many assets that the way out takes, and a control: for the Trash, assets of the store, the first of them triaged; for
+   * `count` assets that the way out takes, and a control: for the Trash, assets of the store, the first of them triaged; for
    * Recoverable assets, External assets of one External folder. All are in two albums and at two Locations. Each asset but the
    * control has the covers of two people of its own, who each have a second Face, on the control.
    */
@@ -174,29 +174,29 @@ import altitude.core.util.Util
     if (isRefused) refuse("UPDATE OF cover_face_id", "person", testContext.repository.persistedId, key = "repository_id")
     else () => ()
 
-  test("Each way out and each way back moves assets between the stats, people, albums and Locations and loses nothing") {
+  test("Every way out takes assets from the stats, people, albums and Locations, and every way back returns them") {
 
     /**
      * Setup:
      *
      * For each way back, with the way out that it follows (into the Trash, then out of it where the assets were or into a folder;
-     * as Recoverable assets, then back with their files or with their External folder): two assets and then six, the Trash's with
-     * a triaged one among sorted ones, and a control that stays live. All are in two albums and at two Locations. Each asset that
-     * leaves has the covers of two people, who each have another Face on the control. The rows are locked as the operation of
-     * that way locks them, and handed to the module in one transaction. While the assets are out, an album and a Location are
-     * deleted, and one Person is given a cover on a third asset.
+     * as Recoverable assets, then back with their files or with their External folder): two assets and then six, those for the
+     * Trash with one triaged among sorted ones, and a control that stays live. All are in two albums and at two Locations. Each
+     * asset that leaves has the covers of two people, who each have another Face on the control. The rows are locked as the
+     * operation of that way locks them, and handed to the module in one transaction. While the assets are out, an album and a
+     * Location are deleted, and one Person is given a cover on a third asset.
      *
      * Assertions:
      *
      * Out: the assets are not live. Each has left the stat it counted in, and those in the Trash count there; the stored stats
      * are what a count of the assets gives. Each Person counts the control alone and has their Face on it as cover, each move
-     * kept. Every album and Location lists the control alone, and each asset that left keeps all four memberships aside. Each
-     * Recoverable asset has a row of where its file was.
+     * kept. Every album and Location lists the control alone, and all four memberships of each asset that left are kept aside.
+     * Each Recoverable asset has a row of where its file was.
      *
      * Back: the module answers the rows as they are stored, all live, and none as having stayed. The stats are what they were
      * before, a triaged asset in Triage again, and each Person counts their Faces again. The album and the Location that are left
-     * list every asset. Each Person has the cover they had, but the one given another meanwhile, who keeps that one. Nothing is
-     * kept of the assets any more.
+     * list every asset. Each Person has the cover they had, except the one given another meanwhile, who keeps it. Nothing is kept
+     * of the assets any more.
      *
      * Edge cases:
      *
@@ -265,8 +265,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Once the imported copy has left, the third comes back into its albums and Locations, and the second still stays behind the
-     * first.
+     * Once the imported copy has left, the third comes back into its albums and Locations, and the second still stays, as the
+     * first has its content.
      */
     for ((way, how) <- waysBack) withClue(s"$way: ") {
       val fixture = fixtureOf(how, 3)
@@ -408,7 +408,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A concurrent import of matching content rolls back the entire way back") {
+  test("A concurrent import of matching content fails the whole way back") {
 
     /**
      * Setup:
@@ -419,8 +419,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The module did not see the import's row when it read which contents are live, so PostgreSQL refuses its write once the
-     * import has committed: the way back fails as a content imported meanwhile, and its transaction rolls back. Neither asset is
-     * live, each keeps what was kept of it, and the stats are what a count of the assets gives.
+     * import has committed: the way back fails because the content was imported meanwhile, and its transaction rolls back.
+     * Neither asset is live, each keeps what was kept of it, and the stats are what a count of the assets gives.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     for ((way, how) <- waysBack) withClue(s"$way: ") {

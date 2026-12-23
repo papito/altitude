@@ -27,7 +27,7 @@ object LiveAssets:
 
   /** A way back among the live assets: one statement of `AssetDao`, which writes each row once */
   enum Rejoining:
-    /** Out of the Trash, where they were (`AssetDao.setRecycled`, with no stamp) */
+    /** Out of the Trash, back where they were (`AssetDao.setRecycled`, with no stamp) */
     case OutOfTrash
 
     /** Out of the Trash into the folder (`AssetDao.moveTo`) */
@@ -36,12 +36,12 @@ object LiveAssets:
     /** One Recoverable asset whose file is back, into the folder and under the name that the file has (`AssetDao.setReturned`) */
     case WithItsFile(folderId: String, fileName: String)
 
-    /** Recoverable assets whose deleted External folder is restored, where they were (`AssetDao.setRestored`) */
+    /** Recoverable assets whose deleted External folder is restored, back where they were (`AssetDao.setRestored`) */
     case WithItsExternalFolder
 
   /**
-   * The assets that are `back` among the live ones, as they are now, and those that `stayed` as they were, each with the live
-   * asset that has its content
+   * The assets that are `back` among the live ones, as they are now, and those that `stayed` as they were, each ID with that of
+   * the live asset that has its content
    */
   case class Rejoined(back: List[Asset], stayed: Map[String, String])
 
@@ -106,7 +106,8 @@ class LiveAssets(app: Altitude):
         app.service.location.removeAssetsFromAllLocations(assetIds)
         val places = if isOfRecoverable(how) then app.DAO.externalFile.keepPlaces(assetIds) else 0
         logger.debug(
-          s"${assets.size} assets left the live ones, $how: kept $kept album and Location memberships and $places places")
+          s"${assets.size} assets left the live ones, $how: kept $kept album and Location memberships, and where $places " +
+            "files were")
 
         onceCommitted("move the covers off the Faces of assets that left the live ones, which are out all the same", assetIds) {
           if isOfRecoverable(how) then app.service.person.moveCoversOffRecoverable(assetIds): Unit
@@ -130,7 +131,7 @@ class LiveAssets(app: Altitude):
       val isRecoverable = isOfRecoverable(how)
       require(
         assets.forall(asset => asset.isRecycled && asset.isExternal == isRecoverable),
-        s"Not ${if isRecoverable then "Recoverable assets" else "assets in the Trash"}, which alone come back $how"
+        s"Only ${if isRecoverable then "Recoverable assets" else "assets in the Trash"} come back $how"
       )
       require(!how.isInstanceOf[Rejoining.WithItsFile] || assets.sizeIs <= 1, "A file brings one asset back")
 
@@ -151,7 +152,7 @@ class LiveAssets(app: Altitude):
           s"${back.size} assets are back among the live ones, $how: put back $returned album and Location memberships, with " +
             s"${covers.size} covers to give back")
 
-        onceCommitted("give back the covers on the Faces of assets that are back among the live ones all the same", assetIds) {
+        onceCommitted("give back the covers on the Faces of assets that came back, which are live all the same", assetIds) {
           app.service.person.restoreCovers(assetIds, covers)
         }
         if isRecoverable then txManager.afterCommit(app.service.editRender.enqueueUnrendered(assetIds))
@@ -194,7 +195,7 @@ class LiveAssets(app: Altitude):
         requireAll(app.DAO.asset.setRestored(assetIds))
         assets.map(_.copy(isRecycled = false))
 
-  // Which of the assets no live asset has the content of, in their order, and for each of the others the live asset that has it:
+  // The assets whose content no live asset has, in their order, and for each of the others the live asset that has it:
   // one that was live already, or one that comes back before it
   private def withFreeContent(assets: List[Asset]): (List[Asset], Map[String, String]) =
     val live = app.service.asset.liveWithContent(assets.map(_.checksum).toSet).map(one => one.checksum -> one.assetId).toMap

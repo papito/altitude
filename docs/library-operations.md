@@ -5,8 +5,8 @@ must keep to, how any of them runs on everything a search matches, as a Batch op
 folders go for good. Read it before you change or add an operation on assets, a stat, a step of the purge, or a dialog
 or route of a Batch op.
 
-The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), and what each
-of them owes as assets leave the live ones or come back is in
+The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), and the steps
+they share as assets leave the live ones or come back are in
 [LiveAssets.scala](../altitude/src/altitude/core/service/LiveAssets.scala). The routes of the Batch ops are in
 [BatchController.scala](../altitude/src/altitude/core/routes/web/partial/BatchController.scala), and the reader of their
 forms is [BatchOpForm.scala](../altitude/src/altitude/core/routes/BatchOpForm.scala). What the page does is in

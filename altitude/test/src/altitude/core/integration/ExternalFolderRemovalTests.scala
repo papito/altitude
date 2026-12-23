@@ -275,7 +275,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A removal inside a caller's transaction moves covers only after it commits") {
+  test("A removal inside a caller's transaction moves covers only after that transaction commits") {
 
     /**
      * Setup:
@@ -285,8 +285,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Inside the caller's transaction the Person's cover is still on the first asset's Face and no move is kept. Once it has
-     * committed, their cover is their other Face and the move is kept.
+     * Inside the caller's transaction the Person's cover is still on the first asset's Face and no move is kept. Once that
+     * transaction has committed, their cover is their other Face and the move is kept.
      */
     val archive = withImages(directory(), numbered(1 to 3))
     val List(asset, other) = numbered(1 to 2).map(assetAt(archive, _)).toList: @unchecked

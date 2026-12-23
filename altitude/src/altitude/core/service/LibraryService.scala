@@ -408,9 +408,9 @@ class LibraryService(val app: Altitude):
     }
 
   /**
-   * Restores recycled assets in one transaction, back among the live ones ([[LiveAssets.rejoin]]) and then their folders. An
-   * asset whose content is live again (imported anew since) stays in the Trash, its memberships and covers still kept aside, and
-   * is reported; any other failure restores nothing. A live or purge-marked asset is ignored, but a Recoverable asset is not
+   * Restores recycled assets in one transaction: the assets back among the live ones ([[LiveAssets.rejoin]]), then their folders.
+   * An asset whose content is live again (imported anew since) stays in the Trash, its memberships and covers still kept aside,
+   * and is reported; any other failure restores nothing. A live or purge-marked asset is ignored, but a Recoverable asset is not
    * found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so another repository's
    * asset is not found rather than refused.
    */
@@ -491,11 +491,11 @@ class LibraryService(val app: Altitude):
       val (recycled, live) = app.service.asset.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRestore(recycled)
 
-      // Each row is written once: a live one here, which stays in its stat, and one in the Trash by its way out of it
+      // Each row is written once: a live one here, which stays in its stat, and one in the Trash by `rejoin`
       if live.nonEmpty then app.service.asset.moveTo(live.map(_.persistedId).toSet, destFolderId): Unit
       val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrashInto(destFolderId))
       val moved = live ++ back
-      logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId]: ${Util.inBrief(assetIds)}")
+      logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId], of those asked: ${Util.inBrief(assetIds)}")
 
       // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
       if destination.isTriaged && moved.exists(!_.isTriaged) then app.service.folder.enterBrowse(Set(destFolderId)): Unit
@@ -666,8 +666,8 @@ class LibraryService(val app: Altitude):
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
-   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. What they leave with the live
-   * assets, and their covers once the outermost transaction has committed, is [[LiveAssets.leave]]'s.
+   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. All else that leaving the live
+   * assets takes, the move of their covers included, is in [[LiveAssets.leave]].
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
     txManager.withTransaction {
@@ -782,8 +782,8 @@ class LibraryService(val app: Altitude):
    * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
    * stat and result. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where
    * their files were and the memberships they left, and nothing is handed to the purge queue, then or at a start
-   * ([[requeuePurgePending]]). What they leave with the live assets, and their covers once the outermost transaction has
-   * committed, is [[LiveAssets.leave]]'s.
+   * ([[requeuePurgePending]]). All else that leaving the live assets takes, the move of their covers included, is in
+   * [[LiveAssets.leave]].
    *
    * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
@@ -798,14 +798,14 @@ class LibraryService(val app: Altitude):
    * folder's memory of their files or its own row, and the entry of the External folder history that records the removal, all in
    * that transaction. Where their files were is kept before. It takes the tree's turn first, so `choose` decides on what no
    * import, edit or other removal of the External folder changes any more, and then locks the assets before `after` writes
-   * (**Lock order**). So a caller with a transaction of its own calls it before it locks a row, as it calls [[onMatching]].
+   * (**Lock order**). So a caller with a transaction of its own calls it before it locks a row, as with [[onMatching]].
    */
   def removeExternalAssets(externalFolderId: String, at: OffsetDateTime = Util.utcNow)(choose: => Set[String])(
       after: Set[String] => Unit): Int =
     txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
-      // Before `after`: this keeps where the files were, which a scan's removal then forgets
+      // Before `after`: it keeps where the files were, and a scan's removal then forgets the files
       liveAssets.leave(assets, Leaving.AsRecoverable(at))
       app.service.folder.recycleEmptied(externalFolderId)
       after(assets.map(_.persistedId).toSet)
@@ -879,8 +879,8 @@ class LibraryService(val app: Altitude):
    *
    * It comes back among the live ones ([[LiveAssets.rejoin]]) in the folder that mirrors the file's directory, made or restored
    * as for an import ([[completeImport]]), under the file's name, which the Search document follows. All else stayed with it: its
-   * Faces, Edit, metadata values and Preview. An import of its content that has committed since the caller asked refuses it
-   * (`ContentImportedMeanwhileException`), and the caller's transaction then rolls back, the folder with it.
+   * Faces, Edit, metadata values and Preview. It is refused where an import of its content has committed since the caller found
+   * that content free (`ContentImportedMeanwhileException`); the caller's transaction then rolls back, the folder with it.
    *
    * The locks are those of a library operation (**Lock order**): the tree's turn and the asset, which the caller holds, folder
    * names, the stats, the people, then the rows that hang off the asset.
@@ -892,8 +892,8 @@ class LibraryService(val app: Altitude):
       val folder = mirrorOf(externalFolder, LibraryService.mirroredNames(names.init), mirrored)
       val returned =
         liveAssets.rejoin(List(asset), Rejoining.WithItsFile(folder.persistedId, names.last)).back.headOption.getOrElse {
-          // The caller found the content free under the tree's turn, which whatever else brings an asset back among the live ones
-          // takes first. An import takes none, so only one that has committed since can have it
+          // The caller found the content free under the tree's turn, which every operation that brings an asset back takes first.
+          // An import takes no turn, so only one that has committed since can have the content
           throw ContentImportedMeanwhileException()
         }
       // The Search document holds the words of the file name. The asset was read whole, metadata values and all, which this writes
@@ -912,8 +912,8 @@ class LibraryService(val app: Altitude):
    * their removal, which two removals may share, and an asset that came back with no file would be an External asset that nothing
    * removes again. Those that its scans removed before stay Recoverable assets, as they would have. Locked as such in ID order
    * (`AssetService.lockRecoverableAmong`), they come back among the live ones ([[LiveAssets.rejoin]]) all at once, one statement
-   * for each table however many they are, in the folders and under the names they had, which then come back with the top folder
-   * (`FolderService.restoreExternal`).
+   * for each table however many they are, in the folders and under the names they had; those folders then come back with the top
+   * folder (`FolderService.restoreExternal`).
    *
    * One whose content a live asset has now, imported since, cannot come back while that one has it (`asset_01`), as in a restore
    * from the Trash: it stays a Recoverable asset, and the answer names that one as the holder. An import of such a content whose
