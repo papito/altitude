@@ -31,10 +31,16 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 - **In a DAO, run SQL through `BaseDao`'s helpers or `Db`**, never commons-dbutils' `QueryRunner`, and never put a bound
   value into a log line or an exception: it can be a password hash or an email address.
 - **Tell a unique violation by its index** (`BaseDao.violates`), never by searching the message (**Raw statements**).
-- **Register what a rollback does not undo.** A service that stores a file for a row registers the file's delete with
-  `afterRollback` before it writes the first one, and catches nothing itself: the caller's transaction may fail long
-  after its own part of it ended. What must not happen unless the change does, such as a log line, goes into
-  `afterCommit`.
+- **Write and delete stored files outside a transaction**, a read's included: the store refuses it inside one
+  (`FileStoreService`). Write a file before the transaction that stores its row, under a name of its own. However the
+  transaction ends, delete the file unless the database has the row by then, as `FaceRecognitionService.withImages` and
+  `AssetService.discardImages` do. Delete the file of a deleted row in `afterCommit`. A purge alone deletes the files
+  before the row.
+- **Run every delete of a stored file but a purge's through `FileStoreService.deleteOrLog`**, and one of several files or
+  rows through `deleteEach` in it. A delete that fails throws, and neither the user's action nor the other files may
+  suffer for a file that is left.
+- **Put what must not happen unless the change does into `afterCommit`**, such as a log line. It runs once the outermost
+  transaction has committed, with none open.
 - **Take locks in the one order** of **Lock order** (`docs/concurrency.md`), and write each row once.
 
 ## DAO / Service Layer

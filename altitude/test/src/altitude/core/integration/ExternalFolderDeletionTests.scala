@@ -171,7 +171,7 @@ import altitude.core.util.Util
       liveAssets shouldBe Set(own.persistedId)
       library.idsInTrash(all) shouldBe empty
       testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
-      assets.originalOf(asset) shouldBe None
+      testContext.originalChecksum(asset) shouldBe None
       storedStats(Stats.SORTED_ASSETS) + storedStats(Stats.TRIAGE_ASSETS) shouldBe 1
       storedStats(Stats.RECYCLED_ASSETS) shouldBe 0
       people.getById(shared.persistedId).numOfFaces shouldBe 1
@@ -192,7 +192,7 @@ import altitude.core.util.Util
       purgedNow(archive) shouldBe all
       isGone(archive)
       people.getById(shared.persistedId).numOfFaces shouldBe 1
-      intercept[NotFoundException](assets.getPreview(asset.persistedId))
+      testContext.storedImages(asset.persistedId) shouldBe empty
       for (anImport <- opened.map(imports.getById))
         (anImport.name, anImport.externalFolderId, anImport.destFolderId, anImport.destPath, anImport.isInProgress) shouldBe
           (Some(name), None, None, Some(name), false)

@@ -86,25 +86,29 @@ An asset recycled from Triage stays triaged in the Trash, and is sorted only onc
 that then hold a sorted asset enter Browse with it (**Entering Browse**, `docs/organizing.md`).
 
 **The purge queue.** An asset marked for purging (`is_purged`) is **purge-pending**: in no library operation, no stat
-and no results, while its row, files and Faces are still there. So a new read of the Trash leaves it out by that flag.
-The queue (`PurgePipelineService`) then goes in this order:
+and no results, and not found by its ID, while its row, files and Faces are still there. That can take days (below), so
+a new read of the Trash leaves it out by that flag, and a route that serves what is stored of an asset without reading
+the asset asks `AssetService.requireNotMarkedForPurging`. The queue (`PurgePipelineService`) then goes in this order:
 
 1. The covers move off the asset's Faces, those that a failure left there after its recycle. Were the row to go first,
    the key would empty the cover, and nothing would pick another.
 2. The files of the Faces go, then those of the asset, its edited images too.
 3. The row goes, with the Faces, the Edit and the unnamed people left with no Face.
 
-An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
-purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
+An asset stops at the first step that fails and stays purge-pending, with its row and its Faces' rows: nothing else
+tells which files are left. The others go on. The daily job and each start queue again what is purge-pending and not in
+the queue, with whatever a stop cut off (`requeuePurgePending`), and the steps already done change nothing the second
+time. Files that cannot be deleted are one line at WARN for each asset and each try, and any other failure is an ERROR.
 
 A Library's assets in the queue show as one Background task, which counts those that have left the queue, purged or not
 (**A purge**, `docs/progress.md`).
 
 An External asset is never found in the Trash: its removal recycles it and marks it for purging in one statement, as
 the schema refuses one that is in the Trash unmarked, and it is a Recoverable asset from then on. It is not purged
-while it is one: no start queues it, the first step drops it before any cover moves or file goes, and the last locks no
-row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it once that has
-committed, and the queue then purges it as any asset (**The end of the window**, `docs/external-recovery.md`).
+while it is one: `requeuePurgePending` leaves it out, the first step drops it before any cover moves or file goes, and
+the last locks no row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it
+once that has committed, and the queue then purges it as any asset (**The end of the window**,
+`docs/external-recovery.md`).
 
 ## An operation on a whole search
 

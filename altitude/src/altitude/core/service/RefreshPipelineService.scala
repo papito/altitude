@@ -15,13 +15,13 @@ import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.pipeline.QueuedPipeline
 import altitude.core.pipeline.QueueTally
+import altitude.core.pipeline.flows.AddPreviewFlow
 import altitude.core.pipeline.flows.CheckMediaTypeFlow
 import altitude.core.pipeline.flows.CompleteRefreshFlow
 import altitude.core.pipeline.flows.DetectFacesFlow
 import altitude.core.pipeline.flows.ExtractMetadataFlow
 import altitude.core.pipeline.flows.MeasureImageFlow
 import altitude.core.pipeline.flows.SettleRefreshFlow
-import altitude.core.pipeline.flows.StagePreviewFlow
 import altitude.core.pipeline.flows.StripBinaryDataFlow
 import altitude.core.pipeline.sinks.AssetErrorLoggingSink
 
@@ -50,7 +50,7 @@ class RefreshPipelineService(app: Altitude):
     .via(ExtractMetadataFlow(app))
     .via(DetectFacesFlow(app))
     .via(MeasureImageFlow(app))
-    .via(StagePreviewFlow(app))
+    .via(AddPreviewFlow(app))
     .via(CompleteRefreshFlow(app))
     .via(SettleRefreshFlow(app, refresh => tally.settled(refresh.file.externalFolderId)))
     .via(StripBinaryDataFlow())

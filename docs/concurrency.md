@@ -16,6 +16,8 @@ wrappers: **Connections and transactions** (`docs/database.md`).
   write.
 - Give each pair of writers that can meet a two-thread PostgreSQL test, in the suite of the service that locks, and see
   it fail without the fix (**Lock-order tests** in `docs/testing-patterns.md`).
+- Hold no lock while a stored file is written or deleted: the store refuses either inside a transaction (**Do**,
+  `docs/database.md`). A writer that also writes files is tested with `contendOutside`, or by its transaction alone.
 - Run a write that a client waits on with a limit of its own in `TransactionManager.withTransactionWithin`, with a limit
   below the client's (**Write timeouts**).
 - Bind what work reads on another thread (**Thread handoffs**). Neither the request's context nor the caller's
@@ -72,6 +74,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people, the pairs of those it deletes |
 | Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
+| Edit: the revision that a render takes (`AssetEditDao.takeRev`) | the Edit alone |
+| Images: the discard of those that a write stored and the database does not have (`AssetService.discardImages`, `FaceRecognitionService.discardImages`) | the asset alone, to wait for a commit still under way. An import's new Faces hold it by their keys alone, so the discard of their images takes it `FOR UPDATE` |
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |

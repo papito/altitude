@@ -1,73 +1,102 @@
 package altitude.core.service.filestore
 
 import java.nio.file.Path
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
+import altitude.core.RequestContext
+import altitude.core.StorageException
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
-import altitude.core.models.MimedAssetData
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 
+object FileStoreService:
+  private val logger: Logger = LoggerFactory.getLogger(classOf[FileStoreService])
+
+  /** Runs `delete` for every item, also after one that fails; one `StorageException` then has the messages of all that failed */
+  def deleteEach[A](items: Iterable[A])(delete: A => Unit): Unit =
+    val failures = items.toList.flatMap {
+      item =>
+        try
+          delete(item)
+          None
+        catch case failure: StorageException => Some(failure.msg)
+    }
+    if failures.nonEmpty then throw StorageException(failures.mkString("; "))
+
+  /**
+   * Runs deletes that nothing waits for, such as those of files whose row is gone: a `StorageException` is logged, and names the
+   * files that are left
+   */
+  def deleteOrLog(deletes: => Unit): Unit =
+    try deletes
+    catch case failure: StorageException => logger.error(s"Files are left in the store. ${failure.msg}")
+
+/**
+ * A store of a Library's files. A write or a delete while the thread has a transaction open, be it a read's, is an
+ * `IllegalStateException`: a store may be slow, and the transaction would hold its locks meanwhile. An after-commit action
+ * (`TransactionManager.afterCommit`) runs with none open. A store implements the protected methods, which that check comes
+ * before.
+ *
+ * A delete of what is not there succeeds. One that fails is a `StorageException` that names what is left, and a delete of several
+ * files tries them all first. Whoever is not a purge logs it and goes on (`FileStoreService.deleteOrLog`).
+ */
 trait FileStoreService:
-  /**
-   * Renames the asset's staged file into the store; the asset's data is at [[assetFile]] after. Any other file is a
-   * `StorageException` and stays where it is.
-   */
-  def addAsset(assetWithData: AssetWithData): Unit
+  /** Takes the asset's staged file into the store. Any other file is a `StorageException` and stays where it is. */
+  final def addAsset(assetWithData: AssetWithData): Unit = outsideTransaction(storeAsset(assetWithData))
 
   /**
-   * Where the store keeps the original of an asset; it need not exist, and for an External asset it never does. What reads an
-   * asset's original asks `AssetService.originalOf`.
+   * The asset's original, open to read, for the caller to close. A `NotFoundException` when the store has none, as of an External
+   * asset, and a `StorageException` when it cannot be read. What reads an asset's original asks `AssetService.openOriginal`.
    */
-  def assetFile(assetId: String): Path
-  def getAssetById(id: String): MimedAssetData
-  def purgeAssetById(id: String): Unit
-
-  def addPreview(preview: MimedPreviewData): Unit
+  def openOriginal(assetId: String): OpenOriginal
 
   /**
-   * Writes a Preview to a temporary file beside the asset's, flushed to disk, for [[publishPreview]]: that of an asset being
-   * refreshed, made before the refresh's transaction opens. One refresh of an asset runs at a time, so one temporary file does.
+   * Whether the file is the asset's stored original itself, under another path (a hard link, a second mount). False when the
+   * store has no original of the asset, and a `StorageException` when it cannot be told.
    */
-  def stagePreview(preview: MimedPreviewData): Unit
-
-  /** Moves the staged Preview, if there is one, over the asset's in one atomic rename, so a reader sees the one or the other */
-  def publishPreview(assetId: String): Unit
-
-  /** Deletes the staged Preview of a refresh that did not publish it */
-  def discardStagedPreview(assetId: String): Unit
-  def getPreviewById(assetId: String): MimedPreviewData
+  def isOriginal(assetId: String, file: Path): Boolean
 
   /**
-   * Writes the asset's edited image of `kind` (`Const.DataStore.PREVIEW` or `DISPLAY`) to a temporary file beside it, flushed to
-   * disk, for [[publishEditedImage]]. Renders stage before their transaction opens, so the write holds no lock; one render of an
-   * asset runs at a time, so one temporary file suffices.
+   * Stores one version of an image of the asset, whole or, whatever fails, not at all. The asset's other versions stay. Write one
+   * before the transaction that makes it current, and delete the one it replaces once that has committed.
    */
-  def stageEditedImage(assetId: String, kind: String, data: Array[Byte]): Unit
+  final def addImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit =
+    outsideTransaction(storeImage(assetId, image, data))
+
+  /** That version of the image; a `NotFoundException` when the store has none, and a `StorageException` when it cannot be read */
+  def getImage(assetId: String, image: AssetImage): MimedPreviewData
+
+  final def deleteImage(assetId: String, image: AssetImage): Unit = outsideTransaction(removeImage(assetId, image))
 
   /**
-   * Moves the staged edited image over the stored one in one atomic rename, so a reader sees the old image or the new one, whole.
-   * Called under the asset's locks, before the commit that names the new revision.
+   * The names of the asset's files in the directory `kind` (`Const.DataStore`): every one that begins with its ID, whatever comes
+   * after that. As all IDs are of one length, none is another asset's.
    */
-  def publishEditedImage(assetId: String, kind: String): Unit
+  def namesOf(assetId: String, kind: String): List[String]
 
-  /** Deletes the staged edited images of both kinds that a render did not publish */
-  def discardStagedEditedImages(assetId: String): Unit
+  /** Deletes the asset's original and every version of its images, those that a crash or a failed delete left behind too */
+  final def purgeAssetById(id: String): Unit = outsideTransaction(removeAsset(id))
 
-  /** The asset's edited image of `kind`; a `NotFoundException` when it has none */
-  def getEditedImage(assetId: String, kind: String): MimedPreviewData
-
-  /** Where the asset's edited image of `kind` is stored; it need not exist */
-  def editedImagePath(assetId: String, kind: String): Path
-
-  /** Deletes the asset's edited images of both kinds, and any staged file an interrupted render left */
-  def deleteEditedImages(assetId: String): Unit
-
-  def addFace(face: Face, faceImages: FaceImages): Unit
+  /** Stores the four images of a Face under its ID, some of them perhaps where that fails (`FaceRecognitionService.withImages`) */
+  final def addFace(face: Face, faceImages: FaceImages): Unit = outsideTransaction(storeFace(face, faceImages))
   def getDisplayFaceById(faceId: String): MimedFaceData
   def getAlignedGreyscaleFaceById(faceId: String): MimedFaceData
   def getDetectedFaceById(faceId: String): MimedFaceData
   def getAlignedFaceById(faceId: String): MimedFaceData
+  final def purgeFaceById(id: String): Unit = outsideTransaction(removeFace(id))
 
-  def purgeFaceById(id: String): Unit
+  protected def storeAsset(assetWithData: AssetWithData): Unit
+  protected def storeImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit
+  protected def removeImage(assetId: String, image: AssetImage): Unit
+  protected def removeAsset(id: String): Unit
+  protected def storeFace(face: Face, faceImages: FaceImages): Unit
+  protected def removeFace(id: String): Unit
+
+  private def outsideTransaction(change: => Unit): Unit =
+    if RequestContext.conn.value.isDefined then
+      throw IllegalStateException("A file is stored or deleted while a transaction is open")
+    change

@@ -397,7 +397,7 @@ CREATE TABLE asset_edit (
   -- The edit version whose edited images are stored; NULL before the first render, and again once the original is
   -- replaced
   rendered_version INT,
-  -- The highest revision of edited images the asset has used, so none is ever used twice (asset.edit_rev)
+  -- The highest revision that a render has taken for edited images of the asset, so none is ever used twice (asset.edit_rev)
   last_rev INT NOT NULL DEFAULT 0,
   -- The Edit is not the identity: it changes a pixel
   is_edited BOOLEAN NOT NULL,
@@ -687,8 +687,8 @@ CREATE TABLE watch_folder_file (
   -- The file's modified time in milliseconds since the epoch: compared for equality, never shown
   modified_at BIGINT NOT NULL,
   -- seen: not read yet, or changed since; handled: imported, or a duplicate of an asset of the Library; imported: the same, and
-  -- to be deleted once no External folder can have it; final: unsupported or undecodable, or an External folder's, until the
-  -- file changes; retry: failed, to be read again; parked: failed `attempts` times, left alone
+  -- to be deleted once the store has its original whole and no External folder can have it; final: unsupported or undecodable, or
+  -- an External folder's, until the file changes; retry: failed, to be read again; parked: failed `attempts` times, left alone
   state TEXT NOT NULL DEFAULT 'seen'
     CHECK (state IN ('seen', 'handled', 'imported', 'final', 'retry', 'parked')),
   attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
@@ -802,8 +802,6 @@ CREATE TABLE external_file (
   -- SHA-256 of a content with which a changed original is to be taken as it is: an Admin was asked and said so, or it is another
   -- asset's content, which this one cannot have too. NULL for none
   accepted_checksum CHAR(64) COLLATE "C",
-  -- When a refresh of its asset began to write, NULL once it is done: until then the asset's Preview may be of the new content
-  refresh_began_at TIMESTAMP WITH TIME ZONE,
   -- seen: not read yet, or changed since; indexed: an asset's original; changed: an asset's original of another size or modified
   -- time than was read; duplicate: its content is another asset's; final: unsupported or undecodable, until the file changes;
   -- retry: failed, to be read again; parked: failed `attempts` times, left alone; gone: an asset's original that a scan no longer

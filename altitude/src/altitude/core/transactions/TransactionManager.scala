@@ -171,11 +171,6 @@ object TransactionManager:
               s"(./mill altitude.platformJar), or set $NATIVE_DIR_PROPERTY to a folder that holds $extName.")
         Paths.get(url.toURI).toString
 
-  /** What is to run once a transaction has committed, and what once it has failed and was rolled back, each in the order given */
-  final private class Afterwards:
-    val committed: ListBuffer[() => Unit] = ListBuffer()
-    val rolledBack: ListBuffer[() => Unit] = ListBuffer()
-
 /**
  * Connections and transactions. A transaction runs on a connection borrowed from a HikariCP pool and carried by
  * `RequestContext.conn`; one started inside another on the same thread joins it, and a thread started inside one is outside it.
@@ -201,8 +196,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
   // The vector search limit this thread's transaction is set up for ([[settingUpVectorSearch]]); 0 for face vectors
   private val vectorSearchLimit = new ThreadVariable[Option[Int]](None)
 
-  // The actions that `afterCommit` and `afterRollback` registered in the thread's outermost transaction
-  private val afterwards = new ThreadVariable[Option[TransactionManager.Afterwards]](None)
+  // The actions `afterCommit` registered in the thread's outermost transaction, which runs them once it has committed
+  private val afterCommitActions = new ThreadVariable[Option[ListBuffer[() => Unit]]](None)
 
   // Whether the pools were opened, so that a manager that never ran a transaction has nothing to close
   @volatile private var isOpen = false
@@ -402,19 +397,9 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * it.
    */
   def afterCommit(action: => Unit): Unit =
-    afterwards.value match
-      case Some(registered) => registered.committed += (() => action)
-      case None => runAll(List(() => action), "a commit")
-
-  /**
-   * Runs `action` once the thread's outermost transaction has failed and was rolled back, with no connection held; a commit drops
-   * it, and so does a call outside a transaction, where nothing is rolled back. For what the rollback does not undo, such as a
-   * file written for a row: whoever writes one in a transaction registers its delete here, and not in a `catch` of its own, since
-   * the transaction may be another's that goes on and fails later. A throwing action is logged, never thrown, so the caller gets
-   * the failure of the transaction.
-   */
-  def afterRollback(action: => Unit): Unit =
-    afterwards.value.foreach(_.rolledBack += (() => action))
+    afterCommitActions.value match
+      case Some(actions) => actions += (() => action)
+      case None => runAfterCommit(List(() => action))
 
   /**
    * Runs `f` in a transaction of its own, on a connection the thread holds until `f` ends. A write is committed; a read has
@@ -423,35 +408,31 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
   private def transaction[A](readOnly: Boolean, deadline: Option[Deadline] = None)(f: => A): A =
     val pool = poolFor(readOnly)
     val conn = connection(pool, readOnly, deadline)
-    val registered = TransactionManager.Afterwards()
-    var hasFailed = false
+    val actions = ListBuffer[() => Unit]()
 
     val res =
       try
-        try
-          val res = RequestContext.conn.withValue(Some(conn))(afterwards.withValue(Some(registered))(f))
-          if readOnly then rollback(conn)
-          else
-            // A write past its deadline is rolled back, unsaved: its client has given up on it
-            deadline.foreach(TransactionManager.millisLeft)
-            conn.commit()
-          res
-        catch
-          case ex: Exception =>
-            hasFailed = true
-            rollback(conn)
-            throw ex
-        finally pool.giveBack(conn)
-      finally if hasFailed then runAll(registered.rolledBack.toList, "a rollback")
+        val res = RequestContext.conn.withValue(Some(conn))(afterCommitActions.withValue(Some(actions))(f))
+        if readOnly then rollback(conn)
+        else
+          // A write past its deadline is rolled back, unsaved: its client has given up on it
+          deadline.foreach(TransactionManager.millisLeft)
+          conn.commit()
+        res
+      catch
+        case ex: Exception =>
+          rollback(conn)
+          throw ex
+      finally pool.giveBack(conn)
 
-    if !readOnly then runAll(registered.committed.toList, "a commit")
+    if !readOnly then runAfterCommit(actions.toList)
     res
 
-  private def runAll(actions: List[() => Unit], after: String): Unit =
+  private def runAfterCommit(actions: List[() => Unit]): Unit =
     actions.foreach {
       action =>
         try action()
-        catch case NonFatal(ex) => logger.warn(s"An action after $after failed: ${ex.getMessage}", ex)
+        catch case NonFatal(ex) => logger.warn(s"An action after a commit failed: ${ex.getMessage}", ex)
     }
 
   /** A failure is logged, never thrown: the caller gets the failure of the transaction, not of its rollback */

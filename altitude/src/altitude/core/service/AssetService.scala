@@ -3,16 +3,9 @@ package altitude.core.service
 import com.drew.imaging.ImageProcessingException
 import java.io.InputStream
 import java.io.IOException
-import java.nio.channels.Channels
-import java.nio.channels.FileChannel
 import java.nio.file.Files
-import java.nio.file.NoSuchFileException
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.sql.SQLException
 import javax.imageio.ImageIO
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 
 import scala.util.Try
 import scala.util.Using
@@ -26,41 +19,33 @@ import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.StorageException
 import altitude.core.dao.AssetDao
+import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
+import altitude.core.models.CurrentImages
 import altitude.core.models.DetailPanelData
 import altitude.core.models.DetectedFaces
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.PerceptualHash
 import altitude.core.models.Picture
 import altitude.core.models.SceneModel
+import altitude.core.service.filestore.FileStoreService
+import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ImageMeasurement
 import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
-import altitude.core.util.Util
-
-object AssetService:
-  private val logger: Logger = LoggerFactory.getLogger(getClass)
-
-  /**
-   * An original as `open` opens it, or none when it is gone, or is there and cannot be read: its permissions, its disk or its
-   * server do not let it, which is worth a warning, as a file that is gone is not
-   */
-  def opened(open: => FileChannel): Option[FileChannel] =
-    try Some(open)
-    catch
-      case _: NoSuchFileException => None
-      case unreadable: IOException =>
-        // It names the file, whose name on the disk may hold control characters
-        logger.warn(s"An original cannot be read: ${Util.printable(unreadable)}")
-        None
 
 class AssetService(val app: Altitude) extends BaseService[Asset]:
   override protected val dao: AssetDao = app.DAO.asset
+
+  /** Test hook run with the asset's ID once it is known which versions of its images are current, before one is read */
+  @volatile private[core] var beforeImageRead: String => Unit = _ => ()
 
   def getByChecksum(checksum: String): Option[Asset] =
     txManager.asReadOnly {
@@ -213,7 +198,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   /**
    * Those of the pictures that the file has, each told as [[hasPictureOf]] tells one: the file's header is read once for all of
    * them, and the file is decoded once at most, for those of its media type, size and length alone. A file that cannot be read is
-   * an `IOException`.
+   * an `IOException`, and a stored Preview that cannot be read is a `StorageException`.
    */
   def picturesOf(dataAsset: AssetWithData, among: List[Picture]): List[Picture] =
     // Each is read once, as the first picture asks for it, and a failure is kept as well, for every picture that asks after it
@@ -230,7 +215,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
             else java.util.Arrays.equals(preview.get, getPreview(picture.assetId).data)
           }
         catch
-          case unreadable: IOException => throw unreadable
+          case unreadable @ (_: IOException | _: StorageException) => throw unreadable
           case NonFatal(failure) =>
             logger.debug(s"It cannot be told whether a file has the picture of asset [${picture.assetId}]: $failure")
             false
@@ -284,26 +269,20 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def videoDuration(dataAsset: AssetWithData): Long =
     dataAsset.asset.durationMs.getOrElse(app.service.video.probe(dataAsset.path).durationMs)
 
-  def addPreview(dataAsset: AssetWithData): Option[MimedPreviewData] = madePreview(dataAsset)(app.service.fileStore.addPreview)
-
-  /** Makes the Preview of a file that its asset is to be refreshed from, for [[LibraryService.completeRefresh]] to publish */
-  def stagePreview(dataAsset: AssetWithData): Unit = madePreview(dataAsset)(app.service.fileStore.stagePreview): Unit
-
-  private def madePreview(dataAsset: AssetWithData)(store: MimedPreviewData => Unit): Option[MimedPreviewData] =
+  /**
+   * Makes the Preview of the file and stores it, that of an External folder's file as the Preview of the content it has. It is
+   * the asset's once the import or the refresh completes.
+   */
+  def addPreview(dataAsset: AssetWithData): Unit =
+    val asset = dataAsset.asset
     val previewData: Array[Byte] = genPreviewData(dataAsset)
 
-    previewData.length match
-      case size if size > 0 =>
-        logger.trace(s"Preview of asset [${dataAsset.asset.persistedId}]: $size bytes")
-        val preview: MimedPreviewData = MimedPreviewData(assetId = dataAsset.asset.persistedId, data = previewData)
-
-        store(preview)
-
-        Some(preview)
-      case _ =>
-        logger.trace(
-          s"No preview for asset [${dataAsset.asset.persistedId}] of media type [${dataAsset.asset.assetType.mediaType}]")
-        None
+    if previewData.nonEmpty then
+      logger.trace(s"Preview of asset [${asset.persistedId}]: ${previewData.length} bytes")
+      // An asset being imported is not marked as an External one yet, so the file says it
+      val contentKey = dataAsset.external.map(_ => Asset.contentKeyOf(asset.checksum))
+      app.service.fileStore.addImage(asset.persistedId, AssetImage.Preview(contentKey), previewData)
+    else logger.trace(s"No preview for asset [${asset.persistedId}] of media type [${asset.assetType.mediaType}]")
 
   /**
    * The size of the original turned by its EXIF orientation, the frame an Edit's geometry is in: the stored size, swapped for
@@ -325,19 +304,17 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     if orientation >= 5 && orientation <= 8 then (asset.height, asset.width) else (asset.width, asset.height)
 
   /**
-   * The asset's original, or none when there is no file to read: the store's, or for an External asset the one of its External
-   * folder's directory (`ExternalFolderService.originalOf`). The one place that says where an original is. The file is not to be
-   * written, moved or deleted, as an External asset's is not the app's; and whatever reads it asks [[openOriginal]], since
-   * another file may be at the path by the time it is opened.
+   * The asset's original, open to read, for the caller to close: the store's, or for an External asset the file in its External
+   * folder's directory. The one place that says where an original is. A `NotFoundException` when there is none, as when the
+   * server may not read an External asset's, and a `StorageException` when the store has one and cannot read it.
    */
-  def originalOf(asset: Asset): Option[Path] =
-    if asset.isExternal then app.service.externalFolder.originalOf(asset.persistedId)
-    else Some(app.service.fileStore.assetFile(asset.persistedId)).filter(Files.isRegularFile(_))
-
-  /** The asset's original opened to read, for the caller to close, or none when there is none that the server may read */
-  def openOriginal(asset: Asset): Option[FileChannel] =
-    if asset.isExternal then app.service.externalFolder.openOriginal(asset.persistedId)
-    else originalOf(asset).flatMap(file => AssetService.opened(FileChannel.open(file, StandardOpenOption.READ)))
+  def openOriginal(asset: Asset): OpenOriginal =
+    val assetId = asset.persistedId
+    if asset.isExternal then
+      app.service.externalFolder
+        .openOriginal(assetId)
+        .getOrElse(throw NotFoundException(s"External asset [$assetId] has no original to read"))
+    else app.service.fileStore.openOriginal(assetId)
 
   /**
    * Whether the asset is an External one whose original cannot be read now, as while its drive is away
@@ -347,15 +324,18 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     asset.isExternal && !app.service.externalFolder.hasOriginal(asset.persistedId)
 
   /**
-   * What `read` makes of the asset's original. With none that the server may read it is `ORIGINAL_MISSING`, or for an External
-   * asset, whose may be back later, `ORIGINAL_UNAVAILABLE`.
+   * What `read` makes of the asset's original. With none ([[openOriginal]]) it is `ORIGINAL_MISSING`, or for an External asset,
+   * whose may be back later, `ORIGINAL_UNAVAILABLE`. One that is there and cannot be read is a `StorageException`.
    */
   @throws[IllegalOperationException]
+  @throws[StorageException]
   def readOriginal[A](asset: Asset)(read: InputStream => A): A =
-    val original = openOriginal(asset).getOrElse {
-      throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
-    }
-    Using.resource(Channels.newInputStream(original))(read)
+    val original =
+      try openOriginal(asset)
+      catch
+        case _: NotFoundException =>
+          throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
+    Using.resource(original)(open => Using.resource(open.stream(0, open.size))(read))
 
   /**
    * Whether the asset's original has the content that the asset was made from, as far as it is known. The store's never changes.
@@ -365,24 +345,68 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def isOfItsOriginal(asset: Asset): Boolean =
     !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
 
-  def getPreview(assetId: String): MimedPreviewData =
-    app.service.fileStore.getPreviewById(assetId)
+  /** The asset's unedited Preview as it is now, of a Recoverable asset too */
+  def getPreview(assetId: String): MimedPreviewData = getKeyedPreview(assetId)._1
 
-  /** Whether the ID is of a Recoverable asset, or with `ofFace` of a Face of one (`AssetDao.isRecoverable`) */
-  def isRecoverable(id: String, ofFace: Boolean = false): Boolean =
-    txManager.asReadOnly {
-      dao.isRecoverable(id, ofFace)
+  /** [[getPreview]] with the key of the content that it was made of (`Asset.contentKey`) */
+  def getKeyedPreview(assetId: String): (MimedPreviewData, Option[String]) =
+    ofCurrentImages(assetId) {
+      current => (app.service.fileStore.getImage(assetId, AssetImage.Preview(current.contentKey)), current.contentKey)
     }
 
   /**
-   * Refuses the ID of a Recoverable asset, or with `ofFace` that of a Face of one, as an ID of no asset is refused: what is
-   * stored of one is served to nobody. For a read that reads no asset; one by its ID finds none already ([[getById]]).
+   * What `read` makes of the versions of the asset's images that are current. Each may be replaced and its file deleted before
+   * `read` opens it. So where that finds none, it is asked once more, of the versions that are current by then.
    */
-  def requireNotRecoverable(id: String, ofFace: Boolean = false): Unit =
-    if isRecoverable(id, ofFace) then
+  private[service] def ofCurrentImages[A](assetId: String)(read: CurrentImages => A): A =
+    def current: CurrentImages =
+      txManager
+        .asReadOnly(dao.getCurrentImages(assetId))
+        .getOrElse(throw NotFoundException.ofRow(NotFoundException.Row.Asset, s"Asset [$assetId] not found"))
+    val first = current
+    beforeImageRead(assetId)
+    try read(first)
+    catch
+      case missed: NotFoundException =>
+        val latest = current
+        if latest == first then throw missed
+        logger.debug(s"An image of asset [$assetId] was replaced as it was read: reading the current one")
+        read(latest)
+
+  /**
+   * Deletes versions of the asset's images that were written for a transaction which did not commit, as far as its writer knows.
+   * One that is current all the same stays, as where only the answer to the commit was lost. A failure is logged and leaves the
+   * files, which a purge of the asset takes.
+   */
+  def discardImages(assetId: String, images: List[AssetImage]): Unit =
+    try
+      val current = txManager.withTransaction {
+        // For the wait: a commit that is still under way has ended before the row is read
+        dao.lockUnpurged(assetId): Unit
+        dao.getCurrentImages(assetId)
+      }
+      deleteImages(assetId, images.filterNot(image => current.exists(_.has(image))))
+    catch case NonFatal(e) => logger.error(s"Images of asset [$assetId] that are not used may be left in the store", e)
+
+  /** Deletes versions of the asset's images that are not current. One that cannot be deleted is logged and left, for a purge. */
+  def deleteImages(assetId: String, images: List[AssetImage]): Unit =
+    FileStoreService.deleteOrLog(FileStoreService.deleteEach(images)(app.service.fileStore.deleteImage(assetId, _)))
+
+  def isRecoverable(id: String): Boolean =
+    txManager.asReadOnly {
+      dao.standingOf(Set(id)).get(id).exists(_.isInstanceOf[Standing.Recoverable])
+    }
+
+  /**
+   * Refuses the ID of an asset marked for purging, a Recoverable asset among them, or with `ofFace` that of a Face of one, as an
+   * ID of no asset is refused: what is stored of one is served to nobody. For a read that reads no asset; one by its ID finds
+   * none already ([[getById]]).
+   */
+  def requireNotMarkedForPurging(id: String, ofFace: Boolean = false): Unit =
+    if txManager.asReadOnly(dao.isMarkedForPurging(id, ofFace)) then
       throw NotFoundException.ofRow(
         if ofFace then NotFoundException.Row.Face else NotFoundException.Row.Asset,
-        s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of a Recoverable asset"
+        s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of an asset marked for purging"
       )
 
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write

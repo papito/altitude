@@ -210,7 +210,8 @@ The startup tasks, in order:
 2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
 3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
-   work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep.
+   work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep. The daily
+   job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
 4. `reconcileStats`.
 5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
@@ -223,8 +224,8 @@ The startup tasks, in order:
 - A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
-  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
-  scheduler, which never runs again once it has thrown.
+  `deleteSpentFolders`, `requeuePurgePending`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task
+  on the actor system's scheduler, which never runs again once it has thrown.
 
 ## Shutdown
 

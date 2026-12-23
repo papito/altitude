@@ -121,9 +121,9 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
 
   /**
    * Records the checksum of a file that has been read, only while it is remembered with that size and modified time, as
-   * [[setIndexed]]. An original that changed is one that has not if it has the content its asset was made from, but where a
-   * refresh of the asset was cut off as it wrote. Otherwise it keeps that checksum beside the new one, with whether the new
-   * content is the same picture (`isSamePicture`, which says nothing for any other file). How many rows changed.
+   * [[setIndexed]]. An original that changed is one that has not if it has the content its asset was made from. Otherwise it
+   * keeps that checksum beside the new one, with whether the new content is the same picture (`isSamePicture`, which says nothing
+   * for any other file). How many rows changed.
    */
   def setRead(
       externalFolderId: String,
@@ -134,21 +134,8 @@ trait ExternalFileDao extends BaseDao[ExternalFile] with ScannedFileDao[External
       isSamePicture: Boolean): Int
 
   /**
-   * Marks the asset's original, which changed and has this `checksum` now, as one whose refresh begins to write at `at`, only
-   * while all of that is as it is remembered. What [[setRefreshed]] clears. How many rows changed.
-   */
-  def refreshBegins(
-      externalFolderId: String,
-      relPath: String,
-      sizeBytes: Long,
-      modifiedAt: Long,
-      checksum: String,
-      assetId: String,
-      at: OffsetDateTime): Int
-
-  /**
    * Has the asset's original, which changed, be of the content it has now, whose `checksum` that is, as its asset has been made
-   * from it; on the conditions of [[refreshBegins]]. How many rows changed.
+   * from it; only while all of that is as it is remembered. How many rows changed.
    */
   def setRefreshed(
       externalFolderId: String,

@@ -22,7 +22,7 @@ The file and the stages:
   (**The stages**).
 - **Keep the order of the files**: `mapAsync`, never `mapAsyncUnordered`. Faces are matched, and duplicates settled, on
   the assets before them having passed.
-- **Give `app.importParallelism` only to a stage that reads the file and no database.** A stage that reaches the
+- **Give `app.importParallelism` only to a stage that works on files and no database.** A stage that reaches the
   database works on one asset at a time, and a new one adds a connection to the six that
   `TransactionManager.postgresPool` counts for an import.
 - **Release a decoded image inside the stage that decodes it**, and put none on the element. Memory then holds one image
@@ -83,8 +83,8 @@ In this order. "Many" is `importParallelism` assets of a repository at once.
 | `DetectFacesFlow` | many | the file | Needs the type and the length: a Video's frames are sampled by the length, and an animated image, which has one, is not searched for Faces |
 | `MeasureImageFlow` | many | the file | Needs the detections: it scores the image by them and gives each its Face sharpness. It writes nothing: the completion stores what it measured |
 | `RecognizeFacesFlow` | one | database, face files | Needs the row, and the detections with their sharpness, as a Face is stored in one insert. One asset at a time, so a Face can join a Person the asset before it started |
-| `FileStoreFlow` | one | renames the staged file | `path` is the stored file from here on. A file of an External folder is passed on as it is |
-| `AddPreviewFlow` | many | the file, the Preview | Reads the file where `FileStoreFlow` left it |
+| `AddPreviewFlow` | many | the file, the Preview | Last of the stages that read the file |
+| `FileStoreFlow` | many | renames the staged file | Nothing is at `path` from here on, and the store gives no path to an original. A file of an External folder is passed on as it is |
 | `MarkAsCompleteFlow` | one | database | Last of the stages that write the asset: a search finds it from this commit on |
 | `DiscardDroppedFlow` | one | database, files | After every stage that can drop |
 | `SettleImportFileFlow` | one | database, a Watch folder's file | After the discard, so a file that reads as failed can be sent again, and the earlier copy a duplicate matched has completed or is gone |
@@ -163,15 +163,15 @@ and **A file that was rewritten** (`docs/external-folders.md`). A failure before
 ### Refresh of an External asset
 
 An External asset whose file was rewritten is refreshed on a queue of its own (`RefreshPipelineService`): the stages that
-read the file (`CheckMediaTypeFlow`, `ExtractMetadataFlow`, `DetectFacesFlow`, `MeasureImageFlow`), then
-`StagePreviewFlow`, `CompleteRefreshFlow` and `SettleRefreshFlow`. What it replaces and what it keeps of the asset is
-**A file that was rewritten** (`docs/external-folders.md`).
+read the file (`CheckMediaTypeFlow`, `ExtractMetadataFlow`, `DetectFacesFlow`, `MeasureImageFlow`, `AddPreviewFlow`),
+then `CompleteRefreshFlow` and `SettleRefreshFlow`. What it replaces and what it keeps of the asset is **A file that was
+rewritten** (`docs/external-folders.md`).
 
-- No stage before the completion writes anything of the asset, so a drop has only the staged Preview to undo, and no
-  stage that undoes an import is in this flow. Keep it so: the asset is live, with what its users gave it.
-- `LibraryService.completeRefresh` writes all of it in one transaction and moves the staged Preview into place as the
-  last thing before the commit. The store is no part of the transaction, so `refreshBegins` marks the file before it: a
-  stop in between has the next scan refresh the asset again, whatever the file holds.
+- No stage before the completion writes anything of the asset but the Preview of the new content, beside the one it has.
+  So a drop has only that to undo, and no stage that undoes an import is in this flow. Keep it so: the asset is live,
+  with what its users gave it.
+- `LibraryService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
+  (**Versions of an image**).
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
 - Every element reaches `SettleRefreshFlow`, a dropped one too: its External folder's Background task counts it there
   (**A refresh**, `docs/progress.md`). A stage that took one out of the stream would keep that task from ending.
@@ -285,7 +285,7 @@ the extractor holds as a date needs that too.
 ## Serving
 
 One route serves every asset's original and Preview, the Display image and the Faces' crops (`ContentViewController`). An
-original is streamed by `RangeStreaming` from the file as it was opened, never read into the heap.
+original is streamed by `RangeStreaming` as it was opened, never read into the heap.
 
 | What | `Cache-Control` | Why |
 |---|---|---|
@@ -294,7 +294,7 @@ original is streamed by `RangeStreaming` from the file as it was opened, never r
 | An edited image under an earlier `v` | `no-store`, a redirect to the current | The next render moves it on |
 | An External asset's original, whatever its key | `private, no-cache`, with an `ETag` | The file may be rewritten at any time, so the browser asks each time |
 | An External asset's Preview under the key of its content | as the first row | Another content has another key |
-| The same under any other key, or while a refresh writes it | `no-store` | It is the Preview there is. No cache may keep it under the key of another content |
+| The same under any other key | `no-store` | It is the Preview there is. No cache may keep it under the key of another content |
 
 **The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
 Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
@@ -305,6 +305,26 @@ Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 - The `ETag` is the checksum of what the file holds as the scans have read it (`ExternalFolderService.contentOf`), not
   the asset's, which is of the old content until the refresh. A file touched since the last scan has none and is sent
   whole, so a player never joins parts of two contents.
+
+### Versions of an image
+
+An image that changes under its asset's ID has a name for each version (`AssetImage`): the edited images by revision,
+the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`, `checksum`),
+so the commit that changes the row is what replaces the image. For a new version, in this order:
+
+1. **Write it before the transaction** (`FileStoreService.addImage`), beside the current one.
+2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new
+   one, unless it is current after all: a commit may have gone through though its answer was lost.
+3. **Delete the old version by its name after the commit.** Never delete all but the current: another version may have
+   been written for a commit still to come.
+
+- **A deleted name must not become current again under the delete.** No two renders take the same revision
+  (`AssetEditDao.takeRev`), a failed one's included. A content key can come back, as where a file is put back as it was,
+  so one refresh of an asset at a time writes and deletes (`FilesInFlight`), its discard included.
+- **Read an image through `AssetService.ofCurrentImages`**, which looks once more where the version was replaced between
+  the read of the row and that of the file.
+- A crash between two steps, or a delete that fails, leaves a version that is not current. Nothing serves it, and the
+  asset's purge deletes it: `purgeAssetById` takes every file whose name begins with the asset's ID, whatever follows.
 
 ### Signed URLs
 

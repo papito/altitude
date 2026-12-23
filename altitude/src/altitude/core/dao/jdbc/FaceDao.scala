@@ -59,7 +59,7 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
     )
 
   override def add(face: Face, asset: Asset, person: Person): Face =
-    val id = BaseDao.genId
+    val id = face.id.getOrElse(BaseDao.genId)
 
     val sql =
       s"""

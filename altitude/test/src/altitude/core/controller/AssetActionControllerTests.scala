@@ -13,6 +13,7 @@ import scala.util.Try
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.FieldConst
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
@@ -749,17 +750,18 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Hidden and Recoverable assets return the same 404 as unknown ones") {
+  test("Hidden, Recoverable and purge-pending assets return the same 404 as unknown ones") {
 
     /**
      * Setup:
      *
-     * A Library with a triaged asset, which a Guest does not see, and an External asset removed from its folder, which is
-     * Recoverable. A User with every Permission and a Guest, each logged in.
+     * A Library with a triaged asset, which a Guest does not see, an External asset removed from its folder, which is
+     * Recoverable, and an asset in the Trash that is marked for purging. A User with every Permission and a Guest, each logged
+     * in.
      *
      * Assertions:
      *
-     * The Guest gets for the triaged asset, and the User for the Recoverable one, the 404 of an unknown asset ID, with the asset
+     * The Guest gets for the triaged asset, and the User for the other two, the 404 of an unknown asset ID, with the asset
      * table's message rather than the generic fallback.
      */
     val library = testContext.persistRepository()
@@ -772,6 +774,8 @@ import altitude.core.util.ImageMeasurement
     val files = testContext.externalMemory(archive).filter(_.assetId.contains(recoverable.persistedId)).map(_.persistedId)
     testApp.service.library.removeExternalAssets(archive.persistedId)(Set(recoverable.persistedId))(
       _ => testApp.DAO.externalFile.forget(files.toSet))
+    val marked = testApp.service.library.persistAndIndex(testContext.makeAsset(isRecycled = true))
+    testApp.service.asset.updateById(marked.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
     withServer(App) {
       host =>
@@ -786,7 +790,9 @@ import altitude.core.util.ImageMeasurement
 
         val refused = List(
           "hidden from a Guest" -> detail(triaged.persistedId, guest),
-          "Recoverable" -> detail(recoverable.persistedId, testContext.cookies))
+          "Recoverable" -> detail(recoverable.persistedId, testContext.cookies),
+          "marked for purging" -> detail(marked.persistedId, testContext.cookies)
+        )
         for ((what, response) <- refused) withClue(s"[$what]: ") {
           response.statusCode shouldBe 404
           response.text() shouldBe unknown.text()

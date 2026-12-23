@@ -111,10 +111,7 @@ import altitude.core.util.Sha256
       (rowsOf(archive), worked.map(asset => workOf(asset.persistedId))) shouldBe (rows, work)
       (importsOf(archive).map(_.id), contentsOf(copy)) shouldBe (opened, onDisk)
       placeOf(assets.getById(worked(1).persistedId)).tail shouldBe List("2026", "Lisbon")
-      for (asset <- worked) {
-        val original = assets.originalOf(asset).get
-        (original.startsWith(copy), Sha256.hex(original)) shouldBe (true, asset.checksum)
-      }
+      for (asset <- worked) testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
 
       stored(archive).isPathUnproven shouldBe false
       losesUnasked(archive, copy, "2.png") shouldBe true

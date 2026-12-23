@@ -31,6 +31,7 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.StorageException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.ScannedDirectoryDao.Placed
@@ -92,8 +93,10 @@ object WatchFolderService:
   // A scan past its walk, with the files to read; `foundAt` is when each was first found as it is, by its path
   private class Run(val watchFolder: WatchFolder, val files: List[Found], val foundAt: Map[String, Instant], val scan: ScanRun)
 
-  // What becomes of a file's memory once the file settles in the pipeline: the state it takes, one more attempt, or nothing
+  // What becomes of a file's memory once the file settles in the pipeline: handled or to be deleted, as the asset has its content;
+  // the state it takes; one more attempt; or nothing
   private enum Settled:
+    case InLibrary(asset: Asset)
     case Now(state: WatchFileState)
     case Failed, Untouched
 
@@ -171,9 +174,10 @@ class WatchFolderService(val app: Altitude):
   // field, and the `watchFolderId` of each, by their names (`TestContext.filesInFlight`).
   private val inFlight = ConcurrentHashMap[String, InFlight]()
 
-  // The imported files that are kept for now, by Watch folder ID and path, as an External folder may have them ([[isToGo]]): each
-  // with the directory that could not say whether it has it, the last time it was asked
-  private val keeping = ConcurrentHashMap[(String, String), Path]()
+  // The imported files that are kept for now, by Watch folder ID and path: each with the External folder's directory that could not
+  // say whether it has it, the last time it was asked ([[isToGo]]), or with none, as the store does not have its original whole
+  // ([[isStored]])
+  private val keeping = ConcurrentHashMap[(String, String), Option[Path]]()
 
   // Lazy, as it takes the listings, which a test may supply
   private lazy val shown = ShownFiles(app, listings)
@@ -354,7 +358,7 @@ class WatchFolderService(val app: Altitude):
    * which every holder of Import who reads the card may not be shown (**Do**, `docs/watch-folders.md`).
    */
   def keptFor(watchFolderId: String): List[Placed] =
-    val directories = keeping.asScala.collect { case ((id, _), directory) if id == watchFolderId => directory }.toSet
+    val directories = keeping.asScala.collect { case ((id, _), Some(directory)) if id == watchFolderId => directory }.toSet
     if directories.isEmpty then Nil
     else app.service.externalFolder.everywhere().filter(placed => directories.contains(Path.of(placed.path)))
 
@@ -845,43 +849,53 @@ class WatchFolderService(val app: Altitude):
    * whose folder's name an External folder took meanwhile is to be retried once the name is free, with no attempt counted, as
    * [[take]] has it; any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
    *
-   * A handled file of a Watch folder that deletes is deleted once this has committed ([[deleteSource]]), by this thread where
-   * there is no External folder on the server. Where there is one, the file is remembered as imported first, and then judged and
-   * deleted on another thread ([[judge]]). One removed meanwhile records nothing; a paused one that deletes leaves the memory as
-   * is, so the file is read again and deleted once it resumes.
+   * A handled file of a Watch folder that deletes is remembered as imported first, and once that has committed it is judged and
+   * deleted ([[judge]]): by this thread where there is no External folder on the server, else on another. One removed meanwhile
+   * records nothing; a paused one that deletes leaves the memory as is, so the file is read again and deleted once it resumes.
    */
   def settled(origin: ImportOrigin, asset: Asset, cause: Option[DropCause]): Unit =
     val key = origin.importFileId
     Option(inFlight.get(key)).foreach {
       flown =>
-        var isToJudge = false
-        try isToJudge = settle(flown, asset, cause)
-        finally if !isToJudge then inFlight.remove(key): Unit
-        if isToJudge then whenListed(key, flown)(judge(flown, asset.checksum))
+        def hasNoExternalFolder = app.service.externalFolder.everywhere().isEmpty
+        var isHandedOver = false
+        try
+          settle(flown, asset, cause).foreach {
+            keeper =>
+              // Asked again after the store: for an External folder added meanwhile, the file waits for the next scan
+              if hasNoExternalFolder then judge(flown, keeper)(hasNoExternalFolder)
+              else
+                isHandedOver = true
+                whenListed(key, flown)(judge(flown, keeper)(isToGo(flown, Some(asset.checksum))))
+          }
+        finally if !isHandedOver then inFlight.remove(key): Unit
     }
 
-  // Records what became of the file, and deletes it if it is to go at once; answers whether it is still to be judged
-  private def settle(flown: InFlight, asset: Asset, cause: Option[DropCause]): Boolean =
-    val toDelete = txManager.withTransaction {
+  // Records what became of the file; answers the asset that has its content, where the file is to be deleted
+  private def settle(flown: InFlight, asset: Asset, cause: Option[DropCause]): Option[Asset] =
+    txManager.withTransaction {
       find(flown.watchFolderId).flatMap {
         watchFolder =>
-          val became = whatBecame(flown, asset, cause)
-          val isToDelete = became == Settled.Now(WatchFileState.Handled) && watchFolder.deletesImported
-          val isAtOnce = isToDelete && app.service.externalFolder.everywhere().isEmpty
-          became match
-            case _ if isToDelete && watchFolder.isPaused =>
+          whatBecame(flown, asset, cause) match
+            case Settled.InLibrary(_) if watchFolder.deletesImported && watchFolder.isPaused =>
               logger.info(s"${flown.file.path} is not deleted while its Watch folder is paused: it is read again once it resumes")
-            case _ if isToDelete && !isAtOnce => record(flown, WatchFileState.Imported)
-            case Settled.Now(state) => record(flown, state)
+              None
+            case Settled.InLibrary(keeper) if watchFolder.deletesImported =>
+              record(flown, WatchFileState.Imported)
+              Some(keeper)
+            case Settled.InLibrary(_) =>
+              record(flown, WatchFileState.Handled)
+              None
+            case Settled.Now(state) =>
+              record(flown, state)
+              None
             case Settled.Failed =>
               import flown.file.*
               fileDao.failed(flown.watchFolderId, relPath, sizeBytes, modifiedAt.toMillis, Const.WatchFolder.MAX_ATTEMPTS): Unit
-            case Settled.Untouched => ()
-          Option.when(isToDelete && !watchFolder.isPaused)((watchFolder, isAtOnce))
+              None
+            case Settled.Untouched => None
       }
     }
-    toDelete.foreach((watchFolder, isAtOnce) => if isAtOnce then deleteSource(watchFolder, flown.file))
-    toDelete.exists((_, isAtOnce) => !isAtOnce)
 
   // Writes the file's state. One that is not imported any more, but handled, final or to be read again, is kept no more either
   private def record(flown: InFlight, state: WatchFileState): Unit =
@@ -895,7 +909,7 @@ class WatchFolderService(val app: Altitude):
 
   private def whatBecame(flown: InFlight, asset: Asset, cause: Option[DropCause]): Settled =
     cause.map(_.kind) match
-      case None => Settled.Now(WatchFileState.Handled)
+      case None => Settled.InLibrary(asset)
       case Some(Kind.Duplicate) => whatCopyBecame(flown, asset.checksum)
       case Some(Kind.Unsupported | Kind.Undecodable) => Settled.Now(WatchFileState.Final)
       case Some(Kind.ExternalInTheWay) => Settled.Now(WatchFileState.Retry)
@@ -913,27 +927,10 @@ class WatchFolderService(val app: Altitude):
             "whose original an External folder has and the Library does not keep. It is not deleted, and not read again until it " +
             "changes")
         Settled.Now(WatchFileState.Final)
-      case Some(existing) if isOriginalOf(existing, flown.file.path) =>
-        logger.warn(
-          s"${flown.file.path} is the stored file of asset [${existing.persistedId}] itself, under another path: Watch folder " +
-            s"[${flown.watchFolderId}] reads the app's own store. It is not deleted, and not read again until it changes")
-        Settled.Now(WatchFileState.Final)
-      case Some(_) => Settled.Now(WatchFileState.Handled)
+      case Some(existing) => Settled.InLibrary(existing)
       case None => Settled.Untouched
 
-  /**
-   * Whether the file is the original that the Library keeps of the asset, under another path (a hard link, a second mount), which
-   * deleting would take from the Library. An I/O error counts as yes: nothing is deleted on a doubt. A stored file that is not
-   * there counts as no, though, so the file is deleted on the word of the asset's row (docs/READINESS.md).
-   */
-  private def isOriginalOf(asset: Asset, source: Path): Boolean =
-    try app.service.asset.originalOf(asset).exists(Files.isSameFile(source, _))
-    catch
-      case failure: IOException =>
-        logger.warn(s"Cannot tell $source from the original of asset [${asset.persistedId}]", failure)
-        true
-
-  // -- Deletion beside an External folder ------------------------------------------------------------------------------------
+  // -- Deletion --------------------------------------------------------------------------------------------------------------
 
   /**
    * Does the work on the thread of the deletions, with the repository as its context, as it may wait for the directory of an
@@ -959,16 +956,62 @@ class WatchFolderService(val app: Altitude):
       isUnderWay = true
     finally if !isUnderWay then landed()
 
-  // Deletes an imported file whose content the Library has, by this checksum, if it is to go
-  private def judge(flown: InFlight, checksum: String): Unit =
-    if isToGo(flown, Some(checksum)) then
-      // As it is now: the listings may have taken a while
-      txManager.asReadOnly(find(flown.watchFolderId)).foreach {
+  /**
+   * Deletes an imported file whose content the asset has, if the store has the asset's original ([[isStored]]) and no External
+   * folder has the file. Called in no transaction, which would hold its locks while the store and the listings are waited for.
+   */
+  private def judge(flown: InFlight, asset: Asset)(isNoExternalFile: => Boolean): Unit =
+    if isStored(flown, asset) && isNoExternalFile then
+      // As it is now: the store and the listings may have taken a while. A purge marks its asset before it deletes the original,
+      // so that of an asset not marked by now is still there
+      txManager.asReadOnly(find(flown.watchFolderId).filter(_ => isInLibrary(asset))).foreach {
         watchFolder =>
           if watchFolder.deletesImported && !watchFolder.isPaused && !rounds.isStopping then
             record(flown, WatchFileState.Handled)
             deleteSource(watchFolder, flown.file)
       }
+
+  // Whether the asset is still there and not marked for purging
+  private def isInLibrary(asset: Asset): Boolean =
+    try
+      app.service.asset.getById(asset.persistedId): Unit
+      true
+    catch case _: NotFoundException => false
+
+  /**
+   * Whether the store has the asset's original, with the asset's size, and the file is not that original itself, which deleting
+   * it would take from the Library: such a file becomes final. While the original is missing, has another size or cannot be read,
+   * the file stays imported, and the next scan has it looked at again ([[recheck]]).
+   */
+  private def isStored(flown: InFlight, asset: Asset): Boolean =
+    val (store, assetId) = (app.service.fileStore, asset.persistedId)
+    try
+      if store.isOriginal(assetId, flown.file.path) then
+        logger.warn(
+          s"${flown.file.path} is the stored file of asset [$assetId] itself, under another path: Watch folder " +
+            s"[${flown.watchFolderId}] reads the app's own store. It is not deleted, and not read again until it changes")
+        record(flown, WatchFileState.Final)
+        false
+      else
+        val size = Using.resource(store.openOriginal(assetId))(_.size)
+        if size != asset.sizeBytes then keepUnstored(flown, asset, s"it has $size bytes instead of ${asset.sizeBytes}")
+        size == asset.sizeBytes
+    catch
+      case _: NotFoundException =>
+        keepUnstored(flown, asset, "it is missing")
+        false
+      case failure: StorageException =>
+        keepUnstored(flown, asset, failure.msg)
+        false
+
+  // Warns of each file once, not at every scan that finds the original no better
+  private def keepUnstored(flown: InFlight, asset: Asset, why: String): Unit =
+    val before = Option(keeping.put((flown.watchFolderId, flown.file.relPath), None))
+    val message =
+      s"${flown.file.path} of Watch folder [${flown.watchFolderId}] is kept for now, as the store does not have the " +
+        s"whole original of asset [${asset.persistedId}]: $why"
+    if before.contains(None) then logger.debug(message) else logger.warn(message)
+    if before.flatten.isDefined && !isKeeping(flown.watchFolderId) then tell(RequestContext.getRepository.persistedId)
 
   /**
    * Looks again at a file that was imported and kept, as a scan finds it: whether it is to go, and if so whether the Library has
@@ -979,7 +1022,7 @@ class WatchFolderService(val app: Altitude):
     if isToGo(flown, checksum = None) && flown.file.isAsFound then
       val checksum = Sha256.hex(flown.file.path)
       whatCopyBecame(flown, checksum) match
-        case Settled.Now(WatchFileState.Handled) => judge(flown, checksum)
+        case Settled.InLibrary(asset) => judge(flown, asset)(isToGo(flown, Some(checksum)))
         case Settled.Now(state) => record(flown, state)
         case Settled.Failed | Settled.Untouched => record(flown, WatchFileState.Seen)
 
@@ -1007,15 +1050,16 @@ class WatchFolderService(val app: Altitude):
   private def keep(flown: InFlight, unknown: Verdict.Unknown): Unit =
     val isFirst = !isKeeping(flown.watchFolderId)
     val why = s"${unknown.directory}: ${Util.printable(unknown.reason, unknown.reason.length * 6)}"
-    keeping.put((flown.watchFolderId, flown.file.relPath), unknown.directory): Unit
+    keeping.put((flown.watchFolderId, flown.file.relPath), Some(unknown.directory)): Unit
     logger.debug(s"${flown.file.path} is kept for now. $why")
     if isFirst then
       logger.info(
         s"Watch folder [${flown.watchFolderId}] keeps files it has imported for now, as an External folder may have them. $why")
       tell(RequestContext.getRepository.persistedId)
 
-  // Whether any imported file of the Watch folder is kept for now
-  private def isKeeping(watchFolderId: String): Boolean = keeping.keySet.asScala.exists(_._1 == watchFolderId)
+  // Whether any imported file of the Watch folder is kept for now for an External folder
+  private def isKeeping(watchFolderId: String): Boolean =
+    keeping.asScala.exists { case ((id, _), directory) => id == watchFolderId && directory.isDefined }
 
   /**
    * Deletes a handled file that no External folder has, then the directories it leaves empty, up to the watched directory. Only

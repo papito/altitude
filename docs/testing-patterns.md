@@ -298,6 +298,8 @@ contend(first = ensure(), second = ensure())
 ensured.toArray.distinct.length shouldBe 1
 ```
 
+A second that also writes files opens its transactions itself: `contendOutside(first)(second)`.
+
 A thread inherits neither the request's context nor the transaction (**Thread handoffs**, `docs/concurrency.md`).
 `onAnotherThread(f)` starts one that acts as the test's account, in its Library, with its Permissions. A test that
 starts a thread itself wraps the work in `underThisContext(f)`. `onAnotherThread` answers the thread and what `f` threw,
@@ -360,6 +362,7 @@ try {
 | To have | Use |
 |---|---|
 | A file store that fails | `breakFileStore(repository)`, which replaces the Library's `files` directory with a plain file. `restoreFileStore(repository)` puts it back |
+| A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`, which works on every system and for root |
 | An outside HTTP service | A local stub, as tests rarely mock. `NominatimStub` is the geocoder's: it answers what the test sets and remembers the request. Stop it in a `finally` |
 | A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`: a second JVM with the test's classpath, which answers its exit code and its output. Give a start that may succeed a data folder of its own, as `AppStartTests` does |
 

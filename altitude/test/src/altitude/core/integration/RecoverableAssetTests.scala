@@ -212,8 +212,8 @@ import altitude.core.util.SortDirection
     ById("its Edit's status")(held => testApp.service.assetEdit.status(held.id)),
     ById("its Display image")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.DISPLAY)),
     ById("its edited Preview")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.PREVIEW)),
-    ById("its Preview")(held => assets.requireNotRecoverable(held.id)),
-    ById("its Face's crop")(held => assets.requireNotRecoverable(held.face, ofFace = true)),
+    ById("its Preview")(held => assets.requireNotMarkedForPurging(held.id)),
+    ById("its Face's crop")(held => assets.requireNotMarkedForPurging(held.face, ofFace = true)),
     ById("its Face")(held => people.getFaceById(held.face)),
     ById("the people suggested for its Face")(held => people.assignablePeople(Some(held.face))),
     ById("a restore of it")(held => library.restoreRecycledAssets(Set(held.id)))

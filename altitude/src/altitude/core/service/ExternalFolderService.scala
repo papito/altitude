@@ -213,8 +213,7 @@ class ExternalFolderService(val app: Altitude):
     scanAll = () => scanAll())
 
   private val originals = ExternalOriginals(app, open(_), isThere(_))
-  export originals.{ contentOf, hasOriginal, isPreviewOf, linkOriginal, linkReturned, openOriginal, originalOf, refreshBegins }
-  export originals.{ requireAsRead, setRefreshed, toImport }
+  export originals.{ contentOf, hasOriginal, linkOriginal, linkReturned, openOriginal, requireAsRead, setRefreshed, toImport }
 
   // Not private, or the compiler would keep no field of it: the tests wait for it to be empty (`TestContext.externalInFlight`)
   private[service] val inFlight = FilesInFlight()
@@ -606,7 +605,7 @@ class ExternalFolderService(val app: Altitude):
 
   // Says which removed External folders still wait, and for what. Within its Recovery window one waits for its end, and then for
   // the daily job to purge its Recoverable assets, which is told at DEBUG alone, as every deletion waits so for weeks. What else
-  // holds one up is told at INFO: an asset marked for purging whose purge failed, which the next start queues again, or an Import
+  // holds one up is told at INFO: an asset marked for purging whose purge failed, which the daily job queues again, or an Import
   // of it still open
   private def logUnfinished(): Unit =
     val window = RecoveryWindow.of(app.settings.server)

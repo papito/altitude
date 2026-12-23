@@ -379,16 +379,8 @@ class Altitude(
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // Prune Import history before sweeping spent folders so the sweep preserves paths only in Imports that survive pruning. Catch
-  // failures so Pekko keeps scheduling the task.
-  private val dailyPruning: Cancellable =
-    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
-      () => {
-        service.imports.pruneOrLog()
-        service.externalFolder.pruneHistory()
-        service.library.deleteSpentFolders()
-        service.externalFolder.endRecoveryWindows()
-      })(actorSystem.executionContext)
+  private val dailyTasks: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(() => runDailyTasks())(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while
   // this instance runs, on either engine (`NativeLibraries`). None where the start unpacked nothing.
@@ -476,6 +468,17 @@ class Altitude(
   def setIsInitializedState(): Unit =
     this.isInitialized = service.system.readMetadata.isInitialized
 
+  /**
+   * What the scheduler runs once a day. The Import history is pruned before the sweep of spent folders, which keeps paths only in
+   * the Imports that are left. Each task logs its failures: one thrown would keep the next from running and end the schedule.
+   */
+  def runDailyTasks(): Unit =
+    service.imports.pruneOrLog()
+    service.externalFolder.pruneHistory()
+    service.library.deleteSpentFolders()
+    service.externalFolder.endRecoveryWindows()
+    service.library.requeuePurgePending()
+
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
     service.externalFolder.stop()
@@ -493,7 +496,7 @@ class Altitude(
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    dailyPruning.cancel(): Unit
+    dailyTasks.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())

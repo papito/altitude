@@ -156,7 +156,6 @@ object Relocation:
         newChecksum = None,
         isSamePicture = None,
         acceptedChecksum = None,
-        refreshBeganAt = original.refreshBeganAt,
         attempts = 0,
         createdAt = original.createdAt,
         changedAt = None,
@@ -172,9 +171,7 @@ object Relocation:
           volume = original.volume,
           goneAt = Some(now),
           changedAt = original.changedAt)
-      // Where a refresh was cut off as it wrote, the asset is to be refreshed though the content is its own
-      else if place.content == original.checksum && original.refreshBeganAt.isEmpty then
-        linked.copy(state = ExternalFileState.Indexed)
+      else if place.content == original.checksum then linked.copy(state = ExternalFileState.Indexed)
       else
         // What was told of the picture was told of this asset only where the content is the one it was told of
         val isSamePicture = original.isSamePicture.filter(_ => place.content == original.newChecksum)
@@ -182,7 +179,7 @@ object Relocation:
           state = ExternalFileState.Changed,
           newChecksum = place.content,
           isSamePicture = isSamePicture,
-          volume = if place.content == original.checksum then place.volume else original.volume,
+          volume = original.volume,
           // That is of a content, and of this asset wherever it is
           acceptedChecksum = original.acceptedChecksum,
           changedAt = original.changedAt.orElse(Some(now))
@@ -197,7 +194,6 @@ object Relocation:
         newChecksum = None,
         isSamePicture = None,
         acceptedChecksum = None,
-        refreshBeganAt = None,
         attempts = 0,
         createdAt = file.foundAt,
         changedAt = None

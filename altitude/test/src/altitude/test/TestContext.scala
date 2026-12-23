@@ -14,6 +14,7 @@ import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.dbutils.handlers.MapListHandler
+import org.apache.commons.io.FileUtils
 import org.apache.pekko.stream.scaladsl.Source
 
 import scala.collection.mutable
@@ -25,11 +26,14 @@ import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const as C
+import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
@@ -63,6 +67,8 @@ import altitude.core.service.FaceRecognitionService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ScanRounds
+import altitude.core.util.Query
+import altitude.core.util.Sha256
 import altitude.core.util.Util
 
 object TestContext {
@@ -427,9 +433,73 @@ class TestContext(val testApp: Altitude) {
   def importFiles(importId: String, outcome: Option[ImportOutcome] = None): List[ImportFile] =
     testApp.service.imports.filesShown(importId, outcome, shown = Int.MaxValue).files
 
+  /** The asset as its row has it, also while it is marked for purging, when no read by ID finds it; none once the row is gone */
+  def storedAsset(assetId: String): Option[Asset] =
+    testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
+
+  /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
+  def storedFile(assetId: String): Path = storeDirectory(C.DataStore.FILES).resolve(assetId.take(2)).resolve(assetId)
+
+  /** [[storedFile]] of a version of the asset's images */
+  def storedImage(assetId: String, image: AssetImage): Path =
+    storeDirectory(image.kind).resolve(assetId.take(2)).resolve(assetId + image.suffix)
+
+  /** [[storedFile]] of one of the four images of a Face */
+  def storedFaceImage(faceId: String): Path =
+    storeDirectory(C.DataStore.FACES).resolve(faceId.take(2)).resolve(s"$faceId-detected.png")
+
+  private def storeDirectory(kind: String): Path =
+    Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, kind)
+
+  /**
+   * Every version of the asset's images that the store of the context repository has, and what a write has left: each as its kind
+   * and what its name has after the asset's ID, such as `preview.webp` or `display-r2.webp`
+   */
+  def storedImages(assetId: String): Set[String] =
+    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY).flatMap {
+      kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
+    }
+
+  /** The edited image of the kind that the asset's row says is current */
+  def editedImage(assetId: String, kind: String): Array[Byte] =
+    testApp.service.fileStore
+      .getImage(assetId, AssetImage.Edited(kind, testApp.service.asset.getById(assetId).editRev))
+      .data
+
+  /** The checksum of the asset's original as the app reads it,wherever it is, or none while there is none to read */
+  def originalChecksum(asset: Asset): Option[String] =
+    try Some(testApp.service.asset.readOriginal(asset)(Sha256.hex(_)))
+    catch { case _: IllegalOperationException => None }
+
+  /** Puts a directory in the file's place, so that on every system it is there and cannot be read, whoever asks */
+  def makeUnreadable(file: Path): Unit = {
+    Files.delete(file)
+    Files.createDirectory(file): Unit
+  }
+
+  /**
+   * Runs `test` with a directory that is not empty in the place of each file, so that on every system it is there and cannot be
+   * deleted, whoever asks. The files are then put back.
+   */
+  def whileUndeletable[A](files: Path*)(test: => A): A = {
+    val contents = files.map(file => file -> Files.readAllBytes(file))
+    files.foreach {
+      file =>
+        Files.delete(file)
+        Files.createFile(Files.createDirectory(file).resolve("in the way"))
+    }
+    try test
+    finally
+      contents.foreach {
+        (file, bytes) =>
+          FileUtils.deleteDirectory(file.toFile)
+          Files.write(file, bytes)
+      }
+  }
+
   /** Every file that the store has of the Faces of the context repository */
   def faceFiles: List[Path] = {
-    val faces = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, C.DataStore.FACES)
+    val faces = storeDirectory(C.DataStore.FACES)
     if (!Files.exists(faces)) Nil
     else Using.resource(Files.walk(faces))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList.sorted)
   }
@@ -716,7 +786,6 @@ class TestContext(val testApp: Altitude) {
       people.foreach {
         person =>
           val face = Face(
-            id = Some(Util.randomStr(32)),
             x1 = Random.nextInt(100) + 1,
             y1 = Random.nextInt(100) + 1,
             width = Random.nextInt(100) + 1,

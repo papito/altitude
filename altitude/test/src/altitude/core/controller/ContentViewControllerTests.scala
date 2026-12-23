@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestContext
 import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -8,7 +9,6 @@ import ch.qos.logback.core.read.ListAppender
 import java.nio.file.{ Files, Path }
 import java.nio.file.attribute.FileTime
 import java.time.Instant
-import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.must.Matchers.{ endWith, include, not, startWith }
@@ -20,9 +20,10 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 
-import altitude.core.{ App, Const, RequestContext }
+import altitude.core.{ App, Const, FieldConst, RequestContext }
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, UserMetadata }
+import altitude.core.models.{ AccountType, Asset, EditRecipe, ExternalFolder, Face, ImportAsset, Permissions, Person }
+import altitude.core.models.UserMetadata
 import altitude.core.routes.decorators
 
 @DoNotDiscover class ContentViewControllerTests extends ControllerTestCore {
@@ -898,13 +899,12 @@ import altitude.core.routes.decorators
      * Setup:
      *
      * An External folder with a photo among others, imported, which is rewritten with another one and scanned; and an asset of
-     * the Library's own. Then a refresh of the photo's asset is marked as being written.
+     * the Library's own.
      *
      * Assertions:
      *
      * Requested by its content key, the Preview is cached indefinitely. Rewriting the file changes the key. A URL that a page
-     * built before gets the new Preview, which is not cached. Neither is the Preview requested by the new key while a refresh may
-     * be replacing it, or by an unknown key.
+     * built before gets the new Preview, which is not cached. Neither is the Preview requested by an unknown key.
      *
      * Edge cases:
      *
@@ -940,14 +940,6 @@ import altitude.core.routes.decorators
           (newKey == firstKey, stored == firstPreview) shouldBe (false, false)
           get(photo.persistedId, Some(newKey)) shouldBe (stored, forGood)
           get(photo.persistedId, Some(firstKey)) shouldBe (stored, notKept)
-
-          def mark(to: String): Unit = testApp.txManager.withTransaction {
-            new QueryRunner().update(RequestContext.getConn, s"UPDATE external_file SET refresh_began_at = $to"): Unit
-          }
-          mark("created_at")
-          get(photo.persistedId, Some(newKey)) shouldBe (stored, notKept)
-          mark("NULL")
-          get(photo.persistedId, Some(newKey)) shouldBe (stored, forGood)
 
           own.contentKey shouldBe None
           get(own.persistedId, None)._2 shouldBe forGood
@@ -1023,7 +1015,7 @@ import altitude.core.routes.decorators
     } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
-  test("An unreadable original returns 404, just like a missing one") {
+  test("An unreadable External original returns 404 like a missing one, and an unreadable stored original returns 500") {
 
     /**
      * Setup:
@@ -1033,8 +1025,9 @@ import altitude.core.routes.decorators
      *
      * Assertions:
      *
-     * Each original is a plain-text 404 that is not cached, whole or in a range, not a 200 whose body breaks off. The Previews
-     * are served, and once the files can be read again, so are the originals.
+     * The External original is a plain-text 404, whole or in a range, and the kept one a 500, as a 404 would say that it is gone.
+     * Neither is cached, nor a 200 whose body breaks off. The Previews are served, and once the files can be read again, so are
+     * the originals.
      */
     assume(java.nio.file.FileSystems.getDefault.supportedFileAttributeViews.contains("posix"))
     val repoId = testContext.persistRepository().persistedId
@@ -1043,7 +1036,7 @@ import altitude.core.routes.decorators
     val shown = java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("beach.jpg"))
     val external = testContext.importExternal(archive, "beach.jpg").head.left.toOption.get
     val kept = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/2.jpg"))
-    val files = List(shown, testApp.service.fileStore.assetFile(kept.persistedId))
+    val files = List(shown, testContext.storedFile(kept.persistedId))
     def permit(permissions: String): Unit = files.foreach(
       java.nio.file.Files.setPosixFilePermissions(_, java.nio.file.attribute.PosixFilePermissions.fromString(permissions)))
 
@@ -1054,11 +1047,11 @@ import altitude.core.routes.decorators
           permit("---------")
           // Root reads whatever the permissions say
           assume(files.forall(file => !java.nio.file.Files.isReadable(file)))
-          for (asset <- List(external, kept)) {
+          for ((asset, status) <- List(external -> 404, kept -> 500)) {
             for (range <- List(Map.empty, Map("Range" -> "bytes=0-99"))) {
               val refused =
                 requests.get(fileUrl(host, repoId, asset.persistedId), headers = range, cookies = user, check = false)
-              (refused.statusCode, refused.text()) shouldBe (404, "Not found")
+              refused.statusCode shouldBe status
               refused.headers.contains("cache-control") shouldBe false
             }
             requests.get(previewUrl(host, repoId, asset.persistedId), cookies = user).statusCode shouldBe 200
@@ -1087,9 +1080,6 @@ import altitude.core.routes.decorators
     }
     asset
 
-  private def editedBytes(assetId: String, kind: String): Array[Byte] =
-    java.nio.file.Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
-
   test("The edited Preview and Display image are served at the current revision while an Edit exists") {
 
     /**
@@ -1114,9 +1104,9 @@ import altitude.core.routes.decorators
         def get(dataType: String, query: String): requests.Response =
           requests.get(contentUrl(host, repoId, dataType, assetId) + query, cookies = testContext.cookies, check = false)
 
-        val original = testApp.service.fileStore.getPreviewById(assetId).data
-        val preview = editedBytes(assetId, Const.DataStore.PREVIEW)
-        val display = editedBytes(assetId, Const.DataStore.DISPLAY)
+        val original = testApp.service.asset.getPreview(assetId).data
+        val preview = testContext.editedImage(assetId, Const.DataStore.PREVIEW)
+        val display = testContext.editedImage(assetId, Const.DataStore.DISPLAY)
         preview.sameElements(original) shouldBe false
 
         for (
@@ -1188,10 +1178,66 @@ import altitude.core.routes.decorators
 
           val followed = requests.get(host + location, maxRedirects = 0, check = false)
           followed.statusCode shouldBe 200
-          followed.bytes shouldBe editedBytes(assetId, dataType)
+          followed.bytes shouldBe testContext.editedImage(assetId, dataType)
           followed.headers("cache-control") shouldBe Seq("private, max-age=31536000, immutable")
         }
     }
+  }
+
+  test("A request for an image that is replaced as it is read gets the current one") {
+
+    /**
+     * Setup:
+     *
+     * An image, edited and rendered, and an External folder with a photo among others. While a request reads an image, another
+     * one takes its place and its file is deleted: another Edit is rendered as the edited Preview and then the Display image are
+     * requested, and the photo's file is rewritten and its asset refreshed as its Preview is.
+     *
+     * Assertions:
+     *
+     * A request for an edited image is redirected to the revision that is current by then, and gets that image there. The one for
+     * the photo's Preview gets the new Preview, which is not cached under the key of the content before.
+     */
+    val repoId = testContext.persistRepository().persistedId
+    val edited = editedAsset(saves = 1).persistedId
+    val archive = addExternalFolder("Archive")
+    val served = App.altitude.service.asset
+
+    def replacingFirst[T](replace: => Unit)(request: => T): T =
+      served.beforeImageRead = _ => {
+        served.beforeImageRead = _ => ()
+        replace
+      }
+      try request
+      finally served.beforeImageRead = _ => ()
+
+    try {
+      val photo = importedPhoto(archive, png(80))
+      withServer(App) {
+        host =>
+          val user = cookiesOf(host, testContext.persistUser(Some(testContext.makeAdminUser())))
+          for ((kind, version) <- List(Const.DataStore.PREVIEW -> 1, Const.DataStore.DISPLAY -> 2)) withClue(s"$kind: ") {
+            val moved = replacingFirst {
+              val recipe = EditRecipe.Identity.copy(exposure = -version * 0.25)
+              testApp.service.assetEdit.save(edited, version, recipe, RequestContext.getAccount)
+              testApp.service.editRender.render(edited): Unit
+            }(requests
+              .get(contentUrl(host, repoId, kind, edited) + s"?v=$version", cookies = user, maxRedirects = 0, check = false))
+            moved.statusCode shouldBe 302
+            moved.headers("cache-control") shouldBe Seq("no-store")
+            moved.headers("location") shouldBe Seq(contentPath(repoId, kind, edited) + s"?v=${version + 1}")
+            requests.get(host + moved.headers("location").head, cookies = user).bytes shouldBe
+              testContext.editedImage(edited, kind)
+          }
+
+          val before = testApp.service.asset.getPreview(photo.persistedId).data
+          val url = previewUrl(host, repoId, photo.persistedId) + s"?c=${photo.contentKey.get}"
+          val replaced = replacingFirst(rewrite(archive, "photo.png", png(90)))(requests.get(url, cookies = user, check = false))
+          (replaced.statusCode, replaced.headers("cache-control")) shouldBe (200, Seq("no-store"))
+          replaced.bytes shouldBe testApp.service.asset.getPreview(photo.persistedId).data
+          replaced.bytes.sameElements(before) shouldBe false
+      }
+    } finally org.apache.commons.io.FileUtils.cleanDirectory(new java.io.File(archive.path))
   }
 
   test("Zero and future revisions return 404, while nonnumeric revisions and a missing Display image revision return 400") {
@@ -1238,6 +1284,45 @@ import altitude.core.routes.decorators
           plainError(get(Const.DataStore.DISPLAY, edited, s"?v=$bad"), 400, Const.Msg.Err.REVISION_NOT_A_NUMBER)
         }
         plainError(get(Const.DataStore.DISPLAY, edited, ""), 400, Const.Msg.Err.REVISION_REQUIRED)
+    }
+  }
+
+  test("Nothing stored of an asset marked for purging is served") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an imported image that has a rendered Edit and a Face with its images. The asset is
+     * recycled and then marked for purging, with all of its files still in the store, as a purge leaves it that cannot delete
+     * them.
+     *
+     * Assertions:
+     *
+     * In the Trash its original, its Preview, its edited Preview and Display image and its Face's image are served. Marked for
+     * purging, each is a 404.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    val asset = editedAsset(saves = 1)
+    val person = testApp.service.person.addPerson(Person())
+    val face = testContext.addTestFace(person, asset, TestContext.unitVector(1), withFiles = true)
+    testApp.service.library.recycleAssets(Set(asset.persistedId))
+    login()
+
+    withServer(App) {
+      host =>
+        def statuses: List[Int] =
+          List(
+            fileUrl(host, repoId, asset.persistedId),
+            previewUrl(host, repoId, asset.persistedId),
+            previewUrl(host, repoId, asset.persistedId) + "?v=1",
+            contentUrl(host, repoId, Const.DataStore.DISPLAY, asset.persistedId) + "?v=1",
+            faceUrl(host, repoId, face.persistedId)
+          ).map(requests.get(_, cookies = testContext.cookies, check = false).statusCode)
+
+        statuses shouldBe List.fill(5)(200)
+        testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
+        statuses shouldBe List.fill(5)(404)
     }
   }
 

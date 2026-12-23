@@ -11,8 +11,8 @@ object AssetEdit:
 /**
  * An asset's Edit as `asset_edit` stores it; an asset never edited has no row. `editVersion` is 1 at the first save and one more
  * at each, `renderedVersion` the edit version whose edited images are stored (None before the first render and again once the
- * original is replaced), `lastRev` the highest revision of edited images the asset has used, and `isEdited` whether the Edit
- * changes a pixel.
+ * original is replaced), `lastRev` the highest revision that a render has taken for edited images of the asset, and `isEdited`
+ * whether the Edit changes a pixel.
  */
 case class AssetEdit(
     assetId: String,

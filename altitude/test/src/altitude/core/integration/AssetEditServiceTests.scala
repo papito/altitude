@@ -15,7 +15,9 @@ import altitude.core.EditConflictException
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.StorageException
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
 import altitude.core.models.Permissions
@@ -381,13 +383,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * Two imported images, each saved and rendered; one of them recycled, marked for purging and run through the purge pipeline,
-     * with temporary files beside its edited images, as a write cut off by a crash leaves them.
+     * Two imported images, each saved and rendered; one of them recycled, marked for purging and run through the purge pipeline.
+     * The store has more of that one: images of a revision that no render ended with, as a crash leaves them, the file of a write
+     * that a crash cut off, and a file whose name goes on after the asset's ID in a way that no version's does.
      *
      * Assertions:
      *
-     * The purged asset has no Edit row, no edited Preview, no Display image and no temporary file left. The other keeps its row
-     * and its two edited images.
+     * The purged asset has no Edit row, and the store has no file left whose name begins with its ID. The other keeps its row,
+     * its Preview and its two edited images.
      */
     val purged = testContext.persistAsset().persistedId
     val kept = testContext.persistAsset().persistedId
@@ -395,20 +398,16 @@ import altitude.core.util.Util
       edits.save(assetId, 0, brighter, testContext.user)
       testApp.service.editRender.render(assetId)
     }
-    def editedFiles(assetId: String): List[String] =
-      for {
-        kind <- List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
-        if java.nio.file.Files.exists(testApp.service.fileStore.editedImagePath(assetId, kind))
-      } yield kind
-    editedFiles(purged) shouldBe List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
-    val leftovers = for (kind <- List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)) yield {
-      val path = testApp.service.fileStore.editedImagePath(purged, kind)
-      val leftover = path.resolveSibling(s".${path.getFileName}.tmp")
-      java.nio.file.Files.write(leftover, Array[Byte](1))
-    }
+    val images = Set("preview.webp", "preview-r1.webp", "display-r1.webp")
+    AssetImage.editedAt(2).foreach(testApp.service.fileStore.addImage(purged, _, Array[Byte](1)))
+    val display = testContext.storedImage(purged, AssetImage.Edited(Const.DataStore.DISPLAY, 1))
+    for (suffix <- List("-r3.webp.tmp", "-other.jpg"))
+      java.nio.file.Files.write(display.resolveSibling(purged + suffix), Array[Byte](1))
+    testContext.storedImages(purged) shouldBe
+      images ++ Set("preview-r2.webp", "display-r2.webp", "display-r3.webp.tmp", "display-other.jpg")
     testApp.service.library.recycleAssets(Set(purged))
     testApp.service.asset.updateById(purged, Map(FieldConst.Asset.IS_PURGED -> true))
-    val toPurge = testApp.service.asset.getById(purged)
+    val toPurge = testContext.storedAsset(purged).get
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     Await.result(
@@ -416,10 +415,9 @@ import altitude.core.util.Util
       Duration.Inf): Unit
 
     storedRow(purged) shouldBe None
-    editedFiles(purged) shouldBe Nil
-    leftovers.filter(java.nio.file.Files.exists(_)) shouldBe Nil
+    testContext.storedImages(purged) shouldBe empty
     storedRow(kept) should not be empty
-    editedFiles(kept) shouldBe List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
+    testContext.storedImages(kept) shouldBe images
   }
 
   test("An Edit requires the original image and assumes it is upright when its metadata is unreadable") {
@@ -436,9 +434,9 @@ import altitude.core.util.Util
      * save for the second is stored, its orientation taken as upright, so its edited size is the stored 150 × 150.
      */
     val gone = testContext.persistAsset().persistedId
-    java.nio.file.Files.delete(testApp.service.fileStore.assetFile(gone))
+    java.nio.file.Files.delete(testContext.storedFile(gone))
     val unreadable = testContext.persistAsset().persistedId
-    java.nio.file.Files.write(testApp.service.fileStore.assetFile(unreadable), "not an image".getBytes): Unit
+    java.nio.file.Files.write(testContext.storedFile(unreadable), "not an image".getBytes): Unit
 
     intercept[IllegalOperationException](edits.save(gone, 0, brighter, testContext.user)).getMessage shouldBe
       Const.Msg.Err.ORIGINAL_MISSING
@@ -446,5 +444,24 @@ import altitude.core.util.Util
 
     val state = edits.save(unreadable, 0, brighter, testContext.user)
     (state.width, state.height) shouldBe (Some(150), Some(150))
+  }
+
+  test("A save fails when the store cannot read the original, instead of taking it as missing or upright") {
+
+    /**
+     * Setup:
+     *
+     * An imported image whose stored original is there and cannot be read.
+     *
+     * Assertions:
+     *
+     * A save fails with a `StorageException` and stores no Edit. The Edit can still be read, without the upright size.
+     */
+    val assetId = testContext.persistAsset().persistedId
+    testContext.makeUnreadable(testContext.storedFile(assetId))
+
+    intercept[StorageException](edits.save(assetId, 0, brighter, testContext.user))
+    storedRow(assetId) shouldBe None
+    edits.get(assetId).upright shouldBe None
   }
 }

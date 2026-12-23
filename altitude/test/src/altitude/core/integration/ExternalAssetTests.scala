@@ -2,7 +2,6 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.TestVideos
-import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -33,7 +32,6 @@ import altitude.core.ExternalFolderClosedException
 import altitude.core.FileChangedException
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
-import altitude.core.NotFoundException
 import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
 import altitude.core.UnsupportedMediaTypeException
@@ -167,8 +165,8 @@ import altitude.core.util.Util
       (asset.folderId, asset.externalFolderId, asset.isTriaged) shouldBe (stored.folderId, archive.id, false)
       folders.getPath(stored.folderId).map(_.externalFolderId).distinct shouldBe List(archive.id)
 
-      Files.exists(testApp.service.fileStore.assetFile(asset.persistedId)) shouldBe false
-      assets.originalOf(stored) shouldBe Some(file)
+      Files.exists(testContext.storedFile(asset.persistedId)) shouldBe false
+      testContext.originalChecksum(stored) shouldBe Some(Sha256.hex(file))
       assets.getPreview(asset.persistedId).data should not be empty
     }
     results.map(placeOf) shouldBe
@@ -261,7 +259,7 @@ import altitude.core.util.Util
     allAssets.flatMap(_.id).toSet shouldBe Set(photo.persistedId, clip.persistedId)
     folderNames shouldBe Set("Archive")
     val late = results("late.png").toOption.get.payload
-    intercept[NotFoundException](assets.getPreview(late.persistedId))
+    testContext.storedImages(late.persistedId) shouldBe empty
     val staging = testApp.service.staging.dir
     if (Files.exists(staging)) Using.resource(Files.list(staging))(_.iterator.asScala.toList) shouldBe empty
     contentsOf(dir) shouldBe before
@@ -286,12 +284,11 @@ import altitude.core.util.Util
     val before = aged(dir)
     val archive = external(dir)
     val photo = imported(archive, "me.jpg")
-    val store = testApp.service.fileStore
-    val kinds = List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
+    val images = Set(s"preview-c${photo.contentKey.get}.webp", "preview-r1.webp", "display-r1.webp")
 
     edits.save(photo.persistedId, 0, brighter, admin).width should not be empty
-    testApp.service.editRender.render(photo.persistedId) should matchPattern { case _: Outcome.Rendered => }
-    kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe true)
+    testApp.service.editRender.render(photo.persistedId) shouldBe Outcome.Rendered(1, 1)
+    testContext.storedImages(photo.persistedId) shouldBe images
     edits.autoStraighten(photo.persistedId, EditRecipe.Identity): Unit
     contentsOf(dir) shouldBe before
 
@@ -301,8 +298,7 @@ import altitude.core.util.Util
     val recoverable = "SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE"
     testApp.txManager.asReadOnly(query(recoverable, photo.persistedId)) should have size 1
 
-    store.getPreviewById(photo.persistedId).data should not be empty
-    kinds.foreach(kind => Files.exists(store.editedImagePath(photo.persistedId, kind)) shouldBe true)
+    testContext.storedImages(photo.persistedId) shouldBe images
     contentsOf(dir) shouldBe before
   }
 
@@ -633,10 +629,11 @@ import altitude.core.util.Util
     val archive = external(link)
     val tram = imported(archive, "Trips/tram.png")
     val kept = testContext.persistAsset(user = Some(admin))
-    def original: Option[Path] = assets.originalOf(tram)
+    def original: Option[String] = testContext.originalChecksum(tram)
+    val content = Some(Sha256.hex(tramFile))
 
-    original shouldBe Some(tramFile)
-    assets.originalOf(kept) shouldBe Some(testApp.service.fileStore.assetFile(kept.persistedId))
+    original shouldBe content
+    testContext.originalChecksum(kept) shouldBe Some(Sha256.hex(testContext.storedFile(kept.persistedId)))
 
     def without(path: Path)(instead: => Unit): Unit = {
       val aside = outside.resolve("aside")
@@ -645,7 +642,7 @@ import altitude.core.util.Util
       original shouldBe None
       Files.deleteIfExists(path)
       Files.move(aside, path)
-      original shouldBe Some(tramFile)
+      original shouldBe content
     }
     without(tramFile)(())
     without(tramFile)(Files.createDirectory(tramFile))
@@ -673,8 +670,9 @@ import altitude.core.util.Util
 
     val moved = directory("moved")
     FileUtils.copyDirectory(real.toFile, moved.toFile)
+    Files.delete(tramFile)
     testApp.service.externalFolder.update(archive.persistedId, ExternalFolderSpec("Archive", moved.toString)): Unit
-    original shouldBe Some(moved.resolve("Trips/tram.png"))
+    original shouldBe content
   }
 
   test("Opening an original refuses a symbolic link substituted after the file was found") {
@@ -711,7 +709,9 @@ import altitude.core.util.Util
           opened.get
         }
       }
-      service.openOriginal(tram.persistedId).map(original => Using.resource(Channels.newInputStream(original))(_.readAllBytes()))
+      service
+        .openOriginal(tram.persistedId)
+        .map(original => Using.resource(original)(open => Using.resource(open.stream(0, open.size))(_.readAllBytes())))
     }
     def without(path: Path)(instead: => Unit): Unit = {
       val aside = outside.resolve("aside")
@@ -730,7 +730,7 @@ import altitude.core.util.Util
     without(tramFile.getParent)(symbolicLink(tramFile.getParent, outside))
     opened should not be empty
     without(tramFile)(())
-    if (unreadableFiles) withPermissions("---------", tramFile)(assets.openOriginal(tram) shouldBe None)
+    if (unreadableFiles) withPermissions("---------", tramFile)(testContext.originalChecksum(tram) shouldBe None)
     openedAfter(()).get shouldBe Files.readAllBytes(tramFile)
   }
 
@@ -981,7 +981,7 @@ import altitude.core.util.Util
     Files.exists(copy) shouldBe false
     val kept = assets.getByChecksum(tram.checksum).get
     kept.externalFolderId shouldBe None
-    Files.readAllBytes(assets.originalOf(kept).get).toSeq shouldBe bytes
+    testContext.originalChecksum(kept) shouldBe Some(tram.checksum)
   }
 
   test("The schema protects External folders with assets and removes file records when their asset or folder is deleted") {

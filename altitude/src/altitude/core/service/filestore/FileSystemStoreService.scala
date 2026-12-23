@@ -1,18 +1,19 @@
 package altitude.core.service.filestore
 
-import java.io._
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
-import org.apache.commons.io.FilenameUtils
 import org.apache.commons.io.FileUtils
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.jdk.CollectionConverters._
 import scala.util.Using
 
 import altitude.core.{ Const => C }
@@ -20,34 +21,35 @@ import altitude.core.Altitude
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.StorageException
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
 import altitude.core.models.FaceImages
-import altitude.core.models.MimedAssetData
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
+import altitude.core.service.filestore.FileStoreService.deleteEach
+import altitude.core.service.filestore.FileStoreService.deleteOrLog
 
 class FileSystemStoreService(app: Altitude) extends FileStoreService:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  override def getAssetById(id: String): MimedAssetData =
-    val path = filePath(id)
-    val srcFile: File = new File(path)
+  override def openOriginal(assetId: String): OpenOriginal =
+    val file = originalPath(assetId)
+    try LocalOriginal(FileChannel.open(file, StandardOpenOption.READ))
+    catch
+      case _: NoSuchFileException => throw NotFoundException(s"Cannot find file $file")
+      case ex: IOException => throw StorageException(s"Error opening $file: $ex")
 
-    val byteArray = getBinaryData(srcFile)
+  override def isOriginal(assetId: String, file: Path): Boolean =
+    val original = originalPath(assetId)
+    try !Files.notExists(original) && Files.isSameFile(file, original)
+    catch case ex: IOException => throw StorageException(s"Cannot tell $file from $original: $ex")
 
-    MimedAssetData(assetId = id, data = byteArray.get, mimeType = "application/octet-stream")
-
-  override def getPreviewById(assetId: String): MimedPreviewData =
-    val f: File = new File(previewFilePath(assetId))
-    val byteArray = getBinaryData(f)
-    MimedPreviewData(assetId = assetId, data = byteArray.get)
-
-  override def addAsset(dataAsset: AssetWithData): Unit =
+  override protected def storeAsset(dataAsset: AssetWithData): Unit =
     // A move takes the file from where it is, so it is asked of no file but the app's own
     if !app.service.staging.holds(dataAsset.path) then
       throw StorageException(s"Not a staged file, so not moved into the store: ${dataAsset.path}")
-    val destFile = assetFile(dataAsset.asset.persistedId)
+    val destFile = originalPath(dataAsset.asset.persistedId)
     try
       Files.createDirectories(destFile.getParent)
       // Staging is on this filesystem, so this is a rename
@@ -57,171 +59,99 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       case ex: IOException =>
         throw StorageException(s"Error storing ${dataAsset.path} as $destFile: $ex")
 
-  override def assetFile(assetId: String): Path = Path.of(filePath(assetId))
+  override protected def storeFace(face: Face, faceImages: FaceImages): Unit =
+    val faceId = face.persistedId
+    logger.trace(s"Creating face [$faceId] on file system")
+    putBinaryData(displayFacePath(faceId), faceImages.displayImage)
+    putBinaryData(detectedFacePath(faceId), faceImages.image)
+    putBinaryData(alignedFacePath(faceId), faceImages.alignedImage)
+    putBinaryData(alignedGreyscaleFacePath(faceId), faceImages.alignedImageGs)
 
-  override def addFace(face: Face, faceImages: FaceImages): Unit =
-    logger.trace(s"Creating face [${face.persistedId}] on file system")
-
-    val destDisplayFile = new File(displayFacePath(face.persistedId))
-    val detectedFaceFile = new File(detectedFacePath(face.persistedId))
-    val alignedGreyscaleFile = new File(alignedGreyscaleFacePath(face.persistedId))
-    val alignedFile = new File(alignedFacePath(face.persistedId))
-
-    putBinaryData(destDisplayFile, faceImages.displayImage)
-    putBinaryData(detectedFaceFile, faceImages.image)
-    putBinaryData(alignedFile, faceImages.alignedImage)
-    putBinaryData(alignedGreyscaleFile, faceImages.alignedImageGs)
-
-  override def addPreview(preview: MimedPreviewData): Unit =
-    val destFilePath = previewFilePath(preview.assetId)
-    logger.trace(s"Storing the preview of asset [${preview.assetId}] as $destFilePath")
-
-    putBinaryData(new File(destFilePath), preview.data)
-
-  override def stagePreview(preview: MimedPreviewData): Unit =
-    stage(Path.of(previewFilePath(preview.assetId)), preview.data, s"the preview of asset [${preview.assetId}]")
-
-  // None was staged for a file of a type that no Preview is made of
-  override def publishPreview(assetId: String): Unit =
-    val destination = Path.of(previewFilePath(assetId))
-    if Files.exists(temporaryPathOf(destination)) then publish(destination, s"the preview of asset [$assetId]")
-
-  override def discardStagedPreview(assetId: String): Unit =
-    deleteFile(temporaryPathOf(Path.of(previewFilePath(assetId))), s"asset [$assetId]")
-
-  override def stageEditedImage(assetId: String, kind: String, data: Array[Byte]): Unit =
-    stage(editedImagePath(assetId, kind), data, s"the edited $kind of asset [$assetId]")
-
-  override def publishEditedImage(assetId: String, kind: String): Unit =
-    publish(editedImagePath(assetId, kind), s"the edited $kind of asset [$assetId]")
-
-  /** Writes what is to be at `destination` to its temporary file; `named` is what the log and an error call it */
-  private def stage(destination: Path, data: Array[Byte], named: String): Unit =
-    val staged = temporaryPathOf(destination)
-    logger.trace(s"Staging $named as $staged")
+  override protected def storeImage(assetId: String, image: AssetImage, data: Array[Byte]): Unit =
+    val destination = pathOf(assetId, image)
+    // Its name begins with the asset's ID too, so that a purge finds one that a crash left
+    val temporary = destination.resolveSibling(s"${destination.getFileName}.tmp")
+    logger.trace(s"Storing $destination")
     try
-      Files.createDirectories(staged.getParent)
+      Files.createDirectories(destination.getParent)
       Using.resource(
-        FileChannel.open(staged, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+        FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
         channel =>
           val buffer = ByteBuffer.wrap(data)
           while buffer.hasRemaining do channel.write(buffer): Unit
-          // On the disk before the rename that publishes it, so a crash after the commit never leaves a truncated image
+          // On the disk before the rename, so that a crash never leaves a truncated image under its name
           channel.force(true)
       }
-    catch case ex: IOException => throw StorageException(s"Error staging $named: $ex")
+      Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING): Unit
+    catch
+      case ex: IOException =>
+        deleteOrLog(deleteFile(temporary))
+        throw StorageException(s"Error storing $destination: $ex")
 
-  private def publish(destination: Path, named: String): Unit =
-    try Files.move(temporaryPathOf(destination), destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    catch case ex: IOException => throw StorageException(s"Error publishing $named: $ex")
+  override def getImage(assetId: String, image: AssetImage): MimedPreviewData =
+    MimedPreviewData(assetId = assetId, data = getBinaryData(pathOf(assetId, image)))
 
-  override def discardStagedEditedImages(assetId: String): Unit =
-    for kind <- List(C.DataStore.PREVIEW, C.DataStore.DISPLAY) do
-      deleteFile(temporaryPathOf(editedImagePath(assetId, kind)), s"asset [$assetId]")
+  override protected def removeImage(assetId: String, image: AssetImage): Unit =
+    deleteFile(pathOf(assetId, image))
 
-  override def getEditedImage(assetId: String, kind: String): MimedPreviewData =
-    MimedPreviewData(assetId = assetId, data = getBinaryData(editedImagePath(assetId, kind).toFile).get)
+  override def namesOf(assetId: String, kind: String): List[String] =
+    val directory = directoryOf(assetId, kind)
+    try
+      Using.resource(Files.newDirectoryStream(directory, (file: Path) => file.getFileName.toString.startsWith(assetId))) {
+        files => files.asScala.map(_.getFileName.toString).toList
+      }
+    catch
+      case _: NoSuchFileException => Nil
+      case ex @ (_: IOException | _: DirectoryIteratorException) =>
+        throw StorageException(s"Error listing the files of asset [$assetId] in $directory: $ex")
 
-  /**
-   * The edited Preview beside the original's Preview, `<repo>/preview/<id[0:2]>/<id>-edited.webp`, and the Display image in a
-   * directory of its own, `<repo>/display/<id[0:2]>/<id>.webp`
-   */
-  override def editedImagePath(assetId: String, kind: String): Path =
-    val name = kind match
-      case C.DataStore.PREVIEW => s"$assetId-edited"
-      case C.DataStore.DISPLAY => assetId
-      case _ => throw IllegalArgumentException(s"No edited image of kind [$kind]")
-    Path.of(repositoryDataPath, kind, assetId.substring(0, 2), s"$name.${MimedPreviewData.FILE_EXTENSION}")
+  private def pathOf(assetId: String, image: AssetImage): Path =
+    directoryOf(assetId, image.kind).resolve(assetId + image.suffix)
 
-  override def deleteEditedImages(assetId: String): Unit =
-    for kind <- List(C.DataStore.PREVIEW, C.DataStore.DISPLAY) do
-      val path = editedImagePath(assetId, kind)
-      deleteFile(path, s"asset [$assetId]")
-      deleteFile(temporaryPathOf(path), s"asset [$assetId]")
+  /** Where the context Library has the files of a kind (`Const.DataStore`) that are of the asset or the Face with the ID */
+  private def directoryOf(id: String, kind: String): Path =
+    Path.of(app.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, kind, id.substring(0, 2))
 
-  /** The hidden file beside `destination` that an edited image or a refreshed Preview is staged in */
-  private def temporaryPathOf(destination: Path): Path = destination.resolveSibling(s".${destination.getFileName}.tmp")
-
-  /** A file that cannot be deleted is logged and left, so that what deletes several goes on with the next */
-  private def deleteFile(file: Path, owner: String): Unit =
+  private def deleteFile(file: Path): Unit =
     try Files.deleteIfExists(file): Unit
-    catch case ex: IOException => logger.error(s"Could not delete $file of $owner", ex)
+    catch case ex: IOException => throw StorageException(s"Could not delete $file: $ex")
 
-  private def previewFilePath(assetId: String): String =
-    val dirName = assetId.substring(0, 2)
-    new File(new File(previewDataPath, dirName).getPath, s"$assetId.${MimedPreviewData.FILE_EXTENSION}").getPath
+  private def originalPath(assetId: String): Path = directoryOf(assetId, C.DataStore.FILES).resolve(assetId)
 
-  private def repositoryDataPath: String =
-    val reposDataPath = FilenameUtils.concat(app.dataPath, C.DataStore.REPOSITORIES)
-    val repositoryDir = RequestContext.getRepository.persistedId
-    FilenameUtils.concat(reposDataPath, repositoryDir)
+  private def displayFacePath(faceId: String): Path = facePath(faceId, "display")
+  private def detectedFacePath(faceId: String): Path = facePath(faceId, "detected")
+  private def alignedFacePath(faceId: String): Path = facePath(faceId, "aligned")
+  private def alignedGreyscaleFacePath(faceId: String): Path = facePath(faceId, "aligned-gs")
 
-  private def previewDataPath: String =
-    new File(repositoryDataPath, C.DataStore.PREVIEW).getPath
-
-  private def filePath(assetId: String): String =
-    val filesPath = FilenameUtils.concat(repositoryDataPath, C.DataStore.FILES)
-    val partitionedFilesPath = FilenameUtils.concat(filesPath, assetId.substring(0, 2))
-    FilenameUtils.concat(partitionedFilesPath, assetId)
-
-  private def displayFacePath(faceId: String): String =
-    val facesPath = FilenameUtils.concat(repositoryDataPath, C.DataStore.FACES)
-    val partitionedFacesPath = FilenameUtils.concat(facesPath, faceId.substring(0, 2))
-    FilenameUtils.concat(partitionedFacesPath, s"$faceId-display.png")
-
-  private def detectedFacePath(faceId: String): String =
-    val facesPath = FilenameUtils.concat(repositoryDataPath, C.DataStore.FACES)
-    val partitionedFacesPath = FilenameUtils.concat(facesPath, faceId.substring(0, 2))
-    FilenameUtils.concat(partitionedFacesPath, s"$faceId-detected.png")
-
-  private def alignedFacePath(faceId: String): String =
-    val facesPath = FilenameUtils.concat(repositoryDataPath, C.DataStore.FACES)
-    val partitionedFacesPath = FilenameUtils.concat(facesPath, faceId.substring(0, 2))
-    FilenameUtils.concat(partitionedFacesPath, s"$faceId-aligned.png")
-
-  private def alignedGreyscaleFacePath(faceId: String): String =
-    val facesPath = FilenameUtils.concat(repositoryDataPath, C.DataStore.FACES)
-    val partitionedFacesPath = FilenameUtils.concat(facesPath, faceId.substring(0, 2))
-    FilenameUtils.concat(partitionedFacesPath, s"$faceId-aligned-gs.png")
+  private def facePath(faceId: String, image: String): Path =
+    directoryOf(faceId, C.DataStore.FACES).resolve(s"$faceId-$image.png")
 
   override def getDisplayFaceById(faceId: String): MimedFaceData =
-    getMimedFaceData(displayFacePath(faceId))
+    MimedFaceData(getBinaryData(displayFacePath(faceId)))
 
   override def getAlignedGreyscaleFaceById(faceId: String): MimedFaceData =
-    getMimedFaceData(alignedGreyscaleFacePath(faceId))
+    MimedFaceData(getBinaryData(alignedGreyscaleFacePath(faceId)))
 
   override def getDetectedFaceById(faceId: String): MimedFaceData =
-    getMimedFaceData(detectedFacePath(faceId))
+    MimedFaceData(getBinaryData(detectedFacePath(faceId)))
 
   override def getAlignedFaceById(faceId: String): MimedFaceData =
-    getMimedFaceData(alignedFacePath(faceId))
+    MimedFaceData(getBinaryData(alignedFacePath(faceId)))
 
-  private def getMimedFaceData(path: String): MimedFaceData =
-    val srcFile: File = new File(path)
-    val byteArray = getBinaryData(srcFile)
-    MimedFaceData(data = byteArray.get)
+  override protected def removeAsset(id: String): Unit =
+    deleteEach(List(C.DataStore.FILES, C.DataStore.PREVIEW, C.DataStore.DISPLAY)) {
+      kind => deleteEach(namesOf(id, kind))(name => deleteFile(directoryOf(id, kind).resolve(name)))
+    }
 
-  override def purgeAssetById(id: String): Unit =
-    List(filePath(id), previewFilePath(id)).foreach(path => deleteFile(Path.of(path), s"asset [$id]"))
-    discardStagedPreview(id)
-    deleteEditedImages(id)
+  override protected def removeFace(id: String): Unit =
+    deleteEach(List(detectedFacePath(id), displayFacePath(id), alignedFacePath(id), alignedGreyscaleFacePath(id)))(deleteFile)
 
-  override def purgeFaceById(id: String): Unit =
-    List(detectedFacePath(id), displayFacePath(id), alignedFacePath(id), alignedGreyscaleFacePath(id))
-      .foreach(path => deleteFile(Path.of(path), s"face [$id]"))
-
-  private def getBinaryData(srcFile: File): Option[Array[Byte]] =
-    if !srcFile.isFile then throw NotFoundException(s"Cannot find file $srcFile")
-
-    try Some(FileUtils.readFileToByteArray(srcFile))
+  private def getBinaryData(file: Path): Array[Byte] =
+    try Files.readAllBytes(file)
     catch
-      // Deleted since it was looked for: a purge, or an Edit reverted to the original
-      case _: NoSuchFileException | _: FileNotFoundException => throw NotFoundException(s"Cannot find file $srcFile")
-      case ex: IOException =>
-        throw StorageException(s"Error reading file [${srcFile.getPath}: $ex]")
+      case _: NoSuchFileException => throw NotFoundException(s"Cannot find file $file")
+      case ex: IOException => throw StorageException(s"Error reading $file: $ex")
 
-  private def putBinaryData(destFile: File, data: Array[Byte]): Unit =
-    try FileUtils.writeByteArrayToFile(destFile, data)
-    catch
-      case ex: IOException =>
-        throw StorageException(s"Error writing $destFile: $ex]")
+  private def putBinaryData(file: Path, data: Array[Byte]): Unit =
+    try FileUtils.writeByteArrayToFile(file.toFile, data)
+    catch case ex: IOException => throw StorageException(s"Error writing $file: $ex")

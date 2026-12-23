@@ -248,7 +248,6 @@ object FieldConst:
     val NEW_CHECKSUM = "new_checksum"
     val IS_SAME_PICTURE = "is_same_picture"
     val ACCEPTED_CHECKSUM = "accepted_checksum"
-    val REFRESH_BEGAN_AT = "refresh_began_at"
     val ASSET_ID = "asset_id"
 
   object ExternalClosedDirectory:

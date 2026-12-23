@@ -4,9 +4,11 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.annotation.tailrec
+import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.dao.FaceDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.DetectedFaces
@@ -142,52 +144,84 @@ class FaceRecognitionService(val app: Altitude):
         DetectedFaces(Nil)
       case _ => detectInImage(dataAsset)
 
+  /** Stores the images of the detected faces, and then those that are somebody's as Faces ([[recognize]]) */
+  def recognizeAndStore(asset: Asset, detected: DetectedFaces): Unit =
+    logger.trace(s"Face rec on asset $asset")
+    withImages(asset.persistedId, detected)(recognize(asset, _))
+    logger.trace(s"Face rec DONE: $asset")
+
+  /**
+   * Gives each detected face the ID that it is to have as a Face and stores its images, and then has `store` store the Faces, in
+   * a transaction that it opens. The images of those that the asset does not have by the end are deleted, whether `store` dropped
+   * them or failed. So a stored Face always has its images, and a transaction that runs again after a deadlock finds them there.
+   */
+  def withImages[A](assetId: String, detected: DetectedFaces)(store: List[Face] => A): A =
+    val identified = detected.faces.map { case (face, images) => (face.copy(id = Some(BaseDao.genId)), images) }
+    val faces = identified.map(_._1)
+    try
+      identified.foreach { case (face, images) => app.service.fileStore.addFace(face, images) }
+      store(faces)
+    finally discardImages(assetId, faces)
+
+  /**
+   * Deletes the images of those of the Faces that the asset does not have. One that it has all the same keeps them, as where only
+   * the answer to the commit was lost. A failure is logged and leaves the images.
+   */
+  private[core] def discardImages(assetId: String, faces: List[Face]): Unit =
+    if faces.nonEmpty then
+      try
+        val stored = txManager.withTransaction {
+          // For the wait: a commit that is still under way has ended before the Faces are read. An import's holds the asset by the
+          // keys of its new Faces alone, which `lockUnpurged` would not wait for
+          if !app.service.asset.lockUnfinished(assetId) then app.DAO.asset.lockUnpurged(assetId): Unit
+          faceDao.getAllAssetFaces(assetId).toSet
+        }
+        app.service.person.discardFaceFiles(faces.filterNot(stored))
+      catch case NonFatal(e) => logger.error(s"Face images of asset [$assetId] that are not used may be left in the store", e)
+
   /**
    * Matches each detected face to a person and stores it, in one transaction, in detection order ([[assign]]). The people the
    * faces go to are locked before the first Face is stored ([[lockedOwners]]). A Person gets one Face per Video: of two faces
    * resolving to the same Person, the later, lower-quality one is dropped, so a pose change that splits a person in two does not
-   * fail the import.
+   * fail the import. Their images are stored already ([[withImages]]).
    */
-  def recognizeAndStore(asset: Asset, detected: DetectedFaces): Unit =
-    logger.trace(s"Face rec on asset $asset")
-    withFaceFiles(store(asset, detected, ownersOf(asset, detected), _))
-    logger.trace(s"Face rec DONE: $asset")
+  private[core] def recognize(asset: Asset, detected: List[Face]): Unit =
+    txManager.withFaceVector(store(asset, detected, ownersOf(asset, detected)))
 
   /**
-   * Has the asset's Faces be those detected in its file as that is now, in place of the ones it has, in one transaction, and
-   * answers the former, whose files are to go once it has committed (`PersonService.purgeFaceFiles`).
+   * Has the asset's Faces be those detected in its file as that is now, in place of the ones it has, in one transaction. The
+   * images of the detected are stored already ([[withImages]]), and those of the former go once it has committed.
    *
    * The detected faces are matched while the former are there to be matched with, so a person who is in the picture still has the
    * new Face, whether or not they have any on another asset, and with a name, or a Face given to them by hand, as the nearest one
    * votes. The former then go as an asset's do in a purge: covers move off them, they leave the counts, and an unnamed person who
    * is left with no Face goes too. The people of both are locked at once, in ID order ([[lockedOwners]]).
    */
-  def replaceFaces(asset: Asset, detected: DetectedFaces): List[Face] =
-    withFaceFiles {
-      storeFace =>
-        val owners = ownersOf(asset, detected, replaced = Some(asset.persistedId))
-        val former = app.service.person.deleteAssetFaces(asset.persistedId)
-        store(asset, detected, owners, storeFace)
-        app.service.person.deleteUnnamedPeopleWithoutFaces(former.map(_.personId.get).toSet): Unit
-        logger.debug(s"Replaced ${former.size} faces of $asset by ${detected.faces.size} detected ones")
-        former
+  def replaceFaces(asset: Asset, detected: List[Face]): Unit =
+    txManager.withFaceVector {
+      val owners = ownersOf(asset, detected, replaced = Some(asset.persistedId))
+      val former = app.service.person.deleteAssetFaces(asset.persistedId)
+      txManager.afterCommit(app.service.person.discardFaceFiles(former))
+      store(asset, detected, owners)
+      app.service.person.deleteUnnamedPeopleWithoutFaces(former.map(_.personId.get).toSet): Unit
+      logger.debug(s"Replaced ${former.size} faces of $asset by ${detected.size} detected ones")
     }
 
-  private def ownersOf(asset: Asset, detected: DetectedFaces, replaced: Option[String] = None): List[Option[Owner]] =
+  private def ownersOf(asset: Asset, detected: List[Face], replaced: Option[String] = None): List[Option[Owner]] =
     val oneFacePerPerson = asset.assetType.mediaType == "video"
-    lockedOwners(detected.faces.map(_._1), currentRecognition, oneFacePerPerson, replaced)
+    lockedOwners(detected, currentRecognition, oneFacePerPerson, replaced)
 
-  private def store(asset: Asset, detected: DetectedFaces, owners: List[Option[Owner]], storeFace: StoreFace): Unit =
+  private def store(asset: Asset, detected: List[Face], owners: List[Option[Owner]]): Unit =
     val started = scala.collection.mutable.Map.empty[Int, String]
 
-    detected.faces.zip(owners).foreach {
-      case ((face, faceImages), Some(owner)) =>
+    detected.zip(owners).foreach {
+      case (face, Some(owner)) =>
         val personId = owner match
           case Owner.Known(personId) => personId
           case Owner.Started(n) => started.getOrElseUpdate(n, startPerson().persistedId)
         // Read again for each Face: `addFace` reads the count and the cover the Face before it left
-        storeFace(face, faceImages, asset, app.service.person.getPersonById(personId))
-      case ((face, _), None) =>
+        app.service.person.addFace(face, asset, app.service.person.getPersonById(personId)): Unit
+      case (face, None) =>
         logger.trace(s"$face matches nobody, or a Person already given a Face of Video $asset; dropped")
     }
 
@@ -240,26 +274,6 @@ class FaceRecognitionService(val app: Altitude):
         (face, faceImages)
     })
 
-  /** Persists a recognized Face and writes its files */
-  private type StoreFace = (Face, FaceImages, Asset, Person) => Unit
-
-  /**
-   * Stores an asset's Faces in one transaction, writing each Face's files as it is stored. Where that is rolled back, be it the
-   * caller's and for what comes later in it, the files written are deleted, so a stored Face always has its files and an unstored
-   * one leaves none.
-   */
-  private def withFaceFiles[A](f: StoreFace => A): A =
-    val store: StoreFace = (face, faceImages, asset, person) =>
-      val persistedFace = app.service.person.addFace(face, asset, person)
-      // Before they are written, as a write that fails may have written some of them
-      txManager.afterRollback {
-        logger.trace(s"The transaction that stored face [${persistedFace.persistedId}] was rolled back; deleting its files")
-        app.service.fileStore.purgeFaceById(persistedFace.persistedId)
-      }
-      app.service.fileStore.addFace(persistedFace, faceImages)
-
-    txManager.withFaceVector(f(store))
-
   /** The recognition Settings, read once per asset */
   private def currentRecognition: Recognition =
     val settings = app.settings.library
@@ -296,11 +310,7 @@ class FaceRecognitionService(val app: Altitude):
       recognition: Recognition,
       oneFacePerPerson: Boolean,
       replaced: Option[String] = None): List[Option[Owner]] =
-    faces.foreach {
-      face =>
-        require(face.id.isEmpty, "Face object must not be persisted yet")
-        require(face.personId.isEmpty, "Face object must not be associated with a person yet")
-    }
+    faces.foreach(face => require(face.personId.isEmpty, "Face object must not be associated with a person yet"))
 
     def search(face: Face): List[FaceMatch] =
       faceDao.searchClosestFaceMatches(face.features, recognition.matchCount, recognition.distanceThreshold)

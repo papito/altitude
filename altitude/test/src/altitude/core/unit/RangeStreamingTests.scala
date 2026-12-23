@@ -13,8 +13,10 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import altitude.core.StorageException
 import altitude.core.routes.RangeStreaming
-import altitude.core.routes.RangeStreaming.FileWindow
+import altitude.core.routes.RangeStreaming.OriginalWindow
+import altitude.core.service.filestore.LocalOriginal
 
 @DoNotDiscover class RangeStreamingTests extends AnyFunSuite {
   private val MIME = "video/mp4"
@@ -54,7 +56,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
     withFile(bytes) {
       path =>
         val out = ByteArrayOutputStream()
-        FileWindow(opened(path), "a.bin", 100, 50, MIME).writeBytesTo(out)
+        OriginalWindow(LocalOriginal(opened(path)), "a.bin", 100, 50, MIME).writeBytesTo(out)
         out.toByteArray shouldBe bytes.slice(100, 150)
     }
   }
@@ -69,8 +71,8 @@ import altitude.core.routes.RangeStreaming.FileWindow
      *
      * Assertions:
      *
-     * Either way the window ends without an exception, and the client holds an unbroken start of the file: a player drops the
-     * connection whenever it has what it wants.
+     * Either way the window ends without an exception, the client holds an unbroken start of the file, and the file is closed: a
+     * player drops the connection whenever it has what it wants.
      *
      * Edge cases:
      *
@@ -85,7 +87,10 @@ import altitude.core.routes.RangeStreaming.FileWindow
           failure <- Seq[() => IOException](() => ClosedChannelException(), () => IOException("Broken pipe"))
         do
           val client = DepartingClient(accepted, failure())
-          noException should be thrownBy FileWindow(opened(path), "a.bin", 0, bytes.length, MIME).writeBytesTo(client)
+          val channel = opened(path)
+          noException should be thrownBy
+            OriginalWindow(LocalOriginal(channel), "a.bin", 0, bytes.length, MIME).writeBytesTo(client)
+          channel.isOpen shouldBe false
 
           val received = client.received.toByteArray
           received.length should be <= accepted
@@ -107,7 +112,8 @@ import altitude.core.routes.RangeStreaming.FileWindow
      */
     withFile(Array.fill[Byte](10)(1)) {
       path =>
-        an[IOException] should be thrownBy FileWindow(opened(path), "a.bin", 0, 20, MIME).writeBytesTo(ByteArrayOutputStream())
+        a[StorageException] should be thrownBy
+          OriginalWindow(LocalOriginal(opened(path)), "a.bin", 0, 20, MIME).writeBytesTo(ByteArrayOutputStream())
     }
   }
 
@@ -173,7 +179,7 @@ import altitude.core.routes.RangeStreaming.FileWindow
                 Files.deleteIfExists(other)
                 cancel("This system replaces no open file")
 
-            val response = RangeStreaming.respond(channel, MIME, "a.bin", range)
+            val response = RangeStreaming.respond(LocalOriginal(channel), MIME, "a.bin", range)
             val out = ByteArrayOutputStream()
             response.data.write(out)
             out.toByteArray shouldBe expected

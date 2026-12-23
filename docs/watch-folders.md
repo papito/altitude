@@ -25,6 +25,8 @@ Before a file is deleted:
   a separate copy as well as a hard link: the External folder's file may go any day, and this one would be the last.
 - **Never delete on the memory's word alone.** Compare a file that was imported some time ago with the Library anew, as
   an edit that switches deletion on does (`handled` files become `seen`), and `recheck` by the content's checksum.
+- **Ask the store for the asset's original before each delete, and in no transaction** (`isStored`). A row is no proof of a
+  file, and a store may be slow.
 - **Commit what became of a file before you delete it.** A stop in between then leaves a file too many, never one that
   is gone with nothing recorded.
 - **Follow no symbolic link**, neither in the place of the file nor of a directory above it. Read with
@@ -32,7 +34,7 @@ Before a file is deleted:
 - **Add a directory that the app stores into or empties to `OwnDirectories.of`.** A Watch folder could otherwise import
   the app's own files and delete them.
 - **Have `WatchFolderService.whatBecame` map a kind of drop (`DropCause.Kind`) and name no cause** (**Failures**,
-  `docs/import.md`). Only an import that completed and a duplicate of a completed asset are `Handled`, as `Handled` is
+  `docs/import.md`). Only an import that completed and a duplicate of a completed asset are `InLibrary`, as that is
   what gets deleted. A cause that `DropCause.of` does not name counts as an attempt, and the third parks the file.
 
 In any scan:
@@ -61,9 +63,11 @@ A file goes only if all of this holds:
 |---|---|---|
 | Its import completed, or it is a duplicate of a completed asset that is not in the Trash | `whatBecame`, `whatCopyBecame` | The state of its outcome (**The states of a file**) |
 | That asset is no External asset | `whatCopyBecame` | `final` |
-| The file is not that asset's own stored file, by a hard link or a second mount. An I/O error counts as yes | `isOriginalOf` | `final` |
-| The Watch folder is there, deletes imported files and is not paused | `settle`, and `judge` again after the listings | Stays. A pause leaves the memory as it was, so the file is looked at again after it |
-| No External folder may have it | `settle` where there is none on the server, else `isToGo` | `final`, or `imported` while it cannot be told |
+| The file is not that asset's own stored file, by a hard link or a second mount | `isStored` | `final` |
+| The store has that asset's original, with the asset's size | `isStored` | Stays for now, as `imported` (**Without a whole original**) |
+| That asset is still there, and not marked for purging | `judge`, after the store and the listings | Stays, as `imported`, and is imported again |
+| The Watch folder is there, deletes imported files and is not paused | `settle`, and `judge` again after the store and the listings | Stays. A pause leaves the memory as it was, so the file is looked at again after it |
+| No External folder may have it | `settled` where there is none on the server, else `isToGo` | `final`, or `imported` while it cannot be told |
 | It is below the directory's real path, and no directory above it is a symbolic link | `DirectoryWalk.isWithin` | Stays, as `handled` |
 | It is a regular file of the size and modified time it was staged with | `Found.isAsFound` | Stays, and the next scan finds it changed |
 | It is not in or below one of the app's own directories, by the file system's identity of each | `OwnDirectories.at` | Stays, as `handled` |
@@ -73,15 +77,26 @@ there, as after a failed delete, is not tried again until it changes or deletion
 
 Three things are not checked yet, so rely on none of them ([READINESS.md](READINESS.md), Data safety):
 
-- That the stored file of the matched asset exists. The Library has a content when a row says so.
+- That the stored original still has the content that was imported. With the same size, it counts.
 - That the file still has the content that was imported. With the same size and modified time, it goes.
 - That no directory above it is swapped for a symbolic link between the last check and the delete.
 
+Each file is first written `imported`, then judged and deleted (`judge`).
+
+### Without a whole original
+
+While the asset's original is missing, has another size or cannot be read, the file stays `imported`: it may be the last
+copy. No attempt is counted, and the Import history has it as imported or a duplicate all the same. The log names the file
+and the asset once at WARN, then at DEBUG until the next start. The Watch folder's card says nothing of it.
+
+Each scan has the file read whole for its checksum and asks the store again, with no Import opened. So the first scan after
+the original is back deletes the file. Where the original is lost for good, moving the asset to the Trash has the file
+imported again: the Library then has its content no longer, and the next scan makes it `seen`.
+
 ### Beside an External folder
 
-With no External folder on the server, the stage that settles a file deletes it. With one, in any Library, the file is
-first written `imported`, then judged and deleted on a thread of the service's own, one file at a time. So no import and
-no scan waits for an External folder's directory.
+With no External folder on the server, the stage that settles a file judges it. With one, in any Library, a thread of the
+service's own does, one file at a time. So no import and no scan waits for an External folder's directory.
 
 The evidence rests on this: if the file is in that directory, then a walk of it by the External folder's own path, begun
 once the file is there, comes to a file that looks like it. Nothing has to be known of the two paths. Each part is needed:
@@ -132,7 +147,7 @@ second mount, as the server sees no more in common there.
 |---|---|---|
 | `seen` | New or changed; an Admin retries the failed files; deletion was switched on; the Library no longer has the content of a file that was kept | Once it has rested for 5 seconds |
 | `handled` | Imported, or a duplicate. It is deleted where the Watch folder deletes | Once it changes, or deletion is switched on |
-| `imported` | The same, still to be judged beside an External folder | Looked at by every scan |
+| `imported` | The same, still to be judged where the Watch folder deletes, or kept for now | Looked at by every scan |
 | `final` | Unsupported or undecodable; maybe an External folder's file; a duplicate of an External asset; the matched asset's own stored file | Once it changes, or an Admin retries |
 | `retry` | Failed with attempts left; or its folder has the name of an External folder, which counts as no attempt | By the next scan; by the first that finds the name free |
 | `parked` | Failed `MAX_ATTEMPTS` times | Once it changes, or an Admin retries |

@@ -179,12 +179,13 @@ assets is handed to the purge queue until the last one is settled (**The purge q
 `PurgePipelineService` holds the queue's tally, keyed by Library ID.
 
 - **`enqueue` takes each Library's assets before it offers them**, whoever hands them over: a purge of the Trash,
-  Purge now, the daily job at the end of a Recovery window, or a server start, which queues the purge-pending assets
-  again. Assets handed over while the Library's task is under way join it.
+  Purge now, or the daily job and a server start, which purge what a Recovery window has ended for and queue the
+  purge-pending assets again. Assets handed over while the Library's task is under way join it, but for those still in
+  the queue, which `enqueue` passes over.
 - **The last stage settles every asset that reaches it** (`DeletePurgedFromDBFlow`), even one whose row is already gone
-  or cannot be deleted. **The first stage settles each asset that it drops** (`DeletePersonFilesFlow`): a Recoverable
-  asset, or one whose covers cannot be moved. So the task counts the assets that have left the queue, not those
-  purged. The log says which stay purge-pending.
+  or cannot be deleted. **The stages before it settle each asset that they drop** (`PurgeStage`): a Recoverable asset,
+  or one whose covers cannot be moved or whose files cannot all be deleted. So the task counts the assets that have
+  left the queue, not those purged. The log says which stay purge-pending.
 - **Assets that the queue refuses are lost**, as when the server is stopping: `enqueue` takes them off the total, and
   they stay purge-pending.
 

@@ -318,7 +318,7 @@ import altitude.core.models.Permissions
     login()
     val busy = testContext.persistAsset().persistedId
     val unreadable = testContext.persistAsset().persistedId
-    java.nio.file.Files.write(testApp.service.fileStore.assetFile(unreadable), "not an image".getBytes): Unit
+    java.nio.file.Files.write(testContext.storedFile(unreadable), "not an image".getBytes): Unit
 
     withServer(App) {
       host =>

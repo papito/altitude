@@ -24,6 +24,7 @@ import altitude.core.pipeline.sinks.AssetSeqOutputSink
 import altitude.core.service.LiveAssets.Leaving
 import altitude.core.service.LiveAssets.Rejoined
 import altitude.core.service.LiveAssets.Rejoining
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
 import altitude.core.util.GroupedSearchResult
@@ -225,20 +226,33 @@ class LibraryService(val app: Altitude):
    * where the External folder takes no more files (`ExternalFolderClosedException`); and where another asset of the Library has
    * come to have the content (`DuplicateException`).
    *
-   * The Preview was made before (`AssetService.stagePreview`) and is moved into its place as the last thing before the commit. So
-   * that a commit which then fails, or a server that stops in between, leaves no Preview of another content than the asset's, the
-   * file is marked before (`ExternalFolderService.refreshBegins`): a scan then refreshes the asset whatever the file has.
+   * The Preview of the new content was stored before (`AssetService.addPreview`) beside the one that the asset has. The commit
+   * makes it the asset's, as the content is, and the other is deleted after that. That one cannot be current again by then: one
+   * refresh of an asset runs at a time (`FilesInFlight`). The images of the new Faces are stored before the transaction too
+   * (`FaceRecognitionService.withImages`), and those of the former Faces deleted after it.
    *
    * The locks are those of a library operation (**Lock order**): the tree's turn, the asset, the stats, then the people.
    */
   def completeRefresh(dataAsset: AssetWithData): Asset =
-    val file = dataAsset.refresh.map(_.file).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
+    val file = refreshOf(dataAsset)
+    app.service.externalFolder.requireAsRead(file)
+    val upright = Option.when(dataAsset.asset.isStillImage)(app.service.asset.uprightSize(dataAsset))
+
+    dataAsset.detectedFaces match
+      case Some(detected) =>
+        app.service.faceRecognition.withImages(dataAsset.asset.persistedId, detected) {
+          faces => recordRefresh(dataAsset, upright, Some(faces))
+        }
+      case None => recordRefresh(dataAsset, upright, faces = None)
+
+  private def refreshOf(dataAsset: AssetWithData): ImportOrigin.Source.External =
+    dataAsset.refresh.map(_.file).getOrElse(throw IllegalStateException(s"No refresh: $dataAsset"))
+
+  /** The transaction of [[completeRefresh]]. `faces` are the new ones, whose images are stored; none where the asset keeps its. */
+  private[core] def recordRefresh(dataAsset: AssetWithData, upright: Option[(Int, Int)], faces: Option[List[Face]]): Asset =
+    val file = refreshOf(dataAsset)
     val fresh = dataAsset.asset
     val assetId = fresh.persistedId
-    app.service.externalFolder.requireAsRead(file)
-    val upright = Option.when(fresh.isStillImage)(app.service.asset.uprightSize(dataAsset))
-    app.service.externalFolder.refreshBegins(file, fresh)
-
     txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", LibraryService.COMPLETION_ATTEMPTS) {
       app.service.externalFolder.requireOpenFor(file)
       val stored = app.DAO.asset.lockCompleted(Set(assetId)).headOption.getOrElse(throw FileChangedException())
@@ -248,14 +262,11 @@ class LibraryService(val app: Altitude):
           fresh.copy(originalCreatedAt = stored.originalCreatedAt, originalCreatedAtSource = stored.originalCreatedAtSource)
         else fresh)
       app.service.stats.transition(before = List(stored), after = List(stored.copy(sizeBytes = fresh.sizeBytes)))
-      dataAsset.detectedFaces.foreach {
-        detected =>
-          val former = app.service.faceRecognition.replaceFaces(refreshed, detected)
-          txManager.afterCommit(app.service.person.purgeFaceFiles(former))
-      }
+      faces.foreach(app.service.faceRecognition.replaceFaces(refreshed, _))
       app.service.assetEdit.originalReplaced(assetId, upright)
       app.service.externalFolder.setRefreshed(file, fresh)
-      app.service.fileStore.publishPreview(assetId)
+      if stored.contentKey != refreshed.contentKey then
+        txManager.afterCommit(app.service.asset.deleteImages(assetId, List(AssetImage.Preview(stored.contentKey))))
       refreshed
     }
 
@@ -271,23 +282,19 @@ class LibraryService(val app: Altitude):
       assetId =>
         val unfinished = new Query(Map(FieldConst.ID -> assetId, FieldConst.Asset.IS_PIPELINE_PROCESSED -> false))
 
-        val discarded = txManager.withTransaction {
-          Option.when(app.service.asset.lockUnfinished(assetId)) {
+        txManager.withTransaction {
+          if app.service.asset.lockUnfinished(assetId) then
             app.service.person.moveCoversOff(Set(assetId))
             val faces = app.service.person.getAllAssetFaces(assetId)
             app.service.person.recycleFacesForAssets(Set(assetId))
             app.service.asset.deleteByQuery(unfinished)
             val deletedPeople = app.service.person.deletePeopleWithoutFaces(faces.map(_.personId.get).toSet)
-            (faces, deletedPeople)
-          }
-        }
-
-        discarded.foreach {
-          case (faces, deletedPeople) =>
-            app.service.person.purgeFaceFiles(faces)
-            app.service.fileStore.purgeAssetById(assetId)
-            logger.debug(
-              s"Discarded the import of asset [$assetId]: ${faces.size} faces, ${deletedPeople.size} people it started")
+            txManager.afterCommit {
+              app.service.person.discardFaceFiles(faces)
+              FileStoreService.deleteOrLog(app.service.fileStore.purgeAssetById(assetId))
+              logger.debug(
+                s"Discarded the import of asset [$assetId]: ${faces.size} faces, ${deletedPeople.size} people it started")
+            }
         }
     }
 
@@ -415,8 +422,8 @@ class LibraryService(val app: Altitude):
    * Restores recycled assets in one transaction: the assets back among the live ones ([[LiveAssets.rejoin]]), then their folders.
    * An asset whose content is live again (imported anew since) stays in the Trash, its memberships and covers still kept aside,
    * and is reported; any other failure restores nothing. A live or purge-marked asset is ignored, but a Recoverable asset is not
-   * found, as no read by ID finds one. Restoring takes what recycling would, checked after the read, so another repository's
-   * asset is not found rather than refused.
+   * found (`AssetDao.getByIds`). Restoring takes what recycling would, checked after the read, so another repository's asset is
+   * not found rather than refused.
    */
   def restoreRecycledAssets(assetIds: Set[String]): RestoreResult =
     logger.debug(s"Restoring recycled assets: ${Util.inBrief(assetIds)}")
@@ -756,12 +763,12 @@ class LibraryService(val app: Altitude):
    * Hands assets to the purge queue once the transaction that marked them has committed, or the caller's that it joined
    * (`TransactionManager.afterCommit`); answers how many there are. Not before: the queue's last step deletes only a row that it
    * finds marked ([[deletePurgedAsset]]), and on PostgreSQL a marking not yet committed is not found, so the asset would wait for
-   * the next start.
+   * the daily job.
    */
   private def purgeMarked(assets: List[Asset]): Int =
     txManager.afterCommit {
       if assets.nonEmpty then logger.info(s"Marked ${assets.size} assets for purging")
-      queueForPurging(assets)
+      queueForPurging(assets): Unit
     }
     assets.size
 
@@ -983,7 +990,7 @@ class LibraryService(val app: Altitude):
       app.DAO.asset.endRecovery(assetIds): Unit
       app.DAO.externalFile.dropPlaces(assetIds): Unit
       // With the Admin who purges them now, as the Trash's purge is queued with its account; the end of their windows has none
-      txManager.afterCommit(queueForPurging(assets))
+      txManager.afterCommit(queueForPurging(assets): Unit)
       assets.size
     }
 
@@ -1012,24 +1019,22 @@ class LibraryService(val app: Altitude):
     app.service.editRender.forget(assetId)
 
   /** Hands assets marked for purging to the purge queue, with the context account, if any, as the pipeline's */
-  private def queueForPurging(assets: List[Asset], account: Option[User] = RequestContext.account.value): Unit =
+  private def queueForPurging(assets: List[Asset], account: Option[User] = RequestContext.account.value): Int =
     val pipelineContext = PipelineContext(repository = RequestContext.getRepository, account = account)
     app.service.purgePipeline.enqueue(assets.map((_, pipelineContext)))
 
   /**
-   * Queues again, in every repository, the assets marked for purging that are still there: the app stopped before the purge queue
-   * deleted them, or their delete failed. They were taken out of the stats when they were marked. A Recoverable asset is marked
-   * so too, and is left out: it is not purged while it is one.
+   * Queues again, in every repository, the assets marked for purging that are still there and not in the queue: the app stopped
+   * before the purge queue deleted them, or their files or their row could not be deleted. For startup and the daily schedule, as
+   * [[deleteSpentFolders]] is. They were taken out of the stats when they were marked. A Recoverable asset is marked so too, and
+   * is left out: it is not purged while it is one.
    */
   def requeuePurgePending(): Unit =
-    forEachRepository {
+    forEachRepositoryOrLog("Queueing the assets marked for purging again") {
       repository =>
-        val pending = app.service.asset.getPurgePending
-
-        if pending.nonEmpty then
-          logger.info(s"Queueing ${pending.size} assets marked for purging again. Repo: ${repository.name}")
-          // No request queued them, so no account does: a Library has no owner to stand in for one
-          queueForPurging(pending, account = None)
+        // No request queues them, so no account does: a Library has no owner to stand in for one
+        val queued = queueForPurging(app.service.asset.getPurgePending, account = None)
+        if queued > 0 then logger.info(s"Queueing $queued assets marked for purging again. Repo: ${repository.name}")
     }
 
   /** Repairs every repository's stats from its assets, which the library operations only ever adjust */
@@ -1056,14 +1061,18 @@ class LibraryService(val app: Altitude):
    * sweep must not stop: a failure is logged, not thrown, and one repository's does not keep the next one's from running
    */
   def deleteSpentFolders(): Unit =
+    forEachRepositoryOrLog("Deleting the spent folders")(_ => app.service.folder.deleteSpent(): Unit)
+
+  /** [[forEachRepository]], where a failure is logged by what the operation does, and the next repository still has its turn */
+  private def forEachRepositoryOrLog(what: String)(operation: Repository => Unit): Unit =
     try
       forEachRepository {
         repository =>
-          try app.service.folder.deleteSpent(): Unit
-          catch case NonFatal(e) => logger.error(s"Deleting the spent folders failed. Repo: ${repository.name}", e)
+          try operation(repository)
+          catch case NonFatal(e) => logger.error(s"$what failed. Repo: ${repository.name}", e)
       }
     // What is left to fail is the read of the repositories
-    catch case NonFatal(e) => logger.error("Deleting the spent folders of every repository failed", e)
+    catch case NonFatal(e) => logger.error(s"$what failed for every repository", e)
 
   /**
    * Runs the operation in each repository's context, restoring the caller's after. The operation opens its own transactions, so

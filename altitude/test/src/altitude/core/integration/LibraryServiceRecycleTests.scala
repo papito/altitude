@@ -390,7 +390,7 @@ import altitude.core.util.Util
     switchContextRepo(first)
     val secondBefore = testContext.rowsOf(second)
 
-    def rowsOfOthers = List(notPicked, marked, live).map(testApp.service.asset.getById)
+    def rowsOfOthers = List(notPicked, marked, live).map(testContext.storedAsset(_).get)
     val othersBefore = rowsOfOthers
     val inTheTrash = Set(picked, alsoPicked)
     val leftOut = Set(live, marked, UUID.randomUUID.toString, theirs.persistedId)
@@ -637,7 +637,7 @@ import altitude.core.util.Util
       testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
       testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId)
 
-      val unmoved: Asset = testApp.service.asset.getById(asset.persistedId)
+      val unmoved: Asset = testContext.storedAsset(asset.persistedId).get
       unmoved.isRecycled shouldBe true
       unmoved.folderId shouldBe testContext.repository.rootFolderId
     }

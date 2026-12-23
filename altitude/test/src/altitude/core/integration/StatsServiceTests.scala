@@ -17,7 +17,6 @@ import scala.concurrent.duration.Duration
 import altitude.core.Altitude
 import altitude.core.ConstraintException
 import altitude.core.FieldConst
-import altitude.core.NotFoundException
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.Stats
@@ -345,7 +344,7 @@ import altitude.core.util.Query
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 1
     storedStats(Stats.RECYCLED_BYTES) shouldBe assets.last.sizeBytes
     Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(100, Millis))) {
-      intercept[NotFoundException](testApp.service.asset.getById(purged.persistedId))
+      testContext.storedAsset(purged.persistedId) shouldBe None
     }
   }
 

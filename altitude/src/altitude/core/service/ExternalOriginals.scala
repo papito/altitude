@@ -20,6 +20,8 @@ import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ImportOrigin
+import altitude.core.service.filestore.LocalOriginal
+import altitude.core.service.filestore.OpenOriginal
 import altitude.core.service.scan.DirectoryCalls
 import altitude.core.service.scan.DirectoryWalk
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -120,25 +122,9 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
     })
 
   /**
-   * Marks the original of an asset, which changed, as one whose refresh begins to write, in a transaction of its own. From then
-   * on a scan has the asset refreshed whatever the file has, until [[setRefreshed]]. A `FileChangedException` where the file is
-   * not remembered as it was read for the refresh (`fresh` is the asset as it was read), or is another asset's by now.
-   */
-  def refreshBegins(file: ImportOrigin.Source.External, fresh: Asset): Unit =
-    requireRemembered(txManager.withTransaction {
-      fileDao.refreshBegins(
-        file.externalFolderId,
-        file.relPath,
-        file.sizeBytes,
-        file.modifiedAt.toMillis,
-        fresh.checksum,
-        fresh.persistedId,
-        Util.utcNow)
-    })
-
-  /**
    * Remembers the file as the original of the asset as that was refreshed from it, in the transaction that completes the refresh.
-   * A `FileChangedException` as in [[refreshBegins]].
+   * A `FileChangedException` where the file is not remembered as it was read for the refresh (`fresh` is the asset as it was
+   * read), or is another asset's by now.
    */
   def setRefreshed(file: ImportOrigin.Source.External, fresh: Asset): Unit =
     requireRemembered(txManager.withTransaction {
@@ -154,14 +140,6 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
   private def requireRemembered(rows: Int): Unit = if rows == 0 then throw FileChangedException()
 
   /**
-   * The file that is an External asset's original, or none while there is none: the one the External folder remembers, below its
-   * directory as that is now ([[fileAt]]). An asset's ID finds it, so nothing of a request is ever in the path. Whatever reads it
-   * asks for it opened ([[openOriginal]]).
-   */
-  def originalOf(assetId: String): Option[Path] =
-    rememberedOf(assetId).flatMap((directory, file) => fileAt(directory, file.relPath))
-
-  /**
    * The checksum of what an External asset's original has, as far as a scan has read it: none where the file is not there, or is
    * not of the size and the modified time it was read with, or was found changed and not read yet. Before the asset is refreshed
    * it is not that of the asset. Ask it once the file is open or read, so that what was read is of that content.
@@ -174,13 +152,6 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
           .flatMap(_ => file.content)
     }
 
-  /**
-   * Whether `key` is of the content that an External asset was made from (`Asset.contentKey`), and the Preview that the store has
-   * is of that content too: it may be another's while a refresh of the asset writes ([[refreshBegins]]).
-   */
-  def isPreviewOf(assetId: String, key: String): Boolean =
-    rememberedOf(assetId).exists((_, file) => file.refreshBeganAt.isEmpty && file.checksum.exists(Asset.contentKeyOf(_) == key))
-
   // Its External folder's directory, and the file as it is remembered; none where the External folder was removed, though the
   // asset is not purged yet. The disk is asked once this read has ended
   private def rememberedOf(assetId: String): Option[(String, ExternalFile)] =
@@ -189,26 +160,39 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
     }
 
   /**
-   * An External asset's original opened to read, for the caller to close, or none when there is none that the server may read.
+   * An External asset's original opened to read, for the caller to close, or none when there is none that the server may read. It
+   * is the file that the External folder remembers for the asset's ID, below its directory as that is now ([[fileAt]]), so
+   * nothing of a request is ever in the path.
    *
    * What is opened is the file that was found, though the directory may change meanwhile. A symbolic link put in the file's own
    * place is not followed. One put in the place of a directory above it is, so the file is looked for again once it is open, and
    * what was opened is read only if it is still found where it was. What is left is a directory that is swapped for a link after
    * the first look and swapped back before the second.
    */
-  def openOriginal(assetId: String): Option[FileChannel] = rememberedOf(assetId).flatMap(opened)
+  def openOriginal(assetId: String): Option[OpenOriginal] = rememberedOf(assetId).flatMap(opened)
 
   // It asks the disk alone, so it can be asked on a thread that knows no Library
-  private def opened(directory: String, remembered: ExternalFile): Option[FileChannel] =
+  private def opened(directory: String, remembered: ExternalFile): Option[OpenOriginal] =
     fileAt(directory, remembered.relPath).flatMap {
       file =>
-        AssetService.opened(open(file)).filter {
-          channel =>
+        openedAt(file).filter {
+          original =>
             val isStillThere = fileAt(directory, remembered.relPath).contains(file)
-            if !isStillThere then channel.close()
+            if !isStillThere then original.close()
             isStillThere
         }
     }
+
+  // None when the file is gone, or is there and cannot be read: its permissions, its disk or its server do not let it, which is
+  // worth a warning, as a file that is gone is not
+  private def openedAt(file: Path): Option[OpenOriginal] =
+    try Some(LocalOriginal(open(file)))
+    catch
+      case _: NoSuchFileException => None
+      case unreadable: IOException =>
+        // It names the file, whose name on the disk may hold control characters
+        logger.warn(s"An original cannot be read: ${Util.printable(unreadable)}")
+        None
 
   /**
    * Whether an External asset has an original that the server may read at this moment, for who is to say so before anything asks
@@ -237,8 +221,8 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
             .to(file)(
               _ =>
                 opened(directory.toString, remembered).exists {
-                  channel =>
-                    channel.close()
+                  original =>
+                    original.close()
                     true
                 })
             .result

@@ -8,6 +8,7 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.sql.SQLException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -25,6 +26,7 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.jdbc.FaceDao.PeopleFilter
 import altitude.core.dao.postgres.FaceDao as PostgresFaceDao
 import altitude.core.dao.postgres.PostgresOverrides
@@ -184,11 +186,9 @@ import altitude.core.service.FaceRecognitionService
     testContext.addTestFace(y, testContext.insertAsset(), unitVector(2))
     val asset = testContext.insertAsset()
 
-    contend(
-      first = testApp.service.person.merge(dest = y, source = x): Unit,
-      second =
-        testApp.service.faceRecognition.recognizeAndStore(asset, detected(TestContext.between(unitVector(1), unitVector(3), 3)))
-    )
+    contendOutside(testApp.service.person.merge(dest = y, source = x): Unit) {
+      testApp.service.faceRecognition.recognizeAndStore(asset, detected(TestContext.between(unitVector(1), unitVector(3), 3)))
+    }
 
     testApp.service.person.getAllAssetFaces(asset.persistedId).map(_.personId.value) shouldBe List(y.persistedId)
     testApp.service.person.getById(y.persistedId).numOfFaces shouldBe 3
@@ -226,10 +226,13 @@ import altitude.core.service.FaceRecognitionService
     val detections =
       DetectedFaces(List(2, 3, 1).map(seed => TestContext.detection(TestContext.between(unitVector(seed), unitVector(9), 3))))
 
-    whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", c.persistedId): Unit)(
-      () => testApp.service.faceRecognition.recognizeAndStore(asset, detections),
-      () => testApp.service.library.recycleAssets(Set(shared.persistedId))
-    )
+    testApp.service.faceRecognition.withImages(asset.persistedId, detections) {
+      faces =>
+        whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", c.persistedId): Unit)(
+          () => testApp.service.faceRecognition.recognize(asset, faces),
+          () => testApp.service.library.recycleAssets(Set(shared.persistedId))
+        )
+    }
 
     testApp.service.person.getAllAssetFaces(asset.persistedId).map(_.personId.value).toSet shouldBe
       Set(a, b, c).map(_.persistedId)
@@ -267,10 +270,13 @@ import altitude.core.service.FaceRecognitionService
     val detections =
       DetectedFaces(List(2, 3).map(seed => TestContext.detection(TestContext.between(unitVector(seed), unitVector(9), 3))))
 
-    whileHolding(testApp.service.person.merge(dest = d, source = x): Unit)(
-      () => testApp.service.faceRecognition.recognizeAndStore(asset, detections),
-      () => testApp.service.library.recycleAssets(Set(shared.persistedId))
-    )
+    testApp.service.faceRecognition.withImages(asset.persistedId, detections) {
+      faces =>
+        whileHolding(testApp.service.person.merge(dest = d, source = x): Unit)(
+          () => testApp.service.faceRecognition.recognize(asset, faces),
+          () => testApp.service.library.recycleAssets(Set(shared.persistedId))
+        )
+    }
 
     testApp.service.person.getAllAssetFaces(asset.persistedId).map(_.personId.value).toSet shouldBe
       Set(a, d).map(_.persistedId)
@@ -763,8 +769,7 @@ import altitude.core.service.FaceRecognitionService
     val asset = testContext.persistAsset()
     val dataAsset = AssetWithData(asset, testApp.service.staging.stage(samePortraitTwice("people/bullock.jpg")))
 
-    // The second crop is byte-identical to the first, which the face checksum index refuses after the first face's files are
-    // written
+    // The second crop is byte-identical to the first, which the face checksum index refuses after the first Face is stored
     intercept[DuplicateException] {
       testApp.service.faceRecognition.recognizeAndStore(asset, testApp.service.faceRecognition.detect(dataAsset))
     }
@@ -773,28 +778,88 @@ import altitude.core.service.FaceRecognitionService
     testContext.faceFiles shouldBe empty
   }
 
-  test("A transaction that fails after storing Faces leaves no Face files") {
+  test("Face images are stored before the transaction, and those of Faces that are not stored are deleted") {
 
     /**
      * Setup:
      *
-     * A portrait's Face is stored for an asset in a transaction of the caller's, which then fails.
+     * Two detections, one of which starts a Person and one of which is match-only and matches nobody. They are stored for an
+     * asset; for one that the database does not have; and for another asset in a transaction that fails once it has stored them,
+     * and in one that ends as a deadlock's victim and runs again.
      *
      * Assertions:
      *
-     * The files of the Face are there while the transaction goes on, and gone with the Face once it has failed.
+     * The images of both detections are there before the transaction starts. In the end each stored Face has its four images, and
+     * there are no others.
      */
-    val asset = testContext.persistAsset()
-    val detection = TestContext.detection(unitVector(1))
-    val filesMeanwhile = intercept[IllegalStateException](testApp.txManager.withTransaction {
-      testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(detection)))
-      throw IllegalStateException(s"${testContext.faceFiles.size} files")
-    }).getMessage
+    val recognition = testApp.service.faceRecognition
+    val List(asset, other) = List.fill(2)(testContext.insertAsset()): @unchecked
+    val gone = testContext.makeAsset().copy(id = Some(BaseDao.genId))
+    val detections =
+      DetectedFaces(List(TestContext.detection(unitVector(1)), TestContext.detection(unitVector(2), isEnrolled = false)))
 
-    filesMeanwhile shouldBe "4 files"
-    testApp.service.person.getAssetFaces(asset.persistedId) shouldBe empty
-    testContext.faceFiles shouldBe empty
+    recognition.recognizeAndStore(asset, detections)
+    val ofAsset = faceIdOf(asset)
+    imagesByFace shouldBe Map(ofAsset -> 4)
+
+    intercept[SQLException](recognition.recognizeAndStore(gone, detections))
+    imagesByFace shouldBe Map(ofAsset -> 4)
+
+    intercept[IllegalStateException](recognition.withImages(other.persistedId, detections) {
+      faces =>
+        imagesByFace shouldBe (ofAsset :: faces.map(_.persistedId)).map(_ -> 4).toMap
+        testApp.txManager.withTransaction {
+          recognition.recognize(other, faces)
+          throw IllegalStateException("The commit fails")
+        }
+    })
+    imagesByFace shouldBe Map(ofAsset -> 4)
+
+    var runs = 0
+    recognition.withImages(other.persistedId, detections) {
+      faces =>
+        testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 2) {
+          runs += 1
+          recognition.recognize(other, faces)
+          if (runs == 1) throw deadlock
+        }
+    }
+    runs shouldBe 2
+    imagesByFace shouldBe Map(ofAsset -> 4, faceIdOf(other) -> 4)
   }
+
+  test("Discarding Face images keeps those of a Face that was stored after all") {
+
+    /**
+     * Setup:
+     *
+     * An asset still being imported and two detections, one of which matches nobody. The transaction that stores the other is
+     * held open until a discard of the images of both waits for it. The work then fails once that has committed, as where the
+     * server has lost the answer to a commit.
+     *
+     * Assertions:
+     *
+     * The stored Face keeps its images, and those of the other detection are deleted.
+     */
+    val recognition = testApp.service.faceRecognition
+    val asset = testApp.service.library.persistAndIndex(testContext.makeAsset().copy(id = Some(BaseDao.genId)))
+    val detections =
+      DetectedFaces(List(TestContext.detection(unitVector(1)), TestContext.detection(unitVector(2), isEnrolled = false)))
+
+    intercept[IllegalStateException](recognition.withImages(asset.persistedId, detections) {
+      faces =>
+        contendOutside(recognition.recognize(asset, faces))(recognition.discardImages(asset.persistedId, faces))
+        throw IllegalStateException("The answer to the commit is lost")
+    })
+    imagesByFace shouldBe Map(faceIdOf(asset) -> 4)
+  }
+
+  private def faceIdOf(asset: Asset): String =
+    testApp.service.person.getAllAssetFaces(asset.persistedId).loneElement.persistedId
+
+  /** How many images the store has of each Face of the context repository, by the ID that their names begin with */
+  private def imagesByFace: Map[String, Int] =
+    testContext.faceFiles.groupMapReduce(_.getFileName.toString.take(BaseDao.genId.length))(_ => 1)(_ + _)
 
   /**
    * One portrait drawn twice side by side, offset by a multiple of the detector's largest stride in an image small enough not to

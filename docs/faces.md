@@ -29,9 +29,9 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Detect outside a transaction.** Detection is slow, and a transaction would hold SQLite's one write connection.
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
-- **Write a Face's files through `FaceRecognitionService`'s `withFaceFiles`**, which deletes them if the transaction
-  rolls back, however late. Delete those of a deleted Face after the commit (`purgeFaceFiles`). So a stored Face always
-  has its files.
+- **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction and
+  deletes those of the ones that end up not stored (**Storage**). Delete the files of a deleted Face after the commit
+  (`txManager.afterCommit` and `discardFaceFiles`). So a stored Face always has its files.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).
@@ -98,7 +98,8 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 
 ## Recognition
 
-`FaceRecognitionService.recognizeAndStore` handles one asset in one transaction:
+`FaceRecognitionService.recognizeAndStore` handles one asset. It writes the images of every detection, and then in one
+transaction:
 
 1. It searches the candidates of every detection: the `face.recognition.match_count` nearest within
    `face.recognition.cosine_distance_threshold`.
@@ -113,7 +114,7 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 
 All the locks come before the first Face because a lock taken as each Face is stored would follow the order of the
 detections, and deadlock with a recycle, a correction, a merge or a purge. Those who lose a vote are not locked, so a
-correction of theirs does not wait for the import's file writes.
+correction of theirs does not wait for the import.
 
 `assign`, `vote`, `cluster` and `mergeClusters` are pure functions of the companion object, tested without a database.
 Keep them so.
@@ -157,6 +158,11 @@ the one that stays.
   `SamePersonDetectedTwiceException`.
 - The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFace`). A purge alone deletes
   them before the row (`DeletePersonFilesFlow`): its asset is out of every library operation by then, for good.
+- `withImages` gives each detection its Face ID before anything is stored, so its images can be written first, and a
+  transaction that runs again after a deadlock finds them. However the work ends, it then reads which of the Faces the
+  asset has, waiting for a commit still under way, and deletes the images of the others: a detection that is nobody's,
+  or every one after a failure. A crash in between leaves images that no row names, and nothing finds them. So does a
+  delete that fails, but the ERROR line names them.
 - Read an asset's Faces with `getAllAssetFaces` wherever you settle or delete them. `getAssetFaces` and
   `getFacesOfAssets` leave out those of hidden and bad-match people.
 - The references of a Face are keys over the Library and the ID, so a Face never joins an asset or a person of another
@@ -276,7 +282,8 @@ may be asked about again.
 
 An External asset whose file was rewritten keeps its Faces, with every correction, where it is a still image with the
 same picture (**A file that was rewritten**, `docs/external-folders.md`). Otherwise, and for a Video always,
-`FaceRecognitionService.replaceFaces` puts new ones in their place, in the transaction of the refresh:
+`FaceRecognitionService.replaceFaces` puts new ones in their place, in the transaction of the refresh. The images of the
+new are written before it, and those of the former deleted after its commit.
 
 - The new detections are matched while the former Faces are still there to vote, the enrolled ones among them. So a
   person who is still in the picture keeps a Face, under the name they were given, and a Face that was given to somebody

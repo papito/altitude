@@ -117,7 +117,7 @@ import altitude.core.util.Util
     scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
     workOf(tram.persistedId) shouldBe work
     assets.getById(tram.persistedId).isRecycled shouldBe false
-    assets.originalOf(tram) shouldBe None
+    testContext.originalChecksum(tram) shouldBe None
     storedStats shouldBe stats
 
     val before = Util.utcNow.toLocalDateTime
@@ -153,7 +153,7 @@ import altitude.core.util.Util
 
     afterThePurgeQueue()
     (keptOf(tram.persistedId).isRecoverable, rowsMadeOf(tram.persistedId)) shouldBe (true, made)
-    testApp.service.fileStore.getPreviewById(tram.persistedId).data should not be empty
+    assets.getPreview(tram.persistedId).data should not be empty
     for (face <- faces) testApp.service.fileStore.getDisplayFaceById(face.persistedId).data should not be empty
     List(named, alone, shared).map(person => people.getById(person.persistedId)).map(p => (p.coverFaceId, p.numOfFaces)) shouldBe
       List((None, 0), (None, 0), (otherFace.id, 1))
@@ -586,7 +586,7 @@ import altitude.core.util.Util
       for (externalFolder <- List(archive, second)) scanAndSettle(externalFolder)
       (statusOf(archive), statusOf(second)) shouldBe (ExternalFolderStatus.Available, ExternalFolderStatus.Available)
       originalsOf(archive) ++ originalsOf(second) shouldBe before
-      before.keys.foreach(id => assets.originalOf(assets.getById(id)) should not be empty)
+      before.keys.foreach(id => testContext.originalChecksum(assets.getById(id)) should not be empty)
     } finally if (isMounted) unmount()
   }
 

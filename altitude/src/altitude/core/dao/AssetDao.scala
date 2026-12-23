@@ -4,6 +4,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetWork
+import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
@@ -31,10 +32,11 @@ object AssetDao:
     case Purging
 
 /**
- * A read of an asset by its ID ([[getById]], [[getByIds]]) does not find a Recoverable asset, which is answered as an ID of no
- * asset: whatever a request reads by ID is then refused as if it were gone. The reads of lists and counts leave it out as one
- * marked for purging. Only the work that goes on with a Recoverable asset while it is hidden reads it, by
- * [[getIncludingRecoverable]], [[queryAll]] or a statement of its own.
+ * A read of an asset by its ID ([[getById]]) does not find one marked for purging, a Recoverable asset among them, which is
+ * answered as an ID of no asset: whatever a request reads by ID is then refused as if it were gone. The reads of lists and counts
+ * leave it out too. A read by several IDs ([[getByIds]]) leaves out a Recoverable asset alone, so that a restore of picked assets
+ * passes over one that is being purged rather than fails. Only the work that goes on with a Recoverable asset while it is hidden
+ * reads it, by [[getIncludingRecoverable]], [[queryAll]] or a statement of its own.
  *
  * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
  * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
@@ -59,14 +61,18 @@ trait AssetDao extends BaseDao[Asset]:
   /** Every asset the query matches, a Recoverable asset too */
   def queryAll(q: Query): QueryResult[Asset]
 
-  /** [[getById]], finding a Recoverable asset too */
+  /** [[getById]], finding an asset that is marked for purging too, a Recoverable one or not */
   def getIncludingRecoverable(assetId: String): Asset
 
   /**
-   * Whether the ID is of a Recoverable asset, or with `ofFace` of a Face of one, read by the keys alone: for a read of what is
-   * stored of an asset that reads no asset, as the content route's of a Preview or of a Face's crop
+   * Whether the ID is of an asset marked for purging, a Recoverable asset among them, or with `ofFace` of a Face of one, read by
+   * the keys alone: for a read of what is stored of an asset that reads no asset, as the content route's of a Preview or of a
+   * Face's crop
    */
-  def isRecoverable(id: String, ofFace: Boolean = false): Boolean
+  def isMarkedForPurging(id: String, ofFace: Boolean = false): Boolean
+
+  /** Which versions of the asset's images are current, a Recoverable asset's too, and nothing else of it; None for no asset */
+  def getCurrentImages(assetId: String): Option[CurrentImages]
 
   override def query(q: Query): QueryResult[Asset] =
     throw NotImplementedError("Can only directly query recycled and not recycled data sets")

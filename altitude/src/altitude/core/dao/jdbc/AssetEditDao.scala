@@ -101,9 +101,14 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
     val updated = updateByBySql(sql, values)
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
 
-  override def setRendered(assetId: String, editVersion: Int, lastRev: Int): Unit =
-    val sql = s"UPDATE $tableName SET ${F.RENDERED_VERSION} = ?, ${F.LAST_REV} = ? WHERE $byAsset"
-    val updated = updateByBySql(sql, List(editVersion, lastRev, repositoryId, assetId))
+  override def takeRev(assetId: String): Option[Int] =
+    val sql = s"UPDATE $tableName SET ${F.LAST_REV} = ${F.LAST_REV} + 1 WHERE $byAsset"
+    updateByBySql(sql, List(repositoryId, assetId)): Unit
+    get(assetId).map(_.lastRev)
+
+  override def setRendered(assetId: String, editVersion: Int): Unit =
+    val sql = s"UPDATE $tableName SET ${F.RENDERED_VERSION} = ? WHERE $byAsset"
+    val updated = updateByBySql(sql, List(editVersion, repositoryId, assetId))
     require(updated == 1, s"The Edit of asset [$assetId] has $updated rows, not one")
 
   override def setToRender(assetId: String, editedSize: Option[(Int, Int)]): Int =

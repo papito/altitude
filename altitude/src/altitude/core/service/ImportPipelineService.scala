@@ -58,11 +58,11 @@ class ImportPipelineService(app: Altitude):
   /**
    * One pipeline for both engines. Stage work runs on the import dispatcher, whose `importParallelism` threads bound every import
    * at once; the stream only routes, and runs the three stages that touch neither disk nor database (the media type check, the
-   * ID, the strip). The stages that only read and decode the file (metadata, face detection, image measurement, the preview) take
-   * up to `importParallelism` assets of a repository at once, every other stage one, and all keep upload order, so faces are
-   * matched one asset at a time in upload order. Each stage commits its own short transaction before the next reads the asset. An
-   * Import's file rides along (`AssetWithData.origin`): the completion settles an imported one in its transaction, the last stage
-   * a dropped one after the discard.
+   * ID, the strip). The stages that work on files alone (metadata, face detection, image measurement, the preview, the file
+   * store) take up to `importParallelism` assets of a repository at once, every other stage one, and all keep upload order, so
+   * faces are matched one asset at a time in upload order. Each stage commits its own short transaction before the next reads the
+   * asset. An Import's file rides along (`AssetWithData.origin`): the completion settles an imported one in its transaction, the
+   * last stage a dropped one after the discard.
    */
   private val combinedFlow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
     // One substream per repository, run in parallel
@@ -75,8 +75,8 @@ class ImportPipelineService(app: Altitude):
     .via(detectFacesFlow)
     .via(measureImageFlow)
     .via(recognizeFacesFlow)
-    .via(fileStoreFlow)
     .via(addPreviewFlow)
+    .via(fileStoreFlow)
     .via(markAsCompleteFlow)
     .via(discardDroppedFlow)
     .via(settleImportFileFlow)

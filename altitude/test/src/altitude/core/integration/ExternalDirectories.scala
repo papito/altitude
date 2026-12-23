@@ -18,7 +18,6 @@ import scala.concurrent.duration.FiniteDuration
 import scala.util.Try
 
 import altitude.core.Const
-import altitude.core.FieldConst
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
@@ -177,8 +176,7 @@ trait ExternalDirectories extends ServerDirectories {
   protected def liveAssets: Set[String] = allAssets.filterNot(_.isRecycled).map(_.persistedId).toSet
 
   /** Whether the asset's row is gone, as a Recoverable asset's is not */
-  protected def isPurged(asset: Asset): Boolean =
-    assets.queryAll(new Query().add(FieldConst.ID -> asset.persistedId)).records.isEmpty
+  protected def isPurged(asset: Asset): Boolean = testContext.storedAsset(asset.persistedId).isEmpty
 
   protected def placeOf(asset: Asset): List[String] = testApp.service.folder.getPath(asset.folderId).map(_.name)
 
@@ -191,11 +189,10 @@ trait ExternalDirectories extends ServerDirectories {
    */
   protected def missingFiles(assetId: String, faceIds: List[String]): List[String] = {
     val store = testApp.service.fileStore
-    val ofAsset = List[(String, () => Any)](
-      "Preview" -> (() => store.getPreviewById(assetId)),
-      "edited Preview" -> (() => store.getEditedImage(assetId, Const.DataStore.PREVIEW)),
-      "Display image" -> (() => store.getEditedImage(assetId, Const.DataStore.DISPLAY))
-    )
+    val images = testContext.storedImages(assetId)
+    val missing = List("Preview" -> "preview-c", "edited Preview" -> "preview-r", "Display image" -> "display-r").collect {
+      case (image, name) if !images.exists(_.startsWith(name)) => image
+    }
     val ofFaces = faceIds.flatMap {
       faceId =>
         List[(String, () => Any)](
@@ -205,7 +202,7 @@ trait ExternalDirectories extends ServerDirectories {
           s"aligned greyscale image of Face $faceId" -> (() => store.getAlignedGreyscaleFaceById(faceId))
         )
     }
-    (ofAsset ++ ofFaces).collect { case (name, read) if Try(read()).isFailure => name }
+    missing ++ ofFaces.collect { case (name, read) if Try(read()).isFailure => name }
   }
 
   /**

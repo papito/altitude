@@ -25,6 +25,7 @@ import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
@@ -46,10 +47,11 @@ import altitude.core.service.scan.ShownFiles.Verdict
 import altitude.core.util.Sha256
 
 /**
- * What a Watch folder that deletes imported files may delete when there are External folders, whose files nothing may delete. The
- * two can reach the same files by paths that the server cannot tell are the same: a share mounted twice, by two protocols or
- * under two names. A second directory of hard links to the files stands for such a mount, as the server sees no more in common
- * there, and a directory of copies with the same names, sizes and modified times stands for a mount by another protocol.
+ * What a Watch folder that deletes imported files may delete: no file whose original the store does not have whole, and none that
+ * an External folder may have. The two kinds of folder can reach the same files by paths that the server cannot tell are the
+ * same: a share mounted twice, by two protocols or under two names. A second directory of hard links to the files stands for such
+ * a mount, as the server sees no more in common there, and a directory of copies with the same names, sizes and modified times
+ * stands for a mount by another protocol.
  *
  * The External folder is another Library's unless a test says otherwise, so that none of its content is a duplicate in the Watch
  * folder's, which alone would spare the file.
@@ -619,7 +621,7 @@ import altitude.core.util.Sha256
         deleted(files*)
         for (checksum <- contents) {
           val kept = testApp.service.asset.getByChecksum(checksum).get
-          Sha256.hex(testApp.service.asset.originalOf(kept).get) shouldBe checksum
+          testContext.originalChecksum(kept) shouldBe Some(checksum)
         }
         tree(dir) shouldBe empty
       } else {
@@ -1223,6 +1225,182 @@ import altitude.core.util.Sha256
     forgetExternalFolders()
     scanAndSettle(watchFolder)
     deleted(later)
+  }
+
+  test("A Watch folder keeps imported and duplicate files until the store has the whole original") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory with a new image and a copy of an asset's file. Before the two
+     * settle, the stored originals of both assets go missing, get shorter or cannot be read. That is so on a server with no
+     * External folder, and on one with an External folder that has neither file.
+     *
+     * Assertions:
+     *
+     * Both files stay, recorded as imported and as a duplicate, and remembered as imported with no attempt counted. Two more
+     * scans hand over nothing and open no Import. Over all of it, each file has one warning, and the card does not say that an
+     * External folder may need it.
+     *
+     * Once the originals are back, the next scan deletes both files.
+     */
+    val breaks = List[(String, Path => Unit)](
+      ("missing", Files.delete(_)),
+      ("shorter", stored => Files.write(stored, Files.readAllBytes(stored).dropRight(1)): Unit),
+      ("unreadable", testContext.makeUnreadable(_))
+    )
+    for {
+      ((state, break), n) <- breaks.zipWithIndex
+      isBeside <- List(false, true)
+    } withClue(s"$state, beside an External folder: $isBeside: ") {
+      val name = s"$state $isBeside"
+      val library = directory("library")
+      val known = image(library, "known.png", size = 40 + 4 * n)
+      scanTwice(watch(library, name = s"Library $name")) shouldBe ScanResult.Scanned(1)
+      val dir = directory("watched")
+      val files = List(Files.copy(known, dir.resolve("copy.png")), image(dir, "new.png", size = 60 + 4 * n))
+      if (isBeside) {
+        val shown = directory("shown")
+        textFile(shown, "notes.txt")
+        elsewhere(shown, name = s"Archive $name"): Unit
+      }
+      val watchFolder = watch(dir, name = name, deletesImported = true)
+      scanAndSettle(watchFolder)
+      val service = new WatchFolderService(testApp)
+
+      val warnings = LoggedLine.capturing {
+        lines =>
+          val settlings = offeredBy(service, watchFolder)
+          val stored = files.map(file => testContext.storedFile(assetOf(file).get.persistedId))
+          val originals = stored.map(Files.readAllBytes)
+          stored.foreach(break)
+          settlings should have size 2
+          settlings.foreach(_())
+          def settled(): Unit = eventually(testContext.isWatchFolderWorking(watchFolder.persistedId, service) shouldBe false)
+          settled()
+
+          for (_ <- 1 to 2) {
+            kept(files*)
+            memory(watchFolder) shouldBe Map("copy.png" -> (State.Imported, 0), "new.png" -> (State.Imported, 0))
+            service.cards().find(_.watchFolder.id == watchFolder.id).get.isKeeping shouldBe false
+            offeredBy(service, watchFolder) shouldBe empty
+            settled()
+          }
+          kept(files*)
+          recorded(watchFolder).map(file => (file._1, file._2)) shouldBe
+            List(("copy.png", ImportOutcome.Duplicate), ("new.png", ImportOutcome.Imported))
+          val warned = lines().filter(_.level.isGreaterOrEqual(Level.WARN)).map(_.message)
+
+          for ((file, bytes) <- stored.zip(originals)) {
+            Files.deleteIfExists(file)
+            Files.write(file, bytes)
+          }
+          offeredBy(service, watchFolder) shouldBe empty
+          settled()
+          warned
+      }
+
+      for (file <- files) warnings.count(_.contains(file.toString)) shouldBe 1
+      deleted(files*)
+      memory(watchFolder).values.toSet shouldBe Set((State.Handled, 0))
+      forgetExternalFolders()
+    }
+  }
+
+  test("Open pages hear that a kept file waits for the store and no longer for an External folder") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with an image in "private", which the server may not read. A Watch folder that deletes imported files
+     * has imported an image and keeps it, as the External folder may have it. The stored original then goes missing, and
+     * "private" can be read again.
+     *
+     * Assertions:
+     *
+     * A scan finds that the External folder does not have the file, which stays for its original. The last change announced comes
+     * after the card has stopped naming an External folder.
+     *
+     * Edge cases:
+     *
+     * The listing ends after the scan has, so the change that the scan announces as it ends comes too early to tell.
+     */
+    val (dir, shown) = (directory("watched"), directory("shown"))
+    image(shown, "private/secret.png", size = 40): Unit
+    val (archive, library) = elsewhere(shown)
+    val watchFolder = watch(dir, deletesImported = true)
+    val file = image(dir, "own.png", size = 44)
+    @volatile var isListable = CountDownLatch(0)
+    val service = listing(_ => isListable.await())
+    def isKeepingNow: Boolean = service.cards().find(_.watchFolder.id == watchFolder.id).get.isKeeping
+    def settled(): Unit = eventually(testContext.isWatchFolderWorking(watchFolder.persistedId, service) shouldBe false)
+
+    for (_ <- 1 to 2) scanExternal(archive, library)
+    withPermissions("---------", shown.resolve("private")) {
+      scanExternal(archive, library)
+      scanAndSettle(watchFolder)
+      offeredBy(service, watchFolder).foreach(_())
+      settled()
+    }
+    isKeepingNow shouldBe true
+
+    Files.delete(testContext.storedFile(assetOf(file).get.persistedId))
+    val announced = new ConcurrentLinkedQueue[Boolean]()
+    // It is called on threads that know no Library
+    service.onChange(_ => RequestContext.repository.withValue(Some(testContext.repository))(announced.add(isKeepingNow)): Unit)
+    // A listing that failed is good for a moment, so a scan may still go by it
+    eventually {
+      isListable = CountDownLatch(1)
+      try offeredBy(service, watchFolder) shouldBe empty
+      finally isListable.countDown()
+      settled()
+      isKeepingNow shouldBe false
+    }
+    announced.asScala.last shouldBe false
+    kept(file)
+  }
+
+  test("A file is kept if its asset is purged while External folders are listed for it") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory with an image, and an External folder that does not have it. As
+     * the External folder's directory is listed for the image, its new asset is moved to the Trash and purged.
+     *
+     * Assertions:
+     *
+     * The image stays, remembered as imported. The next scan finds that the Library has it no longer, so the one after imports it
+     * again.
+     */
+    val (dir, shown) = (directory("watched"), directory("shown"))
+    val file = image(dir, "a.png")
+    textFile(shown, "notes.txt")
+    elsewhere(shown)
+    val watchFolder = watch(dir, deletesImported = true)
+    scanAndSettle(watchFolder)
+    val repository = testContext.repository
+    val isDone = new AtomicBoolean(false)
+
+    settlingEach(
+      listing(
+        _ =>
+          if (isDone.compareAndSet(false, true)) asAdmin(repository) {
+            val assetIds = Set(assetOf(file).get.persistedId)
+            testApp.service.library.recycleAssets(assetIds)
+            testApp.service.library.purgeSelectedAssets(assetIds) shouldBe 1
+          }),
+      watchFolder
+    )(_ => ())
+
+    isDone.get shouldBe true
+    kept(file)
+    memory(watchFolder) shouldBe Map("a.png" -> (State.Imported, 0))
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
+    memory(watchFolder) shouldBe Map("a.png" -> (State.Seen, 0))
+    kept(file)
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
+    recorded(watchFolder).map(_._2) shouldBe List.fill(2)(ImportOutcome.Imported)
   }
 
   test("External folder listings delay deletion without delaying imports, and scans do not extend the wait") {

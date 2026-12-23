@@ -589,7 +589,6 @@ import altitude.core.util.Util
       files.lookAgain(id) shouldBe 0
       val (size, modifiedAt) = (file.sizeBytes, file.modifiedAt)
       files.setRead(id, file.relPath, size, modifiedAt, checksum = "changed", isSamePicture = true) shouldBe 0
-      files.refreshBegins(id, file.relPath, size, modifiedAt, "changed", file.assetId.get, Util.utcNow) shouldBe 0
       files.setRefreshed(id, file.relPath, size, modifiedAt, "changed", file.assetId.get) shouldBe 0
       files.refreshFailed(id, file.relPath, size, modifiedAt, attempts = 1) shouldBe 0
       files.asTheyWere(Set(file.assetId.get)) shouldBe empty
