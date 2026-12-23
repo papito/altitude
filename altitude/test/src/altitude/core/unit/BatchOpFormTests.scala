@@ -80,7 +80,6 @@ import altitude.core.util.Sha256
 
     val combined = List(
       fields.VIEW -> Const.Search.View.DEFAULT,
-      fields.QUERY_TEXT -> " beach -sunset",
       fields.FOLDER_ID -> "trips",
       fields.PERSON_ID -> "carol,alice",
       fields.LOCATION_ID -> "lisbon",
@@ -90,7 +89,8 @@ import altitude.core.util.Sha256
       fields.IMPORTED_FROM -> "2025-01-02",
       fields.IMPORTED_TO -> "2025-01-03",
       fields.BBOX -> "1,2,3,4",
-      fields.TRIAGED -> "true"
+      fields.TRIAGED -> "true",
+      fields.QUERY_TEXT -> " beach -sunset"
     )
     val search = eitherWay(combined)
     search.filters shouldBe combined
@@ -111,26 +111,8 @@ import altitude.core.util.Sha256
     described.scope.description shouldBe Some("a cactus")
     described.query.folderIds shouldBe Set("trips")
 
-    whole(ofBrowse) shouldBe
-      WholeSearch(filters = List(fields.VIEW -> Const.Search.View.DEFAULT), exceptIds = Set.empty, scope = browse().value)
-  }
-
-  test("A Batch op form reads every search parameter except the layout") {
-
-    /**
-     * Setup:
-     *
-     * A form of Browse for each field of `SearchRequestParser.Params` but the layout, which narrows nothing, with a number under
-     * the name of that field.
-     *
-     * Assertions:
-     *
-     * Each is refused naming the field, which shows that the reader reads it. A filter added to the parameters of a search but
-     * not to those of a whole search would be ignored, and the op would take more than the results show.
-     */
-    for (name <- SearchRequestParser.Params().productElementNames.filter(_ != fields.LAYOUT)) withClue(s"$name: ") {
-      refused(ofBrowse, name -> ujson.Num(5))(s"$name must be text")
-    }
+    whole(ofBrowse) shouldBe WholeSearch(exceptIds = Set.empty, scope = browse().value)
+    whole(ofBrowse).filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT)
   }
 
   test("Every Batch op form for a whole search requires a view") {
@@ -205,7 +187,7 @@ import altitude.core.util.Sha256
      *
      * For each op that takes picked assets in place of a search (a move, a purge, a restore and the two adds), a form with
      * `assetIds`, its field holding an ID, nothing, a list and a null; the same forms with one thing of a search at a time: each
-     * parameter but the layout, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
+     * search parameter, the Exclusions and the target, with a value and empty; and forms with no `assetIds`.
      *
      * Assertions:
      *
@@ -224,7 +206,7 @@ import altitude.core.util.Sha256
      */
     val picked = UUID.randomUUID.toString
     val ofSearch = Api.Field.EXCEPT_IDS :: Api.Field.TARGET_ID ::
-      SearchRequestParser.Params().productElementNames.filterNot(_ == fields.LAYOUT).toList
+      SearchRequestParser.parameterNames.toList
     (ofSearch should contain).allOf(fields.VIEW, fields.FOLDER_ID, fields.ALBUM_ID, fields.LOCATION_ID, fields.TRIAGED)
     val ownFields = Map(
       BatchOp.Move -> Set(Api.Field.TARGET_ID, fields.VIEW, fields.TRIAGED),
@@ -319,7 +301,7 @@ import altitude.core.util.Sha256
      * Edge cases:
      *
      * A value the results' route cannot read as true or false, an empty one included, is refused in Browse and the Trash, and one
-     * it reads in another case is taken as it was sent. In Triage it is dropped whatever it is.
+     * it reads in another case is handed on in lower case. In Triage it is dropped whatever it is.
      */
     for (view <- List(Const.Search.View.DEFAULT, Const.Search.View.TRASHBIN); triaged <- List("true", "false"))
       withClue(s"$view, $triaged: ") {
@@ -327,7 +309,7 @@ import altitude.core.util.Sha256
         search.filters shouldBe List(fields.VIEW -> view, fields.TRIAGED -> triaged)
         search.scope shouldBe parse(view, fields.TRIAGED -> triaged).value
       }
-    whole(ofBrowse, fields.TRIAGED -> "TRUE").filters should contain(fields.TRIAGED -> "TRUE")
+    whole(ofBrowse, fields.TRIAGED -> "TRUE").filters should contain(fields.TRIAGED -> "true")
     whole(ofBrowse, fields.TRIAGED -> "TRUE").scope shouldBe browse(fields.TRIAGED -> "true").value
 
     for (value <- List("maybe", "1", "")) withClue(s"'$value': ") {
@@ -369,7 +351,7 @@ import altitude.core.util.Sha256
     search.query.folderIds shouldBe Set("trips")
     search.filters shouldBe List(fields.VIEW -> Const.Search.View.DEFAULT, fields.FOLDER_ID -> "trips")
     search.scope shouldBe browse(fields.FOLDER_ID -> "trips").value
-    search.scope.query().exceptIds shouldBe empty
+    search.scope.query.exceptIds shouldBe empty
     whole(ofTriage, Api.Field.EXCEPT_IDS -> one).query.exceptIds shouldBe Set(one)
     whole(ofBrowse, Api.Field.EXCEPT_IDS -> s"${one.toUpperCase},$one").query.exceptIds shouldBe Set(one)
 
@@ -403,7 +385,7 @@ import altitude.core.util.Sha256
     val inTrips = fields.FOLDER_ID -> ujson.Str("trips")
     for (name <- List(fields.PERSON_ID, fields.LOCATION_ID); none <- List("", ",", ",,")) withClue(s"$name='$none': ") {
       refused(ofBrowse, inTrips, name -> none)(name)
-      browse(fields.FOLDER_ID -> "trips", name -> none).value shouldBe browse(fields.FOLDER_ID -> "trips").value
+      browse(fields.FOLDER_ID -> "trips", name -> none).value.query shouldBe browse(fields.FOLDER_ID -> "trips").value.query
     }
 
     whole(ofBrowse, fields.PERSON_ID -> ",alice,").query.personIds shouldBe Set("alice")

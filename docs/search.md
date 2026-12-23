@@ -209,9 +209,12 @@ matches on both sides of the line is two groups.
 
 ## Search requests
 
-`SearchRequestParser.parse` reads a search's parameters for the results, the map's cells and bounds, an operation on a
-whole search and the panel's form. Its comment says what it refuses. A route builds one `Params`, by name, and hands it
-on whole, so that no two texts change places. What the parser does not show:
+`SearchRequestParser.searchParameters` is the one list of a search's parameters: each under the name a request spells
+it with, and the field of `Params` it sets. `paramsNamedBy` reads a request's named values through it, and `parse` turns
+the `Params` into a `Scope`: the request as spelled, the `SearchQuery` of its filters, and the description beside it. The
+results, the map's cells and bounds, an operation on a whole search and the panel's form are all parsed this way, and
+the comment of `parse` says what it refuses. A GET route still builds its `Params` by name. What the parser does not
+show:
 
 - **An unknown view** is read as Browse by the results, and refused for an operation on a whole search.
 - **What only the Advanced search combines** (a date range, several people or Locations, or two of the Search text, a
@@ -228,21 +231,16 @@ can be deleted while a page lists it.
 
 ### A new search parameter
 
-1. `Api.Field.Search`, then `SearchRequestParser`: a field of `Params` with the name the request spells, the `Scope`,
-   `Scope.query` and the refusals of `parse`. Clear it in `descriptionOf` if a description takes it, or it is refused
-   beside one.
+1. `Api.Field.Search`, then `SearchRequestParser`: a field of `Params` with the name the request spells, its line in
+   `searchParameters`, and its rule in `parse`, which builds the query. Clear it in `descriptionOf` if a description
+   takes it, or it is refused beside one.
 2. `SearchQuery`: the field, and its line in `toString` unless it must stay out of the logs.
 3. `SearchQueries.matching`, and an index for it (**Search indexes**).
 4. `SearchResultsController`: the route's parameter, `Params`, and `browserViewUrl`, or a reload loses it. `isFiltered`,
    `filtersOf` and `isNarrowed` if the Results title names it.
 5. Both routes of `MapController`, and the panel's if it has a field there. These take unknown parameters, so one that
    is missing is ignored, and the map shows more than the grid.
-6. `BatchOpForm.wholeSearchFilters`, or an operation takes more than the results show. `BatchOpFormTests` fails without
-   it.
-7. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
-
-Browse must take whatever Triage takes: empty Triage results are asked again in Browse (`foundWithTriaged`), where a
-refusal fails the request.
+6. The browser's store (**Search parameters**, `docs/ui/search-panel.md`).
 
 ### A new sort field
 
@@ -270,9 +268,9 @@ refusal fails the request.
 ### A whole search's parameters
 
 `BatchOpForm.wholeSearch` is the one reader of a request of a Batch op on everything a search matches, for its dialog
-and its submit (**An operation on a whole search**, `docs/library-operations.md`). `wholeSearchFilters` is the one list
-of what it reads and of what the dialog writes back as hidden fields. A field that narrows nothing (the sort, the
-grouping, the layout, paging) is ignored, so a client sends its search as it is.
+and its submit (**An operation on a whole search**, `docs/library-operations.md`). It reads the parser's table
+(`paramsNamedBy`), and the dialog writes back what was given as hidden fields (`Params.asSpelled`). A field that narrows
+nothing (the sort, the grouping, the layout, paging) is ignored, so a client sends its search as it is.
 
 It is stricter than the results, because a search read without its view, a filter or an Exclusion is a search of more
 assets. So it refuses a missing or unknown view, a view the op does not act in, a `personId` or `locationId` that names

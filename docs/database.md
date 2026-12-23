@@ -109,8 +109,8 @@ routes](requests-and-access.md#permissions-on-routes) when adding a route. When 
 
 - Give a member of an object under `routes/` a name of its own (`AccountForm.submittedIn`), not a common method's:
   members are followed by name, and every `ujson.read` would reach one called `read`.
-- Spell the field names out in such an object (`BatchOpForm.wholeSearchFilters`) rather than alias them, since aliases
-  of one name in two objects resolve to one of them.
+- Spell the field names out in such an object (`SearchRequestParser.searchParameters`) rather than alias them, since
+  aliases of one name in two objects resolve to one of them.
 
 ### Transaction boundaries
 

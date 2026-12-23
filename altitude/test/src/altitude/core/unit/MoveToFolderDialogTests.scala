@@ -549,7 +549,7 @@ import altitude.core.util.BatchOp
      * a folder, which the chosen radio alone submits, or a new one's name, which its text field does.
      */
     val filters =
-      ofBrowse ++ List(Api.Field.Search.QUERY_TEXT -> """"harbor <dawn>" & 'dusk'""", Api.Field.Search.TRIAGED -> "true")
+      ofBrowse ++ List(Api.Field.Search.TRIAGED -> "true", Api.Field.Search.QUERY_TEXT -> """"harbor <dawn>" & 'dusk'""")
 
     for (page <- List(ofPicked(), overSearch())) {
       page should include("""data-app-fragment="modal"""")

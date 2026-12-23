@@ -89,9 +89,6 @@ class SearchPanelController extends BaseController:
     val parsed = SearchRequestParser.parse(
       SearchRequestParser.Params(
         view = searched,
-        triaged = triaged,
-        describe = describe,
-        q = q,
         folderId = folderId,
         personId = personId,
         locationId = locationId,
@@ -99,7 +96,10 @@ class SearchPanelController extends BaseController:
         takenFrom = takenFrom,
         takenTo = takenTo,
         importedFrom = importedFrom,
-        importedTo = importedTo
+        importedTo = importedTo,
+        triaged = triaged,
+        q = q,
+        describe = describe
       ))
     val scope = parsed match
       case Left(message) => return textError(message, 400)
@@ -109,10 +109,10 @@ class SearchPanelController extends BaseController:
       htmx.html.search_panel(
         description = scope.description.getOrElse(""),
         text = q.getOrElse(""),
-        names = App.altitude.service.search.filterNames(scope.folderIds.headOption, scope.personIds, scope.locationIds),
-        peopleMatch = scope.peopleMatch,
-        takenRange = scope.takenRange,
-        importedRange = scope.importedRange,
+        names = App.altitude.service.search.filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds),
+        peopleMatch = scope.query.peopleMatch,
+        takenRange = scope.query.takenRange,
+        importedRange = scope.query.importedRange,
         view = searched,
         showTriaged = triaged.contains(true)
       ))

@@ -20,28 +20,10 @@ object SearchRequestParserTests {
 
   private val fields = Api.Field.Search
 
-  /** A request of `view` with the given parameters, by their names in the query string */
+  /** A request of `view` with the given parameters, by their names in the query string, read as a route reads them */
   def parse(view: String, params: (String, String)*): Either[String, Scope] = {
-    val values = params.toMap
-    SearchRequestParser.parse(
-      SearchRequestParser.Params(
-        view = view,
-        q = values.get(fields.QUERY_TEXT),
-        folderId = values.get(fields.FOLDER_ID),
-        personId = values.get(fields.PERSON_ID),
-        albumId = values.get(fields.ALBUM_ID),
-        locationId = values.get(fields.LOCATION_ID),
-        peopleMatch = values.get(fields.PEOPLE_MATCH),
-        takenFrom = values.get(fields.TAKEN_FROM),
-        takenTo = values.get(fields.TAKEN_TO),
-        importedFrom = values.get(fields.IMPORTED_FROM),
-        importedTo = values.get(fields.IMPORTED_TO),
-        bbox = values.get(fields.BBOX),
-        triaged = values.get(fields.TRIAGED).map(_.toBoolean),
-        subset = values.get(fields.SUBSET),
-        describe = values.get(fields.DESCRIBE),
-        layout = values.get(fields.LAYOUT)
-      ))
+    val values = params.toMap + (fields.VIEW -> view)
+    SearchRequestParser.paramsNamedBy(values.get).flatMap(SearchRequestParser.parse(_, values.get(fields.LAYOUT)))
   }
 }
 
@@ -54,6 +36,36 @@ object SearchRequestParserTests {
   private def browse(params: (String, String)*): Either[String, Scope] = parse(Const.Search.View.DEFAULT, params*)
 
   private def ids(count: Int): String = (1 to count).map(n => s"id-$n").mkString(",")
+
+  /** The scope of the same request without its description, as `parsed` reads the request with `description` */
+  private def described(without: Scope, parsed: Scope, description: String): Scope =
+    without.copy(request = parsed.request, description = Some(description))
+
+  test("Every search parameter is read under its name in a request") {
+
+    /**
+     * Setup:
+     *
+     * For each search parameter, a request that gives that parameter alone, as the text `true`, which each of them takes.
+     *
+     * Assertions:
+     *
+     * The parameters are the fields of `Params`, in their order. Each request reads as the default view followed by its
+     * parameter, under the name and with the text it was given. So a field with no line in the parser's table, or a line that
+     * sets another field, fails here.
+     *
+     * Edge cases:
+     *
+     * A request that gives the view reads as that view alone.
+     */
+    SearchRequestParser.parameterNames shouldBe SearchRequestParser.Params().productElementNames.toList
+
+    for (name <- SearchRequestParser.parameterNames) withClue(s"$name: ") {
+      val sent = name -> "true"
+      val expected = if (name == fields.VIEW) List(sent) else List(fields.VIEW -> Const.Search.View.DEFAULT, sent)
+      SearchRequestParser.paramsNamedBy(Map(sent).get).value.asSpelled shouldBe expected
+    }
+  }
 
   test("People and Location parameters accept one ID or a comma-separated list") {
 
@@ -82,12 +94,12 @@ object SearchRequestParserTests {
     val several = browse(fields.PERSON_ID -> "carol,alice,bob", fields.LOCATION_ID -> "sintra,lisbon").value
     several.personIds shouldBe List("carol", "alice", "bob")
     several.locationIds shouldBe List("sintra", "lisbon")
-    several.query().personIds shouldBe Set("alice", "bob", "carol")
-    several.query().locationIds shouldBe Set("lisbon", "sintra")
+    several.query.personIds shouldBe Set("alice", "bob", "carol")
+    several.query.locationIds shouldBe Set("lisbon", "sintra")
 
     val places = browse(fields.FOLDER_ID -> "trips", fields.ALBUM_ID -> "best").value
-    places.folderIds shouldBe Set("trips")
-    places.albumIds shouldBe Set("best")
+    places.query.folderIds shouldBe Set("trips")
+    places.query.albumIds shouldBe Set("best")
 
     browse(fields.PERSON_ID -> "bob,alice,bob").value.personIds shouldBe List("bob", "alice")
   }
@@ -189,18 +201,16 @@ object SearchRequestParserTests {
      *
      * Assertions:
      *
-     * The match defaults to all, `all` and `any` are taken, and the built query carries the match.
+     * The match defaults to all, and `all` and `any` are taken.
      *
      * Edge cases:
      *
      * Any other value, including an empty or uppercase one, is refused with a message naming the parameter.
      */
     val people = fields.PERSON_ID -> "alice,bob"
-    browse(people).value.peopleMatch shouldBe PeopleMatch.All
-    browse(people, fields.PEOPLE_MATCH -> "all").value.peopleMatch shouldBe PeopleMatch.All
-    val any = browse(people, fields.PEOPLE_MATCH -> "any").value
-    any.peopleMatch shouldBe PeopleMatch.Any
-    any.query().peopleMatch shouldBe PeopleMatch.Any
+    browse(people).value.query.peopleMatch shouldBe PeopleMatch.All
+    browse(people, fields.PEOPLE_MATCH -> "all").value.query.peopleMatch shouldBe PeopleMatch.All
+    browse(people, fields.PEOPLE_MATCH -> "any").value.query.peopleMatch shouldBe PeopleMatch.Any
 
     for (value <- List("some", "", "ANY")) withClue(s"'$value': ") {
       browse(people, fields.PEOPLE_MATCH -> value).left.value should include(fields.PEOPLE_MATCH)
@@ -216,8 +226,7 @@ object SearchRequestParserTests {
      *
      * Assertions:
      *
-     * `takenFrom`/`takenTo` make the Date Taken range and `importedFrom`/`importedTo` the Date Imported range, and the built
-     * query carries both.
+     * `takenFrom`/`takenTo` make the Date Taken range and `importedFrom`/`importedTo` the Date Imported range.
      *
      * Edge cases:
      *
@@ -230,19 +239,17 @@ object SearchRequestParserTests {
       fields.TAKEN_TO -> "2024-06-30",
       fields.IMPORTED_FROM -> "2025-01-02",
       fields.IMPORTED_TO -> "2025-01-03").value
-    both.takenRange shouldBe Some(DateRange(day("2024-06-01"), day("2024-06-30")))
-    both.importedRange shouldBe Some(DateRange(day("2025-01-02"), day("2025-01-03")))
-    both.query().takenRange shouldBe both.takenRange
-    both.query().importedRange shouldBe both.importedRange
+    both.query.takenRange shouldBe Some(DateRange(day("2024-06-01"), day("2024-06-30")))
+    both.query.importedRange shouldBe Some(DateRange(day("2025-01-02"), day("2025-01-03")))
 
-    browse(fields.TAKEN_FROM -> "2024-06-01").value.takenRange shouldBe Some(DateRange(day("2024-06-01"), None))
-    browse(fields.IMPORTED_TO -> "2025-01-03").value.importedRange shouldBe Some(DateRange(None, day("2025-01-03")))
-    browse(fields.TAKEN_FROM -> "2024-06-01", fields.TAKEN_TO -> "2024-06-01").value.takenRange shouldBe
+    browse(fields.TAKEN_FROM -> "2024-06-01").value.query.takenRange shouldBe Some(DateRange(day("2024-06-01"), None))
+    browse(fields.IMPORTED_TO -> "2025-01-03").value.query.importedRange shouldBe Some(DateRange(None, day("2025-01-03")))
+    browse(fields.TAKEN_FROM -> "2024-06-01", fields.TAKEN_TO -> "2024-06-01").value.query.takenRange shouldBe
       Some(DateRange(day("2024-06-01"), day("2024-06-01")))
 
     val none = browse().value
-    none.takenRange shouldBe None
-    none.importedRange shouldBe None
+    none.query.takenRange shouldBe None
+    none.query.importedRange shouldBe None
   }
 
   test("Search parsing rejects malformed dates and ranges that end before they start") {
@@ -327,14 +334,14 @@ object SearchRequestParserTests {
       fields.TAKEN_FROM -> "2024-06-01",
       fields.IMPORTED_TO -> "2025-01-03")
 
-    browse(filters*).value.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
+    browse(filters*).value.query.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
 
     val withTriaged = browse((filters :+ (fields.TRIAGED -> "true"))*).value
-    withTriaged.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false)
+    withTriaged.query.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false)
     withTriaged.personIds should have size 2
     withTriaged.locationIds should have size 2
-    withTriaged.takenRange shouldBe defined
-    withTriaged.importedRange shouldBe defined
+    withTriaged.query.takenRange shouldBe defined
+    withTriaged.query.importedRange shouldBe defined
   }
 
   test("A description is added to the search scope while normal filter parsing still applies") {
@@ -356,14 +363,14 @@ object SearchRequestParserTests {
      * Unusable Search text beside a description is no text. A request without a description has none.
      */
     val scope = browse(fields.DESCRIBE -> "woman in a park").value
-    scope shouldBe browse().value.copy(description = Some("woman in a park"))
-    scope.text shouldBe None
-    scope.folderIds shouldBe empty
+    scope shouldBe described(browse().value, scope, "woman in a park")
+    scope.query.text shouldBe None
+    scope.query.folderIds shouldBe empty
     scope.personIds shouldBe empty
     scope.locationIds shouldBe empty
-    scope.takenRange shouldBe None
-    scope.importedRange shouldBe None
-    scope.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
+    scope.query.takenRange shouldBe None
+    scope.query.importedRange shouldBe None
+    scope.query.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
 
     browse(fields.DESCRIBE -> "  woman in\na park \n").value.description shouldBe Some("woman in\na park")
     browse(fields.DESCRIBE -> "a cactus", fields.LAYOUT -> Const.Search.Layout.GRID).value.description shouldBe Some("a cactus")
@@ -382,24 +389,23 @@ object SearchRequestParserTests {
       List(fields.TRIAGED -> "false")
     )
     for (beside <- filters :+ filters.init.flatten) withClue(s"$beside: ") {
-      val described = browse((fields.DESCRIBE -> "a cactus") +: beside*).value
-      described shouldBe browse(beside*).value.copy(description = Some("a cactus"))
+      val scope = browse((fields.DESCRIBE -> "a cactus") +: beside*).value
+      scope shouldBe described(browse(beside*).value, scope, "a cactus")
     }
 
     val all = browse((fields.DESCRIBE -> "a cactus") +: filters.init.flatten*).value
-    all.text shouldBe Some("beach -sunset")
-    all.query().text shouldBe Some("beach -sunset")
-    all.query().folderIds shouldBe Set("trips")
-    all.query().personIds shouldBe Set("alice", "bob")
-    all.query().peopleMatch shouldBe PeopleMatch.Any
-    all.query().locationIds shouldBe Set("lisbon", "sintra")
-    all.query().takenRange shouldBe Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
-    all.query().importedRange shouldBe Some(DateRange(Some(LocalDate.parse("2025-01-08")), Some(LocalDate.parse("2025-01-09"))))
-    all.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false)
+    all.query.text shouldBe Some("beach -sunset")
+    all.query.folderIds shouldBe Set("trips")
+    all.query.personIds shouldBe Set("alice", "bob")
+    all.query.peopleMatch shouldBe PeopleMatch.Any
+    all.query.locationIds shouldBe Set("lisbon", "sintra")
+    all.query.takenRange shouldBe Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
+    all.query.importedRange shouldBe Some(DateRange(Some(LocalDate.parse("2025-01-08")), Some(LocalDate.parse("2025-01-09"))))
+    all.query.params shouldBe Map(FieldConst.Asset.IS_RECYCLED -> false)
 
     (browse(fields.DESCRIBE -> "a" * 300).value.description.value should have).length(300)
     browse(fields.DESCRIBE -> "-").value.description shouldBe Some("-")
-    browse(fields.DESCRIBE -> "a cactus", fields.QUERY_TEXT -> "-").value.text shouldBe None
+    browse(fields.DESCRIBE -> "a cactus", fields.QUERY_TEXT -> "-").value.query.text shouldBe None
     browse(fields.QUERY_TEXT -> "beach").value.description shouldBe None
   }
 
@@ -488,10 +494,10 @@ object SearchRequestParserTests {
      * A Triage subset and the map layout are refused here as in any view, and `triaged=false` is refused in this view either way.
      */
     val triage = Const.Search.View.TRIAGE
-    val described = parse(triage, fields.DESCRIBE -> "a cactus").value
-    described shouldBe parse(triage).value.copy(description = Some("a cactus"))
-    described.params shouldBe SearchQuery.TRIAGE_VIEW
-    parse(triage, fields.DESCRIBE -> "a cactus", fields.TRIAGED -> "true").value shouldBe described
+    val alone = parse(triage, fields.DESCRIBE -> "a cactus").value
+    alone shouldBe described(parse(triage).value, alone, "a cactus")
+    alone.query.params shouldBe SearchQuery.TRIAGE_VIEW
+    parse(triage, fields.DESCRIBE -> "a cactus", fields.TRIAGED -> "true").value.query shouldBe alone.query
 
     val filters = List(
       fields.QUERY_TEXT -> "beach",
@@ -502,11 +508,11 @@ object SearchRequestParserTests {
       fields.IMPORTED_TO -> "2025-01-09"
     )
     val narrowed = parse(triage, (fields.DESCRIBE -> "a cactus") +: filters*).value
-    narrowed shouldBe parse(triage, filters*).value.copy(description = Some("a cactus"))
-    narrowed.params shouldBe SearchQuery.TRIAGE_VIEW
-    narrowed.query().text shouldBe Some("beach")
-    narrowed.query().personIds shouldBe Set("alice", "bob")
-    narrowed.query().locationIds shouldBe Set("lisbon", "sintra")
+    narrowed shouldBe described(parse(triage, filters*).value, narrowed, "a cactus")
+    narrowed.query.params shouldBe SearchQuery.TRIAGE_VIEW
+    narrowed.query.text shouldBe Some("beach")
+    narrowed.query.personIds shouldBe Set("alice", "bob")
+    narrowed.query.locationIds shouldBe Set("lisbon", "sintra")
 
     parse(triage, fields.DESCRIBE -> "a cactus", fields.SUBSET -> "unknownPeople").left.value shouldBe
       "A description takes no subset"

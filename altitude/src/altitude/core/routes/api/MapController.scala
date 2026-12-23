@@ -54,7 +54,6 @@ class MapController extends BaseController:
       case None =>
     val params = SearchRequestParser.Params(
       view = view,
-      q = q,
       folderId = folderId,
       personId = personId,
       albumId = albumId,
@@ -64,8 +63,9 @@ class MapController extends BaseController:
       takenTo = takenTo,
       importedFrom = importedFrom,
       importedTo = importedTo,
+      subset = subset,
       triaged = triaged,
-      subset = subset
+      q = q
     )
     val scope = SearchRequestParser.parse(params) match
       case Left(message) => return jsonError(message, 400)
@@ -80,7 +80,7 @@ class MapController extends BaseController:
       case Some(level) => level
     logger.debug(s"Map cells in $box at zoom $level")
     val result =
-      try App.altitude.service.library.mapCells(scope.query(), box, level)
+      try App.altitude.service.library.mapCells(scope.query, box, level)
       catch case _: QueryTimeoutException => return jsonError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
     jsonResponse(
       ujson.Obj(
@@ -132,7 +132,6 @@ class MapController extends BaseController:
       case None =>
     val params = SearchRequestParser.Params(
       view = view,
-      q = q,
       folderId = folderId,
       personId = personId,
       albumId = albumId,
@@ -142,14 +141,15 @@ class MapController extends BaseController:
       takenTo = takenTo,
       importedFrom = importedFrom,
       importedTo = importedTo,
+      subset = subset,
       triaged = triaged,
-      subset = subset
+      q = q
     )
     val scope = SearchRequestParser.parse(params) match
       case Left(message) => return jsonError(message, 400)
       case Right(scope) => scope
     val result =
-      try App.altitude.service.library.mapBounds(scope.query())
+      try App.altitude.service.library.mapBounds(scope.query)
       catch case _: QueryTimeoutException => return jsonError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
     logger.debug(s"Map bounds: $result")
     jsonResponse(
