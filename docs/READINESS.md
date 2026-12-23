@@ -273,6 +273,8 @@ Accepted uploads lost on restart are under [Running and upgrading](#running-and-
   - Fix: durable uploads that keep staged files across a restart and offer the pending Import files again at startup.
 - ✅ Purge jobs are durable: `is_purged` rows are requeued at startup, but those of Recoverable assets, which are not purged while they are ([LibraryService] `requeuePurgePending`).
 - [ ] The purge requeue loads every pending row into memory at once.
+- [ ] A purge's or a refresh's Background task never ends if its queue silently loses one of its assets. A queue's last-resort supervision drops an asset that fails outside a stage's guard ([QueuedPipeline] `resumeOnFailure`): in the purge queue, when one of the first two stages throws an `Error`, which it does not catch; in the refresh queue, when a stage's work cannot start or is interrupted. No stage relies on it. That asset is never counted as settled ([PurgePipelineService], [RefreshPipelineService], [QueueTally]), so the task of its Library, or of its External folder, shows as stalled after 2 minutes and leaves the progress feed after an hour ([ProgressWsActor]). The tally still holds the task, so the Library's later purges, or the External folder's later refreshes, join it: it shows again, falls short of its total by the number of lost assets, and stalls again, until a restart. A failed stream is different: its tasks end as failed, and the next purge or refresh starts a new task. The purge itself is not held up: the asset stays marked for purging, and the next start queues it again. An asset lost from the refresh queue stays as it was and counts as queued until a restart ([FilesInFlight]), so no scan queues it again. [LOW]
+  - Fix: have the tally fail a task in which nothing has settled for a while, so that the next purge or refresh starts a new one.
 - [ ] A removal of External assets holds the Library's folder tree for its whole transaction ([FolderService] `lockTree`), and every import, sort and move of the Library waits meanwhile, on SQLite every write. A scan's removal, an Admin's Remove on a Removal hold and the deletion of an External folder are such removals, one statement for each table however many assets: one of 100,000 assets, each in an album and at a Location, with its entry of the External folder history, took 17 s on PostgreSQL on a local SSD, about half of it in the checks of the keys of the rows it keeps ([LibraryService] `removeExternalAssets`). A recycle of a whole search and a folder delete hold the tree too, and keep their assets' memberships the same way, so they may take as long (unconfirmed). [LOW]
   - Fix: none planned. Keys of the kept memberships and places over the asset alone, not over its Library too, would save about 1.5 s of it.
 - [ ] A purge and the prune of the Import history may deadlock on PostgreSQL (unconfirmed, by reading alone). The delete of an asset clears the asset of each Import file that names it, the one that imported it and any that was a duplicate of it, in an order of the database's own (`ON DELETE SET NULL`, [all.sql]). The daily prune deletes the files of old Imports in another ([ImportService] `prune`). Where two files of one asset are in two Imports of the prune, each may wait for the other. PostgreSQL then fails one of them with an ERROR in the log: the asset is purged after the next start, or the history pruned the next day. [LOW]
@@ -569,6 +571,7 @@ Entries leave this list when their items close.
 [PipelineUtilsTests]: ../altitude/test/src/altitude/core/unit/PipelineUtilsTests.scala
 [RequestContext]: ../altitude/src/altitude/core/RequestContext.scala
 [QueuedPipeline]: ../altitude/src/altitude/core/pipeline/QueuedPipeline.scala
+[QueueTally]: ../altitude/src/altitude/core/pipeline/QueueTally.scala
 [CheckDuplicateFlow]: ../altitude/src/altitude/core/pipeline/flows/CheckDuplicateFlow.scala
 [SettleImportFileFlow]: ../altitude/src/altitude/core/pipeline/flows/SettleImportFileFlow.scala
 [ExtractMetadataFlow]: ../altitude/src/altitude/core/pipeline/flows/ExtractMetadataFlow.scala
@@ -610,6 +613,8 @@ Entries leave this list when their items close.
 [ContentSigner]: ../altitude/src/altitude/core/service/ContentSigner.scala
 [FolderService]: ../altitude/src/altitude/core/service/FolderService.scala
 [ImportPipelineService]: ../altitude/src/altitude/core/service/ImportPipelineService.scala
+[PurgePipelineService]: ../altitude/src/altitude/core/service/PurgePipelineService.scala
+[RefreshPipelineService]: ../altitude/src/altitude/core/service/RefreshPipelineService.scala
 [LibraryService]: ../altitude/src/altitude/core/service/LibraryService.scala
 [ImportService]: ../altitude/src/altitude/core/service/ImportService.scala
 [WatchFolderService]: ../altitude/src/altitude/core/service/WatchFolderService.scala
@@ -632,6 +637,7 @@ Entries leave this list when their items close.
 [ExternalPurges]: ../altitude/src/altitude/core/service/scan/ExternalPurges.scala
 [ExternalHistory]: ../altitude/src/altitude/core/service/scan/ExternalHistory.scala
 [ScanRounds]: ../altitude/src/altitude/core/service/scan/ScanRounds.scala
+[FilesInFlight]: ../altitude/src/altitude/core/service/scan/FilesInFlight.scala
 [ScanRun]: ../altitude/src/altitude/core/service/scan/ScanRun.scala
 [ScanPace]: ../altitude/src/altitude/core/service/scan/ScanPace.scala
 [ExternalWatchers]: ../altitude/src/altitude/core/service/scan/ExternalWatchers.scala

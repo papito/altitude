@@ -49,6 +49,7 @@ import altitude.core.unit.PipelineUtilsTests
 import altitude.core.unit.ProgressServiceTests
 import altitude.core.unit.ProgressTests
 import altitude.core.unit.ProgressWsActorTests
+import altitude.core.unit.QueueTallyTests
 import altitude.core.unit.RangeStreamingTests
 import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
@@ -128,6 +129,7 @@ abstract class AllUnitTestSuites
     new ProgressTests,
     new ProgressWsActorTests,
     new ProgressServiceTests,
+    new QueueTallyTests,
     new ScanRoundsTests,
     new ScanPaceTests,
     new TreeWatchTests,

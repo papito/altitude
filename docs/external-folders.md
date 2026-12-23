@@ -213,7 +213,8 @@ The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 - **A scan that finds another running**, unless it is a round's, starts when that one ends, as one scan for all that
   waited. The one that runs may have begun before the edit, the resume or the retry.
 - A scan shows as a Background task while it walks, if somebody asked for it, and while it reads the files of 4
-  (**A scan**, `docs/progress.md`).
+  (**A scan**, `docs/progress.md`). The refresh of 7's assets shows as another until the last is settled (**A refresh**,
+  same guide).
 
 ### The import of a file
 

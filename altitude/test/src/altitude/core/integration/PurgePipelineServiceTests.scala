@@ -25,6 +25,8 @@ import altitude.core.models.Asset
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Face
 import altitude.core.models.Person
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.sinks.VoidAssetSink
@@ -594,6 +596,34 @@ import altitude.core.util.Query
         ofQueue.last.message should include("50 of 50 offered to the purge queue are not queued")
         lines().filter(_.level == Level.ERROR) shouldBe empty
     }
+  }
+
+  test("A purge refused by a stopped queue ends its Background task with nothing to count") {
+
+    /**
+     * Setup:
+     *
+     * The test's own purge service, shut down as when the server stops, and a listener that collects the reports of the Library's
+     * purging tasks. The service is handed three assets to purge.
+     *
+     * Assertions:
+     *
+     * The three are reported as one task, which ends as finished with nothing done and a total of 0: none was queued, so there is
+     * nothing to wait for.
+     */
+    val stopped = new PurgePipelineService(testApp)
+    stopped.shutdown()
+    val context = PipelineContext(testContext.repository, account = None)
+    val assets = List.fill(3)(testContext.makeAsset().copy(id = Some(java.util.UUID.randomUUID.toString)))
+    val reports = reportsOf(TaskPhase.Purging)
+
+    stopped.enqueue(assets.map((_, context)))
+
+    eventually {
+      reports().lastOption.map(report => (report.state, report.done, report.total)) shouldBe
+        Some((TaskState.Finished, 0, Some(0)))
+    }
+    reports().map(_.id).distinct should have size 1
   }
 
   test("An asset whose row cannot be deleted does not stop the purge queue") {

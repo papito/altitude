@@ -53,6 +53,9 @@ import altitude.core.models.Person
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Settings
 import altitude.core.models.Stats
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.EditRenderService
 import altitude.core.service.EditRenderService.Outcome
@@ -1100,6 +1103,50 @@ import altitude.core.util.Sha256
     } finally inFlight.remove(asset.persistedId)
     scanAndSettle(archive)
     now(asset).checksum shouldBe Sha256.hex(dir.resolve("photo.png"))
+  }
+
+  test("A refresh's Background task ends despite dropped or passed-over files") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three pictures, each rewritten and read by a scan: two have new metadata and one is truncated. The
+     * asset of one of the two is marked as queued. A listener collects the reports of the Library's refreshing tasks, and the
+     * External folder is scanned once more.
+     *
+     * Assertions:
+     *
+     * The three are reported as one task of class `external_folder`, labelled with the External folder's name, which ends as
+     * finished with three of three assets done.
+     *
+     * Edge cases:
+     *
+     * Only the asset of the other file with new metadata is refreshed. The refresh queue drops the truncated file, and the asset
+     * marked as queued never enters it: both count as done.
+     */
+    val names = List("tagged.png", "cut.png", "queued.png")
+    val (dir, archive) = archiveOf(names.map(_ -> IntegrationTestUtil.generateRandomImagBytesBgr(60))*)
+    val bytes = names.map(name => name -> Files.readAllBytes(dir.resolve(name))).toMap
+    written(dir, "tagged.png", retagged(bytes("tagged.png"), "tagged"))
+    written(dir, "cut.png", bytes("cut.png").take(bytes("cut.png").length / 2))
+    written(dir, "queued.png", retagged(bytes("queued.png"), "queued"))
+    readOnly(archive)
+    // Marked as in another External folder, so that this one counts as settled
+    val source = readyToComplete(archive, "queued.png").refresh.get.file.copy(externalFolderId = "another")
+    val inFlight = testContext.externalInFlight()
+    val reports = reportsOf(TaskPhase.Refreshing)
+
+    val queued = assetAt(archive, "queued.png").persistedId
+    inFlight.put(queued, source)
+    try scanAndSettle(archive)
+    finally inFlight.remove(queued)
+
+    eventually(reports().lastOption.map(_.state) shouldBe Some(TaskState.Finished))
+    val last = reports().last
+    reports().map(report => (report.id, report.taskClass, report.label)).distinct shouldBe
+      List((last.id, TaskClass.ExternalFolder, Some(testApp.service.folder.getById(archive.folderId).name)))
+    (last.done, last.total) shouldBe (3, Some(3))
+    names.map(memory(archive)) shouldBe List((State.Indexed, 0), (State.Changed, C.MAX_ATTEMPTS), (State.Changed, 0))
   }
 
   test("Pausing an External folder prevents refreshes from starting or committing") {

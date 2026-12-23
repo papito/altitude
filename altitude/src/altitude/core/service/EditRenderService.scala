@@ -219,7 +219,7 @@ class EditRenderService(app: Altitude):
           val context = PipelineContext(repository, account = None)
           queue.offerAll(
             pending.map((_, context)),
-            left = s"their Edits are not rendered until the next start. Repo: ${repository.name}")
+            left = s"their Edits are not rendered until the next start. Repo: ${repository.name}"): Unit
     }
 
   /** Takes no more renders, drops the queued ones and waits up to the shutdown timeout for those under way */

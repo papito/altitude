@@ -96,6 +96,9 @@ The queue (`PurgePipelineService`) then goes in this order:
 An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
 purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
 
+A Library's assets in the queue show as one Background task, which counts those that have left the queue, purged or not
+(**A purge**, `docs/progress.md`).
+
 An External asset is never found in the Trash: its removal recycles it and marks it for purging in one statement, as
 the schema refuses one that is in the Trash unmarked, and it is a Recoverable asset from then on. It is not purged
 while it is one: no start queues it, the first step drops it before any cover moves or file goes, and the last locks no

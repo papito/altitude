@@ -6,6 +6,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import altitude.core.Altitude
+import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.withContext
@@ -20,8 +21,10 @@ object DeletePersonFilesFlow:
    * recoverable only assets that are not marked for purging yet, so one that passes here is not made recoverable before its row
    * goes. An asset whose covers cannot be moved stops here too, still purge-pending for the startup job: deleting its row would
    * drop a cover through its key without a repick and lose the cover Face's files.
+   *
+   * It calls `settled` for each asset that it drops, because the last stage never sees those.
    */
-  def apply(app: Altitude): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
+  def apply(app: Altitude, settled: PipelineContext => Unit): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
     Flow[TAssetWithContext].mapConcat {
       case (asset, ctx) =>
         withContext(ctx) {
@@ -49,6 +52,8 @@ object DeletePersonFilesFlow:
               case ex: Exception =>
                 logger.error(s"Error purging PERSON file data for asset ${asset.persistedId}", ex)
             List((asset, ctx))
-          else Nil
+          else
+            settled(ctx)
+            Nil
         }
     }

@@ -29,6 +29,7 @@ import altitude.core.models.AssetRefresh
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ImportOrigin
+import altitude.core.models.TaskScope
 import altitude.core.service.ExternalOriginals.sourceOf
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.util.Query
@@ -55,23 +56,36 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
   /**
    * Offers the originals to the refresh queue, one after another, each once there is room in it, which is waited for with no
    * thread held. They are in no Import. It ends at the first that the queue refuses, as it is closed or down then.
+   *
+   * They all join the External folder's refresh, a Background task, before the first is offered (**A refresh**,
+   * `docs/progress.md`). One that is passed over counts as done. If the queue refuses one or this fails, that one and those after
+   * it are taken off the task.
    */
   def offerAll(run: ExternalRun, files: List[ExternalFile])(using ExecutionContext): Future[Unit] =
     if files.nonEmpty then logger.info(s"Refreshing ${files.size} assets of ${run.read.named}, whose files were rewritten")
+    val tally = app.service.refreshPipeline.tally
+    val library = TaskScope.Library(run.scan.repository.persistedId)
+    tally.taken(run.read.id, library, Some(run.read.name), files.size)
 
     def next(remaining: List[ExternalFile]): Future[Unit] =
       remaining match
         case Nil => Future.unit
         case file :: rest =>
-          Future(run.scan.asOwner(toRefresh(run, file))).flatMap {
-            case None => next(rest)
-            case Some(dataAsset) =>
+          Future(run.scan.asOwner(toRefresh(run, file))).transformWith {
+            case Success(None) =>
+              tally.settled(run.read.id)
+              next(rest)
+            case Success(Some(dataAsset)) =>
               app.service.refreshPipeline.addToQueue((dataAsset, run.scan.context)).transformWith {
                 case Success(_) => next(rest)
                 case Failure(_) =>
                   inFlight.remove(dataAsset.asset.persistedId): Unit
+                  tally.lost(run.read.id, remaining.size)
                   Future.unit
               }
+            case Failure(failure) =>
+              tally.lost(run.read.id, remaining.size)
+              Future.failed(failure)
           }
     next(files)
 

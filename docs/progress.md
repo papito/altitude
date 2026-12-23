@@ -18,6 +18,8 @@ Reports:
 - **End every task** with a report that is `Finished` or `Failed`, and report nothing about it afterwards. A task
   that only goes silent shows as stalled, and is dropped after an hour. `track` and `trackAsync` end theirs. Whoever
   calls `start` ends that task.
+- **Call `settled` or `lost` exactly once for every item that a tally has taken**, and take it before it is offered
+  to the queue. Otherwise its task never ends, or ends before its last item (**A tally**).
 - **Never block in an `onReport` listener.** It runs under the handle's lock, on the thread of the work or of
   the handle's timer.
 - **Count files or assets**, since the feed adds the counts of all tasks into one sum. Leave `total` empty while it is
@@ -47,7 +49,8 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
 - **A new class or phase** is a case of `TaskClass` or `TaskPhase`. Its `apiValue` is its name in the feed, and a
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
 
-An Import is reported by a listener, and every other process through a handle. So far only a scan uses one (**A scan**).
+An Import is reported by a listener, and every other process through a handle: a scan through its own (**A scan**),
+and a purge or a refresh through its queue's tally (**A tally**, **A purge**, **A refresh**).
 
 ### An Import
 
@@ -72,7 +75,7 @@ by `app.service.progress` (`ProgressService`). The handle makes the task's ID, k
 |---|---|
 | `track(of)(work)` | Work that is done when it returns. The task ends as finished then, or as failed if the work throws; the exception still reaches the caller. Work that answers a `Future` does not compile: its task would end too soon |
 | `trackAsync(of)(work)` | Work that is done when its `Future` is. The task ends as finished or failed with it |
-| `start(of)` | A task that its owner ends with `end`, such as one that lasts while a queue has work |
+| `start(of)` | A task that its owner ends with `end`, as a tally does (**A tally**) |
 
 - `advance` adds to the items done, and `expect` to the total: a task has no total until its first `expect`. Any
   thread may call them.
@@ -97,7 +100,8 @@ by `app.service.progress` (`ProgressService`). The handle makes the task's ID, k
 
 A scan first looks for work: it walks its directory and remembers what it found. That part is a task only if somebody
 asked for the scan, because a round's scans mostly find nothing. The work that it finds always shows: an External
-folder's `checking` task, below, and then the Import that the scan opens (**An Import**).
+folder's `checking` task, below, then the Import that the scan opens (**An Import**), and an External folder's refresh
+(**A refresh**).
 
 | Scan | Asked for by | Its `scanning` task |
 |---|---|---|
@@ -132,6 +136,73 @@ folder's `checking` task, below, and then the Import that the scan opens (**An I
 - **A quiet scan has no such task.** One that is not quiet but has nothing to read has a task with a total of 0, which
   lasts while the moves are worked out and written: usually too short to be shown.
 
+### A tally
+
+The work of a queue arrives and settles piece by piece, on several threads, so no single call spans one of its tasks.
+A `QueueTally` (`pipeline/QueueTally.scala`) counts what one queue is handed and what has left it, for each key, and
+reports a key's items as one task: from the first item taken to the last settled. A key names what the items of one
+task belong to, a Library or an External folder. The tally is made with the queue's class and phase, and holds a handle
+from `start` for each key that has items left. The purge and refresh queues each have a tally (**A purge**,
+**A refresh**).
+
+| Call | When | What it does |
+|---|---|---|
+| `taken(key, scope, label, items)` | Before the queue is offered the items | Adds them to the total. Unless the key has a task under way, one starts, with that scope and label |
+| `settled(key, items)` | Items have left the queue, whatever became of them | Adds them to the items done |
+| `lost(key, items)` | Items counted as taken never entered the queue, as when it refuses them: `QueuedPipeline.offerAll` answers how many | Takes them off the total |
+| `failAll()` | The queue's stream has failed: both queues call it from their `whenFailed` (**The queues**, `docs/import.md`) | Ends every task as failed |
+
+- **A task ends as finished once nothing is left of its key**: as many items have settled or been lost as were taken.
+  The tally then forgets the key, as `failAll` forgets every key: the next item taken starts a new task. A task whose
+  items were all lost ends with a total of 0.
+- **An item that is never settled or lost keeps its task from ending**, as when the queue's own supervision drops it
+  before the stage that settles it (**The queues**, `docs/import.md`). No stage relies on that supervision
+  ([READINESS.md](READINESS.md)). The task shows as stalled and is dropped after an hour (**The progress actor**). The
+  key's later items still join it: it shows again, short of its total by the items never counted, until a restart or
+  `failAll`.
+- **An item settled or lost twice can end its task while another item is still in the queue.**
+- **A `settled` or `lost` for a key with no task under way does nothing**: after the task's end, after `failAll`, or
+  for an item that was never taken. A task counts no more than it has left: if more settle than were taken, it ends at
+  its total and the rest are not counted. Taking no items starts no task.
+- Any thread may call a tally, and nothing that it does throws. Its lock covers the counts of every key, so an item
+  that settles cannot end a task that has just been handed more.
+- A tally reads no database and no request context.
+
+### A purge
+
+A Library's purge is one task of class `purge` and phase `purging`, with no label. It lasts from when the first of its
+assets is handed to the purge queue until the last one is settled (**The purge queue**, `docs/library-operations.md`).
+`PurgePipelineService` holds the queue's tally, keyed by Library ID.
+
+- **`enqueue` takes each Library's assets before it offers them**, whoever hands them over: a purge of the Trash,
+  Purge now, the daily job at the end of a Recovery window, or a server start, which queues the purge-pending assets
+  again. Assets handed over while the Library's task is under way join it.
+- **The last stage settles every asset that reaches it** (`DeletePurgedFromDBFlow`), even one whose row is already gone
+  or cannot be deleted. **The first stage settles each asset that it drops** (`DeletePersonFilesFlow`): a Recoverable
+  asset, or one whose covers cannot be moved. So the task counts the assets that have left the queue, not those
+  purged. The log says which stay purge-pending.
+- **Assets that the queue refuses are lost**, as when the server is stopping: `enqueue` takes them off the total, and
+  they stay purge-pending.
+
+### A refresh
+
+The refresh of an External folder's assets whose originals were rewritten is one task of class `external_folder` and
+phase `refreshing`, labelled with the External folder's name. It lasts from when a scan hands the first of them to the
+refresh queue until the last one is settled (**Refresh of an External asset**, `docs/import.md`).
+`RefreshPipelineService` holds the queue's tally, keyed by External folder ID.
+
+- **`ExternalRefreshes.offerAll` takes all the assets that a scan hands over before it offers the first**, whatever
+  started the scan. Those of a later scan join the task while it is under way. Nothing else offers to the queue, so
+  every asset in it was taken.
+- **`offerAll` settles each asset that it passes over**: one still in the queue from an earlier scan, one whose file
+  changed since the walk or no longer reads as it did, one that was removed meanwhile, and every one left once the
+  scan has stopped, as when the server stops or the External folder is paused, edited or removed.
+- **The last stage settles every asset that was queued** (`SettleRefreshFlow`). A stage that drops a refresh passes
+  it on, so a dropped one is settled there too. The task therefore counts the assets dealt with, not those refreshed.
+- **Assets that never reach the queue are lost**: the one that the queue refuses, as it is closed or down then, and
+  those after it, or those left if `offerAll` fails, which fails its scan. They are taken off the total, and a later
+  scan hands them over again.
+
 ## The progress actor
 
 `ProgressWsActor` keeps the latest report of every task and every open socket, in memory.
@@ -165,13 +236,17 @@ yet.
 
 ```json
 {
-  "running": 2, "done": 370, "total": 550, "unknown": 1,
+  "running": 3, "done": 410, "total": 670, "unknown": 1,
   "classes": [
     { "class": "upload", "running": 2, "done": 370, "total": 550, "unknown": 1,
       "tasks": [
         { "id": "…", "label": "Holiday", "phase": "importing", "done": 120, "total": 300, "state": "running" },
         { "id": "…", "label": null, "phase": "importing", "done": 14, "total": null, "state": "stalled" },
         { "id": "…", "label": "Wedding", "phase": "importing", "done": 250, "total": 250, "state": "finished" }
+      ] },
+    { "class": "purge", "running": 1, "done": 40, "total": 120, "unknown": 0,
+      "tasks": [
+        { "id": "…", "label": null, "phase": "purging", "done": 40, "total": 120, "state": "running" }
       ] }
   ]
 }
