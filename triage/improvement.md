@@ -16,14 +16,6 @@ Source: When adding Locations to View settings
 
 Source: When reviewing the Locations in View settings change
 
-## Reload the Location rows only after actions that change Locations
-
-`MINOR` · fix `LOW` · performance · 2026-12-21 09:12 EST
-
-Every action that reloads the Location counts also reloads the Location rows in the grid, even when it changes no Location.
-
-Source: When reviewing the Locations in View settings change
-
 ## Share one CSS rule for a popover dialog's sentence
 
 `MINOR` · fix `LOW` · code duplication · 2026-12-21 09:43 EST

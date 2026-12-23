@@ -1,4 +1,5 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
+import { LOCATIONS } from "../assets/after-change.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
@@ -72,11 +73,9 @@ export function registerLocationListeners(app) {
             const id = event.detail.id
             const name = locationName(id)
 
-            // Its assets lose it, and may now be in no Location, one of the Triage summary's counts and
-            // a TODO row's badge; which assets were in it is not known here, so every loaded cell's
-            // rows are read again
-            reloadLocationRows()
-            app.reloadTriage()
+            // Its assets lose it, and which they were is not known here. Before the list's reload, for
+            // which the Location counts' read stands down
+            app.afterChange({ only: LOCATIONS })
 
             await reloadLocationList(repoId())
             // Deleting the last row hides the top button the dialog returned focus to

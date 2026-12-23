@@ -10,7 +10,7 @@ import {
 
 /**
  * Thumbnails drag into folders, albums, Locations and the trash; one among the selected drags the
- * whole selection (its event's listener escalates to a batch). `#trash` takes drops only with
+ * whole selection (`startBatchOp` decides, from its event's listener). `#trash` takes drops only with
  * `toTrash`: the account may recycle what the view shows.
  */
 

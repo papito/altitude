@@ -12,10 +12,12 @@ Acting on assets:
   size. After Select all `toArray()` is empty and `size` is 0, though everything is selected (**Selection**).
 - **Start an action on the Selection with `startBatchOp`** (`js/assets/batch-op.js`), which asks for a confirmation
   after Select all (**Batch ops**, `docs/ui/batch-ops.md`).
-- **End an action on given IDs with `unpickTaken`**, never with the store's `deselect`. After Select all `deselect`
-  turns every loaded cell into a picked one, and the next Batch op would take those with no confirmation.
-- **Take an asset off the grid with `removeAssetsFromGrid`** (`js/assets/asset-actions.js`). It keeps the total, the
-  group headers, the next page's cursor and the Selection right.
+- **End an action on given IDs with `afterChange({ assetIds })`** (`js/assets/after-change.js`), never with the store's
+  `deselect`. After Select all `deselect` turns every loaded cell into a picked one, and the next Batch op would take
+  those with no confirmation.
+- **Take an asset off the grid by telling `afterChange` that it `left`**, or outside a change to assets with
+  `removeAssetsFromGrid` (`js/search-results/cell-removal.js`). It keeps the total, the group headers, the next page's
+  cursor and the Selection right.
 - **Describe the results on show by `shownParams()`**, never by the rest of the `searchParams` store, which can hold a
   newer search that is still out or has failed.
 - **Search through `runSearch`** (`js/search-results/search.js`), and pass only what you know, such as a sort or a
@@ -182,7 +184,7 @@ The comments of `Const.events` say what each event means and carries. These have
 
 | Event | Announce it when | What follows |
 |---|---|---|
-| `peopleChanged` | A Person's count, name or People bucket may have changed. Of an action on assets, `refreshCounts()` does it | The People tab reloads its panes, and Triage its summary and TODO rows. `detail.assetIds` limits the rows read to those assets. Leave it out where any asset may be concerned, as after a change of a Person: without the key, the merge suggestions are read again too |
+| `peopleChanged` | A Person's count, name or People bucket may have changed. Of a change to assets, `afterChange` does it, with `detail.countsOnly` | The People tab reloads its panes. Without `countsOnly`, as after a change of a Person, Triage reloads its summary and every loaded cell's TODO rows, and the merge suggestions are read again too |
 | `mergeSuggestionBack` | The Undo of a "Not the same person", on the merge suggestions' host | The suggestions are read again, and `detail.personId`'s is shown |
 | `personNameEdited` | A Person was renamed in the Results title or the People tab | `peopleChanged`, since a name can move the Person to another bucket. No cell's text is patched |
 | `personMerged` | The Merge people modal's merge is done | `peopleChanged`. Only results that name one of the two are searched again, with the destination in the source's place |
@@ -203,9 +205,10 @@ The comments of `Const.events` say what each event means and carries. These have
    `htmx.ajax`. A drop is always of one thumbnail, which it passes to `startBatchOp` as `droppedId`: if the store
    `contains` the asset, the whole Selection goes. An asset that is excluded, or not selected, goes alone, with no
    dialog.
-3. One function per action does all that follows: the message, the cells, the Selection and the counts (**Nav refresh**,
-   `docs/ui/pages.md`). A move and an add of picked assets come by a drop and from a dialog: `assetsMoved`,
-   `assetsAddedToAlbum` and `assetsAddedToLocation` follow up both ways.
+3. One function per action does all that follows: the message, then `afterChange` with what the action knows of the
+   change, which updates the cells, the Selection and the counts (**Nav refresh**, `docs/ui/pages.md`). A move and an
+   add of picked assets come by a drop and from a dialog: `assetsMoved`, `assetsAddedToAlbum` and
+   `assetsAddedToLocation` follow up both ways.
 
 An action with a dialog takes two events: one asks for the dialog, whose form is the request, and the other is the
 dialog's success event.

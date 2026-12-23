@@ -7,42 +7,12 @@ import {
     showWarningSnackBar,
 } from "../common/snackbar.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
-import { removeAssetsFromGrid } from "../search-results/cell-removal.js"
 import { cellsOf } from "../search-results/cells.js"
 import { setFolderOf } from "../search-results/folder-paths.js"
+import { ALBUMS, LOCATIONS } from "./after-change.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
 const { batchOps } = Const
-const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
-
-/**
- * What every action leaves of the Selection: the assets it took are no longer picked, with a cell
- * in the grid or not, and what was picked while it ran stays. After Select all it changes nothing:
- * the action took an excluded asset alone, or started on picked assets before Select all, and
- * unpicking those would end it, leaving every loaded cell picked
- */
-export function unpickTaken(assetIds) {
-    if (!selectedAssets().isAll) {
-        selectedAssets().deselect(assetIds)
-    }
-}
-
-/**
- * What an add its dialog confirmed leaves of the Selection, by what its detail says was added
- * (`dialogSubject`). Picked assets are unpicked as by any action on them (`unpickTaken`). An add of
- * everything a search matched ends the all state it was made in, and no other: the answer can come once the
- * dialog is closed, and what was selected since, on other results or by hand, stays.
- */
-function unselectAdded({ assetIds, search }) {
-    if (assetIds) {
-        unpickTaken(assetIds)
-    } else if (
-        selectedAssets().isAll &&
-        Alpine.store(Const.state.searchParams).shows(search)
-    ) {
-        selectedAssets().reset()
-    }
-}
 
 /** The assets a message speaks of, by the number the server answered */
 function countedAssets(count) {
@@ -201,36 +171,7 @@ export function reportBatchOp(detail) {
     batchOpReports[detail.op](detail)
 }
 
-export function createAssetActions({
-    context,
-    reloadNav,
-    reloadFolderCounts,
-    reloadAlbumCounts,
-    reloadLocationCounts,
-}) {
-    // After every successful mutation. Album and Location counts too: recycling drops an asset from
-    // its albums and Locations, and a restore puts it back. A sort out of Triage moves an asset from
-    // Triage's counts to the sorted Library's: the nav's, the folders', the People tab's, the Triage
-    // summary's and, its Sequence cleared, the Sequences to curate. A sort, a move or an add to a
-    // Location can also take a Triaged folder or Location into Browse: the folder tree and the
-    // Location list then render in full from the answer their count refresh fetched. `assetIds`, the
-    // assets the mutation touched where it names them, are the TODO and Location rows read again;
-    // with none given every loaded cell's are, and `NONE` reads none, for a caller that runs a search
-    // beside it, which renders every cell anew (`app.reloadTriage`). `peopleChanged` carries them
-    // for the same reason
-    function refreshCounts({ assetIds } = {}) {
-        reloadNav({ assetIds })
-        reloadFolderCounts()
-        reloadAlbumCounts()
-        reloadLocationCounts({ assetIds })
-        Alpine.store(Const.state.sequencesToCurate).refresh()
-        document.body.dispatchEvent(
-            new CustomEvent(Const.events.peopleChanged, {
-                detail: { assetIds },
-            }),
-        )
-    }
-
+export function createAssetActions({ context, afterChange }) {
     // An asset can have several cells (a Location grouping shows it under each of its Locations)
     /*
      * While a move is in flight the cell's markers stay hidden (`.move-pending` in
@@ -265,16 +206,6 @@ export function createAssetActions({
         return Boolean(folderId) && !folderPath.includes(folderId)
     }
 
-    /**
-     * What follows once assets have left the view the grid shows (a recycle, a purge, a restore, a sort
-     * out of Triage): their cells leave the grid, they are no longer picked, and every count reloads
-     */
-    function assetsLeftView(assetIds) {
-        removeAssetsFromGrid(assetIds)
-        unpickTaken(assetIds)
-        refreshCounts({ assetIds })
-    }
-
     /** Keeps the folder a move took `taken` assets to as the Library's latest Recent destination, where it took any */
     function recordDestination(folderId, taken) {
         if (taken > 0) {
@@ -284,8 +215,8 @@ export function createAssetActions({
 
     /**
      * What follows a move of `assetIds` into a folder, by a drop or by the Move to folder dialog: the
-     * message, the folder kept as a Recent destination, their cells off a grid they have left, the folder put
-     * on the cells that stay, the assets no longer picked, and every count reloaded. The caller leaves out those
+     * message, the folder kept as a Recent destination and put on the assets' cells, and what follows any
+     * change to assets, which have left the grid or not (`moveLeavesView`). The caller leaves out those
      * it knows the server left where they were. `folderPath` holds the IDs of the folders from the root folder's
      * down to the destination's, fixed as the folder was chosen, but for the ID of one added with the move, which
      * its answer gives, and the destination's alone where the explorer does not list it. What the grid shows is
@@ -307,17 +238,12 @@ export function createAssetActions({
         reportMoved({ name, taken, duplicates, external })
         recordDestination(folderPath.at(-1), taken)
 
-        if (moveLeavesView(folderPath)) {
-            removeAssetsFromGrid(assetIds)
-        }
         // Before the counts reload: the folder tree read for them gives each cell the path of its folder
         if (taken > 0) {
             setFolderOf(assetIds, folderPath.at(-1))
         }
-        unpickTaken(assetIds)
 
-        // A cell left in Triage's grid may gain or lose No folder: the tree's root counts as none
-        refreshCounts({ assetIds })
+        afterChange({ assetIds, left: moveLeavesView(folderPath) })
     }
 
     /**
@@ -380,7 +306,10 @@ export function createAssetActions({
             const { recycled: taken, external } = response.data
 
             reportRecycled({ taken, external: external.length })
-            assetsLeftView(withoutLeft(assetIds, external))
+            afterChange({
+                assetIds: withoutLeft(assetIds, external),
+                left: true,
+            })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets to Trash: ${getHttpErrorMessage(error)}`,
@@ -403,7 +332,7 @@ export function createAssetActions({
             )
             reportSorted(response.data.sorted)
 
-            assetsLeftView(assetIds)
+            afterChange({ assetIds, left: true })
         } catch (error) {
             showErrorSnackBar(
                 `Error moving assets out of Triage: ${getHttpErrorMessage(error)}`,
@@ -437,13 +366,15 @@ export function createAssetActions({
 
     /**
      * What follows an add to an album, by a drop or by the Add to album dialog, whose `detail` says what was added
-     * by `assetIds` or by `search`: the message, the Selection and the album counts. Albums only point at assets,
-     * so the grid does not change
+     * by `assetIds` or by `search`: the message, then what follows a change of album memberships alone
      */
     function assetsAddedToAlbum(detail) {
         reportAddedToAlbum(detail)
-        unselectAdded(detail)
-        reloadAlbumCounts()
+        afterChange({
+            assetIds: detail.assetIds,
+            search: detail.search,
+            only: ALBUMS,
+        })
     }
 
     async function addAssetsToAlbum({ albumId, assetIds }) {
@@ -479,9 +410,7 @@ export function createAssetActions({
                 removedFromAlbum(pickedAssets(assetIds), albumName(albumId)),
             )
 
-            removeAssetsFromGrid(assetIds)
-            unpickTaken(assetIds)
-            reloadAlbumCounts()
+            afterChange({ assetIds, left: true, only: ALBUMS })
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from album: ${getHttpErrorMessage(error)}`,
@@ -510,15 +439,14 @@ export function createAssetActions({
         )
     }
 
-    /**
-     * As `assetsAddedToAlbum`, for a Location. The cells stay, in a Triage subset too, where an asset in its
-     * first Location loses No Location: the rows of the `assetIds` are read again, and with none named, after an
-     * add of a whole search, every loaded cell's
-     */
+    /** As `assetsAddedToAlbum`, for a Location */
     function assetsAddedToLocation(detail) {
         reportAddedToLocation(detail)
-        unselectAdded(detail)
-        reloadLocationCounts({ assetIds: detail.assetIds })
+        afterChange({
+            assetIds: detail.assetIds,
+            search: detail.search,
+            only: LOCATIONS,
+        })
     }
 
     async function addAssetsToLocation({ locationId, assetIds }) {
@@ -557,9 +485,7 @@ export function createAssetActions({
                 ),
             )
 
-            removeAssetsFromGrid(assetIds)
-            unpickTaken(assetIds)
-            reloadLocationCounts({ assetIds })
+            afterChange({ assetIds, left: true, only: LOCATIONS })
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
@@ -568,8 +494,6 @@ export function createAssetActions({
     }
 
     return {
-        refreshCounts,
-        assetsLeftView,
         recordDestination,
         assetsMoved,
         moveAssets,

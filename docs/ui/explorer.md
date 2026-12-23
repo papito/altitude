@@ -49,7 +49,7 @@ sends no request. The People tab's lists are the server's markup.
 Triaged assets are in scope in Triage, and in Browse with "Show triaged items" on.
 
 A list is read in two ways. A **reload** builds the rows again, after an operation on the rows themselves. A **count
-refresh** follows every asset mutation (`refreshCounts`, **Nav refresh** in `docs/ui/pages.md`) and patches the numbers
+refresh** follows every asset mutation (`afterChange`, **Nav refresh** in `docs/ui/pages.md`) and patches the numbers
 in place, so expansion, focus and an open menu stay. An answer that a later read has overtaken is dropped.
 
 - `reloadFolderTree` and `refreshFolderCounts` settle, once superseded, with the read that took their place, so whoever

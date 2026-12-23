@@ -11,18 +11,19 @@ its parameters in [search-panel.md](search-panel.md), the server's side of Triag
 
 ## Do
 
-- **Take an asset's cells off the grid with `assetActions.removeAssetsFromGrid(assetIds)`, never with `remove()`.** It
-  lowers the group headers' counts while the cell is still there to find them from, hands on the next page's cursor,
-  takes the asset out of the Selection and the total, and searches again once nothing is left. Code that has to remove a
-  cell for another reason does it inside `keepingCursor` (`js/search-results/infinite-scroll.js`), or the grid loads no
-  further page, and calls the Selection store's `noteGridChange()` after.
+- **Take an asset's cells off the grid with `removeAssetsFromGrid(assetIds)` (`js/search-results/cell-removal.js`),
+  never with `remove()`.** It lowers the group headers' counts while the cell is still there to find them from, hands on
+  the next page's cursor, takes the asset out of the Selection and the total, and searches again once nothing is left.
+  Code that has to remove a cell for another reason does it inside `keepingCursor`
+  (`js/search-results/infinite-scroll.js`), or the grid loads no further page, and calls the Selection store's
+  `noteGridChange()` after.
 - **Reach an asset's cells through `js/search-results/cells.js`, and change every one.** Under a Location grouping an
   asset has a cell per Location, so a lookup by element ID finds one of them or none.
 - **Change the height of loaded cells only inside `keepingGridViewport`** (`js/search-results/page-window.js`).
   `#assets` has `overflow-anchor: none`, so the browser keeps nothing on screen in place.
 - **Say which assets a change touched.** What changes an asset's Locations, or a triaged asset's folder, people or Date
-  Taken, passes `{ assetIds }` to the count refresh it ends in, or `NONE` when it searches again as well (**TODO row**,
-  **Location row**).
+  Taken, passes its `assetIds` to `afterChange` (`js/assets/after-change.js`), which reads their rows again
+  (**TODO row**, **Location row**).
 - **Render every scope's title through `includes/results_title`**, and have a new scope join its four places at once
   (**Results title**).
 - **Give the crowded-pin panel's fragment no `hx-preserve` host.** htmx finds the page's element by its ID and moves it
@@ -230,8 +231,9 @@ results**, `docs/organizing.md`). The host is `hx-preserve`, so it loads once, a
 asks for nothing. Narrowed results render no host (**Triage's row**), which drops it, and the next search of the whole
 of Triage loads it anew.
 
-- It is reloaded by `app.reloadTriage({ assetIds })` alone, which reads the TODO rows again beside it, since whatever
-  changes a count can change a row. `reloadNav`, `reloadLocationCounts`, `peopleChanged` and a deleted Location call it.
+- It is reloaded with the TODO rows, since whatever changes a count can change a row: by `afterChange` after a change to
+  assets or a deleted Location, and by the listener of `peopleChanged` (`js/listeners/triage.js`) after a change of a
+  Person or a Face correction.
 - It is no live region: the snackbar has said the change already, and each reload would read out every sentence again.
 
 ## TODO row
@@ -240,18 +242,11 @@ In Triage a cell's metadata opens with the asset's TODO row (`includes/todo_row`
 with none has no row, and Browse and the Trash render none. The server renders the rows with each page and answers them
 anew on demand from the same partial (**TODO rows**, `docs/organizing.md`), so no script builds one.
 
-What a change passes as `assetIds` (to `refreshCounts`, `reloadNav`, `reloadLocationCounts` or `reloadTriage`) says
-which rows are read again:
+The rows read again follow from what a change tells `afterChange` (`js/assets/after-change.js`): those of the assets it
+names, every loaded cell's where it names none, and none where the search runs again. An empty list reads none, so a
+change that does not know its assets leaves `assetIds` out. A change asks once its write has answered, so that the read
+sees it.
 
-| Passed | Read again | By |
-|---|---|---|
-| A list of IDs | Those with a cell in the grid | A change that names its assets: a move, a recycle, an add to a Location |
-| Nothing | Every loaded cell's | A change that cannot: a Person or a Face, a deleted folder or Location, an add over a whole search, Curation, an op on a whole search that ends once the user has selected something on other results |
-| `NONE` (`js/search-results/row-refresh.js`) | None | A change that searches again beside its refresh, as the new grid is rendered with its rows |
-
-- An empty list reads none. So pass nothing, never an empty list, for assets that are not known, and say `NONE` rather
-  than leave the assets out, which reads every row of a grid about to go.
-- Ask once the write has answered, so that the read sees it.
 - The rows are read with the host of the summary or without it, so also in a Triage subset. A to-do fixed there leaves
   the cell in the grid without its badge, since the results are not searched again.
 - While the "Triage To-dos" switch is off nothing is read. Turning it on reads every loaded cell's rows.
@@ -314,8 +309,9 @@ Location has the row too, empty and `hidden`, so a script only replaces a row an
 After the account's own changes the rows are read again (`js/search-results/location-rows.js`) from a route that
 answers the same partial:
 
-- `reloadLocationCounts({ assetIds })` reads those its `assetIds` name (**TODO row**). Every add to or removal from a
-  Location ends there, and `refreshCounts` calls it after every action on assets.
+- `afterChange` reads those of the assets that an add to or a removal from a Location names (`only: LOCATIONS`), and
+  every loaded cell's after a change that names no asset (**TODO row**). A change that names its assets and changes no
+  Location, such as a move, reads none.
 - A Location's rename, move or delete, or a Category's rename or delete, reads every loaded cell's.
 - Turning the "Location" switch on reads every loaded cell's, as nothing is read while it is off.
 

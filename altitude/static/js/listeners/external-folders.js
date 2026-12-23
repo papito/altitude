@@ -6,12 +6,7 @@ import {
     refreshFolderCounts,
 } from "../common/folder-tree.js"
 import { showSuccessSnackBar, showWarningSnackBar } from "../common/snackbar.js"
-import { NONE } from "../search-results/row-refresh.js"
-import {
-    isSearchOut,
-    runSearch,
-    searchAgain,
-} from "../search-results/search.js"
+import { runSearch } from "../search-results/search.js"
 
 export function registerExternalFolderListeners(app) {
     document.body.addEventListener(
@@ -26,20 +21,12 @@ export function registerExternalFolderListeners(app) {
             const listed = externalFolderIds()
             expectExternalChanges()
             await refreshFolderCounts(app.context.getRepoId())
-            const wasViewed = leaveFoldersGoneSince(listed)
-            const selection = Alpine.store(Const.state.selectedAssets)
-            const isToStay = !assetsLeft && !wasViewed && !selection.isEmpty
-            // Re-running the search would clear the Selection even though a restore leaves its assets in place.
-            if (assetsCame && isToStay && !isSearchOut()) {
-                app.assetActions.refreshCounts()
-            } else if (assetsLeft || assetsCame || wasViewed) {
-                selection.reset()
-                if (wasViewed) {
-                    runSearch()
-                } else {
-                    searchAgain()
-                }
-                app.assetActions.refreshCounts({ assetIds: NONE })
+            if (leaveFoldersGoneSince(listed)) {
+                // The search on show would put the folder back
+                runSearch()
+                app.afterResultsReplaced()
+            } else if (assetsLeft || assetsCame) {
+                app.afterChange({ left: assetsLeft, came: assetsCame })
             }
         },
     )

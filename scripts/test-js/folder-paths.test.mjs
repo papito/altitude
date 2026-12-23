@@ -7,7 +7,12 @@
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { StandInElement, standInForBrowser, turn } from "./stand-ins.mjs"
+import {
+    notingReloads,
+    StandInElement,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
 
 /** What the grid holds, in order */
 let cells = []
@@ -73,7 +78,11 @@ globalThis.htmx = {
 const js = "../../altitude/static/js/"
 const { Alpine } = await import(`${js}lib/alpine.esm.min.js`)
 const { Const } = await import(`${js}constants.js`)
+const { createAfterChange } = await import(`${js}assets/after-change.js`)
 const { createAssetActions } = await import(`${js}assets/asset-actions.js`)
+const { removeAssetsFromGrid } = await import(
+    `${js}search-results/cell-removal.js`
+)
 const { refreshFolderCounts, reloadFolderTree } = await import(
     `${js}common/folder-tree.js`
 )
@@ -85,10 +94,13 @@ const { createSelectedAssetsStore } = await import(
 const nothing = () => {}
 const actions = createAssetActions({
     context: { getRepoId: () => "library" },
-    reloadNav: nothing,
-    reloadFolderCounts: () => refreshFolderCounts("library"),
-    reloadAlbumCounts: nothing,
-    reloadLocationCounts: nothing,
+    ...createAfterChange({
+        removeFromGrid: removeAssetsFromGrid,
+        reloads: {
+            ...notingReloads(nothing),
+            folders: () => refreshFolderCounts("library"),
+        },
+    }),
 })
 
 /** A folder of the tree as the server answers it, its ID its name in small letters, with those in it */
@@ -272,7 +284,6 @@ beforeEach(async () => {
         shownParams: () => ({}),
         showsTriaged: () => false,
     })
-    Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
     Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
     listEl = null
     scopeIcons = []

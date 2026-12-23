@@ -15,6 +15,7 @@ import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import {
     keepingStorage,
+    notingReloads,
     refusingStorage,
     standInForBrowser,
     turn,
@@ -28,8 +29,8 @@ let thumbnailQueries = 0
 let requests = []
 /** The folders the explorer lists, each ID with its parent's: none while another of its tabs is open */
 let explorer = {}
-/** The assets the actions reloaded every count for, a list each time */
-let countsReloaded = []
+/** The assets whose TODO rows the actions read again, a list each time */
+let rowsRead = []
 
 const request = () =>
     new Promise((resolve) => {
@@ -85,6 +86,8 @@ const { initDateGroupSelectable } =
     await import("../../altitude/static/js/alpine/components/date-group-selectable.js")
 const { sortOutOfTriage } =
     await import("../../altitude/static/js/alpine/components/sort-out-of-triage.js")
+const { createAfterChange } =
+    await import("../../altitude/static/js/assets/after-change.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
 const { readRecentDestinations } =
@@ -205,7 +208,7 @@ function stateOf(component) {
 beforeEach(() => {
     globalThis.localStorage = keepingStorage()
     requests = []
-    countsReloaded = []
+    rowsRead = []
     show("A", "B", "C", "D")
     setTotal(1234)
     explorer = {}
@@ -881,18 +884,23 @@ test("Selection indicators follow Select all and its Exclusions", async () => {
     ])
 })
 
+const { afterChange } = createAfterChange({
+    removeFromGrid: removeAssetsFromGrid,
+    reloads: notingReloads((name, assetIds) => {
+        if (name === "todoRows") {
+            rowsRead.push(assetIds)
+        }
+    }),
+})
+
 /** The page's asset actions in `view` of the Library, over the stores and the stand-in server */
 function actionsIn(view, repoId = "library") {
     Alpine.store(Const.state.currentView, {
         isTrashBinView: () => view === Const.views.trashbin,
     })
-    Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
     return createAssetActions({
         context: { getRepoId: () => repoId },
-        reloadNav: ({ assetIds }) => countsReloaded.push(assetIds),
-        reloadFolderCounts() {},
-        reloadAlbumCounts() {},
-        reloadLocationCounts() {},
+        afterChange,
     })
 }
 
@@ -908,8 +916,8 @@ async function moveByDialog(actions, assetIds) {
 /**
  * Each action on given assets: the view it is taken in, its call, the server's answer, whether the cells of
  * the assets it took leave the grid, and for a move the folder it is to. The request of a purge and of a
- * restore is its dialog's, whose answer the listener hands to `assetsLeftView`, but for a restore that left
- * some in the Trash (`batch-op-dialog.test.mjs`)
+ * restore is its dialog's, whose answer the listener hands to `afterChange`. A restore that left some in
+ * the Trash is `batch-op-dialog.test.mjs`'s
  */
 const ACTIONS = [
     {
@@ -966,9 +974,9 @@ const ACTIONS = [
     {
         name: "A purge or a restore",
         view: "trashbin",
-        act: async (actions, assetIds) => {
+        act: async (_actions, assetIds) => {
             await request()
-            actions.assetsLeftView(assetIds)
+            afterChange({ assetIds, left: true })
         },
         answer: () => ({}),
         leaves: true,
@@ -1133,7 +1141,7 @@ for (const { name, view, act, answer } of ACTIONS.filter(
 
         await run(["A", "folded"], ["X", "external and folded"])
         assert.deepEqual(painted(), ["X selected", "B", "X selected", "Y"])
-        assert.deepEqual(countsReloaded, [["A", "folded"]])
+        assert.deepEqual(rowsRead, [["A", "folded"]])
         assert.equal(Alpine.store(Const.state.resultsTotal).count, 1233)
 
         // Of External assets alone nothing changes
@@ -1268,7 +1276,7 @@ for (const { way, move, answer, tookOne, tookNone } of MOVES) {
             await moveFrom("view=repository&folderId=winter", refuse),
             LEFT,
         )
-        assert.deepEqual(countsReloaded, [["A", "B"]])
+        assert.deepEqual(rowsRead, [["A", "B"]])
     })
 }
 

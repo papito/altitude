@@ -1,0 +1,157 @@
+import { Alpine } from "../lib/alpine.esm.min.js"
+import { Const } from "../constants.js"
+import { ALL } from "../search-results/row-refresh.js"
+import { isSearchOut, searchAgain } from "../search-results/search.js"
+
+/**
+ * AFTER A CHANGE TO ASSETS
+ *
+ * What the page updates once a write to assets has succeeded: the grid's cells, the Selection, the search on
+ * show, the TODO and Location rows of the cells, and the counts. A caller says what it knows of the change and
+ * nothing of the updates:
+ *
+ * - `assetIds`: the assets the change names, without those its answer names as left where they were
+ * - `search`: the search whose every match the change took (`dialogSubject`)
+ * - neither: the change does not say which assets it touched
+ * - `left`: the assets left the displayed results, or may have
+ * - `stayed`: how many of `assetIds` stayed where they were, where the answer does not say which
+ * - `came`: assets came back to the Library, and the change does not say which
+ * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed
+ *
+ * | The change says                           | The Selection                      | The grid              | Rows read again     |
+ * |-------------------------------------------|------------------------------------|-----------------------|---------------------|
+ * | `assetIds`                                | Those are unpicked (`unpickTaken`) | Stays                 | Theirs              |
+ * | `assetIds`, `left`                        | The same                           | Their cells leave     | Theirs, so none     |
+ * | `assetIds`, `left`, `stayed`              | Those are unpicked                 | Kept where possible   |                     |
+ * | `search`                                  | The all state made over it ends    | Stays                 | Every loaded cell's |
+ * | `search`, `left`, the same search on show | Goes at once                       | The search runs again | None                |
+ * | `search`, `left`, another search on show  |                                    | Kept where possible   |                     |
+ * | Nothing                                   | Stays                              | Stays                 | Every loaded cell's |
+ * | `left`                                    | Goes at once                       | The search runs again | None                |
+ * | `came`, without `left`                    |                                    | Kept where possible   |                     |
+ *
+ * - **Kept where possible.** The grid holds cells of assets that are gone, or lacks some that came, and nothing says
+ *   which. With something selected and no search out, the Selection and the grid stay and every loaded cell's rows are
+ *   read again: a change has no time limit, so the user has selected it since, and a search would clear it. Otherwise
+ *   the search runs again, as for `left` alone: one that is out clears the Selection as it lands anyway.
+ * - **The search runs again** as `searchAgain` has it, and the Selection goes first: until the new results land it
+ *   would stand over the old cells, and a second Batch op could be started from it. No row is read, as the search
+ *   renders every cell anew.
+ * - **The counts** are each asked for once. After `ALBUMS` the album counts alone are, since albums only point at
+ *   assets. After `LOCATIONS` the Location counts and the Triage summary are, with the TODO rows and the Location
+ *   rows: an asset can have joined its first Location or left its last, which the summary counts and a TODO row says.
+ * - **Location rows** are otherwise read only where every loaded cell's rows are: a change that names its assets and
+ *   is no change of Locations leaves their Locations as they were.
+ *
+ * It touches no DOM of its own, so `scripts/test-js/` runs it under Node.
+ */
+
+export const ALBUMS = "albums"
+export const LOCATIONS = "locations"
+
+// Album and Location counts too: recycling drops an asset from its albums and Locations, and a restore puts it back.
+// A sort out of Triage moves an asset from Triage's counts to the sorted Library's, its Sequence cleared. A sort, a
+// move or an add to a Location can also take a Triaged folder or Location into Browse: the folder tree and the
+// Location list then render in full from the answer their count refresh fetched
+const EVERY_COUNT = [
+    "nav",
+    "folders",
+    "albums",
+    "locations",
+    "triage",
+    "sequences",
+    "people",
+]
+const COUNTS_OF = { [ALBUMS]: ["albums"], [LOCATIONS]: ["locations", "triage"] }
+
+const selectedAssets = () => Alpine.store(Const.state.selectedAssets)
+
+/**
+ * What every action leaves of the Selection: the assets it took are no longer picked, with a cell
+ * in the grid or not, and what was picked while it ran stays. After Select all it changes nothing:
+ * the action took an excluded asset alone, or started on picked assets before Select all, and
+ * unpicking those would end it, leaving every loaded cell picked
+ */
+function unpickTaken(assetIds) {
+    if (!selectedAssets().isAll) {
+        selectedAssets().deselect(assetIds)
+    }
+}
+
+const isSelectedSince = () => !selectedAssets().isEmpty && !isSearchOut()
+
+/**
+ * - `removeFromGrid(assetIds)`: takes the assets' cells off the grid
+ * - `reloads`: the request of each count (`nav`, `folders`, `albums`, `locations`, `triage`, `sequences`, `people`), and
+ *   of each kind of row (`todoRows`, `locationRows`), which takes the assets as `ask` of `row-refresh.js` does
+ */
+export function createAfterChange({ removeFromGrid, reloads }) {
+    /** Asks for the counts of `only`, or for every count, then for the `rows`: asset IDs, `ALL`, or null for none */
+    function reload(only, rows) {
+        for (const count of COUNTS_OF[only] ?? EVERY_COUNT) {
+            reloads[count]()
+        }
+
+        if (rows && only !== ALBUMS) {
+            reloads.todoRows(rows)
+            if (only === LOCATIONS || rows === ALL) {
+                reloads.locationRows(rows)
+            }
+        }
+    }
+
+    /** Updates the page after a successful asset write. Returns the search it ran, or null. */
+    function afterChange({
+        assetIds,
+        search,
+        left = false,
+        stayed = 0,
+        came = false,
+        only,
+    } = {}) {
+        let searches
+        let rows = ALL
+
+        if (assetIds) {
+            const isEachNamed = !(left && stayed > 0)
+            if (left && isEachNamed) {
+                removeFromGrid(assetIds)
+            }
+            unpickTaken(assetIds)
+            searches = !isEachNamed && !isSelectedSince()
+            if (isEachNamed) {
+                rows = assetIds
+            }
+        } else if (search) {
+            const isOnShow = Alpine.store(Const.state.searchParams).shows(
+                search,
+            )
+            // The all state made over the search, and no other: the answer can come once its dialog is closed,
+            // and what was selected since, on other results or by hand, stays
+            if (isOnShow && selectedAssets().isAll) {
+                selectedAssets().reset()
+            }
+            searches = left && (isOnShow || !isSelectedSince())
+        } else {
+            searches = left || (came && !isSelectedSince())
+        }
+
+        if (!searches) {
+            reload(only, rows)
+            return null
+        }
+
+        selectedAssets().reset()
+        const searching = searchAgain()
+        reload(only, null)
+        return searching
+    }
+
+    /** Clears the Selection and reloads all counts after the caller replaces the results. */
+    function afterResultsReplaced() {
+        selectedAssets().reset()
+        reload(undefined, null)
+    }
+
+    return { afterChange, afterResultsReplaced }
+}

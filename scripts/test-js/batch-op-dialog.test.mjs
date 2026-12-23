@@ -2,8 +2,8 @@
  * A Batch op's dialog against the page it was asked from: no dialog confirms an op on other assets than
  * the page shows as selected, whatever changes while the server answers (`js/assets/batch-op.js`) or while
  * the dialog is open (`js/common/modal.js`); and what follows an op it confirmed (`js/listeners/`): the
- * message (`js/assets/asset-actions.js`), the Selection, the search run again
- * (`js/search-results/search.js`), the counts, the announcement of a folder a move added and the Recent
+ * message (`js/assets/asset-actions.js`), the Selection, the search run again and the rows read again
+ * (`js/assets/after-change.js`), the announcement of a folder a move added and the Recent
  * destination a move makes (`js/assets/recent-destinations.js`), also where the answer comes once the dialog is
  * closed. The modules are the page's own, the dialogs' lifecycle among them (`js/listeners/dialogs.js`), on
  * stand-ins for the document, for the elements of the modal host, the grid and the explorer, and for the
@@ -14,6 +14,7 @@ import { beforeEach, mock, test } from "node:test"
 import assert from "node:assert/strict"
 import {
     keepingStorage,
+    notingReloads,
     refusingStorage,
     standInForBrowser,
     turn,
@@ -27,7 +28,7 @@ mock.method(performance, "now", () => (clock += 1000))
 let out = []
 /** The dialogs that opened, as the elements `dialogFor` made */
 let opened = []
-/** What the app was told to do, each as its name and its argument */
+/** What the page was asked to reload and the folders announced, each as its name and what it was asked for */
 let done = []
 /** What the user was told, each as its type and its text */
 let said = []
@@ -191,6 +192,8 @@ const { Const } = await import("../../altitude/static/js/constants.js")
 const { context } = await import("../../altitude/static/js/context.js")
 const { createModalStore, getActiveModalHost, closeModal } =
     await import("../../altitude/static/js/common/modal.js")
+const { createAfterChange } =
+    await import("../../altitude/static/js/assets/after-change.js")
 const { createAssetActions } =
     await import("../../altitude/static/js/assets/asset-actions.js")
 const { readRecentDestinations, recordRecentDestination } =
@@ -203,7 +206,7 @@ const { removeAssetsFromGrid } =
     await import("../../altitude/static/js/search-results/cell-removal.js")
 const { createSelectedAssetsStore } =
     await import("../../altitude/static/js/search-results/selection.js")
-const { NONE } =
+const { ALL } =
     await import("../../altitude/static/js/search-results/row-refresh.js")
 const { createSearchParamsStore } =
     await import("../../altitude/static/js/stores/search-params.js")
@@ -222,23 +225,17 @@ const { registerTriageListeners } =
 
 globalThis.ctx = context
 
-const noting = (name) => (detail) => done.push([name, detail])
-const counts = {
-    reloadNav: noting("reloadNav"),
-    reloadFolderCounts: noting("reloadFolderCounts"),
-    reloadAlbumCounts: noting("reloadAlbumCounts"),
-    reloadLocationCounts: noting("reloadLocationCounts"),
-    reloadTriage: noting("reloadTriage"),
-}
+const { afterChange, afterResultsReplaced } = createAfterChange({
+    removeFromGrid: removeAssetsFromGrid,
+    reloads: notingReloads((...asked) => done.push(asked)),
+})
 const app = {
     context,
     dispatch: (name, detail = {}) =>
         document.body.dispatchEvent(new CustomEvent(name, { detail })),
-    assetActions: {
-        ...createAssetActions({ context, ...counts }),
-        refreshCounts: noting("refreshCounts"),
-    },
-    ...counts,
+    afterChange,
+    afterResultsReplaced,
+    assetActions: createAssetActions({ context, afterChange }),
 }
 
 Alpine.store(Const.state.modal, createModalStore())
@@ -593,6 +590,15 @@ const searches = () =>
         .filter(({ url }) => url.startsWith("/htmx/search/"))
         .map(({ url }) => url.split("?")[1])
 
+/** The rows the page was asked to read again, each as its kind and the assets */
+const rowsRead = () => done.filter(([name]) => name.endsWith("Rows"))
+
+/** The rows of every loaded cell, read again */
+const EVERY_ROW = [
+    ["todoRows", ALL],
+    ["locationRows", ALL],
+]
+
 /** Every request out fails, the searches after an op among them */
 const failAll = () => out.forEach(({ end }) => end())
 
@@ -612,7 +618,6 @@ beforeEach(async () => {
         isCapped: false,
         decrement() {},
     })
-    Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
     Alpine.store(Const.state.currentView, {
         isTriageView: () => false,
         isTrashBinView: () => false,
@@ -1080,7 +1085,7 @@ for (const { op, ask, name, left } of confirmations) {
 for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
     const { op, event } = ask
 
-    test(`${op} via ${event} clears the Selection, reruns the search and refreshes all counts without reading TODO rows, even when no assets changed`, async () => {
+    test(`${op} via ${event} clears the Selection and reruns the search without reading rows, even when no assets changed`, async () => {
         const query = "view=triage&folderId=trips&sort=filename0"
         for (const taken of [1231, 0]) {
             at(query)
@@ -1091,27 +1096,13 @@ for (const ask of new Set(confirmations.map(({ ask }) => ask))) {
 
             assert.equal(selection().isEmpty, true)
             assert.equal(selection().excludedCount, 0)
-            assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+            assert.deepEqual(rowsRead(), [])
             assert.deepEqual(searches(), [query])
             done = []
             failAll()
         }
     })
 }
-
-test("After an operation, the displayed search runs again even if a newer search failed", async () => {
-    const query = "view=repository&folderId=trips&triaged=true"
-    at(query)
-    // A folder another account has deleted, say: asked for again, it would fail again and leave the old results
-    searchParams().merge({ folderId: "gone" })
-
-    await openWhole(batchOps.recycle)
-    await answer(submit(), { header })
-    assert.deepEqual(searches(), [query])
-
-    // What the user does next starts from what they see
-    assert.equal(searchParams().folderId, "trips")
-})
 
 test("When the last displayed asset leaves the grid, the displayed search runs again even if a newer search failed", () => {
     const query = "view=repository&folderId=trips"
@@ -1154,11 +1145,11 @@ test("An operation clears its Selection and reruns the search whether its dialog
         assert.equal(isOpen(), false)
         assert.equal(selection().isEmpty, true)
         assert.deepEqual(searches(), ["view=repository"])
-        assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+        assert.deepEqual(rowsRead(), [])
     }
 })
 
-test("A late operation response preserves the newer grid and selection and reloads their TODO rows", async () => {
+test("A late operation response preserves the newer grid and selection and reloads their rows", async () => {
     for (const select of [
         () => selection().select("A"),
         () => selection().selectAll(),
@@ -1176,36 +1167,11 @@ test("A late operation response preserves the newer grid and selection and reloa
 
         assert.equal(selection().label, label)
         assert.deepEqual(searches(), [])
-        assert.deepEqual(done, [["refreshCounts", undefined]])
+        assert.deepEqual(rowsRead(), EVERY_ROW)
         assert.deepEqual(said, [
             ["success", "1234 assets moved to Trash"],
         ])
     }
-})
-
-test("A late operation response refreshes newer results with no selection even while another search is pending", async () => {
-    await openWhole(batchOps.recycle)
-    const request = submit()
-    closeModal()
-    at("view=repository&folderId=trips")
-    await answer(request, { header })
-    assert.deepEqual(searches(), ["view=repository&folderId=trips"])
-
-    failAll()
-    at("view=repository")
-    await openWhole(batchOps.recycle)
-    const second = submit()
-    closeModal()
-    at("view=repository&folderId=trips")
-    selection().select("A")
-    // Its landing clears what is picked anyway, and it may have read the assets before the op took them
-    searchParams().merge({ folderId: "summer" })
-    elements.content.classList.add("htmx-request")
-    done = []
-    await answer(second, { header })
-    assert.deepEqual(searches(), ["view=repository&folderId=summer"])
-    assert.equal(searchParams().folderId, "summer")
-    assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
 })
 
 test("The Move to folder dialog opens for the current selection and closes if it changes", async () => {
@@ -1634,11 +1600,8 @@ test("A move of picked assets reports its count once and deselects only those pi
         if (taken > 1) {
             assert.ok(message.includes(`${taken} assets`), message)
         }
-        // The counts with no search beside them, so the assets are named
-        assert.deepEqual(
-            done.find(([name]) => name === "reloadNav"),
-            ["reloadNav", { assetIds: ["A", "B"] }],
-        )
+        // No Location changed, so the TODO rows alone
+        assert.deepEqual(rowsRead(), [["todoRows", ["A", "B"]]])
     }
 })
 
@@ -1675,28 +1638,7 @@ test("A move keeps skipped External assets picked and visible and updates only t
             'Asset moved to folder "Summer"; 2 assets are in External folders and cannot be moved',
         ],
     ])
-    assert.deepEqual(
-        done.find(([name]) => name === "reloadNav"),
-        ["reloadNav", { assetIds: ["A", "folded"] }],
-    )
-})
-
-test("A late move response preserves the newer search results and their selection", async () => {
-    await openWhole(batchOps.move, {
-        event: events.batchMoveToFolderRequested,
-    })
-    const request = submit()
-    closeModal()
-    at("view=repository&folderId=trips")
-    selection().select("A")
-    await answer(request, toSummer(1234))
-
-    assert.deepEqual(selection().toArray(), ["A"])
-    assert.deepEqual(searches(), [])
-    assert.deepEqual(done, [["refreshCounts", undefined]])
-    assert.deepEqual(said, [
-        ["success", '1234 assets moved to folder "Summer"'],
-    ])
+    assert.deepEqual(rowsRead(), [["todoRows", ["A", "folded"]]])
 })
 
 /** The folders a move to Lisbon is said to have adopted */
@@ -2078,11 +2020,7 @@ for (const { op, event, two } of onPicked) {
             assert.equal(selection().isAll, isAll)
             assert.deepEqual(searches(), [])
             assert.deepEqual(said, [["success", two]])
-            // The counts with no search beside them, so the assets are named
-            assert.deepEqual(
-                done.find(([name]) => name === "reloadLocationCounts"),
-                ["reloadLocationCounts", { assetIds: ["A", "B"] }],
-            )
+            assert.deepEqual(rowsRead(), [["todoRows", ["A", "B"]]])
         }
     })
 
@@ -2101,10 +2039,7 @@ for (const { op, event, two } of onPicked) {
             said.map(([type]) => type),
             ["success"],
         )
-        assert.deepEqual(
-            done.find(([name]) => name === "reloadLocationCounts"),
-            ["reloadLocationCounts", { assetIds: ["A", "B"] }],
-        )
+        assert.deepEqual(rowsRead(), [["todoRows", ["A", "B"]]])
         assert.deepEqual(searches(), [])
     })
 
@@ -2168,34 +2103,8 @@ test("A partial restore clears the picked assets and reruns the search when the 
             assert.equal(selection().isEmpty, true)
             assert.deepEqual(searches(), ["view=trashbin"])
             assert.deepEqual(said, [["warning", message]])
-            // The search renders every cell anew, so no TODO row is read beside it
-            assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
+            assert.deepEqual(rowsRead(), [])
         }
-    }
-})
-
-test("A late restore preserves the current grid and newer picks, even in the same results, and refreshes only the counts", async () => {
-    for (const select of [
-        () => selection().select("C"),
-        () => selection().selectAll(),
-        () => {
-            at("view=repository")
-            selection().select("C")
-        },
-    ]) {
-        done = []
-        await openOnPicked(events.batchAssetsRestored)
-        const request = submit()
-        closeModal()
-        select()
-        // Picked beside A and B on the same results, C alone is left
-        const { isAll } = selection()
-        await answer(request, { header: { taken: 1, duplicates: 1 } })
-
-        assert.equal(selection().isAll, isAll)
-        assert.deepEqual(selection().toArray(), isAll ? [] : ["C"])
-        assert.deepEqual(searches(), [])
-        assert.deepEqual(done, [["refreshCounts", undefined]])
     }
 })
 
@@ -2302,30 +2211,40 @@ test("Purging Trash clears the selection and removes its results from the page",
     }
 })
 
-test("A folder delete and Empty Trash refresh every count", () => {
-    for (const [event, detail] of [
-        [events.folderDeleted, { id: "trips" }],
-        [events.trashPurged],
+test("A folder delete and Empty Trash refresh every count, and a folder delete every loaded cell's rows", () => {
+    const counts = [
+        "nav",
+        "folders",
+        "albums",
+        "locations",
+        "triage",
+        "sequences",
+        "people",
+    ].map((count) => [count])
+
+    for (const [event, detail, rows] of [
+        [events.folderDeleted, { id: "trips" }, EVERY_ROW],
+        [events.trashPurged, undefined, []],
     ]) {
         done = []
         app.dispatch(event, detail)
-        assert.deepEqual(done, [["refreshCounts", undefined]], event)
+        assert.deepEqual(done, [...counts, ...rows], event)
     }
 })
 
-for (const { event, count, reloads, added } of [
+for (const { event, rows, added } of [
     {
         event: events.batchAddToAlbumRequested,
-        count: "reloadAlbumCounts",
-        // An album membership changes no TODO row
-        reloads: () => undefined,
+        // An album membership changes no row
+        rows: () => [],
         added: (what) => `${what} added to album "Lisbon"`,
     },
     {
         event: events.batchAddToLocationRequested,
-        count: "reloadLocationCounts",
-        // Over a whole search none is named, where an empty list would read no row
-        reloads: (assetIds) => ({ assetIds }),
+        rows: (assetIds) => [
+            ["todoRows", assetIds],
+            ["locationRows", assetIds],
+        ],
         added: (what) => `${what} added to Location "Lisbon"`,
     },
 ]) {
@@ -2350,7 +2269,8 @@ for (const { event, count, reloads, added } of [
         await answer(whole, { header: { added: 1231 } })
         assert.equal(selection().isEmpty, true)
         assert.deepEqual(said, [["success", added("1231 assets")]])
-        assert.deepEqual(done, [[count, reloads(undefined)]])
+        // Over a whole search no asset is named
+        assert.deepEqual(rowsRead(), rows(ALL))
         assert.deepEqual(searches(), [])
 
         selection().selectAll()
@@ -2382,7 +2302,7 @@ for (const { event, count, reloads, added } of [
         await answer(request, { header: { added: 2 } })
         assert.deepEqual(selection().toArray(), ["C"])
         assert.deepEqual(said, [["success", added("2 assets")]])
-        assert.deepEqual(done, [[count, reloads(["A", "B"])]])
+        assert.deepEqual(rowsRead(), rows(["A", "B"]))
 
         const late = await openAdd()
         closeModal()

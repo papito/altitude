@@ -133,8 +133,6 @@ const app = {
         "addAssetsToLocation",
         "removeAssetsFromLocation",
     ),
-    // What the Triage listeners reload once an action announces `peopleChanged`
-    ...noting("reloadTriage"),
 }
 
 registerAssetListeners(app)
@@ -671,15 +669,7 @@ test("Picked-asset actions report the outcome and include a count when the serve
         "albumName-best": { textContent: "Best" },
         "locationName-lisbon": { textContent: "Lisbon" },
     }
-    const nothing = () => {}
-    const actions = createAssetActions({
-        context,
-        reloadNav: nothing,
-        reloadFolderCounts: nothing,
-        reloadAlbumCounts: nothing,
-        reloadLocationCounts: nothing,
-    })
-    Alpine.store(Const.state.sequencesToCurate, { refresh: nothing })
+    const actions = createAssetActions({ context, afterChange() {} })
     const types = () => said.map(([type]) => type)
 
     for (const [act, given, answered, name] of [
@@ -794,16 +784,7 @@ test("Picked-asset actions report the outcome and include a count when the serve
 })
 
 test("Move reports the server's count and warns when nothing moved", () => {
-    const { assetsMoved } = createAssetActions({
-        context,
-        ...noting(
-            "reloadNav",
-            "reloadFolderCounts",
-            "reloadAlbumCounts",
-            "reloadLocationCounts",
-        ),
-    })
-    Alpine.store(Const.state.sequencesToCurate, { refresh() {} })
+    const { assetsMoved } = createAssetActions({ context, afterChange() {} })
     const moved = {
         assetIds: ["A", "B", "C"],
         folderPath: ["root", "summer"],
@@ -827,26 +808,12 @@ test("Move reports the server's count and warns when nothing moved", () => {
     for (const [, message] of said.slice(0, 3)) {
         assert.ok(message.includes(`"${name}"`))
     }
-
-    // Every count reloads after each, naming all that were picked, as any of them may have changed
-    assert.deepEqual(
-        done.filter(([action]) => action === "reloadNav"),
-        Array(4).fill(["reloadNav", { assetIds: moved.assetIds }]),
-    )
-    for (const action of ["FolderCounts", "AlbumCounts", "LocationCounts"]) {
-        const reloads = done.filter(([name]) => name === `reload${action}`)
-        assert.equal(reloads.length, 4)
-    }
 })
 
 test("An add with no additions explains whether the album already held the assets or was just created empty", () => {
-    const nothing = () => {}
     const { assetsAddedToAlbum } = createAssetActions({
         context,
-        reloadNav: nothing,
-        reloadFolderCounts: nothing,
-        reloadAlbumCounts: nothing,
-        reloadLocationCounts: nothing,
+        afterChange() {},
     })
 
     for (const [added, created] of [

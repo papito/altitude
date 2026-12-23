@@ -61,9 +61,10 @@ Four of these are easy to get wrong:
 
 ### The nav, the counts and the other pages
 
-- **After a change that moves assets between folders or views call `refreshCounts`** (`js/assets/asset-actions.js`),
-  never the reload of one list. It reloads every count, and the folder tree and the Location list render in full where
-  more than a count changed. Give it the `assetIds` that changed, or `NONE` beside a new search (**Nav refresh**).
+- **After a change to assets call `afterChange`** (`js/assets/after-change.js`), never the reload of one list. Say what
+  changed: the `assetIds` or the `search` where the change names them, and whether the assets `left` the results. It
+  updates the grid and the Selection and reloads every count, and the folder tree and the Location list render in full
+  where more than a count changed (**Nav refresh**).
 - **Follow up what the answer names, not what was asked.** The server leaves out what it could not take, and those
   assets keep their cells and stay picked (**After an action on assets**).
 - **Render an element that a swap must keep in the answer too, with its ID and `hx-preserve`.** It may be empty there.
@@ -107,23 +108,25 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 
 ## Nav refresh
 
-Pass the current view from the search parameters store to `FrontendApp.reloadNav()`. The nav's counts can
-change alongside the Triage summary and TODO rows, so the reload also calls `reloadTriage`.
-[Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover those updates.
+`reloadNav` (`js/common/navigation.js`) reads the nav again, with the current view from the search parameters
+store. `afterChange` asks for it beside the other counts.
 
 **What a reload keeps.** Preserve the quick search form, the Library menu's host and `#searchPanel` by ID.
 htmx moves the live elements into the response's placeholders, keeping listeners and draft input. It uses
 `Element.moveBefore` where available to keep an open popover open. The `insertBefore` fallback closes it.
 
-**The counts.** Use `refreshCounts` after asset mutations, Curation and changes to External folders. The
-folder tree refreshes even while another tab is active, because the grid reads folder paths from it. Album
-and Location counts refresh only while their tabs are active. The same call refreshes the Sequences to curate
-and announces `peopleChanged`. Pass the affected `assetIds` to limit the TODO refresh.
+**The counts.** Call `afterChange` after asset mutations, Curation and changes to External folders. It asks
+once for each count: the nav, the folder tree, the albums, the Locations, the Triage summary, the Sequences
+to curate, and the People tab by `peopleChanged`. The folder tree refreshes even while another tab is active,
+because the grid reads folder paths from it. Album and Location counts refresh only while their tabs are
+active. [Triage summary](results.md#triage-summary) and [TODO row](results.md#todo-row) cover Triage's part.
 
-Album membership changes only need album counts. Location membership changes also need Triage's counts.
-Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles the folder's assets, so
-it calls `refreshCounts` before that reload. For a move that creates a folder, let `folderAdded` handle the
-tree reload.
+A caller says `only: ALBUMS` for a change of album memberships, which needs the album counts alone, and
+`only: LOCATIONS` for one of Location memberships, which also needs Triage's counts. A list that has to be
+built again is reloaded after `afterChange`, whose count read then stands down. Changes to the folder
+hierarchy use `reloadFolderTree`. Deleting a folder recycles the folder's assets, so it calls `afterChange()`
+before that reload, as a deleted Location calls `afterChange({ only: LOCATIONS })` before its list's. For a
+move that creates a folder, let `folderAdded` handle the tree reload.
 [What follows](batch-ops.md#what-follows) describes the event order.
 
 ### After an action on assets
@@ -133,9 +136,9 @@ ID, and owns the words in which every operation is reported. A drop and a button
 `app.assetActions`. An operation on a whole search, and the purge and restore that a dialog sends, are followed up by
 the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.md`).
 
-- **Assets that left the view end in `assetsLeftView`**: a recycle, a purge, a sort out of Triage, and a restore that
-  left none behind. Their cells leave the grid, they are no longer picked, and every count reloads. A new action of the
-  kind ends there too.
+- **Assets that left the view end in `afterChange({ assetIds, left: true })`**: a recycle, a purge, a sort out of
+  Triage, and a restore that left none behind. Their cells leave the grid, they are no longer picked, and every count
+  reloads. A new action of the kind ends there too.
 - **A move ends in `assetsMoved`**, by a drop and by the Move to folder dialog alike. Whether the cells leave is decided
   once the answer is in, by the folder of the results on show (`shownParams()`), never by what was on show as the move
   began: it has no time limit, and other results can have landed. The cells leave in the Trash, and in the results of a

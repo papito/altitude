@@ -16,7 +16,7 @@ import { TRIAGE_TODOS_FIELD } from "./metadata-fields.js"
 
 /**
  * Reads the TODO rows of `assetIds` (any iterable) again; with none given, those of every loaded
- * cell, and with `NONE`, or an empty list, none (`row-refresh.js`). A change asks after its own
+ * cell, and with an empty list none (`row-refresh.js`). A change asks after its own
  * write has answered, so the read sees it; one that touched no loaded cell asks for nothing.
  */
 export const reloadTriageTodos = createRowReload({
