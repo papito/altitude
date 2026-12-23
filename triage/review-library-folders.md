@@ -340,13 +340,12 @@ refreshes and the External follower's polling in `folder-tree.js`.
 ### LF-6 — After the folder on show is deleted, the grid keeps its recycled assets as live cells
 
 - **Severity**: Low. **Confidence**: high. **Confirmed by running the app** (headless Chrome, then the drop's request).
-- **Where**: `altitude/static/js/listeners/folders.js:71-86`; the consequence through
+- **Where**: `altitude/static/js/listeners/folders.js` (`folderDeleted`); the consequence through
   `altitude/src/altitude/core/routes/api/AssetController.scala:18-35` and
   `altitude/src/altitude/core/service/LibraryService.scala:517` (`isRecycled = None` takes assets out of the Trash).
 - **Problem**: `docs/ui/explorer.md` says a folder's delete "leaves the results on show", and it does: the listener
-  reloads the nav and the tree and nothing else. The cells then show assets that are in the Trash, and nothing says so.
-  The same listener leaves the album, Location and People counts and the Sequences to curate as they were;
-  `triage/bugs.md` records that for the Locations alone.
+  refreshes the counts and the cells' rows and leaves the cells. They then show assets that are in the Trash, and
+  nothing says so.
 - **Failure scenario**: open folder "Viewed" (2 assets), delete it from its menu. The snackbar says "Folder "Viewed"
   deleted", the row is gone, and the grid still shows both cells. Drag one onto another folder: the request the drop
   sends, `PUT /api/asset/.../move`, answered `{"restored":["bb5c…"],"moved":1,…}`, and the asset is live again in that
@@ -354,8 +353,7 @@ refreshes and the External follower's polling in `folder-tree.js`.
 - **Impact**: confusing rather than harmful: nothing is lost, but the page shows deleted assets as present and lets
   the user partly undo the delete without meaning to.
 - **Recommendation**: after a folder delete, run the search on show again where its folder is the deleted one or one
-  below it (the tree before the reload says so), and call `refreshCounts` in place of the two reloads, which also
-  closes the triage note.
+  below it (the tree before the reload says so).
 - **Effort**: S.
 
 ### LF-7 — The Delete folder dialog does not say how much it deletes, and a refusal speaks of "selected assets"
@@ -443,8 +441,8 @@ All Low, each **confirmed by running the app** unless marked.
 - No controller test deletes a folder twice, or sends the folder move a malformed ID.
 - No test deletes a folder as an account that holds Recycle without Curate, over triaged assets in it or in a Triaged
   folder below it, nor checks what the refusal says (LF-7).
-- On the client, `folder-menu.test.mjs` covers the menu and expansion; nothing covers what follows `folderDeleted`
-  (LF-6) or that every row's opening control is focusable (LF-5).
+- On the client, `folder-menu.test.mjs` covers the menu and expansion; nothing covers what `folderDeleted` leaves of
+  the results on show (LF-6) or that every row's opening control is focusable (LF-5).
 - The folder JSON has no test with a few thousand folders that would notice a regression in its size or time.
 
 ## 6. Recommended priorities
@@ -453,7 +451,7 @@ All Low, each **confirmed by running the app** unless marked.
    make a healthy SQLite instance unresponsive in ordinary use.
 2. **LF-4** and **LF-3**: two small name fixes, each with the test above as its red test.
 3. **LF-2**: a depth limit in the three writers.
-4. **LF-6** with the triage note on Location counts: one listener change.
+4. **LF-6**: one listener change.
 5. **LF-5**: a focusable name and a "Move to…" menu item, then the lazy rows of the explorer if Libraries with
    thousands of folders are expected.
 6. LF-7 and LF-8 as they are touched.

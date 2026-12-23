@@ -11,17 +11,23 @@ const searchParams = () => Alpine.store(Const.state.searchParams)
 
 /**
  * A Batch op on the Selection, from whatever started it: a button, an item of the Move to menu or a drop
- * of one selected thumbnail. Picked assets are named by their IDs and go to `onPicked`, which acts on them
- * with no confirmation, but for two cases: a move or an add whose target is still to be chosen asks for the
- * dialog it is chosen in (`requestPickedAssetsDialog`), and a purge and a restore ask for the op's dialog on
- * them (`requestPickedBatchOpDialog`). After Select all there are no IDs to name, so the server is asked to
- * confirm the op on everything the results hold instead (`requestBatchOpDialog`, which says what `targetId`
- * is), and nothing changes until its dialog is submitted.
+ * of one thumbnail, which names its asset (`droppedId`). A dropped asset that is not in the Selection,
+ * excluded or not selected, goes to `onPicked` alone, with no dialog. Picked assets are named by their IDs
+ * and go to `onPicked`, which acts on them with no confirmation, but for two cases: a move or an add whose
+ * target is still to be chosen asks for the dialog it is chosen in (`requestPickedAssetsDialog`), and a purge
+ * and a restore ask for the op's dialog on them (`requestPickedBatchOpDialog`). After Select all there are
+ * no IDs to name, so the server is asked to confirm the op on everything the results hold instead
+ * (`requestBatchOpDialog`, which says what `targetId` is), and nothing changes until its dialog is submitted.
  *
  * A move and a recycle leave External assets. Where the page can tell that the Selection holds no other, it says so and asks for
  * nothing. Where it cannot, the dialog says it, or the answer of the action.
  */
-export function startBatchOp({ op, targetId, onPicked }) {
+export function startBatchOp({ op, targetId, onPicked, droppedId }) {
+    if (droppedId && !selectedAssets().contains(droppedId)) {
+        onPicked([droppedId])
+        return
+    }
+
     const externalAlone = LEAVES_EXTERNAL.includes(op) && onlyExternal()
 
     if (externalAlone) {

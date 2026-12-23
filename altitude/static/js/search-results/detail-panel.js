@@ -17,6 +17,7 @@ import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { http } from "../http/client.js"
 import { mapBox } from "../edit/geometry.js"
+import { removeAssetsFromGrid } from "./cell-removal.js"
 import { createFaceCorrections } from "./face-corrections.js"
 import {
     createFaceHighlights,
@@ -36,7 +37,7 @@ const CONTENT_ID = "detailPanelContent"
 const PEOPLE_ID = "detailPanelPeople"
 const DIVIDER_ID = "detailPanelDivider"
 
-export function createDetailPanel({ context, assetActions, detailUrl }) {
+export function createDetailPanel({ context, detailUrl }) {
     // The remembered settings but the dock's, which the dock keeps
     const state = rememberedState()
 
@@ -462,7 +463,7 @@ export function createDetailPanel({ context, assetActions, detailUrl }) {
         }
 
         if (left) {
-            assetActions.removeAssetsFromGrid([left.assetId])
+            removeAssetsFromGrid([left.assetId])
         }
 
         // The search drops the viewed Person, or puts their destination in their place, and keeps

@@ -35,8 +35,8 @@ export function mergeSuggestions() {
             document.body.addEventListener(
                 Const.events.peopleChanged,
                 ({ detail }) => {
-                    // Asset changes announce this too, always with an `assetIds` key
-                    if (!detail || !("assetIds" in detail)) {
+                    // A change to assets announces this too, with `countsOnly`: it changes no suggestion
+                    if (!detail?.countsOnly) {
                         this.load()
                     }
                 },

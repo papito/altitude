@@ -14,8 +14,8 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
   `hx-get`. Its requests go through `openWhileOnShow`, so that no dialog confirms an op on other assets than the page
   shows as selected (**What keeps a dialog true to the page**).
 - **Start an op on the Selection with `startBatchOp`**, from a button, a menu item or a drop alike. After Select all
-  there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. Only the sort and Curate
-  Selected decide for themselves.
+  there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. A drop passes its asset as
+  `droppedId`, and one that is not in the Selection goes alone. Only the sort and Curate Selected decide for themselves.
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
   target.** A purge and a restore ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens
@@ -214,8 +214,9 @@ each is in **Albums tab** and **Locations tab** (`docs/ui/explorer.md`), and the
   its tag.
 - A field error answers the form again over the same search, with the number counted anew.
 - `hx-sync="drop"` and `hx-disable` are on the form over a search alone.
-- What an add leaves of the Selection is `unselectAdded`'s. One of picked assets unpicks those. One over a search ends
-  the all state it was made in, and leaves what was selected since, on other results or by hand.
+- What an add leaves of the Selection is `afterChange`'s (`js/assets/after-change.js`). One of picked assets unpicks
+  those. One over a search ends the all state it was made in, and leaves what was selected since, on other results or
+  by hand.
 
 ## Sort dialog
 
@@ -234,22 +235,15 @@ One listener of `js/listeners/assets.js` ends every op the shared dialog confirm
 dialog. Both report the server's numbers, which can differ from the one stated, in the words of the same action on
 picked assets. None taken, or any left behind, is a warning.
 
-| The op was of | The Selection | The grid |
-|---|---|---|
-| Picked assets that left the view (`assetsLeftView`) | Those are unpicked, and what was picked since stays | Their cells leave, with no search |
-| Picked assets moved, by a drop or the dialog (`assetsMoved`) | The same, and the External ones stay picked | Their cells leave the results of a folder that is not on the `folderPath`, and stay in any other |
-| Picked assets, by a restore that left some in the Trash | Those are unpicked | The search runs again: the answer does not say which stayed |
-| A whole search (`wholeResultsTaken`) | Goes at once | The search runs again (`searchAgain`) |
+Both then pass `afterChange` (`js/assets/after-change.js`) the op's subject from the detail, the `assetIds` or the
+`search`, marked as `left`, and the number that a restore left in the Trash as `stayed`. A move of picked assets goes
+through `assetsMoved`, as it does after a drop, and that function says whether they left. The module's head comment has
+what follows each: the cells, the Selection, the search and the counts.
 
-- **The Selection goes before the new results land.** Until then it would say that everything is selected, over the old
-  cells, and a second op could be started from it.
-- **What was selected since stays**, with its grid, and only the counts reload. After an op on a whole search that is
-  what is selected on other results, and after such a restore anything selected. With a search out, whose results clear
-  it anyway, all of it follows as usual.
 - **The External assets a move by the dialog left are told by their cells** (`isExternalAsset`), since its answer has
   only their number. A drop's answer names them (**Nav refresh**, `docs/ui/pages.md`).
-- **Every move is followed up by `assetsMoved` or `wholeResultsTaken`**, a new way to move too. They keep the folder as
-  a Recent destination, once the move is done and where it took any asset.
+- **Every move is followed up by `assetsMoved` or the listener's `followUp`**, a new way to move too. They keep the
+  folder as a Recent destination, once the move is done and where it took any asset.
 - **A folder the move made** has no ID before the answer, so `folderPath` ends at its parent. The listener puts the ID
   at its end before anything reads it. It announces the folder by `folderAdded`, as the explorer's Add folder does, and
   last: the count refresh of the move stands down for that reload of the tree, which is then rendered once.

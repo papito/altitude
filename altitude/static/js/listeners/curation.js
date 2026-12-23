@@ -4,10 +4,10 @@ import { isModalActiveOrOpening } from "../common/modal.js"
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
+import { removeAssetsFromGrid } from "../search-results/cell-removal.js"
 import { assetIdOf, cellsOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
-import { NONE } from "../search-results/row-refresh.js"
-import { runSearch } from "../search-results/search.js"
+import { searchAgain } from "../search-results/search.js"
 
 const CURATE_PARAM = "curate"
 
@@ -184,18 +184,15 @@ export function registerCurationListeners(app) {
     )
 
     document.body.addEventListener(Const.events.curationChanged, () => {
-        app.assetActions.refreshCounts()
+        app.afterChange()
     })
 
     /**
      * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
-     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped. No
-     * row is read again (`NONE`): the search renders every cell anew, and the cells still on screen until it lands are the
-     * outgoing grid's.
+     * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
-        runSearch()
-        app.assetActions.refreshCounts({ assetIds: NONE })
+        app.afterChange({ left: true })
     })
 
     /**
@@ -220,18 +217,16 @@ export function registerCurationListeners(app) {
 
         let searching = null
         if (searchesAgain) {
-            searching = runSearch()
-            // The search renders every cell anew, so no row is read again
-            app.assetActions.refreshCounts({ assetIds: NONE })
+            searching = app.afterChange({ left: true })
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||
                 recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
                 !context.holds(Const.permission.curateAll)
             if (cellsCannotTell) {
-                searching = runSearch()
+                searching = searchAgain()
             } else {
-                app.assetActions.removeAssetsFromGrid(recycledIds)
+                removeAssetsFromGrid(recycledIds)
                 removeCurateButtons(clearedSequenceIds)
             }
         }
