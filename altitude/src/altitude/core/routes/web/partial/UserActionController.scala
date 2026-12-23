@@ -317,15 +317,13 @@ class UserActionController extends BaseController:
       val accountId = accountIdOf(json)
       val password = fieldText(json, Api.Field.User.PASSWORD)
       val account = users.getById(accountId)
-      try
+      // The dialog's one field shows every reason
+      submitting(errors => htmx.html.set_password_dialog(account, errors.values.mkString(" "))) {
         users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
         val answer = dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
         if accountId == admin.persistedId then answer.copy(cookies = OwnPasswordController.renewedSession(accountId))
         else answer
-      catch
-        case ex: ValidationException =>
-          dialogFormValidationResponse(
-            htmx.html.set_password_dialog(account, ex.errors.getOrElse(FieldConst.User.PASSWORD, ex.message)))
+      }
     }
 
   @requireLogin()
@@ -379,20 +377,18 @@ class UserActionController extends BaseController:
    * are refused here before the service, and come back beside every other error the rules give (`UserService.fieldErrors`).
    */
   private def submitted(form: AccountForm, ceiling: Ceiling)(write: => Response[String]): Response[String] =
-    def again(errors: Map[String, String]): Response[String] =
-      val fieldErrors = errors.map((key, error) => FIELD_OF_ERROR.getOrElse(key, key) -> error)
-      logger.debug(s"Account form refused: ${fieldErrors.keys.mkString(", ")}")
-      dialogFormValidationResponse(htmx.html.account_form(form, ceiling, fieldErrors))
+    submitting(htmx.html.account_form(form, ceiling, _), fieldOf = FIELD_OF_ERROR) {
+      val adding = form.accountId.isEmpty
+      val formErrors =
+        Option.when(form.accountType.isEmpty)(Api.Field.User.ACCOUNT_TYPE -> C.Msg.Err.ACCOUNT_TYPE_REQUIRED).toMap ++
+          Option.when(adding && form.password != form.passwordRepeat)(
+            Api.Field.User.PASSWORD2 -> C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
 
-    val adding = form.accountId.isEmpty
-    val formErrors =
-      Option.when(form.accountType.isEmpty)(Api.Field.User.ACCOUNT_TYPE -> C.Msg.Err.ACCOUNT_TYPE_REQUIRED).toMap ++
-        Option.when(adding && form.password != form.passwordRepeat)(Api.Field.User.PASSWORD2 -> C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
-
-    if formErrors.nonEmpty then
-      again(users.fieldErrors(form.toUser, form.grants, Option.when(adding)(form.password)) ++ formErrors)
-    else
-      try write
-      catch case ex: ValidationException if ex.errors.nonEmpty => again(ex.errors.toMap)
+      if formErrors.nonEmpty then
+        val refused = ValidationException()
+        refused.errors ++= users.fieldErrors(form.toUser, form.grants, Option.when(adding)(form.password)) ++ formErrors
+        throw refused
+      write
+    }
 
   initialize()

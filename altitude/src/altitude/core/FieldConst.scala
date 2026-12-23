@@ -41,8 +41,9 @@ object FieldConst:
     val CREATED_BY_ACCOUNT_ID = "created_by_account_id"
     val LAST_LOGIN_AT = "last_login_at"
     val SHORTCUTS = "shortcuts"
-    // Error keys of the account rules for what has no column: the password and the grants
+    // Error keys of the account rules for what has no column: the password, the current one given to change it, and the grants
     val PASSWORD = "password"
+    val CURRENT_PASSWORD = "current_password"
     val GRANTS = "grants"
     // The error key of an Admin's edit of an account changed since its form was opened
     val OPENED_STATE = "opened_state"
