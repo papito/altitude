@@ -1749,6 +1749,23 @@ all results (in new tab)" in Triage.
 **Selection count**, after Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
+### Background tasks
+
+| Where | Text |
+|---|---|
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}" or "Purging assets" |
+| Upload with no name | "Importing files" |
+| Progress in the footer | "{n}%" with a total, "{n} found" for a scan or "{n} processed" for another task without a total |
+| Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
+| Stalled task in the footer | "No recent updates" |
+| Stalled task in the panel | "No recent updates · {n} of {total}", "No recent updates · {n} found" or "No recent updates · {n} processed" |
+| Failed task in the panel | "Failed · {n} of {total}", "Failed · {n} found" or "Failed · {n} processed" |
+| Other tasks in the footer | "+{n} more" |
+| Failed tasks in the footer, beside a task under way | An error icon and "{n}", with the tooltip "1 task failed" or "{n} tasks failed" |
+| Outcome in the footer | "All done", "Scanned {name}", "1 task failed" or "{n} tasks failed" |
+| Footer with the panel open and nothing to show | "Background tasks" |
+| Panel | "Background tasks" as the title and "No background tasks" when empty |
+
 ### Advanced search panel
 
 **In a People or Locations field:** "No matches" where nothing matches what was typed, "No options available." where there is

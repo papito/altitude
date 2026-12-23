@@ -84,6 +84,9 @@
     --list-indent: var(--space-7);
 
     --footer-height: 2.75rem;
+    --background-tasks-line-width: 24rem;
+    --background-tasks-bar-width: 5rem;
+    --background-tasks-panel-width: 27rem;
     /* The explorer's share of the main page along its Dock side's axis, and the least the explorer and the results may
        be squeezed to; the script reads the minimums in px (registered lengths, below) to bound the divider */
     --explorer-share: 25%;
@@ -380,7 +383,7 @@ kbd {
     display: contents;
 }
 
-.action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
+.action-button, .toggle-group button, .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
     transition-timing-function: ease-out;
@@ -2205,7 +2208,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding-left: 0;
 }
 
-#popoverDialog .close-modal {
+:is(#popoverDialog, #backgroundTasksPanel) .close-modal {
     font-size: var(--font-size-large);
     color: hsl(from currentColor h s l / 0.6);
 }

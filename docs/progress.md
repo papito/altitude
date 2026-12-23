@@ -1,10 +1,11 @@
 # Progress: Background tasks and their feed
 
 How the server learns how far along its long-running work is, and tells every open page: the reports, the actor that
-keeps them, and the progress feed. Read it before you report the progress of a new process, add a class or a phase, or
-change the actor, its times or the feed's message. The import status feed, which swaps HTML into the Import page, is
-another feed (**Import history and the status feed**, `docs/import.md`). The words used here (Background task, Import,
-Library, Permission) are in [CONTEXT.md](../CONTEXT.md).
+keeps them, the progress feed, and what the main page's footer shows of it. Read it before you report the progress of a
+new process, add a class or a phase, or change the actor, its times, the feed's message or the footer's line and panel.
+The import status feed, which swaps HTML into the Import page, is another feed (**Import history and the status feed**,
+`docs/import.md`). The words used here (Background task, Import, Library, Permission) are in
+[CONTEXT.md](../CONTEXT.md).
 
 ## Do
 
@@ -37,6 +38,8 @@ The actor and the feed:
   has, a missed message loses nothing, and a reconnect is just a connect.
 - **The feed carries no words.** The words for a class, a phase and a state are the UI's. A label is a user's text,
   which the UI escapes.
+- **The page draws what the feed says, and no more.** It adds up no progress and asks the server for nothing
+  (**On the page**).
 
 ## How a process reports
 
@@ -48,6 +51,7 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
 - **The scope** is a Library or the server (`TaskScope`). It decides whose pages are told (**Who sees what**).
 - **A new class or phase** is a case of `TaskClass` or `TaskPhase`. Its `apiValue` is its name in the feed, and a
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
+  The page needs a class's icon and a phase's words in `js/stores/background-tasks.js`.
 
 An Import is reported by a listener, and every other process through a handle: a scan through its own (**A scan**),
 and a purge or a refresh through its queue's tally (**A tally**, **A purge**, **A refresh**).
@@ -293,3 +297,32 @@ and the actor filters each message by it:
 - A task that the account does not see is in none of its sums.
 - The viewer is fixed as the socket opens. It cannot go stale: the socket closes when the account's versions change
   (**Request Lifecycle**, `docs/requests-and-access.md`).
+
+## On the page
+
+The main page's footer shows the Background tasks to every account that opens the feed: one on a line, and all of them
+in the panel that a click on the line opens. `js/stores/background-tasks.js` works out what both show, and
+`includes/background_tasks.scala.html` draws it. The words are in [user-facing-messages.md](ui/user-facing-messages.md)
+(**Background tasks**).
+
+- **The line** shows one task that is under way: its name, a bar, and its percentage, or its count if it has no total. A
+  stalled task says so instead. Beside it are counts of the other tasks under way and of the failed ones. With no task
+  and no outcome to show, the line is hidden unless its panel is open.
+- **The tasks take turns on the line**, in the feed's order, 4 seconds apiece. Stalled ones have a turn only when
+  nothing else is under way. The turns wait while the pointer or the keyboard focus is on the line, while the panel is
+  open, and always under reduced motion, so that nothing changes as a user reads or clicks it. When the task on the line
+  ends, the next one replaces it at once, even while the turns wait.
+- **The panel** lists every task that the feed lists except finished scans and checks, as the work they find is a task
+  of its own. The browser alone keeps whether it is open (`popover="auto"`). Escape closes it in its turn
+  (`js/global.js`) and returns the focus to the line (`js/common/background-tasks-panel.js`).
+- **The outcome** takes the task's place on the line once nothing is under way, until a new task starts:
+  - Finished work shows for 5 seconds, and only on a page that saw the task under way. A task that leaves the list
+    unfinished has no outcome.
+  - If only scans and checks finished, the outcome names the folder scanned. That also covers the moment before the
+    refresh or the Import that follows is shown.
+  - Failed tasks show for as long as the feed lists them, on any page. Finished work is not mentioned beside them.
+- **A lost connection** empties the line and the panel at once, as what they say may be out of date. The page does not
+  report it, and the next message fills them again. A hidden tab closes its own socket but keeps its last message, to
+  show the outcome on return.
+- **Screen readers are told** only that all is done or that tasks failed. The name of the line's button leaves out the
+  progress, which the panel's rows have as text.

@@ -24,7 +24,7 @@
     <script src="/static/js/explorer-dock-boot.js" data-key="explorerDock"></script>
     <script src="/static/js/lib/interact.min.js" defer></script>
     <script src="/static/js/lib/json-enc.js" defer></script>
-    @if(!RequestContext.isGuest) {
+    @if(RequestContext.isMember) {
     <script src="/static/js/lib/hx-ws.js" defer></script>
     }
   </head>
@@ -113,16 +113,20 @@
       <div id="content"></div>
     </main>
 
-    @* The second copy of the Batch ops. htmx issues every request for their confirmation dialog from here, over the results on
-       show and on picked assets alike, whatever started the op (`requestConfirmation` of js/assets/batch-op.js): the footer
-       stays while the results and their controls come and go. The body is JSON, and a request made while one is out takes its
-       place. It holds no named field, which htmx would send along with every such request *@
+    @* The Background tasks and the second copy of the Batch ops. htmx requests every Batch op's confirmation dialog from
+       here, over the results on show and on picked assets alike, whatever started the op (`requestConfirmation` of
+       js/assets/batch-op.js): the footer stays while the results and their controls come and go. The body is JSON, and a
+       request made while one is out takes its place. It holds no named field, which htmx would send along with every such
+       request *@
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
+      @if(RequestContext.isMember) {
+      @includes.html.background_tasks()
+      }
       @includes.html.batch_ops(view = current, copy = "footer")
     </footer>
 
     @* The progress feed, read by js/listeners/background-tasks.js *@
-    @if(!RequestContext.isGuest) {
+    @if(RequestContext.isMember) {
     <div hx-ws:connect="@Urls.Progress.feed()" data-app-progress-feed></div>
     }
 

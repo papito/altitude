@@ -114,7 +114,7 @@ them once, before `Alpine.start()`.
 | `currentView` | Written once, as the page loads: the view changes only by going to another page |
 | `resultsTotal` | The total of the results on show, so it belongs with `shownParams()`. A capped one ("10000+") says only that there are more than the cap, so `decrement` leaves it alone. Word it by its `label` |
 | `sequencesToCurate` | `count` is null until the first answer, and only `refresh()` sets it, never arithmetic in the browser |
-| `backgroundTasks` | The progress feed's latest `message`, null while nothing is known, and what the footer shows of it. Only `js/listeners/background-tasks.js` writes it: `receive` replaces the message, and `forget` clears the store once the connection is lost |
+| `backgroundTasks` | The progress feed's latest `message`, null while nothing is known, and what the footer shows of it. Only `js/listeners/background-tasks.js` writes it: `receive` replaces the message, `turn` puts the next task on the line, and `forget` clears the store once the connection is lost |
 | `modal`, `snackbar` | Used through the functions of `js/common/modal.js` and `js/common/snackbar.js`, never written to |
 | `Const.context.repoId`, `gridMetadataFields` | Used through `js/context.js` alone, as `getRepoId()` |
 

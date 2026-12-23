@@ -4,11 +4,11 @@
  *
  * Escape closes one thing per press, wherever focus is, and is consumed, so the browser's own Escape
  * for popovers and menus never runs a second time. The order: in fullscreen the key is the browser's;
- * an open People combobox listbox; an open context menu (focus back on its trigger); the advanced
- * search panel; in Asset detail, the Edit panel's unsaved-changes warning, then the Edit panel's own
- * Escape, then the selected People row; the active modal or popover dialog; the map's crowded-pin
- * panel. An open select picker keeps its Escape, and the filter comboboxes and the date fields'
- * calendars consume theirs before it gets here.
+ * an open People combobox listbox; an open context menu (focus back on its trigger); the Background tasks
+ * panel (focus back on its line); the advanced search panel; in Asset detail, the Edit panel's
+ * unsaved-changes warning, then the Edit panel's own Escape, then the selected People row; the active
+ * modal or popover dialog; the map's crowded-pin panel. An open select picker keeps its Escape, and the
+ * filter comboboxes and the date fields' calendars consume theirs before it gets here.
  *
  * The other keys are the account's (`common/shortcuts.js`). Select all is the button beside the results'
  * total, and clears the Exclusions when there are any; with everything selected already, and while held,
@@ -29,6 +29,7 @@ import {
     clearSelectedFaceRow,
     closeOpenFaceCombobox,
 } from "./alpine/components/face-combobox.js"
+import { closeOpenBackgroundTasksPanel } from "./common/background-tasks-panel.js"
 import {
     closeLeaveDialog,
     escapeEdit,
@@ -76,6 +77,7 @@ document.addEventListener("keydown", (event) => {
 
         if (
             closeOpenContextMenu({ reason: "Escape", returnFocus: true }) ||
+            closeOpenBackgroundTasksPanel() ||
             closeOpenSearchPanel() ||
             (getActiveModalHost() === ModalHost.assetDetail &&
                 (closeLeaveDialog() ||

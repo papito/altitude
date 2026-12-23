@@ -119,15 +119,27 @@ export function createBackgroundTasksStore() {
 
         /** How the work ended, or "" while a task is under way or there is nothing to say */
         get outcome() {
-            if (!this.failed || this.shown.length) {
-                return this.completion
-            }
+            return this.failed && !this.shown.length
+                ? this.failedLabel
+                : this.completion
+        },
+
+        /** Whether the line has no task and no outcome to show */
+        get isIdle() {
+            return !this.shown.length && !this.outcome
+        },
+
+        // Template bindings, so its expressions stay single calls
+        get outcomeIcon() {
+            return this.failed ? END_ICONS.failed : END_ICONS.finished
+        },
+
+        get failedLabel() {
             return this.failed === 1
                 ? "1 task failed"
                 : `${this.failed.toLocaleString()} tasks failed`
         },
 
-        // Template bindings, so its expressions stay single calls
         get othersLabel() {
             const others =
                 this.tasks.filter(isUnderWay).length - this.shown.length
@@ -146,8 +158,6 @@ export function createBackgroundTasksStore() {
                 (isLooseFiles ? "fa-file" : CLASS_ICONS[task.class])
             )
         },
-
-        hasTotal,
 
         /** The percentage done, for the text and the bar's width, or "" without a total */
         shareOf(task) {

@@ -3,9 +3,16 @@ import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { ALL_DONE } from "../stores/background-tasks.js"
 
+const TURN_MS = 4000
+
+// Not `:focus`, which would hold the turns after a mouse click
+const TURN_HOLD_SELECTOR =
+    "#backgroundTasksLine:is(:hover, :focus-visible), #backgroundTasksPanel:popover-open"
+
 /**
  * The progress feed (`hx-ws`): each message goes to the `backgroundTasks` store, and nothing is swapped in. "All done" and
- * failures are announced. A finished scan is not, since the work it found is a task of its own.
+ * failures are announced. A finished scan is not, since the work it found is a task of its own. The tasks take turns
+ * on the footer's line.
  */
 export function registerBackgroundTaskListeners() {
     const onFeed = (type, handler) =>
@@ -30,6 +37,25 @@ export function registerBackgroundTaskListeners() {
             Alpine.store(Const.state.backgroundTasks).forget()
         }
     })
+
+    let turnTimer
+    Alpine.watch(
+        () => Alpine.store(Const.state.backgroundTasks).shownId,
+        () => {
+            // A task that a message puts on the line gets its full time too
+            clearInterval(turnTimer)
+            turnTimer = setInterval(takeTurn, TURN_MS)
+        },
+    )
+}
+
+function takeTurn() {
+    const isHeld =
+        matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        document.querySelector(TURN_HOLD_SELECTOR)
+    if (!isHeld) {
+        Alpine.store(Const.state.backgroundTasks).turn()
+    }
 }
 
 function receive(message) {

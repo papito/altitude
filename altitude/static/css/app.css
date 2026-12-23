@@ -8,6 +8,7 @@
 @import "pages/settings.css";
 @import "pages/preferences.css";
 @import "pages/login.css";
+@import "includes/background_tasks.css";
 @import "includes/batch_ops.css";
 @import "includes/search_results.css";
 @import "includes/results_title.css";
