@@ -232,7 +232,9 @@ Guides: `docs/import.md`, **Failures**: delete the sentence on telling the two a
     `isExpectedDrop`, `isStoreFailing` and `dropReason` go. `AssetErrorLoggingSink` reads `isExpected`.
     `LibraryService.addAsset` throws `invalid.cause.failure`.
 13. `SettleImportFileFlow` and `SettleRefreshFlow` hand on `Some(cause)` for a drop and `None` for an import. With D5 a
-    drop can no longer read as an import.
+    drop can no longer read as an import. `SettleRefreshFlow` keeps its `settled` parameter and the `finally` that calls
+    it for every refresh, dropped or not: the External folder's Background task counts each one there (**A refresh**,
+    `docs/progress.md`).
 14. `ImportService.settleDropped(fileId, asset, cause: DropCause)` matches the kind: `Duplicate` as today,
     `Unsupported`, and the other four `failed`, each with `cause.reason`. `upload` and `ScanRun.offerAll` take
     `DropCause.of(failure).reason`.
@@ -241,7 +243,10 @@ Guides: `docs/import.md`, **Failures**: delete the sentence on telling the two a
     `NoFaultOfFile`, and counts any other as unreadable, as today.
 16. `ExternalScan.settled` and `settle`, `ExternalRefreshes.ended`, `failed` and `readFor`: the same, by the table.
     `failed` logs a `NoFaultOfFile` or `Duplicate` cause at DEBUG when it `isExpected` and at WARN otherwise, as today.
-    `object ExternalRefreshes` goes with `isNoFaultOfFile`.
+    `object ExternalRefreshes` goes with `isNoFaultOfFile`. `offerAll` is not edited, but what it counts depends on
+    what `readFor` does: a file for which `readFor` answers none is settled as passed over, and a failure that
+    `readFor` lets out takes the rest off the Background task and fails the scan. So `readFor` goes on answering none
+    for a file that it cannot read.
 17. Tests that follow the types: `invalid.cause.get` becomes `invalid.cause.failure` (about 24 places, most in
     `ImportPipelineServiceTests`); `WatchFolderDeletionTests.offeredBy`; `ExternalFolderDeletionTests`;
     `PipelineUtilsTests`, whose test of B moves into the table of `DropCauseTests`.
@@ -262,7 +267,8 @@ Must stay green, as the proof of each kind for each asker:
 - External folder: "Scanning records each file's outcome…"; "A Storage failure does not count as a file attempt…";
   "Pausing, changing the file during Import or stopping the server…"; "A file with repeated Import failures…".
 - Refresh: "An unsupported replacement leaves the asset intact…"; "A failure on the last refresh write…"; "An
-  original replaced with a duplicate…"; "Pausing an External folder prevents refreshes…"; the test of B.
+  original replaced with a duplicate…"; "Pausing an External folder prevents refreshes…"; the test of B; "A refresh's
+  Background task ends despite dropped or passed-over files", which fails if a drop is no longer settled.
 
 Guides:
 
@@ -312,11 +318,17 @@ No guide changes. No changed test is tagged `Slow`. Run `make test-sqlite`, `mak
   other `NoFaultOfFile` causes.
 - **`sortInto` reads once more**, on a path that fails anyway. An External folder holds a name only at the top level,
   so "the first folder's name is an External folder's" and "`ensurePath` refused it for that" are the same fact.
-- **The compiler flag** may flag matches elsewhere. Task 19 says what to do then.
+- **The compiler flag** may flag matches elsewhere, among them matches in the progress code, which is newer than this
+  plan. Task 19 says what to do then.
 - **D changes signatures across the pipeline.** A site that is missed does not compile.
 - **Shared files.** Plans written beside this one touch other methods of `WatchFolderService`, `LibraryService`,
   `ExternalScan` and `Exceptions.scala`. If one gives a refused folder name a typed reason first, `sortInto` reads that
   in place of the second ask of D11.
+- **The progress work came first.** The refresh queue counts its assets for a Background task:
+  `ExternalRefreshes.offerAll` takes them, and `SettleRefreshFlow` settles each one, dropped or not (**A tally**,
+  `docs/progress.md`). An asset that is settled twice, or not at all, leaves that task wrong, so tasks 13 and 16 keep
+  the taking and the settling as they are. That work also added tests to four suites this plan edits:
+  `ImportPipelineServiceTests`, `WatchFolderServiceTests`, `ExternalFolderRefreshTests` and `ExternalFolderScanTests`.
 
 ## Rejected
 
@@ -340,7 +352,9 @@ No guide changes. No changed test is tagged `Slow`. Run `make test-sqlite`, `mak
 
 - `triage/bugs.md`, "A file that fails outside a pipeline stage stays pending until a restart": **out.** That element
   reaches no sink and has no `InvalidAsset`, so there is no cause to judge. Its fix belongs to
-  `QueuedPipeline.resumeOnFailure`; a drop made there would pass through `DropCause.of` like any other.
+  `QueuedPipeline.resumeOnFailure`; a drop made there would pass through `DropCause.of` like any other. In the purge and
+  refresh queues the same loss keeps a Background task from ending (`docs/READINESS.md`, Running and upgrading), so a
+  fix there must also count the element as settled.
 - `triage/improvement.md`, "Remove the mapping of old Import reasons": **out.** `ImportFile.displayReason` rewrites
   stored texts as a template shows them. It shares no code with the judgment, and its one caller is a Twirl template,
   which is checked in the browser.

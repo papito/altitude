@@ -84,7 +84,8 @@
     --list-indent: var(--space-7);
 
     --footer-height: 2.75rem;
-    --background-tasks-line-width: 24rem;
+    --background-tasks-line-width: 26rem;
+    --background-tasks-name-width: 12rem;
     --background-tasks-bar-width: 5rem;
     --background-tasks-panel-width: 27rem;
     /* The explorer's share of the main page along its Dock side's axis, and the least the explorer and the results may

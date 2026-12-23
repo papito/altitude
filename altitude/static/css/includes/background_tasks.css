@@ -1,10 +1,14 @@
 /* The line in the footer and the panel it opens */
 
-/* With the footer's padding, the margin keeps the line and the panel --viewport-gap from the window's edge */
+/* With the footer's padding, the margin keeps the line and the panel --viewport-gap from the window's edge. The line
+   grows wider than its token rather than shrink the name, as far as the window allows */
 .background-tasks {
+    --window-room: calc(100vw - 2 * var(--viewport-gap));
     anchor-name: --background-tasks;
     align-self: stretch;
-    max-width: min(var(--background-tasks-line-width), 100vw - 2 * var(--viewport-gap));
+    justify-self: start;
+    min-width: min(var(--background-tasks-line-width), var(--window-room));
+    max-width: var(--window-room);
     margin-left: calc(var(--viewport-gap) - var(--space-3));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -38,12 +42,15 @@
     gap: var(--space-4);
 }
 
+/* The same width for every name, so that the bar and the numbers stay in place from one task to the next. The name and
+   the bar take a `width`: a flex-basis does not count towards the line's own width */
 .background-tasks > button .name {
-    flex: 1;
+    width: var(--background-tasks-name-width);
 }
 
 .background-tasks > button .bar {
-    flex: 0 0 var(--background-tasks-bar-width);
+    flex: none;
+    width: var(--background-tasks-bar-width);
 }
 
 .background-tasks .name {

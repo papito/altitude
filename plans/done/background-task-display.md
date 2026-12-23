@@ -10,25 +10,24 @@
 ## In plain words
 
 ```text
- ┌ Background tasks ───────────── × ┐
- │ 📁 Importing Holiday  124 of 300 │
- │    ━━━━━━━━━━━────────────────── │
- │ 👁 Scanning NAS photos 996 found │
- │    ────━━━━───────────────────── │
- │ ✓  Purging assets     1,000 done │
- └──────────────────────────────────┘
+ ┌ Background tasks ────────────────── × ┐
+ │ 📁 Importing Holiday       124 of 300 │
+ │    ━━━━━━━━━━━─────────────────────── │
+ │ 👁 Scanning NAS photos       996 found │
+ │    ────━━━━────────────────────────── │
+ │ ✓  Purging assets      1,000 of 1,000 │
+ └───────────────────────────────────────┘
  Importing Holiday ━━━──── 41%  +1 more      Move to…  Move to Trash  3 selected  ×
  └────────── the line ─────────────────┘     └──────────── the Batch ops ─────────┘
 ```
 
-The design was chosen in `plans/todo/background-task-display-playground.html`. Its simulated feed and its script are a
-mockup: take the look and the words from it, not the code.
+Use the [playground](background-task-display-playground.html) as a visual reference.
 
 ## Before starting
 
-- **Group B of `background-task-progress.md` must be committed**: the feed, `Urls.Progress.feed` and `docs/progress.md`.
-- Its groups C and D are not needed to build this. Until they land, only Imports show. Scans, checks, refreshes and
-  purges appear as those groups report them, with no change here.
+- **`background-task-progress.md` is done**, on the branch `backround-task-reporting` up to `ffafb4a3`: the feed,
+  `Urls.Progress.feed` and `docs/progress.md`. Imports, scans, checks, refreshes and purges all report.
+- **`docs/progress.md` is the feed's reference.** Where this plan and that guide differ, the guide is right.
 - The `triage-button-refactor` branch changes other rules of `css/includes/batch_ops.css`, the template beside it and
   `IndexControllerTests`. Whichever comes second rebases.
 
@@ -49,22 +48,48 @@ Chrome:
   so nothing has to be caught up. It swaps nothing for a message with no `content`, but would swap in one that is no JSON.
 - **After a refused handshake `hx-ws` tries again for ever**, at most once a minute after the first few tries. The page
   cannot tell a refusal from a server that is down.
-- **A scan and the Import that follows it are two tasks.** The feed shows a task about 1 to 2 seconds after its first
-  report, so for a moment neither is under way.
+- **One scan is several tasks in a row**, each with an ID of its own. A Watch folder's scan is its walk (`scanning`)
+  and then its Import (`importing`). An External folder's is its walk, its check of rewritten and moved files
+  (`checking`), a refresh (`refreshing`) and its Import. The walk is a task only where somebody asked for the scan, and
+  the check only where the scan is not quiet. The feed shows a task about 1 to 2 seconds after its first report, so
+  between two of them there is a moment with none under way.
+
+Checked in the feed as built (**The progress feed** and **How a process reports**, `docs/progress.md`):
+
+- **The values.** A class is `upload`, `watch_folder`, `external_folder` or `purge`. A phase is `scanning`, `checking`,
+  `importing`, `refreshing` or `purging`. A state is `running`, `stalled`, `finished` or `failed`. A `label` is null for
+  an upload of loose files and for a purge, and a name otherwise.
+- **A task's `total` is not fixed.** It is null for a walk, and for an upload that did not say how many files are
+  coming, until that upload is marked complete. It can be 0 while the task runs: a check with nothing to read. It can
+  grow, as a check learns the second part of its total or a purge or a refresh is handed more, and shrink, as a queue
+  refuses some.
+- **`done` can equal `total` while the task still runs**: a check between its two parts, or an upload whose files have
+  all settled and whose page has not closed it.
+- **A task leaves the list in two ways.** It is listed as `finished` or `failed` for a minute. Or it is gone at once,
+  without an end: one that has not reported for an hour is dropped.
+- **Few tasks fail.** A walk or a check fails if its scan throws, and a purge or a refresh if its queue's stream fails.
+  An Import always ends as `finished`: what became of its files is in the Import history.
+- **`stalled` means no report for 2 minutes**, not that the work has stopped. An upload is silent while one large file
+  arrives, and a check while one is read.
+- **A walk that stops early ends as `finished` too**, as when its directory proves unavailable. The feed gives no
+  reason.
+- **The message also has sums**, for its top line and for each class. This plan draws none of them (**Rejected**). They
+  do not tell when the work has ended: a class can read 0 of 0 while it lists a finished task. Nothing is under way when
+  `running` is 0.
 
 ## Decisions
 
 | # | Question | Decision |
 |---|---|---|
 | D1 | Which pages? | The main page alone, for every account but a Guest. The Import page keeps its own feed, so no page has two sockets and `js/import-status.js` stays as it is. |
-| D2 | What is on the line? | One task: its name, a bar, its percentage, then "+2 more". A task with no total has a moving bar and what it has so far. |
+| D2 | What is on the line? | One task: its name, a bar, its percentage, then "+2 more". A task with no total, or with a total of 0, has a moving bar and what it has so far. |
 | D3 | Which task? | Each in turn, 4 seconds apiece, in the feed's order. Stalled ones take a turn only when nothing else moves. |
 | D4 | When do the turns wait? | While the pointer or the focus is on the line, while the panel is open, and always under reduced motion. Otherwise what a user is about to click or read changes under them. |
 | D5 | What is in the panel? | Every task the feed lists, in one list, each with its bar below its name and count. Finished ones stay for the feed's minute, with a check mark and no bar. |
-| D6 | And a finished scan? | It is not in the panel: the Import that follows is a task of its own. |
-| D7 | What does the line say at the end? | "All done" for 5 seconds. "1 task failed" for as long as the feed lists it. If only a scan ended, "Scanned NAS photos" for those 5 seconds, which also covers the gap before its Import shows. |
-| D8 | When does it say "All done"? | Only if this page saw a task under way in its message before. A page that opens on finished tasks says nothing. |
-| D9 | A failure while others run? | An error icon and the number at the line's end. The row in the panel says "Failed at 290 of 300". No reason: the feed gives none. |
+| D6 | And a finished scan or check? | Neither is in the panel. Both only look for work: the refresh or the Import that follows is a task of its own. A failed one is listed, as any failed task is. |
+| D7 | What does the line say at the end? | "All done" for 5 seconds. "1 task failed" for as long as the feed lists it. If only scans and checks ended, "Scanned NAS photos" for those 5 seconds, which also covers the gap before the check, the refresh or the Import shows. A finished refresh counts as an Import does. |
+| D8 | When does it say "All done"? | Only if this page saw a task under way in its message before, and the feed now lists it as finished. A page that opens on finished tasks says nothing. Nor is it said for a task that only left the list: one dropped after an hour's silence, or one that ended over a minute before the page looked again. |
+| D9 | A failure while others run? | An error icon and the number at the line's end. The row in the panel says "Failed · 290 of 300". No reason: the feed gives none. |
 | D10 | Who gives way in the footer? | The Batch ops. Where the line is in their way (the Trash, or an explorer not docked left) they move right, and no longer stand under the toolbar's. |
 | D11 | Where do the messages go? | Just above the footer, on every page, so that a message has one place in the whole app. |
 | D12 | What if the connection is lost? | The line goes at once, since what it says may be out of date, and comes back with the next message. The page goes on trying and says nothing: unlike the Import page, nobody is waiting on it. |
@@ -74,18 +99,9 @@ Chrome:
 
 ## The words
 
-| Where | Text |
-|---|---|
-| A task, by its phase | Importing {name} · Scanning {name} · Checking {name} · Refreshing {name} · Purging assets |
-| An upload with no name | Importing files |
-| Its count on the line | {n}% · {n} found (a scan) · {n} done (any other with no total) · Stalled |
-| Its count in the panel | {n} of {total} · {n} found · {n} done · Stalled at {n} of {total} · Failed at {n} of {total} |
-| The others on the line | +{n} more |
-| The end | All done · Scanned {name} · 1 task failed · {n} tasks failed |
-| The panel | Background tasks (its title) · No background tasks |
-
-Without a total, "Stalled at" and "Failed at" are followed by "{n} found" or "{n} done". Counts are written by
-`toLocaleString()`, as the uploads' are. A percentage is rounded down, so that 100% is never early.
+See [Background tasks](../../docs/ui/user-facing-messages.md#background-tasks) for the wording. Counts are written by
+`toLocaleString()`, as the uploads' are. A percentage is rounded down and is at most 99 while its task is under way, so
+that 100% is never early: in the feed, `done` can equal `total` before the end. A total of 0 counts as no total.
 
 | A task | Its icon |
 |---|---|
@@ -105,7 +121,7 @@ receive(message)   // the feed's latest: replaces the one before
 forget()           // the connection is lost: nothing is known
 turn()             // the next task on the line
 
-get tasks()        // the panel's rows: every listed task with its class, but for finished scans
+get tasks()        // the panel's rows: every listed task with its class, but for finished scans and checks
 get shown()        // the task on the line, as a list of one or none
 get others()       // how many more are under way
 get failed()       // how many of those listed failed
@@ -114,8 +130,9 @@ get outcome()      // "All done" and the like, once nothing is under way, or ""
 
 - `turn()` goes on from the ID of the task shown, not from its place, as tasks come and go between two turns. If the task
   shown ends, the next one takes its place at once.
-- `receive` compares the message with the one before: the tasks that were under way and no longer are decide the outcome
-  (D7, D8). It starts the 5 seconds, which a new task cuts short.
+- `receive` compares the message with the one before: the tasks that were under way and are now listed as finished or
+  failed decide the outcome (D7, D8). One that is gone from the list decides nothing. `receive` starts the 5 seconds,
+  which a new task cuts short.
 - The words, icons and percentages are functions of this module, one call for each binding. A new `TaskClass` or
   `TaskPhase` needs its words here, which `docs/progress.md` says where it tells how to add one.
 
@@ -127,7 +144,7 @@ get outcome()      // "All done" and the like, once nothing is under way, or ""
   second feed on the page would do no harm.
 - A message is read before `hx-ws` handles it (`waitUntil`) and given to `receive`. One that is no JSON is cancelled.
 - A close calls `forget()`, unless the tab is hidden: the socket closes then by design, and the message kept lets the page
-  say "All done" on return.
+  say "All done" on return, if the feed still lists the task as finished.
 - A change of the account's own password already reconnects every socket (`js/listeners/account.js`).
 
 ### The line and the panel
@@ -186,8 +203,8 @@ Nothing is seen yet.
    lists the order.
    - Done when, with the map's crowded-pin panel open too, one press closes the background tasks alone.
    - Docs for the group: a section **On the page** in `docs/progress.md` (what the line shows, the turns, the end), and
-     under **How a process reports** that a new class or phase needs its words and icon in the store; the words in part 5 of
-     `docs/ui/user-facing-messages.md`.
+     under **How a process reports** that a new class or phase needs its words and icon in the store. Mark **Background tasks**
+     in `docs/ui/user-facing-messages.md` as shipped.
 
 ### C. Sharing the footer (S)
 
@@ -205,10 +222,11 @@ Nothing is seen yet.
 
 - **`scripts/test-js/background-tasks.test.mjs`**, on messages of the feed's shape and a mocked clock:
   - The turns: in order, past a stalled task, from a task that ended, and with a single task.
-  - A task with no total, and a percentage that is not 100 before the end.
-  - A finished scan is in no row; a finished Import is.
-  - The end: after a task that finished, after one that failed, after a scan alone, on a page that saw nothing run, and cut
-    short by a new task.
+  - A task with no total or a total of 0, and a percentage that is not 100 before the end, even where `done` equals
+    `total`.
+  - A finished scan or check is in no row; a finished Import or refresh is.
+  - The end: after a task that finished, after one that failed, after a scan or a check alone, after a task that left
+    the list without an end, on a page that saw nothing run, and cut short by a new task.
   - `forget()` leaves nothing, and no outcome after it.
 - **`IndexControllerTests`**: a member's page has the feed's element in every view, once, and a Guest's has none. The
   footer still has no named field, which a test there checks already.
@@ -237,6 +255,13 @@ In the browser, on an isolated server beside the dev server, in both themes:
 - **An upload ends when its page is left.** Whoever starts one and goes to Browse sees only the files that had already
   arrived, not the whole folder.
 - **A stalled upload stays for an hour** if its page closed without a word, as `docs/READINESS.md` says.
+- **"No recent updates" can show for work that goes on**: an upload or a check that spends over 2 minutes on one very
+  large file.
+- **"Scanned NAS photos" can follow a scan that stopped early**, as when its directory proved unavailable. The feed ends
+  that walk as finished and gives no reason. The folder's own card or dialog says what happened.
+- **An External folder that is never quiet starts a check on every round**: one on a Removal hold, with an unproven path
+  or with a file that is gone. Such a check has nothing to read, and the feed hides a task younger than a second. Where
+  working out the moves takes longer, the line shows "Checking NAS photos" with a moving bar, round after round.
 - **An account that lost its Library** goes on trying from a page left open, and each refusal is a WARN in the server's
   log, once a minute while the tab shows. Its next click leaves the page.
 
@@ -244,7 +269,7 @@ In the browser, on an isolated server beside the dev server, in both themes:
 
 - **All tasks added up in one bar.** A backup of 100,000 files would hide an upload of 50.
 - **The line shrinks to a ring beside the Batch ops.** It keeps them aligned, but hides the name of the task where the
-  room is short. In the playground under "Line shrinks".
+  room is short.
 - **The lower right corner.** The Batch ops and the messages are seldom there, but the left was chosen.
 - **The newest task first, as IntelliJ has it.** The feed groups its tasks by class and does not say when one began.
 - **A menu of the `contextMenu` component** for the panel. It closes on scroll and takes the arrow keys, for actions that
