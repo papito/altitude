@@ -95,3 +95,43 @@ Source: When checking the todo plans against the Background tasks work
 The purge and refresh queues count their assets for a Background task. An asset that the queue's last-resort supervision drops (`QueuedPipeline.resumeOnFailure`) is never counted as settled, so its task shows as stalled and leaves the feed after an hour, and every later purge or refresh of that Library or External folder joins the same task, which stays short of its total until a restart. It has the same cause as "A file that fails outside a pipeline stage stays pending until a restart", above. `docs/READINESS.md` (Running and upgrading) proposes that the tally fail a task in which nothing has settled for a while.
 
 Source: When checking the todo plans against the Background tasks work
+
+## Add User puts the focus on the name field after a refusal, not on the first refused field
+
+`MINOR` · fix `LOW` · keyboard focus · 2026-12-23 06:52 EST
+
+After a refused Add User submission the form comes back with the focus on the name field, whichever field was refused. `account_form` always names `#field-accountName` as its autofocus selector, while **Adding a dialog** (`docs/ui/dialogs.md`, step 6) says a form of several fields names the first refused one. Seen with an empty username, a bad email and mismatched passwords; the templates and JS are the same on `trunk`.
+
+Source: When checking refused forms in the browser for `plans/todo/dialog-form-refusals.md`
+
+## Settings page loses keyboard focus after a refused save
+
+`MINOR` · fix `LOW` · keyboard focus · 2026-12-23 06:52 EST
+
+After Save is refused on the Settings page (for example "plenty" in a whole-number Setting), the form is replaced and the focus falls to `body`. Seen with a click on Save, on a branch that returns the same response as `trunk`; not checked on `trunk` itself.
+
+Source: When checking refused forms in the browser for `plans/todo/dialog-form-refusals.md`
+
+## A refresh stores Faces with no guard against a duplicate
+
+`MINOR` · fix `LOW` · error handling · 2026-12-23 06:52 EST
+
+`LibraryService.completeRefresh` stores Faces through the same `store` that `RecognizeFacesFlow` guards, and has no such guard. A `DuplicateException` from it would be classified as duplicate content (`DropCause.Kind.Duplicate`, once `plans/todo/import-drop-causes.md` is merged), which a refresh leaves unchanged with a DEBUG line on every scan. Not shown to be reachable.
+
+Source: When executing `plans/todo/import-drop-causes.md`, which leaves it out of scope
+
+## The note for an original that the refresh gave up on always blames the file
+
+`MINOR` · fix `LOW` · user-facing messages · 2026-12-23 06:52 EST
+
+`ORIGINAL_GIVEN_UP` and `ORIGINALS_GIVEN_UP` say the file "can no longer be read as an image or video", even when the refresh gave up after three database refusals or three failed reads.
+
+Source: When executing `plans/todo/import-drop-causes.md`
+
+## The parts of a cursor fingerprint are joined unescaped
+
+`MINOR` · fix `LOW` · search correctness · 2026-12-23 09:35 EST
+
+`SearchCursor.fingerprintOf` joins its parts with `|`, and `canonical` joins values with `,` and `;`. Search text or an ID that holds one of those characters could give two different searches the same fingerprint, so the cursor of one search would continue the other. This was already so before the fingerprint was derived from `SearchQuery.asked`.
+
+Source: When executing `plans/todo/search-filters-one-value.md`

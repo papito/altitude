@@ -119,3 +119,107 @@ Source: When checking the todo plans against the Background tasks work
 Neither is built: `docs/READINESS.md` lists the backup as missing, and `plans/todo/worked-on/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
 
 Source: When checking the todo plans against the Background tasks work
+
+## Fail the build for a non-exhaustive match in the tests too
+
+`MINOR` · fix `TRIVIAL` · build hygiene · 2026-12-23 06:52 EST
+
+With `plans/todo/import-drop-causes.md`, `build.mill` turns the exhaustivity warning (E029) into an error for main sources only, because one match in `FaceRecognitionServiceTests`, on a sorted list, names only the shape it expects. Fix that match, then widen the flag to the whole build.
+
+Source: When executing `plans/todo/import-drop-causes.md`
+
+## The Twirl warning filter in build.mill silences nothing
+
+`MINOR` · fix `TRIVIAL` · build hygiene · 2026-12-23 06:52 EST
+
+`-Wconf:msg=.*E198.*&src=…compileTwirl…:s` matches no warning: a full compile prints about 739 warning lines for the generated templates. `id=E198` is probably what was meant; not tested.
+
+Source: When executing `plans/todo/import-drop-causes.md`
+
+## Remove the unused imports in the test suites
+
+`MINOR` · fix `TRIVIAL` · build hygiene · 2026-12-23 06:52 EST
+
+About 30 unused imports on `trunk`, for example in `FaceRecognitionServiceTests`, `MetadataParserTests` and `ImportPipelineServiceTests`.
+
+Source: When executing `plans/todo/import-drop-causes.md`
+
+## The results route builds its JSON refusal by hand
+
+`MINOR` · fix `TRIVIAL` · consistency · 2026-12-23 09:35 EST
+
+`SearchResultsController.htmxSearchResults` writes the JSON body of its format refusal itself where `BaseController.jsonError` would do.
+
+Source: When executing `plans/todo/search-filters-one-value.md`
+
+## Other requests may send a search whose results are not on the page yet
+
+`MINOR` · fix `UNCLEAR` · frontend consistency · 2026-12-23 09:35 EST
+
+The search parameters store holds a submitted search before its results land. The map's cell request now sends the search whose results are shown (`shownQueryString`) for that reason. The other callers of the store's `toQueryString` that concern the visible results were not checked for the same gap.
+
+Source: When reviewing `plans/todo/search-filters-one-value.md` (pull request #104)
+
+## The pre-commit hook checks the working tree, not what is staged
+
+`MINOR` · fix `LOW` · tooling · 2026-12-23 09:35 EST
+
+The hook's `checkFormatAll` reads the files on disk. A commit of a staged subset passes or fails by the formatting of files that are not in it.
+
+Source: When executing `plans/todo/assets-leave-and-rejoin.md`
+
+## The External folder controller recognizes the imported-meanwhile refusal by its message
+
+`MINOR` · fix `TRIVIAL` · error handling · 2026-12-23 09:35 EST
+
+`ExternalFolderController` matches `IllegalOperationException(C.Msg.Err.CONTENT_IMPORTED_MEANWHILE)`. With pull request #105 the refusal has a type, `ContentImportedMeanwhileException`, which the controller could match instead.
+
+Source: When executing `plans/todo/assets-leave-and-rejoin.md`
+
+## PostgreSQL test runs of two sessions wipe each other's schema
+
+`MEDIUM` · fix `MEDIUM` · tests · 2026-12-23 09:35 EST
+
+Every PostgreSQL test run drops and rebuilds the schema of the shared test database on port 5433 when it starts. A run that starts while another is under way aborts the other with `relation "asset" does not exist`. On 2026-12-23 a full PostgreSQL run, three minutes in, was lost this way to a focused run from another repository's session. Nothing makes a run wait for another or tells it that one is under way.
+
+Source: When executing `plans/todo/assets-leave-and-rejoin.md`
+
+## A failure to queue Edit renders for returned assets is logged without their IDs
+
+`MINOR` · fix `TRIVIAL` · logging · 2026-12-23 09:35 EST
+
+With pull request #105, `LiveAssets.rejoin` registers `enqueueUnrendered` with a bare `txManager.afterCommit`. A failure there is logged by `TransactionManager` at WARN with no asset IDs, while the cover step beside it logs at ERROR with the IDs. Trunk logs it the same way.
+
+Source: When reviewing `plans/todo/assets-leave-and-rejoin.md` (pull request #105)
+
+## LiveAssetsTests keys its ways back by strings
+
+`MINOR` · fix `LOW` · test maintainability · 2026-12-23 09:35 EST
+
+In `LiveAssetsTests` (pull request #105) the ways back are keyed by strings and matched non-exhaustively, and the kind of a way is worked out in three places. `toTrash` and `asRecoverable` share one `Util.utcNow` taken when the suite is built, minutes before the tests run. A small private enum for the ways back and one predicate for "Recoverable" would fix the first two.
+
+Source: When reviewing `plans/todo/assets-leave-and-rejoin.md` (pull request #105)
+
+## Standing.Live includes assets in the Trash, unlike the glossary's Live asset
+
+`MINOR` · fix `LOW` · terminology · 2026-12-23 09:35 EST
+
+Pull request #105 adds **Live asset** to `CONTEXT.md`: among other things, an asset that is not in the Trash. `AssetDao`'s `Standing.Live` also covers an asset in the Trash. Its Scaladoc says so, but the case could be renamed instead.
+
+Source: When reviewing `plans/todo/assets-leave-and-rejoin.md` (pull request #105)
+
+## Two plans in plans/todo name helpers that LiveAssets replaces
+
+`MINOR` · fix `TRIVIAL` · documentation drift · 2026-12-23 09:35 EST
+
+`plans/todo/after-a-change.md` and `plans/todo/external-removal-recovery.md` name `leaveEverything` and `refusingAContentImportedMeanwhile`. Pull request #105 deletes the first and moves the second into `LiveAssets`.
+
+Source: When reviewing `plans/todo/assets-leave-and-rejoin.md` (pull request #105)
+
+## RouteTableTests would accept a body field sent in the query of a route that takes cask.QueryParams
+
+`MINOR` · fix `LOW` · test coverage · 2026-12-23 09:35 EST
+
+With pull request #104, a named ID field of a route that takes `cask.QueryParams` may be sent in a probe's query. The rule is keyed on `takesQuery` alone. All six such routes are GETs that read no body today, but for a later route that takes `cask.QueryParams` and also reads a body, the tests would accept a body field sent in the query.
+
+Source: When reviewing `plans/todo/search-filters-one-value.md` (pull request #104)
