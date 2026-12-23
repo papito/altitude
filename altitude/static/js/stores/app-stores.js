@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { totalLabel } from "../common/total-label.js"
 import { createSelectedAssetsStore } from "../search-results/selection.js"
+import { createBackgroundTasksStore } from "./background-tasks.js"
 import { createSearchParamsStore } from "./search-params.js"
 import { createSequencesToCurateStore } from "./sequences-to-curate.js"
 import { registerHtmlCommonBindings } from "./html-common.js"
@@ -38,6 +39,8 @@ export function initializeFrontendStores() {
     Alpine.store(Const.state.searchParams, createSearchParamsStore())
 
     Alpine.store(Const.state.sequencesToCurate, createSequencesToCurateStore())
+
+    Alpine.store(Const.state.backgroundTasks, createBackgroundTasksStore())
 
     // Written once at page load from `searchParams.view`: the view changes only by navigating to a new page
     Alpine.store(Const.state.currentView, {

@@ -119,6 +119,37 @@ import altitude.core.models.Permissions
     }
   }
 
+  test("The main page opens one progress feed in every view, and none for a Guest") {
+
+    /**
+     * Setup:
+     *
+     * A Library that a Guest and a User with no Permission can see, each logged in.
+     *
+     * Assertions:
+     *
+     * Browse, Triage and the Trash each hold one element that connects the User to the Library's progress feed. Browse, the one
+     * view a Guest may open, holds none for the Guest.
+     */
+    val library = testContext.persistRepository()
+
+    withServer(App) {
+      host =>
+        val cases = List(
+          (AccountType.User, List("repository", "triage", "trashbin"), List(s"/progress/r/${library.persistedId}/feed")),
+          (AccountType.Guest, List("repository"), Nil)
+        )
+
+        for ((accountType, views, feeds) <- cases) {
+          val cookies = sessionOf(host, library, accountType, Permissions.none)
+          for (view <- views) withClue(s"[$accountType, $view]: ") {
+            val page = requests.get(s"$host/r/${library.persistedId}", params = Map("view" -> view), cookies = cookies).text()
+            "<[^>]* data-app-progress-feed[^>]*>".r.findAllIn(page).toList.flatMap(valuesOf(_, "hx-ws:connect")) shouldBe feeds
+          }
+        }
+    }
+  }
+
   test("Each Move to menu opens its own panel, and the page has unique IDs") {
 
     /**

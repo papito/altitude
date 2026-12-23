@@ -114,6 +114,7 @@ them once, before `Alpine.start()`.
 | `currentView` | Written once, as the page loads: the view changes only by going to another page |
 | `resultsTotal` | The total of the results on show, so it belongs with `shownParams()`. A capped one ("10000+") says only that there are more than the cap, so `decrement` leaves it alone. Word it by its `label` |
 | `sequencesToCurate` | `count` is null until the first answer, and only `refresh()` sets it, never arithmetic in the browser |
+| `backgroundTasks` | The progress feed's latest `message`, null while nothing is known, and what the footer shows of it. Only `js/listeners/background-tasks.js` writes it: `receive` replaces the message, and `forget` clears the store once the connection is lost |
 | `modal`, `snackbar` | Used through the functions of `js/common/modal.js` and `js/common/snackbar.js`, never written to |
 | `Const.context.repoId`, `gridMetadataFields` | Used through `js/context.js` alone, as `getRepoId()` |
 
@@ -284,17 +285,23 @@ Swaps:
   `focus()`. `js/common/focus.js` puts its ring back as it was (**Keyboard focus**, `docs/ui/themes.md`).
 - htmx's Alpine extension is not loaded, since nothing here uses a morph swap.
 
-**A WebSocket** (`hx-ws.js`) is used by the Import page's status feed alone (**Import page**, `docs/ui/pages.md`):
+**A WebSocket** (`hx-ws.js`) carries a live feed to two pages:
 
-- The element with `hx-ws:connect` has no `hx-target`. Each message is JSON that names the element it replaces
-  (`target`, `swap`, `content`), and one with no `content` swaps nothing. A message that is no JSON would be swapped in
-  as it is, so `js/import-status.js` drops it.
-- A refused handshake is tried again for ever, unless the page cancels `htmx:ws:before:connection`, as it does after
-  `MAX_RECONNECTS` failures.
+| Page | Feed | Module |
+|---|---|---|
+| Import | The import status feed (**Import page**, `docs/ui/pages.md`) | `js/import-status.js` |
+| Main, but not for a Guest | The progress feed (**The progress feed**, `docs/progress.md`) | `js/listeners/background-tasks.js` |
+
+- The element with `hx-ws:connect` has no `hx-target`. Each message is JSON. An Import status names the element it
+  replaces (`target`, `swap`, `content`). A message with no `content`, as all of the progress feed's, swaps nothing. One
+  that is no JSON would be swapped in as it is, so both modules drop it.
+- A refused handshake is tried again for ever, unless the page cancels `htmx:ws:before:connection`, as the Import page
+  does after `MAX_RECONNECTS` failures.
 - It connects again after a close with 1013 (the account has changed), and not after one with 1008 (its sessions were
   revoked). After a change of its own password the page swaps the element for a copy, which connects
   (`js/listeners/account.js`).
-- The socket is closed while the tab is hidden, so what changed meanwhile is read again as it opens.
+- The socket is closed while the tab is hidden, so `htmx:ws:close` means a lost connection only in a visible tab. When
+  it reopens, the Import page reads its history again, and the progress feed sends its whole state.
 
 ## Selection
 

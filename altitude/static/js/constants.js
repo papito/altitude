@@ -343,6 +343,7 @@ export const Const = {
         modal: "modal",
         snackbar: "snackbar",
         sequencesToCurate: "sequencesToCurate",
+        backgroundTasks: "backgroundTasks",
     },
 
     localStore: {

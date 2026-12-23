@@ -33,8 +33,8 @@ The actor and the feed:
   any. Add no check of your own to a controller or a page.
 - **The actor reads no database, no Setting and no request context.** A message brings all that it needs.
 - **Every wait is a timer of the actor**, never a read of the clock, so that `ProgressWsActorTests` can move the time.
-- **A message is everything its socket may see**, never a change to the one before. So a page keeps nothing, a missed
-  message loses nothing, and a reconnect is just a connect.
+- **A message is everything its socket may see**, never a change to the one before. So a page replaces the one it
+  has, a missed message loses nothing, and a reconnect is just a connect.
 - **The feed carries no words.** The words for a class, a phase and a state are the UI's. A label is a user's text,
   which the UI escapes.
 
@@ -237,8 +237,9 @@ A restart forgets every task. A second server process would know only the tasks 
 ## The progress feed
 
 The WebSocket `/progress/r/:repoId/feed` (`Urls.Progress.feed`, `ProgressController.feed`). Every message is the whole
-state for its socket, made by `Progress.frame`, with the field names of `Api.Field.Progress`. No page opens the feed
-yet.
+state for its socket, made by `Progress.frame`, with the field names of `Api.Field.Progress`. The main page
+(Browse, Triage and the Trash) opens the feed for every account but a Guest, and `js/listeners/background-tasks.js`
+hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/ui/wiring.md`).
 
 ```json
 {
