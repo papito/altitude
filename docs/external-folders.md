@@ -117,7 +117,8 @@ refuses every such write, in one message (`EXTERNAL_FOLDER_READ_ONLY`).
 ## What a user does with its assets
 
 What the Library itself holds of an External asset is changed as any asset's is: albums, Locations, Faces and people,
-metadata values, the Edit. What its file says is not: where it is, whether it is there, and what it is called.
+metadata values, the Edit, a shift of its Date Taken. What its file says is not: where it is, whether it is there, and
+what it is called.
 
 - **A move and a recycle leave the External assets** in their folder, albums and Locations, take the rest, and say how
   many stayed. `getExternalIds` needs no lock, as a live External asset stays one.
@@ -261,6 +262,7 @@ asset is **refreshed**: what an import reads off a file is read off this one (**
 |---|---|
 | ID, file name, folder, owner, importer record, time of the import; albums, Locations, metadata values; Search document | Keeps it |
 | What is read off the file, the Preview, the bytes in the stats | Replaces it, with nothing where the file says nothing |
+| A Date Taken that a user shifted (`CaptureDateSource.Shifted`) | Keeps it |
 | The Edit | Keeps its recipe and version, works out its size on the new picture and has it rendered again. The old images are shown until then |
 | Faces | Keeps every one, with its person and its corrections, where a still image has the same picture. Otherwise they are detected again, and a Video's always are |
 

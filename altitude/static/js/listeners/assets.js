@@ -96,10 +96,11 @@ export function registerAssetListeners(app) {
         })
     })
 
-    // The Trash's own ops are confirmed on picked assets too
+    // These open a dialog on picked assets too
     for (const [event, op] of [
         [Const.events.batchAssetsPurged, Const.batchOps.purge],
         [Const.events.batchAssetsRestored, Const.batchOps.restore],
+        [Const.events.batchShiftDateRequested, Const.batchOps.shiftDate],
     ]) {
         document.body.addEventListener(event, () => {
             startBatchOp({
@@ -110,21 +111,22 @@ export function registerAssetListeners(app) {
     }
 
     /**
-     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`) is done. The dialogs a folder, an album or a Location
-     * is chosen in announce events of their own. The numbers reported are the server's, which can differ from the one the dialog
-     * stated. What the op was of says what follows: picked assets, which its detail names (`assetIds`, a purge's and a restore's
-     * alone), leave the grid where they are, as after any action on them, and with them one the server left out, which had left the
-     * Trash already. Not where a restore left some in the Trash.
+     * A Batch op confirmed in the shared dialog (`htmx/batch_confirm_dialog`), or a date shift, is done. The dialogs a
+     * folder, an album or a Location is chosen in announce events of their own. The numbers reported are the server's, which
+     * can differ from the one the dialog stated. What the op was of says what follows: picked assets, which its detail names
+     * (`assetIds`), leave the grid where they are, as after any action on them, and with them one the server left out, which
+     * had left the Trash already. This does not apply where a restore left some in the Trash, or after a date shift, whose
+     * assets may change place in the results or drop out of a search by date.
      */
     document.body.addEventListener(Const.events.batchOpDone, (event) => {
-        const { assetIds, duplicates } = event.detail
+        const { op, assetIds, duplicates } = event.detail
 
         reportBatchOp(event.detail)
 
         if (!assetIds) {
             wholeResultsTaken(event.detail)
-        } else if (duplicates > 0) {
-            pickedTakenInPart(assetIds)
+        } else if (duplicates > 0 || op === Const.batchOps.shiftDate) {
+            pickedNotAllGone(assetIds)
         } else {
             app.assetActions.assetsLeftView(assetIds)
         }
@@ -181,11 +183,12 @@ export function registerAssetListeners(app) {
     )
 
     /**
-     * What follows a restore of picked assets that left some in the Trash. The server says how many stayed and not which, as the
-     * header it answers in cannot hold thousands of IDs, so no cell can be taken off the grid: they are unpicked, and the search
-     * shows what is left. Whatever is selected after that the user has selected since, on these results or on others.
+     * What follows an op on picked assets that may still match the search: a date shift, or a restore that left some in the
+     * Trash. The server says how many a restore left and not which, as the header it answers in cannot hold thousands of
+     * IDs. So no cell can be taken off the grid: they are unpicked, and the search shows what is left. Whatever is selected
+     * after that the user has selected since, on these results or on others.
      */
-    function pickedTakenInPart(assetIds) {
+    function pickedNotAllGone(assetIds) {
         unpickTaken(assetIds)
         showWhatIsLeft({ isSelectedSince: !selectedAssets().isEmpty })
     }

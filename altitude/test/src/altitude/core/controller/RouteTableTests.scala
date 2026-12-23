@@ -309,6 +309,13 @@ import altitude.core.util.Sha256
       why = "picked assets that are not in the repository's Trash are left out of a purge, and of the dialog of one or a restore"
     )
 
+  private def targetBesidePickedProbe(fx: Fixtures): Probe =
+    Probe(
+      400,
+      body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
+      why = "a target belongs to an op on a search, so beside picked assets it is refused before any asset is read"
+    )
+
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
 
   // Account management reaches every account, and gives Libraries of the whole instance
@@ -823,9 +830,9 @@ import altitude.core.util.Sha256
           ))
     }.forMembers,
     probed(POST, "/htmx/triage/r/:repoId/sort")(fx => wholeSearchProbes(fx, ofTriage)).needs(Permission.Organize),
-    // Batch ops on a whole search, and a move, a restore and a purge of picked assets. The dialog's Permission is that of the op
-    // the body names, which no decorator reads, so the gate is the member's and the route checks the op's Permissions itself
-    // (`BatchControllerTests`)
+    // Batch ops on a whole search, and a move, a restore, a purge and a date shift of picked assets. The dialog's Permission is
+    // that of the op the body names, which no decorator reads, so the gate is the member's and the route checks the op's
+    // Permissions itself (`BatchControllerTests`)
     probed(POST, "/htmx/batch/r/:repoId/dialogs/confirm") {
       fx =>
         def of(op: BatchOp, named: (String, String)*): Map[String, String] =
@@ -833,6 +840,7 @@ import altitude.core.util.Sha256
         wholeSearchProbes(fx, of(BatchOp.Recycle)) ++
           // A move that names no folder is answered with the Library's whole tree
           wholeSearchProbes(fx, of(BatchOp.Move)) ++
+          wholeSearchProbes(fx, of(BatchOp.ShiftDate)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromAlbum, albumOf(fx)), target = Some(ALBUM)) ++
           wholeSearchProbes(fx, of(BatchOp.RemoveFromLocation, locationOf(fx)), target = Some(LOCATION)) ++
           List(
@@ -841,7 +849,12 @@ import altitude.core.util.Sha256
             Probe(404, body = text(of(BatchOp.AddToLocation, Api.Field.TARGET_ID -> fx.location))),
             Probe(404, body = text(of(BatchOp.RemoveFromLocation, LOCATION -> fx.category))),
             pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Purge.apiValue)),
-            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue))
+            pickedInTrashProbe(fx, Map(Api.Field.OP -> BatchOp.Restore.apiValue)),
+            Probe(
+              200,
+              body = text(Map(Api.Field.OP -> BatchOp.ShiftDate.apiValue, Api.Field.ASSET_IDS -> fx.asset)),
+              why = "picked assets that are not the repository's are left out of the dialog of a date shift"
+            )
           )
     }.forMembers,
     probed(POST, "/htmx/batch/r/:repoId/move") {
@@ -868,11 +881,7 @@ import altitude.core.util.Sha256
       fx =>
         wholeSearchProbes(fx, ofTrash) ++ List(
           Probe(404, body = text(Map(Api.Field.ASSET_IDS -> s"${fx.recycled},${fx.myAsset}"))),
-          Probe(
-            400,
-            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
-            why = "a target is an op's on a search, refused beside picked assets before any is read"
-          )
+          targetBesidePickedProbe(fx)
         )
     }.needs(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll),
     probed(POST, "/htmx/batch/r/:repoId/purge") {
@@ -882,13 +891,21 @@ import altitude.core.util.Sha256
         val counted = Map(Api.Field.CONFIRMED_DIGEST -> Sha256.hex(Array[Byte]()), Api.Field.RECYCLED_UP_TO -> "2999-01-01T00:00")
         wholeSearchProbes(fx, ofTrash ++ counted) ++ List(
           pickedInTrashProbe(fx),
-          Probe(
-            400,
-            body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
-            why = "a target is an op's on a search, refused beside picked assets before any is read"
-          )
+          targetBesidePickedProbe(fx)
         )
     }.needs(Permission.Purge),
+    probed(POST, "/htmx/batch/r/:repoId/shift-date") {
+      fx =>
+        val shift = Map(Api.Field.SHIFT_FROM -> "2024-07-04T08:09", Api.Field.SHIFT_TO -> "2024-07-04T09:09")
+        wholeSearchProbes(fx, ofBrowse ++ shift) ++ List(
+          targetBesidePickedProbe(fx),
+          Probe(
+            200,
+            body = text(shift + (Api.Field.ASSET_IDS -> fx.asset)),
+            why = "picked assets that are not the repository's are left out of a date shift, as when they are gone"
+          )
+        )
+    }.needs(Permission.EditMetadata),
     probed(POST, "/htmx/batch/r/:repoId/remove-from-album") {
       fx => wholeSearchProbes(fx, ofBrowse + albumOf(fx), target = Some(ALBUM))
     }.needs(Permission.Organize),

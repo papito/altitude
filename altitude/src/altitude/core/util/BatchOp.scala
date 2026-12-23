@@ -12,8 +12,9 @@ import altitude.core.models.Permission
  * values, for the page to ask for an op's dialog and to tell which op is done.
  *
  * A purge and a restore, the Trash's own ops, are confirmed on picked assets as well: their dialog and their submits take the IDs
- * in place of a search. So does a move's submit, for the dialog its folder is chosen in, of picked assets and of a search alike
- * (`htmx/move_to_folder_dialog`). A drop on a folder moves picked assets with no dialog, and a search's after the confirmation.
+ * in place of a search. The dialog and submit of a date shift do too, since its amount is always chosen there, and so does a
+ * move's submit, for the dialog its folder is chosen in, of picked assets and of a search alike (`htmx/move_to_folder_dialog`). A
+ * drop on a folder moves picked assets with no dialog, and a search's after the confirmation.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle and a restore are judged per asset as
@@ -39,15 +40,18 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
   /** Of a search of Triage alone */
   case Sort extends BatchOp("sort", Urls.Triage.sort, Permission.Organize)
 
+  case ShiftDate extends BatchOp("shiftDate", Urls.Batch.shiftDate, Permission.EditMetadata)
+
   /**
    * Whether the op is one of a view's results. A restore and a purge take assets of the Trash alone, and a recycle and the album
    * and Location ops none of them, since an asset in the Trash is in no album and no Location: they leave every other asset as it
    * is, so over another view a count of the search would promise what the op does not do. A move could take an asset out of the
-   * Trash, but is not offered there, where a restore does.
+   * Trash, but is not offered there, where a restore does. Nor is a date shift, since assets in the Trash are not edited.
    */
   def actsIn(view: String): Boolean = this match
     case Restore | Purge => view == Const.Search.View.TRASHBIN
-    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation => view != Const.Search.View.TRASHBIN
+    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation | ShiftDate =>
+      view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
   /** Whether the op leaves the External assets of what it acts on where they are, so that its dialog counts them apart */
@@ -56,13 +60,16 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 object BatchOp:
 
   /**
-   * An op the shared confirmation dialog words (`htmx/batch_confirm_dialog`): any but the two adds, whose own dialogs, where
-   * their target is picked, confirm them. It is a type so that the dialog cannot be asked for an add, and needs no words for one.
-   * A move is one of them once its folder is named, as a drop names it; until then the dialog its folder is chosen in confirms it
-   * (`htmx/move_to_folder_dialog`).
+   * An op the shared confirmation dialog words (`htmx/batch_confirm_dialog`): any but the two adds and the date shift, whose own
+   * dialogs, where the target or the date is picked, confirm them. It is a type so that the dialog cannot be asked for one of
+   * these, and needs no words for it. A move is one of them once its folder is named, as a drop names it; until then the dialog
+   * its folder is chosen in confirms it (`htmx/move_to_folder_dialog`).
    */
   type Confirmed = Move.type | Recycle.type | Restore.type | Purge.type | RemoveFromAlbum.type | RemoveFromLocation.type |
     Sort.type
+
+  /** An op whose dialog needs only the number of assets a search matches: a date shift's also needs their dates */
+  type Counted = Confirmed | AddToAlbum.type | AddToLocation.type
 
   /** What an op acts with, as its dialog names it: a move's folder, a removal's album or Location */
   case class Target(id: String, name: String)

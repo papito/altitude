@@ -152,7 +152,7 @@ rolls back whole. What follows from it:
 2. Its views in `BatchOp.actsIn`, and a place in `leavesExternal` if it leaves External assets where they are.
 3. A twin over `onMatching`, and a submit that reads its form with `BatchOpForm.wholeSearch(form, op)`.
 4. Its words in `htmx/batch_confirm_dialog`. `BatchOp.Confirmed`, the type of the ops that dialog takes, leaves out the
-   two adds, which the dialogs their target is picked in confirm.
+   two adds and the date shift, which are confirmed by the dialogs where their target or amount is picked.
 
 ### A purge is held to its count
 
@@ -170,10 +170,10 @@ and neither has a purge of picked assets, which are named.
 
 ### Picked assets or a whole search
 
-The submits of a move, a purge, a restore and the two adds take either, and so does the dialog of a purge and of a
-restore. The field `assetIds` decides by being there, whatever it holds: an empty or malformed list is refused as a
-list, never read as a search. Beside it any field of a search is a 400, but for those the op's form of picked assets has
-for a reason of its own (`fieldsBesidePickedAssets`).
+The submits of a move, a purge, a restore, a date shift and the two adds take either, and so does the dialog of a purge,
+of a restore and of a date shift. The field `assetIds` decides by being there, whatever it holds: an empty or malformed
+list is refused as a list, never read as a search. Beside it any field of a search is a 400, but for those the op's form
+of picked assets has for a reason of its own (`fieldsBesidePickedAssets`).
 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.

@@ -82,6 +82,7 @@ beside it, where they leave any. No other op mentions the Exclusions.
 - Purge: "{assets} permanently deleted"
 - Remove from album: "{assets} removed from album "{name}""
 - Remove from location: "{assets} removed from Location "{name}""
+- Shift Created Date: "{assets} shifted by {change}"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
 
 What an op left follows after "; ", or stands alone where it did nothing:
@@ -98,6 +99,7 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - The destination folder is in the Trash
 - Select individual Describe search results.
 - Run this search in Triage to move all matches out.
+- The shift would move a date outside the years 1 to 9999.
 - The results have changed. Nothing was deleted. Search again before purging.
 - An identical asset was imported during the operation. Nothing was restored. Please try again.
 
@@ -282,6 +284,43 @@ Opens in Triage after Select all, or with nothing selected.
 #### Nothing to move out of Triage
 
 > There is nothing to move out of Triage.
+
+### Shift created date
+
+Opens from Tools › Shift Created Date in the toolbar of the selection.
+
+**Title:** Shift created date
+
+**Buttons:** Cancel · OK
+
+#### 1 asset
+
+No sentence, only the fields.
+
+#### Several assets
+
+> Shifts all **{n} assets** by the same amount.
+
+#### Several assets, some with no date (the fullest case)
+
+> Shifts all **{n} assets** by the same amount. Altitude will skip {x} assets with no created date.
+
+For one, use "1 asset with no created date". With one dated asset, only the second sentence.
+
+#### No asset with a date
+
+> This asset has no created date.
+
+> None of the selected assets have a created date.
+
+With no asset left at all:
+
+> There is nothing to shift.
+
+**Fields:**
+
+- A date and time, "Created date" for one asset and "Earliest created date" for several
+- "Shift": "Enter a date and time", "No change", or the change such as "+1 day, 4 hours" or "−2 hours, 30 minutes"
 
 ### Move to folder (the Move to menu)
 

@@ -1,6 +1,6 @@
 /**
  * Alpine coordination for every menu: the ⋯ menus of the folders, albums, Locations, accounts and
- * Watch folders, the Batch ops' Move to menu, the View settings popover and the choice menus (Group,
+ * Watch folders, the Batch ops' Move to and Tools menus, the View settings popover and the choice menus (Group,
  * Sort, Dock side, the nav's Library and Settings menus).
  *
  * The component root is the small menu cell holding the trigger and its `popover="auto"` panel, so a

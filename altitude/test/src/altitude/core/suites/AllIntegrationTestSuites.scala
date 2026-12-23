@@ -42,6 +42,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new AuditServiceTests(testApp),
     new LibraryServiceTests(testApp),
     new LibraryServicePruneTests(testApp),
+    new LibraryServiceDateShiftTests(testApp),
     new LibraryServiceRecycleTests(testApp),
     new LibraryServiceRestoreTests(testApp),
     new AssetPermissionTests(testApp),

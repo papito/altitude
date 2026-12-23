@@ -20,6 +20,7 @@ import { registerDialogKind } from "./dialog-operations.js"
 import { parseFragmentDetail } from "./helpers.js"
 import { dialogSubject } from "./dialog-subject.js"
 import { hydrateMoveToFolderFragment } from "./move-to-folder.js"
+import { hydrateShiftDateFragment } from "./shift-date.js"
 
 // The open each fragment was displayed by, and when
 const opens = new WeakMap()
@@ -57,6 +58,8 @@ export function hydrateModalFragment({ fragmentEl }) {
         hydrateAddToAlbumFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "move-to-folder") {
         hydrateMoveToFolderFragment({ fragmentEl })
+    } else if (fragmentEl.dataset.appDialogKind === "shift-date") {
+        hydrateShiftDateFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "batch-confirm") {
         // The server wrote what the op is and where it goes; the page adds what it is of
         fragmentEl.dataset.appSuccessDetail = JSON.stringify({

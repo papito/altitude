@@ -425,6 +425,7 @@ object Const:
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
       // the assets picked among its results are acted on
       val WHOLE_SEARCH_DESCRIBED = "Select individual Describe search results."
+      val SHIFTED_OUT_OF_YEARS = "The shift would move a date outside the years 1 to 9999."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
       // A file under a folder name the folder rule refuses, with the rule's own words
@@ -600,6 +601,7 @@ object Const:
     val REMOVE_FROM_ALBUM_DIALOG_TITLE = "Remove from album"
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
+    val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"

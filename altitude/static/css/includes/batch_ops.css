@@ -1,7 +1,7 @@
 /* Rendered twice, in the search toolbar and in the footer. Sizes are set here rather than inherited, so that the footer
-   copy's buttons can line up with the toolbar copy's. The panel of the Move to menu is inside the bar and holds an
-   `.actions` of its own, so the rules go from child to child, and the text that keeps to one line says so itself, where the
-   bar would hand it down to the panel */
+   copy's buttons can line up with the toolbar copy's. The panels of its menus are inside the bar and hold an
+   `.actions` of their own, so the rules go from child to child, and the text that keeps to one line says so itself, where
+   the bar would hand it down to the panels */
 .batch-ops,
 .batch-ops > .actions {
     display: flex;

@@ -4,6 +4,7 @@ import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetWork
+import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
 import altitude.core.models.QueuedSequence
 import altitude.core.models.SequenceMembers
@@ -92,6 +93,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
 
+  /** The live assets among the IDs that have a capture date */
+  def getAssetsToShift(assetIds: Set[String]): List[Asset]
+
   /** The recycled assets among the IDs */
   def getAssetsToRestore(assetIds: Set[String]): List[Asset]
 
@@ -106,6 +110,9 @@ trait AssetDao extends BaseDao[Asset]:
    * row locked
    */
   def getIdsInTrash(assetIds: Set[String]): Set[String]
+
+  /** How many live assets among the IDs have a capture date and how many have none, and the earliest date; locks no row */
+  def countDates(assetIds: Set[String]): DatesToShift
 
   /** The IDs of the assets in any of the folders, recycled or not, not locked */
   def getIdsInFolders(folderIds: Set[String]): Set[String]
@@ -217,6 +224,12 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int
 
   /**
+   * Moves each asset's capture date by `minutes`, marks it as shifted and stamps the Date Updated. All of the assets have a date.
+   * How many rows changed.
+   */
+  def shiftDates(assetIds: Set[String], minutes: Long): Int
+
+  /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable
    * assets, all in one statement, so that each row, which is in many indexes, is written once: for those that nobody is to find
    * there. How many rows changed.
@@ -275,7 +288,8 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * Writes everything of the asset that an import reads off its file: the checksum, size and type, the dimensions and duration,
    * the extracted metadata with the capture time and the coordinates resolved from it, and the measurements and embeddings, as
-   * [[markAsCompleted]] does. Nothing that a user has set is among them. How many rows changed.
+   * [[markAsCompleted]] does. Nothing that a user has set is among them, except a shifted capture date, which the caller passes
+   * in as stored. How many rows changed.
    */
   def setOfFile(asset: Asset): Int
 

@@ -3,10 +3,10 @@
 @import altitude.core.models.Permission
 
 @* The batch ops, shown while assets are selected. Rendered twice on the page, in the search toolbar and in the footer,
-   so `copy`, "toolbar" or "footer", ends the IDs of its Move to menu. Each button follows the Permission its action needs
+   so `copy`, "toolbar" or "footer", ends the IDs of its two menus. Each button follows the Permission its action needs
    in the page's `view`, the server checking each asset: Organize for the Move to menu, which all three of its items take,
-   and for the two removals; a Curate Permission for Curate Selected, which is Triage's alone; Purge for Purge; Recycle by
-   the view (`RequestContext.recyclesIn`); Restore by `RequestContext.restores`. The two removals show by the album or
+   and for the two removals; Edit metadata for the Tools menu; a Curate Permission for Curate Selected, which is Triage's
+   alone; Purge for Purge; Recycle by the view (`RequestContext.recyclesIn`); Restore by `RequestContext.restores`. The two removals show by the album or
    Location of the results on show, what the Selection was made over, whatever is being searched for since. *@
 @(view: String, copy: String)
 
@@ -24,6 +24,11 @@
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)">Album</button>
+            }
+            }
+            @if(RequestContext.holds(Permission.EditMetadata)) {
+            @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+                <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchShiftDateRequested)">Shift Created Date</button>
             }
             }
             @if(RequestContext.recyclesIn(view)) {

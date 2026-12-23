@@ -17,6 +17,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.DatesToShift
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
@@ -349,6 +350,24 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       idSet(assetIds))
     updateByBySql(sql, values)
 
+  override def shiftDates(assetIds: Set[String], minutes: Long): Int =
+    if assetIds.isEmpty then return 0
+
+    val date = FieldConst.Asset.ORIGINAL_CREATED_AT
+    // `asset_updated_at` leaves the date out, as a refresh writes it too
+    val sql = s"""
+      UPDATE asset
+         SET $date = ${plusMinutes(date)}, ${FieldConst.Asset.ORIGINAL_CREATED_AT_SOURCE} = ?, ${FieldConst.UPDATED_AT} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
+    """
+    val values = List[Any](
+      minutes,
+      CaptureDateSource.Shifted.dbValue,
+      nativeUtcTimestamp(Util.utcNow),
+      RequestContext.getRepository.persistedId,
+      idSet(assetIds))
+    updateByBySql(sql, values)
+
   override def setRemoved(assetIds: Set[String], at: java.time.OffsetDateTime): Int =
     if assetIds.isEmpty then return 0
 
@@ -458,6 +477,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
 
+  override def getAssetsToShift(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+
+    val (picked, values) = among(assetIds)
+    lockWhere(
+      (s"$picked AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} IS NOT NULL", values),
+      isRecycled = Some(false),
+      triagedOnly = false)
+
   override def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(true))
 
@@ -475,6 +503,14 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getIdsInTrash(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
     changeableIds(among(assetIds), isRecycled = true)
+
+  override def countDates(assetIds: Set[String]): DatesToShift =
+    val (condition, values) = changeable(among(assetIds), isRecycled = Some(false), triagedOnly = false)
+    val date = FieldConst.Asset.ORIGINAL_CREATED_AT
+    val sql = s"SELECT COUNT(*) AS assets, COUNT($date) AS dated, MIN($date) AS earliest FROM asset WHERE $condition"
+    val rec = manyBySqlQuery(sql, values).head
+    val dated = getIntField(rec("dated"))
+    DatesToShift(dated, undated = getIntField(rec("assets")) - dated, earliest = getDateTimeField(rec.get("earliest")))
 
   override def getIdsInFolders(folderIds: Set[String]): Set[String] =
     if folderIds.isEmpty then return Set.empty

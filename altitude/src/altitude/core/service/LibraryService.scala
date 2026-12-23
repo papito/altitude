@@ -217,9 +217,9 @@ class LibraryService(val app: Altitude):
    * The last stage of a refresh, in one transaction: has the External asset whose original was rewritten be what an import would
    * make of the file as it is now. The asset stays the one it is, and only what is read off a file is written anew
    * (`AssetDao.setOfFile`), with its Preview, its bytes in the stats, its edited images, which are rendered again, and its Faces,
-   * unless the file has the same picture (`AssetRefresh`). What a user has given it stays: its albums, Locations, metadata values
-   * and Edit. So does its Search document, which holds nothing of the file but its name. In the same transaction the file is
-   * remembered as of the content it has (`ExternalFolderService.setRefreshed`).
+   * unless the file has the same picture (`AssetRefresh`). What a user has given it stays: its albums, Locations, metadata
+   * values, Edit and shifted capture date. So does its Search document, which holds nothing of the file but its name. In the same
+   * transaction the file is remembered as of the content it has (`ExternalFolderService.setRefreshed`).
    *
    * It is a drop that changes nothing where the file changed or went since it was read (`FileChangedException`) or the asset did;
    * where the External folder takes no more files (`ExternalFolderClosedException`); and where another asset of the Library has
@@ -242,7 +242,11 @@ class LibraryService(val app: Altitude):
     txManager.withTransactionRetryingDeadlocks(s"The refresh of asset [$assetId]", LibraryService.COMPLETION_ATTEMPTS) {
       app.service.externalFolder.requireOpenFor(file)
       val stored = app.DAO.asset.lockCompleted(Set(assetId)).headOption.getOrElse(throw FileChangedException())
-      val refreshed = app.service.asset.setOfFile(fresh)
+      val isShifted = stored.originalCreatedAtSource.contains(CaptureDateSource.Shifted)
+      val refreshed = app.service.asset.setOfFile(
+        if isShifted then
+          fresh.copy(originalCreatedAt = stored.originalCreatedAt, originalCreatedAtSource = stored.originalCreatedAtSource)
+        else fresh)
       app.service.stats.transition(before = List(stored), after = List(stored.copy(sizeBytes = fresh.sizeBytes)))
       dataAsset.detectedFaces.foreach {
         detected =>
@@ -710,6 +714,38 @@ class LibraryService(val app: Altitude):
 
   private def withIds(assets: List[Asset]): Query =
     new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))
+
+  /**
+   * Moves the capture dates of the live assets among the IDs by a number of minutes, backward if negative, in one transaction,
+   * and answers how many it moved. An asset with no date is left out. An External asset is included, since nothing is written to
+   * its file and a refresh keeps the date ([[completeRefresh]]). The shift is refused whole (`IllegalOperationException`) if a
+   * date would leave the years 1 to 9999: beyond them SQLite's date functions give NULL or text that is no date.
+   *
+   * A triaged asset stays in its Sequence. A new import does not join it by the shifted date (`SequenceRule.CameraClockSources`).
+   */
+  def shiftDates(assetIds: Set[String], minutes: Long): Int =
+    txManager.withTransaction {
+      val assets = app.DAO.asset.getAssetsToShift(assetIds)
+      val years = assets.flatMap(_.originalCreatedAt).map(_.plusMinutes(minutes).getYear)
+      if years.exists(year => year < 1 || year > 9999) then
+        throw IllegalOperationException(altitude.core.Const.Msg.Err.SHIFTED_OUT_OF_YEARS)
+
+      val shifted = app.DAO.asset.shiftDates(assets.map(_.persistedId).toSet, minutes)
+      if shifted > 0 then logger.info(s"Shifted the capture dates of $shifted assets by $minutes minutes")
+      shifted
+    }
+
+  /** [[shiftDates]] of every asset a search matches as the shift runs ([[onMatching]]) */
+  def shiftDatesMatching(query: SearchQuery, description: Option[String], minutes: Long): Int =
+    onMatching("Shift dates", query, description)(shiftDates(_, minutes))
+
+  /** What [[shiftDates]] would move among these assets now, and how many it would leave out, for its dialog */
+  def countDates(assetIds: Set[String]): DatesToShift =
+    txManager.asReadOnly(app.DAO.asset.countDates(assetIds))
+
+  /** [[countDates]] of everything a search matches, scoped like `count` */
+  def countDatesMatching(query: SearchQuery): DatesToShift =
+    txManager.asReadOnly(countDates(app.service.search.matchingIds(app.service.search.withResolvedScope(query))))
 
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle

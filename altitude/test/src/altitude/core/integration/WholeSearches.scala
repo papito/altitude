@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.TestContext
+import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.Assertions.intercept
 import org.scalatest.matchers.should.Matchers.shouldBe
@@ -55,7 +56,9 @@ trait WholeSearches { self: IntegrationTestCore =>
     )
 
     private def newAsset(named: String = "beach.jpg", in: Folder = folder, withPerson: Boolean = true): Asset = {
-      val asset = testContext.insertAsset(testContext.makeAsset(filename = named, folder = Some(in)))
+      val asset = testContext.insertAsset(
+        testContext
+          .makeAsset(filename = named, folder = Some(in), originalCreatedAt = Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))))
       if (withPerson) testContext.addTestFace(person, asset, TestContext.unitVector(1)): Unit
       if (inTrash) testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
       asset

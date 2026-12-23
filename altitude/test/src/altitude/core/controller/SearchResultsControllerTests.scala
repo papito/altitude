@@ -2243,11 +2243,12 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Browse's results offer Select all to a holder of Organize or Recycle, Triage's to one of Organize or a Curate Permission,
-     * the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: exactly those to whom the Batch ops bar of
-     * the same results offers an op on everything. The bar offers Organize the three of the Move to menu and the two removals,
-     * and the others Recycle, or in the Trash Purge or Restore. The button comes after the total and before the bar, on the flat
-     * grid, on a grouped one, on the map and over a map area, where it also follows the chip.
+     * Browse's results offer Select all to a holder of Organize, Edit metadata or Recycle, Triage's to one of Organize, Edit
+     * metadata or a Curate Permission, the Trash's to one of Purge, Recycle or a Curate Permission, and to nobody else: exactly
+     * those to whom the Batch ops bar of the same results offers an op on everything. The bar offers Organize the three of the
+     * Move to menu and the two removals, Edit metadata the date shift, and the others Recycle, or in the Trash Purge or Restore.
+     * The button comes after the total and before the bar, on the flat grid, on a grouped one, on the map and over a map area,
+     * where it also follows the chip.
      *
      * Edge cases:
      *
@@ -2268,10 +2269,11 @@ import altitude.core.util.Util
       "batchAssetsRemovedFromLocation"
     )
     val (recycles, restores) = (List("batchAssetsRecycled"), List("batchAssetsRestored"))
+    val shifts = Permission.EditMetadata -> List("batchShiftDateRequested")
     // Per view, who holds an op on everything there, and the events the bar announces those ops by
     val holders = Map(
-      browse -> Map(Permission.Organize -> organizes, Permission.Recycle -> recycles),
-      triage -> Map(Permission.Organize -> organizes, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
+      browse -> Map(Permission.Organize -> organizes, shifts, Permission.Recycle -> recycles),
+      triage -> Map(Permission.Organize -> organizes, shifts, Permission.CurateOwn -> recycles, Permission.CurateAll -> recycles),
       trash -> Map(
         Permission.Purge -> List("batchAssetsPurged"),
         Permission.Recycle -> restores,

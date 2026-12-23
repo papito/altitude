@@ -283,14 +283,19 @@ const dialogs = {
         kind: "add-to-location",
         success: events.assetsAddedToLocation,
     },
+    "shift-date": {
+        kind: "shift-date",
+        success: events.batchOpDone,
+    },
 }
 
-/** The dialog that answers a request to confirm `op`: an add, or a move that names no folder, has one its target is chosen in */
+/** The dialog that answers a request to confirm `op`: an add, a move with no folder and a date shift have their own */
 function dialogOf({ op, targetId }) {
     const ownDialogs = {
         ...(targetId ? {} : { move: "move-to-folder" }),
         addToAlbum: "add-to-album",
         addToLocation: "add-to-location",
+        shiftDate: "shift-date",
     }
     return ownDialogs[op] ?? "confirm"
 }
@@ -350,6 +355,16 @@ function dialogFor({ values, url }) {
                   '[type="submit"]': element({ disabled: true }),
               }
             : {}),
+        ...(kind === "shift-date" && !isOfNone
+            ? {
+                  '[type="datetime-local"]': element({
+                      defaultValue: "2024-02-28T23:30",
+                      value: "2024-02-28T23:30",
+                  }),
+                  output: element(),
+                  '[type="submit"]': element(),
+              }
+            : {}),
         'input[name="assetIds"]': isOfPicked
             ? { value: inTrash?.join(",") ?? "" }
             : null,
@@ -371,7 +386,7 @@ function dialogFor({ values, url }) {
             appDialogKind: kind,
             appSuccessEvent: success,
             appSuccessDetail: JSON.stringify(
-                kind === "batch-confirm"
+                success === events.batchOpDone
                     ? {
                           op: values?.op,
                           ...(targetName ? { name: targetName } : {}),
@@ -569,6 +584,7 @@ const asks = [
     },
     { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
+    { op: batchOps.shiftDate, event: events.batchShiftDateRequested },
 ]
 
 /** The dialog of `op`, open over everything the results hold but the Exclusions there are, with summer chosen where it has a tree */
@@ -799,6 +815,7 @@ const pickedRequests = [
     events.batchAddToLocationRequested,
     events.batchAssetsPurged,
     events.batchAssetsRestored,
+    events.batchShiftDateRequested,
 ]
 
 for (const event of pickedRequests) {
@@ -1009,6 +1026,7 @@ const reports = [
     { op: batchOps.removeFromAlbum, name: `Ana's "best" <i>` },
     { op: batchOps.removeFromLocation, name: "Zürich 東京" },
     { op: batchOps.sort },
+    { op: batchOps.shiftDate },
 ]
 
 /** Each op with what asks for its dialog after Select all: a move is confirmed by two, a drop's and the one its folder is chosen in */
@@ -2150,6 +2168,60 @@ test("A partial restore clears the picked assets and reruns the search when the 
             assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
         }
     }
+})
+
+/** Sets the date of the open date shift dialog, which opened on 2024-02-28T23:30; answers its output and its OK */
+function dateLeftAt(value) {
+    const { fields } = opened.at(-1)
+    const dateEl = fields['[type="datetime-local"]']
+    dateEl.value = value
+    dateEl.dispatchEvent(new Event("input"))
+    return { outputEl: fields.output, okEl: fields['[type="submit"]'] }
+}
+
+test("The date shift dialog says how much the date changed and allows OK only for a change", async () => {
+    selection().select("A")
+    app.dispatch(events.batchShiftDateRequested)
+    await answer()
+    assert.equal(opened[0].fields['[type="submit"]'].disabled, true)
+
+    for (const [value, shift] of [
+        ["2024-03-01T03:30", "+1 day, 4 hours"],
+        ["2024-02-28T23:31", "+1 minute"],
+        ["2024-02-28T22:28", "−1 hour, 2 minutes"],
+        ["2023-02-26T23:30", "−367 days"],
+        ["2024-03-02T00:31", "+2 days, 1 hour, 1 minute"],
+    ]) {
+        const { outputEl, okEl } = dateLeftAt(value)
+        assert.equal(outputEl.value, shift)
+        assert.equal(okEl.disabled, false)
+    }
+
+    for (const value of ["2024-02-28T23:30", ""]) {
+        assert.equal(dateLeftAt("2024-02-28T23:31").okEl.disabled, false)
+        const { outputEl, okEl } = dateLeftAt(value)
+        assert.doesNotMatch(outputEl.value, /\d|NaN/)
+        assert.equal(okEl.disabled, true)
+    }
+})
+
+test("A date shift of picked assets reports the shift, clears the picked assets and reruns the search", async () => {
+    const query = "view=repository&takenFrom=2024-02-28"
+    at(query)
+    selection().select("A")
+    selection().select("B")
+    app.dispatch(events.batchShiftDateRequested)
+    await answer()
+    dateLeftAt("2024-03-01T03:30")
+    await answer(submit(), { header: { taken: 2, duplicates: 0 } })
+
+    assert.equal(isOpen(), false)
+    assert.deepEqual(said, [
+        ["success", "2 assets shifted by +1 day, 4 hours"],
+    ])
+    assert.equal(selection().isEmpty, true)
+    assert.deepEqual(searches(), [query])
+    assert.deepEqual(done, [["refreshCounts", { assetIds: NONE }]])
 })
 
 test("A late restore preserves the current grid and newer picks, even in the same results, and refreshes only the counts", async () => {

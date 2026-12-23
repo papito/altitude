@@ -45,6 +45,9 @@ object Api:
     // What the dialog of a purge of a whole search counted, which its submit hands back to hold the purge to it (`PurgeBound`)
     val CONFIRMED_DIGEST = "confirmedDigest"
     val RECYCLED_UP_TO = "recycledUpTo"
+    // The date the dialog of a date shift opened with, and the one it was left at: the shift is the difference
+    val SHIFT_FROM = "shiftFrom"
+    val SHIFT_TO = "shiftTo"
     // A Batch op by its `BatchOp.apiValue`, as a request for its confirmation dialog and that dialog's success detail name it
     val OP = "op"
     val REPO_ID = "repoId"

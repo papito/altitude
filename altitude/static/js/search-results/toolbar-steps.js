@@ -8,8 +8,8 @@ import { Const } from "../constants.js"
  * Set by the widest toolbar of the view, so a selection changes no other button: assets selected, a total of 10000+ and,
  * in Browse, an album's or a Location's removal. A control that is added or widened means measuring them again.
  */
-const TRIAGE_STEPS = { controls: 125, "batch-ops": 101, lead: 82, lines: 58 }
-const STEPS = { controls: 94, "batch-ops": 71, lead: 49, lines: 44 }
+const TRIAGE_STEPS = { controls: 132, "batch-ops": 109, lead: 86, lines: 62 }
+const STEPS = { controls: 101, "batch-ops": 78, lead: 53, lines: 48 }
 
 /**
  * Writes the steps in force on the body, which holds both copies of the Batch ops: the one in the footer, outside the

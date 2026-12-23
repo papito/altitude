@@ -219,8 +219,9 @@ What follows from the trigger:
   trigger on the table's updates names its columns, as `search_document`'s `AFTER UPDATE OF body` does, or it runs again
   for the stamp.
 - `asset`'s alone names its columns, the same on both engines, as the Date Updated sort shows when the asset itself
-  changed. A new column that holds a change a person makes to an asset joins that list in both files. The app's
-  bookkeeping stays out: a change of an account rewrites the importer record of all it imported, and would put all of
+  changed. A new column that holds a change a person makes to an asset joins that list in both files. The capture date is
+  not on the list, because a refresh writes it too, so a date shift stamps the row itself (`AssetDao.shiftDates`). The
+  app's bookkeeping stays out: a change of an account rewrites the importer record of all it imported, and would put all of
   that first in the sort.
 
 An insert whose `created_at` is listed or compared binds it, since SQLite's default has whole seconds.
