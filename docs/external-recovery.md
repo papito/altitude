@@ -87,9 +87,10 @@ Every removal goes through the window: what a scan removes unasked, what an Admi
 deletion of the External folder. The limit and the hold's rules come before it, unchanged.
 
 - `removeExternalAssets` writes all of it in one transaction under the tree's turn, one statement for each table
-  however many assets: the rows, the stats, the Faces out of their people's counts, the memberships kept and taken out,
-  the places kept, then the caller's `after`, which forgets the files of a scan's removal or marks the External folder
-  deleted, and writes the entry of the history. It queues nothing. Its Scaladoc has what 100,000 assets cost.
+  however many assets. `LiveAssets.leave` writes the rows, the stats, the Faces out of their people's counts, the
+  memberships kept and taken out, and the places kept. Then comes the caller's `after`, which forgets the files of a
+  scan's removal or marks the External folder deleted, and writes the entry of the history. It queues nothing. Its
+  Scaladoc has what 100,000 assets cost.
 - **The covers move off in a transaction of their own once the outermost transaction has committed**
   (`PersonService.moveCoversOffRecoverable`), each move kept in `recoverable_cover`: the removal writes those people's
   counts, and a second write of their rows would break **A transaction writes a row once** (`docs/concurrency.md`). One

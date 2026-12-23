@@ -25,6 +25,7 @@ import altitude.core.models._
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
+import altitude.core.service.LiveAssets.Leaving
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.BoundingBox
 import altitude.core.util.GroupedSearchResult
@@ -63,6 +64,7 @@ object LibraryService:
 class LibraryService(val app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   protected val txManager: TransactionManager = app.txManager
+  private val liveAssets = LiveAssets(app)
 
   def checkMediaType(asset: Asset): Unit = if !isSupported(asset) then throw UnsupportedMediaTypeException(asset)
 
@@ -714,11 +716,8 @@ class LibraryService(val app: Altitude):
   /**
    * Recycles the live assets among the IDs in one transaction, leaving out the rest; one asset the account may not recycle
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
-   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left.
-   *
-   * Once the outermost transaction has committed, the covers move off the Faces of the recycled assets, each move kept for their
-   * way out of the Trash to give back (`PersonService.moveCoversOffInTrash`). A failure there leaves the recycle as it is, and
-   * the covers on those Faces.
+   * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. What they leave with the live
+   * assets, and their covers once the outermost transaction has committed, is [[LiveAssets.leave]]'s.
    */
   def recycleAssets(assetIds: Set[String]): RecycleResult =
     txManager.withTransaction {
@@ -731,41 +730,13 @@ class LibraryService(val app: Altitude):
       else
         // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
         val recycledAt = Util.utcNow
-        val recycledIds = assetsToRecycle.map(_.persistedId).toSet
-        app.service.asset.setRecycled(recycledIds, Some(recycledAt))
-
-        // Only the assets not already in the recycle bin are counted and lose their faces
-        app.service.stats.transition(before = assetsToRecycle, after = assetsToRecycle.map(_.copy(isRecycled = true)))
-        leaveEverything(recycledIds)
-        txManager.afterCommit(moveCoversOffInTrash(recycledIds))
-        RecycleResult(recycledIds, Some(recycledAt.toLocalDateTime), external)
+        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt))
+        RecycleResult(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt.toLocalDateTime), external)
     }
-
-  // The covers off the Faces of assets whose recycle has committed, which stands whatever becomes of this
-  private def moveCoversOffInTrash(assetIds: Set[String]): Unit =
-    try app.service.person.moveCoversOffInTrash(assetIds): Unit
-    catch
-      case NonFatal(failure) =>
-        logger.warn(
-          s"Cannot move the covers off the Faces of assets in the Trash, recycled all the same: ${Util.inBrief(assetIds)}",
-          failure)
-
-  /**
-   * Has assets that were live, whose rows were just written and the stats with them, leave what counts and holds live assets
-   * alone: their Faces leave the counts of their people, and the assets every album and Location. Those memberships are kept
-   * aside first (`AssetDao.keepMemberships`) for [[rejoinEverything]] to put back.
-   */
-  private def leaveEverything(assetIds: Set[String]): Unit =
-    app.service.person.recycleFacesForAssets(assetIds)
-    val kept = app.DAO.asset.keepMemberships(assetIds)
-    logger.debug(
-      s"Kept $kept album and Location memberships of ${assetIds.size} assets leaving for the Trash or as Recoverable assets")
-    app.service.album.removeAssetsFromAllAlbums(assetIds)
-    app.service.location.removeAssetsFromAllLocations(assetIds)
 
   /**
    * Has assets that the caller has written out of the Trash, or back from being Recoverable assets, take back what
-   * [[leaveEverything]] and the move of their covers took: their Faces the counts of their people, the albums and Locations kept
+   * [[LiveAssets.leave]] and the move of their covers took: their Faces the counts of their people, the albums and Locations kept
    * aside for them, those still there, and the covers moved off their Faces, given back once the outermost transaction has
    * committed where nobody changed them meanwhile (`PersonService.restoreCovers`). The people first, before the covers kept of
    * their Faces are read (**Lock order**).
@@ -874,11 +845,10 @@ class LibraryService(val app: Altitude):
    *
    * In one transaction they are recycled, stamped with the time of their removal (`at`, now unless the caller's removal has a
    * time of its own) and marked for purging, so none is ever in the Trash to be restored, and out of every library operation,
-   * stat and result. Their Faces leave their people's counts and they leave their albums and Locations. They are Recoverable
-   * assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where their files were and the memberships
-   * they left, and nothing is handed to the purge queue, then or at a start ([[requeuePurgePending]]). Once the outermost
-   * transaction has committed, the covers move off their Faces, each move kept (`PersonService.moveCoversOffRecoverable`). A
-   * failure there leaves the removal as it is, and the covers on those Faces.
+   * stat and result. They are Recoverable assets: kept whole, with their Faces, Edit, metadata values and Preview, beside where
+   * their files were and the memberships they left, and nothing is handed to the purge queue, then or at a start
+   * ([[requeuePurgePending]]). What they leave with the live assets, and their covers once the outermost transaction has
+   * committed, is [[LiveAssets.leave]]'s.
    *
    * They may be all that a Library has, and everything that sorts, moves or imports waits for the tree's turn meanwhile, so each
    * table is written by one statement however many they are: the rows of the assets once for all of it (`AssetDao.setRemoved`;
@@ -900,28 +870,12 @@ class LibraryService(val app: Altitude):
     txManager.withTransaction {
       app.service.folder.lockTree()
       val assets = app.DAO.asset.lockCompleted(choose)
-      val removedIds = assets.map(_.persistedId).toSet
-      if assets.nonEmpty then
-        app.DAO.asset.setRemoved(removedIds, at): Unit
-        app.service.stats.transition(before = assets, after = Nil)
-        leaveEverything(removedIds)
-        txManager.afterCommit(moveCoversOffRecoverable(removedIds))
+      // Before `after`: this keeps where the files were, which a scan's removal then forgets
+      liveAssets.leave(assets, Leaving.AsRecoverable(at))
       app.service.folder.recycleEmptied(externalFolderId)
-      // Before `after`, which forgets the files of a scan's removal
-      val kept = app.DAO.externalFile.keepPlaces(removedIds)
-      logger.debug(s"Kept where the files of $kept Recoverable assets were")
-      after(removedIds)
+      after(assets.map(_.persistedId).toSet)
       assets.size
     }
-
-  // The covers off the Faces of Recoverable assets whose removal has committed, which stands whatever becomes of this
-  private def moveCoversOffRecoverable(assetIds: Set[String]): Unit =
-    try app.service.person.moveCoversOffRecoverable(assetIds): Unit
-    catch
-      case NonFatal(failure) =>
-        logger.error(
-          s"Cannot move the covers off the Faces of Recoverable assets, which are removed all the same: ${Util.inBrief(assetIds)}",
-          failure)
 
   /**
    * Puts External assets where their files are now, each by its path below the directory, after the files were moved or renamed
