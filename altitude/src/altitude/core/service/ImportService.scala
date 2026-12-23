@@ -15,14 +15,11 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
-import altitude.core.DuplicateException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.ImportDestinationException
 import altitude.core.ImportDestinationException.Why
-import altitude.core.QueueRefusedException
 import altitude.core.RequestContext
-import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.dao.ImportDao
 import altitude.core.dao.ImportFileDao
@@ -38,8 +35,9 @@ import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.NamedPath
 import altitude.core.models.Permission
+import altitude.core.pipeline.DropCause
+import altitude.core.pipeline.DropCause.Kind
 import altitude.core.pipeline.PipelineTypes.PipelineContext
-import altitude.core.pipeline.PipelineUtils
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.RelPath
 import altitude.core.util.Util
@@ -54,7 +52,7 @@ object ImportService:
   // Where the asset a duplicate matches is, when it is in no folder below the root
   private val TRIAGE = "Triage"
   private val TOP_LEVEL = "Top level"
-  // Why a file still pending when the server starts is failed, and one a stop cut off in the pipeline (`PipelineUtils.dropReason`)
+  // Why a file still pending when the server starts is failed, and one a stop cut off in the pipeline (`DropCause.of`)
   val INTERRUPTED = "Interrupted by a restart"
 
   /** Why a file is failed whose folder would have the name of an External folder, before it is read or at its completion */
@@ -324,13 +322,11 @@ class ImportService(val app: Altitude):
       file
     catch
       case NonFatal(failure) =>
-        val reason = PipelineUtils.dropReason(Some(failure))
+        val cause = DropCause.of(failure)
+        val reason = cause.reason
         val message = s"Import file [${file.persistedId}] \"${ImportService.logged(relPath)}\" of Import [$importId] failed " +
           s"before the pipeline: $reason"
-        failure match
-          // The queue has logged its refusal
-          case _: QueueRefusedException => logger.warn(message)
-          case unexpected => logger.warn(message, unexpected)
+        if cause.isExpected then logger.warn(message) else logger.warn(message, failure)
         app.service.staging.discard(staged)
         settle(file.persistedId, ImportOutcome.Failed, reason = Some(reason))
         file.copy(outcome = ImportOutcome.Failed, reason = Some(reason))
@@ -391,24 +387,24 @@ class ImportService(val app: Altitude):
    * and the file failed with its drop reason, so that it does not keep its Import in progress until the next start. Called in no
    * transaction, so that the failed settle is rolled back before the file is failed.
    */
-  def settleDropped(fileId: String, asset: Asset, cause: Option[Throwable]): Unit =
+  def settleDropped(fileId: String, asset: Asset, cause: DropCause): Unit =
     require(RequestContext.conn.value.isEmpty, "A dropped file is settled in a transaction of its own")
     try
       txManager.withTransaction {
-        cause match
-          case Some(_: DuplicateException) =>
+        cause.kind match
+          case Kind.Duplicate =>
             app.service.asset.getByChecksum(asset.checksum).filter(_.isPipelineProcessed) match
               case Some(existing) =>
                 settle(fileId, ImportOutcome.Duplicate, reason = Some(placeOf(existing)), assetId = existing.id)
               case None => settle(fileId, ImportOutcome.Failed, reason = Some(Const.Msg.Err.COPY_NOT_IN_LIBRARY))
-          case Some(_: UnsupportedMediaTypeException) =>
-            settle(fileId, ImportOutcome.Unsupported, reason = Some(PipelineUtils.dropReason(cause)))
-          case _ => settle(fileId, ImportOutcome.Failed, reason = Some(PipelineUtils.dropReason(cause)))
+          case Kind.Unsupported => settle(fileId, ImportOutcome.Unsupported, reason = Some(cause.reason))
+          case Kind.Undecodable | Kind.ExternalInTheWay | Kind.NoFaultOfFile | Kind.FaultOfFile =>
+            settle(fileId, ImportOutcome.Failed, reason = Some(cause.reason))
       }
     catch
       case NonFatal(e) =>
         logger.error(s"Settling Import file [$fileId] by its drop cause failed; failing it instead", e)
-        settle(fileId, ImportOutcome.Failed, reason = Some(PipelineUtils.dropReason(cause)))
+        settle(fileId, ImportOutcome.Failed, reason = Some(cause.reason))
 
   /** Where an asset is, as a duplicate's reason: Triage, its folder's path, or the Library's top level */
   private def placeOf(asset: Asset): String =

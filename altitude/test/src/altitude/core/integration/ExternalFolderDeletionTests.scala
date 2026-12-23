@@ -40,6 +40,7 @@ import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
 import altitude.core.models.Stats
 import altitude.core.models.WatchFolderSpec
+import altitude.core.pipeline.DropCause
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.Place
@@ -635,7 +636,7 @@ import altitude.core.util.Util
         val closed = intercept[ExternalFolderClosedException](contend(remove(), complete()))
         closed.getMessage shouldBe E.EXTERNAL_FOLDER_REMOVED
         imports.getById(opened.persistedId).isInProgress shouldBe true
-        imports.settleDropped(element.origin.get.importFileId, persisted, Some(closed))
+        imports.settleDropped(element.origin.get.importFileId, persisted, DropCause.of(closed))
         library.discardImport(persisted)
       } else contend(complete(), remove())
 

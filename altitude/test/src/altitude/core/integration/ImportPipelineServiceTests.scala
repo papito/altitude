@@ -566,7 +566,7 @@ import altitude.core.util.Query
     pipelineRes should have size 2
 
     pipelineRes.head match {
-      case (Right(invalid), _) => invalid.cause.get shouldBe a[ImageException]
+      case (Right(invalid), _) => invalid.cause.failure shouldBe a[ImageException]
       case _ => fail("Expected the undecodable image to be dropped")
     }
     Files.exists(undecodable.path) shouldBe false
@@ -627,7 +627,7 @@ import altitude.core.util.Query
 
     // Each repository has its own substream, so the results come in either order
     resultFor(pipelineRes, unstorable.asset.fileName) match {
-      case (Right(invalid), _) => invalid.cause.get shouldBe a[StorageException]
+      case (Right(invalid), _) => invalid.cause.failure shouldBe a[StorageException]
       case _ => fail("Expected the asset of the broken repository to be dropped")
     }
     Files.exists(unstorable.path) shouldBe false
@@ -676,7 +676,7 @@ import altitude.core.util.Query
     invalidAssetsCount shouldBe 1
 
     pipelineRes(1) match {
-      case (Right(invalid), _) => invalid.cause.get shouldBe a[DuplicateException]
+      case (Right(invalid), _) => invalid.cause.failure shouldBe a[DuplicateException]
       case _ => fail("Expected the second element to be rejected as a duplicate")
     }
   }
@@ -707,7 +707,7 @@ import altitude.core.util.Query
 
     val droppedClip = pipelineRes.head match {
       case (Right(invalid), _) =>
-        invalid.cause.get shouldBe a[VideoException]
+        invalid.cause.failure shouldBe a[VideoException]
         invalid.payload
       case _ => fail("Expected the clip to be dropped")
     }
@@ -767,7 +767,7 @@ import altitude.core.util.Query
     breakFileStore(testContext.repository)
     val photo = staged("people/affleck.jpg")
 
-    dropped(runPipeline(photo)).cause.get shouldBe a[StorageException]
+    dropped(runPipeline(photo)).cause.failure shouldBe a[StorageException]
 
     rowCount("asset") shouldBe 0
     rowCount("face") shouldBe 0
@@ -796,7 +796,7 @@ import altitude.core.util.Query
     val filesOfFirstFace = testContext.faceFiles
 
     breakFileStore(testContext.repository)
-    dropped(runPipeline(staged("people/meme-ben3.png"))).cause.get shouldBe a[StorageException]
+    dropped(runPipeline(staged("people/meme-ben3.png"))).cause.failure shouldBe a[StorageException]
 
     val after: Person = testApp.service.person.getPersonById(person.persistedId)
     after.numOfFaces shouldBe 1
@@ -823,7 +823,7 @@ import altitude.core.util.Query
       (testApp.service.library.fileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
 
     breakFileStore(testContext.repository)
-    dropped(runPipeline(upload())).cause.get shouldBe a[StorageException]
+    dropped(runPipeline(upload())).cause.failure shouldBe a[StorageException]
 
     restoreFileStore(testContext.repository)
     val asset = imported(runPipeline(upload()))
@@ -845,7 +845,7 @@ import altitude.core.util.Query
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(original.persistedId).head
     val filesOfOriginal = testContext.faceFiles
 
-    dropped(runPipeline(staged("people/affleck.jpg"))).cause.get shouldBe a[DuplicateException]
+    dropped(runPipeline(staged("people/affleck.jpg"))).cause.failure shouldBe a[DuplicateException]
 
     testApp.service.asset.getById(original.persistedId).isPipelineProcessed shouldBe true
     Files.exists(testApp.service.fileStore.assetFile(original.persistedId)) shouldBe true
@@ -920,7 +920,7 @@ import altitude.core.util.Query
     val corrupt = pngWithUndecodableData(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
     val upload = testApp.service.library.fileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
 
-    dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.get shouldBe a[
+    dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
       ImageException]
   }
 
@@ -1108,7 +1108,8 @@ import altitude.core.util.Query
 
     val results = runPipeline(copies.map((copy, _) => (copy, context))*)
 
-    results.map(_._1.fold(_ => None, _.cause.map(_.getClass))) shouldBe List.fill(3)(Some(classOf[DuplicateException]))
+    results.map(_._1.fold(_ => None, drop => Some(drop.cause.failure.getClass))) shouldBe
+      List.fill(3)(Some(classOf[DuplicateException]))
     copies.map((_, file) => storedFile(file)).map(file => (file.outcome, file.reason, file.assetId)) shouldBe List(
       (ImportOutcome.Duplicate, Some("Triage"), inTriage.id),
       (ImportOutcome.Duplicate, Some("Travel/2024"), inFolder.id),
@@ -1138,7 +1139,7 @@ import altitude.core.util.Query
       try dropped(runPipeline((photo, PipelineContext(repository, Some(testContext.user)))))
       finally restoreFileStore(repository)
 
-    result.cause.get shouldBe a[StorageException]
+    result.cause.failure shouldBe a[StorageException]
     val settled = storedFile(file)
     (settled.outcome, settled.reason, settled.assetId) shouldBe (ImportOutcome.Failed, Some("Storage error"), None)
     testApp.service.imports.getById(opened.persistedId).failed shouldBe 1
@@ -1161,7 +1162,7 @@ import altitude.core.util.Query
 
     val result = dropped(runPipeline((orphan, PipelineContext(testContext.repository, Some(testContext.user)))))
 
-    result.cause.get shouldBe a[NotFoundException]
+    result.cause.failure shouldBe a[NotFoundException]
     rowCount("asset") shouldBe 0
   }
 
@@ -1380,7 +1381,7 @@ import altitude.core.util.Query
     testApp.service.library.deleteFolderById(clients.persistedId)
     val result = dropped(runPipeline((second, context)))
 
-    result.cause.get shouldBe an[ImportDestinationException]
+    result.cause.failure shouldBe an[ImportDestinationException]
     val failed = storedFile(secondFile)
     (failed.outcome, failed.reason, failed.assetId) shouldBe (
       ImportOutcome.Failed,
@@ -1413,7 +1414,7 @@ import altitude.core.util.Query
 
     val result = dropped(runPipeline((photo, PipelineContext(testContext.repository, Some(testContext.user)))))
 
-    result.cause.get shouldBe an[ImportDestinationException]
+    result.cause.failure shouldBe an[ImportDestinationException]
     val failed = storedFile(file)
     failed.outcome shouldBe ImportOutcome.Failed
     failed.reason shouldBe Some(
@@ -1466,7 +1467,7 @@ import altitude.core.util.Query
 
     val result = dropped(runPipeline((photo, PipelineContext(testContext.repository, Some(testContext.user)))))
 
-    result.cause.get shouldBe an[ImportDestinationException]
+    result.cause.failure shouldBe an[ImportDestinationException]
     val failed = storedFile(file)
     (failed.outcome, failed.reason, failed.assetId) shouldBe (
       ImportOutcome.Failed,
@@ -1595,7 +1596,7 @@ import altitude.core.util.Query
 
     val results = runPipeline((first, context), (second, context))
 
-    results.flatMap(_._1.toOption).map(_.cause.get.getClass.getSimpleName) shouldBe
+    results.flatMap(_._1.toOption).map(_.cause.failure.getClass.getSimpleName) shouldBe
       List("ImportDestinationException", "DuplicateException")
     storedFile(firstFile).outcome shouldBe ImportOutcome.Failed
     val settled = storedFile(secondFile)

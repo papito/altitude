@@ -123,7 +123,7 @@ object BaseDao:
   private val SqliteUniqueIndexName = """index '(.+)'""".r
 
   /** The driver's exception behind `e`: `e` itself, or its cause ([[statementFailed]]) */
-  private def driverException(e: SQLException): Option[SQLException] =
+  def driverException(e: SQLException): Option[SQLException] =
     Iterator.iterate[Throwable](e)(_.getCause).takeWhile(_ != null).collectFirst {
       case postgres: PSQLException => postgres
       case sqlite: SQLiteException => sqlite
@@ -140,25 +140,6 @@ object BaseDao:
         sqlite.getResultCode == SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY
       case Some(postgres) => postgres.getSQLState == /* unique_violation */ "23505"
       case None => e.getSQLState == "23505"
-
-  // SQLite's primary result codes, and the classes of PostgreSQL's SQLStates, of a statement refused for what it says: a value too
-  // long, malformed or of a wrong type, a constraint, a trigger, or a statement the schema has no sense for
-  private val SqliteRefusals = Set(
-    SQLiteErrorCode.SQLITE_ERROR,
-    SQLiteErrorCode.SQLITE_TOOBIG,
-    SQLiteErrorCode.SQLITE_CONSTRAINT,
-    SQLiteErrorCode.SQLITE_MISMATCH).map(_.code)
-  private val PostgresRefusals = Set("21", "22", "23", "42", "P0")
-
-  /**
-   * Whether the database refused the statement for what it says, and so would again. Any other failure is the database's own: it
-   * cannot be reached, is full, stopping or too busy, or ended the statement in favor of another.
-   */
-  def isRefusal(e: SQLException): Boolean =
-    driverException(e) match
-      // The primary code is the low byte of an extended one
-      case Some(sqlite: SQLiteException) => SqliteRefusals.contains(sqlite.getResultCode.code & 0xff)
-      case other => Option(other.getOrElse(e).getSQLState).exists(state => PostgresRefusals.contains(state.take(2)))
 
   /**
    * Whether `e` is a unique violation of `index`. Read from the driver's exception: on PostgreSQL the server's constraint field,

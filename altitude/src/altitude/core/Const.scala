@@ -387,7 +387,7 @@ object Const:
       // the asset was recycled meanwhile
       val COPY_NOT_IN_LIBRARY = "Matching copy unavailable in the Library."
       val SAME_PERSON_DETECTED_TWICE = "Same person detected twice."
-      // An Import file's reason for a cause the code does not name, or none (`PipelineUtils.dropReason`)
+      // An Import file's reason for a cause that `DropCause.of` does not name, or names without a reason of its own
       val UNKNOWN_FAILURE = "Unknown error"
       // A restore or a move out of the Trash whose content an import committed meanwhile; tried again, the asset stays a duplicate
       val CONTENT_IMPORTED_MEANWHILE =

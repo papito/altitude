@@ -2527,13 +2527,14 @@ import altitude.core.util.Sha256
      *
      * A Library holding an asset, and a Watch folder that deletes imported files, on a directory holding an image at its top, one
      * alone in "2026/Trip", a copy of the existing asset alone in "copies", an image beside a `.DS_Store` in "kept", a text file
-     * in "docs", and an empty directory "empty".
+     * in "docs", a PNG cut off halfway in "broken", and an empty directory "empty".
      *
      * Assertions:
      *
      * After two scans the three new images are assets and the copy is a duplicate; all four are deleted, as are the directories
      * they left empty, and remembered as handled. What stays: the watched directory, "kept" with its `.DS_Store`, "docs" with the
-     * text file (unsupported, final), and "empty", which no deleted file was in.
+     * text file (unsupported, final), "broken" with the PNG that cannot be decoded (failed, final), and "empty", which no deleted
+     * file was in.
      *
      * Edge cases:
      *
@@ -2551,21 +2552,24 @@ import altitude.core.util.Sha256
     val beside = image(dir, "kept/beside.png")
     Files.write(dir.resolve("kept/.DS_Store"), "finder".getBytes)
     textFile(dir, "docs/notes.txt")
+    val whole = IntegrationTestUtil.generateRandomImagBytesBgr(50)
+    written(dir, "broken/cut.png", whole.take(whole.length / 2))
     Files.createDirectory(dir.resolve("empty"))
     val watchFolder = watch(dir, deletesImported = true)
     val checksums = List(top, trip, beside).map(Sha256.hex)
 
-    scanTwice(watchFolder) shouldBe ScanResult.Scanned(5)
+    scanTwice(watchFolder) shouldBe ScanResult.Scanned(6)
 
     recorded(watchFolder).map(file => (file._1, file._2)).toSet shouldBe Set(
       ("top.png", ImportOutcome.Imported),
       ("2026/Trip/trip.png", ImportOutcome.Imported),
       ("kept/beside.png", ImportOutcome.Imported),
       ("copies/copy.png", ImportOutcome.Duplicate),
-      ("docs/notes.txt", ImportOutcome.Unsupported)
+      ("docs/notes.txt", ImportOutcome.Unsupported),
+      ("broken/cut.png", ImportOutcome.Failed)
     )
     checksums.map(testApp.service.asset.getByChecksum(_).isDefined) shouldBe List(true, true, true)
-    tree(dir) shouldBe Set("kept/", "kept/.DS_Store", "docs/", "docs/notes.txt", "empty/")
+    tree(dir) shouldBe Set("kept/", "kept/.DS_Store", "docs/", "docs/notes.txt", "broken/", "broken/cut.png", "empty/")
     Files.isDirectory(dir) shouldBe true
     Files.exists(copy) shouldBe false
     memory(watchFolder) shouldBe Map(
@@ -2573,7 +2577,8 @@ import altitude.core.util.Sha256
       "2026/Trip/trip.png" -> (WatchFileState.Handled, 0),
       "kept/beside.png" -> (WatchFileState.Handled, 0),
       "copies/copy.png" -> (WatchFileState.Handled, 0),
-      "docs/notes.txt" -> (WatchFileState.Final, 0)
+      "docs/notes.txt" -> (WatchFileState.Final, 0),
+      "broken/cut.png" -> (WatchFileState.Final, 0)
     )
     // The Watch folder that does not delete kept its file
     Files.exists(known) shouldBe true

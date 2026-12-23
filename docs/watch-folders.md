@@ -31,9 +31,9 @@ Before a file is deleted:
   `NOFOLLOW_LINKS`, and ask `DirectoryWalk.isWithin` and `Found.isAsFound` right before the delete.
 - **Add a directory that the app stores into or empties to `OwnDirectories.of`.** A Watch folder could otherwise import
   the app's own files and delete them.
-- **Give a new reason for a dropped import its case in `WatchFolderService.whatBecame`.** Make it `Handled` only where
-  the Library surely keeps the content, as `Handled` is what gets deleted. Make it `Untouched` where the failure is not
-  the file's: one that has no case counts as an attempt, and the third parks the file.
+- **Have `WatchFolderService.whatBecame` map a kind of drop (`DropCause.Kind`) and name no cause** (**Failures**,
+  `docs/import.md`). Only an import that completed and a duplicate of a completed asset are `Handled`, as `Handled` is
+  what gets deleted. A cause that `DropCause.of` does not name counts as an attempt, and the third parks the file.
 
 In any scan:
 
@@ -142,7 +142,7 @@ second mount, as the server sees no more in common there.
   content lands on another.
 - A failure that says nothing of the file leaves the memory as it was: a scan that is `Blocked`, a stop, a queue that
   refuses, a destination in the Trash, and the app's own store, staging or database failing, as on a full disk
-  (`PipelineUtils.isStoreFailing`). The file is read again, and is a duplicate where it had been imported.
+  (`DropCause.Kind.NoFaultOfFile`). The file is read again, and is a duplicate where it had been imported.
 
 ## Shared by every scanned directory
 

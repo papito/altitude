@@ -17,6 +17,7 @@ import altitude.core.models.ImportOutcome
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.User
+import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ImportPipelineService
@@ -81,7 +82,7 @@ class ScanRun(app: Altitude, val repository: Repository, val owner: User, pipeli
                     refused(importFileId)
                     logger.warn(s"The scan of $named ends at ${file.logged}: the import queue refused it")
                     asOwner {
-                      val reason = PipelineUtils.dropReason(Some(refusal))
+                      val reason = DropCause.of(refusal).reason
                       app.service.imports.settle(importFileId, ImportOutcome.Failed, reason = Some(reason))
                     }
                     offered

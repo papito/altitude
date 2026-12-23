@@ -15,7 +15,6 @@ import org.scalatest.matchers.should.Matchers.should
 import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.ImageException
-import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.VideoException
 import altitude.core.models.AccountSnapshot
@@ -37,20 +36,6 @@ import altitude.core.util.Sha256
   private val repository = Repository(id = Some("repository"), name = "Library", rootFolderId = "root", fileStoreType = "fs")
   private val account =
     User(id = Some("account"), email = "jane@example.com", username = "jane", name = "Jane", accountType = AccountType.User)
-
-  test("A PostgreSQL read timeout is classified as a database failure") {
-
-    /**
-     * Setup:
-     *
-     * The failure of a read that PostgreSQL ended at its time limit.
-     *
-     * Assertions:
-     *
-     * It is the database's failure, not the file's.
-     */
-    PipelineUtils.isStoreFailing(QueryTimeoutException("The read ran out of its time limit")) shouldBe true
-  }
 
   test("A pipeline stage runs with the Permissions from its supplied context") {
 
@@ -148,7 +133,7 @@ import altitude.core.util.Sha256
           failures.lift(times - 1).foreach(throw _)
           Left(dataAsset)
         }
-        (result.toOption.flatMap(_.cause), times)
+        (result.toOption.map(_.cause.failure), times)
       }
 
       for (undecodable <- List(ImageException("no image"), VideoException("no video"))) {

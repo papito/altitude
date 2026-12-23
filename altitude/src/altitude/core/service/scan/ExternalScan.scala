@@ -12,19 +12,16 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.Const
-import altitude.core.DuplicateException
 import altitude.core.ExternalFolderClosedException
 import altitude.core.FileChangedException
-import altitude.core.ImageException
 import altitude.core.RequestContext
-import altitude.core.UnsupportedMediaTypeException
-import altitude.core.VideoException
 import altitude.core.dao.ExternalFileDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ImportOrigin
-import altitude.core.pipeline.PipelineUtils
+import altitude.core.pipeline.DropCause
+import altitude.core.pipeline.DropCause.Kind
 import altitude.core.service.ExternalOriginals
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -173,7 +170,7 @@ class ExternalScan(
     catch case _: ExternalFolderClosedException => Taken.Stop
 
   /** The pipeline calls this after the import or drop has committed. A successful import already linked the original. */
-  def settled(origin: ImportOrigin, asset: Asset, cause: Option[Throwable]): Unit =
+  def settled(origin: ImportOrigin, asset: Asset, cause: Option[DropCause]): Unit =
     // Keep the file in flight until its outcome is recorded so another scan cannot offer it twice.
     try
       for
@@ -182,7 +179,7 @@ class ExternalScan(
       do settle(file, asset, failure)
     finally inFlight.remove(origin.importFileId): Unit
 
-  private def settle(file: ImportOrigin.Source.External, asset: Asset, cause: Throwable): Unit =
+  private def settle(file: ImportOrigin.Source.External, asset: Asset, cause: DropCause): Unit =
     def read(state: ExternalFileState): Unit =
       fileDao.setState(
         file.externalFolderId,
@@ -193,16 +190,16 @@ class ExternalScan(
         Some(asset.checksum)): Unit
 
     txManager.withTransaction {
-      cause match
+      cause.kind match
         // An unfinished duplicate may still fail, so only a completed import can stand in for the file.
-        case _: DuplicateException =>
+        case Kind.Duplicate =>
           if app.service.asset.getByChecksum(asset.checksum).exists(_.isPipelineProcessed) then read(ExternalFileState.Duplicate)
-        case _: UnsupportedMediaTypeException | _: ImageException | _: VideoException => read(ExternalFileState.Final)
-        case _ if ExternalRefreshes.isNoFaultOfFile(cause) || PipelineUtils.isStoreFailing(cause) =>
+        case Kind.Unsupported | Kind.Undecodable => read(ExternalFileState.Final)
+        case Kind.NoFaultOfFile =>
           logger.debug(
             s"${DirectoryWalk.logged(file.relPath)} of External folder [${file.externalFolderId}] is left for a later scan: " +
-              Util.printable(cause))
-        case _ =>
+              Util.printable(cause.failure))
+        case Kind.ExternalInTheWay | Kind.FaultOfFile =>
           fileDao.failed(
             file.externalFolderId,
             file.relPath,

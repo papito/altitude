@@ -115,7 +115,7 @@ class LibraryService(val app: Altitude):
 
     result.head match {
       case (Left(assetOut), _) => assetOut
-      case (Right(invalid), _) => throw invalid.cause.getOrElse(new Exception("Unknown error"))
+      case (Right(invalid), _) => throw invalid.cause.failure
     }
 
   /**

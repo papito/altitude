@@ -12,38 +12,20 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.Const
-import altitude.core.DuplicateException
-import altitude.core.ExternalFolderClosedException
 import altitude.core.FieldConst
-import altitude.core.FileChangedException
-import altitude.core.ImageException
-import altitude.core.ImporterUnavailableException
-import altitude.core.SceneEmbedderClosedException
 import altitude.core.UnreadableFileException
-import altitude.core.UnsupportedMediaTypeException
-import altitude.core.VideoException
 import altitude.core.models.Asset
 import altitude.core.models.AssetRefresh
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ImportOrigin
 import altitude.core.models.TaskScope
-import altitude.core.pipeline.PipelineUtils
+import altitude.core.pipeline.DropCause
+import altitude.core.pipeline.DropCause.Kind
 import altitude.core.service.ExternalOriginals.sourceOf
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.util.Query
 import altitude.core.util.Util
-
-object ExternalRefreshes:
-  /**
-   * Whether a file of an External folder was dropped for no fault of its own: the External folder was paused, removed or led to
-   * another directory, its owner can import no more, the file changed or went, or the server is stopping
-   */
-  def isNoFaultOfFile(cause: Throwable): Boolean = cause match
-    case _: ExternalFolderClosedException | _: ImporterUnavailableException | _: FileChangedException |
-        _: SceneEmbedderClosedException =>
-      true
-    case _ => false
 
 /**
  * Hands the assets of External folders whose originals were rewritten to the refresh queue, and records what came of each. One
@@ -129,14 +111,14 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
       Some(described)
     catch
       case NonFatal(failure) =>
-        if found.isAsFound then failed(sourceOf(run.externalFolder, found, found.path), file.assetId.get, failure)
+        if found.isAsFound then failed(sourceOf(run.externalFolder, found, found.path), file.assetId.get, DropCause.of(failure))
         None
 
   /**
    * Records what came of the refresh of an asset, called by the last stage of the refresh queue once it has committed or was
    * dropped (`cause` is why). A complete one has nothing left to record (`ExternalOriginals.setRefreshed`).
    */
-  def ended(file: ImportOrigin.Source.External, asset: Asset, cause: Option[Throwable]): Unit =
+  def ended(file: ImportOrigin.Source.External, asset: Asset, cause: Option[DropCause]): Unit =
     // The file is in the queue until all of this is done
     try
       cause match
@@ -151,27 +133,26 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
    * Counts a failed attempt to read an asset's original again, which changed. The asset is as it was, and stays so. What is no
    * image and no video is not read again until it changes, and neither is one that failed `Const.ExternalFolder.MAX_ATTEMPTS`
    * times ([[ExternalFile.isGivenUp]]); the next scan's note says which. What is no fault of the file's counts for nothing, as in
-   * [[ExternalScan.settled]], nor does a content that another asset has come to have: the next scan judges that ([[Losses]]). And
-   * where the app's own store or database fails (`PipelineUtils.isStoreFailing`), each scan tries again: a full disk is not to
-   * have the assets given up. A write that the database refuses for what the file has counts as an attempt.
+   * [[ExternalScan.settled]], so each scan tries again: a full disk is not to have the assets given up. Nor does a content that
+   * another asset has come to have: the next scan judges that ([[Losses]]). A write that the database refuses for what the file
+   * has counts as an attempt.
    */
-  def failed(file: ImportOrigin.Source.External, assetId: String, cause: Throwable): Unit =
+  def failed(file: ImportOrigin.Source.External, assetId: String, cause: DropCause): Unit =
     val named = s"${DirectoryWalk.logged(file.relPath)} of External folder [${file.externalFolderId}]"
-    val why = Util.printable(cause)
+    val why = Util.printable(cause.failure)
     def count(attempts: Int): Unit =
       app.txManager.withTransaction {
         app.DAO.externalFile
           .refreshFailed(file.externalFolderId, file.relPath, file.sizeBytes, file.modifiedAt.toMillis, attempts): Unit
       }
 
-    cause match
-      case _ if ExternalRefreshes.isNoFaultOfFile(cause) || cause.isInstanceOf[DuplicateException] =>
-        logger.debug(s"Asset [$assetId] is left for a later scan to refresh from $named: $why")
-      case _: UnsupportedMediaTypeException | _: ImageException | _: VideoException =>
+    cause.kind match
+      case Kind.Duplicate | Kind.NoFaultOfFile =>
+        if cause.isExpected then logger.debug(s"Asset [$assetId] is left for a later scan to refresh from $named: $why")
+        else logger.warn(s"Asset [$assetId] stays as it was for now: what $named has cannot be stored: $why")
+      case Kind.Unsupported | Kind.Undecodable =>
         logger.warn(s"Asset [$assetId] stays as it was: its file, $named, is no image or video any more ($why)")
         count(Const.ExternalFolder.MAX_ATTEMPTS)
-      case _ if PipelineUtils.isStoreFailing(cause) =>
-        logger.warn(s"Asset [$assetId] stays as it was for now: what $named has cannot be stored: $why")
-      case _ =>
+      case Kind.ExternalInTheWay | Kind.FaultOfFile =>
         logger.warn(s"Asset [$assetId] stays as it was for now: its file, $named, cannot be read: $why")
         count(1)

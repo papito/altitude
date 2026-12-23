@@ -18,6 +18,7 @@ import altitude.core.models.ExternalFileState
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
+import altitude.core.pipeline.DropCause
 import altitude.core.service.ExternalOriginals.sourceOf
 import altitude.core.service.TaskOf
 import altitude.core.service.scan.DirectoryWalk.Found
@@ -165,7 +166,9 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
    * about four hours before the first of them is refreshed. The answer is remembered, and a stop loses only the file under way.
    */
   private def readAgain(run: ExternalRun, file: Found, assetId: String): Unit =
-    read(run, file)(isSamePictureAs(assetId, _))(refreshes.failed(sourceOf(run.externalFolder, file, file.path), assetId, _))
+    read(run, file)(isSamePictureAs(assetId, _)) {
+      failure => refreshes.failed(sourceOf(run.externalFolder, file, file.path), assetId, DropCause.of(failure))
+    }
 
   // Whether the file has the picture that the asset was made from
   private def isSamePictureAs(assetId: String, described: AssetWithData): Boolean =
