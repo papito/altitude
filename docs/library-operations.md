@@ -41,8 +41,8 @@ How an operation writes:
 - **Write the stats through `StatsService.transition` alone**, in the operation's own transaction, from those rows.
 - **Write sets, never asset by asset.** A search can match a whole Library, and as long as the statements run the
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
-  restore's statements grow with its assets, and `LiveAssetsTests` if a way out or back runs more statements for more
-  assets.
+  restore's statements grow with its assets, and `LiveAssetsTests` once those that a way out or back runs in its
+  transaction do, where a file brings back one asset a call.
 - **Take an asset out of the live ones only through `LiveAssets.leave`**, on the rows the operation locked.
 - **Bring an asset back among the live ones only through `LiveAssets.rejoin`**, on rows locked under the tree's turn: a
   duplicate of a live asset stays as it is and is named in the answer.

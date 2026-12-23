@@ -200,7 +200,8 @@ import altitude.core.util.Util
      *
      * Edge cases:
      *
-     * Two assets and six take the same number of statements, out and back.
+     * Two assets and six take the same number of statements inside the transaction, out and back, where a file brings back one
+     * asset a call. The moves of the covers once it has committed are not counted.
      */
     for ((way, how) <- waysBack) withClue(s"$way: ") {
       val statements = for (count <- List(2, 6)) yield withClue(s"$count assets: ") {
@@ -293,6 +294,48 @@ import altitude.core.util.Util
       val (again, _) = rejoin(way, List(copy, taken))
       (again.back.map(_.persistedId), again.stayed) shouldBe (List(taken.persistedId), Map(copy.persistedId -> first.persistedId))
       inAlbumsAndLocations shouldBe Set(Set(first.persistedId, taken.persistedId))
+    }
+  }
+
+  test("Each way refuses rows that are not in the state it takes and changes nothing") {
+
+    /**
+     * Setup:
+     *
+     * Two assets in the Trash and two Recoverable assets, one of which is one no longer, as at the end of its Recovery window,
+     * beside a live asset of each kind. The rows are handed to the module as they are stored, each to a way that does not take
+     * it: on the way out an asset in the Trash, an External asset into the Trash and another asset as a Recoverable asset; on the
+     * way back a live asset, a Recoverable asset out of the Trash, an asset in the Trash with an External folder and two assets
+     * with one file; and the asset that is no Recoverable asset any more, with its file and with its External folder.
+     *
+     * Assertions:
+     *
+     * Each is refused with an `IllegalArgumentException`, and no row of the Library has changed.
+     */
+    val (trash, recoverable) = (fixtureOf(toTrash, 2), fixtureOf(asRecoverable, 2))
+    List(trash, recoverable).foreach(leave)
+    val ended = recoverable.assets.head.persistedId
+    testApp.txManager.withTransaction(testApp.DAO.asset.endRecovery(Set(ended)): Unit)
+    def asStored(ids: Set[String]): List[Asset] = allAssets.filter(asset => ids.contains(asset.persistedId))
+    val (inTrash, hidden, noLonger) = (asStored(trash.ids), asStored(recoverable.ids), asStored(Set(ended)))
+    val (live, liveExternal) = (asStored(Set(trash.control.persistedId)), asStored(Set(recoverable.control.persistedId)))
+    val withFile = Rejoining.WithItsFile(recoverable.control.folderId, "back.png")
+    val refused = List[(String, () => Any)](
+      "an asset in the Trash, out" -> (() => module.leave(inTrash, toTrash)),
+      "an External asset, into the Trash" -> (() => module.leave(liveExternal, toTrash)),
+      "an asset that is not External, as a Recoverable asset" -> (() => module.leave(live, asRecoverable)),
+      "a live asset, back" -> (() => module.rejoin(live, Rejoining.OutOfTrash)),
+      "a Recoverable asset, out of the Trash" -> (() => module.rejoin(hidden, Rejoining.OutOfTrash)),
+      "an asset in the Trash, with an External folder" -> (() => module.rejoin(inTrash, Rejoining.WithItsExternalFolder)),
+      "two assets, with one file" -> (() => module.rejoin(hidden, withFile)),
+      "an asset that is no Recoverable asset any more, with its file" -> (() => module.rejoin(noLonger, withFile)),
+      "the same, with its External folder" -> (() => module.rejoin(noLonger, Rejoining.WithItsExternalFolder))
+    )
+    val before = testContext.rowsOf(testContext.repository)
+
+    for ((handed, way) <- refused) withClue(s"$handed: ") {
+      intercept[IllegalArgumentException](testApp.txManager.withTransaction(way()))
+      testContext.rowsOf(testContext.repository) shouldBe before
     }
   }
 

@@ -20,7 +20,7 @@ object AssetDao:
 
   /** Where an asset stands now, as the External folder history reads what became of the file of one ([[AssetDao.standingOf]]) */
   enum Standing:
-    /** Neither a Recoverable asset nor marked for purging */
+    /** Neither a Recoverable asset nor marked for purging: an asset in the Trash too, unlike the glossary's Live asset */
     case Live
 
     /** A Recoverable asset, removed at `removedAt`, from which its Recovery window is counted */

@@ -46,37 +46,40 @@ object LiveAssets:
   case class Rejoined(back: List[Asset], stayed: Map[String, String])
 
 /**
- * Takes assets out of a Library's live ones (`CONTEXT.md`) and brings them back: what every such operation of `LibraryService`
- * owes alike, so that none of it can be left out or done out of order. The operation keeps what is its own: the turn and the row
- * locks, Permission rules, folders, an External folder's memory and history, and its answer.
+ * Takes assets out of a Library's live assets (`CONTEXT.md`) and brings them back: the steps that every such operation of
+ * `LibraryService` shares, kept here so that none is left out or done out of order. The operation keeps what is its own: the
+ * tree's turn and the row locks, Permission rules, folders, an External folder's memory and history, and its answer.
  *
- * The caller hands over the rows as it locked them, in the transaction that locked them, and for a way back under the tree's
+ * The caller hands over the rows as it locked them, in the transaction that locked them and, for a way back, under the tree's
  * turn, which every operation that brings assets back takes first: of two that bring back copies of one content, the second reads
  * what the first left live. The module writes each of the rows once, so the caller writes none of them in that transaction, and
- * has nothing left to do once it has committed.
+ * has nothing left to do for them once that transaction has committed. Rows that are not in the state that the way takes are
+ * refused (`IllegalArgumentException`).
  *
  * The steps, in the **Lock order** (`docs/concurrency.md`): assets, stats, people, then the rows that hang off them.
  *
- *   1. On the way back alone, which contents live assets have (`AssetService.liveWithContent`): a Library has one live asset of a
- *      content (`asset_01`), so an asset stays as it is while another has its content, or one that comes back before it in the
- *      same call, and the rest go on.
- *   1. The rows, by the statement of the way. On the way back it is guarded: an import is the one writer of a content that takes
- *      no turn, so on PostgreSQL its insert, not committed when the contents were read, has the write wait at `asset_01` and fail
- *      once it commits. The whole is then refused, as one to try again (`ContentImportedMeanwhileException`).
+ *   1. On the way back alone, the read of which contents live assets have (`AssetService.liveWithContent`): a Library has at most
+ *      one live asset of a content (`asset_01`), so an asset stays as it is while a live asset has its content, or one that comes
+ *      back before it in the same call does, and the rest go on.
+ *   1. The rows, by the statement of the way. On the way back the write is guarded: an import is the one writer of a content that
+ *      takes no turn, so on PostgreSQL an insert of its that had not committed when the contents were read makes the write wait
+ *      at `asset_01` and fail once it commits. The whole call is then refused, as one to try again
+ *      (`ContentImportedMeanwhileException`).
  *   1. The stats (`StatsService.transition`), from the rows as locked and as written. A Recoverable asset counts in none.
  *   1. The people: the assets' Faces leave their counts, which are of live assets alone, or join them again. On the way back the
- *      covers kept for the assets are then taken (`PersonService.takeMovedCovers`), under the people's locks, or a later move off
- *      one of those Faces would find its row still there.
+ *      cover moves kept for the assets are then taken (`PersonService.takeMovedCovers`) under the people's locks: one left there
+ *      would collide with a later move off the same Face.
  *   1. The albums and Locations. On the way out the memberships are kept aside (`AssetDao.keepMemberships`) and then taken out,
- *      as only a live asset is in one. On the way back they are put back into those still there, and none is left kept: one left
- *      behind would refuse the asset's next way out (`recoverable_membership_02`, `_03`).
- *   1. For a Recoverable asset, where its file was (`ExternalFileDao.keepPlaces`, `dropPlaces`): the flag and that row are tied
- *      by code alone, so one transaction writes both, and on the way out before the caller forgets the file.
+ *      as only a live asset is in one. On the way back they are put back into those still there, and none stays kept aside: one
+ *      left behind would refuse the asset's next way out (`recoverable_membership_02`, `_03`).
+ *   1. For a Recoverable asset, where its file was (`ExternalFileDao.keepPlaces`, `dropPlaces`): nothing in the database ties
+ *      that row to the asset being a Recoverable asset, so one transaction writes both, on the way out before the caller forgets
+ *      the file.
  *   1. Once the outermost transaction has committed, the covers: off the assets' Faces, each move kept, or back where nobody
  *      changed them meanwhile (`PersonService.restoreCovers`). Not before: the people's rows were written above, and a second
  *      write of them would break **A transaction writes a row once**. A failure is logged at ERROR and the assets stay as
- *      written, with the covers where they were. A Recoverable asset that is back also has an Edit that did not render while it
- *      was out of sight queued again.
+ *      written, with the covers where they were. For a Recoverable asset that is back, an Edit that did not render while it was
+ *      out of sight is queued again too.
  */
 class LiveAssets(app: Altitude):
   import LiveAssets.*
@@ -84,14 +87,19 @@ class LiveAssets(app: Altitude):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
 
-  /** Takes live assets, whose rows the caller's transaction has locked, out of the live ones by the way given */
+  /**
+   * Takes live assets, whose rows the caller's transaction has locked, out of the live ones by the way given: External assets as
+   * Recoverable assets, any other asset into the Trash
+   */
   def leave(assets: List[Asset], how: Leaving): Unit =
     txManager.withTransaction {
       require(assets.forall(!_.isRecycled), "Only a live asset leaves the live ones")
+      require(
+        assets.forall(_.isExternal == isOfRecoverable(how)),
+        s"An External asset leaves as a Recoverable asset, and any other asset into the Trash: $how")
       if assets.nonEmpty then
         val assetIds = assets.map(_.persistedId).toSet
-        val out = writtenOut(assets, how)
-        app.service.stats.transition(before = assets, after = if isOfRecoverable(how) then Nil else out)
+        app.service.stats.transition(before = assets, after = writtenOut(assets, how))
         app.service.person.recycleFacesForAssets(assetIds)
         val kept = app.DAO.asset.keepMemberships(assetIds)
         app.service.album.removeAssetsFromAllAlbums(assetIds)
@@ -107,15 +115,19 @@ class LiveAssets(app: Altitude):
     }
 
   /**
-   * Brings assets back among the live ones by the way given: assets in the Trash for the first two ways, Recoverable assets for
-   * the other two, whose rows the caller's transaction has locked as such under the tree's turn. Answers which are back and which
-   * stayed. An import of the content of one that commits meanwhile is a `ContentImportedMeanwhileException`, and the caller's
-   * transaction must then roll back.
+   * Brings assets back among the live ones by the way given: assets in the Trash for the two ways out of it, Recoverable assets
+   * for the other two, whose rows the caller's transaction has locked as such under the tree's turn. Answers which are back and
+   * which stayed. Where an import of the content of one commits meanwhile, it throws `ContentImportedMeanwhileException`, and the
+   * caller's transaction must then roll back.
+   *
+   * A row shows whether its asset is in the Trash and whether it is External, and no more. One that is a Recoverable asset no
+   * longer is refused by its write, which then changes fewer rows than it was given. The statements of the two ways out of the
+   * Trash test nothing of a row, so there only the caller's lock keeps out an asset marked for purging
+   * (`AssetDao.getAssetsToRestore`, `getAssetsToMove`).
    */
   def rejoin(assets: List[Asset], how: Rejoining): Rejoined =
     txManager.withTransaction {
       val isRecoverable = isOfRecoverable(how)
-      // The row tells no more of a Recoverable asset than this: the caller locked it as one
       require(
         assets.forall(asset => asset.isRecycled && asset.isExternal == isRecoverable),
         s"Not ${if isRecoverable then "Recoverable assets" else "assets in the Trash"}, which alone come back $how"
@@ -146,22 +158,28 @@ class LiveAssets(app: Altitude):
         Rejoined(back, stayed)
     }
 
-  // The one place that tells a Recoverable asset from one in the Trash
+  // Whether the way is a Recoverable asset's, and not one of the Trash
   private def isOfRecoverable(how: Leaving | Rejoining): Boolean = how match
     case Leaving.AsRecoverable(_) | Rejoining.WithItsFile(_, _) | Rejoining.WithItsExternalFolder => true
     case Leaving.ToTrash(_) | Rejoining.OutOfTrash | Rejoining.OutOfTrashInto(_) => false
 
-  // Writes the rows out by the way's statement, and answers them as they are then
+  // Writes the rows out by the way's statement, and answers them as the stats count them then: a Recoverable asset in none
   private def writtenOut(assets: List[Asset], how: Leaving): List[Asset] =
     val assetIds = assets.map(_.persistedId).toSet
     how match
-      case Leaving.ToTrash(at) => app.DAO.asset.setRecycled(assetIds, Some(at)): Unit
-      case Leaving.AsRecoverable(at) => app.DAO.asset.setRemoved(assetIds, at): Unit
-    assets.map(_.copy(isRecycled = true))
+      case Leaving.ToTrash(at) =>
+        app.DAO.asset.setRecycled(assetIds, Some(at)): Unit
+        assets.map(_.copy(isRecycled = true))
+      case Leaving.AsRecoverable(at) =>
+        app.DAO.asset.setRemoved(assetIds, at): Unit
+        Nil
 
-  // Writes the rows back by the way's statement, and answers them as they are then
+  // Writes the rows back by the way's statement, and answers them as they are then. A statement for Recoverable assets writes no
+  // other row, so one that wrote fewer rows than it was given was given an asset that is none any more
   private def writtenBack(assets: List[Asset], how: Rejoining): List[Asset] =
     val assetIds = assets.map(_.persistedId).toSet
+    def requireAll(written: Int): Unit =
+      require(written == assets.size, s"Only Recoverable assets come back $how: $written of ${assets.size} rows were written")
     how match
       case Rejoining.OutOfTrash =>
         app.DAO.asset.setRecycled(assetIds, None): Unit
@@ -170,10 +188,10 @@ class LiveAssets(app: Altitude):
         app.DAO.asset.moveTo(assetIds, folderId): Unit
         assets.map(_.copy(isRecycled = false, folderId = folderId))
       case Rejoining.WithItsFile(folderId, fileName) =>
-        assets.foreach(asset => app.DAO.asset.setReturned(asset.persistedId, folderId, fileName): Unit)
+        requireAll(assets.map(asset => app.DAO.asset.setReturned(asset.persistedId, folderId, fileName)).sum)
         assets.map(_.copy(isRecycled = false, folderId = folderId, fileName = fileName))
       case Rejoining.WithItsExternalFolder =>
-        app.DAO.asset.setRestored(assetIds): Unit
+        requireAll(app.DAO.asset.setRestored(assetIds))
         assets.map(_.copy(isRecycled = false))
 
   // Which of the assets no live asset has the content of, in their order, and for each of the others the live asset that has it:

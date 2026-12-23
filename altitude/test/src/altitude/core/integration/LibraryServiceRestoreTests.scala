@@ -443,6 +443,38 @@ import altitude.core.util.SearchQuery
     testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(ids.toSet)) shouldBe empty
   }
 
+  test("A concurrent import of the same content prevents a move or restore out of the Trash") {
+
+    /**
+     * Setup:
+     *
+     * A recycled asset, and an import of the same content whose transaction holds its new row uncommitted while a move of the
+     * recycled asset into the root folder waits on it; then the same with a restore.
+     *
+     * Assertions:
+     *
+     * Neither saw the import's row when it read the live copies, so PostgreSQL refuses its write on `asset_01`: the move and the
+     * restore each fail with an `IllegalOperationException` that says to try again, and the recycled asset stays in the Trash.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val root = RequestContext.getRepository.rootFolderId
+
+    def importedDuring(operation: Asset => Any): Unit = {
+      val recycled = testContext.insertAsset()
+      testApp.service.library.recycleAssets(Set(recycled.persistedId))
+      val refused = intercept[IllegalOperationException] {
+        contend(
+          first = testContext.insertAsset(testContext.makeAsset().copy(checksum = recycled.checksum)): Unit,
+          second = operation(recycled): Unit)
+      }
+      refused.getMessage shouldBe Const.Msg.Err.CONTENT_IMPORTED_MEANWHILE
+      isRecycled(recycled) shouldBe true
+    }
+
+    importedDuring(asset => testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), root))
+    importedDuring(asset => testApp.service.library.restoreRecycledAssets(Set(asset.persistedId)))
+  }
+
   test("A restore that fails restores nothing") {
 
     /**
