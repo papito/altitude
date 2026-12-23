@@ -13,8 +13,9 @@ unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Storage**:
-Where a Library keeps its originals, Previews and face images: This server, or
-an Object store. It is chosen when the Library is created and does not change.
+Where a Library keeps its originals, Previews, edited images and face images:
+This server, or an Object store. It is chosen when the Library is created and
+does not change.
 An External asset's original is not in it: only what the app derives from it
 is.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
@@ -24,6 +25,13 @@ An S3-compatible service that the server's operator has set up and named, on
 which a Library can keep its files instead of on the server's own disk.
 _Avoid_: Bucket (a People bucket is something else), S3, Cloud storage, Remote
 storage.
+
+**Unreachable**:
+The state of a Library whose Object store does not answer, refuses the server,
+or is not the one that has the Library's files. Its names, folders and searches
+still work, but no file of it can be shown, added or deleted until it is
+reachable again. Nothing is lost.
+_Avoid_: Unavailable (an External folder's state), Offline, Blocked, Down.
 
 **Data directory**:
 The one directory on the server that holds its database, the files of every
