@@ -76,9 +76,9 @@ export function registerFolderListeners(app) {
             const nameEl = document.getElementById(`folderName-${id}`)
             const name = nameEl?.innerText ?? id
 
-            // The subtree's assets were recycled, so the nav's counts change; which they were is not
-            // known here, so every loaded cell's TODO row is read again
-            app.reloadNav()
+            // Which assets the delete recycled is not known here, so every loaded cell's rows are read
+            // again. Before the tree's reload, for which the folder counts' read stands down
+            app.assetActions.refreshCounts()
             await reloadFolderTree(app.context.getRepoId())
             showSuccessSnackBar(`Folder "${name}" deleted`)
         },

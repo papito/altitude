@@ -233,9 +233,6 @@ export function registerAssetListeners(app) {
     // recycled assets, but every asset mutation refreshes them, so the rule has no exceptions
     document.body.addEventListener(Const.events.trashPurged, () => {
         selectedAssets().reset()
-        app.reloadNav()
-        app.reloadFolderCounts()
-        app.reloadAlbumCounts()
-        app.reloadLocationCounts()
+        app.assetActions.refreshCounts()
     })
 }

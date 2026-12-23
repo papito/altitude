@@ -2300,6 +2300,17 @@ test("Purging Trash clears the selection and removes its results from the page",
     }
 })
 
+test("A folder delete and Empty Trash refresh every count", () => {
+    for (const [event, detail] of [
+        [events.folderDeleted, { id: "trips" }],
+        [events.trashPurged],
+    ]) {
+        done = []
+        app.dispatch(event, detail)
+        assert.deepEqual(done, [["refreshCounts", undefined]], event)
+    }
+})
+
 for (const { event, count, reloads, added } of [
     {
         event: events.batchAddToAlbumRequested,

@@ -121,8 +121,9 @@ and Location counts refresh only while their tabs are active. The same call refr
 and announces `peopleChanged`. Pass the affected `assetIds` to limit the TODO refresh.
 
 Album membership changes only need album counts. Location membership changes also need Triage's counts.
-Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder also reloads the nav because it
-recycles the folder's assets. For a move that creates a folder, let `folderAdded` handle the tree reload.
+Changes to the folder hierarchy use `reloadFolderTree`. Deleting a folder recycles the folder's assets, so
+it calls `refreshCounts` before that reload. For a move that creates a folder, let `folderAdded` handle the
+tree reload.
 [What follows](batch-ops.md#what-follows) describes the event order.
 
 ### After an action on assets

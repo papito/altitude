@@ -8,14 +8,6 @@ The faces in a person's "Change cover image" dialog are images with a click hand
 
 Source: When building the person header playground
 
-## Location counts and rows go stale after a folder delete
-
-`MINOR` · fix `TRIVIAL` · stale UI state · 2026-12-21 09:12 EST
-
-Deleting a folder doesn't reload the Location counts in the explorer or the Location rows in the grid: `listeners/folders.js` never calls the reload. Other actions that change Locations do.
-
-Source: When adding Locations to View settings
-
 ## Settings page test expects wording the Setting no longer has
 
 `MEDIUM` · fix `TRIVIAL` · tests · 2026-12-21 09:27 EST
