@@ -135,3 +135,11 @@ Source: When executing `plans/todo/import-drop-causes.md`
 `SearchCursor.fingerprintOf` joins its parts with `|`, and `canonical` joins values with `,` and `;`. Search text or an ID that holds one of those characters could give two different searches the same fingerprint, so the cursor of one search would continue the other. This was already so before the fingerprint was derived from `SearchQuery.asked`.
 
 Source: When executing `plans/todo/search-filters-one-value.md`
+
+## The Add button of the add-to-album or add-to-Location dialog may do nothing when clicked as the dialog appears
+
+`MINOR` · fix `UNCLEAR` · dialogs · 2026-12-23 10:55 EST
+
+In a browser check driven by Playwright, a click on the Add button of the add-to-album or add-to-Location dialog sent no request when the click came the instant the dialog appeared. After a wait of 600 ms the click worked every time. The failure was seen under automation only and was not compared with trunk, so it may be older than the change being checked. A person would most likely meet it by pressing Enter as the dialog opens.
+
+Source: When running the browser checks of `plans/todo/after-a-change.md` (pull request #106)

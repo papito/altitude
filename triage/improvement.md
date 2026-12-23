@@ -116,7 +116,7 @@ Source: When checking the todo plans against the Background tasks work
 
 `MINOR` · fix `LOW` · progress reporting · 2026-12-23 04:38 EST
 
-Neither is built: `docs/READINESS.md` lists the backup as missing, and `plans/todo/worked-on/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
+Neither is built: `docs/READINESS.md` lists the backup as missing, and `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
 
 Source: When checking the todo plans against the Background tasks work
 
@@ -223,3 +223,27 @@ Source: When reviewing `plans/todo/assets-leave-and-rejoin.md` (pull request #10
 With pull request #104, a named ID field of a route that takes `cask.QueryParams` may be sent in a probe's query. The rule is keyed on `takesQuery` alone. All six such routes are GETs that read no body today, but for a later route that takes `cask.QueryParams` and also reads a body, the tests would accept a body field sent in the query.
 
 Source: When reviewing `plans/todo/search-filters-one-value.md` (pull request #104)
+
+## Lint and format the JS test suites
+
+`MINOR` · fix `LOW` · tooling · 2026-12-23 10:55 EST
+
+The `lint` and `format` scripts of `package.json` cover `altitude/static/js/**` only, so `make lint` never touches `scripts/test-js/`. As configured, ESLint cannot parse `scripts/test-js/batch-op.test.mjs` ("Unexpected token ?"), and Prettier reports `scripts/test-js/batch-op-dialog.test.mjs` as unformatted.
+
+Source: When executing `plans/todo/after-a-change.md`
+
+## Curation's listeners have no JS test
+
+`MINOR` · fix `MEDIUM` · test coverage · 2026-12-23 10:55 EST
+
+No suite under `scripts/test-js/` registers `listeners/curation.js`. Only the table test of the after-change module covers the facts that `curationChanged`, `curationWriteSettled` and the closing of Curation give `afterChange`, and it does not go through the listeners, so a listener that passed the wrong facts would fail no test.
+
+Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
+
+## The `countsOnly` key of `peopleChanged` is untested in the merge suggestions and in `frontend-app.js`
+
+`MINOR` · fix `MEDIUM` · test coverage · 2026-12-23 10:55 EST
+
+No suite loads `alpine/components/merge-suggestions.js` or `frontend-app.js`. If the key were misspelled where the `people` reload announces `peopleChanged`, or if the merge suggestions ignored it, the page would fetch the merge suggestions again after every change to assets, and no test would fail. The Triage listener's handling of the key is tested.
+
+Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)

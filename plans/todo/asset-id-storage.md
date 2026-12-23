@@ -18,7 +18,7 @@ Not started.
 
 | Decision | Choice |
 |---|---|
-| Where the change is made | `../../../altitude/resources/migrations/postgres/all.sql` alone. No versioned migration, no schema version bump; a database is recreated from scratch. |
+| Where the change is made | `../../altitude/resources/migrations/postgres/all.sql` alone. No versioned migration, no schema version bump; a database is recreated from scratch. |
 | Engine | PostgreSQL only. |
 
 Defaults taken, to change on request:
@@ -79,7 +79,7 @@ The server task is red-green-refactor with an integration test.
 2. Test (PostgreSQL only, cancelled on SQLite as the other engine-specific tests are): after an import, no value of
    the in-row columns of `asset` has a TOAST chunk, and the metadata of an asset with a large metadata document does.
 3. `postgres/all.sql`: the storage clauses and the table comment.
-4. Docs: `../../../altitude/AGENTS.md` where it describes `asset`'s storage and `toast_tuple_target`.
+4. Docs: `../../altitude/AGENTS.md` where it describes `asset`'s storage and `toast_tuple_target`.
 
 ## Verification
 
