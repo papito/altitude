@@ -3,13 +3,13 @@ import { Const } from "../constants.js"
 import { requestBatchOpDialog } from "../assets/batch-op.js"
 
 /**
- * Triage's row under the results toolbar. The Triage summary loads once and is reloaded after any
- * change it counts, with the TODO rows of the cells (`app.reloadTriage`): `peopleChanged` covers
- * asset mutations, Person changes and Face corrections, any of which can make a Person Unknown or
- * named or take an asset out of triage. The row's button moves picked assets out of Triage on the
- * click, with no confirmation; with nothing selected, and after Select all, it moves everything the
- * search matches but the Exclusions, which a dialog confirms first; what follows is every confirmed
- * Batch op's (`assets.js`).
+ * Triage's row under the results toolbar, and the toolbar's button that moves assets out of Triage. The
+ * Triage summary loads once and is reloaded after any change it counts, with the TODO rows of the cells
+ * (`app.reloadTriage`): `peopleChanged` covers asset mutations, Person changes and Face corrections, any
+ * of which can make a Person Unknown or named or take an asset out of triage. The button moves picked
+ * assets out of Triage on the click, with no confirmation; with nothing selected, and after Select all,
+ * it moves everything the search matches but the Exclusions, which a dialog confirms first; what follows
+ * is every confirmed Batch op's (`assets.js`).
  */
 export function registerTriageListeners(app) {
     // An asset mutation names the assets it touched (`refreshCounts`), whose rows alone can change.

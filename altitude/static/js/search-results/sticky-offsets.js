@@ -1,3 +1,5 @@
+import { writeToolbarSteps } from "./toolbar-steps.js"
+
 const TITLE_HEIGHT_PROPERTY = "--results-title-height"
 const TOOLBAR_BOTTOM_PROPERTY = "--results-toolbar-bottom"
 const STICKY_HEIGHT_PROPERTY = "--results-sticky-height"
@@ -17,6 +19,12 @@ export function bindStickyOffsets({ fragmentEl }) {
     }
 
     const writeHeights = () => {
+        // First, as they change the toolbar's height
+        writeToolbarSteps({
+            toolbarEl: controlsEl,
+            view: fragmentEl.dataset.resultsView,
+        })
+
         const titleHeight = titleEl?.offsetHeight ?? 0
         const toolbarBottom = titleHeight + controlsEl.offsetHeight
         // Round down so the row covers the headers without a gap where the grid could show through.

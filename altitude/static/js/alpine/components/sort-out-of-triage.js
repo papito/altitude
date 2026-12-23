@@ -3,7 +3,7 @@ import { Const } from "../../constants.js"
 import { dropRepeat } from "../../common/held-key.js"
 
 /**
- * The button that moves assets out of Triage (`#sortOutOfTriage`, first in Triage's row): what it
+ * The button that moves assets out of Triage (`#sortOutOfTriage`, first of the toolbar's Triage actions): what it
  * offers to move, whether it offers anything, and its click. With picked assets it offers those. With
  * nothing selected, and after Select all, it offers everything the results count but the Exclusions,
  * unless that is nothing or the search has a description: a likeness ranking is never moved as a whole,
@@ -43,6 +43,15 @@ export function sortOutOfTriage() {
             return allLabel === "1"
                 ? "Move 1 out of Triage"
                 : `Move all ${allLabel} out of Triage`
+        },
+
+        /** How many it offers to move, where a narrow pane leaves room for a number alone */
+        get countLabel() {
+            const selectedAssets = Alpine.store(Const.state.selectedAssets)
+
+            return selectedAssets.isEmpty
+                ? Alpine.store(Const.state.resultsTotal).label
+                : selectedAssets.countLabel
         },
 
         /**

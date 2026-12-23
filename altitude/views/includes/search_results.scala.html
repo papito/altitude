@@ -41,6 +41,17 @@
    (js/listeners/assets.js) looks for it by its ID *@
 @offersSelectAll = @{ !isDescribed && RequestContext.selectsAllIn(view) }
 
+@* The two Triage actions, which the toolbar holds as one group. The button that moves assets out of Triage is Organize's, as
+   the sort routes are, and rendered only over results that hold something. Curate all opens Curation on the whole queue, so
+   narrowed results, which do not show all of it, have none. It is a Curate Permission's, as is every way into Curation *@
+@offersSortOut = @{ view == Const.Search.View.TRIAGE && total > 0 && RequestContext.holds(Permission.Organize) }
+@offersCurateAll = @{ view == Const.Search.View.TRIAGE && !isNarrowed && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
+
+@* When the client shows either: only then does the group show, its label included *@
+@showsTriageActions = @{
+  List(Option.when(offersSortOut)("isOffered"), Option.when(offersCurateAll)("$store.sequencesToCurate.hasAny")).flatten.mkString(" || ")
+}
+
 @* An empty grid has nothing for the toolbar to act on. An empty map keeps it, as its layout toggle leads back to the grid *@
 @hasToolbar = @{ total > 0 || layout == Const.Search.Layout.MAP }
 
@@ -154,9 +165,10 @@
 }
 }
 
-@* Three groups in a wrapping row: the lead, the controls and the trail. The side groups share what the controls leave,
-   so the controls sit on the bar's center until the lead needs more room and pushes them right, and wrap to a second row
-   once they no longer fit. *@
+@* Two groups in a wrapping row: the lead (the total, then the Triage actions and the Batch ops on the center of the room
+   left) and the controls, at the right edge. In a narrow pane the words of a `.label` give way to the icon beside it, or to a
+   `.short`, which a screen reader passes over: the hidden words still name the button, and its title shows them
+   (js/search-results/toolbar-steps.js) *@
 @if(hasToolbar) {
 <div id="searchControl" x-data>
   <div class="lead">
@@ -171,10 +183,39 @@
                 class="action-button small"
                 :class="{ invisible: !$store.selectedAssets.canSelectAll }"
                 title="Select all results (@ShortcutHints.text(Shortcuts.Id.SELECT_ALL))"
-                @@click="$dispatch(window.Const.events.selectAllRequested)">Select all</button>
+                @@click="$dispatch(window.Const.events.selectAllRequested)"><span class="label">Select all</span><span class="short" aria-hidden="true">All</span></button>
       }
     </div>
-    @includes.html.batch_ops(view = view, copy = "toolbar")
+    <div class="action-groups">
+      @* The `sortOutOfTriage` component words the first button by the selection and the total, hides it while there is nothing
+         it would move, and announces a click, which js/listeners/triage.js acts on; a held key presses it once. Curate all
+         waits for the count and goes at zero *@
+      @if(offersSortOut || offersCurateAll) {
+      <div class="triage-actions" hidden x-data="@if(offersSortOut) {sortOutOfTriage}" :hidden="!(@showsTriageActions)">
+        <strong>Triage</strong>
+        @if(offersSortOut) {
+        <button id="sortOutOfTriage"
+                type="button"
+                class="action-button small success"
+                style="display: none"
+                x-show="isOffered"
+                :title="label"
+                @@keydown="dropRepeat($event)"
+                @@click="request($event)"><i class="fas fa-sign-out-alt" aria-hidden="true"></i><span class="label" x-text="label"></span><span class="short" aria-hidden="true" x-text="countLabel"></span></button>
+        }
+        @if(offersCurateAll) {
+        <button id="curateSequences"
+                type="button"
+                class="action-button small primary"
+                style="display: none"
+                x-show="$store.sequencesToCurate.hasAny"
+                :title="$store.sequencesToCurate.label"
+                @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-images" aria-hidden="true"></i><span class="label" x-text="$store.sequencesToCurate.label"></span><span class="short" aria-hidden="true" x-text="$store.sequencesToCurate.count"></span></button>
+        }
+      </div>
+      }
+      @includes.html.batch_ops(view = view, copy = "toolbar")
+    </div>
   </div>
 
   <div class="controls">
@@ -233,11 +274,7 @@
         <button type="button" data-app-search="click" data-app-search-sort="area_size1" @if(sort.field == "area_size" && sort.direction.id == 1) {aria-checked="true"}>Dimensions (Largest)</button>
       </div>
     </div>
-  </div>
 
-  @* The trash view's Purge button holds the toolbar's right edge; elsewhere the trail stays empty, so the controls keep
-     the bar's center *@
-  <div class="trail">
     @if(view == Const.Search.View.TRASHBIN && RequestContext.holds(Permission.Purge)) {
     @htmx.html.trashbin_header()
     }
@@ -246,33 +283,15 @@
 }
 
 @* Triage's row, after the toolbar and outside it: it sticks under the toolbar while the grid scrolls, at an offset
-   js/search-results/sticky-offsets.js keeps. For the whole of Triage it holds the Triage summary
-   and Curate All, centered together. Both are about the whole of Triage, so narrowed results hold the Triage-only notice
-   in their place: the summary would count, and Curate All offer, what the results do not show. Narrowed results that
+   js/search-results/sticky-offsets.js keeps. For the whole of Triage it holds the Triage summary. The summary would count
+   what narrowed results do not show, so they hold the Triage-only notice in its place. Narrowed results that
    find nothing on the grid have no row: the empty state says what the notice would, and offers its link when it leads
    anywhere. The summary is `hx-preserve`, so it loads once and every later search that keeps it keeps it; a search that
    drops it drops it, and the next that renders it loads it again.
    The crowded-pin panel holds this fragment too, its row out of sight. Its results have a map area, so they are
-   narrowed and hold no second summary: a host of the same ID would take the page's own, `hx-preserve`, into the panel.
-   Curate All opens Curation on the whole queue, since only a frame in triage carries a Sequence. It waits for the count
-   and goes at zero. It is a Curate Permission's, as is every way into Curation.
-   The row starts, narrowed or not, with the button that moves assets out of Triage, Organize's as the sort routes are, and
-   rendered only over results that hold something. The `sortOutOfTriage` component words it by the selection and the
-   total, hides it while there is nothing it would move, and announces a click, which js/listeners/triage.js acts on; a
-   held key presses it once. *@
+   narrowed and hold no second summary: a host of the same ID would take the page's own, `hx-preserve`, into the panel. *@
 @if(view == Const.Search.View.TRIAGE && !isEmpty) {
 <div id="triageRow">
-  @if(RequestContext.holds(Permission.Organize) && total > 0) {
-  <button id="sortOutOfTriage"
-          type="button"
-          class="action-button small success"
-          style="display: none"
-          x-data="sortOutOfTriage"
-          x-show="isOffered"
-          x-text="label"
-          @@keydown="dropRepeat($event)"
-          @@click="request($event)"></button>
-  }
   @if(isNarrowed) {
   <p id="triageOnlyNotice" class="notice warning triage-only-notice">Triage results only. @showAllResultsLink("Show all matches in a new tab.")</p>
   } else {
@@ -282,15 +301,6 @@
        hx-trigger="load"
        hx-target="this"
        hx-swap="innerHTML"></div>
-  @if(RequestContext.holds(Permission.CurateOwn, Permission.CurateAll)) {
-  <button id="curateSequences"
-          type="button"
-          class="action-button small curate lit"
-          style="display: none"
-          x-data
-          x-show="$store.sequencesToCurate.hasAny"
-          @@click="$dispatch(window.Const.events.curateRequested)"><i class="fas fa-check-double" aria-hidden="true"></i><span x-text="$store.sequencesToCurate.label"></span></button>
-  }
   }
 </div>
 }

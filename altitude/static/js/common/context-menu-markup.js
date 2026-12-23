@@ -149,6 +149,7 @@ export function buildDialogTriggerCtrl({
         iconClass,
         buttonClass,
     })
+    btnEl.title = label
     btnEl.setAttribute("popovertarget", panelId)
     btnEl.setAttribute("x-ref", "trigger")
     _requestDialogOnClick(btnEl, { url, target: `#${dialogId}`, vals })
@@ -241,9 +242,8 @@ export function buildChoiceMenuCtrl(hostEl) {
         }
         btnEl.append(_buildCaret())
     } else {
-        if (checkedEl?.title) {
-            btnEl.title = checkedEl.title
-        }
+        // Shows the words where a narrow pane hides them
+        btnEl.title = `${name}: ${checkedEl?.textContent.trim() ?? ""}`
         btnEl.append(
             _buildIcon(hostEl),
             _buildName(name, "choice-name"),
