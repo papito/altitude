@@ -17,12 +17,14 @@ import altitude.core.pipeline.PipelineUtils.withContext
 
 /**
  * The last stage of a refresh: the External folder is told what came of it. One that was dropped leaves the asset as it was, so
- * all there is to undo is the Preview that was made for it.
+ * all there is to undo is the Preview that was made for it. It then calls `settled` for every refresh, dropped or not.
  */
 object SettleRefreshFlow:
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
+  def apply(
+      app: Altitude,
+      settled: AssetRefresh => Unit): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
     Flow[TDataAssetOrInvalidWithContext].mapAsync(1) {
       element =>
@@ -31,7 +33,8 @@ object SettleRefreshFlow:
           ended.fold(done => (done.asset, done.refresh, None), dropped => (dropped.payload, dropped.refresh, dropped.cause))
         Future {
           // Not under the guard: the drop is reported with its own cause
-          withContext(ctx)(refresh.foreach(settle(app, asset, _, cause)))
+          try withContext(ctx)(refresh.foreach(settle(app, asset, _, cause)))
+          finally refresh.foreach(settled)
           element
         }
     }

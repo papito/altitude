@@ -24,11 +24,11 @@ import altitude.core.service.AccountVersions
 object ImportStatusWsActor:
   sealed trait Command
 
-  final case class AddClient(repositoryId: String, userId: String, client: castor.Actor[cask.Ws.Event])
+  final case class AddClient(repositoryId: String, userId: String, client: FeedSockets.Client)
     extends AltitudeActorSystem.Command
     with Command
 
-  final case class RemoveClient(repositoryId: String, userId: String, client: castor.Actor[cask.Ws.Event])
+  final case class RemoveClient(repositoryId: String, userId: String, client: FeedSockets.Client)
     extends AltitudeActorSystem.Command
     with Command
 
@@ -36,11 +36,7 @@ object ImportStatusWsActor:
 
   final case class WatchFoldersChanged(repositoryId: String) extends AltitudeActorSystem.Command with Command
 
-  /**
-   * Closes and forgets the account's sockets in every Library: its versions changed, so what opened them may no longer hold. A
-   * bump closes with 1013, which the client reconnects on (the handshake checks login and Permission again); a revocation with
-   * 1008, which it does not.
-   */
+  /** Closes and forgets the account's sockets in every Library: its versions changed, so what opened them may no longer hold */
   final case class CloseAllFor(userId: String, change: AccountVersions.Change) extends AltitudeActorSystem.Command with Command
 
   // The Import's interval has passed: push it again if it changed meanwhile
@@ -48,9 +44,6 @@ object ImportStatusWsActor:
 
   // A closed Import has been remembered long enough
   final private case class Forget(importId: String) extends Command
-
-  private val TRY_AGAIN_LATER = 1013
-  private val POLICY_VIOLATION = 1008
 
   val PUSH_INTERVAL: FiniteDuration = 1.second
 
@@ -74,14 +67,6 @@ object ImportStatusWsActor:
       ))
 
   /**
-   * A number every change to an Import raises, since a file added, a file settled, completion and close each only add to one of
-   * its parts: of two states of one Import, the later has the greater
-   */
-  private def progress(anImport: Import): Int =
-    anImport.total + (anImport.total - anImport.pending) + (if anImport.isComplete then 1 else 0) +
-      (if anImport.isInProgress then 0 else 1)
-
-  /**
    * `pushInterval` is the least time between two pushes of one Import. A failure no handler expects is logged and its message
    * dropped: a restart would forget every socket.
    */
@@ -101,13 +86,10 @@ class ImportStatusWsActor(
 
   import ImportStatusWsActor.*
 
-  private type Client = castor.Actor[cask.Ws.Event]
-
   /** An Import as last heard of. `isWaiting`: its interval is running, so a change is held; `isUnsent`: one was held. */
   final private class Feed(val repositoryId: String, var latest: Import, var isWaiting: Boolean, var isUnsent: Boolean)
 
-  // The open sockets: Library, then account
-  private val sockets = collection.mutable.Map[String, Map[String, List[Client]]]()
+  private val sockets = FeedSockets[Unit](context.log)
 
   // The Imports in progress, and the closed ones until they are forgotten
   private val feeds = collection.mutable.Map[String, Feed]()
@@ -115,10 +97,7 @@ class ImportStatusWsActor(
   override def onMessage(msg: ImportStatusWsActor.Command): Behavior[ImportStatusWsActor.Command] =
     msg match
       case AddClient(repositoryId, userId, client) =>
-        context.log.trace(s"Adding client $client of user $userId on repository $repositoryId")
-        val ofRepository = sockets.getOrElse(repositoryId, Map.empty)
-        sockets.update(repositoryId, ofRepository.updated(userId, client :: ofRepository.getOrElse(userId, Nil)))
-        sendOrDrop(repositoryId, userId, client, cask.Ws.Text(CONNECTED))
+        sockets.sendOrDrop(sockets.add(repositoryId, userId, client, ()), cask.Ws.Text(CONNECTED))
 
       case ImportChanged(repositoryId, anImport) =>
         importChanged(repositoryId, anImport)
@@ -139,44 +118,14 @@ class ImportStatusWsActor(
         feeds.remove(importId): Unit
 
       case CloseAllFor(userId, change) =>
-        val (code, reason) = change match
-          case AccountVersions.Change.Bumped => (TRY_AGAIN_LATER, "Account changed")
-          case AccountVersions.Change.Revoked => (POLICY_VIOLATION, "Session revoked")
-        for (repositoryId, ofRepository) <- sockets.toList do
-          ofRepository.getOrElse(userId, Nil).foreach {
-            client =>
-              context.log.debug(s"Closing client $client of user $userId: $reason")
-              sendOrDrop(repositoryId, userId, client, cask.Ws.Close(code, reason))
-          }
-          keep(repositoryId, ofRepository - userId)
+        sockets.closeAllFor(userId, change)
 
       case RemoveClient(repositoryId, userId, client) =>
-        context.log.trace(s"Removing client $client of user $userId on repository $repositoryId")
-        remove(repositoryId, userId, client)
+        sockets.remove(repositoryId, userId, client)
     Behaviors.same
 
-  private def remove(repositoryId: String, userId: String, client: Client): Unit =
-    sockets.get(repositoryId).foreach {
-      ofRepository =>
-        val left = ofRepository.getOrElse(userId, Nil).filterNot(_ == client)
-        keep(repositoryId, if left.isEmpty then ofRepository - userId else ofRepository.updated(userId, left))
-    }
-
   private def sendAll(repositoryId: String, event: cask.Ws.Event): Unit =
-    for (userId, clients) <- sockets.getOrElse(repositoryId, Map.empty); client <- clients do
-      sendOrDrop(repositoryId, userId, client, event)
-
-  /** A socket whose send fails is dropped, so that it fails no message for the others */
-  private def sendOrDrop(repositoryId: String, userId: String, client: Client, event: cask.Ws.Event): Unit =
-    try client.send(event)
-    catch
-      case NonFatal(e) =>
-        context.log.warn(s"Dropping client $client of user $userId on repository $repositoryId: a send failed", e)
-        remove(repositoryId, userId, client)
-
-  /** The Library's sockets after a change, or no entry once it has none */
-  private def keep(repositoryId: String, ofRepository: Map[String, List[Client]]): Unit =
-    if ofRepository.isEmpty then sockets.remove(repositoryId): Unit else sockets.update(repositoryId, ofRepository)
+    sockets.of(repositoryId).foreach(sockets.sendOrDrop(_, event))
 
   /**
    * A change outside an interval is pushed at once and starts one; one inside is held for the interval's end. The close is pushed
@@ -185,7 +134,7 @@ class ImportStatusWsActor(
   private def importChanged(repositoryId: String, anImport: Import): Unit =
     val importId = anImport.persistedId
     val feed = feeds.get(importId) match
-      case Some(known) if progress(anImport) <= progress(known.latest) =>
+      case Some(known) if anImport.progress <= known.latest.progress =>
         context.log.trace(s"Import $importId was told no further along than it is known to be")
         return
       case Some(known) =>
@@ -209,7 +158,7 @@ class ImportStatusWsActor(
   /** Renders only when there is a socket to send to. A failed render is logged and skipped: the next change tries again. */
   private def push(feed: Feed): Unit =
     feed.isUnsent = false
-    val clients = sockets.getOrElse(feed.repositoryId, Map.empty).values.flatten
+    val clients = sockets.of(feed.repositoryId)
     if clients.nonEmpty then
       try
         val message = cask.Ws.Text(render(feed.latest))

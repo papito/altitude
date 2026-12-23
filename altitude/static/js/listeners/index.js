@@ -12,6 +12,7 @@ import { registerHtmxRequestListeners } from "./htmx-requests.js"
 import { registerDialogListeners } from "./dialogs.js"
 import { registerAccountListeners } from "./account.js"
 import { registerEditListeners } from "./edit.js"
+import { registerBackgroundTaskListeners } from "./background-tasks.js"
 
 export function registerAppEventListeners(app) {
     registerFolderListeners(app)
@@ -28,4 +29,5 @@ export function registerAppEventListeners(app) {
     registerDialogListeners(app)
     registerAccountListeners()
     registerEditListeners(app)
+    registerBackgroundTaskListeners()
 }

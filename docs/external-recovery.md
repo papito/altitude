@@ -229,7 +229,7 @@ what was, and no more:
 - Its Removal hold, an Admin's pause and an unproven path, as they were. A pause for an owner who can own it no longer
   ends, and the Admin owns it, as after a resume. An Admin's pause has no status reason, which is how the two are told
   apart, so a demotion or a deactivation of the owner writes none over it. A scan starts once the Restore has committed,
-  unless the External folder is paused.
+  unless the External folder is paused. It counts as asked for (**A scan**, `docs/progress.md`).
 - Its memory is as old as the deletion, so the first walk counts anew for every file that is gone (`countAnew`;
   **What counts as gone**, `docs/external-folders.md`). The path is not marked unproven: after weeks some files are
   surely gone, so it would never prove itself.

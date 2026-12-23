@@ -15,7 +15,11 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFileState
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskScope
 import altitude.core.service.ExternalOriginals.sourceOf
+import altitude.core.service.TaskOf
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Util
@@ -62,19 +66,36 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
    * next scan a program may have rewritten it, and then nothing tells any more that it was moved. So it is read at once where it
    * may be an original ([[readAtOnce]]): by the size and the modified time, which a move leaves, or for a new file by the size of
    * one that is gone, as a copy has.
+   *
+   * Unless the scan is quiet, the reads show as a Background task, whatever started the scan (**A scan**, `docs/progress.md`).
    */
   def follow(run: ExternalRun)(using ExecutionContext): Future[List[Found]] =
     if run.found.isQuiet then Future.successful(run.found.due)
     else
-      for
-        _ <- run.scan.oneByOne(run.found.changed)(readAgain(run, _, _))
-        files <- Future(run.scan.asOwner(mayBeOriginals(run)))
-        _ <- run.scan.oneByOne(files.ahead)(readAhead(run, _, _))
-        _ <- run.scan.oneByOne(files.atOnce)(readAtOnce(run, _, _, files.contents))
-        moves <- Future(run.scan.asOwner(movesOf(run)))
-        _ <- run.scan.oneByOne(moves)(write(run, _))
-        left <- Future(run.scan.asOwner(leftToImport(run)))
-      yield left
+      val library = TaskScope.Library(run.scan.repository.persistedId)
+      val checking = TaskOf(TaskClass.ExternalFolder, TaskPhase.Checking, library, Some(run.read.name))
+      app.service.progress.trackAsync(checking) {
+        task =>
+          // Files that are unreadable or passed over count too, or the task would not reach its total
+          def oneByOne[A](files: List[A])(read: A => Unit): Future[Unit] =
+            run.scan.oneByOne(files) {
+              file =>
+                read(file)
+                task.advance()
+            }
+
+          task.expect(run.found.changed.size)
+          for
+            _ <- oneByOne(run.found.changed)(readAgain(run, _, _))
+            files <- Future(run.scan.asOwner(mayBeOriginals(run)))
+            _ = task.expect(files.ahead.size + files.atOnce.size)
+            _ <- oneByOne(files.ahead)(readAhead(run, _, _))
+            _ <- oneByOne(files.atOnce)(readAtOnce(run, _, _, files.contents))
+            moves <- Future(run.scan.asOwner(movesOf(run)))
+            _ <- run.scan.oneByOne(moves)(write(run, _))
+            left <- Future(run.scan.asOwner(leftToImport(run)))
+          yield left
+      }
 
   /** Has the assets follow the files whose content is known by now, on the caller's thread */
   def followKnown(run: ExternalRun): Unit = run.scan.asOwner(movesOf(run).foreach(write(run, _)))

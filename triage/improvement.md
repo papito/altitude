@@ -95,3 +95,35 @@ Source: When reviewing the shared dialog label style
 `Altitude.testConfig` hard-codes the test database on port 5433 and ignores `ALTITUDE_DB_POSTGRES_URL`. A worktree with a PostgreSQL container of its own must edit that line to use it, and without the edit its tests run against the shared database with no warning.
 
 Source: When running the merge suggestions tests on a separate container
+
+## Results and counts stay as they were when a Background task ends
+
+`MINOR` · fix `MEDIUM` · stale page · 2026-12-23 04:38 EST
+
+The footer says "All done" when an Import or a refresh ends, but the page's results and counts are not read again, so new assets show only after the next search. The page hears that assets came or left only from an Admin's own External folder dialog, never from a scan, a Watch folder or an upload in another tab. That needs a decision first: today the page asks the server for nothing when a message of the progress feed arrives (**Do**, `docs/progress.md`), and with this change other people's work would run a user's search again. Follow-up: `plans/todo/after-a-change.md`, whose `afterChange({ came: true })` would suit it.
+
+Source: When checking the todo plans against the Background tasks work
+
+## Edit renders queued in bulk show no Background task
+
+`MINOR` · fix `MEDIUM` · progress reporting · 2026-12-23 04:38 EST
+
+A server start queues every Edit that is not rendered (`EditRenderService.requeuePendingRenders`), and a return or a Restore of Recoverable assets queues theirs (`enqueueUnrendered`). Neither shows on the progress feed: Edit renders were left out because a save makes only one render. The queue could count them with a `QueueTally`, as the purge and refresh queues do. `QueuedPipeline.offerAll` already answers how many it left unqueued, and `whenFailed` is there, but `EditRenderService` uses neither. The task needs a class, a phase and the Permission that sees them.
+
+Source: When checking the todo plans against the Background tasks work
+
+## An operation on a whole search shows no Background task
+
+`MINOR` · fix `UNCLEAR` · progress reporting · 2026-12-23 04:38 EST
+
+A recycle, a restore or a move of everything a search matches runs inside its request and reports nothing to the progress feed, so the Library's other pages do not learn that it is under way. Whether that matters depends on how long such an operation over 100,000 assets holds the Library, which is not measured yet. If it runs long, `ProgressService.track` could show it. Follow-up: `plans/todo/trash-memberships-at-scale.md`.
+
+Source: When checking the todo plans against the Background tasks work
+
+## A backup and the encryption of an existing Library should report as Background tasks
+
+`MINOR` · fix `LOW` · progress reporting · 2026-12-23 04:38 EST
+
+Neither is built: `docs/READINESS.md` lists the backup as missing, and `plans/todo/worked-on/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
+
+Source: When checking the todo plans against the Background tasks work

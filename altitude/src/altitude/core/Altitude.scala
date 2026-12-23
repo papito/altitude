@@ -25,8 +25,10 @@ import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
 import altitude.core.actors.ImportStatusWsActor
+import altitude.core.actors.ProgressWsActor
 import altitude.core.dao.jdbc.PersonDao
 import altitude.core.dao.jdbc.SystemMetadataDao
+import altitude.core.models.Report
 import altitude.core.models.Repository
 import altitude.core.service.AccountVersions
 import altitude.core.service.AlbumService
@@ -49,6 +51,7 @@ import altitude.core.service.MetadataExtractionService
 import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
+import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
@@ -428,6 +431,7 @@ class Altitude(
     val person: PersonService = PersonService(app)
     val faceDetection: FaceDetectionService = FaceDetectionService(app)
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
+    val progress: ProgressService = ProgressService(actorSystem)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
@@ -448,17 +452,24 @@ class Altitude(
   // before the first use of `service`, whose pipelines read it.
   val parallelism: Int = Runtime.getRuntime.availableProcessors()
 
-  // An account's import status sockets close when its versions change, so a deactivated, deleted or revoked account's feed ends
-  service.accountVersions.onChange((accountId, change) => actorSystem ! ImportStatusWsActor.CloseAllFor(accountId, change))
+  // An account's import status and progress sockets close when its versions change, so its feeds end when it is deactivated,
+  // deleted or revoked
+  service.accountVersions.onChange {
+    (accountId, change) =>
+      actorSystem ! ImportStatusWsActor.CloseAllFor(accountId, change)
+      actorSystem ! ProgressWsActor.CloseAllFor(accountId, change)
+  }
 
   // Opening or closing an Import invalidates its Watch folder's counts.
   service.imports.onChange {
     (repositoryId, anImport) =>
       actorSystem ! ImportStatusWsActor.ImportChanged(repositoryId, anImport)
+      actorSystem ! ProgressWsActor.Reported(Report.of(repositoryId, anImport))
       if anImport.watchFolderId.isDefined && (anImport.total == 0 || !anImport.isInProgress) then
         actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId)
   }
   service.watchFolder.onChange(repositoryId => actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId))
+  service.progress.onReport(report => actorSystem ! ProgressWsActor.Reported(report))
 
   service.staging.clear()
 

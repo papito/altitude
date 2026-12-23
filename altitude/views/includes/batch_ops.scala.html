@@ -2,9 +2,7 @@
 @import altitude.core.RequestContext
 @import altitude.core.models.Permission
 
-@* The batch ops, shown while assets are selected. Rendered twice, in the search toolbar and in the footer, where CSS
-   anchor positioning keeps each button directly below its toolbar twin while that copy fits a line. A narrow pane hides the
-   words of both copies, which each button's title then shows (js/search-results/toolbar-steps.js). One page holds both,
+@* The batch ops, shown while assets are selected. Rendered twice on the page, in the search toolbar and in the footer,
    so `copy`, "toolbar" or "footer", ends the IDs of its Move to menu. Each button follows the Permission its action needs
    in the page's `view`, the server checking each asset: Organize for the Move to menu, which all three of its items take,
    and for the two removals; a Curate Permission for Curate Selected, which is Triage's alone; Purge for Purge; Recycle by

@@ -351,6 +351,9 @@ Selection and the grid. No test asserts a message's words beyond what the suites
 - **Other plans.** The four written beside this one (`search-filters-one-value`, `assets-leave-and-rejoin`,
   `import-drop-causes`, `dialog-form-refusals`) change the server and no file named here. This plan relies on two
   things they keep: the details `taken`, `duplicates` and `external`, and a refused form that announces no success.
+  The Background tasks in the footer have been built since. They brought a store and a listener of their own, and the
+  sections they changed in `docs/ui/wiring.md`, `docs/ui/batch-ops.md` and `docs/ui/results.md` are not the ones this
+  plan changes.
 
 ## Rejected
 
@@ -382,6 +385,11 @@ call sites. Its locality: the keep-or-search rule, the list of counts and the ru
 - Curation's writes, which read every loaded cell's rows under the modal after each save.
 - What a folder delete leaves of the results (the first open question), and Empty Trash's answer, a message.
 - Any change on the server, to a template or to `CONTEXT.md`: the module is no domain term.
+- What follows the end of a Background task. The page now learns from the progress feed that an Import or a refresh
+  has ended (**On the page**, `docs/progress.md`), but its results and counts stay as they were.
+  `afterChange({ came: true })` would suit a later caller: assets came, and none is named. That needs a decision
+  first: today the page asks the server for nothing when a message of that feed arrives (**Do**, same guide). Logged
+  in `triage/improvement.md`, "Results and counts stay as they were when a Background task ends".
 
 ## Open questions for Andrei
 

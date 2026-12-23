@@ -19,6 +19,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | External folders, or anything given an asset's original file | [docs/external-folders.md](docs/external-folders.md) |
 | Recoverable assets, their return, the Recovery window, Purge now, Restore, the External folder history | [docs/external-recovery.md](docs/external-recovery.md) |
 | Moving, recycling, restoring, sorting or purging assets, Library stats, an operation on a whole search | [docs/library-operations.md](docs/library-operations.md) |
+| Background tasks: the feed, the footer | [docs/progress.md](docs/progress.md) |
 | Folders, albums, Locations, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |
 | Sequences, Image quality, the Scene and Describe models, Curation's rules | [docs/sequences.md](docs/sequences.md) |
@@ -46,7 +47,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 ## Reference
 
 - [CONTEXT.md](CONTEXT.md): the glossary. Search it for each term you use or name in code, UI text or docs.
-- [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message, as the app shows them today.
+- [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message the app shows.
 - [docs/READINESS.md](docs/READINESS.md): security, data safety and operational readiness, what live use needs and where the code stands. Search it for your area first: it lists known gaps, with proposed fixes.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): research and UX notes on Curation.
 - [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures: making them, adding a scene, showing one.

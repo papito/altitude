@@ -84,6 +84,10 @@
     --list-indent: var(--space-7);
 
     --footer-height: 2.75rem;
+    --background-tasks-line-width: 26rem;
+    --background-tasks-name-width: 12rem;
+    --background-tasks-bar-width: 5rem;
+    --background-tasks-panel-width: 27rem;
     /* The explorer's share of the main page along its Dock side's axis, and the least the explorer and the results may
        be squeezed to; the script reads the minimums in px (registered lengths, below) to bound the divider */
     --explorer-share: 25%;
@@ -380,7 +384,7 @@ kbd {
     display: contents;
 }
 
-.action-button, .toggle-group button, .filter-chip, .menu-trigger, .context-menu .actions :is(button, a), .switch, .switch::before {
+.action-button, .toggle-group button, .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
     transition-timing-function: ease-out;
@@ -1549,13 +1553,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     margin-inline: auto;
 }
 
-/* Successes and warnings: bottom left, over the footer, growing upward. While the general modal is open they keep to the room
-   on the left of its box, which is centered, so that a message after an action in a dialog that stays open, as the History
-   dialog does, hides none of it; down to --snackbar-min-width, at which they lie over its edge. Its box is an anchor only
-   while it is displayed: with no anchor, as in a browser without anchor-size(), the max-width is none */
+/* Successes and warnings: bottom left, growing upward, above the main page's footer and at that height on every page.
+   While the general modal is open they keep to the left of its centered box, to hide none of a dialog that stays open after
+   an action; down to --snackbar-min-width, at which they lie over its edge. With no box displayed, or in a browser without
+   anchor-size(), the max-width is none */
 #snackbarNotices {
     left: var(--viewport-gap);
-    bottom: var(--viewport-gap);
+    bottom: calc(var(--footer-height) + var(--space-3));
     max-width: max(var(--snackbar-min-width), (100% - anchor-size(--general-modal-box width)) / 2 - 2 * var(--viewport-gap));
 }
 
@@ -2182,7 +2186,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding-left: 0;
 }
 
-#popoverDialog .close-modal {
+:is(#popoverDialog, #backgroundTasksPanel) .close-modal {
     font-size: var(--font-size-large);
     color: hsl(from currentColor h s l / 0.6);
 }

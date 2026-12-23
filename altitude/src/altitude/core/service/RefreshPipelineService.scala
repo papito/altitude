@@ -9,9 +9,12 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.AltitudeActorSystem
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.pipeline.QueuedPipeline
+import altitude.core.pipeline.QueueTally
 import altitude.core.pipeline.flows.CheckMediaTypeFlow
 import altitude.core.pipeline.flows.CompleteRefreshFlow
 import altitude.core.pipeline.flows.DetectFacesFlow
@@ -34,6 +37,13 @@ import altitude.core.pipeline.sinks.AssetErrorLoggingSink
 class RefreshPipelineService(app: Altitude):
   implicit val system: ActorSystem[AltitudeActorSystem.Command] = app.actorSystem
 
+  /**
+   * Keyed by External folder ID (**A refresh**, `docs/progress.md`). Whoever calls `addToQueue` calls `taken` first, and `lost`
+   * if the queue refuses the asset; `SettleRefreshFlow` settles each one queued. Lazy: `app.service` cannot be read while it is
+   * being built.
+   */
+  lazy val tally: QueueTally = QueueTally(app.service.progress, TaskClass.ExternalFolder, TaskPhase.Refreshing)
+
   private val flow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
     .groupBy(Int.MaxValue, _._2.repository.id)
     .via(CheckMediaTypeFlow(app))
@@ -42,7 +52,7 @@ class RefreshPipelineService(app: Altitude):
     .via(MeasureImageFlow(app))
     .via(StagePreviewFlow(app))
     .via(CompleteRefreshFlow(app))
-    .via(SettleRefreshFlow(app))
+    .via(SettleRefreshFlow(app, refresh => tally.settled(refresh.file.externalFolderId)))
     .via(StripBinaryDataFlow())
     .mergeSubstreams
     .alsoTo(AssetErrorLoggingSink())
@@ -53,7 +63,8 @@ class RefreshPipelineService(app: Altitude):
     describe = _._1.asset.fileName,
     bufferSize = app.parallelism * 2,
     shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
-    restartOnFailure = app.isPipelineRestartEnabled
+    restartOnFailure = app.isPipelineRestartEnabled,
+    whenFailed = () => tally.failAll()
   )
 
   /** Offers an asset with its file, and the refresh it is to have (`AssetWithData.refresh`), waiting while the queue is full */

@@ -1,7 +1,9 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
 import java.awt.Color
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -12,6 +14,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
@@ -39,6 +42,7 @@ import scala.concurrent.Promise
 import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.DurationLong
+import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
@@ -106,7 +110,10 @@ import altitude.core.util.Query
    * A queue over a flow that fails its stream on the element "bad" (its stage stops, where the import's stages resume) and
    * records every other element
    */
-  private def failingQueue(restartOnFailure: Boolean, passed: ConcurrentLinkedQueue[String]): QueuedPipeline[String] =
+  private def failingQueue(
+      restartOnFailure: Boolean,
+      passed: ConcurrentLinkedQueue[String],
+      whenFailed: () => Unit = () => ()): QueuedPipeline[String] =
     val flow = Flow[String]
       .map {
         element =>
@@ -122,12 +129,21 @@ import altitude.core.util.Query
       describe = identity,
       bufferSize = 2,
       shutdownTimeout = () => 30.seconds,
-      restartOnFailure = restartOnFailure)(using testApp.actorSystem)
+      restartOnFailure = restartOnFailure,
+      whenFailed = whenFailed)(using testApp.actorSystem)
 
-  /** A queue with a buffer of two over a flow that holds every element until the gate opens, and then records it */
-  private def gatedQueue(gate: Promise[Unit], passed: ConcurrentLinkedQueue[String]): QueuedPipeline[String] =
+  /**
+   * A queue with a buffer of two over a flow that holds every element until the gate opens, and then records it. `entered` is
+   * told of each element as the flow takes it, one at a time.
+   */
+  private def gatedQueue(
+      gate: Promise[Unit],
+      passed: ConcurrentLinkedQueue[String],
+      drainLimit: FiniteDuration = 30.seconds,
+      entered: String => Unit = _ => ()): QueuedPipeline[String] =
     val flow = Flow[String].mapAsync(1) {
       element =>
+        entered(element)
         gate.future.map {
           _ =>
             passed.add(element)
@@ -139,7 +155,7 @@ import altitude.core.util.Query
       flow,
       describe = identity,
       bufferSize = 2,
-      shutdownTimeout = () => 30.seconds,
+      shutdownTimeout = () => drainLimit,
       restartOnFailure = false)(using testApp.actorSystem)
 
   /** The pipeline's result for the asset of a file name, imported or dropped */
@@ -343,13 +359,159 @@ import altitude.core.util.Query
     filling.foreach(pipeline.offer)
 
     val together = List("together 1", "together 2", "together 3")
-    pipeline.offerAll(together, left = "the test fails")
+    pipeline.offerAll(together, left = "the test fails"): Unit
     val after = pipeline.offer("after")
 
     gate.success(())
     Await.result(after, 30.seconds)
     eventually(passed.asScala.toList shouldBe filling ++ together :+ "after")
     pipeline.shutdown()
+  }
+
+  test("offerAll answers 0 when every element is queued, and the number offered once the queue is closed") {
+
+    /**
+     * Setup:
+     *
+     * A queue that is offered three elements together and then shut down, which drains it. Two more are then offered together.
+     *
+     * Assertions:
+     *
+     * The first call answers 0, and its three elements have come out of the flow. The second answers 2.
+     */
+    val passed = ConcurrentLinkedQueue[String]()
+    val pipeline = failingQueue(restartOnFailure = false, passed)
+    val queued = List("a", "b", "c")
+
+    Await.result(pipeline.offerAll(queued, left = "the test fails"), 10.seconds) shouldBe 0
+    pipeline.shutdown()
+    passed.asScala.toList shouldBe queued
+
+    Await.result(pipeline.offerAll(List("d", "e"), left = "the test counts them"), 10.seconds) shouldBe 2
+  }
+
+  test("offerAll answers how many elements are left when the queue closes midway") {
+
+    /**
+     * Setup:
+     *
+     * A queue with no time to drain, over a flow that holds every element until a gate opens. It is offered a hundred elements
+     * together, far more than it holds. Once the flow has the first, the queue is shut down, and then the gate opens.
+     *
+     * Assertions:
+     *
+     * The call answers a number above 0 and below 100. All but that many of the hundred come out of the flow, in the order
+     * offered, so the ones not taken are the last.
+     */
+    val gate = Promise[Unit]()
+    val passed = ConcurrentLinkedQueue[String]()
+    val entered = ConcurrentLinkedQueue[String]()
+    val pipeline = gatedQueue(gate, passed, drainLimit = Duration.Zero, entered = entered.add(_): Unit)
+    val elements = (1 to 100).map(n => s"element $n").toList
+
+    val answer = pipeline.offerAll(elements, left = "the test counts them")
+    eventually(entered.asScala should contain(elements.head))
+    pipeline.shutdown()
+    gate.success(())
+
+    val unqueued = Await.result(answer, 30.seconds)
+    unqueued should ((be > 0).and(be < elements.size))
+    eventually(passed.asScala.toList shouldBe elements.dropRight(unqueued))
+  }
+
+  test("whenFailed runs once when the stream fails, and what it throws does not replace the failure") {
+
+    /**
+     * Setup:
+     *
+     * A queue with restart off, whose `whenFailed` counts its calls and then throws. It is offered an element that fails its
+     * stream, then a good one until that is refused, and is then shut down.
+     *
+     * Assertions:
+     *
+     * `whenFailed` has run once by the time the queue is shut down.
+     *
+     * Edge cases:
+     *
+     * An ERROR line carries the failure of the stream as its cause, so what `whenFailed` threw has not taken its place.
+     */
+    val calls = AtomicInteger()
+    val pipeline = failingQueue(
+      restartOnFailure = false,
+      ConcurrentLinkedQueue[String](),
+      whenFailed = () =>
+        calls.incrementAndGet()
+        throw RuntimeException("Thrown by whenFailed"))
+
+    LoggedLine.capturing {
+      lines =>
+        Await.result(pipeline.offer("bad"), 10.seconds)
+        eventually {
+          lines().filter(_.level == Level.ERROR).flatMap(_.cause).map(_.getMessage) should contain("Failed by the test")
+        }
+    }
+    eventually {
+      intercept[QueueRefusedException](Await.result(pipeline.offer("good"), 10.seconds))
+    }
+    pipeline.shutdown()
+    calls.get shouldBe 1
+  }
+
+  test("With restart enabled, whenFailed runs once for each stream that fails") {
+
+    /**
+     * Setup:
+     *
+     * A queue with restart on, whose `whenFailed` counts its calls. It is offered an element that fails its stream, then a good
+     * one until it comes out of the restarted stream, then another that fails that stream too.
+     *
+     * Assertions:
+     *
+     * `whenFailed` has run once when the good element comes out, twice after the second failure, and still twice after the queue
+     * is shut down.
+     */
+    val calls = AtomicInteger()
+    val passed = ConcurrentLinkedQueue[String]()
+    val pipeline = failingQueue(restartOnFailure = true, passed, whenFailed = () => calls.incrementAndGet(): Unit)
+
+    Await.result(pipeline.offer("bad"), 10.seconds)
+    eventually {
+      Try(Await.result(pipeline.offer("good"), 10.seconds))
+      passed.asScala should contain("good")
+    }
+    calls.get shouldBe 1
+
+    Await.result(pipeline.offer("bad"), 10.seconds)
+    eventually(calls.get shouldBe 2)
+    pipeline.shutdown()
+    calls.get shouldBe 2
+  }
+
+  test("whenFailed does not run when the queue is shut down or stopped") {
+
+    /**
+     * Setup:
+     *
+     * Four queues, each with a `whenFailed` that counts its calls, two with restart on and two with it off. Each is offered an
+     * element, which comes out of the flow. Then one of each pair is shut down and the other stopped.
+     *
+     * Assertions:
+     *
+     * No `whenFailed` has run by the time its queue has ended.
+     */
+    val ends = List[(String, QueuedPipeline[String] => Unit)]("shutdown" -> (_.shutdown()), "stop" -> (_.stop()))
+    for
+      restartOnFailure <- List(false, true)
+      (named, end) <- ends
+    do
+      val calls = AtomicInteger()
+      val passed = ConcurrentLinkedQueue[String]()
+      val pipeline = failingQueue(restartOnFailure, passed, whenFailed = () => calls.incrementAndGet(): Unit)
+
+      Await.result(pipeline.offer("good"), 10.seconds)
+      eventually(passed.asScala should contain("good"))
+      end(pipeline)
+      withClue(s"After $named, with restart ${if restartOnFailure then "on" else "off"}: ")(calls.get shouldBe 0)
   }
 
   test("The stage runs on the import dispatcher in the asset's Library context") {

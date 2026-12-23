@@ -56,3 +56,7 @@ case class Import(
 
   /** Its pending files plus, while it still takes files, the ones it expects and has not been given */
   def remaining: Int = pending + expectedTotal - total
+
+  /** Never falls as the Import advances: each file added, each file settled, completion and closing all raise it */
+  def progress: Long =
+    total.toLong + (total - pending) + (if isComplete then 1 else 0) + (if isInProgress then 0 else 1)

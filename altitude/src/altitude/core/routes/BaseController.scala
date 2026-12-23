@@ -1,6 +1,7 @@
 package altitude.core.routes
 
 import cask.Request
+import cask.endpoints.WebsocketResult
 import cask.model.Response
 import java.util.Locale
 import org.slf4j.Logger
@@ -14,12 +15,21 @@ import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
 import altitude.core.QueryTimeoutException
+import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
+import altitude.core.actors.FeedSockets
+import altitude.core.models.AccountType
 import altitude.core.models.BatchCounts
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
+import altitude.core.models.User
+import altitude.core.routes.decorators.authenticate
 import altitude.core.routes.decorators.forbidden
+import altitude.core.routes.decorators.isSameOriginOrNone
+import altitude.core.util.Util
 
 object BaseController:
 
@@ -42,6 +52,9 @@ object BaseController:
     val validator = ApiRequestValidator(uuid = List(field))
     ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
     ids
+
+  /** A feed's open socket. The account and its Permissions in the Library are those the handshake read from the login token. */
+  final case class OpenedSocket(repositoryId: String, account: User, permissions: Permissions, client: FeedSockets.Client)
 
 abstract class BaseController extends cask.Routes:
   protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -202,6 +215,63 @@ abstract class BaseController extends cask.Routes:
   /** What a bad request says: its message, or its field errors when it has none */
   private def whyInvalid(ex: ValidationException): String =
     if ex.message.nonEmpty then ex.message else ex.errors.values.mkString(", ")
+
+  /**
+   * Answers the handshake of a feed's WebSocket. A RawDecorator cannot wrap a WebSocket endpoint, whose result is not a response,
+   * so this method makes the checks of `requireLogin` and the gates itself. A stale token's rebuild sets no cookie, as the
+   * upgrade's answer cannot carry one; the next page load does.
+   *
+   * `feed` names the feed in the log, with its article ("an import status"). The feed must close an account's sockets when the
+   * account's versions change (`FeedSockets.closeAllFor`), or a socket could outlive the access that opened it.
+   */
+  protected def feedSocket(feed: String, repoId: String, needs: Option[Permission] = None)(
+      opened: BaseController.OpenedSocket => Unit,
+      closed: BaseController.OpenedSocket => Unit)(using
+      request: Request,
+      context: castor.Context,
+      log: cask.Logger): WebsocketResult =
+    if !isSameOriginOrNone(request) then
+      logger.warn(
+        s"Refused $feed handshake from another origin [${Util.printable(Option(request.exchange.getRequestHeaders.getFirst("Origin")).getOrElse(""), 200)}]")
+      return WebsocketResult.Response(textError("Forbidden: another origin", 403))
+
+    authenticate(request) match
+      case Left(noLogin) =>
+        WebsocketResult.Response(textError("Authentication required", 401).copy(cookies = noLogin.cookies))
+      case Right(login) =>
+        val account = login.claims.account
+        val userId = account.persistedId
+        // The Library `repoContext` found for the path, and the account's Permissions in it, if it can see it
+        val granted = RequestContext.repository.value.flatMap(
+          repository => login.claims.permissionsIn(repository.persistedId).map(repository.persistedId -> _))
+
+        granted match
+          case None =>
+            logger.warn(s"Refused $feed handshake of account [$userId]: no access to repository [${Util.printable(repoId, 64)}]")
+            WebsocketResult.Response(textError(C.Msg.Err.LIBRARY_NOT_FOUND, 404))
+          case Some(_) if account.accountType == AccountType.Guest =>
+            logger.warn(s"Refused $feed handshake of Guest [$userId]")
+            WebsocketResult.Response(forbidden(C.Msg.Err.FORBIDDEN_GUEST, json = false))
+          case Some((repositoryId, permissions)) =>
+            needs.filterNot(permissions.has) match
+              case Some(lacked) =>
+                logger.warn(s"Refused $feed handshake of account [$userId]: no ${lacked.label} in the repository")
+                WebsocketResult.Response(forbidden(C.Msg.Err.FORBIDDEN_PERMISSION.format(lacked.label), json = false))
+              case None =>
+                cask.WsHandler {
+                  client =>
+                    val socket = BaseController.OpenedSocket(repositoryId, account, permissions, client)
+                    opened(socket)
+
+                    cask.WsActor {
+                      case cask.Ws.Error(e) =>
+                        logger.warn("Connection error: " + e.getMessage)
+                        closed(socket)
+                      case cask.Ws.Close(_, _) | cask.Ws.ChannelClosed() =>
+                        logger.debug("Connection closed.")
+                        closed(socket)
+                    }
+                }
 
   /**
    * For a dialog form that failed validation: the rendered form replaces the submitting form itself rather than the normal

@@ -22,6 +22,9 @@ import altitude.core.models.Face
 import altitude.core.models.FieldType
 import altitude.core.models.Folder
 import altitude.core.models.Person
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskState
 import altitude.core.models.UserMetadata
 import altitude.core.models.UserMetadataField
 import altitude.core.pipeline.PipelineTypes.PipelineContext
@@ -438,6 +441,42 @@ import altitude.core.util.SortDirection
     }
     coversOf(everyone) shouldBe covers
     coversMovedOf(everyone.map(people.getById)*) shouldBe kept
+  }
+
+  test("A purge handed a Recoverable asset counts it as settled and ends its Background task") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with three assets. The file of one is deleted and two scans remove its asset. Two assets of the
+     * Library's own are recycled and marked for purging. A listener collects the reports of the Library's purging tasks. The
+     * Recoverable asset is handed to the purge queue with the other two, which no real caller does.
+     *
+     * Assertions:
+     *
+     * The three are reported as one purge task with no label, which ends as finished with three of three assets done. By then the
+     * Library's own two are gone, and the Recoverable asset is still Recoverable.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 3))
+    val gone = assetAt(archive, "1.png")
+    Files.delete(dir.resolve("1.png"))
+    scanTwice(archive)
+    recoverable shouldBe Set(gone.persistedId)
+    val own = List.fill(2)(testContext.insertAsset(testContext.makeAsset(user = Some(admin))))
+    library.recycleAssets(idsOf(own)): Unit
+    own.foreach(asset => assets.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true)))
+    val reports = reportsOf(TaskPhase.Purging)
+
+    val context = PipelineContext(testContext.repository, account = None)
+    testApp.service.purgePipeline.enqueue((gone :: own).map((_, context)))
+
+    eventually(reports().lastOption.map(_.state) shouldBe Some(TaskState.Finished))
+    val last = reports().last
+    reports().map(report => (report.id, report.taskClass, report.label)).distinct shouldBe List((last.id, TaskClass.Purge, None))
+    (last.done, last.total) shouldBe (3, Some(3))
+    own.map(isPurged) shouldBe List(true, true)
+    recoverable shouldBe Set(gone.persistedId)
   }
 
   test("Purge refuses Recoverable, live and already deleted assets and leaves their rows alone") {

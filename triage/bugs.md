@@ -87,3 +87,19 @@ Source: When working on merge suggestions and on the dialog label style
 In the Watch folder form, the "Destination folder" label is in small caps at the base font size, while every other field label is extra-small. `#watchFolderForm .destination label` sets the size.
 
 Source: When sharing the dialog label style between labels and legends
+
+## A scan that stops early shows as "Scanned {name}" in the footer
+
+`MINOR` · fix `MEDIUM` · misleading message · 2026-12-23 04:38 EST
+
+A scan's walk stops early when its directory cannot be listed, is empty though it had originals, or holds one of the app's own directories. Its Background task still ends as finished, so the footer says "Scanned {name}", as after a scan that ran to its end. The feed gives no reason, so only the Watch folder's card or the External folder's dialog says what happened. Follow-up: `plans/todo/failure-scenarios.md`, whose answers on what an Admin is told should cover the footer.
+
+Source: When checking the todo plans against the Background tasks work
+
+## A purge's or a refresh's Background task never ends if its queue loses an asset
+
+`MINOR` · fix `MEDIUM` · error handling · 2026-12-23 04:38 EST
+
+The purge and refresh queues count their assets for a Background task. An asset that the queue's last-resort supervision drops (`QueuedPipeline.resumeOnFailure`) is never counted as settled, so its task shows as stalled and leaves the feed after an hour, and every later purge or refresh of that Library or External folder joins the same task, which stays short of its total until a restart. It has the same cause as "A file that fails outside a pipeline stage stays pending until a restart", above. `docs/READINESS.md` (Running and upgrading) proposes that the tally fail a task in which nothing has settled for a while.
+
+Source: When checking the todo plans against the Background tasks work

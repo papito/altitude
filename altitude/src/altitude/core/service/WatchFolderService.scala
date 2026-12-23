@@ -52,6 +52,9 @@ import altitude.core.models.NamedPath
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Repository
 import altitude.core.models.Settings
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskScope
 import altitude.core.models.User
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolder
@@ -536,7 +539,7 @@ class WatchFolderService(val app: Altitude):
       if watchFolder.destFolderId.map(app.service.folder.getById).exists(_.isRecycled) then
         throw IllegalOperationException(Const.Msg.Err.DESTINATION_IN_TRASH)
     }
-    scan(id)
+    scan(id, isAskedFor = true)
 
   /**
    * Scans a Watch folder of the context repository, one scan of it at a time. The future completes once the last file is handed
@@ -546,12 +549,18 @@ class WatchFolderService(val app: Altitude):
    * A Watch folder that is paused, whose owner is no active Admin (which pauses it), whose destination is in the Trash, or whose
    * directory is unavailable is not scanned, and its memory is untouched; unavailability is stored as its status reason. Offers
    * wait for the queue without holding an import dispatcher thread, which the pipeline's stages need to make room.
+   *
+   * The walk of a scan that somebody asked for (`isAskedFor`), never a round's, shows as a Background task (**A scan**,
+   * `docs/progress.md`).
    */
-  def scan(id: String, pipeline: ImportPipelineService = app.service.importPipeline): Future[ScanResult] =
+  def scan(
+      id: String,
+      pipeline: ImportPipelineService = app.service.importPipeline,
+      isAskedFor: Boolean = false): Future[ScanResult] =
     val repository = RequestContext.getRepository
     val started = rounds.scan(id) {
       tell(repository.persistedId)
-      Future(prepare(repository, id, pipeline)).flatMap {
+      Future(prepare(repository, id, pipeline, isAskedFor)).flatMap {
         case Left(blocked) => Future.successful(blocked)
         case Right(run) => run.scan.offerAll(run.files)(take(run, _))(refused = inFlight.remove(_): Unit)
       }
@@ -570,7 +579,11 @@ class WatchFolderService(val app: Altitude):
     PipelineUtils.withContext(PipelineContext(repository, account = None))(work)
 
   // A scan up to its walk: why the Watch folder is not scanned, or the scan with the files to hand to the pipeline
-  private def prepare(repository: Repository, id: String, pipeline: ImportPipelineService): Either[ScanResult, Run] =
+  private def prepare(
+      repository: Repository,
+      id: String,
+      pipeline: ImportPipelineService,
+      isAskedFor: Boolean): Either[ScanResult, Run] =
     inRepository(repository) {
       val read = txManager.asReadOnly {
         find(id).map {
@@ -590,41 +603,57 @@ class WatchFolderService(val app: Altitude):
           availability.heldBack(watchFolder, watchFolder.name, owner, lost) match
             case Some(result) => Left(result)
             case None =>
-              val path = Path.of(watchFolder.path)
               val own = OwnDirectories.of(app)
-
-              def unavailable(reason: String): Either[ScanResult, Run] =
-                availability.store(watchFolder, watchFolder.name, Some(reason))
-                Left(ScanResult.Blocked(reason))
-
-              pathProblem(path, watchFolder.deletesImported, others, own) match
-                case Some(problem) => unavailable(problem.reason)
+              pathProblem(Path.of(watchFolder.path), watchFolder.deletesImported, others, own) match
+                case Some(problem) => unavailable(watchFolder, problem.reason)
                 case None =>
-                  val root = path.toRealPath()
-                  // Before the walk: no file of it is looked at earlier than this
-                  val walkStarted = Instant.now()
-                  val walked = DirectoryWalk.walk(root, own)
-                  walked.own match
-                    // Nothing of such a directory is remembered or read, the files beside the app's own included
-                    case Some(met) => unavailable(Const.WatchFolder.PATH_HOLDS_DATA.format(met))
-                    case None =>
-                      txManager.withTransaction(remember(watchFolder, walked.files, walkStarted, walked.problem)) match
-                        case Left(reason) =>
-                          logger.info(s"Watch folder [$id] \"${watchFolder.name}\" is not scanned, as during its walk $reason")
-                          Left(ScanResult.Blocked(reason))
-                        case Right(due) =>
-                          logger.debug(
-                            s"Watch folder [$id] \"${watchFolder.name}\": ${walked.files.size} files found, ${due.files.size} " +
-                              s"to read, ${due.kept.size} imported and kept")
-                          for kept <- due.kept do whenListed(s"$id/${kept.file.relPath}", kept)(recheck(kept))
-                          Right(
-                            Run(
-                              watchFolder,
-                              due.files.map(_.file),
-                              due.files.map(one => one.file.relPath -> one.foundAt).toMap,
-                              runOf(repository, watchFolder, owner, due.files.size, pipeline)
-                            ))
+                  val library = TaskScope.Library(repository.persistedId)
+                  val task = TaskOf(TaskClass.WatchFolder, TaskPhase.Scanning, library, Some(watchFolder.name))
+                  app.service.progress.track(task, isReported = isAskedFor) {
+                    walkAndRemember(repository, watchFolder, owner, own, pipeline, _)
+                  }
     }
+
+  private def unavailable(watchFolder: WatchFolder, reason: String): Either[ScanResult, Run] =
+    availability.store(watchFolder, watchFolder.name, Some(reason))
+    Left(ScanResult.Blocked(reason))
+
+  /**
+   * Walks the directory of a Watch folder that may be scanned, and remembers what it found. Returns the scan with the files to
+   * hand to the pipeline, or why nothing is remembered. `task` counts the files as they are found.
+   */
+  private def walkAndRemember(
+      repository: Repository,
+      watchFolder: WatchFolder,
+      owner: User,
+      own: OwnDirectories,
+      pipeline: ImportPipelineService,
+      task: TaskHandle): Either[ScanResult, Run] =
+    val id = watchFolder.persistedId
+    val root = Path.of(watchFolder.path).toRealPath()
+    // Before the walk: no file of it is looked at earlier than this
+    val walkStarted = Instant.now()
+    val walked = DirectoryWalk.walk(root, own, onFile = () => task.advance())
+    walked.own match
+      // Nothing of such a directory is remembered or read, the files beside the app's own included
+      case Some(met) => unavailable(watchFolder, Const.WatchFolder.PATH_HOLDS_DATA.format(met))
+      case None =>
+        txManager.withTransaction(remember(watchFolder, walked.files, walkStarted, walked.problem)) match
+          case Left(reason) =>
+            logger.info(s"Watch folder [$id] \"${watchFolder.name}\" is not scanned, as during its walk $reason")
+            Left(ScanResult.Blocked(reason))
+          case Right(due) =>
+            logger.debug(
+              s"Watch folder [$id] \"${watchFolder.name}\": ${walked.files.size} files found, ${due.files.size} " +
+                s"to read, ${due.kept.size} imported and kept")
+            for kept <- due.kept do whenListed(s"$id/${kept.file.relPath}", kept)(recheck(kept))
+            Right(
+              Run(
+                watchFolder,
+                due.files.map(_.file),
+                due.files.map(one => one.file.relPath -> one.foundAt).toMap,
+                runOf(repository, watchFolder, owner, due.files.size, pipeline)
+              ))
 
   // The scan's Import is opened by the first file that needs it, expecting all the files the scan is about to offer
   private def runOf(

@@ -203,6 +203,9 @@ object Urls:
     /** Merges the first Person into the second */
     val merge: OfTwo = OfTwo("/htmx/people/r/:repoId/src/:srcPersonId/dest/:destPersonId")
 
+  object Progress:
+    val feed: InLibrary = InLibrary("/progress/r/:repoId/feed")
+
   object Search:
     val panel: InLibrary = InLibrary("/htmx/search/r/:repoId/panel")
     val folderOptions: InLibrary = InLibrary("/htmx/search/r/:repoId/options/folders")

@@ -333,4 +333,4 @@ timers and how a repeat is counted.
   `x-trap.inert` hides all that is outside the active modal host, so each trapped host holds a pair of its own, a
   `role="status"` and a `role="alert"` side by side. A new trapped host needs its pair, and a place in `trappedHosts`
   (`modal.js`).
-- `announcePolitely` is for what is heard and not shown, such as what Select all selected.
+- `announcePolitely` is for what is heard without a snackbar, such as what Select all selected.

@@ -39,9 +39,9 @@ record the version it vendored; updating them is still by hand, as for every oth
 
 htmx configuration lives in the `htmx-config` meta tag in `views/includes/header_common.scala.html`.
 Extensions activate by script inclusion (`hx-ext` no longer exists): `json-enc.js` is loaded by the
-pages with JSON forms, `hx-ws.js` by the import pipeline page. The app uses no morph swaps, so htmx's
-`hx-alpine-compat.js` extension is not loaded: Alpine's own mutation observer initializes swapped-in
-markup.
+pages with JSON forms, `hx-ws.js` by the Import page and, except for a Guest, the main page. The app uses no
+morph swaps, so htmx's `hx-alpine-compat.js` extension is not loaded: Alpine's own mutation observer
+initializes swapped-in markup.
 
 The plain scripts the pages link are `defer`, except `htmx.min.js`: run while the page is still parsing, htmx
 starts on DOMContentLoaded, after its deferred extensions and the modules, where a deferred htmx would start

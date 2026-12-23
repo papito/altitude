@@ -1,0 +1,58 @@
+@()
+
+@* The Background tasks' line in the footer and the panel it opens, worded by js/stores/background-tasks.js *@
+
+@* The text beside it says the same to screen readers *@
+@bar = {
+<span class="bar" aria-hidden="true"><span :class="{ unmeasured: !$store.backgroundTasks.shareOf(task) }" :style="{ width: $store.backgroundTasks.shareOf(task) }"></span></span>
+}
+
+<div class="background-tasks" hidden :hidden="$store.backgroundTasks.isIdle">
+    @* Named by the panel's title and its own text, without the progress: a screen reader may read out each change of a focused
+       button's name *@
+    <button type="button"
+            id="backgroundTasksLine"
+            popovertarget="backgroundTasksPanel"
+            aria-labelledby="backgroundTasksTitle backgroundTasksLine">
+        <template x-for="task in $store.backgroundTasks.shown" :key="task.id">
+            <span :class="task.state">
+                <span class="name" x-text="$store.backgroundTasks.nameOf(task)" :title="$store.backgroundTasks.nameOf(task)"></span>
+                @bar
+                <span class="progress" aria-hidden="true" x-text="$store.backgroundTasks.lineProgressOf(task)"></span>
+                <span class="others" x-show="$store.backgroundTasks.othersLabel" x-text="$store.backgroundTasks.othersLabel"></span>
+                <span class="failures"
+                      role="img"
+                      x-show="$store.backgroundTasks.failed"
+                      :aria-label="$store.backgroundTasks.failedLabel"
+                      :title="$store.backgroundTasks.failedLabel"><i class="fas fa-exclamation-circle"></i> <span x-text="$store.backgroundTasks.failed"></span></span>
+            </span>
+        </template>
+        <span x-show="$store.backgroundTasks.outcome">
+            <i class="fas" :class="$store.backgroundTasks.outcomeIcon" aria-hidden="true"></i>
+            <span class="name" x-text="$store.backgroundTasks.outcome" :title="$store.backgroundTasks.outcome"></span>
+        </span>
+        <span aria-hidden="true" x-show="$store.backgroundTasks.isIdle">Background tasks</span>
+    </button>
+
+    <section id="backgroundTasksPanel" popover="auto" aria-labelledby="backgroundTasksTitle">
+        <div class="modal-toolbar">
+            <div class="modal-title" id="backgroundTasksTitle">Background tasks</div>
+            <button type="button"
+                    class="close-modal"
+                    aria-label="Close"
+                    popovertarget="backgroundTasksPanel"
+                    popovertargetaction="hide">&times;</button>
+        </div>
+        <ul x-show="$store.backgroundTasks.tasks.length">
+            <template x-for="task in $store.backgroundTasks.tasks" :key="task.id">
+                <li :class="task.state">
+                    <i class="fas" :class="$store.backgroundTasks.iconOf(task)" aria-hidden="true"></i>
+                    <span class="name" x-text="$store.backgroundTasks.nameOf(task)" :title="$store.backgroundTasks.nameOf(task)"></span>
+                    <span class="progress" x-text="$store.backgroundTasks.rowProgressOf(task)"></span>
+                    @bar
+                </li>
+            </template>
+        </ul>
+        <p x-show="!$store.backgroundTasks.tasks.length">No background tasks</p>
+    </section>
+</div>

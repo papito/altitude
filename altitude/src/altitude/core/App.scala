@@ -28,6 +28,7 @@ import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.ImportController
 import altitude.core.routes.web.IndexController
+import altitude.core.routes.web.ProgressController
 import altitude.core.routes.web.SessionController
 import altitude.core.routes.web.SettingsController
 import altitude.core.routes.web.SetupController
@@ -249,6 +250,7 @@ object App extends cask.Main:
     new SessionController,
     new SetupController,
     new ImportController,
+    new ProgressController,
     new SettingsController,
     new UsersController,
     new ContentViewController,

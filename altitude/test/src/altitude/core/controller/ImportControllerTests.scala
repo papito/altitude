@@ -3,16 +3,7 @@ package altitude.core.controller
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import java.net.HttpCookie
-import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpResponse
-import java.net.http.WebSocket
-import java.net.http.WebSocketHandshakeException
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionStage
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
@@ -37,72 +28,7 @@ import altitude.core.routes.web.SessionController
 
 object ImportControllerTests {
 
-  /** An open WebSocket: the messages it was sent, in order, and the status code it closes with */
-  final case class OpenSocket(socket: WebSocket, messages: LinkedBlockingQueue[String], closedWith: CompletableFuture[Int]) {
-
-    /** The next message, waiting up to a minute for it */
-    def next(): String =
-      Option(messages.poll(60, TimeUnit.SECONDS)).getOrElse(throw new AssertionError("The socket was sent no message"))
-  }
-
   def statusPath(repoId: String): String = s"/import/r/$repoId/status"
-
-  /** Opens the WebSocket at `path` with `cookies` and an optional Origin: the open socket, or the response refusing it */
-  def openImportStatus(
-      host: String,
-      cookies: Map[String, HttpCookie],
-      path: String,
-      origin: Option[String] = None): Either[HttpResponse[?], OpenSocket] = {
-    val messages = new LinkedBlockingQueue[String]()
-    val closedWith = new CompletableFuture[Int]()
-    val listener = new WebSocket.Listener {
-      // A message can come in parts
-      private val parts = new StringBuilder
-
-      override def onText(socket: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] = {
-        parts.append(data)
-        if (last) {
-          messages.add(parts.toString)
-          parts.clear()
-        }
-        // A WebSocket client receives one message per request, the closing one included
-        socket.request(1)
-        null
-      }
-
-      override def onClose(socket: WebSocket, statusCode: Int, reason: String): CompletionStage[?] = {
-        closedWith.complete(statusCode)
-        null
-      }
-    }
-    val builder = HttpClient.newHttpClient().newWebSocketBuilder()
-    if (cookies.nonEmpty) builder.header("Cookie", cookies.values.map(c => s"${c.getName}=${c.getValue}").mkString("; "))
-    origin.foreach(builder.header("Origin", _))
-
-    try {
-      val socket = builder.buildAsync(URI.create(s"${host.replace("http://", "ws://")}$path"), listener).get(10, TimeUnit.SECONDS)
-      Right(OpenSocket(socket, messages, closedWith))
-    } catch {
-      case e: ExecutionException =>
-        e.getCause match {
-          case refused: WebSocketHandshakeException => Left(refused.getResponse)
-          case other => throw other
-        }
-    }
-  }
-
-  /** The first message of the WebSocket at `path`, or the status its handshake was refused with */
-  def importStatusHandshake(
-      host: String,
-      cookies: Map[String, HttpCookie],
-      path: String,
-      origin: Option[String] = None): Either[Int, String] =
-    openImportStatus(host, cookies, path, origin) match {
-      case Left(response) => Left(response.statusCode())
-      case Right(open) =>
-        try Right(open.next())
-        finally open.socket.abort()
-    }
 
   /** The session cookie a refused handshake sets, if any */
   def setSessionCookie(response: HttpResponse[?]): Option[HttpCookie] =
@@ -139,14 +65,14 @@ object ImportControllerTests {
 
     withServer(App) {
       host =>
-        importStatusHandshake(host, testContext.cookies, path) shouldBe Right(CONNECTED)
+        handshake(host, testContext.cookies, path) shouldBe Right(CONNECTED)
 
-        val anonymous = openImportStatus(host, Map.empty, path).left.toOption.get
+        val anonymous = openSocket(host, Map.empty, path).left.toOption.get
         anonymous.statusCode() shouldBe 401
         setSessionCookie(anonymous) shouldBe None
 
         val forged = testContext.cookies.map((name, cookie) => name -> HttpCookie(cookie.getName, "v2.local.forged"))
-        val refused = openImportStatus(host, forged, path).left.toOption.get
+        val refused = openSocket(host, forged, path).left.toOption.get
         refused.statusCode() shouldBe 401
         // Undertow writes an empty value quoted
         setSessionCookie(refused).map(cookie => (cookie.getValue.stripPrefix("\"").stripSuffix("\""), cookie.getMaxAge)) shouldBe
@@ -185,7 +111,7 @@ object ImportControllerTests {
       host =>
         val userCookies = cookiesOf(host, user)
 
-        val ofGuest = LoggedLine.during(importStatusHandshake(host, guestCookies, guestPath) shouldBe Left(403))
+        val ofGuest = LoggedLine.during(handshake(host, guestCookies, guestPath) shouldBe Left(403))
         val refusal = ofGuest.filter(_.message.contains("Refused an import status handshake of Guest"))
         refusal should have size 1
         refusal.head.user shouldBe Some(guest.persistedId)
@@ -193,7 +119,7 @@ object ImportControllerTests {
         ofGuest.filter(_.onRequestThread).flatMap(_.user).distinct shouldBe Seq(guest.persistedId)
 
         val ofNobody =
-          LoggedLine.during(importStatusHandshake(host, Map.empty, guestPath) shouldBe Left(401)).filter(_.onRequestThread)
+          LoggedLine.during(handshake(host, Map.empty, guestPath) shouldBe Left(401)).filter(_.onRequestThread)
         ofNobody should not be empty
         ofNobody.flatMap(_.user) shouldBe empty
         ofNobody.map(_.requestId).distinct should (((have size 1).and(not) contain None).and(not) contain refusal.head.requestId)
@@ -201,7 +127,7 @@ object ImportControllerTests {
 
         LoggedLine.capturing {
           lines =>
-            importStatusHandshake(host, userCookies, userPath) shouldBe Right(CONNECTED)
+            handshake(host, userCookies, userPath) shouldBe Right(CONNECTED)
             // The handshake helper drops the socket once it has its first message, and the socket's actor logs that
             val closed = eventually {
               val found = lines().filter(_.message == "Connection closed.")
@@ -240,10 +166,10 @@ object ImportControllerTests {
 
     withServer(App) {
       host =>
-        importStatusHandshake(host, cookiesOf(host, withoutImport), statusPath(repoId)) shouldBe Left(403)
-        importStatusHandshake(host, cookiesOf(host, stranger), statusPath(repoId)) shouldBe Left(404)
-        importStatusHandshake(host, testContext.cookies, statusPath(java.util.UUID.randomUUID.toString)) shouldBe Left(404)
-        importStatusHandshake(host, testContext.cookies, statusPath(repoId)) shouldBe Right(CONNECTED)
+        handshake(host, cookiesOf(host, withoutImport), statusPath(repoId)) shouldBe Left(403)
+        handshake(host, cookiesOf(host, stranger), statusPath(repoId)) shouldBe Left(404)
+        handshake(host, testContext.cookies, statusPath(java.util.UUID.randomUUID.toString)) shouldBe Left(404)
+        handshake(host, testContext.cookies, statusPath(repoId)) shouldBe Right(CONNECTED)
     }
   }
 
@@ -263,11 +189,11 @@ object ImportControllerTests {
 
     withServer(App) {
       host =>
-        importStatusHandshake(host, testContext.cookies, path, origin = Some("http://evil.example")) shouldBe Left(403)
-        importStatusHandshake(host, testContext.cookies, path, origin = Some("http://localhost:9999")) shouldBe Left(403)
-        importStatusHandshake(host, testContext.cookies, path, origin = Some("null")) shouldBe Left(403)
-        importStatusHandshake(host, testContext.cookies, path, origin = Some(host)) shouldBe Right(CONNECTED)
-        importStatusHandshake(host, testContext.cookies, path) shouldBe Right(CONNECTED)
+        handshake(host, testContext.cookies, path, origin = Some("http://evil.example")) shouldBe Left(403)
+        handshake(host, testContext.cookies, path, origin = Some("http://localhost:9999")) shouldBe Left(403)
+        handshake(host, testContext.cookies, path, origin = Some("null")) shouldBe Left(403)
+        handshake(host, testContext.cookies, path, origin = Some(host)) shouldBe Right(CONNECTED)
+        handshake(host, testContext.cookies, path) shouldBe Right(CONNECTED)
     }
   }
 
@@ -285,24 +211,8 @@ object ImportControllerTests {
      * revocation closes the third with 1008 (policy violation), which it does not reconnect on.
      */
     val path = statusPath(loginAs(AccountType.User, Permissions.of(Permission.Import)))
-    val accountId = testContext.user.persistedId
 
-    withServer(App) {
-      host =>
-        def open(): OpenSocket = {
-          val socket = openImportStatus(host, testContext.cookies, path).toOption.get
-          socket.next() shouldBe CONNECTED
-          socket
-        }
-
-        val sockets = List(open(), open())
-        testApp.service.accountVersions.bump(accountId)
-        for (socket <- sockets) socket.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1013
-
-        val third = open()
-        testApp.service.accountVersions.revoke(accountId)
-        third.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1008
-    }
+    withServer(App)(host => assertSocketsCloseWithAccount(host, path))
   }
 
   test("The Import page connects to its Library's import status WebSocket without sending an account ID") {
@@ -1174,7 +1084,7 @@ object ImportControllerTests {
     withServer(App) {
       host =>
         def socket(cookies: Map[String, HttpCookie], library: String): OpenSocket = {
-          val opened = openImportStatus(host, cookies, statusPath(library)).toOption.get
+          val opened = openSocket(host, cookies, statusPath(library)).toOption.get
           opened.next() shouldBe CONNECTED
           opened
         }

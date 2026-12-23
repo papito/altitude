@@ -1,0 +1,187 @@
+/* The line in the footer and the panel it opens */
+
+/* With the footer's padding, the margin keeps the line and the panel --viewport-gap from the window's edge. The line
+   grows wider than its token rather than shrink the name, as far as the window allows */
+.background-tasks {
+    --window-room: calc(100vw - 2 * var(--viewport-gap));
+    anchor-name: --background-tasks;
+    align-self: stretch;
+    justify-self: start;
+    min-width: min(var(--background-tasks-line-width), var(--window-room));
+    max-width: var(--window-room);
+    margin-left: calc(var(--viewport-gap) - var(--space-3));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* An open panel keeps its line, even a `hidden` one */
+.background-tasks:has(:popover-open) {
+    display: block;
+}
+
+.background-tasks > button {
+    width: 100%;
+    height: 100%;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:is(:hover, :has(+ :popover-open)) {
+        background: hsl(from var(--theme-neutral-4) h s l / 0.08);
+    }
+}
+
+.background-tasks > button > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+/* The same width for every name, so that the bar and the numbers stay in place from one task to the next. The name and
+   the bar take a `width`: a flex-basis does not count towards the line's own width */
+.background-tasks > button .name {
+    width: var(--background-tasks-name-width);
+}
+
+.background-tasks > button .bar {
+    flex: none;
+    width: var(--background-tasks-bar-width);
+}
+
+.background-tasks .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.background-tasks .progress,
+.background-tasks .finished > .name,
+.background-tasks li > i {
+    color: var(--theme-neutral-3);
+}
+
+/* --theme-secondary would not show on the hovered line */
+.background-tasks :is(.bar, .others) {
+    border-radius: var(--chip-border-radius);
+    background: hsl(from var(--theme-neutral-3) h s l / 0.25);
+}
+
+.background-tasks .others {
+    padding: var(--chip-padding);
+}
+
+.background-tasks .bar {
+    height: var(--space-3);
+    overflow: hidden;
+    color: var(--theme-accent);
+}
+
+/* The width is for a task with no total. A known share replaces it */
+.background-tasks .bar > span {
+    display: block;
+    width: 30%;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
+}
+
+.background-tasks .finished > .bar {
+    display: none;
+}
+
+.background-tasks .stalled > :is(.progress, .bar) {
+    color: var(--warning-color);
+}
+
+.background-tasks :is(.failed > :is(.progress, .bar), .failures, .fa-exclamation-circle) {
+    color: var(--error-color);
+}
+
+.background-tasks .fa-check-circle {
+    color: var(--success-color);
+}
+
+#backgroundTasksPanel {
+    position-anchor: --background-tasks;
+    position-area: top span-right;
+    width: var(--background-tasks-panel-width);
+    max-width: calc(100% - var(--viewport-gap));
+    max-height: 60vh;
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    color: inherit;
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+}
+
+#backgroundTasksPanel:popover-open {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* Less their own padding, the title and the × line up with the rows */
+#backgroundTasksPanel > .modal-toolbar {
+    padding: var(--space-5) calc(var(--space-6) - var(--space-2)) var(--space-5) calc(var(--space-6) - var(--space-5));
+    background: none;
+}
+
+#backgroundTasksPanel > ul {
+    margin: 0;
+    padding: var(--space-3) 0;
+    overflow-y: auto;
+    outline-offset: -2px;
+    list-style: none;
+}
+
+#backgroundTasksPanel li {
+    display: grid;
+    grid-template-columns: var(--space-6) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) var(--space-6);
+}
+
+#backgroundTasksPanel li > .bar {
+    grid-column: 2 / -1;
+}
+
+#backgroundTasksPanel > p {
+    margin: 0;
+    padding: var(--space-5) var(--space-6);
+    color: var(--theme-neutral-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .background-tasks .bar > span {
+        transition: width 1s linear;
+    }
+
+    .background-tasks .running > .bar > .unmeasured {
+        animation: background-tasks-search 1.6s ease-in-out infinite alternate;
+    }
+
+    #backgroundTasksPanel {
+        transition: opacity 120ms ease-out, translate 120ms ease-out;
+    }
+
+    @starting-style {
+        #backgroundTasksPanel:popover-open {
+            opacity: 0;
+            translate: 0 var(--space-4);
+        }
+    }
+}
+
+/* To the bar's end, as a percentage of the moving 30% */
+@keyframes background-tasks-search {
+    to {
+        translate: calc(70% / 0.3);
+    }
+}

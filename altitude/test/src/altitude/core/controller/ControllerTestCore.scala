@@ -12,10 +12,19 @@ import java.io.IOException
 import java.net.HttpCookie
 import java.net.Socket
 import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpResponse
+import java.net.http.WebSocket
+import java.net.http.WebSocketHandshakeException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
 import org.scalatest.matchers.should.Matchers.*
 import org.slf4j.LoggerFactory
@@ -318,6 +327,94 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
         }
         Try(Await.result(status, 30.seconds)).toOption.flatten
     }
+  }
+
+  /** An open WebSocket: the messages it was sent, in order, and the status code it closes with */
+  final case class OpenSocket(socket: WebSocket, messages: LinkedBlockingQueue[String], closedWith: CompletableFuture[Int]) {
+
+    /** The next message, waiting up to a minute for it */
+    def next(): String =
+      Option(messages.poll(60, TimeUnit.SECONDS)).getOrElse(throw new AssertionError("The socket was sent no message"))
+  }
+
+  /** Opens the WebSocket at `path` with `cookies` and an optional Origin: the open socket, or the response refusing it */
+  def openSocket(
+      host: String,
+      cookies: Map[String, HttpCookie],
+      path: String,
+      origin: Option[String] = None): Either[HttpResponse[?], OpenSocket] = {
+    val messages = new LinkedBlockingQueue[String]()
+    val closedWith = new CompletableFuture[Int]()
+    val listener = new WebSocket.Listener {
+      // A message can come in parts
+      private val parts = new StringBuilder
+
+      override def onText(socket: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] = {
+        parts.append(data)
+        if (last) {
+          messages.add(parts.toString)
+          parts.clear()
+        }
+        // A WebSocket client receives one message per request, the closing one included
+        socket.request(1)
+        null
+      }
+
+      override def onClose(socket: WebSocket, statusCode: Int, reason: String): CompletionStage[?] = {
+        closedWith.complete(statusCode)
+        null
+      }
+    }
+    val builder = HttpClient.newHttpClient().newWebSocketBuilder()
+    if (cookies.nonEmpty) builder.header("Cookie", cookies.values.map(c => s"${c.getName}=${c.getValue}").mkString("; "))
+    origin.foreach(builder.header("Origin", _))
+
+    try {
+      val socket = builder.buildAsync(URI.create(s"${host.replace("http://", "ws://")}$path"), listener).get(10, TimeUnit.SECONDS)
+      Right(OpenSocket(socket, messages, closedWith))
+    } catch {
+      case e: ExecutionException =>
+        e.getCause match {
+          case refused: WebSocketHandshakeException => Left(refused.getResponse)
+          case other => throw other
+        }
+    }
+  }
+
+  /** The first message of the WebSocket at `path`, or the status its handshake was refused with */
+  def handshake(
+      host: String,
+      cookies: Map[String, HttpCookie],
+      path: String,
+      origin: Option[String] = None): Either[Int, String] =
+    openSocket(host, cookies, path, origin) match {
+      case Left(response) => Left(response.statusCode())
+      case Right(open) =>
+        try Right(open.next())
+        finally open.socket.abort()
+    }
+
+  /**
+   * Opens two sockets of the context account at `path` and raises the account's version, which must close both with 1013 (try
+   * again later). Then opens a third and revokes the account's tokens, which must close it with 1008 (policy violation).
+   */
+  def assertSocketsCloseWithAccount(host: String, path: String): Unit = {
+    val accountId = testContext.user.persistedId
+
+    def open(): OpenSocket = {
+      val socket = openSocket(host, testContext.cookies, path).toOption.get
+      // Its first message means the feed's actor has the socket
+      socket.next()
+      socket
+    }
+
+    val sockets = List(open(), open())
+    testApp.service.accountVersions.bump(accountId)
+    for (socket <- sockets) socket.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1013
+
+    val third = open()
+    testApp.service.accountVersions.revoke(accountId)
+    third.closedWith.get(10, TimeUnit.SECONDS) shouldBe 1008
   }
 
   /**

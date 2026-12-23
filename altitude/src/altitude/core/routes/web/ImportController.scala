@@ -1,28 +1,20 @@
 package altitude.core.routes.web
 
-import cask.endpoints.WebsocketResult
-
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.IllegalOperationException
-import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.actors.ImportStatusWsActor
-import altitude.core.models.AccountType
 import altitude.core.models.ImportFile
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
-import altitude.core.routes.decorators.authenticate
-import altitude.core.routes.decorators.forbidden
-import altitude.core.routes.decorators.isSameOriginOrNone
 import altitude.core.routes.decorators.rememberRepository
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.web.partial.WatchFolderController
-import altitude.core.util.Util
 
 class ImportController(using caskLogger: cask.Logger, context: castor.Context) extends BaseController:
   private def imports = App.altitude.service.imports
@@ -129,60 +121,17 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
     jsonResponse(json)
 
   /**
-   * The import status stream of the path's Library, for an account holding Import in it. A RawDecorator cannot wrap a WebSocket
-   * endpoint, whose result is no response, so what `requireLogin` and `requirePermission` check is checked here. A stale token's
-   * rebuild is not set as a cookie, which the upgrade's answer cannot carry; the next page load sets it. The account's sockets
-   * close when its versions change (`ImportStatusWsActor.CloseAllFor`), so a socket never outlives the Permission that opened it.
+   * The import status feed of the path's Library, for an account holding Import in it. The account's sockets close when its
+   * versions change (`ImportStatusWsActor.CloseAllFor`).
    */
   @cask.websocket(Urls.Import.status.path)
   def pipelineStatus(repoId: String)(using request: cask.Request): cask.WebsocketResult =
-    if !isSameOriginOrNone(request) then
-      logger.warn(
-        s"Refused an import status handshake from another origin [${Util.printable(Option(request.exchange.getRequestHeaders.getFirst("Origin")).getOrElse(""), 200)}]")
-      return refused(403, "Forbidden: another origin")
-
-    authenticate(request) match
-      case Left(noLogin) =>
-        WebsocketResult.Response(
-          cask.Response(
-            "Authentication required",
-            statusCode = 401,
-            headers = Seq("Content-Type" -> "text/plain"),
-            cookies = noLogin.cookies))
-      case Right(login) =>
-        val account = login.claims.account
-        val userId = account.persistedId
-        // The Library `repoContext` found for the path, and the account's Permissions in it, if it can see it
-        val granted = RequestContext.repository.value.flatMap(
-          repository => login.claims.permissionsIn(repository.persistedId).map(repository.persistedId -> _))
-
-        granted match
-          case None =>
-            logger.warn(
-              s"Refused an import status handshake of account [$userId]: no access to repository [${Util.printable(repoId, 64)}]")
-            refused(404, Const.Msg.Err.LIBRARY_NOT_FOUND)
-          case Some(_) if account.accountType == AccountType.Guest =>
-            logger.warn(s"Refused an import status handshake of Guest [$userId]")
-            WebsocketResult.Response(forbidden(Const.Msg.Err.FORBIDDEN_GUEST, json = false))
-          case Some((_, permissions)) if !permissions.has(Permission.Import) =>
-            logger.warn(s"Refused an import status handshake of account [$userId]: no Import in the repository")
-            WebsocketResult.Response(forbidden(Const.Msg.Err.FORBIDDEN_PERMISSION.format(Permission.Import.label), json = false))
-          case Some((repositoryId, _)) =>
-            cask.WsHandler {
-              wsClient =>
-                App.altitude.actorSystem ! ImportStatusWsActor.AddClient(repositoryId, userId, wsClient)
-
-                cask.WsActor {
-                  case cask.Ws.Error(e) =>
-                    logger.warn("Connection error: " + e.getMessage)
-                    App.altitude.actorSystem ! ImportStatusWsActor.RemoveClient(repositoryId, userId, wsClient)
-                  case cask.Ws.Close(_, _) | cask.Ws.ChannelClosed() =>
-                    logger.debug("Connection closed.")
-                    App.altitude.actorSystem ! ImportStatusWsActor.RemoveClient(repositoryId, userId, wsClient)
-                }
-            }
-
-  private def refused(status: Int, why: String): cask.WebsocketResult =
-    WebsocketResult.Response(cask.Response(why, statusCode = status, headers = Seq("Content-Type" -> "text/plain")))
+    feedSocket("an import status", repoId, needs = Some(Permission.Import))(
+      opened = socket =>
+        App.altitude.actorSystem ! ImportStatusWsActor.AddClient(socket.repositoryId, socket.account.persistedId, socket.client),
+      closed = socket =>
+        App.altitude.actorSystem !
+          ImportStatusWsActor.RemoveClient(socket.repositoryId, socket.account.persistedId, socket.client)
+    )
 
   initialize()

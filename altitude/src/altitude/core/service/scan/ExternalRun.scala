@@ -23,11 +23,16 @@ import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Repository
+import altitude.core.models.TaskClass
+import altitude.core.models.TaskPhase
+import altitude.core.models.TaskScope
 import altitude.core.models.User
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.LibraryService
+import altitude.core.service.TaskHandle
+import altitude.core.service.TaskOf
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.DirectoryWalk.Walked
 import altitude.core.transactions.TransactionManager
@@ -129,27 +134,45 @@ class ExternalRuns(
   private val logger: Logger = LoggerFactory.getLogger(getClass)
   private val txManager: TransactionManager = app.txManager
 
-  def begin(repository: Repository, id: String, pipeline: ImportPipelineService): Either[ScanResult, ExternalRun] =
+  /**
+   * Runs a scan through its walk and remembers what it found. Answers why the External folder is not scanned, or the scan with
+   * what it found. Where somebody asked for the scan (`isAskedFor`), the walk and the remembering show as a Background task (**A
+   * scan**, `docs/progress.md`).
+   */
+  def begin(
+      repository: Repository,
+      id: String,
+      pipeline: ImportPipelineService,
+      isAskedFor: Boolean): Either[ScanResult, ExternalRun] =
     // The repository alone: the work is nobody's until the files are read
     PipelineUtils.withContext(PipelineContext(repository, account = None)) {
+      def unavailable(read: FolderRead)(reason: String): ScanResult =
+        availability.store(read.externalFolder, read.name, Some(reason))
+        ScanResult.Blocked(reason)
+
       for
         read <- readOf(id).toRight(ScanResult.Blocked(ExternalMemory.REMOVED))
         _ <- availability.heldBack(read.externalFolder, read.name, read.owner).toLeft(())
         // This timestamp bounds the oldest observation in the walk.
         (walkStarted, began) = (Instant.now(), now())
-        walked <- walk(read).left.map {
-          reason =>
-            availability.store(read.externalFolder, read.name, Some(reason))
-            ScanResult.Blocked(reason)
+        own = OwnDirectories.of(app)
+        root <- rootOf(read, own).left.map(unavailable(read))
+        library = TaskScope.Library(repository.persistedId)
+        scanning = TaskOf(TaskClass.ExternalFolder, TaskPhase.Scanning, library, Some(read.name))
+        run <- app.service.progress.track(scanning, isReported = isAskedFor) {
+          task =>
+            for
+              walked <- walkFrom(read, own, root, task).left.map(unavailable(read))
+              found <- memory.remember(read, walked, walkStarted).left.map {
+                reason =>
+                  logger.info(s"${read.named} is not scanned, as during its walk $reason")
+                  ScanResult.Blocked(reason)
+              }
+            yield
+              logger.debug(s"${read.named}: ${walked.files.size} files found, ${found.due.size} to read")
+              of(read, walked, walkStarted, found, pipeline, lookedFor = now() - began)
         }
-        found <- memory.remember(read, walked, walkStarted).left.map {
-          reason =>
-            logger.info(s"${read.named} is not scanned, as during its walk $reason")
-            ScanResult.Blocked(reason)
-        }
-      yield
-        logger.debug(s"${read.named}: ${walked.files.size} files found, ${found.due.size} to read")
-        of(read, walked, walkStarted, found, pipeline, lookedFor = now() - began)
+      yield run
     }
 
   def of(
@@ -179,21 +202,28 @@ class ExternalRuns(
       }
     }
 
-  /**
-   * An empty directory with remembered originals may be an unmounted volume. Treat it as unavailable and record a scan gap so the
-   * empty walk cannot be used as evidence that the originals disappeared.
-   */
+  /** The walk of [[begin]] without a Background task, or why the directory is unavailable */
   def walk(read: FolderRead): Either[String, Walked] =
     val own = OwnDirectories.of(app)
+    rootOf(read, own).flatMap(walkFrom(read, own, _, TaskHandle.none))
 
-    val walked = problemOf(read.externalFolder, own).toLeft(Path.of(read.externalFolder.path).toRealPath()).flatMap {
-      root =>
-        val R = Const.ExternalFolder
-        val walked = DirectoryWalk.walk(root, own)
-        if walked.own.isDefined then Left(R.PATH_HOLDS_DATA.format(walked.own.get))
-        else if !walked.isListed then Left(R.PATH_UNREADABLE)
-        else if walked.isEmpty && txManager.asReadOnly(app.DAO.externalFile.hasOriginals(read.id)) then Left(R.DIRECTORY_EMPTIED)
-        else Right(walked)
+  private def rootOf(read: FolderRead, own: OwnDirectories): Either[String, Path] =
+    orGap(read)(problemOf(read.externalFolder, own).toLeft(Path.of(read.externalFolder.path).toRealPath()))
+
+  /**
+   * An empty directory with remembered originals may be an unmounted volume. Treat it as unavailable and record a scan gap so the
+   * empty walk cannot be used as evidence that the originals disappeared. `task` counts the files as they are found.
+   */
+  private def walkFrom(read: FolderRead, own: OwnDirectories, root: Path, task: TaskHandle): Either[String, Walked] =
+    orGap(read) {
+      val R = Const.ExternalFolder
+      val walked = DirectoryWalk.walk(root, own, onFile = () => task.advance())
+      if walked.own.isDefined then Left(R.PATH_HOLDS_DATA.format(walked.own.get))
+      else if !walked.isListed then Left(R.PATH_UNREADABLE)
+      else if walked.isEmpty && txManager.asReadOnly(app.DAO.externalFile.hasOriginals(read.id)) then Left(R.DIRECTORY_EMPTIED)
+      else Right(walked)
     }
-    if walked.isLeft then memory.countAnew(read.id)
-    walked
+
+  private def orGap[A](read: FolderRead)(looked: Either[String, A]): Either[String, A] =
+    if looked.isLeft then memory.countAnew(read.id)
+    looked

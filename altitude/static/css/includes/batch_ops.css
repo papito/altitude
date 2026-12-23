@@ -1,7 +1,7 @@
-/* Rendered twice, in the search toolbar and in the footer. Sizes are set here rather than inherited, so the footer copy,
-   placed at the toolbar copy's left edge, holds each button directly below its twin while the toolbar copy fits one line.
-   The panel of the Move to menu is inside the bar and holds an `.actions` of its own, so the rules go from child to child,
-   and the text that keeps to one line says so itself, where the bar would hand it down to the panel */
+/* Rendered twice, in the search toolbar and in the footer. Sizes are set here rather than inherited, so that the footer
+   copy's buttons can line up with the toolbar copy's. The panel of the Move to menu is inside the bar and holds an
+   `.actions` of its own, so the rules go from child to child, and the text that keeps to one line says so itself, where the
+   bar would hand it down to the panel */
 .batch-ops,
 .batch-ops > .actions {
     display: flex;
@@ -41,7 +41,7 @@
     margin-left: var(--space-5);
 }
 
-/* The toolbar copy names the anchor the footer copy is placed by. The crowded-pin panel's names it too, but is not
+/* The toolbar copy names the anchor the footer copy lines up with. The crowded-pin panel's names it too, but is not
    displayed (htmx/map_view.css), so it is never the anchor. In a pane too narrow for it on a line of its own its
    buttons wrap, so nothing runs past the pane's edge */
 #searchControl .batch-ops {
@@ -53,18 +53,18 @@
     display: contents;
 }
 
-/* The footer copy is fixed in the footer's row at the toolbar copy's left edge, so it follows the toolbar wherever the
-   layout puts it. Only the left edge is read, so scrolling the results does not move it; with no toolbar on screen it
-   falls back to the side padding. A fixed box's containing block is the viewport, which makes the toolbar copy, outside
-   the footer, a valid anchor. The footer holds one line, so a copy that would run past the window's edge ends at the side
-   padding instead, with the room under the explorer to its left. In a window too narrow for all of it the last buttons
-   are cut off, which the toolbar copy shows, and the count and Deselect all stay */
+/* Fixed, so that its containing block is the viewport and the toolbar copy, outside the footer, is a valid anchor. It
+   starts at that copy's left edge, or to the right of the Background tasks' line where that is in the way; with no line,
+   the negative fallback cancels the gap to it. Only left and right edges are read, so scrolling the results does not move
+   it. The footer holds one row, so a copy that would run past the window's edge ends at the side padding instead. In a
+   window too narrow for all of it the last buttons, which the toolbar copy shows, are cut off, and the count and Deselect
+   all stay */
 footer .batch-ops {
     position: fixed;
     bottom: 0;
     height: var(--footer-height);
-    max-width: calc(100vw - 2 * var(--space-8));
-    left: anchor(--batch-ops left, var(--space-8));
+    max-width: calc(100vw - 3 * var(--space-8) - anchor-size(--background-tasks width, calc(-1 * var(--space-8))));
+    left: max(anchor(--batch-ops left, var(--space-8)), anchor(--background-tasks right, 0px) + var(--space-8));
     position-try-fallbacks: --batch-ops-from-right;
 }
 

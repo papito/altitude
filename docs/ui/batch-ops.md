@@ -53,8 +53,9 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
 ## Batch ops
 
 The bar (`includes/batch_ops`) shows while anything is selected, each button by the Permission its op needs in the
-page's view (**Controls follow Permissions**, `docs/ui/pages.md`). What a press or a drop leads to depends on the
-Selection's form:
+page's view (**Controls follow Permissions**, `docs/ui/pages.md`). The footer's copy starts at the left edge of
+the toolbar's, unless it has to move right of the Background tasks' line (**On the page**, `docs/progress.md`) or left
+to stay inside the window. What a press or a drop leads to depends on the Selection's form:
 
 | Op | Picked assets | After Select all |
 |---|---|---|

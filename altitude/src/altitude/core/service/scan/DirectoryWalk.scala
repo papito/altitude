@@ -249,8 +249,11 @@ object DirectoryWalk:
    *
    * `device` tells what volume a directory is on. It is asked once the directory is listed, since some volumes are mounted only
    * as someone looks into the directory.
+   *
+   * `onFile` is called on the caller's thread as each file is found, so that a scan can count them while it walks: once for each
+   * file returned, and once for each left out because its path reads as another's. An exception it throws ends the walk.
    */
-  def walk(root: Path, own: OwnDirectories, device: Path => Option[Long] = deviceOf): Walked =
+  def walk(root: Path, own: OwnDirectories, device: Path => Option[Long] = deviceOf, onFile: () => Unit = () => ()): Walked =
     val found = List.newBuilder[Found]
     val unreadable = List.newBuilder[Path]
     val tooLong = List.newBuilder[String]
@@ -284,7 +287,9 @@ object DirectoryWalk:
             if ServerPath.isTooLong(relPath) then
               tooLong += relPath
               passedOver += relPath
-            else found += Found(relPath, file, attributes.size, attributes.lastModifiedTime)
+            else
+              found += Found(relPath, file, attributes.size, attributes.lastModifiedTime)
+              onFile()
           else
             passedOver += relPath
             if attributes.isSymbolicLink || attributes.isRegularFile && attributes.size == 0 then covers += relPath

@@ -111,9 +111,9 @@ object ExternalFolderService:
   export ExternalMemory.REMOVED
 
   /**
-   * A further scan that one which was asked for leads to, `after` a while, where `isDue` says so of the files as they are then.
-   * The explorer reads its tree often until the last of them is over: a longer wait here lengthens `EXPECTED_FOR_MS` in
-   * `static/js/common/external-follower.js`.
+   * A further scan that follows one that was asked for or that a change started, `after` a while, if `isDue` says so of the files
+   * as they are then. The explorer reads its tree often until the last of them is over: a longer wait here lengthens
+   * `EXPECTED_FOR_MS` in `static/js/common/external-follower.js`.
    */
   private enum LookAgain(val after: FiniteDuration, val isDue: ExternalFileCounts => Boolean):
     /** At what was found new or changed, once it has rested */
@@ -121,6 +121,15 @@ object ExternalFolderService:
 
     /** For what was found gone */
     case ForGone extends LookAgain((Const.ExternalFolder.GONE_REST_SECONDS + 1).seconds, _.gone > 0)
+
+  /**
+   * A scan to start: whether somebody asked for it, which makes its walk show as a Background task (**A scan**,
+   * `docs/progress.md`), and the looks to follow it
+   */
+  private case class Upcoming(isAskedFor: Boolean, looks: List[LookAgain] = LookAgain.values.toList):
+    /** The one scan that starts for both: asked for if either was, with the looks of the one that has more */
+    def combinedWith(other: Upcoming): Upcoming =
+      Upcoming(isAskedFor || other.isAskedFor, if looks.size < other.looks.size then other.looks else looks)
 
 /**
  * External folders (`CONTEXT.md`): directories on the server that a Library shows as they are, each as a folder at its top level.
@@ -459,7 +468,7 @@ class ExternalFolderService(val app: Altitude):
             s"${restored.restored.size} assets came back$taken")
         if takesOver then logger.info(s"External folder [$id] is owned by account [$by] from here on, who restored it")
         if !isPaused then
-          try scanAndLookAgain(id, LookAgain.values.toList): Unit
+          try scanAndLookAgain(id, Upcoming(isAskedFor = true)): Unit
           catch case NonFatal(e) => logger.warn(s"No scan of External folder [$id] started as it was restored", e)
       }
       restored.copy(relPaths = places)
@@ -867,33 +876,32 @@ class ExternalFolderService(val app: Altitude):
    */
   def scanNow(id: String): Future[ScanResult] =
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
-    scanAndLookAgain(id, LookAgain.values.toList)
+    scanAndLookAgain(id, Upcoming(isAskedFor = true))
 
-  // As a change in its directory asks for, in no request. It is followed by the looks of one that somebody asked for
+  // The scan that a change in the directory starts, outside any request. The looks of an asked-for scan follow it too
   private def lookOnChange(repository: Repository, id: String): Unit =
-    RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, LookAgain.values.toList)): Unit
+    RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, Upcoming(isAskedFor = false))): Unit
 
-  // The looks that are to follow the scan that waits for another of the External folder to end, by the ID of that
-  private val looksWaiting = ConcurrentHashMap[String, List[LookAgain]]()
+  // The scan that waits for another of the same External folder to end, by the External folder's ID
+  private val scansWaiting = ConcurrentHashMap[String, Upcoming]()
 
-  // Each look comes once, so a file that changes all the time does not keep the scans going. The one scan that waits for another
-  // to end has the most looks of those that were asked for
-  private def scanAndLookAgain(id: String, looks: List[LookAgain]): Future[ScanResult] =
+  // Each look comes once, so a file that changes all the time does not keep the scans going. A look does not count as asked for
+  private def scanAndLookAgain(id: String, upcoming: Upcoming): Future[ScanResult] =
     val repository = RequestContext.getRepository
-    def later(looks: List[LookAgain]): Unit =
-      RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, looks)): Unit
+    def later(next: Upcoming): Unit =
+      RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, next)): Unit
 
     def afterTheOneThatRuns(): Unit =
-      looksWaiting.merge(id, looks, (these, those) => if these.size < those.size then those else these): Unit
-      rounds.afterScan(id)(Option(looksWaiting.remove(id)).foreach(later))
-      logger.debug(s"A scan of External folder [$id] was asked for while one runs: it starts as soon as that has ended")
+      scansWaiting.merge(id, upcoming, _.combinedWith(_)): Unit
+      rounds.afterScan(id)(Option(scansWaiting.remove(id)).foreach(later))
+      logger.debug(s"A scan of External folder [$id] waits for the running one to end")
 
-    scan(id, whereOneRuns = afterTheOneThatRuns()).andThen {
+    scan(id, whereOneRuns = afterTheOneThatRuns(), isAskedFor = upcoming.isAskedFor).andThen {
       case Success(ScanResult.Scanned(_)) =>
         RequestContext.repository.withValue(Some(repository)) {
           val files = txManager.asReadOnly(fileDao.countsOf(id))
-          looks.dropWhile(!_.isDue(files)) match
-            case look :: rest => rounds.between(look.after)(later(rest))
+          upcoming.looks.dropWhile(!_.isDue(files)) match
+            case look :: rest => rounds.between(look.after)(later(Upcoming(isAskedFor = false, rest)))
             case Nil =>
         }
     }(using threads)

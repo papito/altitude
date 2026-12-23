@@ -117,13 +117,16 @@ The import, refresh, purge and edit-render queues are each a `QueuedPipeline`, w
 refusal and a restart do. For a new one:
 
 - Offer many elements through `offerAll`. It ends at the first refusal, which means that the server is stopping, and
-  logs the refusal and how many were left, rather than a line for each.
+  logs the refusal and how many were left, rather than a line for each. It answers that number, and those left are the
+  last ones offered. A caller that counts what it offers takes them off its count (**A tally**, `docs/progress.md`).
 - End it with `shutdown()`, which drains it. Use `stop()`, which drops the buffer, only where the next start finds the
   elements again by itself.
 - Give it its place in `Altitude.cleanup` (**Shutdown**, `docs/runtime.md`).
 - A queue whose stream fails stays down until the server restarts, so a stage never lets a failure past its guard. The
   queue's supervision resumes past one, but that element reaches no sink: it is neither reported nor discarded. In
   development `dev.restart_pipeline` starts a failed stream again, without what it held.
+- A stream that fails loses what it held and reports none of it. A queue whose elements are counted is given a
+  `whenFailed` that ends their tasks as failed (**A tally**, `docs/progress.md`).
 
 ### Failures
 
@@ -163,6 +166,8 @@ read the file (`CheckMediaTypeFlow`, `ExtractMetadataFlow`, `DetectFacesFlow`, `
   last thing before the commit. The store is no part of the transaction, so `refreshBegins` marks the file before it: a
   stop in between has the next scan refresh the asset again, whatever the file holds.
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
+- Every element reaches `SettleRefreshFlow`, a dropped one too: its External folder's Background task counts it there
+  (**A refresh**, `docs/progress.md`). A stage that took one out of the stream would keep that task from ending.
 
 ## Import records
 
@@ -244,7 +249,9 @@ for an Import's own account. The page is kept live over a WebSocket (`ImportCont
 
 - `ImportService` tells its listeners of an Import after the commit that changes it, so a change that is rolled back is
   told to nobody. Changes committed at once may be told out of order. The actor therefore drops a state no further along
-  than the one it has, by `progress`: a new kind of change to an Import must raise that number, or it is never pushed.
+  than the one it has, by `Import.progress`: a new kind of change to an Import must raise that number, or it is never
+  pushed. Every Import also reports to the progress feed, which orders by the same number (**How a process reports**,
+  `docs/progress.md`).
 - The actor has no request context, so what renders a message takes all it shows as parameters.
 - A change to a Library's Watch folders is a message of its own, at which the page reads the cards again.
 - Where an Import went is its folder's path as that is now, so a rename shows. A folder deleted for good leaves its last

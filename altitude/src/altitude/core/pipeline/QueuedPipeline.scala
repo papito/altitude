@@ -36,6 +36,10 @@ import altitude.core.QueueRefusedException
 /**
  * Offers wait for capacity and run in order. [[shutdown]] drains accepted elements and [[stop]] drops them. The development
  * restart option opens a fresh queue after a failed stream.
+ *
+ * `whenFailed` is for an owner that counts its elements: a stream has failed and lost what it held. It runs once for each stream
+ * that fails, restarted ones included, and never for one that [[shutdown]] or [[stop]] ends. It runs on the stream's thread, so
+ * it must not block.
  */
 class QueuedPipeline[In](
     name: String,
@@ -43,7 +47,8 @@ class QueuedPipeline[In](
     describe: In => String,
     bufferSize: Int,
     shutdownTimeout: () => FiniteDuration,
-    restartOnFailure: Boolean)(using system: ActorSystem[?]):
+    restartOnFailure: Boolean,
+    whenFailed: () => Unit = () => ())(using system: ActorSystem[?]):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private given ExecutionContext = system.executionContext
@@ -76,7 +81,12 @@ class QueuedPipeline[In](
       .queue[In](bufferSize = bufferSize, overflowStrategy = OverflowStrategy.backpressure, maxConcurrentOffers = 1)
       .preMaterialize()
     currentQueue.set(queue)
-    source.via(flow).addAttributes(ActorAttributes.supervisionStrategy(resumeOnFailure))
+    source.via(flow).addAttributes(ActorAttributes.supervisionStrategy(resumeOnFailure)).mapError {
+      failure =>
+        try whenFailed()
+        catch case NonFatal(e) => logger.error(s"whenFailed of the $name queue threw", e)
+        failure
+    }
 
   private val (killSwitch, done) = {
     // The first start is made here, so an offer never finds no queue; a restart makes each one after it
@@ -108,20 +118,23 @@ class QueuedPipeline[In](
    * backpressure while the caller goes on. They keep one turn, so no offer made after the call comes between them. It ends at the
    * first that the queue refuses, as it is closed or down then (the server stopping): the refusal is logged once, with how many
    * were left unqueued and what becomes of them (`left`), not once for each.
+   *
+   * Answers how many it left unqueued, and never fails. They are the last of `elements`: the refused one and all after it. One
+   * that was queued is not among them, whatever becomes of it.
    */
-  def offerAll(elements: Seq[In], left: String): Unit =
-    def next(rest: List[In]): Future[Unit] =
+  def offerAll(elements: Seq[In], left: String): Future[Int] =
+    def next(rest: List[In]): Future[Int] =
       rest match
-        case Nil => Future.unit
+        case Nil => Future.successful(0)
         case element :: others =>
           offerNow(element).transformWith {
             case Success(_) => next(others)
             case Failure(_) =>
               // The refusal itself is logged by `offerNow`
               logger.warn(s"${rest.size} of ${elements.size} offered to the $name queue are not queued: $left")
-              Future.unit
+              Future.successful(rest.size)
           }
-    inTurn(next(elements.toList)): Unit
+    inTurn(next(elements.toList))
 
   // Makes the offers once those before have their answers, and gives the turn on once its own have theirs, whatever they are
   private def inTurn[T](offers: => Future[T]): Future[T] =
