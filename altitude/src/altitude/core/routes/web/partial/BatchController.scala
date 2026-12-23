@@ -211,7 +211,7 @@ class BatchController extends BaseController:
       case Right((added, moved)) => movedResponse(moved, Some(added))
       case Left(errors) =>
         logger.debug(s"Not moving to a new folder: ${errors.mkString(", ")}")
-        dialogFormValidationResponse("<!doctype html>" + again(errors))
+        dialogFormValidationResponse(again(errors))
 
   /** What a move answers: what its folder is called, but for the root folder, and that folder where the move `added` it */
   private def movedResponse(moved: MoveResult, added: Option[Added[Folder]] = None): Response[String] =

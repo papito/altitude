@@ -94,15 +94,13 @@ class SettingsFormController extends BaseController:
       val (readable, mistyped) = sent.partition((_, value) => read.isDefinedAt(value))
       val submitted = unsubmitted ++ readable.map((name, value) => name -> read(value))
 
-      try
+      submitting(render(submitted, _)) {
         val typeErrors = ValidationException()
         typeErrors.errors ++= mistyped.map((name, _) => name -> C.Msg.Err.INCORRECT_VALUE_TYPE)
         typeErrors.trigger()
         save(submitted)
         htmlResponse(render(Map.empty, Map.empty))
-      catch
-        case ex: ValidationException =>
-          dialogFormValidationResponse("<!doctype html>" + render(submitted, ex.errors.toMap))
+      }
     }
 
   initialize()

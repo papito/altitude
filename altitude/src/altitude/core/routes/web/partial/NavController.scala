@@ -16,7 +16,6 @@ class NavController extends BaseController:
   @cask.get(Urls.Nav.reload.path)
   def htmxAdminSetup(repoId: String, current: String = ""): Response[String] =
     val stats = App.altitude.service.stats.getStats
-    val payload = "<!doctype html>" + includes.html.nav(stats, current = current, reload = true)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(includes.html.nav(stats, current = current, reload = true))
 
   initialize()

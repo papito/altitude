@@ -137,7 +137,7 @@ The log's formats are **Logging** (`docs/runtime.md`), and the content route's c
 | Directory | What it answers |
 |---|---|
 | `routes/web/` | Full pages, the upload and status routes of an Import, the progress feed, and stored content |
-| `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype; `noContentResponse` is a 204 with nothing to swap |
+| `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype, as do `dialogFormValidationResponse` and `dialogOutcomeResponse` for a dialog that stays open; `noContentResponse` is a 204 with nothing to swap |
 | `routes/api/` | The JSON API, under `/api/` |
 
 **Refusals and their statuses.** `answering` answers in plain text and `answeringJson` as `{"error": ...}`. The page
@@ -152,13 +152,30 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `IllegalOperationException` | 409, which the client shows as a warning | 400 |
 | `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
 | `QueryTimeoutException`, a read past its time limit | 503 | left to the route |
-| Anything else, a `DuplicateException` too | left to the route | left to the route |
+| Anything else, a `DuplicateException` too | left to the route; a form places a `DuplicateException` with `submitting`'s `taken` | left to the route |
 
 A `NotFoundException` carries two messages: its own, for the log, which may name a table, a column, an ID or a path,
 and the one a person reads (`userMessage`). A missing row of a table a route reads by ID reads as its kind does
 (`NotFoundException.Row`), and so does a refusal that hides a row, a Guest's of an asset Browse does not show or one of a
 Recoverable asset, so it tells nothing an unknown ID does not. A raiser whose message is written for people uses
 `NotFoundException.forUser`; any other reads "Not found."
+
+A route that submits a dialog form runs its write in `BaseController.submitting`, inside `answering` and after it has
+read the body. A refusal that the form can show re-renders the form in place, with the submitted values and the reason
+at a field (**Adding a dialog**, `docs/ui/dialogs.md`):
+
+| `write` raises | `submitting` answers |
+|---|---|
+| `ValidationException` with field errors | The form, each error at `fieldOf` of its key, else at its key |
+| `ValidationException` with a message alone | Nothing: `answering` returns the 400 |
+| `DuplicateException`, and the form gives `taken` | The form, at the name's field: the refusal's own message, else `taken`'s |
+| `NotFoundException` or `IllegalOperationException`, and the form gives `refusedAt` | The form, at that field: `userMessage`, or the refusal's message |
+| Anything else | Nothing: it propagates to `answering` or the route |
+
+- Read a hidden ID with `uuidOf` before `submitting`. The user cannot correct it in the dialog and the form shows no
+  error for it, so a missing or malformed one is a 400.
+- A `service/` class names a refused field by `FieldConst`, or by `Api.Field` where every form shares the name. A form
+  that names the field differently gives `fieldOf`.
 
 What a route lets out is cask's to answer: with the status line alone (`Error 500: Internal Server Error`), and only in
 dev, where `App.debugMode` is on, with the stack trace, which holds SQL and paths.

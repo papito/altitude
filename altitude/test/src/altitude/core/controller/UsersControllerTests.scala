@@ -666,13 +666,14 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A Guest logged in to a Library, and a second session of it; the Guest sends a wrong current password, then a mismatched
-     * repeat, then a valid change.
+     * A Guest logged in to a Library, and a second session of it; the Guest sends a wrong current password, then a new password
+     * that is too short, then a mismatched repeat, then a valid change.
      *
      * Assertions:
      *
-     * The first two answer the dialog with the error under its field. The valid change sets a new session cookie that opens the
-     * Library, the second session is refused, and the new password logs in.
+     * The first three answer the dialog with the error under its field; the too-short password marks the new password's field
+     * alone. The valid change sets a new session cookie that opens the Library, the second session is refused, and the new
+     * password logs in.
      */
     val repoId = loginAs(AccountType.Guest, Permissions.none)
     val guest = testContext.user
@@ -692,6 +693,9 @@ import altitude.core.util.Util
         get(s"$host/htmx/account/dialogs/password").text() should include(s"""name="${Api.Field.User.CURRENT_PASSWORD}"""")
         change("wrong one", "password 2", "password 2").text() should include(
           s"""<div class="error">${C.Msg.Err.WRONG_PASSWORD}</div>""")
+        val tooShort = change(altitude.test.TestContext.USER_PASSWORD, "short", "short").text()
+        """<input [^>]*name="([^"]*)"[^>]* class="error">""".r.findAllMatchIn(tooShort).map(_.group(1)).toList shouldBe
+          List(Api.Field.User.NEW_PASSWORD)
         change(altitude.test.TestContext.USER_PASSWORD, "password 2", "password 3").text() should include(
           s"""<div class="error">${C.Msg.Err.PASSWORDS_DO_NOT_MATCH}</div>""")
 

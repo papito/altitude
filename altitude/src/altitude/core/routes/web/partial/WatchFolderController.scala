@@ -218,15 +218,10 @@ class WatchFolderController extends BaseController:
 
   /** Runs the write, or answers the form again with its errors. "Keep folder structure" with no folder is refused here. */
   private def saving(form: Form)(write: => Response[String]): Response[String] =
-    def again(errors: Map[String, String]): Response[String] =
-      val fieldErrors = errors.map((key, error) => DIALOG_FIELD_OF_ERROR.getOrElse(key, key) -> error)
-      logger.debug(s"Watch folder form refused: ${fieldErrors.keys.mkString(", ")}")
-      dialogFormValidationResponse("<!doctype html>" + rendered(form, fieldErrors))
-
-    if form.keepsStructure && form.destFolderId.isEmpty then
-      again(Map(Api.Field.WatchFolder.DEST_FOLDER_ID -> C.Msg.Err.DESTINATION_REQUIRED))
-    else
-      try write
-      catch case ex: ValidationException if ex.errors.nonEmpty => again(ex.errors.toMap)
+    submitting(rendered(form, _), fieldOf = DIALOG_FIELD_OF_ERROR) {
+      if form.keepsStructure && form.destFolderId.isEmpty then
+        throw invalid(Api.Field.WatchFolder.DEST_FOLDER_ID, C.Msg.Err.DESTINATION_REQUIRED)
+      write
+    }
 
   initialize()

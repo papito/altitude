@@ -49,8 +49,7 @@ class StyleGuideController extends BaseController:
     // Embedded in a script element, which a "</" in a scanned value could otherwise close
     val scanJson = ujson.write(scan.toJson).replace("</", "<\\/")
     val stats = App.altitude.service.stats.getStats
-    val payload = "<!doctype html>" + html.style_guide(stats = stats, scanJson = scanJson)
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(html.style_guide(stats = stats, scanJson = scanJson))
 
   /**
    * The source scan for the design tweaks panel (`static/js/lib/tokentweak.js`), which reads its sources schema v1 from it:

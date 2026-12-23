@@ -921,32 +921,28 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * The wrong current password is refused on its field and recorded as a failed change with the client IP; the short one is
-     * refused on the new field; neither changes the password. After the valid change only the new password logs in, the earlier
-     * token is refused, and a token minted from the current claims, as the changing session's is, is valid.
+     * The wrong current password is refused under the current password's error key and recorded as a failed change with the
+     * client IP; the short one is refused under the password's key; neither changes the password. After the valid change only the
+     * new password logs in, the earlier token is refused, and a token minted from the current claims, as the changing session's
+     * is, is valid.
      */
     val admin = testContext.persistAdmin()
     val user = users.create(admin.persistedId, model(), "password 1", Map(addLibrary().persistedId -> Permissions.none))
     val token = users.loginAndSetUser(user.username, "password 1").get._2
 
     intercept[ValidationException](
-      users.changeOwnPassword(
-        user.persistedId,
-        "wrong one",
-        "password 2",
-        "current",
-        "new",
-        clientIp = Some("192.0.2.9"))).errors shouldBe scala.collection.mutable.Map("current" -> C.Msg.Err.WRONG_PASSWORD)
+      users.changeOwnPassword(user.persistedId, "wrong one", "password 2", clientIp = Some("192.0.2.9"))).errors shouldBe
+      scala.collection.mutable.Map(FieldConst.User.CURRENT_PASSWORD -> C.Msg.Err.WRONG_PASSWORD)
     testApp.txManager.asReadOnly {
       query("SELECT client_ip, target FROM audit_event WHERE event = ?", AuditEventType.PasswordChangeFailed.dbValue)
         .filter(_("target").toString.contains(user.persistedId))
         .map(_("client_ip"))
     } shouldBe List("192.0.2.9")
-    intercept[ValidationException](
-      users.changeOwnPassword(user.persistedId, "password 1", "short", "current", "new")).errors.keySet shouldBe Set("new")
+    intercept[ValidationException](users.changeOwnPassword(user.persistedId, "password 1", "short")).errors.keySet shouldBe
+      Set(FieldConst.User.PASSWORD)
     logsIn(user, "password 1") shouldBe true
 
-    users.changeOwnPassword(user.persistedId, "password 1", "password 2", "current", "new")
+    users.changeOwnPassword(user.persistedId, "password 1", "password 2")
     logsIn(user, "password 2") shouldBe true
     logsIn(user, "password 1") shouldBe false
     users.checkToken(token, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = false)

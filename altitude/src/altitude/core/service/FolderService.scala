@@ -14,6 +14,7 @@ import altitude.core.FieldConst
 import altitude.core.FolderNamesRefusedException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ParentFolderRefusedException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FolderDao
@@ -92,10 +93,11 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   /**
    * The folder an add goes under, the repository root for none. It is the one place that refuses an add for its parent, of one
    * name ([[addOrAdopt]]) and of several ([[addAll]]) alike: one in the Trash or of an External folder
-   * (`IllegalOperationException`), and one that is no folder of the repository (`NotFoundException`).
+   * (`ParentFolderRefusedException`), and one that is no folder of the repository (`NotFoundException`).
    */
   private def parentOfAdd(parentId: Option[String]): Folder =
-    requireManaged(requireLive(getById(parentId.getOrElse(contextRepo.rootFolderId)), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
+    try requireManaged(requireLive(getById(parentId.getOrElse(contextRepo.rootFolderId)), C.Msg.Err.PARENT_FOLDER_IN_TRASH))
+    catch case refused: IllegalOperationException => throw ParentFolderRefusedException(refused.msg)
 
   /**
    * What an add does with the name of `wanted`, by the folder that holds it under the parent. It is the one place that refuses a

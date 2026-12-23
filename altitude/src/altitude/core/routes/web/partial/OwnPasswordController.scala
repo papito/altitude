@@ -7,9 +7,9 @@ import cask.model.Response
 import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.Urls
-import altitude.core.ValidationException
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.SessionController
@@ -44,25 +44,19 @@ class OwnPasswordController extends BaseController:
       val (current, chosen, repeated) =
         (text(Api.Field.User.CURRENT_PASSWORD), text(Api.Field.User.NEW_PASSWORD), text(Api.Field.User.NEW_PASSWORD2))
 
-      try
-        if chosen != repeated then
-          val ex = ValidationException(C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
-          ex.errors += Api.Field.User.NEW_PASSWORD2 -> C.Msg.Err.PASSWORDS_DO_NOT_MATCH
-          throw ex
-        App.altitude.service.user.changeOwnPassword(
-          account.persistedId,
-          current,
-          chosen,
-          currentField = Api.Field.User.CURRENT_PASSWORD,
-          newField = Api.Field.User.NEW_PASSWORD,
-          clientIp = BaseController.clientIpOf(request)
-        )
+      submitting(
+        htmx.html.own_password_dialog(_),
+        fieldOf = Map(
+          FieldConst.User.CURRENT_PASSWORD -> Api.Field.User.CURRENT_PASSWORD,
+          FieldConst.User.PASSWORD -> Api.Field.User.NEW_PASSWORD)
+      ) {
+        if chosen != repeated then throw invalid(Api.Field.User.NEW_PASSWORD2, C.Msg.Err.PASSWORDS_DO_NOT_MATCH)
+        App.altitude.service.user
+          .changeOwnPassword(account.persistedId, current, chosen, clientIp = BaseController.clientIpOf(request))
         logger.info(s"Account [${account.persistedId}] changed its password")
         dialogSuccessResponse(ujson.Obj("message" -> "Your password has been changed."))
           .copy(cookies = OwnPasswordController.renewedSession(account.persistedId))
-      catch
-        case ex: ValidationException if ex.errors.nonEmpty =>
-          dialogFormValidationResponse("<!doctype html>" + htmx.html.own_password_dialog(ex.errors.toMap))
+      }
     }
 
   initialize()

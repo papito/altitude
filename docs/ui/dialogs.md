@@ -50,9 +50,9 @@ messages that say what came of an action. Read it before adding or changing any 
 4. **Open it** from a control, in one of the ways below.
 5. **Submit** with `hx-target="this"`, `hx-swap="none"` and `hx-json-enc`. Return submits a form through its submit
    button, the main action; with more than one text field and no such button it does nothing.
-6. **Show a refusal.** The route catches the error, renders the same template with the values sent and the errors, and
-   answers `BaseController.dialogFormValidationResponse`, which replaces the form in place. A refused field has the
-   class `error` and its reason in a `div.error` under it. Keep that class: with the dialog closed by then, the script
+6. **Show a refusal.** The route runs its write in `BaseController.submitting`, which re-renders the same form in place
+   with the submitted values and field errors (**Refusals and their statuses**, `docs/requests-and-access.md`). A
+   refused field has the class `error` and its reason in a `div.error` under it. Keep that class: with the dialog closed by then, the script
    reads the reasons out of those elements for the snackbar. With several fields, the autofocus selector of that answer
    names the first refused one, as Add folder's and the Watch folder form's do. A confirmation with no field says it at
    the end of its body, right over its band, and its main action takes the focus and names it by `aria-describedby`, as

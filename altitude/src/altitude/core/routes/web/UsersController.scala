@@ -19,7 +19,6 @@ class UsersController extends BaseController:
   @cask.get(Urls.Page.users.path)
   def page(repoId: String): Response[String] =
     val stats = App.altitude.service.stats.getStats
-    val payload = "<!doctype html>" + html.users(stats, UserActionController.accounts(RequestContext.getAccount))
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(html.users(stats, UserActionController.accounts(RequestContext.getAccount)))
 
   initialize()

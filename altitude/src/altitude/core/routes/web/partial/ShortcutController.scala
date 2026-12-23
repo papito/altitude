@@ -8,7 +8,6 @@ import altitude.core.App
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
-import altitude.core.ValidationException
 import altitude.core.models.Shortcut
 import altitude.core.models.ShortcutChange
 import altitude.core.models.Shortcuts
@@ -43,12 +42,12 @@ class ShortcutController extends BaseController:
   def htmxChange()(using request: Request): Response[String] =
     answering {
       val (shortcut, keys) = (shortcutOf(field(Api.Field.Shortcut.SHORTCUT)), field(Api.Field.Shortcut.KEYS))
-      try changed(shortcut, service.change(accountId, shortcut.id, keys))
-      catch
-        case ex: ValidationException =>
-          dialogFormValidationResponse(
-            "<!doctype html>" + htmx.html
-              .change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(ex.message)))
+      // The editor's one field shows every reason
+      submitting(
+        errors =>
+          htmx.html.change_shortcut_dialog(shortcut, service.keysOf(accountId), Some(keys), Some(errors.values.mkString(" ")))) {
+        changed(shortcut, service.change(accountId, shortcut.id, keys))
+      }
     }
 
   /** A default another shortcut has by now is refused with a 409 that names it */

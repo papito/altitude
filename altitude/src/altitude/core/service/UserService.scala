@@ -514,22 +514,17 @@ class UserService(val app: Altitude) extends BaseService[User]:
   /**
    * An account changes its own password, giving its current one; a wrong one is logged at WARN and audited. The current one is
    * checked in a read-only transaction, as a login's is, and the write refuses it too if the password changed meanwhile. Every
-   * session of the account is refused from then on, the one making the change included.
+   * session of the account is refused from then on, the one making the change included. A refused new password is keyed
+   * `FieldConst.User.PASSWORD`, as in [[setPassword]], and a wrong current password `FieldConst.User.CURRENT_PASSWORD`.
    */
-  def changeOwnPassword(
-      accountId: String,
-      currentPassword: String,
-      newPassword: String,
-      currentField: String,
-      newField: String,
-      clientIp: Option[String] = None): Unit =
-    validPassword(newField, newPassword).foreach(e => throw e)
+  def changeOwnPassword(accountId: String, currentPassword: String, newPassword: String, clientIp: Option[String] = None): Unit =
+    validPassword(FieldConst.User.PASSWORD, newPassword).foreach(e => throw e)
 
     val checkedHash = txManager.asReadOnly {
       val account = dao.getById(accountId)
       dao.getWithPasswordHash(account.usernameKey, byEmail = false).map(_._2)
     }
-    val wrong = fieldError(currentField, Const.Msg.Err.WRONG_PASSWORD)
+    val wrong = fieldError(FieldConst.User.CURRENT_PASSWORD, Const.Msg.Err.WRONG_PASSWORD)
     if !checkedHash.exists(hash => Util.checkPassword(currentPassword, hash)) then
       logger.warn(s"Account [$accountId] gave a wrong current password from [${clientIp.getOrElse("unknown")}]")
       txManager.withTransaction {

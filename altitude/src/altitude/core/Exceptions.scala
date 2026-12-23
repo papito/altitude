@@ -34,6 +34,12 @@ case class UnsupportedMediaTypeException(asset: Asset)
 
 case class IllegalOperationException(msg: String) extends IllegalArgumentException(msg)
 
+/**
+ * An add of a folder refused for its parent, which is in the Trash or is of an External folder (`FolderService.parentOfAdd`). A
+ * form shows it at the parent's field. No case class, as a case class cannot extend another.
+ */
+class ParentFolderRefusedException(msg: String) extends IllegalOperationException(msg)
+
 /** Setup of an instance that a Setup has already set up (`SystemService.initializeSystem`) */
 case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY_INITIALIZED)
 

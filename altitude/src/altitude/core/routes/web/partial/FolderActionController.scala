@@ -8,7 +8,6 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.DuplicateException
 import altitude.core.Urls
-import altitude.core.ValidationException
 import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
@@ -77,8 +76,7 @@ class FolderActionController extends BaseController:
   @requireLogin()
   @cask.get(Urls.Folder.tab.path)
   def showFoldersTab(repoId: String)(using request: Request): Response[String] =
-    val payload = "<!doctype html>" + htmx.html.folders()
-    cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
+    htmlResponse(htmx.html.folders())
 
   /**
    * Adds the folder the form names, or with its additional fields several, all or none (`FolderForm.addedAll`). A parent that is
@@ -98,7 +96,7 @@ class FolderActionController extends BaseController:
         case Right(added) => dialogSuccessResponse(ujson.Obj(FolderForm.adoptedNames(added)))
         case Left(errors) =>
           logger.debug(s"Adding no folder: ${errors.mkString(", ")}")
-          val payload = "<!doctype html>" + htmx.html.add_folder_dialog(
+          val payload = htmx.html.add_folder_dialog(
             fieldErrors = errors,
             formJson = form,
             // The form names its parent, but for a request that no page made
@@ -115,26 +113,22 @@ class FolderActionController extends BaseController:
   def htmxRenameFolder(repoId: String)(using request: Request): Response[String] =
     answering {
       val jsonIn: ujson.Obj = FolderForm.scrubbed(unscrubbedJson.get)
-      val folderId = fieldText(jsonIn, Api.Field.ID)
-
-      def responseWithValidationErrors(errors: Map[String, String]): Response[String] =
-        val payload = "<!doctype html>" + htmx.html.rename_folder_dialog(
-          title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
-          fieldErrors = errors,
-          formJson = jsonIn,
-          id = folderId
-        )
-        dialogFormValidationResponse(payload)
-
-      try
-        FolderForm.validate(jsonIn, required = List(Api.Field.ID), uuid = List(Api.Field.ID))
+      val folderId = uuidOf(jsonIn, Api.Field.ID)
+      submitting(
+        errors =>
+          htmx.html
+            .rename_folder_dialog(
+              title = C.UI.RENAME_FOLDER_DIALOG_TITLE,
+              fieldErrors = errors,
+              formJson = jsonIn,
+              id = folderId),
+        taken = Some(Api.Field.Folder.NAME -> C.Msg.Err.FOLDER_NAME_EXISTS)
+      ) {
+        FolderForm.validate(jsonIn, required = Nil)
         val newName = fieldText(jsonIn, Api.Field.Folder.NAME)
         App.altitude.service.folder.rename(folderId = folderId, newName = newName)
         cask.Response(newName, 200, Seq(("Content-Type", "text/html")))
-      catch
-        // The request's fields, or the name rule applied to the normalized name (`Validators.validName`)
-        case ex: ValidationException => responseWithValidationErrors(ex.errors.toMap)
-        case ex: DuplicateException => responseWithValidationErrors(Map(Api.Field.Folder.NAME -> FolderForm.nameTaken(ex)))
+      }
     }
 
   /** A destination that is not the repository's is a 400, not a 404. A folder of an External folder at either end is a 409. */
