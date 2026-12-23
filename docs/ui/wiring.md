@@ -203,7 +203,8 @@ The comments of `Const.events` say what each event means and carries. These have
    `htmx.ajax`. A drop is always of one thumbnail: if the store `contains` its asset, the whole Selection goes, by
    `startBatchOp`. An asset that is excluded, or not selected, goes alone, with no dialog.
 3. One function per action does all that follows: the message, the cells, the Selection and the counts (**Nav refresh**,
-   `docs/ui/pages.md`). A move of picked assets comes by a drop and from its dialog, and `assetsMoved` follows up both.
+   `docs/ui/pages.md`). A move and an add of picked assets come by a drop and from a dialog: `assetsMoved`,
+   `assetsAddedToAlbum` and `assetsAddedToLocation` follow up both ways.
 
 An action with a dialog takes two events: one asks for the dialog, whose form is the request, and the other is the
 dialog's success event.

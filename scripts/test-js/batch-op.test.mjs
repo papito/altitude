@@ -841,7 +841,7 @@ test("Move reports the server's count and warns when nothing moved", () => {
 
 test("An add with no additions explains whether the album already held the assets or was just created empty", () => {
     const nothing = () => {}
-    const { reportAddedToAlbum } = createAssetActions({
+    const { assetsAddedToAlbum } = createAssetActions({
         context,
         reloadNav: nothing,
         reloadFolderCounts: nothing,
@@ -855,7 +855,13 @@ test("An add with no additions explains whether the album already held the asset
         [1, true],
         [12, false],
     ]) {
-        reportAddedToAlbum({ albumId: "new", name: "New", added, created })
+        assetsAddedToAlbum({
+            albumId: "new",
+            name: "New",
+            assetIds: [],
+            added,
+            created,
+        })
     }
     assert.deepEqual(
         said.map(([type]) => type),

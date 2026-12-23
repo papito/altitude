@@ -35,7 +35,7 @@ export function unpickTaken(assetIds) {
  * everything a search matched ends the all state it was made in, and no other: the answer can come once the
  * dialog is closed, and what was selected since, on other results or by hand, stays.
  */
-export function unselectAdded({ assetIds, search }) {
+function unselectAdded({ assetIds, search }) {
     if (assetIds) {
         unpickTaken(assetIds)
     } else if (
@@ -488,7 +488,17 @@ export function createAssetActions({
         reportDone(added, `${countedAssets(added)} added to album "${label}"`)
     }
 
-    /** Albums only point at assets, so the grid does not change */
+    /**
+     * What follows an add to an album, by a drop or by the Add to album dialog, whose `detail` says what was added
+     * by `assetIds` or by `search`: the message, the Selection and the album counts. Albums only point at assets,
+     * so the grid does not change
+     */
+    function assetsAddedToAlbum(detail) {
+        reportAddedToAlbum(detail)
+        unselectAdded(detail)
+        reloadAlbumCounts()
+    }
+
     async function addAssetsToAlbum({ albumId, assetIds }) {
         const payload = { albumId, assetIds }
 
@@ -497,10 +507,11 @@ export function createAssetActions({
                 `/api/album/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            reportAddedToAlbum({ albumId, added: response.data.added })
-
-            unpickTaken(assetIds)
-            reloadAlbumCounts()
+            assetsAddedToAlbum({
+                albumId,
+                assetIds,
+                added: response.data.added,
+            })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to album: ${getHttpErrorMessage(error)}`,
@@ -552,7 +563,17 @@ export function createAssetActions({
         )
     }
 
-    /** Locations only point at assets, so the grid does not change */
+    /**
+     * As `assetsAddedToAlbum`, for a Location. The cells stay, in a Triage subset too, where an asset in its
+     * first Location loses No Location: the rows of the `assetIds` are read again, and with none named, after an
+     * add of a whole search, every loaded cell's
+     */
+    function assetsAddedToLocation(detail) {
+        reportAddedToLocation(detail)
+        unselectAdded(detail)
+        reloadLocationCounts({ assetIds: detail.assetIds })
+    }
+
     async function addAssetsToLocation({ locationId, assetIds }) {
         const payload = { locationId, assetIds }
 
@@ -561,12 +582,11 @@ export function createAssetActions({
                 `/api/location/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            reportAddedToLocation({ locationId, added: response.data.added })
-
-            unpickTaken(assetIds)
-
-            // Their cells stay, in a Triage subset too: an asset in its first Location loses No Location
-            reloadLocationCounts({ assetIds })
+            assetsAddedToLocation({
+                locationId,
+                assetIds,
+                added: response.data.added,
+            })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
@@ -610,10 +630,10 @@ export function createAssetActions({
         recycleAssets,
         sortAssets,
         addAssetsToAlbum,
-        reportAddedToAlbum,
+        assetsAddedToAlbum,
         removeAssetsFromAlbum,
         addAssetsToLocation,
-        reportAddedToLocation,
+        assetsAddedToLocation,
         removeAssetsFromLocation,
     }
 }

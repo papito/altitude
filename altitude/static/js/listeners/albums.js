@@ -1,5 +1,4 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
-import { unselectAdded } from "../assets/asset-actions.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
@@ -89,15 +88,12 @@ export function registerAlbumListeners(app) {
     )
 
     // What the dialog added, picked assets or a whole search: `added` is the server's count. A new album
-    // (`created`) needs its row, so the list is reloaded; otherwise only the counts change
+    // (`created`) needs its row: the list is reloaded after the follow-up, whose count read stands down for it
     document.body.addEventListener(Const.events.assetsAddedToAlbum, (event) => {
-        app.assetActions.reportAddedToAlbum(event.detail)
-        unselectAdded(event.detail)
+        app.assetActions.assetsAddedToAlbum(event.detail)
 
         if (event.detail.created) {
             reloadAlbumList(app.context.getRepoId())
-        } else {
-            app.reloadAlbumCounts()
         }
     })
 }

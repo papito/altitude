@@ -1,5 +1,4 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
-import { unselectAdded } from "../assets/asset-actions.js"
 import { requestPickedAssetsDialog, startBatchOp } from "../assets/batch-op.js"
 import { Const } from "../constants.js"
 import {
@@ -147,14 +146,11 @@ export function registerLocationListeners(app) {
         },
     )
 
-    // What the dialog added: `added` is the server's count, and `assetIds` the picked assets it was of.
-    // Over a whole search it names none, so every loaded cell's rows are read again
+    // What the dialog added, picked assets or a whole search: `added` is the server's count
     document.body.addEventListener(
         Const.events.assetsAddedToLocation,
         (event) => {
-            app.assetActions.reportAddedToLocation(event.detail)
-            unselectAdded(event.detail)
-            app.reloadLocationCounts({ assetIds: event.detail.assetIds })
+            app.assetActions.assetsAddedToLocation(event.detail)
         },
     )
 }

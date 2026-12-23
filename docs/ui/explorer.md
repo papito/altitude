@@ -175,10 +175,10 @@ was purged while the dialog was open. [External recovery](../external-recovery.m
 Albums only point at assets (**Albums**, `docs/organizing.md`), so a drop on one adds memberships, the grid stays as it
 is and the counts are patched.
 
-An add by a drop and one by the Add to album dialog are reported by one function (`reportAddedToAlbum`). The dialog
-serves picked assets and a whole search alike (**Batch op confirmation**, `docs/ui/batch-ops.md`), so its event,
-`assetsAddedToAlbum`, says what was added by `assetIds` or by `search` (`dialogSubject`), never both. It names the
-album, whose row may not be on show.
+An add by a drop and one by the Add to album dialog are followed up by one function, `assetsAddedToAlbum`
+(`js/assets/asset-actions.js`): the message, the Selection and the counts. The dialog serves picked assets and a whole
+search alike (**Batch op confirmation**, `docs/ui/batch-ops.md`), so its event of the same name says what was added by
+`assetIds` or by `search` (`dialogSubject`), never both. It names the album, whose row may not be on show.
 
 ## Locations tab
 
