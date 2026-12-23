@@ -23,19 +23,31 @@ import altitude.core.models.UnreadableOriginals
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
 import altitude.core.routes.decorators.maySeeView
-import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.GroupBy
 import altitude.core.util.GroupedSearchResult
 import altitude.core.util.SearchCursor
 import altitude.core.util.SearchGrouping
 import altitude.core.util.SearchGroupKey
+import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
 import altitude.core.util.TriageSubset
+import altitude.core.util.Util
 
 class SearchResultsController extends BaseController:
   private val prefix = "htmx/search"
+
+  /** The names of [[htmxSearchResults]]' own parameters, beside a search's: keep them in step with its signature */
+  private val OWN_PARAMETERS = Set(
+    Api.Field.Search.RESULTS_PER_PAGE,
+    Api.Field.Search.SORT,
+    Api.Field.Search.LAYOUT,
+    Api.Field.Search.IS_CONTINUOUS_SCROLL,
+    Api.Field.Search.GROUP_BY,
+    Api.Field.Search.GROUP_DIRECTION,
+    Api.Field.Search.AFTER
+  )
 
   /**
    * Renders search results as HTML because Asset detail navigates the returned grid. The map layout reads bounds and a count
@@ -45,28 +57,21 @@ class SearchResultsController extends BaseController:
   @cask.get(f"/$prefix/r/:repoId")
   def htmxSearchResults(
       repoId: String,
-      view: String = Const.Search.View.DEFAULT,
       rpp: Int = Const.Search.DEFAULT_RPP,
-      q: Option[String] = None,
       sort: Option[String] = None,
-      folderId: Option[String] = None,
-      personId: Option[String] = None,
-      albumId: Option[String] = None,
-      locationId: Option[String] = None,
-      peopleMatch: Option[String] = None,
-      takenFrom: Option[String] = None,
-      takenTo: Option[String] = None,
-      importedFrom: Option[String] = None,
-      importedTo: Option[String] = None,
-      bbox: Option[String] = None,
-      triaged: Option[Boolean] = None,
-      subset: Option[String] = None,
-      describe: Option[String] = None,
       layout: String = Const.Search.Layout.GRID,
       isContinuousScroll: Boolean = false,
       groupBy: Option[String] = None,
       groupDirection: Option[String] = None,
-      after: Option[String] = None)(using request: Request): Response[String] =
+      after: Option[String] = None,
+      params: cask.QueryParams)(using request: Request): Response[String] =
+
+    // Ignoring a misspelled filter would widen the search
+    val unknown = params.value.keySet -- OWN_PARAMETERS -- SearchRequestParser.parameterNames
+    if unknown.nonEmpty then
+      val names = unknown.toList.sorted.map(Util.printable(_, 64)).mkString(", ")
+      logger.warn(s"Refused search results with unknown parameters [$names]")
+      return textError(s"Unknown search parameters: $names", 400)
 
     val contentType = request.exchange.getRequestHeaders.getFirst("Content-Type")
     val accept = request.exchange.getRequestHeaders.getFirst("Accept")
@@ -81,38 +86,17 @@ class SearchResultsController extends BaseController:
         400,
         Seq(("Content-Type", "application/json")))
 
-    refusedView(view, triaged) match
-      case Some(refusal) => return refusal
-      case None =>
-
-    val params = SearchRequestParser.Params(
-      view = view,
-      q = q,
-      folderId = folderId,
-      personId = personId,
-      albumId = albumId,
-      locationId = locationId,
-      peopleMatch = peopleMatch,
-      takenFrom = takenFrom,
-      takenTo = takenTo,
-      importedFrom = importedFrom,
-      importedTo = importedTo,
-      bbox = bbox,
-      triaged = triaged,
-      subset = subset,
-      describe = describe,
-      layout = Some(layout)
-    )
-    val scope = SearchRequestParser.parse(params) match
-      case Left(message) => return textError(message, 400)
+    val scope = searchNamedIn(params, Some(layout)) match
+      case Left(refusal) => return refusal
       case Right(scope) => scope
+    import scope.request.{ albumId, bbox, folderId, locationId, triaged, view }
 
     if layout != Const.Search.Layout.GRID && layout != Const.Search.Layout.MAP then return textError("Unknown layout", 400)
 
     // Without a sort: likeness with a description, whatever else it holds, Relevance with Search text, else newest import first
     def defaultSort: String =
       if scope.description.isDefined then Const.Search.SORT_SIMILARITY
-      else if scope.text.isDefined then Const.Search.SORT_RELEVANCE
+      else if scope.query.text.isDefined then Const.Search.SORT_RELEVANCE
       else s"${Api.Field.SearchSort.BY_ASSET_CREATED_AT}${SortDirection.DESC.id}"
     val effectiveSort = sort.getOrElse(defaultSort)
 
@@ -120,7 +104,7 @@ class SearchResultsController extends BaseController:
       case None => return textError("Unknown sort", 400)
       case Some(searchSort) => searchSort
 
-    if searchSort.isRelevance && scope.text.isEmpty then
+    if searchSort.isRelevance && scope.query.text.isEmpty then
       return textError(
         s"${Api.Field.Search.SORT}=${Const.Search.SORT_RELEVANCE} needs Search text (${Api.Field.Search.QUERY_TEXT})",
         400)
@@ -158,7 +142,7 @@ class SearchResultsController extends BaseController:
 
     // Narrowed results show less than the whole view: anything the results title names, or a map area
     val isNarrowed = filters.isDefined || person != null || folderPath.nonEmpty || album.isDefined || location.isDefined ||
-      scope.subset.isDefined || scope.text.isDefined || scope.bbox.isDefined
+      scope.query.subset.isDefined || scope.query.text.isDefined || scope.query.bbox.isDefined
 
     // Results that find nothing on the grid say so (the empty state), and offer the same search with the triaged assets shown
     // when it finds something: narrowed Triage results, Browse in a new tab; Browse that hides them, to show them in place. A
@@ -168,10 +152,10 @@ class SearchResultsController extends BaseController:
         case Const.Search.View.TRIAGE => isNarrowed
         case Const.Search.View.DEFAULT => !triaged.contains(true) && maySeeView(view, triaged = Some(true))
         case _ => false
-      offers && total == 0 && foundWithTriaged(params)
+      offers && total == 0 && foundWithTriaged(scope)
 
     val browserUrl = browserViewUrl(
-      params,
+      scope,
       effectiveSort,
       layout,
       if layout == Const.Search.Layout.MAP then None else groupBy,
@@ -184,7 +168,7 @@ class SearchResultsController extends BaseController:
 
     if layout == Const.Search.Layout.MAP then
       // In map layout `bbox` scopes only the crowded-pin panel (the URL keeps it): the map itself plots the whole search
-      val query = scope.copy(bbox = None).query()
+      val query = scope.query.copy(bbox = None)
       logger.trace(s"MAP QUERY: $query")
       val library = App.altitude.service.library
       val (total, bounds) =
@@ -203,7 +187,7 @@ class SearchResultsController extends BaseController:
           folderStatus = folderStatus,
           album = album,
           location = location,
-          subset = scope.subset,
+          subset = scope.query.subset,
           filters = filters,
           view = view,
           folderId = folderId,
@@ -211,7 +195,7 @@ class SearchResultsController extends BaseController:
           locationId = locationId,
           bbox = bbox,
           layout = layout,
-          text = scope.text,
+          text = scope.query.text,
           isNarrowed = isNarrowed,
           requestQuery = requestQuery
         ),
@@ -231,7 +215,7 @@ class SearchResultsController extends BaseController:
       case Right(grouping) => grouping
 
     if grouping.isDefined then
-      val searchQuery = scope.query(rpp = rpp, searchSort = List(searchSort), grouping = grouping, cursor = cursor)
+      val searchQuery = scope.query.copy(rpp = rpp, searchSort = List(searchSort), grouping = grouping, cursor = cursor)
 
       logger.trace(s"GROUPED QUERY: ${searchQuery.toString}")
 
@@ -286,14 +270,14 @@ class SearchResultsController extends BaseController:
           folderStatus = folderStatus,
           album = album,
           location = location,
-          subset = scope.subset,
+          subset = scope.query.subset,
           filters = filters,
           view = view,
           folderId = folderId,
           albumId = albumId,
           locationId = locationId,
           bbox = bbox,
-          text = scope.text,
+          text = scope.query.text,
           isNarrowed = isNarrowed,
           foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
           requestQuery = requestQuery
@@ -303,7 +287,7 @@ class SearchResultsController extends BaseController:
 
     // The similarity order is the Describe search's own ranking, which the query does not name
     val searchQuery =
-      scope.query(rpp = rpp, searchSort = if searchSort.isSimilarity then Nil else List(searchSort), cursor = cursor)
+      scope.query.copy(rpp = rpp, searchSort = if searchSort.isSimilarity then Nil else List(searchSort), cursor = cursor)
     logger.trace(s"${if scope.description.isDefined then "DESCRIBED " else ""}QUERY: ${searchQuery.toString}")
     val results =
       try
@@ -350,14 +334,14 @@ class SearchResultsController extends BaseController:
         folderStatus = folderStatus,
         album = album,
         location = location,
-        subset = scope.subset,
+        subset = scope.query.subset,
         filters = filters,
         view = view,
         folderId = folderId,
         albumId = albumId,
         locationId = locationId,
         bbox = bbox,
-        text = scope.text,
+        text = scope.query.text,
         isNarrowed = isNarrowed,
         foundWithTriaged = foundWithTriagedWhenEmpty(results.total.getOrElse(0)),
         requestQuery = requestQuery
@@ -451,20 +435,16 @@ class SearchResultsController extends BaseController:
    * still images alone, so such a search is run for its first match; any other is counted, up to the cap. A search that times out
    * counts as finding some, since the link it offers costs nothing.
    */
-  private def foundWithTriaged(params: SearchRequestParser.Params): Boolean =
-    // Browse takes every parameter Triage does, and the triage filter changes nothing a parse checks, so the parse that the empty
-    // search passed passes here too
-    val scope = SearchRequestParser.parse(params.copy(view = Const.Search.View.DEFAULT, triaged = Some(true))) match
-      case Right(scope) => scope
-      case Left(message) => throw IllegalStateException(message)
-
+  private def foundWithTriaged(scope: SearchRequestParser.Scope): Boolean =
+    val query = scope.query.copy(params = SearchQuery.repositoryView(withTriaged = true))
     val found =
       try
         scope.description match
-          case Some(description) => App.altitude.service.search.describe(description, scope.query(rpp = 1).withoutTotal).nonEmpty
-          case None => App.altitude.service.library.cappedCount(scope.query()) > 0
+          case Some(description) => App.altitude.service.search.describe(description, query.copy(rpp = 1).withoutTotal).nonEmpty
+          case None => App.altitude.service.library.cappedCount(query) > 0
       catch case _: QueryTimeoutException => true
-    logger.debug(s"Empty ${params.view} results: Browse with the triaged assets shown finds ${if found then "some" else "none"}")
+    logger.debug(
+      s"Empty ${scope.request.view} results: Browse with the triaged assets shown finds ${if found then "some" else "none"}")
     found
 
   /**
@@ -473,23 +453,24 @@ class SearchResultsController extends BaseController:
    */
   private def isFiltered(scope: SearchRequestParser.Scope): Boolean =
     val folders = App.altitude.service.folder
+    val query = scope.query
     val scopes = List(
-      scope.text.isDefined,
-      scope.folderIds.exists(!folders.isRootFolder(_)),
+      query.text.isDefined,
+      query.folderIds.exists(!folders.isRootFolder(_)),
       scope.personIds.nonEmpty,
       scope.locationIds.nonEmpty)
-    scope.description.isDefined || scope.takenRange.isDefined || scope.importedRange.isDefined || scope.personIds.size > 1 ||
+    scope.description.isDefined || query.takenRange.isDefined || query.importedRange.isDefined || scope.personIds.size > 1 ||
     scope.locationIds.size > 1 || scopes.count(identity) > 1
 
   /** The people and the Locations keep the request's order */
   private def filtersOf(scope: SearchRequestParser.Scope): SearchFilters =
     SearchFilters(
       description = scope.description,
-      text = scope.text,
-      names = App.altitude.service.search.filterNames(scope.folderIds.headOption, scope.personIds, scope.locationIds),
-      peopleMatch = scope.peopleMatch,
-      takenRange = scope.takenRange,
-      importedRange = scope.importedRange
+      text = scope.query.text,
+      names = App.altitude.service.search.filterNames(scope.query.folderIds.headOption, scope.personIds, scope.locationIds),
+      peopleMatch = scope.query.peopleMatch,
+      takenRange = scope.query.takenRange,
+      importedRange = scope.query.importedRange
     )
 
   private def personOf(personId: Option[String]): Person =
@@ -525,33 +506,22 @@ class SearchResultsController extends BaseController:
    * are left out so a shared link opens at the first page.
    */
   private def browserViewUrl(
-      search: SearchRequestParser.Params,
+      scope: SearchRequestParser.Scope,
       sort: String,
       layout: String,
       groupBy: Option[String],
       groupDirection: Option[String],
       request: Request): String =
-    val params = Seq(
-      Option.when(search.view != Const.Search.View.DEFAULT)(Api.Field.Search.VIEW -> search.view),
-      search.folderId.map(Api.Field.Search.FOLDER_ID -> _),
-      search.personId.map(Api.Field.Search.PERSON_ID -> _),
-      search.albumId.map(Api.Field.Search.ALBUM_ID -> _),
-      search.locationId.map(Api.Field.Search.LOCATION_ID -> _),
-      search.peopleMatch.map(Api.Field.Search.PEOPLE_MATCH -> _),
-      search.takenFrom.map(Api.Field.Search.TAKEN_FROM -> _),
-      search.takenTo.map(Api.Field.Search.TAKEN_TO -> _),
-      search.importedFrom.map(Api.Field.Search.IMPORTED_FROM -> _),
-      search.importedTo.map(Api.Field.Search.IMPORTED_TO -> _),
-      search.subset.map(Api.Field.Search.SUBSET -> _),
-      search.bbox.map(Api.Field.Search.BBOX -> _),
-      search.triaged.map(Api.Field.Search.TRIAGED -> _.toString),
-      Option.when(layout != Const.Search.Layout.GRID)(Api.Field.Search.LAYOUT -> layout),
-      search.q.map(Api.Field.Search.QUERY_TEXT -> _),
-      search.describe.map(Api.Field.Search.DESCRIBE -> _.strip),
-      Some(Api.Field.Search.SORT -> sort),
-      groupBy.map(Api.Field.Search.GROUP_BY -> _),
+    val search = scope.request.asSpelled.flatMap {
+      case (Api.Field.Search.VIEW, Const.Search.View.DEFAULT) => None
+      case (Api.Field.Search.DESCRIBE, description) => Some(Api.Field.Search.DESCRIBE -> description.strip)
+      case parameter => Some(parameter)
+    }
+    val params = search ++
+      Option.when(layout != Const.Search.Layout.GRID)(Api.Field.Search.LAYOUT -> layout) ++
+      Some(Api.Field.Search.SORT -> sort) ++
+      groupBy.map(Api.Field.Search.GROUP_BY -> _) ++
       groupDirection.map(Api.Field.Search.GROUP_DIRECTION -> _)
-    ).flatten
 
     App.altitude.service.urlService
       .getBrowserViewUrl(queryParams = params, browserUrl = request.exchange.getRequestHeaders.getFirst("HX-Current-URL"))

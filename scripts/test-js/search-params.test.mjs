@@ -348,6 +348,28 @@ test("Whole-search actions include the map area for grid results and omit it for
     assert.deepEqual(store.shownParams(), sent(store.toQueryString()))
 })
 
+test("A request about the visible results names their search while the store holds a newer one", () => {
+    const store = showing(
+        "view=repository&folderId=trips&bbox=1,2,3,4&layout=map",
+    )
+
+    // A Describe search submitted from the map: the store holds it before its results replace the map
+    store.merge({ describe: "a cactus" })
+    assert.equal(sent(store.toQueryString()).describe, "a cactus")
+
+    // What the map asks for its cells: the search it plots, in its viewport at its zoom
+    assert.deepEqual(
+        sent(store.shownQueryString({ viewport: "5,6,7,8", zoom: 9 })),
+        {
+            view: "repository",
+            folderId: "trips",
+            layout: "map",
+            viewport: "5,6,7,8",
+            zoom: "9",
+        },
+    )
+})
+
 test("Displayed search parameters are strings, always include the view and omit unset values", () => {
     // The view is sent though it is the default; every other default is left to the server
     assert.deepEqual(showing("").shownParams(), { view: "repository" })

@@ -87,10 +87,11 @@ Every removal goes through the window: what a scan removes unasked, what an Admi
 deletion of the External folder. The limit and the hold's rules come before it, unchanged.
 
 - `removeExternalAssets` writes all of it in one transaction under the tree's turn, one statement for each table
-  however many assets: the rows, the stats, the Faces out of their people's counts, the memberships kept and taken out,
-  the places kept, then the caller's `after`, which forgets the files of a scan's removal or marks the External folder
-  deleted, and writes the entry of the history. It queues nothing. Its Scaladoc has what 100,000 assets cost.
-- **The covers move off in a transaction of their own once it has committed**
+  however many assets. `LiveAssets.leave` writes the rows, the stats, the Faces out of their people's counts, the
+  memberships kept and taken out, and the places kept. Then comes the caller's `after`, which forgets the files of a
+  scan's removal or marks the External folder deleted, and writes the entry of the history. The removal queues
+  nothing. The Scaladoc of `removeExternalAssets` has what 100,000 assets cost.
+- **The covers move off in a transaction of their own once the outermost transaction has committed**
   (`PersonService.moveCoversOffRecoverable`), each move kept in `recoverable_cover`: the removal writes those people's
   counts, and a second write of their rows would break **A transaction writes a row once** (`docs/concurrency.md`). One
   statement finds every Person's next cover and one batch writes them (`PersonDao.coverMoves`), as a removal may take
@@ -114,10 +115,9 @@ The return (`ExternalReturns.take`) is a transaction of its own, as a completion
 2. The tree's turn and the External folder open for files (`requireOpenFor`), then the asset, locked while it is a
    Recoverable asset. The scan's read of them is a snapshot, so this asks again.
 3. The contents that it would have must be free: the one it was made from, and for a return by picture the file's.
-4. `LibraryService.returnExternalAsset`: out of the Trash state into the folder that mirrors the file's directory, its
-   row written once (`setReturned`), the stats, its Faces and their people, the covers kept for it taken
-   (`takeMovedCovers`, or a later move off the same Face collides on `recoverable_cover_01`), its memberships put back,
-   its place forgotten.
+4. `LibraryService.returnExternalAsset`: the folder that mirrors the file's directory, then `LiveAssets.rejoin`, which
+   asks again whether the content it was made from is free and brings the asset back among the live ones, its row
+   written once (`setReturned`).
 5. The file becomes its original (`ExternalOriginals.linkReturned`): `indexed` after a return by content; after one by
    picture `changed` with its own content and as the same picture, so the scans refresh the asset from it as from any
    rewritten file (**A file that was rewritten**, `docs/external-folders.md`).
@@ -241,7 +241,7 @@ since or not, and where it is not deleted (`IllegalOperationException`); and whe
 an add would refuse them (a `ValidationException` by field): the path by `PathRules.overlap` against the app's own
 directories, the Watch folders and the Library's live External folders; the name by a live or Triaged holder at the top
 level, while a recycled one moves aside. A drive that is away refuses nothing. An import of a content it brings back
-whose insert has not committed refuses the whole of it (`refusingAContentImportedMeanwhile`). Its locks are an add's,
+whose insert has not committed refuses the whole of it (`LiveAssets.rejoin`). Its locks are an add's,
 then the assets, then the row (`lockRemoved`), where the window is asked again: the daily job takes the row after the
 assets too, so of the two the second finds the first done.
 

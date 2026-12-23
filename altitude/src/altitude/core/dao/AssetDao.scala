@@ -21,7 +21,7 @@ object AssetDao:
 
   /** Where an asset stands now, as the External folder history reads what became of the file of one ([[AssetDao.standingOf]]) */
   enum Standing:
-    /** Neither a Recoverable asset nor marked for purging */
+    /** Neither a Recoverable asset nor marked for purging: an asset in the Trash too, unlike the glossary's Live asset */
     case Live
 
     /** A Recoverable asset, removed at `removedAt`, from which its Recovery window is counted */
@@ -38,12 +38,12 @@ object AssetDao:
  *
  * Nor does a write take one, but for that work. The rows a library operation locks are those not marked for purging, and a write
  * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
- * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]) and takes it out of that state
- * ([[setReturned]], [[returnMemberships]]), as a Restore of its deleted External folder does with all that the deletion took
- * (`LibraryService.restoreExternalAssets`: [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]). So do the end of
- * its Recovery window and an Admin's Purge now (`ExternalPurges`, through `LibraryService.purgeRecoverable`), for the purge queue
- * ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work, the statements on an account's assets write every asset of the
- * account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
+ * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]), and `LiveAssets.rejoin` takes it out of
+ * that state ([[setReturned]], [[returnMemberships]]). A Restore of its deleted External folder does the same with all that the
+ * deletion took (`LibraryService.restoreExternalAssets`: [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]). So do
+ * the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, through `LibraryService.purgeRecoverable`), for the
+ * purge queue ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work, the statements on an account's assets write every
+ * asset of the account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
  */
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */

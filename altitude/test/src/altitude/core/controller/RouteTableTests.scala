@@ -817,7 +817,10 @@ import altitude.core.util.Sha256
               200,
               query = Map(filter),
               why = "an ID the repository does not hold is dropped from the form, as one that no longer exists is")
-        }
+        } :+ Probe(
+          200,
+          query = Map("albumId" -> fx.album),
+          why = "the form has no album, so the ID is parsed as a search's and never read in the repository")
     },
     none(GET, "/htmx/triage/r/:repoId/summary").forMembers,
     probed(POST, "/htmx/triage/r/:repoId/todos") {
@@ -1054,13 +1057,14 @@ import altitude.core.util.Sha256
   )
 
   /**
-   * A route of the app as cask registers it: the method, the path, the names of the endpoint's parameters, and the controller
-   * class and method that answer it
+   * A route of the app as cask registers it: the method, the path, the names of the endpoint's parameters, whether one of them is
+   * the whole query string (`cask.QueryParams`), and the controller class and method that answer it
    */
   private case class Endpoint(
       method: String,
       path: String,
       params: List[String],
+      takesQuery: Boolean,
       controller: String,
       handler: String,
       decorators: Seq[cask.router.Decorator[?, ?, ?, ?]]) {
@@ -1087,7 +1091,10 @@ import altitude.core.util.Sha256
     /** The parameters that name a row: `id`, or any `...Id` but the repository's, which the path's own check covers */
     def idParams: Set[String] = params.filter(RouteTableTests.isIdName).toSet - "repoId"
 
-    /** The ID fields the route reads by name, from its body: those its code names through `Api.Field` that are not parameters */
+    /**
+     * The ID fields the route reads by name, from its body or, where it takes the whole query string ([[takesQuery]]), from that:
+     * those its code names through `Api.Field` that are not parameters
+     */
     def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
@@ -1096,16 +1103,18 @@ import altitude.core.util.Sha256
       routes =>
         routes.caskMetadata.value.flatMap {
           metadata =>
-            val params = metadata.entryPoint.argSignatures.flatten.map(_.name).toList
+            val arguments = metadata.entryPoint.argSignatures.flatten
             metadata.endpoint.methods.map {
               method =>
                 Endpoint(
                   method.toUpperCase,
                   metadata.endpoint.path,
-                  params,
+                  arguments.map(_.name).toList,
+                  arguments.exists(_.reads.unknownQueryParams),
                   routes.getClass.getSimpleName,
                   metadata.entryPoint.name,
-                  metadata.decorators)
+                  metadata.decorators
+                )
             }
         }
     }
@@ -1212,7 +1221,8 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A field the row says the route does not act on is one its code names, so the row's reason cannot outlive the code.
+     * A route that takes the whole query string reads such a field from it, so a probe may send the field in its query. A field
+     * the row says the route does not act on is one its code names, so the row's reason cannot outlive the code.
      */
     val routes = endpoints
     val rows = table.map(row => row.key -> row).toMap
@@ -1235,7 +1245,8 @@ import altitude.core.util.Sha256
           val built = probes(placeholders)
           built should not be empty
           route.idParams.diff(built.flatMap(probe => probe.path.keySet ++ probe.query.keySet).toSet) shouldBe empty
-          namedIdFields.diff(built.flatMap(_.body).flatMap(_.obj.keySet).toSet) shouldBe empty
+          val inQuery = if (route.takesQuery) built.flatMap(_.query.keySet) else Nil
+          namedIdFields.diff((built.flatMap(_.body).flatMap(_.obj.keySet) ++ inQuery).toSet) shouldBe empty
           built.filter(_.status != 404).filter(_.why.isEmpty) shouldBe empty
       }
     }

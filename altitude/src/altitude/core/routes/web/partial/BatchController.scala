@@ -358,7 +358,7 @@ class BatchController extends BaseController:
 
   /** The album a removal takes its assets out of: the one its search is narrowed to */
   private def albumOf(search: WholeSearch): Album =
-    App.altitude.service.album.getById(onlyId(search.scope.albumIds, Api.Field.Search.ALBUM_ID))
+    App.altitude.service.album.getById(onlyId(search.scope.query.albumIds, Api.Field.Search.ALBUM_ID))
 
   /** As [[albumOf]], the Location; a Category, which holds no assets, is refused as the removal refuses it */
   private def locationOf(search: WholeSearch): Location =

@@ -6,6 +6,7 @@ import altitude.test.Markup.batchEventsIn
 import altitude.test.Markup.cellsOf
 import altitude.test.Markup.divIn
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import java.time.{ LocalDateTime, OffsetDateTime, ZoneOffset }
 import org.apache.commons.dbutils.QueryRunner
 import org.scalatest.DoNotDiscover
@@ -1214,6 +1215,52 @@ import altitude.core.util.Util
 
   /** The header of the trailing group, of the assets with no date, Location or Sequence */
   private val noGroupHeader = header("")
+
+  test("Results reject unknown parameters on first and subsequent pages") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with two assets, whose results are read one asset a page.
+     *
+     * Assertions:
+     *
+     * A first page and its continuation are each answered. The same two requests with a parameter the results do not know are
+     * each a 400, so a filter under a misspelled name is never read as a search without it.
+     *
+     * Edge cases:
+     *
+     * A refusal is logged once, at WARN. The line holds the unknown name with its line break escaped, so the name cannot start a
+     * line of its own, and never the parameter's value.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    testContext.insertAsset()
+    testContext.insertAsset()
+
+    withServer(App) {
+      host =>
+        val first = Map(Api.Field.Search.RESULTS_PER_PAGE -> "1")
+        val page = htmlSearch(host, repoId, first)
+        page.statusCode shouldBe 200
+        val next = first ++
+          Map(Api.Field.Search.AFTER -> cursorOf(page.text()).head, Api.Field.Search.IS_CONTINUOUS_SCROLL -> "true")
+        htmlSearch(host, repoId, next).statusCode shouldBe 200
+
+        for (params <- List(first, next)) withClue(s"${params.keys.mkString(", ")}: ") {
+          htmlSearch(host, repoId, params + ("folder" -> "trips")).statusCode shouldBe 400
+        }
+
+        val warned = LoggedLine
+          .during(htmlSearch(host, repoId, first + ("fol\nder" -> "value-kept-out-of-the-log")).statusCode shouldBe 400)
+          .filter(_.level == Level.WARN)
+        warned should have size 1
+        warned.head.message should include("fol\\u000ader")
+        (warned.head.message should not).include("\n")
+        (warned.head.message should not).include("value-kept-out-of-the-log")
+    }
+  }
 
   private def pressedLayout(html: String): String =
     "(?s)aria-pressed=\"true\"\\s+data-app-search=\"click\" data-app-search-layout=\"([a-z]+)\"".r

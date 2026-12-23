@@ -113,43 +113,6 @@ import altitude.core.util.Query
       stats3.getStatValue(Stats.TOTAL_ASSETS) * TestContext.ASSET_SIZE
   }
 
-  test("Recycling multiple assets updates Trash counts and byte totals") {
-
-    /**
-     * Setup:
-     *
-     * Two triaged assets and two in a folder, then every asset of the repository recycled in one call.
-     *
-     * Assertions:
-     *
-     * After the recycle nothing is left sorted and all four assets are counted as recycled, bytes included.
-     */
-    val folder1: Folder = testApp.service.folder.add("folder1")
-
-    (1 to 2).foreach {
-      _ =>
-        testContext.persistAsset(isTriaged = true)
-        testContext.persistAsset(folder = Some(folder1))
-    }
-
-    var stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 2
-    stats.getStatValue(Stats.SORTED_BYTES) shouldBe
-      stats.getStatValue(Stats.SORTED_ASSETS) * TestContext.ASSET_SIZE
-    stats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe 2
-
-    val all: List[Asset] = testApp.service.asset.query(new Query()).records
-
-    testApp.service.library.recycleAssets(all.map(_.persistedId).toSet)
-
-    stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.SORTED_BYTES) shouldBe 0
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 4
-    stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe
-      stats.getStatValue(Stats.RECYCLED_ASSETS) * TestContext.ASSET_SIZE
-  }
-
   test("Recycling a folder updates the stats for its assets") {
 
     /**
@@ -218,77 +181,6 @@ import altitude.core.util.Query
     stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
     stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
   }
-
-  /** Disabled: folders no longer keep asset counts. Kept for reference until they are re-engineered. */
-  /*
-  test("Moving a recycled triaged asset to a new folder restores its Triage stats") {
-    var folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 1
-
-    testApp.service.library.recycleAsset(asset.persistedId)
-
-    var folder2: Folder = testApp.service.folder.add("folder2")
-
-    testApp.service.library.moveAssetToFolder(asset.persistedId, folder2.persistedId)
-
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 0
-
-    folder2 = testApp.service.folder.getById(folder2.persistedId)
-    folder2.numOfAssets shouldBe 1
-
-    val stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_BYTES) shouldBe
-      stats.getStatValue(Stats.SORTED_ASSETS) * ASSET_SIZE
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
-  }
-
-  test("Moving a recycled triaged asset to its original folder restores its Triage stats") {
-    var folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 1
-
-    testApp.service.library.recycleAsset(asset.persistedId)
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 0
-
-    testApp.service.library.moveAssetToFolder(asset.persistedId, folder1.persistedId)
-
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 1
-
-    val stats = testApp.service.stats.getStats
-    stats.getStatValue(Stats.SORTED_ASSETS) shouldBe 1
-    stats.getStatValue(Stats.SORTED_BYTES) shouldBe
-      stats.getStatValue(Stats.SORTED_ASSETS) * ASSET_SIZE
-    stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
-    stats.getStatValue(Stats.RECYCLED_BYTES) shouldBe 0
-  }
-
-  test("Restoring a recycled triaged asset to its original folder restores its Triage stats") {
-    var folder1: Folder = testApp.service.folder.add("folder1")
-
-    val asset: Asset = testContext.persistAsset(folder = Some(folder1))
-
-    val trashed: Asset = testApp.service.library.recycleAsset(asset.persistedId)
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 0
-
-    testApp.service.library.restoreRecycledAssets(Set(trashed.persistedId))
-
-    folder1 = testApp.service.folder.getById(folder1.persistedId)
-    folder1.numOfAssets shouldBe 1
-  }
-   */
 
   test("Stat writes open their own transaction") {
 

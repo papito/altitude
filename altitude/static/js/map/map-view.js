@@ -78,7 +78,9 @@ export async function hydrateMapViewFragment({ fragmentEl }) {
         const sequence = ++cellsSequence
         const zoom = Math.round(map.getZoom())
         const viewport = viewportOf(map)
-        const query = Alpine.store(Const.state.searchParams).toQueryString({
+        // The search this map plots: the store can hold a newer one, whose results have yet to land
+        // or never did
+        const query = Alpine.store(Const.state.searchParams).shownQueryString({
             viewport,
             zoom,
         })

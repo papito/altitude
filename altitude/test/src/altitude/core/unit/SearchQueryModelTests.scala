@@ -6,13 +6,18 @@ import org.scalatest.funsuite
 import org.scalatest.matchers.should.Matchers.shouldBe
 
 import altitude.core.FieldConst
-import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.models.SceneEmbedding
 import altitude.core.util.BatchOp
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
+import altitude.core.util.Described
 import altitude.core.util.DescribedPart
+import altitude.core.util.DescribeRanking
+import altitude.core.util.GroupBy
 import altitude.core.util.PeopleMatch
+import altitude.core.util.ResolvedSearchText
 import altitude.core.util.SearchCursor
+import altitude.core.util.SearchGrouping
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchSort
 import altitude.core.util.SortDirection
@@ -117,124 +122,106 @@ import altitude.core.util.TriageSubset
     }
   }
 
-  test("Search queries match all selected People by default and copies preserve people matching and date ranges") {
+  test("A query's log text includes only the count of its Exclusions") {
 
     /**
      * Setup:
      *
-     * A plain query, and a query matching any of its people within a Date Taken and a Date Imported range, copied each way a
-     * query is copied.
+     * A query that leaves two assets out.
      *
      * Assertions:
      *
-     * The plain query matches all its people and has no date range. Every copy of the other keeps its people match and ranges.
+     * Its text, which log lines hold, says how many assets it leaves out and names neither.
      */
-    val taken = DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30")))
-    val imported = DateRange(None, Some(LocalDate.parse("2024-07-04")))
+    val text = new SearchQuery(exceptIds = Set("asset-1", "asset-2")).toString
 
-    val plain = new SearchQuery()
-    plain.peopleMatch shouldBe PeopleMatch.All
-    plain.takenRange shouldBe None
-    plain.importedRange shouldBe None
-
-    val query = new SearchQuery(peopleMatch = PeopleMatch.Any, takenRange = Some(taken), importedRange = Some(imported))
-    val copies = List(
-      query.withFolderIds(Set("f1")),
-      query.add_metadata_filter("field-1" -> "beach"),
-      query.add("is_recycled" -> false),
-      query.withTextProbeLimit(1),
-      query.withoutTotal
-    )
-
-    for (copy <- copies) withClue(copy) {
-      copy.peopleMatch shouldBe PeopleMatch.Any
-      copy.takenRange shouldBe Some(taken)
-      copy.importedRange shouldBe Some(imported)
-    }
+    text.contains("exceptIds=2,") shouldBe true
+    text.contains("asset-") shouldBe false
   }
 
-  test("Search copies keep their Exclusions and the query's log text includes only the count") {
+  test("Changing a query field changes the cursor fingerprint unless the field is no part of what the search asks") {
 
     /**
      * Setup:
      *
-     * A plain query, and a query that leaves two assets out, copied each way a query is copied. Also a query of a folder in
-     * Triage, copied with an asset to leave out.
+     * A sorted search with a page size and, for each field of a search query, a copy that differs in that field alone. The Date
+     * Taken and the Date Imported copies have the same days.
      *
      * Assertions:
      *
-     * The plain query leaves nothing out. Every copy of the second leaves the same two out, and its text, which log lines hold,
-     * says how many and names neither. The copy of the third leaves its asset out and keeps the folder and the view.
-     */
-    new SearchQuery().exceptIds shouldBe Set.empty
-
-    val query = new SearchQuery(exceptIds = Set("asset-1", "asset-2"))
-    val copies = List(
-      query,
-      query.withFolderIds(Set("f1")),
-      query.add_metadata_filter("field-1" -> "beach"),
-      query.add("is_recycled" -> false),
-      query.withTextProbeLimit(1),
-      query.withoutTotal,
-      query.undescribed,
-      query.paged(rpp = 10, cursor = None)
-    )
-
-    for (copy <- copies) withClue(copy) {
-      copy.exceptIds shouldBe Set("asset-1", "asset-2")
-      copy.toString.contains("exceptIds=2,") shouldBe true
-      copy.toString.contains("asset-") shouldBe false
-    }
-
-    val narrowed = new SearchQuery(folderIds = Set("f1"), params = SearchQuery.TRIAGE_VIEW).withExceptIds(Set("asset-1"))
-    narrowed.exceptIds shouldBe Set("asset-1")
-    narrowed.folderIds shouldBe Set("f1")
-    narrowed.isTriageView shouldBe true
-  }
-
-  test("A cursor fingerprint distinguishes people matching modes and both date ranges") {
-
-    /**
-     * Setup:
-     *
-     * A search of two people, then the same matching any of them, within either of two Date Taken ranges, within a Date Imported
-     * range of the same days, and within both ranges.
-     *
-     * Assertions:
-     *
-     * The six searches have six fingerprints, so a cursor of one cannot continue another, and a search's fingerprint is stable.
+     * There is one copy for each field of the query and no other, so a new field fails here until it has a copy. Each copy has a
+     * fingerprint that neither the search nor another copy has, so a cursor of one cannot continue another, except the copies
+     * that differ in the page size, the cursor, the Exclusions, the resolved text, a Describe search's part or one of the four
+     * tuning values: those keep the search's fingerprint. Those fields are the ones `SearchQuery.BESIDE` names.
      *
      * Edge cases:
      *
-     * The same days as a Date Taken range and as a Date Imported range are two searches.
+     * The same days as a Date Taken range and as a Date Imported range are two searches. The same people named in another order,
+     * and the same view's flags given in another order, are one search. A search built twice has one fingerprint.
      */
-    val june = DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30")))
-    val fromJune = DateRange(Some(LocalDate.parse("2024-06-01")), None)
-    def fingerprint(
-        peopleMatch: PeopleMatch = PeopleMatch.All,
-        takenRange: Option[DateRange] = None,
-        importedRange: Option[DateRange] = None): String =
-      SearchCursor.scopeFingerprint(
-        new SearchQuery(
-          personIds = Set("p1", "p2"),
-          peopleMatch = peopleMatch,
-          takenRange = takenRange,
-          importedRange = importedRange),
-        repositoryId = "repo-1",
-        dbEngine = "sqlite"
-      )
-
-    val fingerprints = List(
-      fingerprint(),
-      fingerprint(peopleMatch = PeopleMatch.Any),
-      fingerprint(takenRange = Some(june)),
-      fingerprint(takenRange = Some(fromJune)),
-      fingerprint(importedRange = Some(june)),
-      fingerprint(takenRange = Some(june), importedRange = Some(june))
+    val june = Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
+    val byName = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
+    val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
+    val search = new SearchQuery(rpp = 10, searchSort = List(byName))
+    val copies = Map(
+      "text" -> search.copy(text = Some("beach")),
+      "params" -> search.copy(params = SearchQuery.TRIAGE_VIEW),
+      "metadataFilters" -> search.copy(metadataFilters = Map("field-1" -> "beach")),
+      "folderIds" -> search.copy(folderIds = Set("folder-1")),
+      "personIds" -> search.copy(personIds = Set("person-1")),
+      "peopleMatch" -> search.copy(peopleMatch = PeopleMatch.Any),
+      "albumIds" -> search.copy(albumIds = Set("album-1")),
+      "locationIds" -> search.copy(locationIds = Set("location-1")),
+      "takenRange" -> search.copy(takenRange = june),
+      "importedRange" -> search.copy(importedRange = june),
+      "bbox" -> search.copy(bbox = Some(BoundingBox(48.8, 2.2, 48.9, 2.4))),
+      "subset" -> search.copy(subset = Some(TriageSubset.NoFolder)),
+      "exceptIds" -> search.copy(exceptIds = Set("asset-1")),
+      "rpp" -> search.copy(rpp = 20),
+      "searchSort" -> search.copy(searchSort = List(byName.copy(direction = SortDirection.DESC))),
+      "grouping" -> search.copy(grouping = Some(SearchGrouping(GroupBy.Location))),
+      "cursor" -> search.copy(cursor = Some(SearchCursor(None, None, SortValue.Null, "asset-1", scope = "fingerprint"))),
+      "resolvedText" -> search.copy(resolvedText = Some(ResolvedSearchText(Seq()))),
+      "totalCap" -> search.copy(totalCap = 7),
+      "countsTotal" -> search.copy(countsTotal = false),
+      "textProbeLimit" -> search.copy(textProbeLimit = 7),
+      "describeExactLimit" -> search.copy(describeExactLimit = 7),
+      "described" -> search.copy(described = Some(Described(ranking, DescribedPart.Nearer)))
     )
+    val notAsked = Set(
+      "rpp",
+      "cursor",
+      "exceptIds",
+      "resolvedText",
+      "described",
+      "totalCap",
+      "countsTotal",
+      "textProbeLimit",
+      "describeExactLimit")
+    def fingerprint(query: SearchQuery): String =
+      SearchCursor.scopeFingerprint(query, repositoryId = "repo-1", dbEngine = "sqlite")
 
+    val fields = search.productElementNames.toList
+    copies.keySet shouldBe fields.toSet
+    SearchQuery.BESIDE shouldBe notAsked
+
+    for ((field, copy) <- copies) withClue(field) {
+      val differing = fields.zip(search.productIterator.zip(copy.productIterator)).collect {
+        case (name, (before, after)) if before != after => name
+      }
+      differing shouldBe List(field)
+      (fingerprint(copy) == fingerprint(search)) shouldBe notAsked(field)
+    }
+
+    val fingerprints = (copies -- notAsked).values.map(fingerprint).toList
     fingerprints.distinct.size shouldBe fingerprints.size
-    fingerprint(takenRange = Some(june)) shouldBe fingerprints(2)
+
+    fingerprint(new SearchQuery(rpp = 10, searchSort = List(byName))) shouldBe fingerprint(search)
+    fingerprint(search.copy(personIds = Set("person-1", "person-2"))) shouldBe
+      fingerprint(search.copy(personIds = Set("person-2", "person-1")))
+    val (notRecycled, notTriaged) = (FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
+    fingerprint(search.copy(params = Map(notRecycled, notTriaged))) shouldBe
+      fingerprint(search.copy(params = Map(notTriaged, notRecycled)))
   }
 
   test("Describe cursor fingerprints distinguish the exact description, filters, and query variants") {
@@ -300,24 +287,6 @@ import altitude.core.util.TriageSubset
     fingerprint() shouldBe fingerprints.head
     fingerprint(query = new SearchQuery(params = view(triaged = false), takenRange = Some(june))) shouldBe
       fingerprint(query = filtered(7))
-  }
-
-  test("Search copies preserve the number of assets a Describe search ranks exactly") {
-
-    /**
-     * Setup:
-     *
-     * A search with the default exact Describe limit, and one with a limit of 7 copied with a folder scope and without its total.
-     *
-     * Assertions:
-     *
-     * The first's limit is the 75,000 default, and the copy keeps 7.
-     */
-    val view = Map[String, Any](FieldConst.Asset.IS_RECYCLED -> false, FieldConst.Asset.IS_TRIAGED -> false)
-
-    new SearchQuery(params = view).describeExactLimit shouldBe 75000
-    val tuned = new SearchQuery(params = view, describeExactLimit = 7).withFolderIds(Set("trips")).withoutTotal
-    tuned.describeExactLimit shouldBe 7
   }
 
   test("A cursor token preserves the Describe search's distance") {

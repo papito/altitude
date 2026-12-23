@@ -6,10 +6,7 @@ import altitude.core.FieldConst
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
-import altitude.core.util.SearchCursor
-import altitude.core.util.SearchGrouping
 import altitude.core.util.SearchQuery
-import altitude.core.util.SearchSort
 import altitude.core.util.SearchText
 import altitude.core.util.TriageSubset
 
@@ -34,12 +31,11 @@ object SearchRequestParser:
   val MAX_IDS = 10
 
   /**
-   * A search's parameters as the request spells them. A route builds one by name and hands it on whole, so no two parameters can
-   * change places on the way.
+   * A search's parameters as the request spells them, each field under the name the request gives it and in the order of the
+   * bookmarkable URL. [[paramsNamedBy]] builds one from a request.
    */
   case class Params(
       view: String = Const.Search.View.DEFAULT,
-      q: Option[String] = None,
       folderId: Option[String] = None,
       personId: Option[String] = None,
       albumId: Option[String] = None,
@@ -49,54 +45,75 @@ object SearchRequestParser:
       takenTo: Option[String] = None,
       importedFrom: Option[String] = None,
       importedTo: Option[String] = None,
+      subset: Option[String] = None,
       bbox: Option[String] = None,
       triaged: Option[Boolean] = None,
-      subset: Option[String] = None,
-      describe: Option[String] = None,
-      // Handed on by a route that takes a description, which refuses the map layout
-      layout: Option[String] = None)
+      q: Option[String] = None,
+      describe: Option[String] = None):
+
+    /** The view and the parameters given, by name: what a URL or a dialog's hidden fields hand on, to name the same search */
+    def asSpelled: Seq[(String, String)] =
+      productElementNames
+        .zip(productIterator)
+        .collect {
+          case (name, Some(value)) => name -> value.toString
+          case (name, value: String) => name -> value
+        }
+        .toSeq
 
   /**
-   * The people and the Locations are in request order, each once. `description` stands beside the filters it ranks within: it is
-   * no part of the query the scope builds.
+   * What a request's parameters parse to. `query` holds the filters, with no page, sort or grouping. The people and the Locations
+   * are in request order, each once, where the query has them as sets. `description` stands beside the filters it ranks within:
+   * it is no part of the query.
    */
   case class Scope(
-      params: Map[String, Any],
-      text: Option[String],
-      folderIds: Set[String],
+      request: Params,
+      query: SearchQuery,
+      description: Option[String],
       personIds: List[String],
-      albumIds: Set[String],
-      locationIds: List[String],
-      bbox: Option[BoundingBox],
-      subset: Option[TriageSubset],
-      peopleMatch: PeopleMatch = PeopleMatch.All,
-      takenRange: Option[DateRange] = None,
-      importedRange: Option[DateRange] = None,
-      description: Option[String] = None):
-    def query(
-        rpp: Int = 0,
-        searchSort: List[SearchSort] = Nil,
-        grouping: Option[SearchGrouping] = None,
-        cursor: Option[SearchCursor] = None): SearchQuery =
-      new SearchQuery(
-        params = params,
-        text = text,
-        folderIds = folderIds,
-        personIds = personIds.toSet,
-        peopleMatch = peopleMatch,
-        albumIds = albumIds,
-        locationIds = locationIds.toSet,
-        takenRange = takenRange,
-        importedRange = importedRange,
-        bbox = bbox,
-        subset = subset,
-        rpp = rpp,
-        searchSort = searchSort,
-        grouping = grouping,
-        cursor = cursor
-      )
+      locationIds: List[String])
 
-  def parse(request: Params): Either[String, Scope] =
+  /**
+   * Every search parameter, under the name a request spells it with, and the field of [[Params]] it sets: the one list of what a
+   * search's results, the map, the panel's form and an operation on a whole search read. A request's other parameters (sort,
+   * grouping, layout, paging) narrow nothing and are not among them. The names are spelled out because `RouteTableTests` reads
+   * the routes' ID fields off them, and an alias with the same name as another object's could resolve to that one.
+   */
+  private val searchParameters: Seq[(String, (Params, String) => Either[String, Params])] = Seq(
+    Api.Field.Search.VIEW -> ((search, value) => Right(search.copy(view = value))),
+    Api.Field.Search.FOLDER_ID -> ((search, value) => Right(search.copy(folderId = Some(value)))),
+    Api.Field.Search.PERSON_ID -> ((search, value) => Right(search.copy(personId = Some(value)))),
+    Api.Field.Search.ALBUM_ID -> ((search, value) => Right(search.copy(albumId = Some(value)))),
+    Api.Field.Search.LOCATION_ID -> ((search, value) => Right(search.copy(locationId = Some(value)))),
+    Api.Field.Search.PEOPLE_MATCH -> ((search, value) => Right(search.copy(peopleMatch = Some(value)))),
+    Api.Field.Search.TAKEN_FROM -> ((search, value) => Right(search.copy(takenFrom = Some(value)))),
+    Api.Field.Search.TAKEN_TO -> ((search, value) => Right(search.copy(takenTo = Some(value)))),
+    Api.Field.Search.IMPORTED_FROM -> ((search, value) => Right(search.copy(importedFrom = Some(value)))),
+    Api.Field.Search.IMPORTED_TO -> ((search, value) => Right(search.copy(importedTo = Some(value)))),
+    Api.Field.Search.SUBSET -> ((search, value) => Right(search.copy(subset = Some(value)))),
+    Api.Field.Search.BBOX -> ((search, value) => Right(search.copy(bbox = Some(value)))),
+    Api.Field.Search.TRIAGED -> (
+      (search, value) =>
+        value.toBooleanOption
+          .map(triaged => search.copy(triaged = Some(triaged)))
+          .toRight(s"${Api.Field.Search.TRIAGED} must be true or false")),
+    Api.Field.Search.QUERY_TEXT -> ((search, value) => Right(search.copy(q = Some(value)))),
+    Api.Field.Search.DESCRIBE -> ((search, value) => Right(search.copy(describe = Some(value))))
+  )
+
+  val parameterNames: Seq[String] = searchParameters.map((name, _) => name)
+
+  /**
+   * The search a request names, `valueOf` answering the text the request gives under a parameter's name. A parameter it does not
+   * give keeps its default. The one refusal is of a `triaged` that is neither true nor false.
+   */
+  def paramsNamedBy(valueOf: String => Option[String]): Either[String, Params] =
+    searchParameters.foldLeft[Either[String, Params]](Right(Params())) {
+      case (read, (name, set)) => read.flatMap(search => valueOf(name).fold(Right(search))(set(search, _)))
+    }
+
+  /** `layout` is the layout the search is shown in, handed in by a route that has one: a description refuses the map layout */
+  def parse(request: Params, layout: Option[String] = None): Either[String, Scope] =
     val view = request.view
     val triaged = request.triaged
     if view == Const.Search.View.TRIAGE && triaged.contains(false) then
@@ -109,7 +126,7 @@ object SearchRequestParser:
           triaged.map(FieldConst.Asset.IS_TRIAGED -> _)
       case _ => SearchQuery.repositoryView(withTriaged = triaged.contains(true))
 
-    val description = request.describe.map(descriptionOf(request, _)) match
+    val description = request.describe.map(descriptionOf(request, layout, _)) match
       case Some(Left(message)) => return Left(message)
       case Some(Right(description)) => Some(description)
       case None => None
@@ -162,18 +179,23 @@ object SearchRequestParser:
 
     Right(
       Scope(
-        params = params,
-        text = text,
-        folderIds = request.folderId.toSet,
+        request = request,
+        query = new SearchQuery(
+          params = params,
+          text = text,
+          folderIds = request.folderId.toSet,
+          personIds = personIds.toSet,
+          peopleMatch = matched,
+          albumIds = request.albumId.toSet,
+          locationIds = locationIds.toSet,
+          takenRange = takenRange,
+          importedRange = importedRange,
+          bbox = box,
+          subset = triageSubset
+        ),
+        description = description,
         personIds = personIds,
-        albumIds = request.albumId.toSet,
-        locationIds = locationIds,
-        bbox = box,
-        subset = triageSubset,
-        peopleMatch = matched,
-        takenRange = takenRange,
-        importedRange = importedRange,
-        description = description
+        locationIds = locationIds
       ))
 
   /**
@@ -183,7 +205,7 @@ object SearchRequestParser:
    * takes the names off `Params`: an ID's `Api.Field` named here would be counted by `RouteTableTests` as a body field of every
    * route that calls [[parse]].
    */
-  private def descriptionOf(request: Params, written: String): Either[String, String] =
+  private def descriptionOf(request: Params, layout: Option[String], written: String): Either[String, String] =
     val description = written.strip
     if description.isEmpty then return Left("A description cannot be blank")
     if description.length > Const.Search.MAX_DESCRIPTION_LENGTH then
@@ -191,7 +213,7 @@ object SearchRequestParser:
 
     if request.view == Const.Search.View.TRASHBIN then return Left("A description does not search the trash")
 
-    // Every parameter is a `Params` field named as the request spells it. The layout is always handed in; only the map is refused
+    // Every parameter is a `Params` field named as the request spells it
     val notTaken = request.copy(
       q = None,
       folderId = None,
@@ -203,11 +225,10 @@ object SearchRequestParser:
       importedFrom = None,
       importedTo = None,
       triaged = None,
-      describe = None,
-      layout = None
+      describe = None
     )
     val refused = notTaken.productElementNames.zip(notTaken.productIterator).collect { case (name, Some(_)) => name }.toList ++
-      request.layout.filter(_ == Const.Search.Layout.MAP).map(layout => s"${Api.Field.Search.LAYOUT}=$layout")
+      layout.filter(_ == Const.Search.Layout.MAP).map(layout => s"${Api.Field.Search.LAYOUT}=$layout")
     Either.cond(refused.isEmpty, description, s"A description takes no ${refused.mkString(", ")}")
 
   /** An empty segment is no ID, as the browser's store reads it (`idsOf` in js/stores/search-params.js) */
