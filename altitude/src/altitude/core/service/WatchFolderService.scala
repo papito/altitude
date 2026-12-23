@@ -35,6 +35,7 @@ import altitude.core.ImportDestinationException
 import altitude.core.ImporterUnavailableException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.SceneEmbedderClosedException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.Validators
@@ -843,10 +844,10 @@ class WatchFolderService(val app: Altitude):
    * Records what became of a Watch folder's file, called by the pipeline's last working stage once its import or drop has
    * committed (`cause` is why it was dropped). Imported files and duplicates of a completed asset are handled; a duplicate of an
    * asset whose original the Library does not keep, an External folder's file, is final, and so never deleted: it may be the last
-   * copy; files that can never import are final until they change; failures that are the Watch folder's fault, or the app's own
-   * store's or database's (`PipelineUtils.isStoreFailing`), rather than the file's leave the memory untouched; one whose folder's
-   * name an External folder took meanwhile is to be retried once the name is free, with no attempt counted, as [[take]] has it;
-   * any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
+   * copy; files that can never import are final until they change; failures that are the Watch folder's fault, a stop's, or the
+   * app's own store's or database's (`PipelineUtils.isStoreFailing`), rather than the file's leave the memory untouched; one
+   * whose folder's name an External folder took meanwhile is to be retried once the name is free, with no attempt counted, as
+   * [[take]] has it; any other failure is an attempt, parked at `Const.WatchFolder.MAX_ATTEMPTS`.
    *
    * A handled file of a Watch folder that deletes is deleted once this has committed ([[deleteSource]]), by this thread where
    * there is no External folder on the server. Where there is one, the file is remembered as imported first, and then judged and
@@ -902,6 +903,7 @@ class WatchFolderService(val app: Altitude):
       case Some(_: DuplicateException) => whatCopyBecame(flown, asset.checksum)
       case Some(_: UnsupportedMediaTypeException | _: ImageException | _: VideoException) => Settled.Now(WatchFileState.Final)
       case Some(_: ImporterUnavailableException) => Settled.Untouched
+      case Some(_: SceneEmbedderClosedException) => Settled.Untouched
       case Some(failure) if PipelineUtils.isStoreFailing(failure) => Settled.Untouched
       case Some(lost: ImportDestinationException) if lost.getMessage == Const.Msg.Err.DESTINATION_IN_TRASH => Settled.Untouched
       case Some(refused: ImportDestinationException) if refused.getMessage == ImportService.EXTERNAL_IN_THE_WAY =>

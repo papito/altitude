@@ -48,6 +48,7 @@ import altitude.core.models.WatchFolder
 import altitude.core.models.WatchFolderSpec
 import altitude.core.models.WatchFolderStatus
 import altitude.core.service.ImportPipelineService
+import altitude.core.service.ImportService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.WatchFolderService.ScanResult
 import altitude.core.service.scan.RealPaths
@@ -989,6 +990,37 @@ import altitude.core.util.Sha256
       testApp.service.asset.getByChecksum(content) should not be empty
       Files.exists(file) shouldBe false
     }
+  }
+
+  test("A shutdown during Import leaves the Watch folder retry count unchanged") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder on a directory with one image that a first scan has seen. During each later scan, every image's measurement
+     * is refused, as when the server stops during an import.
+     *
+     * Assertions:
+     *
+     * Each of the next four scans, one more than it takes to park a file, offers the image and records it failed as interrupted
+     * by a restart, in an Import of its own. The image stays in its directory, seen, with no attempt counted. Once measurements
+     * work again, the next scan imports it.
+     */
+    val dir = directory()
+    val file = image(dir, "a.png")
+    val watchFolder = watch(dir)
+    scanAndSettle(watchFolder)
+    val scans = Const.WatchFolder.MAX_ATTEMPTS + 1
+
+    for (n <- 1 to scans) withClue(s"scan $n: ") {
+      withSceneEmbedderClosed(scanAndSettle(watchFolder)) shouldBe ScanResult.Scanned(1)
+      memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Seen, 0))
+    }
+    recorded(watchFolder) shouldBe List.fill(scans)(("a.png", ImportOutcome.Failed, Some(ImportService.INTERRUPTED)))
+    Files.exists(file) shouldBe true
+
+    scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(1)
+    assetOf(file) should not be empty
   }
 
   test("An unsupported file is not retried until it changes or an Admin retries failed files") {
