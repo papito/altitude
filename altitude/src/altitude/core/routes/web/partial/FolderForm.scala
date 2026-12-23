@@ -6,8 +6,8 @@ import altitude.core.Const
 import altitude.core.DataScrubber
 import altitude.core.DuplicateException
 import altitude.core.FolderNamesRefusedException
-import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ParentFolderRefusedException
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Folder
@@ -22,8 +22,6 @@ import altitude.core.service.Added
 object FolderForm:
   private val NAME = Api.Field.Folder.NAME
   private val PARENT_ID = Api.Field.Folder.PARENT_ID
-  // Why an add refuses the parent as no place for a folder: the two refusals of `FolderService.parentOfAdd` that are so worded
-  private val NO_PARENT = Set(Const.Msg.Err.PARENT_FOLDER_IN_TRASH, Const.Msg.Err.EXTERNAL_FOLDER_READ_ONLY)
   private val nameScrubber = DataScrubber(trim = NAME :: Api.Field.Folder.ADDITIONAL_NAMES)
 
   /** The form itself, its names trimmed */
@@ -98,7 +96,7 @@ object FolderForm:
           case (place, taken: DuplicateException) => nameFields(place) -> nameTaken(taken)
         })
       case _: NotFoundException => Left(Map(parentField -> Const.Msg.Err.PARENT_FOLDER_NOT_FOUND))
-      case refused: IllegalOperationException if NO_PARENT.contains(refused.msg) => Left(Map(parentField -> refused.msg))
+      case refused: ParentFolderRefusedException => Left(Map(parentField -> refused.msg))
 
   /**
    * The field of a success detail that names the Triaged folders an add took into Browse in place of adding some of their names,
