@@ -170,7 +170,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("Previews, Face images and originals are cached indefinitely, served without MIME sniffing and sandboxed") {
+  test("Previews, Face images and originals are cached indefinitely, served without MIME sniffing and sandboxed", Focused) {
 
     /**
      * Setup:
@@ -218,7 +218,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("Only an original is served inline under its own filename") {
+  test("Only an original is served inline under its own filename", Focused) {
 
     /**
      * Setup:
@@ -264,7 +264,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("A signed URL serves Previews, Face images and originals without login, just as a logged-in request does") {
+  test("A signed URL serves Previews, Face images and originals without login, just as a logged-in request does", Focused) {
 
     /**
      * Setup:
@@ -686,7 +686,7 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("An External asset's original supports byte ranges and returns 404 when its file is gone") {
+  test("An External asset's original supports byte ranges and returns 404 when its file is gone", Focused) {
 
     /**
      * Setup:
@@ -1581,7 +1581,7 @@ import altitude.core.routes.decorators
   private def faceUrl(host: String, repoId: String, faceId: String): String =
     contentUrl(host, repoId, Const.DataStore.FACE, faceId)
 
-  test("A Person's cover image can be viewed") {
+  test("A Person's cover image can be viewed", Focused) {
 
     /**
      * Setup:

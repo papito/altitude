@@ -93,7 +93,7 @@ import altitude.core.util.Util
     Files.exists(testContext.storedFile(secondAsset.persistedId)) shouldBe true
   }
 
-  test("Pruning an interrupted Import removes its rows and files and reverses its face counts") {
+  test("Pruning an interrupted Import removes its rows and files and reverses its face counts", Focused) {
 
     /**
      * Setup:
@@ -174,7 +174,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](testApp.service.fileStore.getDisplayFaceById(cover.persistedId))
   }
 
-  test("Discarding an import deletes the files that it can, and the next purge deletes the rest") {
+  test("Discarding an import deletes the files that it can, and the next purge deletes the rest", Focused) {
 
     /**
      * Setup:

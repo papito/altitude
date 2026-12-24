@@ -202,7 +202,7 @@ import altitude.core.service.FaceDetectionService
     queueShouldHold(sequenceOf(other), sequenceOf(longer))
   }
 
-  test("An incomplete import is excluded from Curation sets") {
+  test("An incomplete import is excluded from Curation sets", Focused) {
 
     /**
      * Setup:
@@ -450,7 +450,7 @@ import altitude.core.service.FaceDetectionService
     left.heldBack shouldBe 0
   }
 
-  test("A selection includes only live still images from the current Library") {
+  test("A selection includes only live still images from the current Library", Focused) {
 
     /**
      * Setup:

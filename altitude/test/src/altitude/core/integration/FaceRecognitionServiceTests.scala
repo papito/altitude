@@ -42,7 +42,7 @@ import altitude.core.service.FaceRecognitionService
 
 @DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
-  test("A recognized Face joins the existing Person") {
+  test("A recognized Face joins the existing Person", Focused) {
 
     /**
      * Setup:
@@ -78,7 +78,7 @@ import altitude.core.service.FaceRecognitionService
     peopleOfSecond.head.numOfFaces should be(2)
   }
 
-  test("Each Library's cosine distance threshold applies only to Faces imported into that Library") {
+  test("Each Library's cosine distance threshold applies only to Faces imported into that Library", Focused) {
 
     /**
      * Setup:
@@ -616,7 +616,7 @@ import altitude.core.service.FaceRecognitionService
       .persistedId shouldBe personNearby.persistedId
   }
 
-  test("An unmatched match-only detection stores neither a Person nor a Face") {
+  test("An unmatched match-only detection stores neither a Person nor a Face", Focused) {
 
     /**
      * Setup:
@@ -635,7 +635,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A Video with one Person yields one enrolled Face with a Frame time within the Video") {
+  test("A Video with one Person yields one enrolled Face with a Frame time within the Video", Focused) {
 
     /**
      * Setup:
@@ -655,7 +655,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).size should be(1)
   }
 
-  test("A Video with two People appearing in succession yields two Faces for two People") {
+  test("A Video with two People appearing in succession yields two Faces for two People", Focused) {
 
     /**
      * Setup:
@@ -678,7 +678,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPeopleForAsset(clip.persistedId).map(_.persistedId).distinct.size should be(2)
   }
 
-  test("The same Person is recognized across two Videos and a photo") {
+  test("The same Person is recognized across two Videos and a photo", Focused) {
 
     /**
      * Setup:
@@ -700,7 +700,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPersonById(people.head.head.persistedId).numOfFaces should be(3)
   }
 
-  test("A person seen in only one Sampled frame does not start a Person") {
+  test("A person seen in only one Sampled frame does not start a Person", Focused) {
 
     /**
      * Setup:
@@ -721,7 +721,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A Person visible in one Sampled frame can still join a known Person as a match-only Face") {
+  test("A Person visible in one Sampled frame can still join a known Person as a match-only Face", Focused) {
 
     /**
      * Setup:
@@ -745,7 +745,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getPersonById(person.persistedId).numOfFaces should be(2)
   }
 
-  test("A Video showing only a blurred Face creates no Person") {
+  test("A Video showing only a blurred Face creates no Person", Focused) {
 
     /**
      * Setup:
@@ -764,7 +764,7 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A Face's checksum is the SHA-256 of its crop as stored") {
+  test("A Face's checksum is the SHA-256 of its crop as stored", Focused) {
 
     /**
      * Setup:
@@ -782,7 +782,7 @@ import altitude.core.service.FaceRecognitionService
     face.checksum shouldBe IntegrationTestUtil.jdkSha256Hex(crop)
   }
 
-  test("Faces rolled back with their asset leave no files behind") {
+  test("Faces rolled back with their asset leave no files behind", Focused) {
 
     /**
      * Setup:

@@ -195,7 +195,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("Successful, failed, duplicate and unsupported Imports leave External folder files untouched") {
+  test("Successful, failed, duplicate and unsupported Imports leave External folder files untouched", Focused) {
 
     /**
      * Setup:
@@ -265,7 +265,7 @@ import altitude.core.util.Util
     contentsOf(dir) shouldBe before
   }
 
-  test("Operations after import read an External asset's original without modifying it") {
+  test("Operations after import read an External asset's original without modifying it", Focused) {
 
     /**
      * Setup:

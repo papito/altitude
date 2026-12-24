@@ -579,7 +579,7 @@ import altitude.core.util.ImageUtil
     pixel(grained, 7, 3).head.toDouble shouldBe expected +- 1.0
   }
 
-  test("Auto-level corrects lines at 2.7° and returns no correction when lines disagree") {
+  test("Auto-level corrects lines at 2.7° and returns no correction when lines disagree", Focused) {
 
     /**
      * Setup:

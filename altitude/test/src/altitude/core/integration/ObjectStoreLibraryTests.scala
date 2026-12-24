@@ -54,7 +54,7 @@ import altitude.core.util.Query
         .toList
     }
 
-  test("A Library created on an Object store leaves its marker there, and one that was not created leaves nothing") {
+  test("A Library created on an Object store leaves its marker there, and one that was not created leaves nothing", Focused) {
 
     /**
      * Setup:
@@ -86,7 +86,7 @@ import altitude.core.util.Query
     refused.errors.keySet shouldBe Set(Api.Field.STORAGE)
   }
 
-  test("The files of an imported, edited and purged asset are on the Object store alone, and then gone") {
+  test("The files of an imported, edited and purged asset are on the Object store alone, and then gone", Focused) {
 
     /**
      * Setup:
@@ -120,7 +120,7 @@ import altitude.core.util.Query
     objects shouldBe empty
   }
 
-  test("A backup does not hold up the deletes of a Library on an Object store, whose files no Backup has") {
+  test("A backup does not hold up the deletes of a Library on an Object store, whose files no Backup has", Focused) {
 
     /**
      * Setup:
@@ -195,7 +195,7 @@ import altitude.core.util.Query
     filesOnDisk should have size 1
   }
 
-  test("An import in an outage of over a minute fails with a storage error, leaves nothing, and can be repeated") {
+  test("An import in an outage of over a minute fails with a storage error, leaves nothing, and can be repeated", Focused) {
 
     /**
      * Setup:
@@ -244,7 +244,7 @@ import altitude.core.util.Query
     objects.toSet shouldBe filesOf(imported)
   }
 
-  test("An import goes on after a short outage, whichever of its files was being stored") {
+  test("An import goes on after a short outage, whichever of its files was being stored", Focused) {
 
     /**
      * Setup:
@@ -274,7 +274,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("An upload that an Object store refuses is tried again only where that may pass by itself") {
+  test("An upload that an Object store refuses is tried again only where that may pass by itself", Focused) {
 
     /**
      * Setup:
@@ -307,7 +307,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("The images of a Face are deleted only once their import has given up") {
+  test("The images of a Face are deleted only once their import has given up", Focused) {
 
     /**
      * Setup:
@@ -344,7 +344,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("The files of an import whose upload failed are looked for once more by a later purge") {
+  test("The files of an import whose upload failed are looked for once more by a later purge", Focused) {
 
     /**
      * Setup:

@@ -1268,7 +1268,7 @@ import altitude.core.models.SettingType
     }
   }
 
-  test("A changed detection threshold is used by the next detection") {
+  test("A changed detection threshold is used by the next detection", Focused) {
 
     /**
      * Setup:
