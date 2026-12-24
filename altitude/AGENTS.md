@@ -145,7 +145,7 @@ make test                 # `make test-js`, then all five bundles at once, about
 make test-js              # the client modules' tests under Node, seconds
 make test-unit            # one bundle; also test-sqlite, test-controllers, test-psql and test-object-store (the last two need Docker)
 make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers, -object-store
-make test-with-slow       # NEVER run it unless the user asks for it
+make test-flaky           # tests tagged `Flaky`, which every other target skips: they do not pass every time or on every system
 make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
 make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
@@ -154,8 +154,7 @@ make guide-figures        # the user guide's animated SVGs → static/images/gui
 - **Run no Scala tests if only the frontend changed** (Twirl templates, CSS, JS, HTML): verify it in the browser. After
   a change to a module that `scripts/test-js/` imports, run `make test-js`.
 - Without Docker, run `test-unit`, `test-sqlite` and `test-controllers` one at a time, and `make test-js`.
-- To focus a test, tag it: `test("my wip test", Focused) { ... }`. To check a `Slow` test you changed, also tag it
-  `Focused` and use the matching focused target.
+- To focus a test, tag it: `test("my wip test", Focused) { ... }`.
 - Use the Makefile targets. They invoke the project's `./mill` and set `ALTITUDE_ENV` where needed. Running
   `./mill altitude.run` directly uses production mode by default.
 - The server links to the compiled stylesheet by its content hash. Use `make watch` to recompile and restart after CSS

@@ -12,7 +12,6 @@ import java.util.concurrent.TimeUnit
 import org.apache.pekko.actor.Cancellable
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -119,8 +118,8 @@ import altitude.core.util.Sha256
     importsOf(archive) should have size 2
   }
 
-  // Slow keeps it out of CI, where it is flaky: the third scan must start within a second of the first, or the file has rested
-  test("A scan measures the settling time from when it first saw the current file version", Slow) {
+  // The third scan must start within a second of the first, or the file has rested
+  test("A scan measures the settling time from when it first saw the current file version", Flaky) {
 
     /**
      * Setup:

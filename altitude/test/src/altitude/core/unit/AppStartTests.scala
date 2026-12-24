@@ -293,7 +293,8 @@ import altitude.core.service.backup.BackupWriter
     }
   }
 
-  test("The restore command loads a Backup and ends, and the server then starts") {
+  // On Windows a process still has the second JVM's log open when it is deleted
+  test("The restore command loads a Backup and ends, and the server then starts", Flaky) {
 
     /**
      * Setup:

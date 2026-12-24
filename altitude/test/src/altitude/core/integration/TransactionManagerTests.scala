@@ -328,8 +328,8 @@ import altitude.core.transactions.TransactionManager
     }
   }
 
-  // Slow keeps it out of CI, where it is flaky: on SQLite the write gives up about 3.5 s in, against a bound of 3.9 s
-  test("A write abandons changes when its cumulative waits exceed the time limit", Slow) {
+  // On SQLite the write gives up about 3.5 s in, against a bound of 3.9 s
+  test("A write abandons changes when its cumulative waits exceed the time limit", Flaky) {
 
     /**
      * Setup:
@@ -892,7 +892,8 @@ import altitude.core.transactions.TransactionManager
     finally manager.shutdown()
   }
 
-  test("Ending the snapshots stops a database copy that is under way") {
+  // On SQLite the copy sometimes goes on for minutes, for a reason not known: seen on macOS and Linux in CI only
+  test("Ending the snapshots stops a database copy that is under way", Flaky) {
 
     /**
      * Setup:

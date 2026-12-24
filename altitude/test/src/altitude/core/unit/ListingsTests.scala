@@ -1,6 +1,7 @@
 package altitude.core.unit
 
 import altitude.test.IntegrationTestUtil.symbolicLink
+import altitude.test.TestFocus
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.Files
@@ -20,7 +21,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
@@ -41,7 +41,7 @@ import altitude.core.util.DaemonThreads
  * What tells whether a file may be in a directory: the listing of that directory, when there is none to be had, and the threads
  * that list directories, which may hang. Each test lists fresh directories of its own.
  */
-@DoNotDiscover class ListingsTests extends AnyFunSuite {
+@DoNotDiscover class ListingsTests extends AnyFunSuite with TestFocus {
   private val C = Const.ExternalFolder
   private val modified = FileTime.fromMillis(1_700_000_000_000L)
   private val (firstScan, secondScan, thirdScan) =
@@ -471,8 +471,8 @@ import altitude.core.util.DaemonThreads
     }
   }
 
-  // Slow keeps it out of CI, where it is flaky: the call that answers must end within the 50 ms limit
-  test("A walk is reported as hanging after a caller times out and until the walk finishes", Slow) {
+  // The call that answers must end within the 50 ms limit
+  test("A walk is reported as hanging after a caller times out and until the walk finishes", Flaky) {
 
     /**
      * Setup:

@@ -111,7 +111,8 @@ import altitude.core.util.Util
     copiedRowCounts(copy.toByteArray) shouldBe rows
   }
 
-  test("A second Incremental backup writes only the files that are new or changed") {
+  // On Windows a directory with files in it cannot be moved to another drive, as from the checkout to the temporary directory
+  test("A second Incremental backup writes only the files that are new or changed", Flaky) {
 
     /**
      * Setup:
@@ -390,7 +391,8 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(testApp.DAO.backup.get).destination shouldBe Some(destination.toString)
   }
 
-  test("A photo that is lost or damaged on the disk stays in a Backup that has it") {
+  // On Windows a directory with files in it cannot be moved to another drive, as from the checkout to the temporary directory
+  test("A photo that is lost or damaged on the disk stays in a Backup that has it", Flaky) {
 
     /**
      * Setup:

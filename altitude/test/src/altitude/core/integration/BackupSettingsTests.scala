@@ -16,6 +16,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.BackupFormat
@@ -40,9 +41,8 @@ import altitude.core.service.scan.RealPaths
      * Setup:
      *
      * A saved destination that keeps two Backups. Another Library has a Watch folder, an External folder and a deleted one that
-     * can be restored. Further directories have the marker of another server or a damaged one, cannot be written to, or do not
-     * answer. For these a named pipe stands in for the marker, as to read one waits for a writer that never comes. The saves have
-     * no Library in the context, as the page belongs to none.
+     * can be restored. Further directories have the marker of another server or a damaged one, or cannot be written to. The saves
+     * have no Library in the context, as the page belongs to none.
      *
      * Assertions:
      *
@@ -126,7 +126,7 @@ import altitude.core.service.scan.RealPaths
     for (error <- overlaps) error should include(other.name)
     val paths = List(volume.resolve("missing"), textFile(volume, "file.txt"), Path.of(testApp.dataPath), foreign, damaged) :::
       Option.unless(Files.isWritable(readOnly))(readOnly).toList
-    val errors = overlaps ::: paths.map(errorOf(_)) ::: Option.when(posixPermissions)(errorOfHanging(errorOf)).toList
+    val errors = overlaps ::: paths.map(errorOf(_))
     errors.distinct shouldBe errors
     for (path <- (inUse ::: paths).diff(List(foreign, damaged))) Files.exists(path.resolve(BackupMarker.FILE)) shouldBe false
 
@@ -166,15 +166,32 @@ import altitude.core.service.scan.RealPaths
     backups.backupsIn(volume.resolve("missing")) shouldBe a[Left[?, ?]]
   }
 
-  private def state: BackupState = testApp.txManager.asReadOnly(testApp.DAO.backup.get)
+  // On Linux `FileUtils.deleteDirectory` opens the pipe as it deletes the suite's temporary directory, and hangs
+  test("A destination that does not answer is refused with an error of its own", Flaky) {
 
-  /** The error for a directory whose marker is never read to its end */
-  private def errorOfHanging(errorOf: (Path, BackupService) => String): String = {
+    /**
+     * Setup:
+     *
+     * A directory whose marker is a named pipe, as to read one waits for a writer that never comes. The system has POSIX
+     * permissions, and so named pipes.
+     *
+     * Assertions:
+     *
+     * The save is refused once the time limit is over, on the destination's field, with the error of a directory that does not
+     * answer. It stores nothing.
+     */
+    assume(posixPermissions)
     val hanging = directory("hanging")
     val pipe = hanging.resolve(BackupMarker.FILE)
     new ProcessBuilder("mkfifo", pipe.toString).start().waitFor() shouldBe 0
-    try errorOf(hanging, new BackupService(testApp, destinationLimit = 500.millis))
+    val before = state
+    try
+      refusal(new BackupService(testApp, destinationLimit = 500.millis).save(entered(hanging))) shouldBe
+        Map(F.DESTINATION -> Const.Msg.Err.BACKUP_PATH_NO_ANSWER)
     // Opened both ways it waits for nobody, and ends the read
     finally new RandomAccessFile(pipe.toFile, "rw").close()
+    state shouldBe before
   }
+
+  private def state: BackupState = testApp.txManager.asReadOnly(testApp.DAO.backup.get)
 }

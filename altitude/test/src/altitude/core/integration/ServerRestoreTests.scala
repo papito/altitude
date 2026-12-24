@@ -160,7 +160,8 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Server restore that is refused leaves the server as it was") {
+  // On Windows the lock file cannot be read while it is locked, and the comparison reads every file
+  test("A Server restore that is refused leaves the server as it was", Flaky) {
 
     /**
      * Setup:

@@ -10,4 +10,10 @@ trait TestFocus {
    * reach the suites a bundle nests.
    */
   object Focused extends Tag("focused")
+
+  /**
+   * Tags a test that does not pass every time or on every system, with a comment that says why. Only `make test-flaky` runs it,
+   * or `make test-focused` if it is tagged [[Focused]] too.
+   */
+  object Flaky extends Tag("flaky")
 }

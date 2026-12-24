@@ -56,15 +56,15 @@ lint:
 	./mill mill.scalalib.scalafmt/
 
 
-# Tests tagged Slow (org.scalatest.tagobjects.Slow) are left out of every target but test-with-slow and the focused ones
-SKIP_SLOW = -l org.scalatest.tags.Slow
+# Tests tagged Flaky (TestFocus.scala) are left out of every target but test-flaky and the focused ones
+SKIP_FLAKY = -l flaky
 
 # The JS tests first: they take a second and fail before the Scala bundles start
 test: test-js test-db
-	ALTITUDE_ENV=test ./mill -j4 altitude.test.testOnly '*SuiteBundle' -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill -j4 altitude.test.testOnly '*SuiteBundle' -- $(SKIP_FLAKY)
 
-test-with-slow: test-js test-db
-	ALTITUDE_ENV=test ./mill -j4 altitude.test.testOnly '*SuiteBundle'
+test-flaky: test-db
+	ALTITUDE_ENV=test ./mill -j4 altitude.test.testOnly '*SuiteBundle' -- -n flaky -oD
 
 test-focused: test-db
 	ALTITUDE_ENV=test ./mill -j4 altitude.test.testOnly '*SuiteBundle' -- -n focused -oD
@@ -85,20 +85,20 @@ test-focused-object-store: test-garage
 	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *ObjectStoreSuiteBundle -- -n focused -oD
 
 test-psql: test-db
-	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *PostgresSuiteBundle --show-output -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *PostgresSuiteBundle --show-output -- $(SKIP_FLAKY)
 
 test-sqlite:
-	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *SqliteSuiteBundle --show-output -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill -j1 altitude.test.testOnly *SqliteSuiteBundle --show-output -- $(SKIP_FLAKY)
 
 test-unit:
-	ALTITUDE_ENV=test ./mill altitude.test.testOnly *UnitSuiteBundle --show-output -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill altitude.test.testOnly *UnitSuiteBundle --show-output -- $(SKIP_FLAKY)
 
 test-controllers:
-	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ControllerSuiteBundle --show-output -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ControllerSuiteBundle --show-output -- $(SKIP_FLAKY)
 
 # Against Garage, unless ALTITUDE_TEST_OBJECT_STORE_* name another Object store (TestObjectStore)
 test-object-store: test-garage
-	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ObjectStoreSuiteBundle --show-output -- $(SKIP_SLOW)
+	ALTITUDE_ENV=test ./mill altitude.test.testOnly *ObjectStoreSuiteBundle --show-output -- $(SKIP_FLAKY)
 
 # The client modules' tests, under Node's built-in runner with no dependencies. Node's own localStorage and sessionStorage
 # are off (a global from Node 25 on), so a module that reads a storage no suite stood in fails here as on any Node
