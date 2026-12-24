@@ -3,10 +3,8 @@ package altitude.core.routes
 import cask.model.Response
 import java.io.IOException
 import java.io.OutputStream
-import java.nio.ByteBuffer
 import java.nio.channels.Channels
 import java.nio.channels.FileChannel
-import java.nio.channels.WritableByteChannel
 import java.nio.charset.StandardCharsets.UTF_8
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -34,34 +32,33 @@ object RangeStreaming:
   private val AttrChars: Set[Char] = (('A' to 'Z') ++ ('a' to 'z') ++ ('0' to '9')).toSet ++ "!#$&+-.^_`|~"
 
   /**
-   * An inline `Content-Disposition` with both RFC 6266 forms: `filename`, printable ASCII with `_` for anything else and for the
-   * `"` and `\` that would end or escape it, and `filename*`, which a browser prefers, as percent-encoded UTF-8. Neither carries
-   * a control character, so no file name can end the header.
+   * A `Content-Disposition`, inline or for a file to save (`asAttachment`), with both RFC 6266 forms: `filename`, printable ASCII
+   * with `_` for anything else and for the `"` and `\` that would end or escape it, and `filename*`, which a browser prefers, as
+   * percent-encoded UTF-8. Neither carries a control character, so no file name can end the header.
    */
-  def contentDisposition(fileName: String): String =
+  def contentDisposition(fileName: String, asAttachment: Boolean = false): String =
     val ascii = fileName.codePoints.toArray.map {
       case c if c < 0x20 || c > 0x7e || c == '"' || c == '\\' => '_'
       case c => c.toChar
     }
     val encoded = fileName.getBytes(UTF_8).map(b => if AttrChars(b.toChar) then b.toChar.toString else f"%%${b & 0xff}%02X")
-    s"""inline; filename="${ascii.mkString}"; filename*=UTF-8''${encoded.mkString}"""
+    s"""${if asAttachment then "attachment" else "inline"}; filename="${ascii.mkString}"; filename*=UTF-8''${encoded.mkString}"""
 
   /** A range position; a run of digits too long for a Long is past the end of any file */
   private def position(digits: String): Long = digits.toLongOption.getOrElse(Long.MaxValue)
 
   /** A failed write, told apart from a failed read of the file: the client closed the connection */
-  private class ClientDisconnectedException(cause: IOException) extends IOException(cause)
+  private[routes] class ClientDisconnectedException(cause: IOException) extends IOException(cause)
 
-  /** The response's channel, where any failure to write is the client's going away */
-  private class ClientChannel(out: OutputStream) extends WritableByteChannel:
-    private val channel = Channels.newChannel(out)
+  /** The response's body, where any failure to write is the client's going away. Closing it leaves the body open. */
+  private[routes] class ClientStream(out: OutputStream) extends OutputStream:
+    override def write(b: Int): Unit = sending(out.write(b))
+    override def write(bytes: Array[Byte], offset: Int, length: Int): Unit = sending(out.write(bytes, offset, length))
+    override def flush(): Unit = sending(out.flush())
 
-    override def write(source: ByteBuffer): Int =
-      try channel.write(source)
+    private def sending(write: => Unit): Unit =
+      try write
       catch case e: IOException => throw ClientDisconnectedException(e)
-
-    override def isOpen: Boolean = channel.isOpen
-    override def close(): Unit = channel.close()
 
   /**
    * A `geny.Writable` over `length` bytes of an open file from `start`, copied channel to channel as it is written, which closes
@@ -74,7 +71,7 @@ object RangeStreaming:
     override def writeBytesTo(out: OutputStream): Unit =
       var position = start
       try
-        val target = ClientChannel(out)
+        val target = Channels.newChannel(ClientStream(out))
         var remaining = length
         while remaining > 0 do
           val transferred = channel.transferTo(position, remaining, target)
@@ -91,18 +88,26 @@ object RangeStreaming:
   // A file's name may hold a line break
   private def printed(name: String): String = Util.printable(name, Const.ScannedDirectory.MAX_PATH_BYTES)
 
-  /** The response with the file open at `channel`, or with what the `Range` header asks of it; it closes the file */
-  def respond(channel: FileChannel, mime: String, fileName: String, rangeHeader: Option[String]): Response.Raw =
+  /**
+   * The response with the file open at `channel`, or with what the `Range` header asks of it; it closes the file. `asAttachment`
+   * is [[contentDisposition]]'s; an attachment offers no byte ranges.
+   */
+  def respond(
+      channel: FileChannel,
+      mime: String,
+      fileName: String,
+      rangeHeader: Option[String],
+      asAttachment: Boolean = false): Response.Raw =
     val size =
       try channel.size()
       catch
         case unreadable: IOException =>
           channel.close()
           throw unreadable
-    val disposition = "Content-Disposition" -> contentDisposition(fileName)
+    val disposition = "Content-Disposition" -> contentDisposition(fileName, asAttachment)
 
     def window(start: Long, length: Long) = Response.Data.WritableData(FileWindow(channel, fileName, start, length, mime))
-    def whole = Response(window(0, size), 200, Seq(ACCEPT_RANGES, disposition))
+    def whole = Response(window(0, size), 200, Option.unless(asAttachment)(ACCEPT_RANGES).toList :+ disposition)
 
     rangeHeader.map(_.trim) match
       case Some(SingleRange(first, last)) if first.nonEmpty || last.nonEmpty =>

@@ -11,8 +11,6 @@
 #watchFolderForm fieldset {
   display: grid;
   row-gap: var(--space-5);
-  min-width: 0;
-  margin: 0;
   padding: var(--space-5) var(--space-6) var(--space-6);
   border: var(--border-hairline) var(--panel-border-color);
   border-radius: var(--radius);

@@ -182,6 +182,7 @@ the steps between have left the colors.
 **Colors are read as sRGB whatever the original's ICC profile says.** OpenCV ignores the profile, so the client decodes
 and uploads with no color space conversion. A wide-gamut photo (Display P3, Adobe RGB) is therefore less saturated in
 its Edit than the browser shows its original. A conversion added to one side breaks the parity, so it goes into both.
+An exported Edit is therefore sRGB and has no profile: with the original's it would not look as the app shows it.
 
 ## The two renderers
 
@@ -269,6 +270,21 @@ which takes the slot for good, and Pekko's handler of a fatal error stops the JV
 `Throwable`. Work of another queue that can run out of memory needs the same.
 
 A test that renders an Edit itself lengthens `EditRenderService.debounce` first, or the queue races it.
+
+### An export's render
+
+An Export renders the last saved Edit anew from the original, at the full edited size (`ExportService.editedFile`), as
+the Display image is a smaller WebP. It is the same `EditRenderer.render`, so every rule of the geometry and the math
+holds for it, and an effect has to look right at full size too.
+
+- It runs on the export's own thread, not on the queue, and stores nothing. Its slots are its own (`renderSlots`), as
+  many as the queue has and shared by all exports, so both together can hold twice `editRenderParallelism` originals in
+  memory. An export with no free slot waits.
+- A JPEG stays a JPEG while every pixel is opaque. Anything else is a PNG, as is a JPEG whose Edit leaves transparent
+  areas.
+- It has the original's EXIF, corrected for the new picture (`ExifCopy`), or none where that cannot be copied. What only
+  the Library holds, such as a shifted date, is written into no file.
+- An Edit that cannot be rendered has the original exported in its place, and the archive says so.
 
 ## Edited images and caching
 

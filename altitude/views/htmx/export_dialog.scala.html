@@ -1,0 +1,100 @@
+@import altitude.core.Api
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.ExportedAsset
+@import altitude.core.routes.ArchiveFormat
+@import altitude.core.util.ExportLayout
+@import altitude.core.util.Util
+
+@* The dialog of an Export: of picked assets, of a search, or of a folder (`isOfFolder`) with all below it. `refusal` says why
+   there is nothing to export, and is then all it has. `scope` is the text that says what to export, which goes back with the
+   form. htmx submits the form to the check. If that passes, js/fragments/export.js starts the download. For an archive it posts
+   the form to its `action`, as the browser itself has to receive the file. For separate files it requests each asset's own URL:
+   where there are few enough, `data-app-export-files` lists them, as after Select all the page knows no IDs. *@
+@(contents: List[ExportedAsset], refusal: Option[String], archiveName: ArchiveFormat => String, isOfFolder: Boolean, scope: String)
+
+@exported = @{ contents.filterNot(_.isUnreadable) }
+@edited = @{ exported.count(_.isEdited) }
+@unreadable = @{ contents.size - exported.size }
+@offersSeparate = @{ exported.size <= Const.Export.MAX_SEPARATE_FILES }
+@startLayout = @{ if (isOfFolder) ExportLayout.Tree else ExportLayout.Files }
+@startsSeparate = @{ !isOfFolder && exported.size == 1 }
+
+@layoutCard(layout: ExportLayout, title: String, description: String) = {
+            <label class="choice-card">
+                <input type="radio" name="@{ Api.Field.Export.LAYOUT }" value="@{ layout.apiValue }"@if(layout == startLayout) { checked}>
+                <span class="name">@title</span>
+                <span class="description">@description</span>
+            </label>
+}
+
+@archiveChoice(archive: ArchiveFormat, title: String) = {
+            <label><input type="radio" name="@{ Api.Field.Export.FORMAT }" value="@{ archive.apiValue }" data-app-archive-name="@archiveName(archive)"@if(archive == ArchiveFormat.Zip && !startsSeparate) { checked}> @title</label>
+}
+
+@* Why separate files are unavailable, shown while the card of `layout` is chosen (js/fragments/export.js) *@
+@noSeparateFiles(layout: ExportLayout)(reason: Html) = {
+            <p class="reason" data-app-export-reason="@{ layout.apiValue }"@if(layout != startLayout) { hidden}>@reason</p>
+}
+
+<form action="@{ Urls.Export.archive() }"
+      method="post"
+      id="exportAssets"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@{ Const.UI.EXPORT_DIALOG_TITLE }"
+      data-app-dialog-kind="export"
+      @if(contents.isEmpty && !isOfFolder) {data-app-dialog-search-again="true"}
+      @if(refusal.isEmpty && offersSeparate) {data-app-export-files="@{ ujson.write(exported.map(asset => Urls.Export.file(asset.assetId))) }"}
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@{ Urls.Export.check() }"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button"
+      hx-json-enc>
+    <div class="dialog-body">
+        @for(why <- refusal) {
+        <p class="summary">@why</p>
+        }
+        @if(refusal.isEmpty) {
+        <input type="hidden" name="@{ Api.Field.Export.SCOPE }" value="@scope">
+        <p class="summary"><strong>@{ Util.counted(exported.size, "asset") }</strong>, @{ Util.humanReadableByteCount(exported.map(_.sizeBytes).sum) }</p>
+        @if(edited > 0 || unreadable > 0) {
+        <div class="notes">
+            @if(edited > 0) {
+            <p>@{ Util.counted(edited, "edited photo will include its edits", "edited photos will include their edits") }.</p>
+            }
+            @if(unreadable > 0) {
+            <p class="unreadable">@{ Util.counted(unreadable, "asset") } can’t be read right now and will be left out.</p>
+            }
+        </div>
+        }
+        <fieldset>
+            <legend>What to export</legend>
+            <div class="choice-cards">
+            @layoutCard(ExportLayout.Files, "Export files", "All files together, without folders")
+            @layoutCard(ExportLayout.Tree, "Export tree", "Files in their Library folders")
+            </div>
+        </fieldset>
+        <fieldset aria-describedby="exportNoSeparateFiles">
+            <legend>Download as</legend>
+            <div class="toggle-group">
+            <label><input type="radio" name="@{ Api.Field.Export.FORMAT }" value="@{ ArchiveFormat.SEPARATE_FILES }" data-app-export-separate@if(startsSeparate) { checked}@if(isOfFolder || !offersSeparate) { disabled}> Separate files</label>
+            @archiveChoice(ArchiveFormat.Zip, "Zip")
+            @archiveChoice(ArchiveFormat.Tar, "Tar")
+            </div>
+            <div id="exportNoSeparateFiles" role="status">
+            @noSeparateFiles(ExportLayout.Tree) {Export tree needs zip or tar.}
+            @if(!offersSeparate) {
+            @noSeparateFiles(ExportLayout.Files) {Separate files are limited to @{ Const.Export.MAX_SEPARATE_FILES } assets.}
+            }
+            </div>
+        </fieldset>
+        <p class="saves-as" data-app-export-saves-as@if(startsSeparate) { hidden}>Saves as <output>@archiveName(ArchiveFormat.Zip)</output></p>
+        }
+    </div>
+    @if(refusal.isEmpty) {
+    @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Download</button>}
+    }
+</form>

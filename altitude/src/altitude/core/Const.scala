@@ -68,8 +68,14 @@ object Const:
     val DISPLAY_LONG_EDGE = 3840
     // WebP quality on the encoder's 0–100 scale.
     val DISPLAY_WEBP_QUALITY = 90
+    // JPEG quality, on the encoder's 0–100 scale, of an edited photo in an Export
+    val EXPORT_JPEG_QUALITY = 95
     // An Edit's render is queued this long after its last save; each save restarts the wait
     val RENDER_DEBOUNCE_MS = 1500
+
+  object Export:
+    // The most assets an Export downloads as separate files, each a download of its own to the browser
+    val MAX_SEPARATE_FILES = 25
 
   object AssetView:
     val PREVIEW_BOX_PIXELS = 200
@@ -426,6 +432,10 @@ object Const:
       // the assets picked among its results are acted on
       val WHOLE_SEARCH_DESCRIBED = "Select individual Describe search results."
       val SHIFTED_OUT_OF_YEARS = "The shift would move a date outside the years 1 to 9999."
+      // An export with nothing in it, of assets that are gone by then or whose originals the last scan could not read
+      val NOTHING_TO_EXPORT = "There is nothing to export."
+      val EXPORT_UNREADABLE_ONE = "This asset can’t be read right now."
+      val EXPORT_UNREADABLE = "None of these assets can be read right now."
       // A purge of a whole search that would take other assets than its confirmation counted
       val PURGE_CHANGED = "The results have changed. Nothing was deleted. Search again before purging."
       // A file under a folder name the folder rule refuses, with the rule's own words
@@ -602,6 +612,7 @@ object Const:
     val REMOVE_FROM_LOCATION_DIALOG_TITLE = "Remove from location"
     val SORT_ASSETS_DIALOG_TITLE = "Move out of Triage"
     val SHIFT_DATE_DIALOG_TITLE = "Shift created date"
+    val EXPORT_DIALOG_TITLE = "Export"
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"

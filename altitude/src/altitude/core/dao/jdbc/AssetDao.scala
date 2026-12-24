@@ -9,6 +9,7 @@ import altitude.core.{ Const => C }
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao.ContentHolder
+import altitude.core.dao.AssetDao.Exportable
 import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
@@ -662,6 +663,38 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       rec => sizes += rec(FieldConst.ID).toString -> getLongField(rec(FieldConst.Asset.SIZE_BYTES)).get
     }: Unit
     sizes.result()
+
+  override def getExportable(assetIds: Set[String], withTriaged: Boolean): List[Exportable] =
+    if assetIds.isEmpty then return List.empty
+
+    val A = FieldConst.Asset
+    val T = FieldConst.AssetType
+    val (picked, pickedValues) = among(assetIds)
+    val selection = if withTriaged then picked else s"$picked AND ${A.IS_TRIAGED} = FALSE"
+    val (condition, values) = changeable((selection, pickedValues), isRecycled = Some(false), triagedOnly = false)
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${A.FILENAME}, ${A.FOLDER_ID}, ${A.EXTERNAL_FOLDER_ID}, ${T.MEDIA_TYPE}, ${T.MEDIA_SUBTYPE},
+             ${T.MIME_TYPE}, ${A.SIZE_BYTES}, ${A.EDIT_REV}
+        FROM asset
+       WHERE $condition
+    ORDER BY ${A.FILENAME_SORT}, ${FieldConst.ID}
+    """
+    collectBySqlQuery(sql, values) {
+      rec =>
+        Some(
+          Exportable(
+            assetId = rec(FieldConst.ID).toString,
+            fileName = rec(A.FILENAME).toString,
+            folderId = Option(rec(A.FOLDER_ID)).map(_.toString),
+            externalFolderId = Option(rec(A.EXTERNAL_FOLDER_ID)).map(_.toString),
+            assetType = AssetType(
+              mediaType = rec(T.MEDIA_TYPE).toString,
+              mediaSubtype = rec(T.MEDIA_SUBTYPE).toString,
+              mime = rec(T.MIME_TYPE).toString),
+            sizeBytes = getLongField(rec(A.SIZE_BYTES)).get,
+            isEdited = getIntField(rec(A.EDIT_REV)) > 0
+          ))
+    }.kept
 
   // By `asset_01`
   override def getContentHolders(checksums: Set[String]): List[ContentHolder] =

@@ -285,7 +285,8 @@ the extractor holds as a date needs that too.
 ## Serving
 
 One route serves every asset's original and Preview, the Display image and the Faces' crops (`ContentViewController`). An
-original is streamed by `RangeStreaming` from the file as it was opened, never read into the heap.
+original is streamed by `RangeStreaming` from the file as it was opened, never read into the heap. The downloads of an
+Export have routes of their own (`ExportController`), and no cache keeps them.
 
 | What | `Cache-Control` | Why |
 |---|---|---|

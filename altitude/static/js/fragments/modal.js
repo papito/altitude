@@ -17,6 +17,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
 import { hydrateAddToAlbumFragment } from "./add-to-album.js"
 import { hydrateAddToLocationFragment } from "./add-to-location.js"
 import { registerDialogKind } from "./dialog-operations.js"
+import { hydrateExportFragment } from "./export.js"
 import { parseFragmentDetail } from "./helpers.js"
 import { dialogSubject } from "./dialog-subject.js"
 import { hydrateMoveToFolderFragment } from "./move-to-folder.js"
@@ -60,6 +61,8 @@ export function hydrateModalFragment({ fragmentEl }) {
         hydrateMoveToFolderFragment({ fragmentEl })
     } else if (fragmentEl.dataset.appDialogKind === "shift-date") {
         hydrateShiftDateFragment({ fragmentEl })
+    } else if (fragmentEl.dataset.appDialogKind === "export") {
+        hydrateExportFragment({ fragmentEl, openId })
     } else if (fragmentEl.dataset.appDialogKind === "batch-confirm") {
         // The server wrote what the op is and where it goes; the page adds what it is of
         fragmentEl.dataset.appSuccessDetail = JSON.stringify({

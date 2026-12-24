@@ -216,24 +216,43 @@ object ImageUtil:
 
   def encodePreview(box: Mat): Array[Byte] = encodeWebp(box, Const.AssetView.PREVIEW_WEBP_QUALITY)
 
-  /** Lossless; the encoder's native buffer is released whatever happens */
-  def encodePng(image: Mat): Array[Byte] =
-    val buffer = new MatOfByte()
-    try
-      if !Imgcodecs.imencode(".png", image, buffer) then throw ImageException("The image cannot be encoded as PNG")
-      buffer.toArray
-    finally buffer.release()
+  /** Drops the alpha plane of a BGRA image, in place, where every pixel is opaque; one with any other pixel stays as it is */
+  def dropOpaqueAlpha(image: Mat): Unit =
+    val alpha = new Mat()
+    val isOpaque =
+      try
+        Core.extractChannel(image, alpha, 3)
+        Core.minMaxLoc(alpha).minVal == 255
+      finally alpha.release()
+    if isOpaque then Imgproc.cvtColor(image, image, Imgproc.COLOR_BGRA2BGR)
+
+  /** Lossy, by `quality` (0 to 100), with the colors at full resolution (4:4:4) */
+  def encodeJpeg(image: Mat, quality: Int): Array[Byte] =
+    encode(
+      image,
+      "jpg",
+      Imgcodecs.IMWRITE_JPEG_QUALITY,
+      quality,
+      Imgcodecs.IMWRITE_JPEG_SAMPLING_FACTOR,
+      Imgcodecs.IMWRITE_JPEG_SAMPLING_FACTOR_444)
+
+  /** Lossless */
+  def encodePng(image: Mat): Array[Byte] = encode(image, "png")
 
   /**
    * Lossy; `quality` (0 to 100) governs the color planes only: libwebp keeps the alpha plane exact, and drops it when every pixel
    * is opaque
    */
-  def encodeWebp(image: Mat, quality: Int): Array[Byte] =
+  def encodeWebp(image: Mat, quality: Int): Array[Byte] = encode(image, "webp", Imgcodecs.IMWRITE_WEBP_QUALITY, quality)
+
+  /** `params` are pairs of an `IMWRITE_` flag and its value; the native buffers are released whatever happens */
+  private def encode(image: Mat, extension: String, params: Int*): Array[Byte] =
     val buffer = new MatOfByte()
-    val params = new MatOfInt(Imgcodecs.IMWRITE_WEBP_QUALITY, quality)
+    val nativeParams = new MatOfInt(params*)
     try
-      if !Imgcodecs.imencode(".webp", image, buffer, params) then throw ImageException("The image cannot be encoded as WebP")
+      if !Imgcodecs.imencode(s".$extension", image, buffer, nativeParams) then
+        throw ImageException(s"The image cannot be encoded as $extension")
       buffer.toArray
     finally
       buffer.release()
-      params.release()
+      nativeParams.release()

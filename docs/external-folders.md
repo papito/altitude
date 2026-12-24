@@ -142,6 +142,9 @@ with a path of its own.
 - **It may have another content than the asset was made from**, from when the file is rewritten until the asset is
   refreshed. `isOfItsOriginal` says so as far as the scans know. Ask it after the read, so that the answer is about what
   was read. What the browser may keep meanwhile is under **Serving** (`docs/import.md`).
+- **An Export takes External assets as any other**, and each file as it is when its turn comes. One that is away is left
+  out. One that was rewritten is exported as it is now and, until the asset is refreshed, without its Edit, which was
+  made on the old content (**An export only reads**, `docs/library-operations.md`).
 - `isOriginalUnavailable` asks the disk whether it is there now, within a time limit and for one asset. For a page of
   assets ask `ExternalFolderService.unreadable`, one statement over what the last scan left.
 - An original that is not there is no fault of an External asset (`ORIGINAL_UNAVAILABLE`, where any other is

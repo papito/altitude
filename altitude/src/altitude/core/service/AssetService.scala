@@ -365,6 +365,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
   def isOfItsOriginal(asset: Asset): Boolean =
     !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
 
+  /** The bytes of the original, read by [[readOriginal]], or none where they may not be what the asset was made from */
+  def bytesOfItsOriginal(asset: Asset): Option[Array[Byte]] =
+    val original = readOriginal(asset)(_.readAllBytes())
+    // Asked once it has been read, so that a file which changed under the read is not taken for the asset's
+    Option.when(isOfItsOriginal(asset))(original)
+
   def getPreview(assetId: String): MimedPreviewData =
     app.service.fileStore.getPreviewById(assetId)
 

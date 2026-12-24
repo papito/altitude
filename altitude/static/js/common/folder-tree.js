@@ -7,7 +7,6 @@ import { buildAssetCountEl, setAssetCount, shapeOf } from "./asset-count.js"
 import {
     buildContextMenuCtrl,
     buildModalTriggerCtrl,
-    buildNoMenuCell,
 } from "./context-menu-markup.js"
 import { createExternalFollower } from "./external-follower.js"
 import { isPaused, isScanning, markExternalRow } from "./external-row.js"
@@ -18,6 +17,7 @@ import { isUnauthorized } from "./session.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { markTriagedRow } from "./triaged-row.js"
 import { applyViewedFolderScope } from "./viewed-folder-scope.js"
+import { postForBatchOpDialog } from "../assets/batch-op-dialog.js"
 import { searchOnceFilled } from "../search-results/empty-results.js"
 import { showFolderPaths } from "../search-results/folder-paths.js"
 import { openSearchPanel } from "../search-results/search-panel.js"
@@ -183,7 +183,7 @@ function _keepingScroll(render) {
     }
 }
 
-// Refresh a stale empty count so Search here becomes available when the results contain assets.
+// Refresh a stale empty count so Search here and Export become available when the results contain assets.
 export async function recountIfEmpty(repoId, folderId) {
     // An in-flight reload may already update the count.
     await _latestReload
@@ -243,8 +243,9 @@ function _patchAssetCounts(folder) {
     const folderEl = document.getElementById(`folder-${folder.id}`)
     if (!folderEl) return false
 
+    folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
+    // The root's row shows no count
     if (!folder.isRoot) {
-        folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
         setAssetCount(
             document.getElementById(`folder-count-${folder.id}`),
             folder.numOfAssets,
@@ -327,6 +328,7 @@ function _renderRootNode(folder, repoId) {
     folderEl.classList.add("folder", "root")
     folderEl.id = `folder-${folder.id}`
     folderEl.setAttribute(Const.attributes.numOfChildren, folder.numOfChildren)
+    folderEl.setAttribute(Const.attributes.numOfAssets, folder.numOfAssets)
     folderEl.setAttribute(Const.attributes.folderId, folder.id)
     // No parent attribute: the model walks parents until there is none
     folderEl.setAttribute(Const.attributes.isRoot, "true")
@@ -506,15 +508,20 @@ function _makeSearchTrigger(el, folderId) {
 
 // Keep the trigger ID stable because folder dialogs return focus to it.
 function _buildMenuCtrl(folder, repoId, folderName) {
-    const searchHere = folder.isRoot
-        ? []
-        : [
-              {
-                  label: "Search here",
-                  run: () => openSearchPanel({ folderId: folder.id }),
-                  isDisabled: () => _isEmpty(folder.id),
-              },
-          ]
+    const searchHere = {
+        label: "Search here",
+        run: () => openSearchPanel({ folderId: folder.id }),
+        isDisabled: () => _isEmpty(folder.id),
+    }
+    const exportAll = {
+        label: "Export",
+        run: () => _requestExport(folder.id),
+        // The root's count leaves out the triaged assets that are in no folder, which its Export takes
+        isDisabled: () =>
+            _isEmpty(folder.id) &&
+            !(folder.isRoot && context.triagedVals().triaged),
+    }
+    const viewerActions = folder.isRoot ? [exportAll] : [searchHere, exportAll]
     const folderActions = folder.externalFolderId
         ? _externalFolderActions(folder, repoId)
         : [
@@ -528,15 +535,7 @@ function _buildMenuCtrl(folder, repoId, folderName) {
               ),
               ..._libraryHistoryAction(folder, repoId),
           ]
-    const separator =
-        searchHere.length > 0 && folderActions.length > 0
-            ? [{ separator: true }]
-            : []
-    const actions = [...searchHere, ...separator, ...folderActions]
-
-    if (actions.length === 0) {
-        return buildNoMenuCell()
-    }
+    const separator = folderActions.length > 0 ? [{ separator: true }] : []
 
     return buildContextMenuCtrl({
         triggerId: `folderMenuCtrl-${folder.id}`,
@@ -544,13 +543,24 @@ function _buildMenuCtrl(folder, repoId, folderName) {
         ariaLabel: `Actions for folder ${folderName}`,
         entityAttr: Const.attributes.folderId,
         entityId: folder.id,
-        actions,
+        actions: [...viewerActions, ...separator, ...folderActions],
     })
 }
 
 // An open menu can outlive the tree that supplied its count.
 function _isEmpty(folderId) {
     return Folder.find(folderId)?.isEmpty() ?? false
+}
+
+/** Unlike the Selection's Export dialog, this one stays open when the results change: it does not depend on them. */
+function _requestExport(folderId) {
+    closeOpenContextMenu({ reason: "option picked", returnFocus: true })
+    postForBatchOpDialog(Const.batchOps.export, {
+        folderId,
+        fromFolder: "true",
+        ...context.viewVals(),
+        ...context.triagedVals(),
+    })
 }
 
 function _folderActions(folder) {

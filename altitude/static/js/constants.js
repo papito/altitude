@@ -42,6 +42,8 @@ export const Const = {
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
         // The Tools menu's Shift Created Date
         batchShiftDateRequested: "BATCH_SHIFT_DATE_REQUESTED_EVENT",
+        // The Tools menu's Export
+        batchExportRequested: "BATCH_EXPORT_REQUESTED_EVENT",
         // "Select all" beside the results' total, or Ctrl/Cmd+A, whose event says in `detail.repeat` that the key is held. The
         // listener cancels it where the page takes it, and `global.js` then keeps the key from the browser
         selectAllRequested: "SELECT_ALL_REQUESTED_EVENT",
@@ -442,6 +444,7 @@ export const Const = {
         addToLocation: "addToLocation",
         sort: "sort",
         shiftDate: "shiftDate",
+        export: "export",
     },
 
     http: {

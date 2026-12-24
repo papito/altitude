@@ -84,6 +84,7 @@ export function registerAssetListeners(app) {
         [Const.events.batchAssetsPurged, Const.batchOps.purge],
         [Const.events.batchAssetsRestored, Const.batchOps.restore],
         [Const.events.batchShiftDateRequested, Const.batchOps.shiftDate],
+        [Const.events.batchExportRequested, Const.batchOps.export],
     ]) {
         document.body.addEventListener(event, () => {
             startBatchOp({

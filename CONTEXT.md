@@ -372,11 +372,12 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
-Add to location, Remove from location and Date shift; in Triage, Sort and Curate
-Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
+Add to location, Remove from location, Date shift and Export; in Triage, Sort and
+Curate Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
-own, are confirmed. A Move or a Move to Trash leaves the Selection's External assets
+own, are confirmed, though another may open a dialog to choose its target,
+amount or format. A Move or a Move to Trash leaves the Selection's External assets
 as they are, and says how many.
 _Avoid_: Bulk action, Mass action, Batch alone.
 
@@ -401,6 +402,17 @@ example to correct a camera's wrong clock. In the Tools menu it is Shift Created
 Date. It changes only the Library, never an original file, and leaves an asset
 with no Date Taken as it is. An External asset keeps its shifted date when its file is rewritten.
 _Avoid_: Date change, Time adjustment.
+
+**Export**:
+A copy of assets downloaded to the user's computer: the Selection, or a folder
+with every folder below it, the root folder's being the whole Library. A
+folder's takes triaged assets only where the page lists them, and in Triage no
+others. It is of Export files, all together, or an Export tree, which mirrors
+the Library's folders, with the assets of the root folder in one named "root".
+An edited asset is exported with its Edit, any other as its original. It
+changes nothing in the Library, needs no Permission, and takes nothing from the
+Trash.
+_Avoid_: Backup, Save, Download alone (the dialog's button).
 
 **Recent destination**:
 A folder assets were last moved into from this browser, listed in the dialog
@@ -526,14 +538,14 @@ There can be several; the last active one cannot be removed.
 _Avoid_: Owner, Superuser, Root.
 
 **Guest**:
-The account type that can only look at the Libraries shared with it. It never
-holds a Permission.
+The account type that can only look at the Libraries shared with it, and export
+what Browse shows it of them. It never holds a Permission.
 _Avoid_: Client, Viewer, Read-only user.
 
 **Permission**:
 One thing a User may do in one Library, granted per account and per Library:
 Import, Curate own, Curate all, Organize, Edit metadata, Create Users, Create
-Guests, Trash, Purge, Edit images. Looking needs none. Creating Libraries is
+Guests, Trash, Purge, Edit images. Looking and exporting need none. Creating Libraries is
 allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 

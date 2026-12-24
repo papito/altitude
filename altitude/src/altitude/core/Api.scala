@@ -185,6 +185,14 @@ object Api:
       val EDITABLE = "editable"
       val REFUSAL = "editRefusal"
 
+    object Export:
+      // "true" where the search is of the folder that `FOLDER_ID` names, from whose menu the export was opened
+      val FROM_FOLDER = "fromFolder"
+      // In the archive's form: what the dialog's request named, picked assets or a search, as the same JSON object
+      val SCOPE = "scope"
+      val LAYOUT = "layout"
+      val FORMAT = "format"
+
     object Folder:
       val FOLDER = "folder"
       val FOLDERS = "folders"

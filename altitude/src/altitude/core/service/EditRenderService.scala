@@ -359,10 +359,7 @@ class EditRenderService(app: Altitude):
 
   /** The bytes of the original that the asset was made from, or what the render makes without them */
   private def originalFor(asset: Asset): Either[Made, Array[Byte]] =
-    try
-      val original = app.service.asset.readOriginal(asset)(_.readAllBytes())
-      // Asked once it has been read, so that a file which changed under the read is not taken for the asset's
-      Either.cond(app.service.asset.isOfItsOriginal(asset), original, Made.AwaitsOriginal)
+    try app.service.asset.bytesOfItsOriginal(asset).toRight(Made.AwaitsOriginal)
     catch
       // The file, the drive that has it, or the leave to read it may be back
       case _: IllegalOperationException | _: IOException if asset.isExternal => Left(Made.AwaitsOriginal)
