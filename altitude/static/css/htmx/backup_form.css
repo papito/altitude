@@ -2,6 +2,10 @@
   font-family: var(--font-nav);
 }
 
+#backupForm .notice {
+  max-width: var(--settings-help-max-width);
+}
+
 #backupForm .formats {
   grid-template-columns: 1fr;
   max-width: var(--settings-wide-field-width);

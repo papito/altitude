@@ -10,10 +10,6 @@
   row-gap: var(--control-vertical-space);
 }
 
-#backup .notice {
-  max-width: var(--settings-help-max-width);
-}
-
 #backup .empty {
   margin: 0;
   color: var(--theme-neutral-3);
