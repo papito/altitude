@@ -60,9 +60,10 @@ _Avoid_: Models folder, Model cache, Data directory.
 
 **Backup**:
 A copy of the whole server as it was at one moment: every account, Library and
-Setting, and every file of the Libraries kept on This server. It never holds the
-files of Libraries on Object stores, the originals of External assets or the
-model files. It is an Incremental backup or an Archive backup.
+Setting, and every file of the Libraries kept on This server. An Admin can leave
+out each Preview that can be made again from an original in the Backup. A Backup
+never holds the files of Libraries on Object stores, the originals of External
+assets or the model files. It is an Incremental backup or an Archive backup.
 _Avoid_: Snapshot, Export, Dump, Library backup (it is never of one Library).
 
 **Incremental backup**:
@@ -73,6 +74,17 @@ _Avoid_: Partial backup, Differential backup (it restores the whole server).
 **Archive backup**:
 A Backup that is one file holding everything, and needs no other Backup.
 _Avoid_: Full backup (every Backup is one), Zip, Export.
+
+**Database copy**:
+The part of a Backup that holds the whole database: every account, Library and
+Setting, and all that the Libraries know of their assets. It is in the form of
+the server's own database engine.
+_Avoid_: Metadata (what users add to assets), Dump, Export.
+
+**JSON copy**:
+The same data as the Database copy, in JSON. An Admin can include it in a Backup,
+for scripts to read and for a Server restore into the other database engine.
+_Avoid_: Metadata, Dump, Export.
 
 **Server restore**:
 Loading a Backup into an empty server, before that server starts.
