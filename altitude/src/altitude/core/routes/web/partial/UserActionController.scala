@@ -22,7 +22,6 @@ import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.web.SessionController
-import altitude.core.service.RepositoryService
 import altitude.core.service.UserService
 import altitude.core.util.SortKey
 import altitude.core.util.Util
@@ -103,8 +102,7 @@ object UserActionController:
                 "users" -> row.users,
                 "guests" -> row.guests,
                 "permissions" -> names(row.permissions))
-          }),
-          "maxLibraries" -> RepositoryService.MAX_GRANTS_PER_ACCOUNT
+          })
         ))
 
   object AccountForm:

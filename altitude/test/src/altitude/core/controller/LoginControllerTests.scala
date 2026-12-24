@@ -5,14 +5,13 @@ import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.include
 import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ be, contain, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ contain, should, shouldBe }
 
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.App
 import altitude.core.Const as C
 import altitude.core.models.Permission
-import altitude.core.models.Permissions
 import altitude.core.models.User
 import altitude.core.routes.decorators
 import altitude.core.routes.web.SessionController

@@ -4,11 +4,10 @@ import altitude.test.TestAltitudeApp
 import altitude.test.TestContext
 import java.time.Instant
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, empty, have, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ empty, have, include, not, should, shouldBe }
 
 import altitude.core.Altitude
 import altitude.core.Const as C
-import altitude.core.IllegalOperationException
 import altitude.core.models.AccountSession
 import altitude.core.models.Login
 import altitude.core.models.Permission
@@ -17,7 +16,6 @@ import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.AccountChanges
-import altitude.core.service.RepositoryService
 import altitude.core.service.UserService
 import altitude.core.util.Sha256
 import altitude.core.util.Util
@@ -285,58 +283,5 @@ import altitude.core.util.Util
     val changed = token.updated(0, if (token.head == 'A') 'B' else 'A')
 
     for (refused <- List(changed, Sha256.hex(token.getBytes("UTF-8")), "")) users.checkToken(refused) shouldBe None
-  }
-
-  test("The grant limit blocks new grants with an error and allows updates to existing grants") {
-
-    /**
-     * Setup:
-     *
-     * A User granted Import in as many Libraries as the bound allows, and one Library more.
-     *
-     * Assertions:
-     *
-     * A grant in the extra Library fails with `IllegalOperationException`, naming the bound, and writes nothing. A grant set
-     * again in a Library the User holds one in replaces its Permissions.
-     */
-    val user = testContext.persistUser()
-    val libraries = List.fill(RepositoryService.MAX_GRANTS_PER_ACCOUNT)(addLibrary())
-    for (library <- libraries) testContext.grant(user, library, Permissions.of(Permission.Import))
-    val extra = addLibrary()
-
-    val refused = intercept[IllegalOperationException](testContext.grant(user, extra))
-    refused.getMessage shouldBe C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
-    testContext.grantOf(user, extra.persistedId) shouldBe None
-
-    testContext.grant(user, libraries.head)
-    testContext.grantOf(user, libraries.head.persistedId) shouldBe Some(Permissions.all)
-  }
-
-  test("Concurrent grants cannot exceed the account's grant limit") {
-
-    /**
-     * Setup:
-     *
-     * A User granted access to one Library fewer than the bound allows, and two more Libraries, granted from two transactions at
-     * once: the first holds its transaction open until the second waits for it.
-     *
-     * Assertions:
-     *
-     * The second grant fails with `IllegalOperationException` once the first commits, and the User holds as many grants as the
-     * bound allows. On PostgreSQL the account's row lock decides it: without it, both transactions count one grant fewer than the
-     * bound.
-     */
-    val user = testContext.persistUser()
-    for (_ <- 1 until RepositoryService.MAX_GRANTS_PER_ACCOUNT) testContext.grant(user, addLibrary())
-    val first = addLibrary()
-    val second = addLibrary()
-
-    intercept[IllegalOperationException] {
-      contend(first = testContext.grant(user, first), second = testContext.grant(user, second))
-    }
-
-    testApp.txManager.asReadOnly {
-      query("SELECT repository_id FROM repository_grant WHERE account_id = ?", user.persistedId).size
-    } shouldBe RepositoryService.MAX_GRANTS_PER_ACCOUNT
   }
 }

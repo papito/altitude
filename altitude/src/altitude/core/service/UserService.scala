@@ -591,10 +591,8 @@ class UserService(val app: Altitude) extends BaseService[User]:
           shaped
 
     password.flatMap(validPassword(FieldConst.User.PASSWORD, _)).foreach(errors ++= _.errors)
-    if account.accountType != AccountType.Admin then
-      if shapedGrants.isEmpty then errors += FieldConst.User.GRANTS -> Const.Msg.Err.LIBRARY_REQUIRED
-      else if shapedGrants.size > RepositoryService.MAX_GRANTS_PER_ACCOUNT then
-        errors += FieldConst.User.GRANTS -> Const.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
+    if account.accountType != AccountType.Admin && shapedGrants.isEmpty then
+      errors += FieldConst.User.GRANTS -> Const.Msg.Err.LIBRARY_REQUIRED
     (account, shapedGrants, errors)
 
   /**

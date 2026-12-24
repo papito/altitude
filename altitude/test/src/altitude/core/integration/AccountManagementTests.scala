@@ -22,7 +22,6 @@ import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.AccountChanges
-import altitude.core.service.RepositoryService
 import altitude.core.util.JsonCodec
 import altitude.core.util.Util
 
@@ -129,17 +128,15 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An Admin and a Library; an account with an invalid username, name, email address and password, a User with no Library, and
-     * Users with the maximum number of Libraries and with one more.
+     * An Admin and a Library; an account with an invalid username, name, email address and password, and a User with no Library.
      *
      * Assertions:
      *
-     * The first is refused with an error on each of the four fields; the User with no Library, and the one over the maximum, on
-     * its grants. None is stored.
+     * The first is refused with an error on each of the four fields, and the second on its grants. Neither is stored.
      *
      * Edge cases:
      *
-     * An Admin needs no Library, and a User given exactly the maximum number of Libraries is created with all of them.
+     * An Admin needs no Library.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -153,18 +150,11 @@ import altitude.core.util.Util
     intercept[ValidationException](users.create(admin.persistedId, noLibrary, "password 1", Map.empty))
       .errors(FieldConst.User.GRANTS) shouldBe C.Msg.Err.LIBRARY_REQUIRED
 
-    val tooMany = (0 to RepositoryService.MAX_GRANTS_PER_ACCOUNT).map(_ => BaseDao.genId -> Permissions.none).toMap
-    intercept[ValidationException](users.create(admin.persistedId, model(), "password 1", tooMany))
-      .errors(FieldConst.User.GRANTS) shouldBe C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
-
     testApp.txManager.asReadOnly {
       query("SELECT id FROM account WHERE username = ? OR username = ?", bad.username, noLibrary.username)
     } shouldBe empty
 
     users.create(admin.persistedId, model(AccountType.Admin), "password 1", Map.empty).accountType shouldBe AccountType.Admin
-
-    val atBound = List.fill(RepositoryService.MAX_GRANTS_PER_ACCOUNT)(addLibrary().persistedId -> Permissions.none).toMap
-    grantsOf(users.create(admin.persistedId, model(), "password 1", atBound)) shouldBe atBound
   }
 
   test("A duplicate email address or username produces a field error on create and update") {
@@ -430,9 +420,9 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Once deactivated, the User cannot log in, and it is told that its sessions ended. Once reactivated, it logs in again. Both
-     * changes are recorded. The Admin's own deactivation and deletion each fail with an `IllegalOperationException`, and it stays
-     * active.
+     * Once deactivated, the User cannot log in, and `AccountChanges` tells that its sessions ended. Once reactivated, it logs in
+     * again. Both changes are recorded. The Admin's own deactivation and deletion each fail with an `IllegalOperationException`,
+     * and it stays active.
      *
      * Edge cases:
      *

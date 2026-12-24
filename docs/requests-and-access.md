@@ -32,10 +32,10 @@ Who may do what:
   changes an account, gives access or makes its actor an owner reads the actor under a lock in its own transaction, and
   refuses one that was deactivated, demoted or stripped of the right since the request began. It never trusts the
   account in `RequestContext` for that.
-- **A write that changes an account or its grants tells of it** (`AccountChanges.tell`, in
-  `TransactionManager.afterCommit`), so that its open sockets close. One after which the account must log in again ends
-  its sessions in its own transaction (**Login and sessions**).
-- **Never store, log or send a session's token**, but in its cookie. The database keeps its hash alone.
+- **A write that changes an account or its grants calls `AccountChanges.tell`** in `TransactionManager.afterCommit`, so
+  that the account's open sockets close. A write after which the account must log in again deletes its sessions in the
+  same transaction (**Login and sessions**).
+- **Never store or log a session's token**, and send it only in its cookie. The database keeps only its hash.
 - **Never reuse or renumber a Permission's bit.** The bitmask is stored; a new one takes the next bit.
 - **Never let an unknown login, a wrong password and a deactivated account be told apart**, by the answer, its status or
   the time it takes.
@@ -83,7 +83,8 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 - `repoContext` sets `RequestContext.repository` from the path's `/r/:repoId/`, so a route scoped to a Library has that
   in its path. An unknown ID, or one that is no UUID, sets none.
 - `requireLogin` sets the account, its Permissions in that Library, its grants and the session's expiry, all read from
-  the database once for the request. It answers a path whose Library was not found, or is not the account's to see, with the same 404.
+  the database once for the request. It answers a path whose Library was not found, or is not the account's to see, with
+  the same 404.
 - Work handed to another thread binds what it reads of it: **Thread handoffs** (`docs/concurrency.md`). The log context
   stays behind, so what runs there logs no request ID and no user.
 
@@ -197,8 +198,7 @@ alone, until the server links to it.
 
 An Admin reaches every Library by its type and holds every Permission, with no grant. A User or a Guest reaches the
 Libraries it holds a `repository_grant` in: a User's carries its Permissions there, a Guest's carries none. Grants are
-written only through `RepositoryService.setGrant` and `replaceGrants`, which hold those rules and the bound on their
-number.
+written only through `RepositoryService.setGrant` and `replaceGrants`, which hold those rules.
 
 An account's email address and its username are each unique by name key (`account_01`, `account_02`; **Names**,
 `docs/organizing.md`), the column a login compares.
@@ -274,17 +274,17 @@ A template offers an action only where the account may take it, by the same valu
 
 ### Login and sessions
 
-A session is a row of `account_session`: its account, its expiry, 7 days on, and the SHA-256 of its token. The token is 32
-random bytes that only the browser's cookie holds, or a client that sends it as a Bearer header. `UserService.startSession`
-begins a session, and `checkToken` is the one place a token is read.
+A session is a row of `account_session`: its account, its expiry, 7 days on, and the SHA-256 of its token. The token is
+32 random bytes, which only the client holds: a browser in its cookie, any other client to send as a Bearer header.
+`UserService.startSession` begins a session, and `checkToken` is the one place a token is read.
 
 - **Each request reads its session, account and grants from the database**, three lookups by key in one transaction, with
   no cache. So a logout, a change of the account and a change of its grants hold from the next request on, and a restart
   logs nobody out.
 - A logout deletes the token's row alone. A password change and a deactivation delete every row of the account, so a
   copied token does not outlive them and a reactivated account logs in again.
-- A login holds the account's row lock as it stores its session, as the writes that end sessions do. So none is begun on
-  a password that has changed.
+- A login stores its session under the account's row lock, which the writes that end sessions take too. So no session
+  begins on a password that has just changed.
 - An account's expired sessions are deleted as its next one begins. Until then they are refused by their expiry.
 - `AccountChanges` tells the open sockets of the account, which outlive the request that read its login:
 
@@ -322,9 +322,7 @@ The owner of a Watch folder or an External folder must be an active Admin (**Sta
 ### New-Library grants
 
 `RepositoryService.addRepository` gives access to the Library it adds in the same transaction: to each non-Admin account
-whose new-Library switch is on, the Permissions it names, and to a creator who is no Admin, every Permission. An account
-at its bound of grants is skipped with a WARN, but the creator's refusal fails the whole add, so that no Library is left
-that its creator cannot open.
+whose new-Library switch is on, the Permissions it names, and to a creator who is no Admin, every Permission.
 
 ### Audit log
 
