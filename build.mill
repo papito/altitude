@@ -14,7 +14,7 @@ import scala.jdk.CollectionConverters._
 object altitude extends ScalaModule with ScalafixModule with PublishModule with mill.twirllib.TwirlModule {
   def scalaVersion = "3.6.3"
 
-  private val _twirlVersion = "1.6.8"
+  private val _twirlVersion = "2.0.9"
   def twirlVersion: T[String] = _twirlVersion
 
   private val caskVersion = "0.9.7"
@@ -97,7 +97,7 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
     mvn"ch.qos.logback:logback-classic:$logbackVersion",
 
     mvn"com.typesafe:config:1.4.3",
-    mvn"com.typesafe.play::twirl-api:${_twirlVersion}",
+    mvn"org.playframework.twirl::twirl-api:${_twirlVersion}",
 
     mvn"commons-io:commons-io:2.18.0",
     mvn"commons-codec:commons-codec:1.17.1",
