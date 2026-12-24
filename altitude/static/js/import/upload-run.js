@@ -1,6 +1,6 @@
 /**
- * One upload of the Import page, from opening its Import to closing it, through the shared axios
- * client (not htmx). Each file is its own request, `CONCURRENCY` at a time. A file that gets no answer
+ * One upload of the Import page, from opening its Import to closing it, through
+ * `http/client.js` (not htmx). Each file is its own request, `CONCURRENCY` at a time. A file that gets no answer
  * or a 5xx is retried `RETRIES` times, then recorded failed on the server, and the rest go on; a 400
  * refuses that file alone. Any other refusal ends the upload, since no later file would fare better:
  * the Import is gone or closed (404, 409), the account may no longer import (401, 403), or the Library's

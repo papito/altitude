@@ -21,7 +21,6 @@
 @* htmx alone is not deferred: run during parsing, it starts on DOMContentLoaded, after every deferred script (its
    extensions) and module has run; deferred, it would start before them *@
 <script src="/static/js/lib/htmx.min.js"></script>
-<script src="/static/js/lib/axios.min.js" defer></script>
 <script type="module" src="/static/js/global.js"></script>
 @* Dev only: the design tweaks panel (the vendored tokentweak, configured by js/design-tweaks.js). The boot script adopts
    the stored tweaks' stylesheet before the first paint, so a page never flashes the untweaked look; its `data-key` is

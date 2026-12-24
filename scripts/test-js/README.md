@@ -24,7 +24,8 @@ They are in `stand-ins.mjs`:
 
 | The module needs | Use |
 |---|---|
-| Alpine, the document or the axios client | `standInForBrowser({ page, http })`: `page` is what the modules find in the document, `http` what the server answers. The document and its body take and dispatch events |
+| Alpine, the document or the HTTP client | `standInForBrowser({ page, http })`: `page` is what the modules find in the document, `http` what the server answers. The document and its body take and dispatch events |
+| The HTTP client itself | A `globalThis.XMLHttpRequest` of the suite's that extends `StandInRequest` (`http-client.test.mjs`) |
 | The browser's storages alone | `standInForStorage()`, which answers what each keeps as a `Map`. Clear both in `beforeEach` |
 | A storage that remembers | `globalThis.localStorage = keepingStorage()` in `beforeEach`. Those of `standInForBrowser` drop what is written |
 | A storage that the browser refuses | `refusingStorage()`, set as late in the test as it allows: from there on every module that reads the storage gets it |

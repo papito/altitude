@@ -18,7 +18,7 @@ import { runSearch } from "./search.js"
 /**
  * The nav's advanced search panel: a native popover holding a server-rendered form, plus the
  * filter count on its button. The panel and the quick search form are `hx-preserve`, so they are
- * bound once and survive a nav reload. The form is fetched with axios rather than htmx so only the
+ * bound once and survive a nav reload. The form is read through `http/client.js` rather than htmx so only the
  * latest opening's answer is shown; the panel is emptied as it closes.
  */
 

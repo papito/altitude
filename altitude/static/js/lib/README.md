@@ -11,7 +11,6 @@ this table whenever a file is replaced. `.prettierignore` excludes this director
 | `json-enc.js`         | htmx 4 community `json-enc`       | commit `9a8186c` (2026-03-04) | https://github.com/bigskysoftware/htmx-4-community-extensions/blob/9a8186c71ac612fd398c2a7a27fb80534c1bd886/src/json-enc/json-enc.js |
 | `alpine.esm.min.js`   | Alpine.js                         | 3.13.10                | https://www.npmjs.com/package/alpinejs                                                                           |
 | `alpine-focus.esm.js` | Alpine.js focus plugin (`x-trap`) | 3.13.10                | `dist/module.esm.js` in https://registry.npmjs.org/@alpinejs/focus/-/focus-3.13.10.tgz (bundles focus-trap 6.9.4 and tabbable 5.3.3, MIT) |
-| `axios.min.js`        | axios                             | 1.14.0                 | https://www.npmjs.com/package/axios                                                                              |
 | `interact.min.js`     | interact.js                       | 1.10.27                | https://www.npmjs.com/package/interactjs                                                                         |
 | `split.es.js`         | Split.js                          | not recorded           | https://www.npmjs.com/package/split.js                                                                           |
 | `leaflet.js`          | Leaflet                           | 1.9.4                  | `dist/leaflet.js` in https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz, byte-identical; its BSD-2 license is `leaflet.LICENSE`. `dist/leaflet.css` of the same tarball is `static/css/leaflet.css`; the marker images it references are not vendored, every pin is an `L.divIcon` |
@@ -91,8 +90,7 @@ time.
    - by some views only: `await import("../lib/<file>.js")` where the view first needs it, so no page
      waits for it and the browser fetches and runs it once.
 3. A plain script (one that defines a global) is loaded by where it is needed:
-   - at startup: a `defer` `<script>` in the templates of the pages that use it (interact.js), or in
-     `views/includes/header_common.scala.html` for every page (axios);
+   - at startup: a `defer` `<script>` in the templates of the pages that use it (interact.js);
    - by some views only: a `load…()` export in `js/common/vendor-loader.js` (Leaflet, supercluster,
      media-chrome, Flatpickr), awaited by the view.
 

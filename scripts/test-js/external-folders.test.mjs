@@ -10,6 +10,7 @@ import {
     EVERY_COUNT,
     notingReloads,
     StandInElement,
+    StandInRequest,
     standInForBrowser,
     turn,
 } from "./stand-ins.mjs"
@@ -30,41 +31,26 @@ let isLoggedOut = false
 let fails = false
 /** Where the window was sent */
 let sentTo = []
-/** What the page does of a failed request (`js/http/client.js`) */
-let onFailure
 
 standInForBrowser({
     page: { createElement: () => new StandInElement() },
-    http: {
-        interceptors: {
-            response: { use: (_onAnswer, fails) => (onFailure = fails) },
-        },
-        get: async (_url, config) => {
-            reads++
-            // As the folders are when it is asked, like the server's one statement
-            const children = folders
-            const isFailed = fails
-            if (holds) await new Promise((resolve) => held.push(resolve))
-            if (isFailed) {
-                return onFailure(
-                    Object.assign(new Error("500"), {
-                        config,
-                        response: { status: 500 },
-                    }),
-                )
-            }
-            if (isLoggedOut) {
-                return onFailure(
-                    Object.assign(new Error("401"), {
-                        config,
-                        response: { status: 401 },
-                    }),
-                )
-            }
-            return { data: { id: "root", children } }
-        },
-    },
 })
+globalThis.XMLHttpRequest = class extends StandInRequest {
+    async send() {
+        reads++
+        // As the folders are when it is asked, like the server's one statement
+        const children = folders
+        const isFailed = fails
+        if (holds) await new Promise((resolve) => held.push(resolve))
+        if (isFailed) {
+            this.answer(500)
+        } else if (isLoggedOut) {
+            this.answer(401)
+        } else {
+            this.answer(200, JSON.stringify({ id: "root", children }))
+        }
+    }
+}
 globalThis.location = {
     pathname: "/r/library",
     search: "?view=triage",
