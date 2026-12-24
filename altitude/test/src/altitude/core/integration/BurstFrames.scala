@@ -73,11 +73,11 @@ object BurstFrames {
           } finally List(shifted, shift).foreach(_.release())
       }
 
-  /** A different picture (`people/meme-ben.jpg`) at the frames' size, so only the hash tells it from a frame */
+  /** A different picture (`people/woman-at-desk.jpg`) at the frames' size, so only the hash tells it from a frame */
   lazy val otherPicture: Array[Byte] =
     withDecoded(base) {
       frameImage =>
-        withDecoded(Files.readAllBytes(IntegrationTestUtil.getImportAsset("people/meme-ben.jpg").path)) {
+        withDecoded(Files.readAllBytes(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg").path)) {
           other =>
             val resized = new Mat()
             try {

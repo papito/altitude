@@ -100,7 +100,7 @@ import altitude.core.util.Query
      * images of the Face, and the server's disk has no file. The original reads back as it was imported. After the purge the
      * Object store has nothing of the Library.
      */
-    val photo = IntegrationTestUtil.getImportAsset("people/bullock.jpg")
+    val photo = IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg")
     val asset = testApp.service.library.addImportAsset(photo)
     val id = asset.persistedId
     val recipe = EditRecipe.Identity.copy(exposure = 0.4)
@@ -132,7 +132,7 @@ import altitude.core.util.Query
      *
      * The images of the Face are gone as soon as it is removed, and all files of the photo while the queue is still held.
      */
-    val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val List(face) = testApp.service.person.getAllAssetFaces(asset.persistedId): @unchecked
 
     testApp.service.purgePipeline.holding {
@@ -463,7 +463,7 @@ import altitude.core.util.Query
 
   /** A staged copy of a photo with one Face */
   private def photo(): AssetWithData =
-    testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
 
   /** Imports the file into the context Library, on another thread */
   private def startImport(dataAsset: AssetWithData): Future[TAssetOrInvalid] = {

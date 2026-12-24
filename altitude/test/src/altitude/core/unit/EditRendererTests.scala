@@ -609,7 +609,7 @@ import altitude.core.util.ImageUtil
       Imgcodecs.imwrite(blank.toString, new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255))) shouldBe true
       EditRenderer.autoStraightenAngle(Files.readAllBytes(file), identity).get should near(2.7, 0.2)
       EditRenderer.autoStraightenAngle(Files.readAllBytes(blank), identity) shouldBe None
-      for (portrait <- List("people/affleck.jpg", "people/bullock.jpg")) withClue(portrait) {
+      for (portrait <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg")) withClue(portrait) {
         val path = java.nio.file.Paths.get(getClass.getResource(s"/import/$portrait").toURI)
         EditRenderer.autoStraightenAngle(Files.readAllBytes(path), identity) shouldBe None
       }

@@ -419,7 +419,7 @@ import altitude.core.util.Sha256
           .during(ServerRestore(server, Backup.allIn(destination).head.path).run())
           .filter(_.level == Level.WARN)
           .map(_.message)
-        warnings.count(_.contains("1")) shouldBe 1
+        warnings.count(_.startsWith("1 original")) shouldBe 1
         val waiting = onDatabaseOf(server)(query("SELECT edit_version, rendered_version FROM asset_edit"))
         waiting should not be empty
         waiting.map(_("rendered_version")).distinct shouldBe List(null)

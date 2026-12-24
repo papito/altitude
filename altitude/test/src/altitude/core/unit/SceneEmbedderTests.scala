@@ -142,14 +142,14 @@ import altitude.core.util.OnnxSceneEmbedder
     /**
      * Setup:
      *
-     * `people/bullock.jpg`, embedded twice.
+     * `people/woman-on-grass.jpg`, embedded twice.
      *
      * Assertions:
      *
      * For each Scene model, the embedding has the model's dimensions and unit norm within 1e-4, so embeddings compare by dot
      * product, and the second pass gives the same vector within float noise.
      */
-    val image = fixture("people/bullock.jpg")
+    val image = fixture("people/woman-on-grass.jpg")
     try
       SceneModel.values.foreach {
         model =>
@@ -281,25 +281,20 @@ import altitude.core.util.OnnxSceneEmbedder
     /**
      * Setup:
      *
-     * `people/bullock.jpg`; a burst-like copy shifted three pixels each way and brightened by 12 levels; a copy flipped upside
-     * down (not mirrored, which SigLIP 2 ranks beside the burst-like copy); the middle third of the photo; and
-     * `people/affleck.jpg`.
+     * `people/woman-on-grass.jpg`; a burst-like copy shifted three pixels each way and brightened by 12 levels; a copy flipped
+     * upside down (not mirrored, which SigLIP 2 ranks beside the burst-like copy); the middle third of the photo; and
+     * `people/woman-in-park.jpg`.
      *
      * Assertions:
      *
      * For each Scene model, the burst-like copy is closer to the original than the flipped copy, the crop and the other photo,
-     * and the other photo is farther than the flipped copy.
-     *
-     * Edge cases:
-     *
-     * By DINOv2 the other photo is also the farthest of all. SigLIP 2 reads what a picture shows and finds another portrait about
-     * as near as a tight crop (0.69 and 0.68).
+     * and the other photo is the farthest of all.
      */
-    val image = fixture("people/bullock.jpg")
+    val image = fixture("people/woman-on-grass.jpg")
     val shifted = shiftedAndBrightened(image)
     val flipped = upsideDown(image)
     val crop = cropped(image)
-    val other = fixture("people/affleck.jpg")
+    val other = fixture("people/woman-in-park.jpg")
     try
       SceneModel.values.foreach {
         model =>
@@ -312,7 +307,7 @@ import altitude.core.util.OnnxSceneEmbedder
           toShifted should be > toCrop
           toShifted should be > toOther
           toOther should be < toFlipped
-          if model == SceneModel.Dinov2 then toOther should be < toCrop
+          toOther should be < toCrop
       }
     finally List(image, shifted, flipped, crop, other).foreach(_.release())
   }
@@ -322,15 +317,15 @@ import altitude.core.util.OnnxSceneEmbedder
     /**
      * Setup:
      *
-     * `people/bullock.jpg` as decoded (BGR), converted to BGRA (as a PNG with alpha decodes), and converted to one gray channel
-     * (as a grayscale file decodes) beside that gray converted back to three equal channels.
+     * `people/woman-on-grass.jpg` as decoded (BGR), converted to BGRA (as a PNG with alpha decodes), and converted to one gray
+     * channel (as a grayscale file decodes) beside that gray converted back to three equal channels.
      *
      * Assertions:
      *
      * For each Scene model, the BGRA image embeds as the BGR one and the one-channel image as its three-channel copy, within
      * float noise.
      */
-    val bgr = fixture("people/bullock.jpg")
+    val bgr = fixture("people/woman-on-grass.jpg")
     val bgra = converted(bgr, Imgproc.COLOR_BGR2BGRA)
     val gray = converted(bgr, Imgproc.COLOR_BGR2GRAY)
     val grayAsBgr = converted(gray, Imgproc.COLOR_GRAY2BGR)

@@ -5,7 +5,9 @@ import altitude.test.TestVideos
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Point
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.tagobjects.Slow
@@ -13,6 +15,7 @@ import org.scalatest.tagobjects.Slow
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
+import altitude.core.service.FaceDetectionService
 import altitude.core.util.ImageUtil.matFromBytes
 
 @DoNotDiscover class FaceDetectionTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -22,13 +25,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The `people/meme-ben.jpg` photo (680x1020) as bytes, detected directly rather than imported.
+     * The `people/woman-at-desk.jpg` photo (1400x934) as bytes, detected directly rather than imported.
      *
      * Assertions:
      *
      * Detection keeps exactly one face.
      */
-    detectedIn("people/meme-ben.jpg") should be(1)
+    detectedIn("people/woman-at-desk.jpg") should be(1)
   }
 
   test("The detector finds a Face in a small image cropped close to it") {
@@ -57,8 +60,8 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The portraits `people/affleck.jpg` (1280x1786), `people/bullock.jpg` (1000x1500) and `people/damon.jpg` (1280x1665),
-     * detected directly rather than imported.
+     * The portraits `people/woman-in-park.jpg` (1400x932), `people/woman-on-grass.jpg` (932x1400) and `people/smiling-man.jpg`
+     * (1400x932), detected directly rather than imported.
      *
      * Assertions:
      *
@@ -68,8 +71,72 @@ import altitude.core.util.ImageUtil.matFromBytes
      *
      * Each image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
      */
-    for (file <- List("people/affleck.jpg", "people/bullock.jpg", "people/damon.jpg")) withClue(s"[$file] ") {
+    for (file <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg", "people/smiling-man.jpg")) withClue(s"[$file] ") {
       detectedIn(file) should be(1)
+    }
+  }
+
+  test("The alignment is the closest fit to all five landmarks of a face") {
+
+    /**
+     * Setup:
+     *
+     * The landmarks of a face turned to the side: the template's, scaled, rotated and moved, with the nose off its place.
+     *
+     * Assertions:
+     *
+     * No nearby transform brings the landmarks closer to the template in total: a small change of the scale, the rotation or the
+     * shift, in either direction, takes them farther from it.
+     */
+    val template = FaceDetectionService.ARCFACE_REF_LANDMARKS_112
+    val landmarks = template.zipWithIndex.map {
+      (point, i) =>
+        val noseShift = if i == 2 then 12.0 else 0.0
+        new Point(900 + 4 * point.x - point.y + 5 * noseShift, 700 + point.x + 4 * point.y)
+    }
+
+    val transform = FaceDetectionService.estimateSimilarityTransform(landmarks, template)
+    val found = List(transform.get(0, 0)(0), transform.get(1, 0)(0), transform.get(0, 2)(0), transform.get(1, 2)(0))
+
+    // The transform's four values are its scale and rotation (a, b) and its shift
+    def distanceToTemplate(values: List[Double]): Double =
+      val List(a, b, shiftX, shiftY) = values: @unchecked
+      landmarks
+        .zip(template)
+        .map {
+          (from, to) =>
+            Math.pow(a * from.x - b * from.y + shiftX - to.x, 2) + Math.pow(b * from.x + a * from.y + shiftY - to.y, 2)
+        }
+        .sum
+
+    for (value <- found.indices; change <- List(-1, 1)) {
+      val step = if value < 2 then 0.0001 else 0.1
+      withClue(s"[value $value, $change] ") {
+        distanceToTemplate(found.updated(value, found(value) + change * step)) should be > distanceToTemplate(found)
+      }
+    }
+  }
+
+  test("An aligned face is embedded as InsightFace's own code embeds it") {
+
+    /**
+     * Setup:
+     *
+     * A synthetic 112x112 image with a different gradient in each channel. The model embeds any image, with or without a face.
+     *
+     * Assertions:
+     *
+     * The norm and the first values match those from InsightFace's `ArcFaceONNX` for the same pixels. With another scaling or
+     * channel order they would differ.
+     */
+    val image = new Mat(112, 112, CvType.CV_8UC3)
+    for (y <- 0 until 112; x <- 0 until 112) image.put(y, x, 2.0 * x, 2.0 * y, (x + y).toDouble)
+
+    val embedding = testApp.service.faceDetection.getArcFaceEmbedding(image)
+
+    embedding.norm should be(15.42f +- 0.05f)
+    embedding.features.take(4).zip(List(-0.0329f, -0.0630f, -0.0131f, -0.0115f)).foreach {
+      (value, reference) => value should be(reference +- 0.001f)
     }
   }
 
@@ -78,15 +145,15 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `affleck.jpg` letterboxed into a 640x480 clip frame, once sharp and once blurred at FRAME_BLUR. Not the full-size photo,
-     * since a blur small against the face disappears in the 112 px alignment.
+     * `woman-in-park.jpg` letterboxed into a 640x480 clip frame, once sharp and once blurred at FRAME_BLUR. Not the full-size
+     * photo, since a blur small against the face disappears in the 112 px alignment.
      *
      * Assertions:
      *
      * The raw ArcFace embedding norm, the measure behind Face quality, is lower for the blurred copy.
      */
-    embeddingNorm(TestVideos.personFrame("affleck.jpg")) should be > embeddingNorm(
-      TestVideos.personFrame("affleck.jpg", TestVideos.FRAME_BLUR))
+    embeddingNorm(TestVideos.personFrame("woman-in-park.jpg")) should be > embeddingNorm(
+      TestVideos.personFrame("woman-in-park.jpg", TestVideos.FRAME_BLUR))
   }
 
   test("A sharp portrait is enrolled") {
@@ -94,13 +161,14 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The full-size `people/affleck.jpg` portrait, detected directly rather than imported.
+     * The full-size `people/woman-in-park.jpg` portrait, detected directly rather than imported.
      *
      * Assertions:
      *
      * Its face is enrolled, its quality at or above the enroll threshold.
      */
-    val face = testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/affleck.jpg").bytes).head._1
+    val face =
+      testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").bytes).head._1
     face.quality should be >= testApp.settings.library.faceQualityEnrollThreshold
     face.isEnrolled should be(true)
   }
@@ -110,13 +178,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `affleck.jpg` letterboxed into a clip-sized frame and blurred at FRAME_BLUR, written as a PNG.
+     * `woman-in-park.jpg` letterboxed into a clip-sized frame and blurred at FRAME_BLUR, written as a PNG.
      *
      * Assertions:
      *
      * YuNet finds the face, and detection keeps it as match-only, its quality between the keep and enroll thresholds.
      */
-    val bytes = Files.readAllBytes(TestVideos.frameStill("affleck.jpg", TestVideos.FRAME_BLUR))
+    val bytes = Files.readAllBytes(TestVideos.frameStill("woman-in-park.jpg", TestVideos.FRAME_BLUR))
     testApp.service.faceDetection.detectFacesWithYunet(matFromBytes(bytes)).size should be(1)
 
     val faces = testApp.service.faceDetection.extractFaces(bytes)
@@ -129,13 +197,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `meme-ben.jpg` at its own size, blurred at HEAVY_BLUR and written as a PNG.
+     * `woman-at-desk.jpg` at its own size, blurred at HEAVY_BLUR and written as a PNG.
      *
      * Assertions:
      *
      * YuNet finds the face, yet detection keeps nothing: the face falls below the keep threshold.
      */
-    val bytes = Files.readAllBytes(TestVideos.still("meme-ben.jpg", TestVideos.HEAVY_BLUR))
+    val bytes = Files.readAllBytes(TestVideos.still("woman-at-desk.jpg", TestVideos.HEAVY_BLUR))
     // Detected, so an empty result below is the quality floor at work rather than YuNet giving up
     testApp.service.faceDetection.detectFacesWithYunet(matFromBytes(bytes)).size should be(1)
 
@@ -159,7 +227,7 @@ import altitude.core.util.ImageUtil.matFromBytes
      * A net's output shares its data with the net, so copying it after the net is back in the pool would race the next borrower
      * and give a face a wrong vector. The race is intermittent, so one passing run does not prove its absence.
      */
-    val faces = List("people/affleck.jpg", "people/damon.jpg").map {
+    val faces = List("people/woman-in-park.jpg", "people/smiling-man.jpg").map {
       path => alignedFace(matFromBytes(IntegrationTestUtil.getImportAsset(path).bytes))
     }
     val expected = faces.map(testApp.service.faceDetection.getArcFaceEmbedding(_).features)

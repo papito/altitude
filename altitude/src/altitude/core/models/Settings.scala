@@ -381,7 +381,7 @@ object Settings:
       FaceRecognition,
       "Enroll threshold",
       "Minimum quality for a Face to start a new Person and be used to match other Faces. Higher quality means easier " +
-        "to recognize. In test portraits, sharp faces scored 18.8 to 22.4 and blurred ones 14.3 to 19.6. Must be at " +
+        "to recognize. In test portraits, sharp faces scored 20.6 to 24.0 and blurred ones 15.6 to 20.9. Must be at " +
         "least the Keep threshold. Changes don't affect Faces already stored.",
       Decimal(0, minExclusive = true)
     ),

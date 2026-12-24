@@ -810,7 +810,7 @@ import altitude.core.util.Query
      * is found. Once the store can say that it has no original, there is no asset, face, person or search document row either.
      */
     breakFileStore(testContext.repository)
-    val photo = staged("people/affleck.jpg")
+    val photo = staged("people/woman-in-park.jpg")
 
     val result = dropped(runPipeline(photo))
     result.cause.failure shouldBe a[StorageException]
@@ -840,13 +840,13 @@ import altitude.core.util.Query
      * The second import is dropped with `StorageException`. The Person counts one Face, still their cover, whose files are the
      * only face files left. It is their only Face once the store can say that it has no original of the second.
      */
-    val first = imported(runPipeline(staged("people/meme-ben2.png")))
+    val first = imported(runPipeline(staged("people/keanu1.jpg")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(first.persistedId).head
     testApp.service.person.setVisibility(person, isHidden = true)
     val filesOfFirstFace = testContext.faceFiles
 
     breakFileStore(testContext.repository)
-    dropped(runPipeline(staged("people/meme-ben3.png"))).cause.failure shouldBe a[StorageException]
+    dropped(runPipeline(staged("people/keanu2.jpg"))).cause.failure shouldBe a[StorageException]
 
     val after: Person = testApp.service.person.getPersonById(person.persistedId)
     after.numOfFaces shouldBe 1
@@ -895,11 +895,11 @@ import altitude.core.util.Query
      *
      * The second import is dropped with `DuplicateException`, and the first asset keeps everything, its Person one Face.
      */
-    val original = imported(runPipeline(staged("people/affleck.jpg")))
+    val original = imported(runPipeline(staged("people/woman-in-park.jpg")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(original.persistedId).head
     val filesOfOriginal = testContext.faceFiles
 
-    dropped(runPipeline(staged("people/affleck.jpg"))).cause.failure shouldBe a[DuplicateException]
+    dropped(runPipeline(staged("people/woman-in-park.jpg"))).cause.failure shouldBe a[DuplicateException]
 
     testApp.service.asset.getById(original.persistedId).isPipelineProcessed shouldBe true
     Files.exists(testContext.storedFile(original.persistedId)) shouldBe true
@@ -928,7 +928,7 @@ import altitude.core.util.Query
       i =>
         val png = new ByteArrayOutputStream()
         ImageIO.write(portraitFrame(extraWidth = i), "png", png)
-        (testApp.service.library.fileToAsset(s"affleck-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
+        (testApp.service.library.fileToAsset(s"portrait-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
     }
 
     val pipelineRes = runPipeline(photos*)
@@ -1666,15 +1666,15 @@ import altitude.core.util.Query
     folderNames shouldBe Set("Clients")
   }
 
-  /** `people/affleck.jpg` scaled to 640 by 893 on a white canvas `extraWidth` pixels wider, so frames of one face differ */
+  /** `people/woman-in-park.jpg` scaled to 640 by 426 on a white canvas `extraWidth` pixels wider, so frames of one face differ */
   private def portraitFrame(extraWidth: Int = 0): BufferedImage =
-    val portrait = ImageIO.read(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path.toFile)
-    val canvas = new BufferedImage(640 + extraWidth, 893, BufferedImage.TYPE_3BYTE_BGR)
+    val portrait = ImageIO.read(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").path.toFile)
+    val canvas = new BufferedImage(640 + extraWidth, 426, BufferedImage.TYPE_3BYTE_BGR)
     val drawing = canvas.createGraphics()
     drawing.setColor(Color.WHITE)
     drawing.fillRect(0, 0, canvas.getWidth, canvas.getHeight)
     drawing.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-    drawing.drawImage(portrait, 0, 0, 640, 893, null)
+    drawing.drawImage(portrait, 0, 0, 640, 426, null)
     drawing.dispose()
     canvas
 

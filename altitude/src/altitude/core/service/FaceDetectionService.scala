@@ -51,8 +51,8 @@ object FaceDetectionService:
   /**
    * An ArcFace embedding: the L2-normalized features, compared by cosine distance, and the raw output's norm. Under the ArcFace
    * loss the norm tracks how recognizable the face was (AdaFace, Kim et al. 2022, uses it as a quality proxy), so it is the
-   * Face's quality. It drops with blur and occlusion but not with low resolution, and sharp faces differ by identity. Blur counts
-   * relative to the face: the 112 px alignment hides any that is small against a large one.
+   * Face's quality. It drops with occlusion and heavy blur but not with slight blur or low resolution, and sharp faces differ by
+   * identity. Blur counts relative to the face: the 112 px alignment hides any that is small against a large one.
    */
   case class Embedding(features: Array[Float], norm: Float)
 
@@ -68,6 +68,9 @@ object FaceDetectionService:
     new Point(70.7299 + 8.0, 92.2041) // right mouth corner (in image)
   )
 
+  /** Farther than any landmark can be from its place on the 112 px template, so that none counts as an outlier */
+  private val NO_OUTLIERS_PX = 1e6
+
   /**
    * The 5 landmarks of a YuNet detection row (columns 0-3 bbox, 4-13 landmarks, 14 confidence), in the reference's order. YuNet
    * names them from the subject's side (right eye first), which is left to right in the image.
@@ -81,15 +84,20 @@ object FaceDetectionService:
       new Point(detection.get(0, 12)(0), detection.get(0, 13)(0)) // right mouth corner (in image)
     )
 
-  /** The 2x3 similarity transform (rotation, uniform scale, translation) from `src` to `dst`, for [[Imgproc.warpAffine]] */
+  /**
+   * The 2x3 similarity transform (rotation, uniform scale, translation) from `src` to `dst`, for [[Imgproc.warpAffine]]: a
+   * least-squares fit to all the points, as in ArcFace's training. With OpenCV's default threshold of 3 px, most faces would lose
+   * landmarks as outliers, since few are shaped and turned like the template.
+   */
   def estimateSimilarityTransform(src: Array[Point], dst: Array[Point]): Mat =
     require(src.length == dst.length && src.length >= 2, "Need at least 2 matching point pairs")
 
     val srcMat = new MatOfPoint2f(src*)
     val dstMat = new MatOfPoint2f(dst*)
+    val inliers = new Mat
 
     try {
-      val M = Calib3d.estimateAffinePartial2D(srcMat, dstMat)
+      val M = Calib3d.estimateAffinePartial2D(srcMat, dstMat, inliers, Calib3d.RANSAC, NO_OUTLIERS_PX)
 
       require(!M.empty(), "Could not estimate similarity transform from the provided points")
 
@@ -97,6 +105,7 @@ object FaceDetectionService:
     } finally {
       srcMat.release()
       dstMat.release()
+      inliers.release()
     }
 
   /** A YuNet detection row as a [[Rect]], clamped to the image, since a detected face can extend past its edge */
@@ -351,13 +360,16 @@ class FaceDetectionService(app: Altitude):
     transformMatrix.release()
     aligned
 
-  /** The [[FaceDetectionService.Embedding]] of a 112x112 BGR aligned face ([[alignCropFaceFromDetection]]); no resize is done */
+  /**
+   * The [[FaceDetectionService.Embedding]] of a 112x112 BGR aligned face ([[alignCropFaceFromDetection]]); no resize is done. The
+   * net expects RGB values from -1 to 1. Another range raises no error, but makes people harder to tell apart.
+   */
   def getArcFaceEmbedding(alignedFaceImage: Mat): FaceDetectionService.Embedding =
     val blob = blobFromImage(
       alignedFaceImage,
-      1.0 / 255.0,
+      1.0 / 127.5,
       new Size(112, 112),
-      new Scalar(0, 0, 0),
+      Scalar.all(127.5),
       true, // swapRB: BGR -> RGB
       false
     )

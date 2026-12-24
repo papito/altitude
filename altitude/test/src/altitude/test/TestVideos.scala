@@ -25,11 +25,11 @@ object TestVideos {
 
   /**
    * Gaussian sigmas, in pixels, that put a face between the two quality thresholds, the `face.quality.*` Settings (match-only),
-   * or below the floor (dropped). Blur only counts relative to the face: FRAME_BLUR is about 8% of the 160 px face of
-   * `affleck.jpg` once letterboxed into a frame (`personFrame`, `frameStill`, `person`), HEAVY_BLUR about 9% of the 79 px face of
-   * `meme-ben.jpg` at its own size (`still`). Both keep the detector above its confidence floor.
+   * or below the floor (dropped). Blur only counts relative to the face: FRAME_BLUR is about 6% of the 172 px face of
+   * `woman-in-park.jpg` once letterboxed into a frame (`personFrame`, `frameStill`, `person`), HEAVY_BLUR 10% of the 70 px face
+   * of `woman-at-desk.jpg` at its own size (`still`). Both keep the detector above its confidence floor.
    */
-  val FRAME_BLUR = 12.0
+  val FRAME_BLUR = 10.0
   val HEAVY_BLUR = 7.0
 
   Loader.load(classOf[opencv_java])
@@ -98,21 +98,21 @@ object TestVideos {
     file
   }
 
-  lazy val oneFace: Path = clip(Seq(person("affleck.jpg", 3)))
+  lazy val oneFace: Path = clip(Seq(person("woman-in-park.jpg", 3)))
 
-  lazy val twoPeopleInSequence: Path = clip(Seq(person("bullock.jpg", 3), person("damon.jpg", 3)))
+  lazy val twoPeopleInSequence: Path = clip(Seq(person("woman-on-grass.jpg", 3), person("smiling-man.jpg", 3)))
 
-  lazy val blackLeader: Path = clip(Seq(black(2), person("affleck.jpg", 3)))
+  lazy val blackLeader: Path = clip(Seq(black(2), person("woman-in-park.jpg", 3)))
 
   /** A clip whose container records when it was made, as the UTC instant 2023-06-09 12:34:56 */
   lazy val dated: Path = clip(Seq(black(1)), metadata = Map("creation_time" -> "2023-06-09T12:34:56Z"))
 
   /** A landscape encoding whose container says to show it as portrait, the way a phone held upright records */
-  lazy val portrait: Path = clip(Seq(person("affleck.jpg", 2)), displayRotation = -90)
+  lazy val portrait: Path = clip(Seq(person("woman-in-park.jpg", 2)), displayRotation = -90)
 
   /** A clip whose media data is zeroed after encoding: it probes as a two-second video, but no frame decodes */
   lazy val undecodable: Path = {
-    val path = clip(Seq(person("affleck.jpg", 2)))
+    val path = clip(Seq(person("woman-in-park.jpg", 2)))
     val bytes = Files.readAllBytes(path)
     // The `mdat` box: a big-endian size (of the box, header included) then its type, then the media data
     val mdat = bytes.indexOfSlice("mdat".getBytes)
