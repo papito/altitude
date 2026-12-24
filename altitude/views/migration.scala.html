@@ -1,40 +1,135 @@
 @import altitude.core.Urls
+@import altitude.core.models.MigrationState
+@import altitude.core.models.MigrationState.*
+@import altitude.core.util.Util
 
 @* The migration page, which `MigrationApp` answers while the database is behind: neither it nor what it includes may ask for
-   `App.altitude`. A refused start comes back with its error, which for the login is the same whatever refused it, and with the
-   form as filled in, but for the password. *@
-@(asksForBackup: Boolean, login: String = "", hasBackup: Boolean = false, error: Option[String] = None)
+   `App.altitude`. The server renders what the state decides. The steps and all that changes come with the feed
+   (js/migration-page.js). A refused start comes back with its error, which for the login is the same whatever refused it, and
+   with the form as filled in, but for the password. *@
+@(state: MigrationState, assets: Long, needsBackup: Boolean, login: String = "", hasBackup: Boolean = false, error: Option[String] = None)
+
+@shownIn(states: MigrationState*) = {x-show="@{states.map(state => s"'${state.apiValue}'").mkString("[", ", ", "]")}.includes(view.state)"@if(!states.contains(state)) { style="display: none"}}
 
 <html lang="en">
   <head>
-    <title>Upgrade needed · Altitude</title>
+    <title>Database upgrade · Altitude</title>
 
     @includes.html.header_common()
+    <script src="/static/js/lib/hx-ws.js" defer></script>
+    <script type="module" src="/static/js/migration-page.js"></script>
   </head>
 
   <body class="migration">
-    <main>
-      <h1>Altitude needs to upgrade its database</h1>
+    @* A hidden tab stays connected, as its title shows the progress *@
+    <main x-data="migrationPage"
+          :class="{ ready: isReady }"
+          data-app-state="@state.apiValue"
+          hx-ws:connect="@Urls.Migration.feed()"
+          hx-trigger="load, reconnect"
+          hx-config='{"ws": {"pauseOnBackground": false, "reconnect": false}}'>
+      <div class="brand"><a href="@Urls.Page.home()"><i class="fas fa-chevron-up" aria-hidden="true"></i><span>Altitude</span></a></div>
 
-      <form action="@Urls.Migration.start()" method="post">
-        @if(asksForBackup) {
-        <div>
-          <label><input type="checkbox" name="hasBackup" value="true" required@if(hasBackup){ checked}> I have a backup of the database</label>
+      <p class="visually-hidden" role="status" x-text="announcement"></p>
+
+      <div id="upgrade">
+        <div class="status">
+          <div @shownIn(Waiting)>
+            <h1>Altitude needs to upgrade its database</h1>
+            <p>Altitude is unavailable until the upgrade is done. An Admin can start the upgrade here.</p>
+          </div>
+          <div @shownIn(Running)>
+            <h1>Upgrading the database</h1>
+            <p x-show="!isLost">You can close this page. The upgrade continues on the server.</p>
+          </div>
+          <div @shownIn(Failed)>
+            <h1>The upgrade stopped</h1>
+            <p class="notice error" x-text="view.failure">See the server log for the reason.</p>
+          </div>
+          <div @shownIn(Starting)>
+            <h1>Starting Altitude</h1>
+            <p>The upgrade is done. The login page will open automatically.</p>
+          </div>
+          <p class="notice warning" x-show="isLost" style="display: none">Connection lost. Reconnecting… This page may be out of date.</p>
+          <p class="position muted"><span @shownIn(Waiting)>@Util.counted(assets, "asset")</span> <span x-text="view.position"></span></p>
         </div>
-        }
-        @for(message <- error) {
-        <div class="error" role="alert">@message</div>
-        }
-        <div>
-          <label for="login">Email or username</label>
-          <input type="text" id="login" name="login" value="@login" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+
+        <div class="steps">
+          <template x-for="group in view.groups" :key="group.title">
+            <section>
+              <h2 x-text="group.title"></h2>
+              <ol>
+                <template x-for="step in group.steps" :key="step.key">
+                  <li :class="step.mark" :aria-current="step.isCurrent ? 'step' : null">
+                    <span class="marker">
+                      <span x-show="!step.icon" x-text="step.number"></span>
+                      <i class="fas" x-show="step.icon" :class="step.icon" role="img" :aria-label="step.iconLabel"></i>
+                    </span>
+                    <span class="title" x-text="step.title"></span>
+                    <span class="time" x-text="step.time"></span>
+                    <p x-show="step.detail" x-text="step.detail"></p>
+                    <div class="progress" x-show="step.count">
+                      <div class="bar" aria-hidden="true"><span :style="{ width: step.percent }"></span></div>
+                      <span x-text="step.count"></span>
+                      <span x-text="step.timeLeft"></span>
+                    </div>
+                  </li>
+                </template>
+              </ol>
+            </section>
+          </template>
         </div>
-        <div>
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+        <div class="act">
+          <div @shownIn(Waiting)>
+            <p>Some steps show the time left while they run. Upgrading large Libraries can take hours.</p>
+            <p class="notice warning">The upgrade can only be undone by restoring a backup.
+              @if(needsBackup) {The upgrade does not back up a PostgreSQL database, so make a backup before you start.} else {Step 1 saves a copy of the database. Your photos are not included in it.}</p>
+          </div>
+          <p class="times muted" @shownIn(Running, Starting) x-text="view.times"></p>
+          <div @shownIn(Failed)>
+            <h2>Try again</h2>
+            <p class="muted" x-show="!view.isUntouched">The upgrade will continue from where it stopped.</p>
+            <p class="muted" x-show="view.isUntouched" style="display: none">The upgrade will start again from the first step.</p>
+          </div>
+
+          <form id="startForm" action="@Urls.Migration.start()" method="post" @shownIn(Waiting, Failed)>
+            @if(needsBackup && state == Waiting) {
+            @* Disabled once the upgrade has begun, or the hidden box would be required to try again *@
+            <fieldset @shownIn(Waiting) :disabled="view.state !== 'waiting'">
+              <p>For example, with this command:</p>
+              <div class="command">
+                <code x-ref="backupCommand">pg_dump --format=custom --file=altitude.dump altitude</code>
+                <button type="button" class="action-button small" @@click="copyBackupCommand" x-text="copyLabel">Copy</button>
+              </div>
+              <label><input type="checkbox" name="hasBackup" value="true" required@if(hasBackup){ checked}> I have a backup of the database</label>
+            </fieldset>
+            }
+            @for(message <- error) {
+            <div class="error" role="alert" data-app-refusal>@message</div>
+            }
+            <div class="fields">
+              <div>
+                <label for="login">Email or username</label>
+                <input type="text" id="login" name="login" value="@login" autocomplete="username" autocapitalize="none" spellcheck="false" required@if(error.isDefined && login.isEmpty){ autofocus}>
+              </div>
+              <div>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required@if(login.nonEmpty){ autofocus}>
+              </div>
+            </div>
+            <button type="submit" class="action-button primary"><span @shownIn(Waiting)>Start upgrade</span><span @shownIn(Failed)>Try again</span></button>
+          </form>
+
+          <div @shownIn(Failed)>
+            <h2>Or go back</h2>
+            <p class="muted" x-show="!view.isUntouched">
+              @if(needsBackup) {Restore your backup of the database,} else {Restore the copy of the database<span x-show="!view.snapshot">, if step 1 saved one,</span><span x-show="view.snapshot" style="display: none"> saved in step 1, <code x-text="view.snapshot"></code>,</span>}
+              then start the previous version of Altitude.</p>
+            <p class="muted" x-show="view.isUntouched" style="display: none">Nothing was changed. You can start the previous version of Altitude without restoring anything.</p>
+          </div>
         </div>
-        <button type="submit" class="action-button primary">Start upgrade</button>
-      </form>
+      </div>
     </main>
   </body>
 </html>

@@ -1,6 +1,7 @@
 package altitude.core.controller
 
 import java.util.concurrent.atomic.AtomicInteger
+import org.apache.pekko.actor.typed.ActorSystem
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -11,6 +12,9 @@ import scala.concurrent.duration.DurationInt
 
 import altitude.core.MigrationApp
 import altitude.core.Urls
+import altitude.core.actors.MigrationWsActor
+import altitude.core.models.MigrationState
+import altitude.core.models.MigrationStatus
 
 @DoNotDiscover class MigrationControllerTests extends ControllerTestCore {
 
@@ -39,7 +43,10 @@ import altitude.core.Urls
     val app = MigrationApp(
       migrate = () => if (tries.incrementAndGet() == 1) throw RuntimeException("The first try fails"),
       adminOf = (_, _) => Some("admin"),
-      needsBackup = true)
+      needsBackup = true,
+      assets = 0,
+      tellFeed = _ => ()
+    )
     val field = "hasBackup"
 
     withServer(app) {
@@ -86,7 +93,7 @@ import altitude.core.Urls
      *
      * The status is `migrating` until the Migration ends, and `starting` after it.
      */
-    val app = MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false)
+    val app = MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false, assets = 0, tellFeed = _ => ())
 
     withServer(app) {
       host =>
@@ -96,5 +103,46 @@ import altitude.core.Urls
         app.run(isApproved = true)
         health shouldBe ujson.Obj("status" -> "starting")
     }
+  }
+
+  test("The migration feed needs no login, but refuses other origins, long messages and sockets opened after the Migration") {
+
+    /**
+     * Setup:
+     *
+     * The migration server with the actor of its feed, before and after its Migration.
+     *
+     * Mocks:
+     *
+     * The Migration does nothing, as only its end matters.
+     *
+     * Assertions:
+     *
+     * A socket with no login gets the status. One from a page of another site is refused with a 403. After the end of the
+     * Migration, every one is refused with a 503.
+     *
+     * Edge cases:
+     *
+     * A page sends no text, so a socket that does is closed. Otherwise anyone could fill the server's memory.
+     */
+    val system = ActorSystem(MigrationWsActor(MigrationStatus(MigrationState.Waiting, None, Nil)), "migration-feed-test")
+    try {
+      val app = MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false, assets = 0, tellFeed = system ! _)
+      withServer(app) {
+        host =>
+          def open(origin: Option[String] = None): Either[Int, OpenSocket] =
+            openSocket(host, Map.empty, Urls.Migration.feed(), origin).left.map(_.statusCode)
+
+          val page = open(Some(host)).toOption.get
+          ujson.read(page.next())("state").str shouldBe "waiting"
+          open(Some("http://elsewhere.example")).left.toOption shouldBe Some(403)
+
+          page.socket.sendText("Some text", true)
+          eventually(page.socket.isInputClosed shouldBe true)
+
+          app.run(isApproved = true)
+          open().left.toOption shouldBe Some(503)
+      }
+    } finally system.terminate()
   }
 }

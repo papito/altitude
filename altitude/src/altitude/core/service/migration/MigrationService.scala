@@ -1,7 +1,6 @@
 package altitude.core.service.migration
 
 import com.typesafe.config.Config
-import java.nio.file.Path
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.TimeUnit
@@ -20,11 +19,17 @@ import altitude.core.MigrationStopped
 import altitude.core.RequestContext
 import altitude.core.dao.MigrationStepDao
 import altitude.core.dao.SystemMetadataDao
+import altitude.core.models.MigrationState
+import altitude.core.models.MigrationStatus
 import altitude.core.models.StepProgress
+import altitude.core.models.StepState
+import altitude.core.models.StepStatus
 import altitude.core.models.SystemMetadata
+import altitude.core.service.TaskHandle
 import altitude.core.service.UserService
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.Util
 
 /**
  * Brings the schema to the latest of `versions` with their steps and the scripts under `migrationsDir`, which has a folder for
@@ -154,9 +159,9 @@ class MigrationService(
    * Brings a database that is behind to this build's version, or goes on with a Migration that was cut off. Every script is read
    * before anything is written, and a SQLite database is copied before the first step. A failure is logged here, once, and keeps
    * what was done, so the Migration can be run again. If the copy failed, the failure is an [[altitude.core.SnapshotException]]
-   * and nothing was changed. A [[stop]] ends it with [[altitude.core.MigrationStopped]].
+   * and nothing was changed. A [[stop]] ends it with [[altitude.core.MigrationStopped]]. `reporter` is told how the steps go.
    */
-  def migrate(objectStores: Map[String, ObjectStore]): Unit =
+  def migrate(objectStores: Map[String, ObjectStore], reporter: StepReporter = StepReporter.none): Unit =
     turn.lock()
     try
       state match
@@ -167,10 +172,14 @@ class MigrationService(
             s"${if isUnderWay then "Resuming" else "Starting"} the Migration of the database from schema version " +
               s"${system.version} to $currentVersion")
           if engine == Const.DbEngineName.SQLITE && !isUnderWay then
-            DatabaseSnapshot.take(config, txManager, system.version, carryOn = () => endIfStopped())
-          // Also on a resume: an older build may have begun the Migration, and stamping its version would then end it too early
-          txManager.withTransaction(systemMetadataDao.setUpgradingTo(currentVersion))
-          run(ahead, scripts, StepContext(config, objectStores))
+            reporter.snapshot(DatabaseSnapshot.take(config, txManager, system.version, carryOn = () => endIfStopped()))
+          txManager.withTransaction {
+            // Otherwise `statusOf` could not tell an earlier Migration's steps from those of a version that this one has stamped
+            if !isUnderWay then migrationStepDao.deleteUpTo(system.version)
+            // Also on a resume: an older build may have begun the Migration, and stamping its version would then end it too early
+            systemMetadataDao.setUpgradingTo(currentVersion)
+          }
+          run(ahead, scripts, StepContext(config, objectStores), reporter)
         case DatabaseState.Empty | DatabaseState.Current => logger.info("The database needs no Migration")
     catch
       // What the stop cut off, or a failure that the next start will meet again
@@ -219,10 +228,50 @@ class MigrationService(
     }
     admin.filter(_ => passwordMatches).map(_._1)
 
-  /** The copy of a SQLite database that was made before the Migration under way, if there is one beside the database */
-  def snapshot: Option[Path] = state match
-    case DatabaseState.Behind(_, true) if engine == Const.DbEngineName.SQLITE => DatabaseSnapshot.latest(config)
-    case _ => None
+  /** The number of assets of the whole server. The table's name is all that the statement needs of an older schema version. */
+  def assetCount: Long =
+    txManager.asReadOnly {
+      TransactionManager.rowsOf(RequestContext.getConn, "SELECT COUNT(*) FROM asset")(_.getLong(1)).head
+    }
+
+  /**
+   * The whole plan of the Migration that `database` needs. For a Migration under way, it includes what was done so far, even in
+   * versions that are already stamped.
+   */
+  def statusOf(database: DatabaseState.Behind): MigrationStatus =
+    val DatabaseState.Behind(system, isUnderWay) = database
+    val begun = begunSteps
+    val steps =
+      for
+        MigrationVersion(number, steps) <- versions
+        if number > system.version || isUnderWay && begun.keys.exists(_._1 == number)
+        step <- steps
+      yield
+        val progress = begun.get(number -> step.key)
+        val endedAt = progress.flatMap(_.endedAt)
+        StepStatus(
+          step.key,
+          Some(number),
+          step.message,
+          if endedAt.isDefined then StepState.Finished else StepState.Waiting,
+          done = progress.fold(0)(_.done),
+          total = progress.flatMap(_.total),
+          startedAt = progress.map(step => Util.instantOf(step.startedAt)),
+          endedAt = endedAt.map(Util.instantOf)
+        )
+    val isCopied = engine == Const.DbEngineName.SQLITE
+    val copy = StepStatus(
+      Migrations.SNAPSHOT_KEY,
+      version = None,
+      Migrations.SNAPSHOT,
+      if isUnderWay then StepState.Finished else StepState.Waiting)
+    val snapshot = if isCopied && isUnderWay then DatabaseSnapshot.latest(config) else None
+
+    MigrationStatus(MigrationState.Waiting, snapshot.map(_.getFileName.toString), if isCopied then copy :: steps else steps)
+
+  /** The steps that have begun, by version and key. Until a Migration begins, they are those of the one before it. */
+  private def begunSteps: Map[(Int, String), StepProgress] =
+    txManager.asReadOnly(migrationStepDao.getAll).map(step => (step.version, step.key) -> step).toMap
 
   /** The script of each script step, by its version and key */
   private def scriptsOf(ahead: List[MigrationVersion], fromVersion: Int): Map[(Int, String), String] =
@@ -232,8 +281,12 @@ class MigrationService(
     }.toMap
 
   /** Runs the steps that have not ended, and stamps each version after its last one */
-  private def run(ahead: List[MigrationVersion], scripts: Map[(Int, String), String], context: StepContext): Unit =
-    val begun = txManager.asReadOnly(migrationStepDao.getAll).map(step => (step.version, step.key) -> step).toMap
+  private def run(
+      ahead: List[MigrationVersion],
+      scripts: Map[(Int, String), String],
+      context: StepContext,
+      reporter: StepReporter): Unit =
+    val begun = begunSteps
 
     for MigrationVersion(number, steps) <- ahead do
       val left = steps.filterNot(step => begun.get(number -> step.key).exists(_.endedAt.isDefined))
@@ -242,9 +295,12 @@ class MigrationService(
         step =>
           endIfStopped()
           try
-            step match
-              case ScriptStep(key, _) => runScript(number, key, scripts(number -> key))
-              case data: DataStep => runBatches(number, data, begun.get(number -> data.key), context)
+            reporter.step(number, step.key) {
+              counts =>
+                step match
+                  case ScriptStep(key, _) => runScript(number, key, scripts(number -> key))
+                  case data: DataStep => runBatches(number, data, begun.get(number -> data.key), context, counts)
+            }
           catch
             case NonFatal(ex) =>
               throw IllegalStateException(s"Step ${step.key} of version $number failed: ${ex.getMessage}", ex)
@@ -262,10 +318,15 @@ class MigrationService(
     logger.info(s"Finished step $key of version $version")
 
   /**
-   * Does the batches that are left, each in one transaction with its position. `begun` is the progress of a step that was cut
-   * off.
+   * Does the batches that are left, each in one transaction with its position, and counts its items on `counts` once they are
+   * saved. `begun` is the progress of a step that was cut off.
    */
-  private def runBatches(version: Int, step: DataStep, begun: Option[StepProgress], context: StepContext): Unit =
+  private def runBatches(
+      version: Int,
+      step: DataStep,
+      begun: Option[StepProgress],
+      context: StepContext,
+      counts: TaskHandle): Unit =
     val name = s"step ${step.key} of version $version"
 
     @tailrec
@@ -286,6 +347,7 @@ class MigrationService(
       saved match
         case Some(after) =>
           logger.debug(s"Saved a batch of $name: ${itemsOf(after)}")
+          counts.advance(after.done - from.done)
           goOn(after)
         case None => logger.info(s"Finished $name: ${itemsOf(from)}")
 
@@ -293,6 +355,9 @@ class MigrationService(
       txManager.withTransaction(migrationStepDao.begin(version, step.key, Some(step.work.count(context))))
     }
     logger.info(s"${if begun.isDefined then "Resuming" else "Running"} $name: ${itemsOf(progress)}")
+    // The total last, as only a report with a total is taken for the step's counts
+    counts.advance(progress.done)
+    progress.total.foreach(counts.expect(_))
     goOn(progress)
 
   private def itemsOf(step: StepProgress): String = s"${step.done} of ${step.total.getOrElse(0)} items done"

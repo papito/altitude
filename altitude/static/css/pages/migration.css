@@ -1,0 +1,242 @@
+/* The frame, the brand, the card and the fields are the login page's (pages/login.css) */
+
+/* Hides the page until its steps come, for a second at most */
+:where(body.migration) main:not(.ready) {
+  animation: migration-page 0s 1s backwards;
+}
+
+@keyframes migration-page {
+  from {
+    opacity: 0;
+  }
+}
+
+#upgrade {
+  display: grid;
+  gap: var(--space-7) var(--space-9);
+  width: var(--migration-card-width);
+  line-height: var(--line-height-text);
+  font-variant-numeric: tabular-nums;
+}
+
+#upgrade :is(h1, h2, p, ol) {
+  margin: 0;
+}
+
+#upgrade h1 {
+  font-size: var(--font-size-large);
+  line-height: var(--line-height-tight);
+  text-wrap: balance;
+}
+
+#upgrade h2 {
+  font-size: var(--font-size-medium);
+}
+
+#upgrade .muted {
+  color: var(--theme-neutral-3);
+}
+
+#upgrade .act,
+#startForm {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+}
+
+#upgrade .status,
+#upgrade :is(.status, .act) > div,
+#startForm fieldset {
+  display: grid;
+  gap: var(--space-4);
+}
+
+#upgrade .position {
+  margin-top: var(--space-5);
+}
+
+#upgrade .times {
+  font-size: var(--font-size-small);
+}
+
+/* The status over the form, and the steps beside both */
+@media (width >= 48rem) {
+  #upgrade:has(li) {
+    grid-template: auto 1fr / 1fr 1fr;
+    width: var(--migration-wide-card-width);
+    padding: var(--space-8);
+  }
+
+  #upgrade:has(li) .steps {
+    grid-area: 1 / 2 / -1;
+    padding-left: var(--space-9);
+    border-left: var(--border-hairline) var(--popover-border-color);
+  }
+}
+
+/* The steps: a circle for each, joined to the next by a line */
+#upgrade .steps h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+  color: var(--theme-neutral-3);
+}
+
+#upgrade .steps section + section {
+  margin-top: var(--space-5);
+}
+
+#upgrade ol {
+  padding: 0;
+  list-style: none;
+}
+
+#upgrade li {
+  --line-color: hsl(from var(--theme-neutral-3) h s l / 0.25);
+  --mark-color: var(--theme-neutral-3);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--migration-marker-size) 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0 var(--space-6);
+}
+
+#upgrade li:is(.finished, .running) {
+  --mark-color: var(--theme-accent);
+}
+
+#upgrade li.lost {
+  --mark-color: var(--warning-color);
+}
+
+#upgrade li.failed {
+  --mark-color: var(--error-color);
+}
+
+#upgrade li.finished {
+  --line-color: var(--theme-accent);
+}
+
+/* The line to the next circle, or to the heading above it */
+#upgrade section:not(:last-child) li::before,
+#upgrade li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-3) + var(--migration-marker-size));
+  bottom: calc(-1 * var(--space-3));
+  left: calc((var(--migration-marker-size) - var(--border-heavy-width)) / 2);
+  border-left: var(--border-heavy) var(--line-color);
+}
+
+#upgrade .marker {
+  display: grid;
+  place-items: center;
+  height: var(--migration-marker-size);
+  border: var(--border-heavy) var(--line-color);
+  border-radius: 50%;
+  color: var(--mark-color);
+  font-size: var(--font-size-small);
+}
+
+#upgrade li:is(.running, .lost, .failed) .marker {
+  border-color: currentColor;
+}
+
+#upgrade .finished .marker {
+  background: var(--theme-accent);
+  color: var(--theme-on-accent);
+}
+
+#upgrade li > :is(.title, .time) {
+  line-height: var(--migration-marker-size);
+}
+
+#upgrade li:is(.running, .lost) .title {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The steps still to come, once one has begun */
+#upgrade .steps:has(li:not(.waiting)) .waiting .title {
+  color: var(--theme-neutral-3);
+}
+
+#upgrade li > :is(.time, p, .progress) {
+  font-size: var(--font-size-small);
+  color: var(--theme-neutral-3);
+}
+
+#upgrade li.failed .time {
+  color: var(--error-color);
+}
+
+#upgrade li > :is(p, .progress) {
+  grid-column: 2 / -1;
+}
+
+#upgrade .progress {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+}
+
+#upgrade .bar {
+  flex: 1 0 100%;
+  height: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--chip-border-radius);
+  background: var(--line-color);
+}
+
+#upgrade .bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mark-color);
+}
+
+/* The form */
+#startForm .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--migration-field-min-width), 1fr));
+  gap: var(--space-6);
+}
+
+#startForm label:has(input) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+#startForm [type="checkbox"] {
+  margin: 0;
+  accent-color: var(--theme-accent);
+}
+
+#startForm .command {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  border-radius: var(--radius);
+  background: var(--field-background-color);
+}
+
+#upgrade code {
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #upgrade .running .marker i {
+    animation: fa-spin 1.2s linear infinite;
+  }
+
+  #upgrade .bar > span {
+    transition: width 1s linear;
+  }
+}

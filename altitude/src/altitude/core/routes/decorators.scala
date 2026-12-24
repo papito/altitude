@@ -564,10 +564,10 @@ object decorators:
       logger.debug(s"Request START - $pathInfo")
 
       delegate(req, Map()) match {
-        case cask.router.Result.Success(response: cask.endpoints.WsHandler) =>
+        case opened @ cask.router.Result.Success(_: cask.endpoints.WsHandler | _: cask.endpoints.WebsocketResult.Listener) =>
           // WebSocket connection - log connection initiation only
           logger.trace(s"WebSocket connected - $pathInfo in ${currentTimeMillis - startTime}ms")
-          cask.router.Result.Success(response)
+          opened
         case cask.router.Result.Success(refused: cask.endpoints.WebsocketResult.Response[?]) =>
           // A WebSocket handshake answered with a response rather than an upgrade, which is no Raw
           logger.debug(s"WebSocket refused [${refused.value.statusCode}] - $pathInfo in ${currentTimeMillis - startTime}ms")

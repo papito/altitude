@@ -56,9 +56,9 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
   The page needs a class's icon and a phase's words in `js/stores/background-tasks.js`.
 
-An Import is reported by a listener, and every other process through a handle: a scan or a backup through its own
-(**A scan**, **A backup**), and a purge or a refresh through its queue's tally (**A tally**, **A purge**,
-**A refresh**).
+An Import is reported by a listener, and every other process through a handle: a scan, a backup or a Migration step
+through its own (**A scan**, **A backup**, **A Migration step**), and a purge or a refresh through its queue's tally
+(**A tally**, **A purge**, **A refresh**).
 
 ### An Import
 
@@ -227,6 +227,21 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
   stalled after 2 minutes of that, and is dropped after an hour (**The progress actor**). This is on purpose: the server
   cannot tell a slow copy from a drive that does not answer, and "no recent updates" is true of both. The next file makes
   it show again. What tells Admins of a run that has read and written nothing for an hour is `BackupService.status`.
+
+### A Migration step
+
+A Migration runs before there is an `Altitude`, on an actor system of its own (**Startup**, [runtime.md](runtime.md)). Each
+of its steps is a task of the server, of class `migration` and phase `migrating`, with no label. It never reaches the
+progress actor or the progress feed, so the main page needs no icon and no words for it. Its reports only bring its
+counts to `MigrationWsActor`, the actor of the migration feed (`/migration/feed`), which sends the migration page the
+whole `MigrationStatus`: every step, including those not begun.
+
+- **`MigrationService` knows no actor.** It runs each step through a `StepReporter`, which tells the actor as the step
+  starts and finishes, and gives the step its handle (`MigrationFeed`). A Migration without a page has
+  `StepReporter.none`. `MigrationApp` tells the actor the state of the Migration: once that has failed, so has the step
+  under way.
+- **An item counts once its batch is saved.** A step that goes on after a stop or a failure first counts the items saved
+  before, then its total, as `MigrationFeed` passes on no report without a total.
 
 ## The progress actor
 

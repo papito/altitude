@@ -358,6 +358,10 @@ import altitude.core.util.Sha256
       POST,
       "/migration/start",
       publicRoute("no session exists during a Migration, so the route checks an Admin's password itself")),
+    none(
+      WEBSOCKET,
+      "/migration/feed",
+      publicRoute("anyone may see the migration page, whose feed names no account, Library or reason for a failure")),
     none(GET, "/static/", publicRoute("the app's own scripts, styles and fonts")),
     none(GET, "/assets/:name", publicRoute("the app's stylesheet bundle")),
     // Pages
@@ -1150,7 +1154,7 @@ import altitude.core.util.Sha256
   }
 
   private val migrationRoutes: Seq[cask.Routes] =
-    MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false).allRoutes
+    MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false, assets = 0, tellFeed = _ => ()).allRoutes
 
   private def endpoints: List[Endpoint] =
     (App.allRoutes ++ migrationRoutes).toList.flatMap {

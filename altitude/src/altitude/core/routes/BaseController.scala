@@ -258,6 +258,14 @@ abstract class BaseController extends cask.Routes:
   private def whyInvalid(ex: ValidationException): String =
     if ex.message.nonEmpty then ex.message else ex.errors.values.mkString(", ")
 
+  /** The refusal of a feed's handshake, if a page of another site made it. `feed` is as in [[feedSocket]]. */
+  protected def refusedOrigin(feed: String, request: Request): Option[WebsocketResult] =
+    Option.unless(isSameOriginOrNone(request)) {
+      val origin = Option(request.exchange.getRequestHeaders.getFirst("Origin")).getOrElse("")
+      logger.warn(s"Refused $feed handshake from another origin [${Util.printable(origin, 200)}]")
+      WebsocketResult.Response(textError("Forbidden: another origin", 403))
+    }
+
   /**
    * Answers the handshake of a feed's WebSocket. A RawDecorator cannot wrap a WebSocket endpoint, whose result is not a response,
    * so this method makes the checks of `requireLogin` and the gates itself. A stale token's rebuild sets no cookie, as the
@@ -272,10 +280,8 @@ abstract class BaseController extends cask.Routes:
       request: Request,
       context: castor.Context,
       log: cask.Logger): WebsocketResult =
-    if !isSameOriginOrNone(request) then
-      logger.warn(
-        s"Refused $feed handshake from another origin [${Util.printable(Option(request.exchange.getRequestHeaders.getFirst("Origin")).getOrElse(""), 200)}]")
-      return WebsocketResult.Response(textError("Forbidden: another origin", 403))
+    val refused = refusedOrigin(feed, request)
+    if refused.isDefined then return refused.get
 
     authenticate(request) match
       case Left(noLogin) =>

@@ -265,11 +265,13 @@ What decides where a new step goes:
 2. `ObjectStore.allOf` and `Altitude.prepareConfig` check the whole config before a database is opened or a download
    starts. A check that came later would report a mistake only after the Migration, which can take hours.
 3. `App.prepareDatabase` brings the database to this build's schema version, on connections and an actor system that it
-   closes before the instance opens its own. `MigrationApp` still answers after that, and may not use them then. A
-   database that is behind is migrated once an Admin starts the Migration. It is migrated at once if a Migration was cut
-   off, or if the database is not set up yet, as there is no Admin then. After a failure `MigrationApp.run` waits for an
-   Admin to try again. With no Admin, the start fails. A newer database is refused. An empty or missing one is left to
-   the instance, so a start that fails earlier creates no database. What only the instance needs comes after this step.
+   closes before the instance opens its own. Before that, it closes the sockets of the migration feed
+   (`MigrationFeed.close`). `MigrationApp` still answers afterwards, but may not use those connections or that actor
+   system. A database that is behind is migrated once an Admin starts the Migration. It is migrated at once if a
+   Migration was cut off, or if the database is not set up yet, as there is no Admin then. After a failure
+   `MigrationApp.run` waits for an Admin to try again. With no Admin, the start fails. A newer database is refused. An
+   empty or missing one is left to the instance, so a start that fails earlier creates no database. What only the
+   instance needs comes after this step.
 4. OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
 5. The Settings load once the schema exists at this build's version, so whatever reads one is built after that.
 6. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.

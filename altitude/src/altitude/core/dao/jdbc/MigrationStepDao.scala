@@ -48,6 +48,9 @@ abstract class MigrationStepDao(override val config: Config)
     val columns = List(C.VERSION, C.KEY, C.POSITION, C.DONE, C.TOTAL, C.STARTED_AT, C.ENDED_AT)
     manyBySqlQuery(s"SELECT ${columns.mkString(", ")} FROM $tableName").map(makeModel)
 
+  override def deleteUpTo(version: Int): Unit =
+    updateByBySql(s"DELETE FROM $tableName WHERE ${C.VERSION} <= ?", List(version)): Unit
+
   override def begin(version: Int, key: String, total: Option[Int]): StepProgress =
     val startedAt = Util.utcNow
     val sql = s"""

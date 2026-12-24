@@ -8,7 +8,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.ZoneId
 import org.apache.pekko.actor.typed.ActorSystem
-import org.apache.pekko.actor.typed.scaladsl.Behaviors
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacv.FFmpegFrameGrabber
 import org.bytedeco.opencv.opencv_java
@@ -17,6 +16,8 @@ import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
+import altitude.core.actors.MigrationFeed
+import altitude.core.actors.MigrationWsActor
 import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
@@ -170,19 +171,28 @@ object App extends ServerApp:
     try
       val migration = newMigrationService(config, txManager)
       migration.state match
-        case DatabaseState.Behind(system, isUnderWay) =>
+        case database @ DatabaseState.Behind(system, isUnderWay) =>
           val actorSystem =
-            ActorSystem(Behaviors.empty[Nothing], "altitude-migration", ServerShutdown.withPhaseTimeouts(config))
+            ActorSystem(
+              MigrationWsActor(migration.statusOf(database)),
+              "altitude-migration",
+              ServerShutdown.withPhaseTimeouts(config))
           onStop(actorSystem) {
             migration.stop(ServerShutdown.MIGRATION_GRACE)
             txManager.shutdown()
           }
 
           if system.isInitialized then
-            val migrationApp =
-              MigrationApp(() => migration.migrate(objectStores), migration.adminOf, needsBackup = !isSqlite)
+            val feed = MigrationFeed(actorSystem)
+            val migrationApp = MigrationApp(
+              () => migration.migrate(objectStores, feed),
+              migration.adminOf,
+              needsBackup = !isSqlite,
+              migration.assetCount,
+              tellFeed = actorSystem ! _)
             serveWith(migrationApp.defaultHandler, config)
             migrationApp.run(isApproved = isUnderWay)
+            feed.close()
           else
             logger.info("The database is behind and Altitude is not set up yet: migrating without waiting for an Admin")
             try migration.migrate(objectStores)

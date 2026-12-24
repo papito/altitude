@@ -13,11 +13,16 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.SnapshotException
+import altitude.core.dao.MigrationStepDao
+import altitude.core.models.MigrationStatus
+import altitude.core.models.StepMessage
+import altitude.core.models.StepState
 import altitude.core.service.migration.Batch
 import altitude.core.service.migration.DatabaseSnapshot
 import altitude.core.service.migration.MigrationService
 import altitude.core.service.migration.MigrationService.DatabaseState
 import altitude.core.service.migration.MigrationVersion
+import altitude.core.service.migration.ScriptStep
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
 
@@ -43,6 +48,12 @@ import altitude.core.transactions.TransactionManager
   private def storedVersions: (Int, Option[Int]) = {
     val system = testApp.service.system.readMetadata
     (system.version, system.upgradingTo)
+  }
+
+  /** What a start of the build would tell the migration page: the plan, with what the database knows of it */
+  private def statusFor(build: MigrationService): MigrationStatus = build.state match {
+    case database: DatabaseState.Behind => build.statusOf(database)
+    case other => fail(s"The database is $other")
   }
 
   /** What ran, in order: the step, the last item of its batch (0 for a script), and the stored versions that it found */
@@ -71,15 +82,19 @@ import altitude.core.transactions.TransactionManager
      * The test database at the app's schema version, and a build with two versions after it: the first with a script and a data
      * step, the second with a data step that writes files and a script. Each script and each batch logs the versions that it
      * finds. The first script also adds a column to the `system` table. The last one adds a constraint to the log, for which
-     * SQLite needs a new table, and a note refers to a row of the log (`ON DELETE CASCADE`).
+     * SQLite needs a new table, and a note refers to a row of the log (`ON DELETE CASCADE`). The database has two assets.
      *
      * Assertions:
      *
      * Every step ran in the registry's order, a data step batch by batch, and the files are there. All steps of a version found
      * the version before it, and a Migration to the last one under way. The database ends at the last version, with no Migration
-     * under way. The note is still there.
+     * under way. The note is still there. Before the Migration, the later build counts the two assets.
      */
-    buildWith(TestMigrations.versions()).migrate(Map.empty)
+    for (_ <- 1 to 2) testContext.persistAsset()
+    val build = buildWith(TestMigrations.versions())
+    build.assetCount shouldBe 2
+
+    build.migrate(Map.empty)
 
     stepLog shouldBe WHOLE_LOG
     val filesDir = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
@@ -127,13 +142,24 @@ import altitude.core.transactions.TransactionManager
      * Setup:
      *
      * A Migration of two versions that fails once, in the second batch of the second version's data step: the step throws,
-     * another server saves a batch of the step first, or the batch ends at the position where it began. Then it is run again.
+     * another server saves a batch of the step first, or the batch ends at the position where it began. Then it is run again. An
+     * earlier Migration of one step brought the database to its version.
      *
      * Assertions:
      *
      * Each failure reaches the caller and is logged once, as an error that names the version and the step. The first version and
      * the first batch are kept, the second batch is not, and the Migration is still under way. The second try does what is left.
+     *
+     * A start after the failure tells the migration page of every step of both versions, in order: those of the first, which is
+     * stamped, with their counts and times, the failed one with the items of its first batch, and the last as not begun. On
+     * SQLite the copy of the database comes first, as finished.
+     *
+     * Edge cases:
+     *
+     * The step of the earlier Migration is not among them.
      */
+    val earlier = MigrationVersion(2, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
+    val steps = MigrationStepDao(testApp.config)
     val failures = List[(String, Batch => Batch)](
       "The step throws" -> (_ => throw new RuntimeException("No space left")),
       "Another server is first" -> {
@@ -146,8 +172,12 @@ import altitude.core.transactions.TransactionManager
 
     for ((failure, fail) <- failures) withClue(s"$failure: ") {
       TestDatabase.reset(testApp)
+      testApp.txManager.withTransaction {
+        steps.begin(earlier.number, "earlier", total = None)
+        steps.end(earlier.number, "earlier")
+      }
       var hasFailed = false
-      val build = buildWith(TestMigrations.versions(beforeSave = {
+      val build = buildWith(earlier :: TestMigrations.versions(beforeSave = {
         case ("write-files", batch @ Batch("4", _)) if !hasFailed =>
           hasFailed = true
           fail(batch)
@@ -159,6 +189,20 @@ import altitude.core.transactions.TransactionManager
       errors.head.message should (include("version 4").and(include("write-files")))
       stepLog shouldBe WHOLE_LOG.take(5)
       storedVersions shouldBe (3, Some(4))
+
+      val status = statusFor(build)
+      val (copies, ofVersions) = status.steps.partition(_.version.isEmpty)
+      ofVersions.map(step => (step.version.get, step.key, step.state, step.done, step.total)) shouldBe List(
+        (3, "add-log", StepState.Finished, 0, None),
+        (3, "log-items", StepState.Finished, 5, Some(5)),
+        (4, "write-files", StepState.Waiting, 2, Some(5)),
+        (4, "finish-log", StepState.Waiting, 0, None)
+      )
+      ofVersions.map(step => (step.startedAt.isDefined, step.endedAt.isDefined)) shouldBe
+        List((true, true), (true, true), (true, false), (false, false))
+      val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
+      copies.map(copy => (copy.state, copy.startedAt)) shouldBe (if (isSqlite) List((StepState.Finished, None)) else Nil)
+      status.snapshot.isDefined shouldBe isSqlite
 
       build.migrate(Map.empty)
 
@@ -234,7 +278,7 @@ import altitude.core.transactions.TransactionManager
       case (_, batch) => batch
     })
     intercept[IllegalStateException](buildWith(stopped).migrate(Map.empty))
-    val snapshot = build.snapshot.get
+    val snapshot = database.resolveSibling(statusFor(build).snapshot.get)
     build.migrate(Map.empty)
 
     snapshot.getFileName.toString should fullyMatch.regex("""altitude-v2-\d{4}-\d{2}-\d{2}-\d{4}\.db""")

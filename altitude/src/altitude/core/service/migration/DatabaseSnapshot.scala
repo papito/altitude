@@ -33,12 +33,12 @@ object DatabaseSnapshot:
   private[core] def nameAt(version: Int, time: Instant): String = s"altitude-v$version-${TIME.format(time)}.db"
 
   /**
-   * Copies the database of `config`, which is at schema version `version`. The copy gets its name only once it is whole and on
-   * the disk. A failure is a [[SnapshotException]] and leaves no part of the copy. `carryOn` is called just before the copy
-   * begins, and throws to prevent it, as it does once the server is stopping. A copy that has begun is cut off by
-   * `TransactionManager.endSnapshots`.
+   * Copies the database of `config`, which is at schema version `version`, and answers the path of the copy. The copy gets its
+   * name only once it is whole and on the disk. A failure is a [[SnapshotException]] and leaves no part of the copy. `carryOn` is
+   * called just before the copy begins, and throws to prevent it, as it does once the server is stopping. A copy that has begun
+   * is cut off by `TransactionManager.endSnapshots`.
    */
-  def take(config: Config, txManager: TransactionManager, version: Int, carryOn: () => Unit): Unit =
+  def take(config: Config, txManager: TransactionManager, version: Int, carryOn: () => Unit): Path =
     val database = Altitude.sqliteFileOf(config)
     val snapshot = database.resolveSibling(nameAt(version, Instant.now))
     val partial = database.resolveSibling(s"${database.getFileName}${Backup.PARTIAL}")
@@ -57,6 +57,7 @@ object DatabaseSnapshot:
       Files.move(partial, snapshot, StandardCopyOption.ATOMIC_MOVE)
       Backup.flushDirectory(snapshot.getParent)
       logger.info(s"Copied the database to $snapshot: ${Util.humanReadableByteCount(size)}")
+      snapshot
     catch
       case NonFatal(e) =>
         try Files.deleteIfExists(partial)

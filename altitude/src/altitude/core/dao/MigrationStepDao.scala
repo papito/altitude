@@ -21,6 +21,9 @@ trait MigrationStepDao extends BaseDao[StepProgress]:
   /** The steps of every version, in no order */
   def getAll: List[StepProgress]
 
+  /** Forgets the steps of every version up to this one */
+  def deleteUpTo(version: Int): Unit
+
   /** Records that a step begins now, and answers it. A script has no `total`. Fails for a step that has begun already. */
   def begin(version: Int, key: String, total: Option[Int]): StepProgress
 

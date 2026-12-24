@@ -186,6 +186,11 @@
     --account-username-max-width: 11rem;
     --account-info-width: 22rem;
     --login-form-width: 20rem;
+    /* The migration page's card. The wide one has the steps beside the status */
+    --migration-card-width: 36rem;
+    --migration-wide-card-width: 58rem;
+    --migration-field-min-width: 12rem;
+    --migration-marker-size: 1.5rem;
     --account-form-width: 66rem;
     --account-form-body-max-height: calc(100dvh - 16rem);
     --permission-column-width: 4.4rem;
@@ -412,7 +417,7 @@ nav .brand {
     flex: 0 0 var(--nav-brand-width);
 }
 
-/* The brand: the nav's, and the login page's above its form */
+/* The brand: the nav's, and the login and migration pages' above their card */
 .brand a {
     display: flex;
     align-items: center;
@@ -881,8 +886,8 @@ footer {
     font-size: var(--font-size-small);
 }
 
-/* A group of a dialog's fields has no box of its own, unless the dialog draws one */
-:where(#popoverContent, #modalContent) fieldset {
+/* A group of a dialog's fields, or of the migration page's, has no box of its own, unless the dialog draws one */
+:where(#popoverContent, #modalContent, #startForm) fieldset {
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -890,7 +895,7 @@ footer {
 }
 
 /* Only a label apart from its input names a field */
-:is(#popoverContent, #modalContent, #loginForm) :is(label:where(:not(:has(input))), legend) {
+:is(#popoverContent, #modalContent, #loginForm, #startForm) :is(label:where(:not(:has(input))), legend) {
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
@@ -898,7 +903,7 @@ footer {
     color: hsl(from currentColor h s l / 0.6);
 }
 
-:is(#popoverContent, #modalContent, #loginForm) label:where(:not(:has(input))) {
+:is(#popoverContent, #modalContent, #loginForm, #startForm) label:where(:not(:has(input))) {
     display: block;
     margin-bottom: var(--space-2);
 }

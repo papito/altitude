@@ -41,7 +41,8 @@ END;
 -- Version 0 until the current one (Altitude.schemaVersion) is stamped in the script's transaction
 INSERT INTO system (version, is_initialized) VALUES (0, 0);
 
--- The Migration steps that have begun. Finished ones are kept, so that a Migration that was cut off resumes where it stopped
+-- The Migration steps that have begun. Finished ones are kept, so that a Migration that was cut off resumes where it stopped.
+-- The next Migration deletes them
 CREATE TABLE migration_step (
   -- The schema version that the step belongs to
   version INT NOT NULL,

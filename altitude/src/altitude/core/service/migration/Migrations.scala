@@ -17,5 +17,8 @@ object Migrations:
   /** What users are told of the copy made of a SQLite database before the first step. The copy is no step of any version. */
   val SNAPSHOT: StepMessage = StepMessage("Save a copy of the database")
 
+  /** Names that copy among the steps shown to users */
+  val SNAPSHOT_KEY = "snapshot"
+
   /** The schema version that a build with these versions needs */
   def latestOf(versions: List[MigrationVersion]): Int = versions.lastOption.fold(FIRST_VERSION)(_.number)

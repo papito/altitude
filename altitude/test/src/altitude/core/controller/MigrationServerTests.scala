@@ -8,6 +8,7 @@ import com.typesafe.config.ConfigValueFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement
@@ -19,6 +20,7 @@ import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
 import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 import altitude.core.Altitude
@@ -38,7 +40,7 @@ import altitude.core.util.Util
  * A later build started on a database that is behind: [[LaterApp]] in a second JVM as prod, on a free port, with SQLite in a
  * scratch Data directory.
  */
-@DoNotDiscover class MigrationServerTests extends AnyFunSuite with Eventually with LoneElement with TestFocus {
+@DoNotDiscover class MigrationServerTests extends AnyFunSuite with Eventually with LoneElement with TestFocus with WebSockets {
 
   private val LATER_APP = LaterApp.getClass.getName.stripSuffix("$")
 
@@ -112,6 +114,14 @@ import altitude.core.util.Util
   /** The status that the health check gives */
   private def healthOf(server: ChildJvm.Started): String =
     ujson.read(requests.get(s"${addressOf(server)}/api/health").text())("status").str
+
+  /** The migration page's socket. The page has no login. */
+  private def feedOf(server: ChildJvm.Started): OpenSocket =
+    openSocket(addressOf(server), Map.empty, Urls.Migration.feed()).toOption.get
+
+  /** The version, key and state of each step in a message of the feed */
+  private def stepsIn(message: ujson.Value): List[(Option[Int], String, String)] =
+    message("steps").arr.toList.map(step => (step("version").numOpt.map(_.toInt), step("key").str, step("state").str))
 
   private def start(server: ChildJvm.Started, login: String, password: String = PASSWORD): requests.Response =
     requests.post(
@@ -330,13 +340,21 @@ import altitude.core.util.Util
      *
      * A database at the app's own schema version that is set up, and a build with two versions more. An Admin starts the
      * Migration. While the first batch of its first data step is done but not saved, the server gets a SIGTERM. Then the build is
-     * started again.
+     * started again, and held at the next batch for a while. A page listens to the feed of each process.
      *
      * Assertions:
      *
      * The first process waits for the batch, which is saved, and begins no other. It then ends with the status of a SIGTERM and
      * no error in its log. The Migration is still under way. The second process finishes it with no Start, and serves the app.
      * Every script and every batch ran once.
+     *
+     * The first page is told of no item of the batch before it is saved, and of no failure. The second one is told of all the
+     * steps, with the items that the step had before the stop, and that it went on from there. Its last message says that the app
+     * is starting. Then its socket closes, with a code after which a page connects again.
+     *
+     * Edge cases:
+     *
+     * After the stop, the copy of the database is reported as finished, with its file name and no times.
      */
     val hold = Files.createTempFile("migration-hold", "")
     try
@@ -347,6 +365,15 @@ import altitude.core.util.Util
             server =>
               start(server, admin.username).statusCode shouldBe 302
               eventually(server.output should include(LaterApp.HOLDING))
+              // The counts are reported a moment after the step begins
+              val held = eventually {
+                val message = ujson.read(feedOf(server).next())
+                message("steps")(2)("total").num shouldBe 5
+                message
+              }
+              stepsIn(held).map(_._3) shouldBe List("finished", "finished", "running", "waiting", "waiting")
+              held("steps")(2)("done").num shouldBe 0
+              val page = feedOf(server)
 
               server.process.destroy()
               eventually(server.output should include("to finish"))
@@ -357,13 +384,37 @@ import altitude.core.util.Util
                 exitCode shouldBe 128 + 15
                 output shouldNot include("ERROR")
               }
+              page.messages.asScala.map(ujson.read(_)("state").str).toSet shouldBe Set("running")
           }
+          Files.createFile(hold)
           val beforeStop = List("add-log" -> 0, "log-items" -> 2)
           installation.stepLog shouldBe beforeStop
           installation.state should matchPattern { case DatabaseState.Behind(_, true) => }
 
-          installation.whileServed() {
-            server => eventually(requests.get(addressOf(server) + Urls.Session.login(), check = false).statusCode shouldBe 200)
+          installation.whileServed(s"log-items=$hold") {
+            server =>
+              eventually(server.output should include(LaterApp.HOLDING))
+              val page = feedOf(server)
+              val resumed = ujson.read(page.next())
+              stepsIn(resumed) shouldBe List(
+                (None, "snapshot", "finished"),
+                (Some(3), "add-log", "finished"),
+                (Some(3), "log-items", "running"),
+                (Some(4), "write-files", "waiting"),
+                (Some(4), "finish-log", "waiting")
+              )
+              resumed("snapshot").str should startWith("altitude-v2-")
+              resumed("steps")(0)("started_at") shouldBe ujson.Null
+              val step = resumed("steps")(2)
+              List("done", "total", "resumed_from").map(step(_).num) shouldBe List(2, 5, 2)
+              step("resumed_at").num should be > step("started_at").num
+
+              Files.delete(hold)
+              page.closedWith.get(60, TimeUnit.SECONDS) shouldBe 1012
+              val last = ujson.read(page.messages.asScala.last)
+              last("state").str shouldBe "starting"
+              stepsIn(last).map(_._3).toSet shouldBe Set("finished")
+              eventually(requests.get(addressOf(server) + Urls.Session.login(), check = false).statusCode shouldBe 200)
           }
           installation.state shouldBe DatabaseState.Current
           installation.stepLog shouldBe beforeStop ++ List(

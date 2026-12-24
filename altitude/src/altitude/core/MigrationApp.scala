@@ -1,13 +1,14 @@
 package altitude.core
 
 import cask.router.Result
-import java.util.concurrent.LinkedTransferQueue
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.annotation.tailrec
 import scala.util.control.NonFatal
 
+import altitude.core.actors.MigrationWsActor
+import altitude.core.models.MigrationState
 import altitude.core.routes.api.HealthController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.MigrationController
@@ -24,23 +25,24 @@ import altitude.core.routes.web.StaticController
  *   the ID of the active Admin with this username or email address and this password
  * @param needsBackup
  *   whether the Admin must confirm a backup before the Migration begins, as the Migration makes no copy of the database
+ * @param assets
+ *   the number of assets, for the page
+ * @param tellFeed
+ *   tells the actor of the migration feed
  */
-class MigrationApp(migrate: () => Unit, adminOf: (String, String) => Option[String], needsBackup: Boolean) extends ServerApp:
+class MigrationApp(
+    migrate: () => Unit,
+    adminOf: (String, String) => Option[String],
+    needsBackup: Boolean,
+    assets: Long,
+    tellFeed: MigrationWsActor.Command => Unit)
+  extends ServerApp:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  // Takes an approval only while `run` waits for one
-  private val approvals = LinkedTransferQueue[Unit]()
+  // Written only under this object's lock, on which `run` waits for an Admin
+  @volatile private var state = MigrationState.Waiting
 
-  // Until the Migration begins: a backup made after a failure would hold a half-changed database
-  @volatile private var asksForBackup = needsBackup
-
-  @volatile private var healthStatus = "migrating"
-
-  private val migrationController = MigrationController(
-    adminOf,
-    isWaiting = () => approvals.hasWaitingConsumer,
-    asksForBackup = () => asksForBackup,
-    approve = () => approvals.tryTransfer(()))
+  private val migrationController = MigrationController(adminOf, needsBackup, assets, () => state, approve, tellFeed)
 
   /**
    * Returns once the database is migrated. An Admin starts each try, except the first if `isApproved`. A [[MigrationStopped]]
@@ -48,14 +50,33 @@ class MigrationApp(migrate: () => Unit, adminOf: (String, String) => Option[Stri
    */
   @tailrec
   final def run(isApproved: Boolean): Unit =
-    if !isApproved then
+    if isApproved then become(MigrationState.Running)
+    else
       logger.info("Waiting for an Admin to start the Migration of the database")
-      approvals.take()
-    asksForBackup = false
+      synchronized(while state.awaitsAdmin do wait())
     try
       migrate()
-      healthStatus = "starting"
-    catch case NonFatal(_) => run(isApproved = false)
+      become(MigrationState.Starting)
+    catch
+      case NonFatal(_) =>
+        become(MigrationState.Failed)
+        run(isApproved = false)
+
+  /** Lets the Migration begin, or go on after a failure. Returns whether it was waiting for that. */
+  private def approve(): Boolean = synchronized {
+    val wasWaiting = state.awaitsAdmin
+    if wasWaiting then
+      become(MigrationState.Running)
+      notifyAll()
+    wasWaiting
+  }
+
+  private def become(newState: MigrationState): Unit = synchronized {
+    state = newState
+    tellFeed(MigrationWsActor.Changed((status, _) => status.in(newState)))
+  }
+
+  private def healthStatus: String = if state == MigrationState.Starting then "starting" else "migrating"
 
   override def mainDecorators: Seq[cask.RawDecorator] = Seq(decorators.compress(), decorators.requestResponseLogger())
 
