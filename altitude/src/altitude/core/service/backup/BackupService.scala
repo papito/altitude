@@ -25,6 +25,7 @@ import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
 import altitude.core.models.BackupSpec
 import altitude.core.models.BackupState
+import altitude.core.models.Storage
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
@@ -309,9 +310,13 @@ class BackupService(
       current = None
       run.ended.success(()): Unit
 
+  /** Of the Libraries on This server alone, as a Backup has no file of the others */
   private def originalsByLibrary(): BackupWriter.Originals =
     val originals = mutable.Map[String, mutable.Map[String, Long]]()
-    app.service.library.forEachRepository { repository => originals(repository.persistedId) = app.service.asset.getOriginalSizes }
+    app.service.library.forEachRepository {
+      library =>
+        if library.storage.contains(Storage.ThisServer) then originals(library.persistedId) = app.service.asset.getOriginalSizes
+    }
     originals
 
   private def logCompleted(run: Run, written: BackupWriter.Written, missing: Iterable[String]): Unit =

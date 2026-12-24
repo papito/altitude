@@ -107,9 +107,8 @@ object ExternalFileState:
  * An asset's original keeps the checksum of the content that its asset was made from, and the volume it had that on. `changedAt`
  * is when a scan first found it other than that, however often it changed since. `newChecksum` is of what one that changed has
  * now, once it has been read, and `isSamePicture` whether that is the picture its asset was made from, with other metadata alone.
- * `acceptedChecksum` is of a content that it is to be taken as it is with ([[isTold]]). `refreshBeganAt` is when a refresh of the
- * asset began to write, none once it is done: what the store has of the asset may be of the new content until then. `createdAt`
- * is when a scan first found the file, at its path or, for an original that moved, where it was first.
+ * `acceptedChecksum` is of a content that it is to be taken as it is with ([[isTold]]). `createdAt` is when a scan first found
+ * the file, at its path or, for an original that moved, where it was first.
  */
 case class ExternalFile(
     id: Option[String] = None,
@@ -126,7 +125,6 @@ case class ExternalFile(
     newChecksum: Option[String] = None,
     isSamePicture: Option[Boolean] = None,
     acceptedChecksum: Option[String] = None,
-    refreshBeganAt: Option[LocalDateTime] = None,
     state: ExternalFileState = ExternalFileState.Seen,
     attempts: Int = 0,
     assetId: Option[String] = None,
@@ -141,7 +139,7 @@ case class ExternalFile(
   /** The checksum of what the file has at its path, where that has been read; of one that changed, of what it has now */
   def content: Option[String] = if state == ExternalFileState.Changed then newChecksum else checksum
 
-  /** An asset's original that is there and has another content, as it was read. Not one whose refresh was cut off and that is back */
+  /** An asset's original that is there and has another content, as it was read */
   def isRewritten: Boolean = isOriginal && goneAt.isEmpty && content.exists(!checksum.contains(_))
 
   /**

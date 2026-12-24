@@ -31,7 +31,6 @@ import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ExternalHistory
 import altitude.core.service.scan.ExternalHistory.Listed
 import altitude.core.service.scan.ScanResult
-import altitude.core.util.Sha256
 
 /**
  * What an External folder with a great many files costs the server, shown with a few: what is read of each asset, what each scan
@@ -174,7 +173,7 @@ import altitude.core.util.Sha256
     scanTwice(archive)
     originalsOf(archive)(asset.persistedId) shouldBe "back.png"
     memory(archive)("back.png")._1 shouldBe State.Indexed
-    assets.originalOf(asset).map(Sha256.hex) shouldBe Some(asset.checksum)
+    testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
   }
 
   test("Removal and deletion write each affected asset row once and use a fixed number of statements") {

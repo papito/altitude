@@ -16,6 +16,7 @@ import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.models.TaskState
+import altitude.core.service.filestore.StorageState
 
 @DoNotDiscover class ProgressTests extends funsuite.AnyFunSuite with TestFocus {
 
@@ -165,7 +166,7 @@ import altitude.core.models.TaskState
 
     for (what, tasks, expected, states) <- table do
       withClue(s"$what: ") {
-        val frame = Progress.frame(tasks, admin)
+        val frame = Progress.frame(tasks, admin, StorageState.Reachable)
         frame("classes").arr should have size 1
         val ofClass = frame("classes")(0)
 
@@ -175,8 +176,8 @@ import altitude.core.models.TaskState
       }
 
     for nothing <- List(Nil, List(cutShort.copy(isListed = false))) do
-      Progress.frame(nothing, admin) shouldBe
-        ujson.read("""{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": []}""")
+      Progress.frame(nothing, admin, StorageState.NotChecked) shouldBe
+        ujson.read("""{"running": 0, "done": 0, "total": 0, "unknown": 0, "classes": [], "files": "not_checked"}""")
   }
 
   test("A frame lists each class with its tasks, and its top line sums the classes") {
@@ -205,7 +206,7 @@ import altitude.core.models.TaskState
       Progress.Task(report("upload", done = 50, total = Some(50), TaskState.Finished, TaskClass.Upload))
     )
 
-    Progress.frame(tasks, admin) shouldBe ujson.read("""{
+    Progress.frame(tasks, admin, StorageState.Reachable) shouldBe ujson.read("""{
       "running": 2, "done": 670, "total": 850, "unknown": 1,
       "classes": [
         { "class": "upload", "running": 0, "done": 50, "total": 50, "unknown": 0,
@@ -218,7 +219,8 @@ import altitude.core.models.TaskState
             { "id": "scan", "label": "Scans", "phase": "scanning", "done": 40, "total": null, "state": "running" }
           ] },
         { "class": "purge", "running": 0, "done": 500, "total": 500, "unknown": 0, "tasks": [] }
-      ]
+      ],
+      "files": "reachable"
     }""")
   }
 
@@ -281,7 +283,7 @@ import altitude.core.models.TaskState
 
     for (what, viewer, seen, top) <- table do
       withClue(s"$what: ") {
-        val frame = Progress.frame(tasks, viewer)
+        val frame = Progress.frame(tasks, viewer, StorageState.Reachable)
 
         listed(frame) shouldBe seen
         counts(frame) shouldBe top

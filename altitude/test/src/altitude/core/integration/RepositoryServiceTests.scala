@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.core
+import java.nio.file.Path
 import java.sql.SQLException
 import java.util.Locale
 import org.scalatest.DoNotDiscover
@@ -23,6 +24,7 @@ import altitude.core.models.Asset
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.RepositoryService
 import altitude.core.util.NameKey
@@ -32,7 +34,7 @@ import altitude.core.util.Util
 @DoNotDiscover class RepositoryServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private def addLibrary(name: String): Repository =
-    testApp.service.repository.addRepository(name = name, fileStoreType = C.StorageEngineName.FS)
+    testApp.service.repository.addRepository(name = name, storage = Storage.ThisServer)
 
   /** A Library under `name` that `user` holds a grant of every Permission in */
   private def addLibraryFor(name: String, user: User): Repository = {
@@ -157,10 +159,13 @@ import altitude.core.util.Util
      *
      * Adding a Library under the same name in other capitals, and under it with doubled spaces and a decomposed "é", each fails
      * with a `DuplicateException` saying a library of that name, as normalized, already exists. The instance keeps one Library of
-     * that name.
+     * that name, and the Data directory has no directory of the others.
      */
     val suffix = Util.randomStr()
     val original = addLibrary(s"Caf\u00E9 Smith $suffix")
+    def directories = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES).toFile.list.toSet
+    val before = directories
+    before should contain(original.persistedId)
 
     val attempts = List(
       (s"CAF\u00C9 SMITH ${suffix.toUpperCase}", s"CAF\u00C9 SMITH ${suffix.toUpperCase}"),
@@ -173,6 +178,7 @@ import altitude.core.util.Util
         ex.message shouldBe Some(s"A library named \u201C$normalized\u201D already exists")
       }
     }
+    directories shouldBe before
 
     librariesKeyed(original.nameKey).map(_.persistedId) shouldBe List(original.persistedId)
   }
@@ -194,7 +200,10 @@ import altitude.core.util.Util
      * SQLite gives every constraint failure the error code of a unique one (19); only its extended code tells them apart.
      */
     val name = Util.randomStr()
-    val refused = intercept[Exception](testApp.service.repository.addRepository(name = name, fileStoreType = null))
+    val repositories = testApp.service.repository
+    val refused = intercept[Exception] {
+      repositories.preparing(name, Storage.ThisServer)(library => repositories.addPrepared(library.copy(fileStoreType = null)))
+    }
     refused shouldBe an[SQLException]
 
     librariesKeyed(NameKey.of(name)) shouldBe empty
@@ -570,7 +579,7 @@ import altitude.core.util.Util
 
     val library = testApp.service.repository.addRepository(
       s"Created ${Util.randomStr()}",
-      C.StorageEngineName.FS,
+      Storage.ThisServer,
       creatorId = Some(creator.persistedId))
 
     def grantIn(library: Repository, account: User) = testContext.grantOf(account, library.persistedId)
@@ -583,7 +592,7 @@ import altitude.core.util.Util
 
     val adminsLibrary = testApp.service.repository.addRepository(
       s"Created ${Util.randomStr()}",
-      C.StorageEngineName.FS,
+      Storage.ThisServer,
       creatorId = Some(admin.persistedId))
     grantIn(adminsLibrary, user) shouldBe Some(Permissions.of(Permission.Import, Permission.CurateOwn))
     grantIn(adminsLibrary, guest) shouldBe Some(Permissions.none)
@@ -617,7 +626,7 @@ import altitude.core.util.Util
 
     val name = s"Refused ${Util.randomStr()}"
     intercept[IllegalOperationException] {
-      testApp.service.repository.addRepository(name, C.StorageEngineName.FS, creatorId = Some(creator.persistedId))
+      testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creator.persistedId))
     }.getMessage shouldBe C.Msg.Err.TOO_MANY_GRANTS.format(RepositoryService.MAX_GRANTS_PER_ACCOUNT)
     librariesKeyed(NameKey.of(name)) shouldBe empty
     RequestContext.getRepository.persistedId shouldBe library.persistedId
@@ -650,7 +659,7 @@ import altitude.core.util.Util
     ) withClue(s"$why: ") {
       val name = s"Refused ${Util.randomStr()}"
       intercept[ForbiddenException] {
-        testApp.service.repository.addRepository(name, C.StorageEngineName.FS, creatorId = Some(creatorId))
+        testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creatorId))
       }.getMessage shouldBe why
       librariesKeyed(NameKey.of(name)) shouldBe empty
       RequestContext.getRepository.persistedId shouldBe before
@@ -678,7 +687,7 @@ import altitude.core.util.Util
     intercept[ForbiddenException] {
       contend(
         testApp.service.user.deactivate(admin.persistedId, creator.persistedId),
-        testApp.service.repository.addRepository(name, C.StorageEngineName.FS, creatorId = Some(creator.persistedId)): Unit
+        testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creator.persistedId)): Unit
       )
     }.getMessage shouldBe C.Msg.Err.FORBIDDEN_INACTIVE
 
@@ -726,7 +735,7 @@ import altitude.core.util.Util
       onAnotherThread {
         testApp.txManager.withTransaction {
           backends.put(who, query("SELECT pg_backend_pid() AS pid").head("pid"))
-          testApp.service.repository.addRepository(name, C.StorageEngineName.FS, creatorId = Some(creator.persistedId)): Unit
+          testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creator.persistedId)): Unit
         }
       }
     def eventually(condition: => Boolean): Unit =
@@ -832,7 +841,7 @@ import altitude.core.util.Util
     val (creating, createFailure) = onAnotherThread {
       testApp.txManager.withTransaction {
         backends.put("creator", query("SELECT pg_backend_pid() AS pid").head("pid"))
-        testApp.service.repository.addRepository(name, C.StorageEngineName.FS, creatorId = Some(creator.persistedId)): Unit
+        testApp.service.repository.addRepository(name, Storage.ThisServer, creatorId = Some(creator.persistedId)): Unit
       }
     }
     eventually(isWaiting("creator"))

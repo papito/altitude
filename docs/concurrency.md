@@ -16,6 +16,8 @@ wrappers: **Connections and transactions** (`docs/database.md`).
   write.
 - Give each pair of writers that can meet a two-thread PostgreSQL test, in the suite of the service that locks, and see
   it fail without the fix (**Lock-order tests** in `docs/testing-patterns.md`).
+- Hold no lock while a stored file is written or deleted: the store refuses either inside a transaction (**Do**,
+  `docs/database.md`). A writer that also writes files is tested with `contendOutside`, or by its transaction alone.
 - Run a write that a client waits on with a limit of its own in `TransactionManager.withTransactionWithin`, with a limit
   below the client's (**Write timeouts**).
 - Bind what work reads on another thread (**Thread handoffs**). Neither the request's context nor the caller's
@@ -59,7 +61,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 |---|---|
 | Import: the insert (`LibraryService.persistAndIndex`) | share of the importer, the new asset |
 | Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
-| Import: the discard (`discardImport`) | the unfinished asset, people |
+| Import: the discard (`discardImport`) | the unfinished asset, people; once committed and its files are gone, as a purge's delete |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
 | Move, restore | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
@@ -72,6 +74,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | A purge's delete (`deletePurgedAsset`) | the marked asset, people, the pairs of those it deletes |
 | Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
+| Edit: the revision that a render takes (`AssetEditDao.takeRev`) | the Edit alone |
+| Images: the discard of those that a write stored and the database does not have (`AssetService.discardImages`, `FaceRecognitionService.discardImages`) | the asset alone, to wait for a commit still under way. An import's new Faces hold it by their keys alone, so the discard of their images takes it `FOR UPDATE` |
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
@@ -230,6 +234,10 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 | A pipeline stage, a purge's flows, an Edit render, and an Export's archive, which is written on the request's thread once the request's context is cleared | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
 | A startup or scheduled task (the prune of the Import history, the rounds of scans), a backup's read of the originals | each Library in turn, through `LibraryService.forEachRepository` |
+| The writers of Face images on an Object store (`ObjectStoreService.storeFaceImages`) | the Library alone. The caller waits for them all, also after one has failed |
+| The wait between two tries of an upload (`FileStores.retrying`), on a virtual thread for each | nothing. Each try runs where the first did, and binds what it needs itself |
+| The checks of the Libraries on an Object store (`Reachability`), four at a time for each | nothing: a check is given the Library's ID, and what listens to a change binds the Library itself. A thread that waits for a check waits on the Library's own monitor in `Reachability`, which is held neither during a request nor while the listeners are called |
+| A delete that waits for the end of a backup's hold (`PurgePipelineService.onceReleased`), on the backup's thread | the caller's Library alone |
 | The import status and progress actors, the WebSocket handlers | nothing, and they read none. The thread that sends an actor a message puts all it needs into it: a listener puts in the committed Import or its `Report`, a task's handle its `Report` (from the work's thread or, when its timer fires, one of the actor system's), and a handshake the socket's account and what it may see |
 
 The database connection is a `ThreadVariable` too (`RequestContext.conn`), bound by `TransactionManager` alone, for as

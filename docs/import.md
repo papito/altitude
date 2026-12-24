@@ -19,10 +19,11 @@ The file and the stages:
   imported: a later drop undoes nothing, and has a Watch folder count a failed attempt.
 - **Build a stage with `PipelineUtils.stage`**, which binds the context, runs the work on the import dispatcher, turns a
   throw into a drop and keeps the order. Wire it into `ImportPipelineService.combinedFlow` where its needs say
-  (**The stages**).
+  (**The stages**). One that stores files is a `storingStage`, whose work may run several times (**An Object store that
+  is out**).
 - **Keep the order of the files**: `mapAsync`, never `mapAsyncUnordered`. Faces are matched, and duplicates settled, on
   the assets before them having passed.
-- **Give `app.importParallelism` only to a stage that reads the file and no database.** A stage that reaches the
+- **Give `app.importParallelism` only to a stage that works on files and no database.** A stage that reaches the
   database works on one asset at a time, and a new one adds a connection to the six that
   `TransactionManager.postgresPool` counts for an import.
 - **Release a decoded image inside the stage that decodes it**, and put none on the element. Memory then holds one image
@@ -30,7 +31,8 @@ The file and the stages:
 - **What an import newly reads off a file, a refresh reads too.** Put the stage into `RefreshPipelineService` as well,
   and the column into `AssetDao.setOfFile`, or a rewritten file keeps the old value (**Refresh of an External asset**).
 - **Never block a thread of the import dispatcher on a queue.** The scans run on it, and the stages need its threads to
-  make room. Chain the offers (`ScanRun.offerAll`, `QueuedPipeline.offerAll`).
+  make room. Chain the offers (`ScanRun.offerAll`, `QueuedPipeline.offerAll`). Nor on an Object store that may come
+  back: every Library's files need these threads.
 
 Failures:
 
@@ -83,8 +85,8 @@ In this order. "Many" is `importParallelism` assets of a repository at once.
 | `DetectFacesFlow` | many | the file | Needs the type and the length: a Video's frames are sampled by the length, and an animated image, which has one, is not searched for Faces |
 | `MeasureImageFlow` | many | the file | Needs the detections: it scores the image by them and gives each its Face sharpness. It writes nothing: the completion stores what it measured |
 | `RecognizeFacesFlow` | one | database, face files | Needs the row, and the detections with their sharpness, as a Face is stored in one insert. One asset at a time, so a Face can join a Person the asset before it started |
-| `FileStoreFlow` | one | renames the staged file | `path` is the stored file from here on. A file of an External folder is passed on as it is |
-| `AddPreviewFlow` | many | the file, the Preview | Reads the file where `FileStoreFlow` left it |
+| `AddPreviewFlow` | many | the file, the Preview | Last of the stages that read the file |
+| `FileStoreFlow` | many | the staged file, which the store takes: it renames or uploads it | Nothing is at `path` from here on, and the store gives no path to an original. A file of an External folder is passed on as it is |
 | `MarkAsCompleteFlow` | one | database | Last of the stages that write the asset: a search finds it from this commit on |
 | `DiscardDroppedFlow` | one | database, files | After every stage that can drop |
 | `SettleImportFileFlow` | one | database, a Watch folder's file | After the discard, so a file that reads as failed can be sent again, and the earlier copy a duplicate matched has completed or is gone |
@@ -104,7 +106,7 @@ An element carries its file's path, never its bytes: a Video would fill the heap
 alone.
 
 - **A staged file** is the app's own copy, in `data/staging`. An upload and a Watch folder's scan stream it there. One
-  import consumes it: it is renamed into the store, or deleted with the drop. `ImportPipelineService.addToQueue` deletes
+  import consumes it: the store takes it, or it is deleted with the drop. `ImportPipelineService.addToQueue` deletes
   it when the queue refuses it.
 - **A file of an External folder** is read where it is, and the app has no copy of it. `ownFile` and
   `InvalidAsset.stagedFile` are none for one. Behind them, `StagingService.holds` keeps the store and the discard from
@@ -159,19 +161,49 @@ and **A file that was rewritten** (`docs/external-folders.md`). A failure before
 - **A failed measurement is no drop.** `AssetService.measureImage` logs it and the asset is imported unmeasured, as every
   reader handles a NULL there. An unreadable file and an embedder closed by a stop do drop the asset, since nothing
   measures it again later.
+- **What a dropped asset has stored may outlast it for a while.** `discardImport` marks the asset for purging, which
+  frees its content for another import at once, and deletes its files and then its row. While a file cannot be deleted
+  the asset stays marked, and the purge queue takes it (**The purge queue**, `docs/library-operations.md`). So it does
+  where an Object store failed one of its uploads, which may still arrive after the delete: a later purge looks for its
+  files once more.
+
+### An Object store that is out
+
+An import and a refresh store the images of the Faces, the Preview and the original. An upload that fails is tried again
+for a minute, and then the file fails with "Storage error", which counts no attempt against a scanned file
+(`FileStores.retrying`, through `PipelineUtils.storingStage`).
+
+- The stage's work is done again from its start, so it has to store the same files under the same names. The IDs of the
+  Faces are therefore given as they are detected.
+- **Delete nothing between two tries**: the Object store may carry the delete out after the next try has stored the file
+  again. Give the stage a `discard`, which runs once, after the last try, for an asset that the stage drops.
+- While uploads wait, the Library is checked every 10 seconds, so that it is found Reachable within the minute.
+- It is not tried again where the store needs an Admin or the server stops, nor for a failure that is not the Object
+  store's, as of a staged file that cannot be read.
+- **The minute is the Library's, not each file's.** It counts from the failure of the upload, from when the Library
+  became Unreachable, and from when its uploads began to fail with none succeeding since, whichever ends first. So files
+  that fail one after another all fail at once after the first minute. Five minutes after its uploads began to fail the
+  Library has a new minute, as the cause may have passed.
+- **Nothing of another Library waits for it.** No import thread is held between the tries. Each Library has a buffer as
+  large as the queue ahead of its stages, or the one stream that all share would stop at the first file for which its
+  Library has no room. What can still hold up the others is a request under way: it has its thread until it fails, up to
+  a minute for a small file.
+- The scans offer no more files of the Library meanwhile (**Not scanned while its files cannot be reached**,
+  `docs/watch-folders.md`). An upload is refused as it opens its Import, and a file of one under way before it is staged
+  (`FileStores.refuseUnreachable`). The files that were taken by then have their minute.
 
 ### Refresh of an External asset
 
 An External asset whose file was rewritten is refreshed on a queue of its own (`RefreshPipelineService`): the stages that
-read the file (`CheckMediaTypeFlow`, `ExtractMetadataFlow`, `DetectFacesFlow`, `MeasureImageFlow`), then
-`StagePreviewFlow`, `CompleteRefreshFlow` and `SettleRefreshFlow`. What it replaces and what it keeps of the asset is
-**A file that was rewritten** (`docs/external-folders.md`).
+read the file (`CheckMediaTypeFlow`, `ExtractMetadataFlow`, `DetectFacesFlow`, `MeasureImageFlow`, `AddPreviewFlow`),
+then `CompleteRefreshFlow` and `SettleRefreshFlow`. What it replaces and what it keeps of the asset is **A file that was
+rewritten** (`docs/external-folders.md`).
 
-- No stage before the completion writes anything of the asset, so a drop has only the staged Preview to undo, and no
-  stage that undoes an import is in this flow. Keep it so: the asset is live, with what its users gave it.
-- `LibraryService.completeRefresh` writes all of it in one transaction and moves the staged Preview into place as the
-  last thing before the commit. The store is no part of the transaction, so `refreshBegins` marks the file before it: a
-  stop in between has the next scan refresh the asset again, whatever the file holds.
+- No stage before the completion writes anything of the asset but the Preview of the new content, beside the one it has.
+  So a drop has only that to undo, and no stage that undoes an import is in this flow. Keep it so: the asset is live,
+  with what its users gave it.
+- `LibraryService.completeRefresh` writes all rows in one transaction, whose commit makes that Preview the asset's
+  (**Versions of an image**).
 - A refresh is no file of an Import. `AssetWithData.refresh` says that the element is one.
 - Every element reaches `SettleRefreshFlow`, a dropped one too: its External folder's Background task counts it there
   (**A refresh**, `docs/progress.md`). A stage that took one out of the stream would keep that task from ending.
@@ -205,8 +237,9 @@ page:
 |---|---|---|
 | 200 with an outcome | The file is recorded, pending or failed | Never sends it again |
 | 400 | It is refused and not recorded: a bad or ignored path, an empty file | Counts it as failed and goes on |
+| 503 with a reason | The Library is Unreachable. Nothing is staged or recorded, though a browser sends the whole file before it takes the answer | Ends the upload |
 | 401, 403, 404, 409 | No login any more; not the account's own upload, or no Permission for it any more; no such Import; one that takes no more files | Ends the upload |
-| 5xx, or none | The server failed, or the connection did | Tries twice more, then has the file recorded through `…/failures` |
+| Any other 5xx, or none | The server failed, or the connection did | Tries twice more, then has the file recorded through `…/failures` |
 
 - An account sends files only into an upload it opened itself, so it never fills one whose destination it may not hold
   Organize for (`ImportService.ownUpload`). Organize is asked again for every file, but not by `close`, so the page of
@@ -285,8 +318,8 @@ the extractor holds as a date needs that too.
 ## Serving
 
 One route serves every asset's original and Preview, the Display image and the Faces' crops (`ContentViewController`). An
-original is streamed by `RangeStreaming` from the file as it was opened, never read into the heap. The downloads of an
-Export have routes of their own (`ExportController`), and no cache keeps them.
+original is streamed by `RangeStreaming` as it was opened, never read into the heap. The downloads of an Export have
+routes of their own (`ExportController`), and no cache keeps them.
 
 | What | `Cache-Control` | Why |
 |---|---|---|
@@ -295,7 +328,17 @@ Export have routes of their own (`ExportController`), and no cache keeps them.
 | An edited image under an earlier `v` | `no-store`, a redirect to the current | The next render moves it on |
 | An External asset's original, whatever its key | `private, no-cache`, with an `ETag` | The file may be rewritten at any time, so the browser asks each time |
 | An External asset's Preview under the key of its content | as the first row | Another content has another key |
-| The same under any other key, or while a refresh writes it | `no-store` | It is the Preview there is. No cache may keep it under the key of another content |
+| The same under any other key | `no-store` | It is the Preview there is. No cache may keep it under the key of another content |
+| A refusal of the route: a 400, a 404 or a 503 | `no-store` | The item may be there later. A shared cache may keep a 404 that does not say so |
+
+**A file that cannot be reached** is a 503, and only for whoever may see the item: read the asset and check the access
+before the store is asked. A 404 would say that the photo is gone. It has no `Retry-After`: browsers ignore one for an
+image, and nobody knows when an outage ends. A failure of the server's own disk stays a 500, logged at ERROR.
+
+**A body that breaks off is cut, never ended as if whole.** The status is sent by then, so all that tells the client is
+a connection that ends short of the `Content-Length`. Where no byte has been sent yet, Undertow changes that to the
+length of what it has, and the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a
+read fails. A new body that is read while it is sent needs the same.
 
 **The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
 Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
@@ -306,6 +349,27 @@ Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 - The `ETag` is the checksum of what the file holds as the scans have read it (`ExternalFolderService.contentOf`), not
   the asset's, which is of the old content until the refresh. A file touched since the last scan has none and is sent
   whole, so a player never joins parts of two contents.
+
+### Versions of an image
+
+An image that changes under its asset's ID has a name for each version (`AssetImage`): the edited images by revision,
+the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`,
+`checksum`), so the commit that changes the row is what replaces the image. For a new version, in this order:
+
+1. **Write it before the transaction** (`FileStoreService.addImage`), beside the current one.
+2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new
+   one, unless it is current after all: a commit may have gone through though its answer was lost.
+3. **Delete the old version by its name after the commit.** Never delete all but the current: another version may have
+   been written for a commit still to come. A version that is replaced during a backup stays (**The hold**,
+   `docs/library-operations.md`).
+
+- **A deleted name must not become current again under the delete.** No two renders take the same revision
+  (`AssetEditDao.takeRev`), a failed one's included. A content key can come back, as where a file is put back as it was,
+  so one refresh of an asset at a time writes and deletes (`FilesInFlight`), its discard included.
+- **Read an image through `AssetService.ofCurrentImages`**, which looks once more where the version was replaced between
+  the read of the row and that of the file.
+- A crash between two steps, or a delete that fails, leaves a version that is not current. Nothing serves it, and the
+  asset's purge deletes it: `purgeAssetById` takes every file whose name begins with the asset's ID, whatever follows.
 
 ### Signed URLs
 

@@ -1,8 +1,9 @@
 # Progress: Background tasks and their feed
 
 How the server learns how far along its long-running work is, and tells every open page: the reports, the actor that
-keeps them, the progress feed, and what the main page's footer shows of it. Read it before you report the progress of a
-new process, add a class or a phase, or change the actor, its times, the feed's message or the footer's line and panel.
+keeps them, the progress feed, and what the main page's footer shows of it. The feed also says whether the Library's
+files can be reached. Read it before you report the progress of a new process, add a class or a phase, or change the
+actor, its times, the feed's message or the footer's line and panel.
 The import status feed, which swaps HTML into the Import page, is another feed (**Import history and the status feed**,
 `docs/import.md`). The words used here (Background task, Import, Library, Permission) are in
 [CONTEXT.md](../CONTEXT.md).
@@ -38,6 +39,8 @@ The actor and the feed:
   has, a missed message loses nothing, and a reconnect is just a connect.
 - **The feed carries no words.** The words for a class, a phase and a state are the UI's. A label is a user's text,
   which the UI escapes.
+- **The feed names no reason why files cannot be reached**, as every account but a Guest reads it, and the reason is an
+  Admin's alone.
 - **The page draws what the feed says, and no more.** It adds up no progress and asks the server for nothing
   (**On the page**).
 
@@ -180,14 +183,15 @@ assets is handed to the purge queue until the last one is settled (**The purge q
 `PurgePipelineService` holds the queue's tally, keyed by Library ID.
 
 - **`enqueue` takes each Library's assets before it offers them**, whoever hands them over: a purge of the Trash,
-  Purge now, the daily job at the end of a Recovery window, or a server start, which queues the purge-pending assets
-  again. Assets handed over while the Library's task is under way join it.
+  Purge now, or the daily job and a server start, which purge what a Recovery window has ended for and queue the
+  purge-pending assets again. Assets handed over while the Library's task is under way join it, but for those still in
+  the queue, which `enqueue` passes over.
 - **Assets handed over while the queue is held** (**The hold**, `docs/library-operations.md`) are taken when the hold
   ends, so none shows as stalled meanwhile.
 - **The last stage settles every asset that reaches it** (`DeletePurgedFromDBFlow`), even one whose row is already gone
-  or cannot be deleted. **The first stage settles each asset that it drops** (`DeletePersonFilesFlow`): a Recoverable
-  asset, or one whose covers cannot be moved. So the task counts the assets that have left the queue, not those
-  purged. The log says which stay purge-pending.
+  or cannot be deleted. **The stages before it settle each asset that they drop** (`PurgeStage`): a Recoverable asset,
+  or one whose covers cannot be moved or whose files cannot all be deleted. So the task counts the assets that have
+  left the queue, not those purged. The log says which stay purge-pending.
 - **Assets that the queue refuses are lost**, as when the server is stopping: `enqueue` takes them off the total, and
   they stay purge-pending.
 
@@ -251,6 +255,10 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
   ended with no total is in no sum, but is remembered just as long. Once an ended task is forgotten, a report of it
   makes a new task. The same goes for a dropped task.
 - Tasks are listed in the order of their first reports.
+- **The state of each Library's files** is the one told last. `FileStores.onChange` tells the actor of each change
+  (`FilesChanged`), which is pushed as a change to a task is, to that Library's sockets alone. A change of the reason
+  alone is not pushed, as the message would be the same. A new socket brings the state as it was read when the socket
+  opened. The actor uses it only if it has been told nothing of that Library yet, as a change may have come since.
 
 A restart forgets every task. A second server process would know only the tasks reported to it (High availability,
 [READINESS.md](READINESS.md)).
@@ -276,7 +284,8 @@ hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/u
       "tasks": [
         { "id": "…", "label": null, "phase": "purging", "done": 40, "total": 120, "state": "running" }
       ] }
-  ]
+  ],
+  "files": "reachable"
 }
 ```
 
@@ -289,6 +298,7 @@ hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/u
 | `id`, `label` | a task | The report's. `label` is null where there is none |
 | `done`, `total` | a task | Its own counts. `total` is null while it is not known |
 | `state` | a task | `running`, `stalled`, `finished` or `failed` |
+| `files` | the Library | The state of its files (**Object stores**, `docs/runtime.md`): `reachable`, `unreachable` or `not_checked`. The last is no outage. On This server always `reachable` |
 
 - The top line sums the classes that the socket sees, so two accounts' sums can differ.
 - The classes come in the order of `TaskClass`. A class is in the message while a task of it is listed or summed, so
@@ -344,3 +354,4 @@ in the panel that a click on the line opens. `js/stores/background-tasks.js` wor
   show the outcome on return.
 - **Screen readers are told** only that all is done or that tasks failed. The name of the line's button leaves out the
   progress, which the panel's rows have as text.
+- **What `files` changes on the page** is not the footer's: **Files that cannot be reached** (`docs/ui/results.md`).

@@ -19,6 +19,7 @@ import altitude.core.models.AccountType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.TokenClaims
 import altitude.core.models.User
 import altitude.core.routes.web.SessionController
@@ -29,7 +30,7 @@ import altitude.core.service.UserService.TokenCheck
 @DoNotDiscover class LoginTokenTests(override val testApp: Altitude) extends IntegrationTestCore {
 
   private def addLibrary(): Repository = {
-    val library = testApp.service.repository.addRepository(TestContext.nextRepositoryName(), C.StorageEngineName.FS)
+    val library = testApp.service.repository.addRepository(TestContext.nextRepositoryName(), Storage.ThisServer)
     testApp.service.repository.switchContextToRepository(testContext.repository)
     library
   }

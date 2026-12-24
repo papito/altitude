@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.dao.ScannedDirectoryDao
 import altitude.core.models.ScannedDirectory
 import altitude.core.models.User
@@ -27,7 +28,11 @@ class Availability(
   // Remember the last reason to avoid logging the same blocked scan every round.
   private val notScanned = ConcurrentHashMap[String, String]()
 
-  /** If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state. */
+  /**
+   * If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state. While
+   * the context Library's files cannot be reached, or that is not known yet, each file would be read for nothing. No scan waits
+   * for them: it would hold a thread, and one starts once they can be (`FileStores.onChange`).
+   */
   def heldBack(directory: ScannedDirectory, name: String, owner: User, lost: Option[String] = None): Option[ScanResult] =
     val id = directory.persistedId
 
@@ -45,7 +50,8 @@ class Availability(
           logger.info(s"$named [$id] \"$name\" changed since its scan read it, which is not started: the next one reads it again")
           Some(ScanResult.NotStarted)
     else
-      lost.map(blocked).getOrElse {
+      val isReachable = app.service.fileStores.isReachable(RequestContext.getRepository)
+      lost.orElse(Option.unless(isReachable)(Const.ScannedDirectory.FILES_UNREACHABLE)).map(blocked).getOrElse {
         if notScanned.remove(id) != null then logger.info(s"$named [$id] \"$name\" is scanned again")
         None
       }

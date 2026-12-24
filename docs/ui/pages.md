@@ -180,8 +180,11 @@ nobody sees it.
 
 ## Setup page
 
-A field error comes back as the form, redrawn with the error under its field. A failed submission is told above the form,
-in `#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
+A field error comes back as the form, redrawn with the error under its field, all that was typed but the passwords, and
+the focus on the first refused field. Where the server has an Object store, the form asks for the first Library's
+Storage (**New library dialog**, `docs/ui/dialogs.md`). While a submission is out, `setup-page.js` keeps the form
+`aria-busy`, which shows the spinner on its button after a second. A failed submission is told above the form, in
+`#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
 written for people, and its text is shown; any other failure shows a fixed text that sends the reader to the server log,
 and a submission with no answer says the server did not respond.
 
@@ -211,6 +214,8 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   a badge after its label and a chip with the Default. The reset button reads Revert to default, fills in the Default,
   and shows only on a row that is overridden or edited. Show only overridden is CSS alone, and keeps a row with an
   error in sight.
+- The line under that heading names the Library's Storage, and an Object store's bucket. An Admin plans backups by it,
+  so a server without an Object store shows it too. It does not say whether the files can be reached.
 - Library overrides sends only the fields edited, those whose value differs from the one the row was rendered with
   (`data-setting-saved`). One reverted (`data-setting-reverted`), or edited back to the Default it shows, goes as null.
   So a field left alone or reverted follows the Default, even one changed on Defaults since the page was rendered:
@@ -244,7 +249,8 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   would close. A nav that still differs then has the status read again, so the two agree after one round.
 - **The form** (`htmx/backup_form`) swaps itself and declares `SETTINGS_SAVED_EVENT`, on which the status and the list are read
   again. Each field is named by its column (`FieldConst.Backup`), as the service names its errors, and the first refused one
-  takes the focus. The weekday and the time are always sent; CSS alone hides them where the schedule has no use for them.
+  takes the focus. The weekday and the time are always sent; CSS alone hides them where the schedule has no use for them. A
+  notice names the Libraries on Object stores, whose files no Backup has.
 - **The list** (`htmx/backup_list`) is read after the page, as its drive may hang: then it says so after
   `BackupService.DESTINATION_LIMIT`. The warning that the directory is on the Data directory's disk is there for the same
   reason. A Backup's restore commands are `hx-preserve` by its path, so they stay open when the list of the same directory is read
@@ -272,13 +278,16 @@ What happens to a file that does not go through:
 
 | The answer | What the page does | The Import history |
 |---|---|---|
-| None, or a 5xx | Sends it again after 1 s and after 3 s, then has the server record it and goes on | Failed |
+| None, or a 5xx but the 503 below | Sends it again after 1 s and after 3 s, then has the server record it and goes on | Failed |
 | The file, with the outcome `failed` | Counts it as failed and goes on | Failed, with the reason |
 | A 400 (a bad path, an empty file) | Counts it as failed and goes on | Nothing |
-| Any other refusal: the Import takes no more files, the account may no longer import | Ends the upload, in the server's words, and closes the Import | What had arrived |
+| Any other refusal: the Import takes no more files, the account may no longer import, the Library's files cannot be reached (a 503 with a reason) | Ends the upload, in the server's words, and closes the Import | What had arrived |
 
 - **Cancel** stops the sending and closes the Import. **Leaving the page** closes it too, by a `pagehide` beacon, as the
   browser drops the requests. Either way what has arrived is imported, and the rest is not sent.
+- **While the Library is Unreachable** the page is rendered with a notice (`includes/files_unreachable`), to an Admin
+  with the reason, and its upload sections take nothing (`data-app-uploads-closed`). It learns of a change at its next
+  load alone. On a page from before, the server refuses to open the Import, so no file is sent.
 - An Import that could not be closed stays in progress until the server restarts. The page says so, if it is still open.
 
 ### Import history on the page
@@ -299,7 +308,8 @@ What happens to a file that does not go through:
 An Admin's actions on a card are direct `PUT`s that swap nothing and declare `WATCH_FOLDERS_CHANGED_EVENT` with their
 message. The dialogs declare it too. The status feed's `{"watchFolders": true}` dispatches the same event with no
 message, for a change made on another page or by a scan. One listener reads the cards again on either
-(`js/import/watch-folders.js`), so an action never swaps its own card.
+(`js/import/watch-folders.js`), so an action never swaps its own card. Scan now stays enabled while the Library's files
+cannot be reached, and the server's refusal says so.
 
 A card whose deletions wait for a deleted External folder says until when (`WatchFolderCard.heldUpBy`, its `.held-up`
 line). An Admin's names the External folder, its Library where that is another, and that Purge now in its history ends

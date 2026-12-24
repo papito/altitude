@@ -30,8 +30,8 @@ are in [external-recovery.md](external-recovery.md).
 - **Put a new rule for holding files into `Losses.reasonsToAsk`**, with a `HoldReason` and words for it in the dialog.
   The scans and the dialog both ask there. A rule elsewhere would have the dialog say that nothing holds, and an Admin
   removes assets on that.
-- **Read an original through `AssetService.openOriginal` or `readOriginal`**, never by a path from `originalOf`. Before
-  you store what was made of it, ask `isOfItsOriginal` (**The original of an asset**).
+- **Read an original through `AssetService.openOriginal` or `readOriginal`**, never by a path. Before you store what was
+  made of it, ask `isOfItsOriginal` (**The original of an asset**).
 - **Ask `FolderService.requireManaged` of each folder that a new write names, and `requireDestination` of one that
   assets or files are to go into.** Leave the External folders out of a new list of destinations (**The folders are
   read-only**).
@@ -132,13 +132,12 @@ what it is called.
 
 ## The original of an asset
 
-`AssetService.originalOf` is the one place that says where an original is. An External asset's is the path that
-`external_file` remembers for the asset's ID, below the directory's path as that is now. So no request reaches the disk
-with a path of its own.
+`AssetService.openOriginal` is the one place that says where an original is. It gives no path but an `OpenOriginal`: the
+size, and a stream of any part. An External asset's is the file at the path that `external_file` remembers for the
+asset's ID, below the directory's path as that is now. So no request reaches the disk with a path of its own.
 
 - **It is the file that was found.** `openOriginal` follows no link in the file's place, and looks for the file again
   once it is open. What is served, its size too, is the open file's, so nothing that comes to the path later is served.
-  `originalOf` alone is for who asks where the file is, as a Watch folder does before a delete.
 - **It may have another content than the asset was made from**, from when the file is rewritten until the asset is
   refreshed. `isOfItsOriginal` says so as far as the scans know. Ask it after the read, so that the answer is about what
   was read. What the browser may keep meanwhile is under **Serving** (`docs/import.md`).
@@ -150,6 +149,8 @@ with a path of its own.
 - An original that is not there is no fault of an External asset (`ORIGINAL_UNAVAILABLE`, where any other is
   `ORIGINAL_MISSING`): the drive can be back at any time. Have the work wait for it, as an Edit's render does, which a
   scan queues again once it finds the original (`EditRenderService.enqueueWaiting`).
+- A stored original that cannot be read is a `StorageException`. It is neither missing nor undecodable: catch it apart
+  from those two, and record nothing about the asset because of it.
 
 ## Status and who is told
 
@@ -188,7 +189,9 @@ test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.
 
 The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
-1. **Held back or not.** One that is removed or paused is not scanned, and one whose owner is no active Admin is paused.
+1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library whose files cannot be
+   reached (**Not scanned while its files cannot be reached**, `docs/watch-folders.md`), and one whose owner is no
+   active Admin is paused.
 2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is
    an asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a
    volume is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is
@@ -275,8 +278,9 @@ asset is **refreshed**: what an import reads off a file is read off this one (**
 - **Another picture may mean another volume at the path**, and a refresh forgets the old content, by which the right
   file would be told. So it waits for one that is on a hold or may come to be, whose volume may be away, or whose old
   content a new file may have (`Losses.toRefresh`).
-- While `refresh_began_at` is there, a refresh may have written the Preview and not the rows. So a scan has the asset
-  refreshed whatever the file has, its old content included.
+- **The Preview has the content's key in its name**, so the new one is stored beside the old, and the commit that gives
+  the asset the new checksum replaces it (**Versions of an image**, `docs/import.md`). A refresh that a stop cuts off
+  has changed nothing of the asset, and a file that is put back as it was needs none.
 - **A refresh that is dropped leaves the asset as it was** and the file `changed`, for a later scan to judge anew. A
   content that another asset has by now, and a store or a database that fails, count no attempt.
 - **A file that no import takes any more, or that could not be read `MAX_ATTEMPTS` times, is given up**
@@ -315,9 +319,10 @@ they keep to:
   the missing one until then, or that a directory is open now that may have had it. So a file that was moved, and is
   missed at its new path for a moment, is looked for by two more scans.
 - **It starts anew after a gap too, for every file that is gone**: with the first walk after a start, a resume, a
-  Restore, or a walk that could not look at the directory (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a
-  file that one scan missed before a stop is not removed by the first scan after it. Whatever new lets the scans of an
-  External folder go on after they stopped asks `countAnew` too.
+  Restore, a walk that could not look at the directory, or a scan that was passed over as the Library's files could not
+  be reached (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan missed before a stop is not
+  removed by the first scan after it. Whatever new lets the scans of an External folder go on after they stopped asks
+  `countAnew` too.
 
 ### Hold, wait or remove
 

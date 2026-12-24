@@ -17,9 +17,11 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.DuplicateException
 import altitude.core.ImporterUnavailableException
+import altitude.core.StorageException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
@@ -93,7 +95,7 @@ import altitude.core.util.SearchQuery
     Files.exists(importAsset.path) should be(true)
     stagedFiles shouldBe empty
 
-    val stored = testApp.service.fileStore.assetFile(imported.persistedId)
+    val stored = testContext.storedFile(imported.persistedId)
     Files.size(stored) should equal(imported.sizeBytes)
     Files.readAllBytes(stored) should equal(importAsset.bytes)
   }
@@ -125,7 +127,7 @@ import altitude.core.util.SearchQuery
     asset.height shouldBe TestVideos.WIDTH
 
     testApp.service.asset.getPreview(asset.persistedId).data.length should be > 0
-    Files.size(testApp.service.fileStore.assetFile(asset.persistedId)) shouldBe asset.sizeBytes
+    Files.size(testContext.storedFile(asset.persistedId)) shouldBe asset.sizeBytes
     stagedFiles shouldBe empty
   }
 
@@ -409,7 +411,7 @@ import altitude.core.util.SearchQuery
     val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
     val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
 
-    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testApp.service.fileStore.assetFile(photo.persistedId)))
+    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
     val measured: Histogram =
       try ImageMeasurement.measure(decoded, Nil).histogram
       finally decoded.release()
@@ -563,7 +565,7 @@ import altitude.core.util.SearchQuery
     faces should not be empty
     all(faces.map(_.sharpness)) should not be None
 
-    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testApp.service.fileStore.assetFile(photo.persistedId)))
+    val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
     try
       stored.imageQuality.value.sharpness shouldBe ImageMeasurement.measure(decoded, Nil).quality.sharpness
       stored.imageQuality.value.score shouldBe ImageMeasurement.measure(decoded, faces).quality.score
@@ -592,6 +594,28 @@ import altitude.core.util.SearchQuery
     testApp.service.staging.discard(staged)
 
     an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
+  }
+
+  test("Comparing a file with an asset's picture fails when the store cannot read the asset's Preview") {
+
+    /**
+     * Setup:
+     *
+     * An imported Video, whose picture is told by its Preview, and the file it was made from. The stored Preview is then there
+     * and cannot be read.
+     *
+     * Assertions:
+     *
+     * The file has the asset's picture. Once the Preview cannot be read, the comparison fails with a `StorageException`, rather
+     * than answering that the file has another picture.
+     */
+    val clip = IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile)
+    val video = testApp.service.asset.getById(testApp.service.library.addImportAsset(clip).persistedId)
+    val file = AssetWithData(video, clip.path)
+    testApp.service.asset.hasPictureOf(video, file) shouldBe true
+
+    testContext.makeUnreadable(testContext.storedImage(video.persistedId, AssetImage.Preview(None)))
+    intercept[StorageException](testApp.service.asset.hasPictureOf(video, file))
   }
 
   test("An image that cannot be decoded is imported without measurements") {

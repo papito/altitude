@@ -1,9 +1,9 @@
 # Runtime: config, Settings, start and stop
 
-How the server is configured, what an Admin tunes while it runs, and the order in which it starts and stops. Read it
-before you add a config key, an environment variable or a Setting, or change the logging, the model files, a startup
-task or `Altitude.cleanup`. What a person who installs Altitude may set is in
-[README-DOCKER.md](../README-DOCKER.md) and [README-NATIVE.md](../README-NATIVE.md).
+How the server is configured, what an Admin tunes while it runs, how it uses the Object stores, and the order in which
+it starts and stops. Read it before you add a config key, an environment variable or a Setting, make a request to an
+Object store, or change the logging, the model files, a startup task or `Altitude.cleanup`. What a person who installs
+Altitude may set is in [README-DOCKER.md](../README-DOCKER.md) and [README-NATIVE.md](../README-NATIVE.md).
 
 ## Do
 
@@ -45,7 +45,15 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
   path, so a number left in a config file for the Setting hides the key. `import.parallelism.max`, the one key that caps
   a Setting (for a machine no Admin tunes), has this trap, and is read through `ImportParallelism.configuredCap` alone.
 - `make clear-db` reads `application-dev.conf` and no variable. It does not clear a dev server that was started with
-  `ALTITUDE_DATA_DIR` or an `ALTITUDE_DB_` variable.
+  `ALTITUDE_DATA_DIR` or an `ALTITUDE_DB_` variable, nor what a Library has in a bucket.
+- **Read an Object store from `app.objectStores`, never from `app.config`.** The operator names each one, so its keys
+  have no line in `environment.conf`: the config file takes them from variables of the operator's own, as
+  `${ALTITUDE_…}`. `ObjectStore.allOf` checks them all, and the instance then drops the section from its config, which
+  the actor system also gets and can be set to log.
+- **An Object store's name is its identity.** Libraries record it, people see it and forms send it, so no Object store
+  may be called "This server".
+- **Never put a refused value of an Object store, or the config library's own parse error, into a message or a log
+  line.** Either can hold a secret key.
 
 **Environment variables.** The lines of `environment.conf` are those that set a key. The others:
 
@@ -106,6 +114,9 @@ Which file a JVM logs by is decided outside the application:
   `logback.xml`. `compose.yaml` passes it with no value.
 - **A new appender in `logback.xml` also joins the logger `altitude.core.LogSettings.unselected`.** Otherwise logback
   warns of it, and one warning makes it print its whole status ahead of the first line of every start.
+- **Keep the client of the Object stores (`org.apache.hc`, `software.amazon.awssdk`) at WARN or above in every
+  configuration**, whatever the level asked for: below it writes the headers of its requests, with the access key and
+  the signature.
 
 What is logged of a request: **Request Lifecycle** (`docs/requests-and-access.md`).
 
@@ -124,6 +135,52 @@ can need one (`ModelFiles.ensure`).
 - The tag, the number of files and their sizes are also written in **Models** of [README.md](../README.md), in
   `README-DOCKER.md` and, as about 1.6 GB, in `README-NATIVE.md`, `README-TESTING.md`, `reference.conf` and the
   `Dockerfile`.
+
+## Object stores
+
+A Library on an Object store has a state in memory (`FileStores.stateOf`). One on This server has none and is always
+Reachable. The bucket has a marker of each Library, `<Library ID>/library.json` with its ID and the server's, left there
+as the Library is created, once the Object store has stored, read, listed and deleted a test file
+(`ObjectStoreService.prepare`). A check looks for it, and nothing but a check changes the state.
+
+| State | When | A read, a write or a delete |
+|---|---|---|
+| Not checked | since the start, or since the Library was first asked about | waits for the check, 15 seconds from then at most. Only so many wait at once (`WAITERS_AT_ONCE`), and the others fail at once, or a page of images would hold the request threads of every Library |
+| Reachable | the marker was found | goes through |
+| Unreachable | a request failed and the check after it too, or the marker is missing, unreadable, another Library's or another server's | fails at once with an `ObjectStoreException`, whose reason tells whether it needs an Admin or may pass by itself |
+
+- **Every request for a Library's files goes through `ObjectStoreService.call`**, which asks the state first and tells
+  it of a failure. Only the check, the requests of a Library that is being created and those of a takeover go past it. A
+  new request that did so could write to a bucket that is not the Library's.
+- A check is made at the start, after a failed request of a Reachable Library, and 30 seconds after each check of an
+  Unreachable one. In the first minute of an outage that may pass by itself they are 10 seconds apart, the last 5
+  seconds before its end, as the uploads that wait give up then (`Reachability.WRITE_PATIENCE`). So a Library comes back
+  by itself, also once somebody has put the bucket or the keys right. The config is read at the start alone: a name that
+  it does not have stays an Unreachable Library until the next start.
+- A request that fails because there were too many (`Throttled`), or for a reason that says nothing about the Object
+  store (`Other`), starts no check.
+- `FileStores.onChange` tells of each change, on the thread of the check. A listener only queues the work that waits for
+  a Library's files: its purges (`LibraryService.requeuePurgePending`), its Edits that are not rendered
+  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`). It never uses the files itself. The
+  progress feed tells the open pages (**The progress actor**, `docs/progress.md`).
+- **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload, an Export
+  and Scan now do. A Library that is not checked yet passes.
+- **Before work passes over a file that it cannot read, call `FileStores.requireStillReachable`**, as an Export's archive
+  does. It waits for the check that the failed read has started, and throws unless the Library is Reachable. Without it
+  an outage looks like one faulty file after another.
+- **Run a write that somebody waits for through `FileStores.retrying`**, which tries it again for a minute and holds no
+  thread meanwhile (**An Object store that is out**, `docs/import.md`).
+- **A bucket that is swapped while the server runs is noticed only at the next failure or start.** A missing object
+  starts no check, as it says nothing of the bucket by itself.
+
+**Which server uses a Library's files.** Two servers that run on copies of one database would delete each other's files,
+as each purges what its own rows mark, replaces edited images and discards unfinished imports. So the marker names the
+server that uses them, by its ID (`SystemService.serverId`). A restored server gets an ID of its own
+(`ServerRestore.adapt`), and finds the Library Unreachable (`Reason.OtherServer`). An Admin has it take the files over
+(`FileStores.takeOver`). That marks every Edit of the Library to be rendered again, as the other server may have
+replaced the images, then writes the marker anew and has the Library checked. The original server finds out only at its
+next failed request or start, so the dialog says to stop it first. A copy of the volumes has the same ID, so it cannot
+be told apart from the original.
 
 ## Settings
 
@@ -208,17 +265,23 @@ What decides where a new step goes:
 5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
 6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
 
+Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
+uses the files of one waits for its check (**Object stores**).
+
 The startup tasks, in order:
 
 1. `BackupService.startup` marks a backup that a stop cut off as failed, before anything can start another.
 2. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
-   `pruneDanglingAssets` discards their unfinished assets. The External folder history is pruned next
+   `pruneDanglingAssets` discards their unfinished assets. After a Server restore, it first waits up to 15 seconds for
+   the check of each Library on an Object store that has such assets. The External folder history is pruned next
    (`ExternalFolderService.pruneHistory`), as the Import history is in `startup`, so a server restarted more often than
    daily keeps both within their Settings.
 3. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
 4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
-   work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep.
+   work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
+   queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
+   The daily job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
 5. `reconcileStats`.
 6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
@@ -231,8 +294,8 @@ The startup tasks, in order:
 - A startup task runs in each Library through `LibraryService.forEachRepository`. A stop may cut it off at any point,
   and the next start has to put right what it left.
 - A startup task that throws ends the process. Housekeeping that a later run repeats logs its failure instead, as
-  `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
-  scheduler, which never runs again once it has thrown.
+  `deleteSpentFolders`, `requeuePurgePending`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task
+  on the actor system's scheduler, which never runs again once it has thrown.
 
 Once the server listens, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
 later, so a backup that was missed does not compete with the start (**The schedule**, [backup.md](backup.md)).
@@ -243,12 +306,14 @@ A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown.
 new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
 HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
 
-1. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
+1. The checks of the Libraries on Object stores, after which no upload is tried again, so that no drain waits for one to
+   be Reachable.
+2. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
    then its failure is recorded within 2. No other starts from here on.
-2. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
-3. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
-4. The embedders, which those threads ran.
-5. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+3. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
+4. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+5. The clients of the Object stores and the embedders, which those threads used.
+6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 

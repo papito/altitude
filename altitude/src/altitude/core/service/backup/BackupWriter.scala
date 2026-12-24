@@ -37,7 +37,7 @@ import altitude.core.util.RelPath
 import altitude.core.util.Sha256
 
 object BackupWriter:
-  /** The size of each original, by the IDs of its Library and its asset */
+  /** The size of each original, by the IDs of its Library and its asset. Every Library on This server is in it, and no other. */
   type Originals = collection.Map[String, mutable.Map[String, Long]]
 
   /** `missingFiles` counts the originals that were not found whole on the disk, those that the Backup has from before too */
@@ -97,9 +97,9 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
    */
   def write(format: BackupFormat, originals: Originals, onProgress: (Int, Int) => Unit): Written =
     try
-      if !Files.isDirectory(store) then
-        throw BackupException(
-          s"The Data directory is missing its ${Const.DataStore.REPOSITORIES} folder. Check the Data disk.")
+      // Creating a Library on This server makes it
+      if originals.nonEmpty && !Files.isDirectory(store) then
+        throw BackupException(s"The Data directory is missing its ${Const.DataStore.REPOSITORIES} folder. Check the Data disk.")
       removeLeftovers()
       val createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
       val name = freshName(createdAt)
@@ -182,8 +182,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
             }
 
             if expected > 0 && countOf(originals) == expected then
-              throw BackupException(
-                "No intact original files were found in the Data directory. Check the Data disk.")
+              throw BackupException("No intact original files were found in the Data directory. Check the Data disk.")
 
             for
               (libraryId, missing) <- originals

@@ -307,7 +307,7 @@ import altitude.core.util.SearchQuery
     List(corrupt, external).foreach(edit(_, brighter))
     def exported(asset: Asset): EditedFile = exports.editedFile(asset.persistedId)
 
-    val stored = testApp.service.fileStore.assetFile(corrupt.persistedId)
+    val stored = testContext.storedFile(corrupt.persistedId)
     Files.write(stored, "not an image".getBytes): Unit
     val lines = LoggedLine.during(exported(corrupt) shouldBe EditedFile.Unrenderable)
     lines.filter(line => line.level == Level.WARN && line.message.contains(corrupt.persistedId)).map(_.cause.isDefined) shouldBe

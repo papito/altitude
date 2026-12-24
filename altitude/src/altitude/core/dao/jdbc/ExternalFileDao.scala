@@ -77,7 +77,6 @@ abstract class ExternalFileDao(override val config: Config)
       newChecksum = row.newChecksum,
       isSamePicture = row.isSamePicture,
       acceptedChecksum = row.acceptedChecksum,
-      refreshBeganAt = row.refreshBeganAt.map(toLocalDateTime),
       state = ExternalFileState.fromDbValue(row.state),
       attempts = row.attempts,
       assetId = row.assetId,
@@ -100,7 +99,6 @@ abstract class ExternalFileDao(override val config: Config)
       newChecksum = Option(rec(F.NEW_CHECKSUM)).map(_.toString),
       isSamePicture = Option(rec(F.IS_SAME_PICTURE)).map(getBooleanField),
       acceptedChecksum = Option(rec(F.ACCEPTED_CHECKSUM)).map(_.toString),
-      refreshBeganAt = getDateTimeField(rec.get(F.REFRESH_BEGAN_AT)),
       state = ExternalFileState.fromDbValue(rec(F.STATE).asInstanceOf[String]),
       attempts = getIntField(rec(F.ATTEMPTS)),
       assetId = Option(rec(F.ASSET_ID)).map(_.toString),
@@ -276,7 +274,7 @@ abstract class ExternalFileDao(override val config: Config)
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = ?, ${F.ATTEMPTS} = 0, ${F.ASSET_ID} = NULL, ${F.NEW_CHECKSUM} = NULL, ${F.IS_SAME_PICTURE} = NULL,
-             ${F.CHANGED_AT} = NULL, ${F.ACCEPTED_CHECKSUM} = NULL, ${F.REFRESH_BEGAN_AT} = NULL
+             ${F.CHANGED_AT} = NULL, ${F.ACCEPTED_CHECKSUM} = NULL
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${F.ASSET_ID} $inIdSet
     """
@@ -358,8 +356,7 @@ abstract class ExternalFileDao(override val config: Config)
     val (seen, changed, indexed) =
       (ExternalFileState.Seen.dbValue, ExternalFileState.Changed.dbValue, ExternalFileState.Indexed.dbValue)
     val isOriginal = s"${F.ASSET_ID} IS NOT NULL"
-    // Not where a refresh was cut off as it wrote: what the store has of the asset may be of another content then
-    val isAsItWas = s"$isOriginal AND ${F.CHECKSUM} = ? AND ${F.REFRESH_BEGAN_AT} IS NULL"
+    val isAsItWas = s"$isOriginal AND ${F.CHECKSUM} = ?"
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = CASE WHEN $isAsItWas THEN '$indexed' ELSE ${F.STATE} END,
@@ -379,27 +376,6 @@ abstract class ExternalFileDao(override val config: Config)
         ++ valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt)
     )
 
-  // One that changed, with this content and as it was read, and the original of this asset still
-  private def isToRefresh: String = s"""
-      $asIs
-         AND ${F.STATE} = '${ExternalFileState.Changed.dbValue}'
-         AND ${F.ASSET_ID} = ?
-         AND ${F.NEW_CHECKSUM} = ?
-  """
-
-  override def refreshBegins(
-      externalFolderId: String,
-      relPath: String,
-      sizeBytes: Long,
-      modifiedAt: Long,
-      checksum: String,
-      assetId: String,
-      at: OffsetDateTime): Int =
-    updateByBySql(
-      s"UPDATE $tableName SET ${F.REFRESH_BEGAN_AT} = ? $isToRefresh",
-      nativeUtcTimestamp(at) :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt) ::: List(assetId, checksum)
-    )
-
   override def setRefreshed(
       externalFolderId: String,
       relPath: String,
@@ -410,8 +386,11 @@ abstract class ExternalFileDao(override val config: Config)
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = '${ExternalFileState.Indexed.dbValue}', ${F.ATTEMPTS} = 0, ${F.CHECKSUM} = ?,
-             ${F.NEW_CHECKSUM} = NULL, ${F.IS_SAME_PICTURE} = NULL, ${F.REFRESH_BEGAN_AT} = NULL, $asItWas
-      $isToRefresh
+             ${F.NEW_CHECKSUM} = NULL, ${F.IS_SAME_PICTURE} = NULL, $asItWas
+      $asIs
+         AND ${F.STATE} = '${ExternalFileState.Changed.dbValue}'
+         AND ${F.ASSET_ID} = ?
+         AND ${F.NEW_CHECKSUM} = ?
     """
 
     updateByBySql(sql, checksum :: valuesOfAsIs(externalFolderId, relPath, sizeBytes, modifiedAt) ::: List(assetId, checksum))
@@ -485,7 +464,6 @@ abstract class ExternalFileDao(override val config: Config)
         F.NEW_CHECKSUM -> (_.newChecksum.orNull),
         F.IS_SAME_PICTURE -> (_.isSamePicture.map(nativeBool).orNull),
         F.ACCEPTED_CHECKSUM -> (_.acceptedChecksum.orNull),
-        F.REFRESH_BEGAN_AT -> (file => instant(file.refreshBeganAt)),
         F.STATE -> (_.state.dbValue),
         F.ATTEMPTS -> (_.attempts),
         F.ASSET_ID -> (_.assetId.orNull),
@@ -557,7 +535,7 @@ abstract class ExternalFileDao(override val config: Config)
     val sql = s"""
       UPDATE $tableName
          SET ${F.STATE} = ?, ${F.ATTEMPTS} = 0, ${F.CHECKSUM} = ?, ${F.NEW_CHECKSUM} = ?, ${F.IS_SAME_PICTURE} = ?,
-             ${F.CHANGED_AT} = ?, ${F.ACCEPTED_CHECKSUM} = NULL, ${F.REFRESH_BEGAN_AT} = NULL, ${F.ASSET_ID} = ?
+             ${F.CHANGED_AT} = ?, ${F.ACCEPTED_CHECKSUM} = NULL, ${F.ASSET_ID} = ?
       $asIs
          AND ${F.ASSET_ID} IS NULL
     """

@@ -15,6 +15,7 @@ import altitude.core.Const
 import altitude.core.ExternalFolderClosedException
 import altitude.core.FileChangedException
 import altitude.core.RequestContext
+import altitude.core.StorageException
 import altitude.core.dao.ExternalFileDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetWithData
@@ -86,11 +87,12 @@ class ExternalScan(
         Future.successful(ScanResult.NotStarted)
 
   /**
-   * A file that changed since the walk waits for another scan. An unreadable file that still matches the walk uses an attempt. A
-   * name that cannot be represented as text is final because a retry will resolve the same unusable path.
+   * A file that changed since the walk waits for another scan, and so does one that cannot be compared with a stored Preview. An
+   * unreadable file that still matches the walk uses an attempt. A name that cannot be represented as text is final because a
+   * retry will resolve the same unusable path.
    */
   private def take(run: ExternalRun, file: Found): Taken =
-    if !run.goesOn then Taken.Stop
+    if !run.goesOnReading then Taken.Stop
     else if !file.isAsFound then Taken.Skipped
     else
       val described =
@@ -110,6 +112,12 @@ class ExternalScan(
         case Left(_: NoSuchFileException) if DirectoryWalk.readsAsNoText(file.relPath) =>
           unread(run, file, Const.ExternalFolder.UNREADABLE_NAME)(
             fileDao.setState(_, _, _, _, ExternalFileState.Final, checksum = None))
+        // The store's fault. An import would claim the content of an asset that may be the file's
+        case Left(failure: StorageException) =>
+          logger.warn(
+            s"${file.logged} of External folder [${run.read.id}] is left for a later scan, as it cannot be compared with a " +
+              s"Recoverable asset: ${Util.printable(failure)}")
+          Taken.Skipped
         case Left(failure) =>
           logger.warn(s"Cannot read ${file.logged} of External folder [${run.read.id}]: ${Util.printable(failure)}")
           unread(run, file, Const.ExternalFolder.UNREADABLE_FILE)(fileDao.failed(_, _, _, _, Const.ExternalFolder.MAX_ATTEMPTS))
@@ -122,7 +130,7 @@ class ExternalScan(
     if run.awaited.contains(dataAsset.asset.checksum) then Right(dataAsset -> None)
     else
       try Right(dataAsset -> run.reading(file)(run.recoverable.find(dataAsset)))
-      catch case unreadable: IOException => Left(unreadable)
+      catch case unreadable @ (_: IOException | _: StorageException) => Left(unreadable)
 
   /** If a return fails, leave the file for a later scan. Importing it now would claim the Recoverable asset's content. */
   private def returnedOrOffered(run: ExternalRun, file: Found, described: AssetWithData, found: ExternalReturns.Match): Taken =

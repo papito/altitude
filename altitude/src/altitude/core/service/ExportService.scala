@@ -108,8 +108,9 @@ class ExportService(val app: Altitude):
    *   for an asset that is gone, or a Recoverable one
    * @throws IllegalOperationException
    *   for an edited asset with no original that the server may read
-   * @throws IOException
-   *   when the original breaks off while it is read
+   * @throws StorageException
+   *   when the original is there and cannot be read, an `ObjectStoreException` where its Object store failed. That says nothing
+   *   of the Edit.
    * @throws InterruptedException
    *   when the thread is interrupted while it waits
    */

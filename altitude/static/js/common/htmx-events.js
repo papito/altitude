@@ -28,6 +28,11 @@ export function getResponseRetarget(event) {
     return event.detail.ctx.hx?.retarget
 }
 
+/** The `HX-Redirect` header: the page that htmx goes to once `htmx:after:request` is over, unless that is cancelled */
+export function getResponseRedirect(event) {
+    return event.detail.ctx.hx?.redirect
+}
+
 /** A response header by name, case-insensitive; null before a response arrived */
 export function getResponseHeader(event, name) {
     return event.detail.ctx.response?.headers?.get(name) ?? null

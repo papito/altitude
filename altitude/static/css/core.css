@@ -906,7 +906,7 @@ footer {
 /* Behind @supports, so a browser without the customizable select keeps the native one. The options take a rule of their
    own because the design tweaks panel matches no nested descendant selector */
 @supports (appearance: base-select) {
-    :where(body:not(.setup) select) {
+    :where(select) {
         appearance: base-select;
 
         &::picker(select) {
@@ -925,7 +925,7 @@ footer {
         }
     }
 
-    :where(body:not(.setup) select) option {
+    :where(select) option {
         padding: var(--space-3) var(--space-5);
         border-radius: var(--radius-small);
 
@@ -1797,6 +1797,17 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     content: "\f057" / "";
 }
 
+/* An image of the Library that did not load (js/common/failed-images.js): a grey tile in place of the browser's broken-image
+   icon. Where no rule sizes the image, the tile is as large as the Preview or the Face crop would be */
+img[data-app-image-failed] {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E");
+    width: var(--preview-box, var(--face-box));
+    height: var(--preview-box, var(--face-box));
+    --failed-image-tint: hsl(from var(--theme-neutral-3) h s l / 0.25);
+    /* Over the page's color, as Asset detail and Curation lay images on darker ground */
+    background: linear-gradient(var(--failed-image-tint), var(--failed-image-tint)) var(--theme-neutral-2);
+}
+
 /*             */
 /* DRAGON DROP */
 /*             */
@@ -2109,15 +2120,15 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     padding-left: var(--modal-content-padding);
 }
 
-/* The spinner of what the dialog submitted, once it has been out a second, as in Curation's header. It keeps its place,
-   so nothing moves as it comes */
-#modalContainer .busy {
+/* The spinner of what the dialog of either host, or Setup, submitted, once it has been out a second, as in Curation's header.
+   It keeps its place, so nothing moves as it comes */
+:is(#modalContainer, #popoverDialog, .setup) .busy {
     visibility: hidden;
     padding: 0 var(--space-5);
     color: var(--theme-neutral-3);
 }
 
-#modalContainer:has([aria-busy="true"]) .busy {
+:is(#modalContainer, #popoverDialog, .setup):has([aria-busy="true"]) .busy {
     visibility: visible;
     transition: visibility 0s 1s;
 }
@@ -2262,7 +2273,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 
 #popoverDialog .popover-toolbar {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: 1fr auto auto;
     align-items: center;
     padding-block: var(--space-5);
     padding-left: var(--modal-content-padding);

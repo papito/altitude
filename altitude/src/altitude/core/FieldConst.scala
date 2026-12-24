@@ -13,6 +13,7 @@ object FieldConst:
     val VERSION = "version"
     val IS_INITIALIZED = "is_initialized"
     val SIGNING_KEY = "signing_key"
+    val SERVER_ID = "server_id"
 
   object Backup:
     val DESTINATION = "destination"
@@ -40,6 +41,8 @@ object FieldConst:
     val ROOT_FOLDER_ID = "root_folder_id"
     val FILE_STORE_TYPE = "file_store_type"
     val FILES_STORE_CONFIG = "file_store_config"
+    // In the `file_store_config` of a Library on an Object store: that one's name in the config file
+    val OBJECT_STORE = "store"
 
   object User:
     val EMAIL = "email"
@@ -264,7 +267,6 @@ object FieldConst:
     val NEW_CHECKSUM = "new_checksum"
     val IS_SAME_PICTURE = "is_same_picture"
     val ACCEPTED_CHECKSUM = "accepted_checksum"
-    val REFRESH_BEGAN_AT = "refresh_began_at"
     val ASSET_ID = "asset_id"
 
   object ExternalClosedDirectory:

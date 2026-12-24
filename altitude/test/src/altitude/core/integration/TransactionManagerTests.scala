@@ -163,69 +163,6 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.afterCommit(throw IllegalStateException("A failing action outside a transaction"))
   }
 
-  test("An after-rollback action runs only when the outer transaction fails, even if the failure occurs in a nested part") {
-
-    /**
-     * Setup:
-     *
-     * Actions registered in a write transaction nested in another, which fails later, once the nested one is done; in one whose
-     * own failure the outer one catches and goes on from; in one that commits; in a read transaction, one that ends well and one
-     * that fails; and outside any transaction.
-     *
-     * Assertions:
-     *
-     * The first runs, once, after the rollback, with no connection in the request context, and the caller gets the failure of the
-     * transaction. Of the others, only that of the failed read transaction runs: only a rollback undoes what a transaction has
-     * written, and a commit keeps it.
-     *
-     * Edge cases:
-     *
-     * An action that throws is logged and swallowed, and the actions after it run. When a write is run again after a deadlock,
-     * the actions of the failed runs run, and not those of the one that committed.
-     */
-    val ran = scala.collection.mutable.ListBuffer[String]()
-    def failing = throw IllegalStateException("The change failed")
-    def register(name: String): Unit =
-      testApp.txManager.afterRollback(ran += s"$name, connection ${RequestContext.conn.value.isDefined}")
-
-    intercept[IllegalStateException] {
-      testApp.txManager.withTransaction {
-        testApp.txManager.withTransaction {
-          testApp.txManager.afterRollback(throw IllegalArgumentException("A failing action"))
-          register("failed later")
-        }
-        ran shouldBe empty
-        failing
-      }
-    }
-    ran.toList shouldBe List("failed later, connection false")
-
-    testApp.txManager.withTransaction {
-      intercept[IllegalStateException](testApp.txManager.withTransaction {
-        register("caught")
-        failing
-      })
-      register("committed")
-    }
-    testApp.txManager.asReadOnly(register("read"))
-    register("no transaction")
-    ran.toList shouldBe List("failed later, connection false")
-
-    intercept[IllegalStateException](testApp.txManager.asReadOnly {
-      register("failed read")
-      failing
-    })
-    ran.toList shouldBe List("failed later, connection false", "failed read, connection false")
-
-    var runs = 0
-    testApp.txManager.withTransactionRetryingDeadlocks("A test write", attempts = 3) {
-      runs += 1
-      register(s"run $runs")
-      if (runs < 3) throw new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
-    }
-    ran.toList.drop(2) shouldBe List("run 1, connection false", "run 2, connection false")
-  }
-
   test("A top-level write retries deadlocks up to its attempt limit, and a nested write propagates the deadlock") {
 
     /**
@@ -242,7 +179,6 @@ import altitude.core.transactions.TransactionManager
      * one. Inside another transaction the write runs once and its deadlock reaches the caller, since the victim's rollback is the
      * whole transaction's.
      */
-    def deadlock = new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
     val asset = testContext.persistAsset()
     def size: Long = testApp.service.asset.getById(asset.persistedId).sizeBytes
     def grow(): Unit = update("UPDATE asset SET size_bytes = size_bytes + 1 WHERE id = ?", asset.persistedId): Unit

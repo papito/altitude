@@ -1,6 +1,7 @@
 package altitude.core.models
 
 import altitude.core.Api
+import altitude.core.service.filestore.StorageState
 
 /**
  * The class of a Background task. `needs` is the Permission required to see its tasks, if any. `apiValue` names it in the
@@ -97,8 +98,9 @@ object Progress:
   /**
    * The message for one viewer, of the tasks it sees. A line's `done` and `total` sum the tasks that have a total, and `unknown`
    * counts those under way that have none. The classes are in the order of [[TaskClass]], each with its tasks in the order given.
+   * `files` is the state of the Library's files, told without its reason.
    */
-  def frame(tasks: Iterable[Task], viewer: Viewer): ujson.Obj =
+  def frame(tasks: Iterable[Task], viewer: Viewer, files: StorageState): ujson.Obj =
     // A task that is neither listed nor in a sum must not keep its class in the message
     val seen = tasks.filter(task => viewer.sees(task.report) && (task.isListed || task.summed.isDefined)).toList
     val classes = seen.groupBy(_.report.taskClass).toList.sortBy(_._1.ordinal).map {
@@ -106,7 +108,7 @@ object Progress:
         ujson.Obj.from((F.CLASS -> ujson.Str(taskClass.apiValue)) +: line(ofClass) :+
           (F.TASKS -> ujson.Arr.from(ofClass.filter(_.isListed).map(listed))))
     }
-    ujson.Obj.from(line(seen) :+ (F.CLASSES -> ujson.Arr.from(classes)))
+    ujson.Obj.from(line(seen) ++ List(F.CLASSES -> ujson.Arr.from(classes), F.FILES -> ujson.Str(files.apiValue)))
 
   private def line(tasks: List[Task]): List[(String, ujson.Value)] =
     val underWay = tasks.filter(_.isUnderWay)

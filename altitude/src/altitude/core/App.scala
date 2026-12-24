@@ -67,6 +67,9 @@ import altitude.core.service.scan.TreeWatch
 object App extends cask.Main:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
+  /** What the start builds the instance with. A test sets its own before anything asks for [[altitude]]. */
+  private[core] var newInstance: () => Altitude = () => new Altitude()
+
   /**
    * Keep startup out of the object initializer so the shutdown thread can enter `App` during startup. Cache failures so a later
    * caller cannot start a second instance over a partially started one.
@@ -103,7 +106,7 @@ object App extends cask.Main:
     // them the start fails naming the packages to install (`SystemLibraries`), where a Video's import would fail on its own
     FFmpegFrameGrabber.tryLoad()
 
-    val instance = new Altitude()
+    val instance = newInstance()
     built = Some(instance)
 
     // From the moment there is an instance to clean up, and not from `main`, which comes after the startup tasks: those can
@@ -113,6 +116,9 @@ object App extends cask.Main:
     ServerShutdown.registerCleanup(instance.actorSystem, cleanup = () => instance.cleanup(), stopServer = () => stopServer())
 
     instance.setIsInitializedState()
+
+    // Ahead of whatever uses files, which waits for a check that has not ended
+    instance.service.fileStores.start()
 
     instance.service.backup.startup()
     instance.service.imports.startup()

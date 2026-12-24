@@ -83,11 +83,15 @@ function getLazyImageObserver() {
 
 /**
  * The 1x1 placeholder would shrink the thumbnail box to nothing, and box selection hit-tests that
- * box, so it keeps the loaded image's size for a rectangle drawn over scrolled-away cells. The cell's
- * row is fixed, so the layout does not change. An image that never loaded has no size to keep.
+ * box, so it keeps the size of the loaded image, or of the grey tile of one that failed, for a rectangle
+ * drawn over scrolled-away cells. The cell's row is fixed, so the layout does not change. An image still
+ * loading has no size to keep.
  */
 function keepRenderedSize(imgEl) {
-    if (imgEl.naturalWidth > 1 && imgEl.offsetWidth > 0) {
+    const isShown =
+        imgEl.naturalWidth > 1 ||
+        imgEl.hasAttribute(Const.attributes.imageFailed)
+    if (isShown && imgEl.offsetWidth > 0) {
         imgEl.style.width = `${imgEl.offsetWidth}px`
         imgEl.style.height = `${imgEl.offsetHeight}px`
     }

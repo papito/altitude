@@ -6,6 +6,16 @@ dev.password=password
 # HTTP port, or 0 for any free port; ALTITUDE_PORT overrides it
 # server.port = 0
 
+# An Object store that a Library can keep its files on. This is the tests' Garage (make test-garage), whose keys are in
+# compose.test.yaml. Its files are deleted with its container.
+# storage.object_stores.garage {
+#   endpoint = "http://127.0.0.1:13900"
+#   region = "garage"
+#   bucket = "altitude-test"
+#   access_key = ${ALTITUDE_GARAGE_ACCESS_KEY}
+#   secret_key = ${ALTITUDE_GARAGE_SECRET_KEY}
+# }
+
 # Explain each new query once, into sql-debug.log
 # dev.sql_explain=true
 

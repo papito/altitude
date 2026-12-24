@@ -116,7 +116,7 @@ test("Enter in a field can submit after an earlier click", () => {
 /**
  * Submits a dialog's form and settles it with an answer: `retarget` puts the answer in the form's place, and `detail` is its
  * success detail. `isOpenStill` says whether the dialog is there by then. A refusal has its `status` and plain `text`, and
- * `failureEvent` is the event the dialog declares for it
+ * `failureEvent` is the event the dialog declares for it. `redirect` is the page that a success goes to
  */
 function settle({
     retarget,
@@ -125,11 +125,13 @@ function settle({
     status = 200,
     text = "",
     failureEvent,
+    redirect,
 }) {
     const formEl = new StandInElement()
     Object.assign(formEl, { removeAttribute() {}, closest: () => formEl })
     formEl.dataset.appFragment = "modal"
     formEl.dataset.appSuccessEvent = "DONE_EVENT"
+    formEl.dataset.appClosedMessage = "Made"
     if (failureEvent) {
         formEl.dataset.appFailureEvent = failureEvent
     }
@@ -147,7 +149,7 @@ function settle({
                 ...(detail && { "App-Success-Detail": JSON.stringify(detail) }),
             }),
         },
-        hx: { retarget },
+        hx: { retarget, redirect },
         text,
     })
     isActive = isOpenStill
@@ -195,6 +197,31 @@ test("A success after closing still announces the result without replacing anoth
             isSwapped: false,
         },
     )
+})
+
+test("A success that redirects leaves the page from its open dialog, and from a closed one only when asked", () => {
+    const shown = []
+    Alpine.store(Const.state.snackbar, {
+        add: (type, message, action) => shown.push({ type, message, action }),
+    })
+    const left = mock.fn()
+    globalThis.location = { assign: left }
+    try {
+        assert.equal(settle({ redirect: "/made" }).isSwapped, true)
+        assert.deepEqual(shown, [])
+
+        assert.equal(
+            settle({ redirect: "/made", isOpenStill: false }).isSwapped,
+            false,
+        )
+        const [{ type, message, action }] = shown
+        assert.deepEqual([type, message], ["success", "Made"])
+        assert.equal(left.mock.callCount(), 0)
+        action.run()
+        assert.deepEqual(left.mock.calls[0].arguments, ["/made"])
+    } finally {
+        delete globalThis.location
+    }
 })
 
 test("A refusal after closing still announces its field error or notice", () => {

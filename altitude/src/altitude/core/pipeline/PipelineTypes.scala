@@ -12,8 +12,8 @@ import altitude.core.models.User
 
 object PipelineTypes:
   /**
-   * What a pipeline element's work runs in. `account` is the one that queued it: an import always has one, the startup's requeue
-   * of purge-pending assets does not. `permissions` are that account's when it queued the work.
+   * What a pipeline element's work runs in. `account` is the one that queued it: an import always has one, the requeue of
+   * purge-pending assets does not. `permissions` are that account's when it queued the work.
    */
   case class PipelineContext(repository: Repository, account: Option[User], permissions: Permissions = Permissions.none)
 

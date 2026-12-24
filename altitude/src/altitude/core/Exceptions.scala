@@ -96,6 +96,46 @@ case class ForbiddenException(msg: String) extends Exception(msg)
 
 case class StorageException(msg: String) extends Exception(msg)
 
+/** An Object store did not do what it was asked, or a Library names none to ask */
+class ObjectStoreException(val reason: ObjectStoreException.Reason, msg: String) extends StorageException(msg)
+
+object ObjectStoreException:
+
+  /**
+   * @param cause
+   *   Names no key, address or bucket: besides an Admin and the log, whoever creates a Library is told it, in Setup before there
+   *   is any account
+   * @param needsAdmin
+   *   Whether it stays so until somebody changes something. The others may pass by themselves.
+   */
+  enum Reason(val cause: String, val needsAdmin: Boolean):
+    /** The Library's Storage names no Object store of the config */
+    case NotConfigured
+      extends Reason("the config file has no Object store with the name that this Library was created with", true)
+
+    /** The Object store refuses the keys, what they ask for, or the region that the requests are signed for */
+    case Refused extends Reason("the Object store rejects the server’s keys, their rights or the region", true)
+
+    case BucketMissing extends Reason("the bucket does not exist", true)
+
+    /** The bucket has no marker of the Library (`ObjectStoreService.requireMarker`): it is not the one that has its files */
+    case MarkerMissing extends Reason("the bucket is not the one with this Library’s files", true)
+
+    /**
+     * The marker names another server, which alone may use the Library's files until an Admin has this one take them over
+     * (`FileStores.takeOver`). Expected after a Server restore, as the original server may still run.
+     */
+    case OtherServer extends Reason("another server uses this Library’s files", true)
+
+    /** It answers, and asks for fewer requests */
+    case Throttled extends Reason("the Object store is getting more requests than it accepts", false)
+
+    /** It does not answer in time, or answers that it is out of order */
+    case Unreachable extends Reason("the Object store does not answer, or is failing", false)
+
+    /** Says nothing of the Object store: the thread was interrupted, or this one request was no good */
+    case Other extends Reason("the Object store could not carry out a request", false)
+
 /** The account an imported file is inserted for is gone or deactivated by then, so nobody can own the asset: the file fails */
 case class ImporterUnavailableException(msg: String) extends Exception(msg)
 

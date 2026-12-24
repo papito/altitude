@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.util.concurrent.ConcurrentHashMap
 import org.apache.pekko.NotUsed
 import org.apache.pekko.actor.typed.ActorSystem
 import org.apache.pekko.stream.scaladsl.Flow
@@ -17,6 +18,9 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.AltitudeActorSystem
+import altitude.core.RequestContext
+import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
@@ -41,24 +45,34 @@ class PurgePipelineService(app: Altitude):
   // Keyed by Library ID (**A purge**, `docs/progress.md`). Lazy: `app.service` cannot be read while it is being built.
   private lazy val tally = QueueTally(app.service.progress, TaskClass.Purge, TaskPhase.Purging)
 
-  /** The purge's stages. `settled` is called for each asset that the first stage drops or the last one finishes with. */
-  private def stages(settled: PipelineContext => Unit): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
+  // The IDs of the assets that were handed to the queue and have not left it, so that the daily job hands over none of them again
+  private val queued = ConcurrentHashMap.newKeySet[String]()
+
+  /** The purge's stages. `settled` is called once for each asset, by the stage that drops it or by the last one. */
+  private def stages(settled: TAssetWithContext => Unit): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
     Flow[TAssetWithContext]
-      // One substream per repository, run in parallel
+      // One substream per repository, which take turns: the stages that delete files run in one actor
       .groupBy(Int.MaxValue, _._2.repository.id)
       .via(DeletePersonFilesFlow(app, settled))
-      .via(DeleteAssetFilesFlow(app))
+      .via(DeleteAssetFilesFlow(app, settled))
       .via(DeletePurgedFromDBFlow(app, settled))
       .mergeSubstreams
 
   private val queue = QueuedPipeline[TAssetWithContext](
     "purge",
-    stages(context => tally.settled(context.repository.persistedId)),
+    stages {
+      (asset, context) =>
+        queued.remove(asset.persistedId)
+        tally.settled(context.repository.persistedId)
+    },
     describe = asset => s"asset [${asset._1.persistedId}]",
     bufferSize = app.parallelism * 2,
     shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
     restartOnFailure = app.isPipelineRestartEnabled,
-    whenFailed = () => tally.failAll()
+    whenFailed = () => {
+      queued.clear()
+      tally.failAll()
+    }
   )
 
   // What waits for the end of a hold; None without one. Under this object's lock, so what comes as the hold ends either is among
@@ -78,25 +92,34 @@ class PurgePipelineService(app: Altitude):
    * backpressure while the caller goes on (`QueuedPipeline.offerAll`). The first that the queue refuses ends it, as the server is
    * stopping then: that one and the rest stay marked for purging, for the next start to queue.
    *
+   * An asset that is still in the queue is passed over. Answers how many are not.
+   *
    * Each Library's assets join its purge's Background task before they are offered to the queue. Any not queued are taken off it.
    *
-   * While the queue is held ([[holding]]) they wait for the end of the hold, by their IDs alone, as a hold can be long and a
-   * Trash large. They join no task before they are read again.
+   * While the queue is held ([[holding]]), the assets of Libraries on This server wait for the end of the hold, by their IDs
+   * alone, as a hold can be long and a Trash large. They join no task before they are read again.
    */
-  def enqueue(assets: Seq[TAssetWithContext]): Unit =
+  def enqueue(assets: Seq[TAssetWithContext]): Int =
+    val added = assets.filter((asset, _) => queued.add(asset.persistedId))
+    val (backedUp, others) = added.partition((_, context) => isBackedUp(context.repository))
     def offerLater =
-      val ids = assets.groupMap(_._2)(_._1.persistedId)
+      val ids = backedUp.groupMap(_._2)(_._1.persistedId)
       () => ids.foreach((context, ids) => offerAgain(context, ids.grouped(PurgePipelineService.READ_AT_ONCE).toList))
-    if !waits(offerLater) then offer(assets): Unit
+    val isWaiting = backedUp.nonEmpty && waits(offerLater)
+    offer(if isWaiting then others else added): Unit
+    added.size
+
+  /** A Backup has no file of a Library on an Object store, so a hold does not apply to it */
+  private def isBackedUp(library: Repository): Boolean = library.storage.contains(Storage.ThisServer)
 
   /**
-   * Runs `f` while the queue takes nothing new, then runs what waited for that ([[onceReleased]]), even if `f` fails. A server
-   * that stops during the hold leaves the assets handed over marked for purging, for the next start to queue. Only one hold may
-   * run at a time.
+   * Runs `f` while the queue takes nothing new of Libraries on This server, then runs what waited for that ([[onceReleased]]),
+   * even if `f` fails. A server that stops during the hold leaves the assets handed over marked for purging, for the next start
+   * to queue. Only one hold may run at a time.
    *
-   * So an asset that is not marked for purging in a database snapshot taken within `f` keeps its files, and those of its Faces,
-   * until `f` ends. One that was queued before the hold may still be purged during it: its marking had committed by then, so the
-   * snapshot has it.
+   * So an asset that is not marked for purging in a database snapshot taken within `f` keeps its original, its images and those
+   * of its Faces until `f` ends. One that was queued before the hold may still be purged during it: its marking had committed by
+   * then, so the snapshot has it.
    */
   def holding[A](f: => A): A =
     synchronized {
@@ -120,10 +143,16 @@ class PurgePipelineService(app: Altitude):
 
   /**
    * Runs `work`, which deletes files or has them deleted, at once, or at the end of the hold if the queue is held. Call it only
-   * once the change that leaves the files unused has committed. At the end of a hold it runs on the hold's thread, so `work`
-   * binds the context that it reads.
+   * once the change that leaves the files unused has committed. At the end of a hold it runs on the hold's thread, with the
+   * caller's Library alone in the context.
    */
-  def onceReleased(work: => Unit): Unit = if !waits(() => work) then work
+  def onceReleased(work: => Unit): Unit =
+    val library = RequestContext.repository.value
+    val isWaiting = library.forall(isBackedUp) && waits(() => RequestContext.repository.withValue(library)(work))
+    if !isWaiting then work
+
+  /** Whether files of the Library have to stay for now ([[holding]]) */
+  def holdsFilesOf(library: Repository): Boolean = isBackedUp(library) && synchronized(held.isDefined)
 
   /** Has `work` wait for the end of the hold; false if there is none, and then `work` is not even made */
   private def waits(work: => () => Unit): Boolean = synchronized {
@@ -134,18 +163,28 @@ class PurgePipelineService(app: Altitude):
 
   /**
    * Offers assets that waited, reading each chunk once the queue took the one before. One that is gone by then is passed over.
-   * The first chunk that cannot be read or is not taken whole ends it, and the rest stay marked, for the next start to queue.
+   * The first chunk that cannot be read or is not taken whole ends it, and the rest stay marked, for the daily job or the next
+   * start to queue.
    */
   private def offerAgain(context: PipelineContext, chunks: List[Seq[String]]): Future[Unit] = chunks match
     case Nil => Future.unit
     case chunk :: others =>
       Future(PipelineUtils.withContext(context)(app.service.asset.getPurgePending(Some(chunk.toSet))))
-        .flatMap(assets => offer(assets.map((_, context))))
+        .flatMap {
+          assets =>
+            chunk.diff(assets.map(_.persistedId)).foreach(queued.remove)
+            offer(assets.map((_, context)))
+        }
         .transformWith {
           case Success(0) => offerAgain(context, others)
-          case Success(_) => Future.unit
+          case Success(_) =>
+            others.flatten.foreach(queued.remove)
+            Future.unit
           case Failure(e) =>
-            logger.error("Assets that waited for the purge queue could not be read. The next start queues them", e)
+            chunks.flatten.foreach(queued.remove)
+            logger.error(
+              "Assets that waited for the purge queue could not be read. They are queued daily and at the next start",
+              e)
             Future.unit
         }
 
@@ -154,7 +193,12 @@ class PurgePipelineService(app: Altitude):
     for (repositoryId, count) <- perRepository(assets) do
       tally.taken(repositoryId, TaskScope.Library(repositoryId), label = None, items = count)
     val offered = queue.offerAll(assets, left = "they stay marked for purging, and the next start queues them")
-    offered.foreach(unqueued => perRepository(assets.takeRight(unqueued)).foreach(tally.lost(_, _)))
+    offered.foreach {
+      unqueued =>
+        val refused = assets.takeRight(unqueued)
+        refused.foreach((asset, _) => queued.remove(asset.persistedId))
+        perRepository(refused).foreach(tally.lost(_, _))
+    }
     offered
 
   private def perRepository(assets: Seq[TAssetWithContext]): Map[String, Int] =

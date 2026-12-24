@@ -4,14 +4,17 @@ import altitude.test.Markup.divIn
 import altitude.test.Markup.plain
 import altitude.test.Markup.valuesOf
 import altitude.test.TestContext
+import java.net.HttpCookie
 import java.net.URLEncoder
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, have, include, not, should, shouldBe, startWith }
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.ObjectStoreException
 import altitude.core.models.AccountType
 import altitude.core.models.Permissions
+import altitude.core.models.Storage
 
 @DoNotDiscover class IndexControllerTests extends ControllerTestCore {
 
@@ -146,6 +149,60 @@ import altitude.core.models.Permissions
             val page = requests.get(s"$host/r/${library.persistedId}", params = Map("view" -> view), cookies = cookies).text()
             "<[^>]* data-app-progress-feed[^>]*>".r.findAllIn(page).toList.flatMap(valuesOf(_, "hx-ws:connect")) shouldBe feeds
           }
+        }
+    }
+  }
+
+  test("Every account is told that the Library's files cannot be reached, but only an Admin is told why") {
+
+    /**
+     * Setup:
+     *
+     * A Library that an Admin, a User with every Permission and a Guest can see, each logged in. Its Object store does not
+     * answer, and later does.
+     *
+     * Assertions:
+     *
+     * The main page shows each of them the notice. The Admin's gives the reason, and so does the route that the page reads it
+     * from again. Once the Library is Reachable, the notice is still on the page, hidden, as the page shows it by itself in the
+     * next outage.
+     *
+     * Edge cases:
+     *
+     * The reason is nowhere on the page of the User or of the Guest, and the route refuses both. While the Library was on This
+     * server, no page had a notice, not even a hidden one.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val reason = ObjectStoreException.Reason.Unreachable.cause
+
+    withServer(App) {
+      host =>
+        def page(cookies: Map[String, HttpCookie]): String = requests.get(s"$host/r/$repoId", cookies = cookies).text()
+
+        /** For each notice on the page, whether it is hidden */
+        def notices(page: String): List[Boolean] =
+          "<div [^>]*data-app-files-notice[^>]*>".r.findAllIn(page).map(_.contains(" hidden")).toList
+        val admin = cookiesOf(host, testContext.persistAdmin())
+        val user = sessionOf(host, library, AccountType.User, Permissions.all)
+        val guest = sessionOf(host, library, AccountType.Guest, Permissions.none)
+        notices(page(admin)) shouldBe Nil
+        cutOff(library)
+
+        for ((who, cookies, isTold) <- List(("Admin", admin, true), ("User", user, false), ("Guest", guest, false)))
+          withClue(s"$who: ") {
+            val shown = page(cookies)
+            notices(shown) shouldBe List(false)
+            shown.contains(reason) shouldBe isTold
+
+            val asked = requests.get(s"$host/htmx/library/r/$repoId/unreachable-reason", cookies = cookies, check = false)
+            asked.statusCode shouldBe (if (isTold) 200 else 403)
+            asked.text().contains(reason) shouldBe isTold
+          }
+
+        serverFileStores.answering(serverFileStores.markerFor) {
+          serverFileStores.checkAgain()
+          eventually(notices(page(user)) shouldBe List(true))
         }
     }
   }
@@ -560,7 +617,7 @@ import altitude.core.models.Permissions
      */
     val repoId = loginAs(AccountType.User, Permissions.none)
     val name = testContext.repository.name
-    testApp.service.repository.addRepository("Nobody's", Const.StorageEngineName.FS)
+    testApp.service.repository.addRepository("Nobody's", Storage.ThisServer)
 
     withServer(App) {
       host =>

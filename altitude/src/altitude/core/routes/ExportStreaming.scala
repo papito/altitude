@@ -4,9 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.channels.Channels
-import java.nio.channels.FileChannel
+import java.io.PushbackInputStream
 import java.nio.charset.StandardCharsets.UTF_8
 import java.time.LocalDate
 import java.util.zip.Deflater
@@ -26,11 +24,14 @@ import scala.collection.mutable
 import altitude.core.Altitude
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
+import altitude.core.StorageException
 import altitude.core.models.ExportedAsset
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.service.ExportService.EditedFile
+import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ExportLayout
 import altitude.core.util.ExportNames
 import altitude.core.util.Util
@@ -107,7 +108,8 @@ object ExportStreaming:
  * It is made on the request's thread, and written in the context it was made in, as the request's is cleared by then.
  *
  * An asset that cannot be exported as it should be does not end the export. The archive's last file names it
- * ([[ExportNames.NOT_EXPORTED]]). Any other failure ends it, as a client that goes away does.
+ * ([[ExportNames.NOT_EXPORTED]]). Any other failure ends it, as a client that goes away does, and so does an outage of the Object
+ * store that has the originals: the archive would otherwise look finished and name all that follow as lost.
  *
  * `disconnect` closes the client's connection, and is called when the archive is not finished. Throwing is not enough: cask drops
  * what the writing of a body throws, and Undertow then ends the body as if it were whole.
@@ -128,9 +130,12 @@ class ExportStreaming(
 
   override def writeBytesTo(out: OutputStream): Unit = PipelineUtils.withContext(context)(Run(out).run())
 
-  /** The asset's original as it is now, for the caller to close, or none when there is none that the server may read */
-  protected def openOriginal(assetId: String): Option[FileChannel] =
-    app.service.asset.openOriginal(app.service.asset.getById(assetId))
+  /** The asset's original as it is now, for the caller to close (`AssetService.requireOriginal`) */
+  protected def openOriginal(assetId: String): OpenOriginal =
+    app.service.asset.requireOriginal(app.service.asset.getById(assetId))
+
+  /** Ends the export with an `ObjectStoreException` if an outage is behind a failed read */
+  private def requireNoOutage(): Unit = app.service.fileStores.requireStillReachable(context.repository)
 
   /** The asset's file, for the caller to close, or why there is none to export */
   private def opened(asset: ExportedAsset): Either[String, Source] =
@@ -138,27 +143,34 @@ class ExportStreaming(
       app.service.exports.editedFile(asset.assetId) match
         case EditedFile.Rendered(data, _, newExtension) =>
           Right(Source(ByteArrayInputStream(data), data.length, newExtension))
-        case unedited =>
-          openOriginal(asset.assetId)
-            .map(original => sourceOf(original, isWithoutEdit = unedited == EditedFile.Unrenderable))
-            .toRight(unreadable(asset))
+        case unedited => Right(sourceOf(openOriginal(asset.assetId), isWithoutEdit = unedited == EditedFile.Unrenderable))
     catch
       case _: NotFoundException => Left(GONE)
       case _: IllegalOperationException => Left(unreadable(asset))
-      case broken: IOException =>
+      case broken: StorageException =>
+        requireNoOutage()
         logger.warn(s"The original of asset [${asset.assetId}] cannot be exported: ${Util.printable(broken)}")
         Left(BROKEN)
 
   private def unreadable(asset: ExportedAsset): String = if asset.isExternal then UNREADABLE_EXTERNAL else UNREADABLE
 
-  private def sourceOf(original: FileChannel, isWithoutEdit: Boolean): Source =
+  /** The source closes the original with its input */
+  private def sourceOf(original: OpenOriginal, isWithoutEdit: Boolean): Source =
+    var opened: AutoCloseable = original
     try
-      // So that a file that cannot be read at all is left out and not begun
-      original.read(ByteBuffer.allocate(1), 0): Unit
-      Source(Channels.newInputStream(original), original.size, isWithoutEdit = isWithoutEdit)
+      val input = new PushbackInputStream(original.stream(0, original.size)):
+        override def close(): Unit =
+          try super.close()
+          finally original.close()
+      opened = input
+      // So that a file that cannot be read at all is left out and not begun. Put back, as another stream would be a second
+      // request to an Object store.
+      val first = input.read()
+      if first >= 0 then input.unread(first)
+      Source(input, original.size, isWithoutEdit = isWithoutEdit)
     catch
       case failure: Throwable =>
-        original.close()
+        opened.close()
         throw failure
 
   /** One writing of the archive */
@@ -199,6 +211,9 @@ class ExportStreaming(
         case gone: RangeStreaming.ClientDisconnectedException if !Thread.currentThread.isInterrupted =>
           disconnect()
           logger.debug(s"The client went away during an export, after $bytes bytes in ${seconds}s: ${gone.getCause}")
+        case outage: ObjectStoreException =>
+          disconnect()
+          logger.warn(s"An export of ${contents.size} assets was cut off after $bytes bytes in ${seconds}s. ${outage.msg}")
         case failure: Throwable =>
           disconnect()
           logger.error(s"An export of ${contents.size} assets failed after $bytes bytes in ${seconds}s", failure)
@@ -237,7 +252,8 @@ class ExportStreaming(
         else
           try input.read(buffer, 0, Math.min(buffer.length, remaining).toInt)
           catch
-            case broken: IOException =>
+            case broken: StorageException =>
+              requireNoOutage()
               logger.warn(s"A file broke off while it was exported: ${Util.printable(broken)}")
               -1
       if count < 0 then remaining

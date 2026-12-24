@@ -68,8 +68,9 @@ enum WatchFileState(val dbValue: String):
   case Handled extends WatchFileState("handled")
 
   /**
-   * Imported, or a duplicate, and to be deleted from the directory once it is known that no External folder has it. Each scan has
-   * it looked at again until then, and before it goes whether the Library has its content still
+   * Imported, or a duplicate, and to be deleted from the directory once it is known that the store has its original whole and
+   * that no External folder has it. Each scan has it looked at again until then, and before it goes whether the Library has its
+   * content still
    */
   case Imported extends WatchFileState("imported")
 

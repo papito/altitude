@@ -2,6 +2,7 @@ package altitude.core.controller
 
 import altitude.test.Archives.unpacked
 import altitude.test.IntegrationTestUtil
+import altitude.test.InterceptedHttp
 import altitude.test.Markup.checkedIn
 import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.plain
@@ -84,7 +85,7 @@ import altitude.core.util.ExportLayout
   private def fileOf(host: String, assetId: String, cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
     requests.get(s"$host/export/r/$repoId/file/$assetId", cookies = cookies, check = false)
 
-  private def originalOf(asset: Asset): Path = testApp.service.fileStore.assetFile(asset.persistedId)
+  private def originalOf(asset: Asset): Path = testContext.storedFile(asset.persistedId)
 
   /** The text that the dialog hands on to its form */
   private def scopeIn(dialog: requests.Response): String =
@@ -414,6 +415,59 @@ import altitude.core.util.ExportLayout
           refused(fileOf(host, assetId), 404)
         }
         refused(fileOf(host, "not-a-uuid"), 400)
+    }
+  }
+
+  test("While the Library's files cannot be reached, no export starts, and other refusals stay the same") {
+
+    /**
+     * Setup:
+     *
+     * A Guest of a Library with a sorted, a triaged and an External asset, whose Object store does not answer.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of an Object store that is back but asks for fewer requests, as the bundle has none.
+     *
+     * Assertions:
+     *
+     * The dialog, the check, the archive and the file of the sorted asset are each a 503 with the message for people, and nothing
+     * is sent to save.
+     *
+     * Edge cases:
+     *
+     * So is the file of the External asset, though it is on the server's disk. A search of Triage is a 403 and the triaged
+     * asset's file a 404 all the same. In a Library that is Reachable, the file is a 503 too where the Object store fails to give
+     * it, and never a 404, which would say that it is gone.
+     */
+    loginAs(AccountType.Guest, Permissions.none)
+    val sorted = testContext.persistAsset()
+    val triaged = testContext.persistAsset(isTriaged = true)
+    val external = addExternalAsset(addExternalFolder("Archive"))
+    val scope = textOf(picking(sorted, external))
+    val library = cutOff(testContext.repository)
+
+    withServer(App) {
+      host =>
+        val answers = List(
+          dialogOf(host, scope),
+          checkOf(host, scope),
+          archiveOf(host, scope),
+          fileOf(host, sorted.persistedId),
+          fileOf(host, external.persistedId))
+        for (answer <- answers) refused(answer, 503) shouldBe Const.Msg.Err.FILES_UNREACHABLE
+
+        refused(dialogOf(host, ofTriage), 403)
+        refused(archiveOf(host, textOf(ofTriage)), 403)
+        refused(fileOf(host, triaged.persistedId), 404)
+
+        serverFileStores.answering {
+          request => serverFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(503, "SlowDown")))
+        } {
+          serverFileStores.comeBack(library)
+          checkOf(host, scope).statusCode shouldBe 200
+          refused(fileOf(host, sorted.persistedId), 503) shouldBe Const.Msg.Err.FILES_UNREACHABLE
+        }
     }
   }
 }

@@ -464,8 +464,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         s"${originals.size}. Other files, such as Previews, edited images and face images: ${others.size}. The first of them: " +
         firstOf(files.map(_.path), DAMAGED_NAMED),
       files,
-      advice =
-        s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
+      advice = s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
     )
 
   /** Writes [[LEFT_OUT]], which has each original by the names that a person knows, and answers how many originals there are */
@@ -568,7 +567,17 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
                   last_error = NULL, last_missing_files = NULL""")
         // An edited image may be newer than the database, or gone since
         statement.executeUpdate("UPDATE asset_edit SET rendered_version = NULL WHERE rendered_version IS NOT NULL")
+        // The next start makes one. With the original server's, both would use the files of the Libraries on Object stores
+        statement.executeUpdate("UPDATE system SET server_id = NULL")
     }: Unit
+
+    val elsewhere = rowsOf(
+      conn,
+      s"SELECT name FROM repository WHERE file_store_type <> '${Const.StorageEngineName.FS}' ORDER BY name")(_.getString(1))
+    if elsewhere.nonEmpty then
+      logger.warn(
+        s"Backups leave out the files of Libraries on Object stores: ${elsewhere.mkString(", ")}. Set up the same Object stores in " +
+          "this server's config file. Stop the original server for good, and an Admin can then have this server use those files")
 
   private def txManager = TransactionManager(config, None, () => None)
 

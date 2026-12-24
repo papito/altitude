@@ -104,7 +104,7 @@ import altitude.core.util.Sha256
       val (asset, was) = (assets.getById(before(path).persistedId), before(path))
       asset.fileName shouldBe dir.resolve(to).getFileName.toString
       placeOf(asset) shouldBe "Archive" :: to.split("/").toList.init
-      assets.originalOf(asset) shouldBe Some(dir.resolve(to))
+      testContext.originalChecksum(asset) shouldBe Some(Sha256.hex(dir.resolve(to)))
       (asset.checksum, asset.isRecycled, asset.isTriaged, asset.externalFolderId) shouldBe (
         was.checksum,
         false,
@@ -348,9 +348,9 @@ import altitude.core.util.Sha256
     List(a, b, over).map(asset => assets.getById(asset.persistedId).fileName) shouldBe List("b.png", "a.png", "under.png")
     List(a, b).map(asset => workOf(asset.persistedId)) shouldBe work
     for (asset <- List(a, b, over))
-      assets.originalOf(assets.getById(asset.persistedId)).map(Sha256.hex) shouldBe Some(asset.checksum)
+      testContext.originalChecksum(assets.getById(asset.persistedId)) shouldBe Some(asset.checksum)
     assets.getById(under.persistedId).isRecycled shouldBe false
-    assets.originalOf(under) shouldBe None
+    testContext.originalChecksum(under) shouldBe None
 
     scanTwice(archive)
     originalsOf(archive).keySet shouldBe originals.keySet - under.persistedId

@@ -1,5 +1,6 @@
 package altitude.core.unit
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestFocus
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -45,18 +46,14 @@ import altitude.core.LogSettings
    */
   private def configured[T](file: String, format: String, level: String)(f: LoggerContext => T): T = {
     val context = LoggerContext()
-    val named = Seq(FORMAT.variable -> format, LEVEL.variable -> level)
-    // Put back afterwards, should the test run itself have been started with one
-    val before = named.map((name, value) => name -> Option(System.setProperty(name, value)))
-    try {
-      val configurator = JoranConfigurator()
-      configurator.setContext(context)
-      configurator.doConfigure(getClass.getResource(file))
-      f(context)
-    } finally {
-      before.foreach((name, value) => value.fold(System.clearProperty(name))(System.setProperty(name, _)))
-      context.stop()
-    }
+    try
+      IntegrationTestUtil.withSystemProperties(FORMAT.variable -> format, LEVEL.variable -> level) {
+        val configurator = JoranConfigurator()
+        configurator.setContext(context)
+        configurator.doConfigure(getClass.getResource(file))
+        f(context)
+      }
+    finally context.stop()
   }
 
   /** What logback reported while it read the configuration at WARN or above; any of these makes a start print its whole status */
@@ -340,8 +337,14 @@ import altitude.core.LogSettings
      * Assertions:
      *
      * The root logs at that level, which is every other logger's too, the request logger's included: no logger has a level of its
-     * own. logback reports no warning or error for any of them.
+     * own but those of the Object stores' client. logback reports no warning or error for any of them.
+     *
+     * Edge cases:
+     *
+     * The client of the Object stores, which writes signed headers at DEBUG, logs nothing below WARN, and nothing that the level
+     * leaves out.
      */
+    val clients = Seq("org.apache.hc", "software.amazon.awssdk")
     LEVEL.accepted.foreach {
       level =>
         withClue(s"[$level]: ") {
@@ -352,8 +355,11 @@ import altitude.core.LogSettings
               context.getLoggerList.asScala.filter(_.getName != org.slf4j.Logger.ROOT_LOGGER_NAME).foreach {
                 logger =>
                   if logger.iteratorForAppenders.hasNext then logger.getLevel shouldBe Level.OFF
+                  else if clients.contains(logger.getName) then
+                    logger.getLevel shouldBe Level.toLevel(math.max(Level.valueOf(level).toInt, Level.WARN.toInt))
                   else logger.getLevel shouldBe null
               }
+              all(clients.map(context.exists)) should not be null
               context.getLogger("altitude.core.routes.decorators$").getEffectiveLevel shouldBe Level.valueOf(level)
           }
         }
@@ -390,8 +396,8 @@ import altitude.core.LogSettings
      * Assertions:
      *
      * The variables change nothing: the root logs at DEBUG to the coloured console appender, the application at INFO, and the
-     * request logger at DEBUG, which is what writes the request lines. A line shows the MDC's request ID and user. logback
-     * reports no warning or error.
+     * request logger at DEBUG, which is what writes the request lines. The client of the Object stores logs at WARN, as it writes
+     * signed headers below. A line shows the MDC's request ID and user. logback reports no warning or error.
      */
     configured(DEV_FILE, format = "json", level = "ERROR") {
       context =>
@@ -400,6 +406,8 @@ import altitude.core.LogSettings
         context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).getLevel shouldBe Level.DEBUG
         context.getLogger("altitude.core").getLevel shouldBe Level.INFO
         context.getLogger("altitude.core.routes.decorators$").getLevel shouldBe Level.DEBUG
+        for (client <- Seq("org.apache.hc.client5.http.headers", "software.amazon.awssdk.request"))
+          context.getLogger(client).getEffectiveLevel shouldBe Level.WARN
 
         val line = written(context, eventOf(context))
         line should include("\u001b[")

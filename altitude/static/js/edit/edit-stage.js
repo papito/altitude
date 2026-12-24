@@ -457,6 +457,13 @@ export function createEditStage({ context, detailPanel }) {
         return { size, upright: size, recipe: null }
     }
 
+    /** For an asset that `showImage` could not show: the grey tile of its `<img>`, over nothing of the asset before */
+    function showFailed() {
+        canvasEl()?.setAttribute("hidden", "")
+        imgEl().hidden = false
+        setAssetDetailSize(storedUpright())
+    }
+
     /** The original, fetched and decoded upright, once per URL */
     function decodedOriginal() {
         const { url } = subject
@@ -805,6 +812,7 @@ export function createEditStage({ context, detailPanel }) {
         start,
         attach,
         showImage,
+        showFailed,
         toggleShowOriginal,
         releaseShowOriginal,
         holdOriginal,

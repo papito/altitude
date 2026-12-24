@@ -1,6 +1,7 @@
 package altitude.core
 
 import com.typesafe.config.Config
+import com.typesafe.config.ConfigException
 import com.typesafe.config.ConfigFactory
 import com.typesafe.config.ConfigParseOptions
 import com.typesafe.config.ConfigResolveOptions
@@ -70,8 +71,10 @@ import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.backup.BackupService
+import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
-import altitude.core.service.filestore.FileSystemStoreService
+import altitude.core.service.filestore.ObjectStore
+import altitude.core.service.filestore.StorageState
 import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
@@ -83,13 +86,16 @@ import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
 /**
- * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off. A test config accepts
- * only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment.
+ * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, Object stores that no
+ * config file has, and file stores that they can cut off from those. A test config accepts only `ALTITUDE_MODELS_DIR` and
+ * `CONFIG_FORCE_` from the environment.
  */
 class Altitude(
     loadedConfig: Config = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig(),
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
-    newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_)):
+    newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
+    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf,
+    newFileStores: Altitude => FileStores = FileStores(_)):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   logger.debug(s"Environment is: ${Environment.CURRENT}")
 
@@ -98,9 +104,17 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
+  final val objectStores: Map[String, ObjectStore] = objectStoresOf(loadedConfig)
+  objectStores.values.foreach {
+    store =>
+      val service = store.endpoint.getOrElse("AWS")
+      logger.info(s"Object store [${store.name}]: bucket [${store.bucket}] at $service, region ${store.region}")
+  }
+
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
-  final val config: Config = Altitude.withSqliteUrl(loadedConfig)
+  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
+  final val config: Config = Altitude.withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -121,9 +135,6 @@ class Altitude(
 
   /** Whether the session cookie is `Secure` (`server.secure_cookies`); off only for plain HTTP on a LAN or VPN address */
   final val secureCookies: Boolean = config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
-
-  final val fileStoreType: String = config.getString(Const.Conf.DEFAULT_STORAGE_ENGINE)
-  logger.debug(s"File store type: $fileStoreType")
 
   private val sqlExplainer: Option[SqlExplainer] =
     Option.when(Environment.devSwitch(config, Const.Conf.DEV_SQL_EXPLAIN)) {
@@ -370,16 +381,8 @@ class Altitude(
     actorSystem.scheduler.scheduleAtFixedRate(1.hour, 1.hour)(() => txManager.optimize())(actorSystem.executionContext)
   }
 
-  // Prune Import history before sweeping spent folders so the sweep preserves paths only in Imports that survive pruning. Catch
-  // failures so Pekko keeps scheduling the task.
-  private val dailyPruning: Cancellable =
-    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(
-      () => {
-        service.imports.pruneOrLog()
-        service.externalFolder.pruneHistory()
-        service.library.deleteSpentFolders()
-        service.externalFolder.endRecoveryWindows()
-      })(actorSystem.executionContext)
+  private val dailyTasks: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.day, 1.day)(() => runDailyTasks())(actorSystem.executionContext)
 
   // The folder a native jar's start unpacked its libraries into, touched daily so another build's start never prunes it while
   // this instance runs, on either engine (`NativeLibraries`). None where the start unpacked nothing.
@@ -435,10 +438,10 @@ class Altitude(
     val geocoder: GeocoderService = GeocoderService(() => settings.server)
     val video: VideoService = VideoService(() => settings.library)
 
-    val fileStore: FileStoreService = fileStoreType match {
-      case Const.StorageEngineName.FS => FileSystemStoreService(app)
-      case _ => throw NotImplementedError()
-    }
+    val fileStores: FileStores = newFileStores(app)
+
+    /** The store of the context's Library; a `StorageException` when its Storage names none */
+    def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
   }
 
   // Sizes the queue buffers and the purge's concurrent deletes, not an import's concurrency (`importParallelism`). Must be set
@@ -464,14 +467,38 @@ class Altitude(
   service.watchFolder.onChange(repositoryId => actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId))
   service.progress.onReport(report => actorSystem ! ProgressWsActor.Reported(report))
 
+  // A listener for each, as one that fails keeps none of the others from running
+  List[String => Unit](
+    service.library.requeuePurgePending(_),
+    service.editRender.requeuePendingRenders(_),
+    service.watchFolder.scanLibrary(_),
+    service.externalFolder.scanLibrary(_)
+  ).foreach {
+    resume => service.fileStores.onChange((libraryId, state) => if state == StorageState.Reachable then resume(libraryId))
+  }
+  service.fileStores.onChange((libraryId, state) => actorSystem ! ProgressWsActor.FilesChanged(libraryId, state))
+
   service.staging.clear()
 
   def setIsInitializedState(): Unit =
     this.isInitialized = service.system.readMetadata.isInitialized
 
+  /**
+   * What the scheduler runs once a day. The Import history is pruned before the sweep of spent folders, which keeps paths only in
+   * the Imports that are left. Each task logs its failures: one thrown would keep the next from running and end the schedule.
+   */
+  def runDailyTasks(): Unit =
+    service.imports.pruneOrLog()
+    service.externalFolder.pruneHistory()
+    service.library.deleteSpentFolders()
+    service.externalFolder.endRecoveryWindows()
+    service.library.requeuePurgePending()
+
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
-    // First, as it holds the purge queue
+    // First, so that no drain waits for an Object store to come back, and none that does fills a queue again
+    service.fileStores.stopChecks()
+    // Before the purge queue drains, as a running backup holds it
     service.backup.stop()
     service.externalFolder.stop()
     service.watchFolder.stop()
@@ -481,6 +508,7 @@ class Altitude(
     service.purgePipeline.shutdown()
     // A render cut off, or not yet queued, is queued again at the next startup
     service.editRender.shutdown()
+    service.fileStores.close()
     // A timed-out drain may leave an embedding under way. Closing waits for it and rejects subsequent work.
     sceneEmbedder.close()
     // Waits for a description being embedded; one that arrives later is refused
@@ -488,7 +516,7 @@ class Altitude(
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    dailyPruning.cancel(): Unit
+    dailyTasks.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())
@@ -512,6 +540,8 @@ object Altitude:
   val SCHEMA_VERSION = 2
 
   private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
+
+  private val MUST_EXIST = ConfigParseOptions.defaults.setAllowMissing(false)
 
   /**
    * An explicitly configured file must exist. When no file was selected explicitly, a missing default file leaves the defaults in
@@ -548,7 +578,6 @@ object Altitude:
       case None => logger.info(s"No config file in $rootPath: the defaults and the environment variables apply")
     }
 
-    val mustExist = ConfigParseOptions.defaults.setAllowMissing(false)
     val ofVariablesAlone = ConfigResolveOptions.defaults.setUseSystemEnvironment(false)
     // Keys of the root, not paths: a variable's name is taken as it is
     val variablesConfig = ConfigValueFactory.fromMap(variables.asJava, "the ALTITUDE_ environment variables").toConfig
@@ -556,19 +585,34 @@ object Altitude:
     // Only the keys whose variable is set. Layered unresolved, a key with no variable would still put an empty object on its
     // path, and so hide a leftover number at `import.parallelism` in the file from `ImportParallelism.configuredCap`.
     val fromVariables = ConfigFactory
-      .parseResources(classOf[Altitude].getClassLoader, "environment.conf", mustExist)
+      .parseResources(classOf[Altitude].getClassLoader, "environment.conf", MUST_EXIST)
       .resolveWith(variablesConfig, ofVariablesAlone)
       .entrySet
       .asScala
       .foldLeft(ConfigFactory.empty)((config, entry) => config.withValue(entry.getKey, entry.getValue))
 
     val layered = fromVariables
-      .withFallback(file.fold(ConfigFactory.empty)(ConfigFactory.parseFile(_, mustExist)))
+      .withFallback(file.fold(ConfigFactory.empty)(parseConfigFile))
       .withFallback(ConfigFactory.defaultReference())
 
     // The variables are the last fallback while the file's substitutions resolve, then leave the config: they are no keys of it
-    val resolved = layered.withFallback(variablesConfig).resolve(ofVariablesAlone)
+    val withVariables = layered.withFallback(variablesConfig)
+    // An unset variable of an Object store is left for `ObjectStore.allOf` to refuse, which names the key. `clearDb` reads none.
+    val lenient = withVariables.resolve(ofVariablesAlone.setAllowUnresolved(true))
+    val resolved =
+      if lenient.withoutPath(Const.Conf.OBJECT_STORES).isResolved then lenient else withVariables.resolve(ofVariablesAlone)
     variables.keys.foldLeft(resolved)((config, name) => config.withoutPath(ConfigUtil.joinPath(name)))
+
+  /** The library's own error can quote the text around it, such as a secret key whose `=` was forgotten: only the line is told. */
+  private def parseConfigFile(file: File): Config =
+    try ConfigFactory.parseFile(file, MUST_EXIST)
+    catch
+      case e: ConfigException.Parse =>
+        throw ConfigException.Parse(
+          e.origin,
+          "The config file has a mistake at or just before this line. Check for a missing =, a bracket or quote that is not closed, " +
+            "and a value with special characters that is not in double quotes"
+        )
 
   /** Reject a blank path because resolving it would make the working directory itself the Data directory, including for `clearDb`. */
   def dataPathOf(config: Config, rootPath: String = Environment.ROOT_PATH): String =

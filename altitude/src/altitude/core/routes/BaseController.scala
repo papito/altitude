@@ -15,6 +15,7 @@ import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.ValidationException
@@ -231,6 +232,7 @@ abstract class BaseController extends cask.Routes:
     case ex: NotFoundException => textError(ex.userMessage, 404)
     case ex: IllegalOperationException => textError(ex.getMessage, 409)
     case ex: LibraryBusyException => textError(ex.getMessage, 409)
+    case ex: ObjectStoreException => textError(whyUnreachable(ex), 503)
     case _: QueryTimeoutException => timedOut()
 
   /**
@@ -245,6 +247,12 @@ abstract class BaseController extends cask.Routes:
       case ex: NotFoundException => jsonError(ex.userMessage, 404)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
+      case ex: ObjectStoreException => jsonError(whyUnreachable(ex), 503)
+
+  /** What a request says that needs a file of the Library: what is wrong with its Object store is for the log */
+  private def whyUnreachable(ex: ObjectStoreException): String =
+    logger.debug(s"Refused what needs the Library's files: ${ex.getMessage}")
+    C.Msg.Err.FILES_UNREACHABLE
 
   /** What a bad request says: its message, or its field errors when it has none */
   private def whyInvalid(ex: ValidationException): String =

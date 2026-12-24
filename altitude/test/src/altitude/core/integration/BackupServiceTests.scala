@@ -19,7 +19,9 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
+import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.*
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 
@@ -33,12 +35,13 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
+import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
-import altitude.core.models.MimedPreviewData
+import altitude.core.models.Storage
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.models.TaskState
@@ -47,6 +50,7 @@ import altitude.core.service.backup.BackupMarker
 import altitude.core.service.backup.BackupRetention
 import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.BackupService.Attention
+import altitude.core.service.backup.BackupWriter
 import altitude.core.service.backup.DatabaseCopy
 import altitude.core.service.backup.ServerRestore
 import altitude.core.util.Util
@@ -139,9 +143,9 @@ import altitude.core.util.Util
     first shouldBe before
     val sharedBefore = contentsOf(shared)
 
-    testApp.service.fileStore.addPreview(MimedPreviewData(assetId = assets.head.persistedId, data = "new".getBytes))
+    testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(None), "new".getBytes)
     val third = imported()
-    written(store, s"${testContext.repository.persistedId}/preview/ab/.abc.webp.tmp", "unfinished".getBytes)
+    written(store, s"${testContext.repository.persistedId}/preview/ab/abc.webp.tmp", "unfinished".getBytes)
     val leftovers =
       List("altitude-20200101T000000Z/files.gz", "altitude-20200102T000000Z.zip.partial", "files/next.partial")
     val foreign = List("altitude-photos/files.gz", "altitude.zip.partial", "files.partial")
@@ -204,7 +208,7 @@ import altitude.core.util.Util
     val shared = destination.resolve(Backup.SHARED)
     val assets = List.fill(2)(imported())
     def replacePreview(data: String): Unit =
-      testApp.service.fileStore.addPreview(MimedPreviewData(assetId = assets.head.persistedId, data = data.getBytes))
+      testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(None), data.getBytes)
     def retain(keep: Int, made: Backup, isStopped: Boolean = false): Unit =
       BackupRetention.run(destination, made, keep, () => isStopped)
 
@@ -352,7 +356,7 @@ import altitude.core.util.Util
     save(keepCount = 1)
 
     whileUnderWay = () => backups.status.attention shouldBe Some(Attention.Failed)
-    val original = testApp.service.fileStore.assetFile(stored.head.persistedId)
+    val original = testContext.storedFile(stored.head.persistedId)
     val bytes = Files.readAllBytes(original)
     Files.delete(original)
     val warnings = LoggedLine
@@ -429,11 +433,11 @@ import altitude.core.util.Util
     Files.exists(store) shouldBe false
     failsAndDeletesNothing()
     val context = RequestContext.repository.value
-    testApp.service.repository.addRepository(s"New ${BaseDao.genId}", Const.StorageEngineName.FS): Unit
+    testApp.service.repository.addRepository(s"New ${BaseDao.genId}", Storage.ThisServer): Unit
     RequestContext.repository.value = context
     run().missingFiles shouldBe Some(0)
 
-    val originals = List.fill(4)(testApp.service.fileStore.assetFile(imported().persistedId))
+    val originals = List.fill(4)(testContext.storedFile(imported().persistedId))
     val List(lost, cut, unreadable, sound) = originals: @unchecked
     val bytes = originals.map(Files.readAllBytes)
     run().missingFiles shouldBe Some(0)
@@ -481,6 +485,49 @@ import altitude.core.util.Util
     originals.zip(bytes).foreach(Files.write(_, _))
     run().missingFiles shouldBe Some(0)
     Backup.allIn(destination).map(_.format) shouldBe List(BackupFormat.Archive)
+  }
+
+  test("A Backup has no file of a Library on an Object store, and counts none of them as missing") {
+
+    /**
+     * Setup:
+     *
+     * A Library on This server and one on an Object store that cannot be reached, with an asset each.
+     *
+     * Assertions:
+     *
+     * The backup succeeds, misses and lacks no original, and holds the files of the first Library alone.
+     *
+     * Edge cases:
+     *
+     * A server with no Library on This server has no directory for their files. It is backed up all the same, and restored.
+     */
+    val asset = imported()
+    val onDisk = testContext.repository.persistedId
+    val remote = testContext.keepOnObjectStore(testContext.persistRepository(), isMarked = false)
+    RequestContext.repository.withValue(Some(remote)) {
+      testContext.insertAsset(testContext.makeAsset(repository = Some(remote), user = Some(admin)))
+    }
+
+    val destination = directory("backups")
+    val backups = new BackupService(testApp)
+    backups.save(entered(destination))
+    completed(backups.start())
+    (lastRun.outcome, lastRun.missingFiles) shouldBe (Some(BackupOutcome.Succeeded), Some(0))
+    val backup = Backup.allIn(destination).loneElement
+    Backup.read(backup.path)(_.manifest.lackedOriginals) shouldBe 0
+    val held = contentOf(backup).keySet
+    held.map(_.takeWhile(_ != '/')) shouldBe Set(onDisk)
+    held.filter(_.contains(s"/${Const.DataStore.FILES}/")).map(_.split('/').last) shouldBe Set(asset.persistedId)
+
+    FileUtils.deleteDirectory(storeOf(testApp.config).toFile)
+    val none = mutable.Map[String, mutable.Map[String, Long]]()
+    val written = new BackupWriter(testApp, directory("another")).write(BackupFormat.Archive, none, (_, _) => ())
+    withNewServer {
+      server =>
+        ServerRestore(server, written.backup.path).run()
+        filesOf(storeOf(server)) shouldBe empty
+    }
   }
 
   test("A backup cut off by a stop or a crash is recorded as failed, and the schedule starts the one that is due") {

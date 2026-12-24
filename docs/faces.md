@@ -29,10 +29,11 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Detect outside a transaction.** Detection is slow, and a transaction would hold SQLite's one write connection.
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
-- **Write a Face's files through `FaceRecognitionService`'s `withFaceFiles`**, which deletes them if the transaction
-  rolls back, however late. Delete those of a deleted Face after the commit: through `purgeLostFaceFiles` if its asset
-  stays, so that they wait while the purge queue is held (**The hold**, `docs/library-operations.md`), else through
-  `purgeFaceFiles`. So a stored Face always has its files.
+- **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction, and
+  have whoever gives up after a failure call `discardDetected` (**Storage**). Delete the files of a deleted Face after
+  the commit (`txManager.afterCommit`): through `purgeLostFaceFiles` if its asset stays, so that they wait while the
+  purge queue is held (**The hold**, `docs/library-operations.md`), else through `purgeFaceFiles`. So a stored Face
+  always has its files.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).
@@ -99,7 +100,8 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 
 ## Recognition
 
-`FaceRecognitionService.recognizeAndStore` handles one asset in one transaction:
+`FaceRecognitionService.recognizeAndStore` handles one asset. It writes the images of every detection, and then in one
+transaction:
 
 1. It searches the candidates of every detection: the `face.recognition.match_count` nearest within
    `face.recognition.cosine_distance_threshold`.
@@ -114,7 +116,7 @@ template that ArcFace was trained on, and embeds it with ArcFace.
 
 All the locks come before the first Face because a lock taken as each Face is stored would follow the order of the
 detections, and deadlock with a recycle, a correction, a merge or a purge. Those who lose a vote are not locked, so a
-correction of theirs does not wait for the import's file writes.
+correction of theirs does not wait for the import.
 
 `assign`, `vote`, `cluster` and `mergeClusters` are pure functions of the companion object, tested without a database.
 Keep them so.
@@ -125,7 +127,7 @@ The search (`FaceDao`) is hand-written for each engine, and each has a trap:
 |---|---|---|
 | Reads | `face_03`, a partial HNSW index of the enrolled Faces at half precision | `vector_full_scan`, over every Library's Faces, filtered afterwards |
 | Finds | nearly the nearest, so it takes more than it needs and sorts them by their exact distance | exactly the nearest |
-| Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it |
+| Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it. The scan has to be the outer side of the join, which `CROSS JOIN` sees to (**SQLite** in [search.md](search.md)) |
 
 Run either under `withFaceVector`, or `withFaceVectorReadOnly` when nothing is stored. The merge suggestions, which read
 more Faces than the few of a match, run under `withVectorSearch` (**Vector search wrappers**, `docs/database.md`).
@@ -156,8 +158,16 @@ the one that stays.
 - A crop's checksum is unique within its asset (`face_01`), not within the Library: two assets can hold the same frame
   byte for byte, as a Video and its trimmed copy do. The same crop twice in one asset fails its import, as a
   `SamePersonDetectedTwiceException`.
-- The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFace`). A purge alone deletes
-  them before the row (`DeletePersonFilesFlow`): its asset is out of every library operation by then, for good.
+- The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFaces`). An Object store takes
+  those of all of an asset's Faces several at once, as recognition holds up every later asset. Only a purge and the
+  discard of an import delete them before the row: the asset is out of every library operation by then, for good.
+- Each face has its Face ID as it is detected. So `withImages` can write its images before anything is stored, a
+  transaction that runs again after a deadlock finds them, and an upload that is tried again writes them under the same
+  names. Once the Faces are stored, `withImages` deletes the images of the detections that are nobody's. After a failure
+  it leaves them all for the next try, and the stage deletes them once it gives up (`discardDetected`). Each first reads
+  which of the Faces the asset has, waiting for a commit still under way, and keeps the images of those. A crash in
+  between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line names
+  them. No image is served without its Face's row (`ContentViewController`).
 - Read an asset's Faces with `getAllAssetFaces` wherever you settle or delete them. `getAssetFaces` and
   `getFacesOfAssets` leave out those of hidden and bad-match people.
 - The references of a Face are keys over the Library and the ID, so a Face never joins an asset or a person of another
@@ -228,8 +238,8 @@ Whether a Person left with no Face keeps their row depends on what took the last
 
 | The last Face went by | Named | Unnamed |
 |---|---|---|
-| a purge, or a refresh | stays, for a Face to be given to them again | deleted |
-| a correction, or a discarded import | deleted | deleted |
+| a purge, a refresh, or a discarded import | stays, for a Face to be given to them again | deleted |
+| a correction | deleted | deleted |
 
 Faces on assets in the Trash are rows too, a Recoverable asset's among them. So a Person whose other Faces were removed
 stays, counting none, until those assets are purged.
@@ -277,7 +287,8 @@ may be asked about again.
 
 An External asset whose file was rewritten keeps its Faces, with every correction, where it is a still image with the
 same picture (**A file that was rewritten**, `docs/external-folders.md`). Otherwise, and for a Video always,
-`FaceRecognitionService.replaceFaces` puts new ones in their place, in the transaction of the refresh:
+`FaceRecognitionService.replaceFaces` puts new ones in their place, in the transaction of the refresh. The images of the
+new are written before it, and those of the former deleted after its commit.
 
 - The new detections are matched while the former Faces are still there to vote, the enrolled ones among them. So a
   person who is still in the picture keeps a Face, under the name they were given, and a Face that was given to somebody

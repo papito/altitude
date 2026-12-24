@@ -1,9 +1,11 @@
+@import altitude.core.App
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.models.SettingDef
 @import altitude.core.models.SettingGroup
 @import altitude.core.models.SettingScope
 @import altitude.core.models.SettingType
+@import altitude.core.models.Storage
 @import altitude.core.service.PendingRestart
 
 @* The Settings form: of Defaults, or, given the Library's `overrides`, of Library overrides. `values` are the saved values,
@@ -35,6 +37,19 @@
   @for(own <- overrides) {
     <header>
       <h1>Library overrides <span class="library">· @RequestContext.getRepository.name</span></h1>
+      <p class="storage">Storage:
+        @RequestContext.getRepository.storage match {
+          case Some(Storage.OnObjectStore(name)) => {
+            <bdi>@name</bdi> ·
+            @App.altitude.objectStores.get(name) match {
+              case Some(objectStore) => { bucket @objectStore.bucket }
+              case None => { <span class="unknown">no longer in the config file</span> }
+            }
+          }
+          case Some(storage) => { @storage.name }
+          case None => { <span class="unknown">unknown</span> }
+        }
+      </p>
       @* The box outlives Save's swap; its count is the new answer's *@
       <label><input type="checkbox" id="onlyOverridden" hx-preserve> Show only overridden (@own.size)</label>
     </header>

@@ -39,7 +39,8 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
 
   /**
    * By an exact scan of every Face, filtered afterwards. Not sqlite-vector's quantized scan: that misses the rows added since the
-   * table was last quantized, such as the previous Face of the same image.
+   * table was last quantized, such as the previous Face of the same image. `CROSS JOIN` keeps the scan the outer loop, as it has
+   * to be (`SqliteSearchDialect.ranked`).
    */
   override protected def nearest(
       features: Array[Float],
@@ -54,8 +55,8 @@ class FaceDao(override val config: Config) extends altitude.core.dao.jdbc.FaceDa
         v.distance AS ${altitude.core.dao.jdbc.FaceDao.DISTANCE},
         face.*
       FROM vector_full_scan('face', 'features', vector_as_f32(?)) AS v
-      JOIN face ON face.rowid = v.rowid
-      JOIN person ON person.id = face.person_id
+      CROSS JOIN face ON face.rowid = v.rowid
+      CROSS JOIN person ON person.id = face.person_id
       WHERE face.repository_id = ?
         AND face.is_enrolled = TRUE
         AND person.is_bad_match = FALSE

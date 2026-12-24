@@ -11,6 +11,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetRefresh
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
@@ -42,7 +43,10 @@ object SettleRefreshFlow:
 
   private def settle(app: Altitude, asset: Asset, refresh: AssetRefresh, cause: Option[DropCause]): Unit =
     try
-      if cause.isDefined then app.service.fileStore.discardStagedPreview(asset.persistedId)
+      // First: once the refresh has ended, another may write a Preview of the same content
+      if cause.isDefined then
+        val preview = AssetImage.Preview(Some(Asset.contentKeyOf(asset.checksum)))
+        app.service.asset.discardImages(asset.persistedId, List(preview))
       app.service.externalFolder.refreshEnded(refresh.file, asset, cause)
     // What is remembered of the file stays as it was, so a later scan has the asset refreshed again
     catch case NonFatal(e) => logger.error(s"Recording what came of the refresh of ${asset.fileName} failed", e)

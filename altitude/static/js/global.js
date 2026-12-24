@@ -37,6 +37,7 @@ import {
     isCropToolOpen,
     isLeaveDialogOpen,
 } from "./common/edit-keys.js"
+import { markFailedImages } from "./common/failed-images.js"
 import {
     closeModal,
     getActiveModalHost,
@@ -50,6 +51,8 @@ import { toggleTheme } from "./common/theme.js"
 import { Const } from "./constants.js"
 import { closeMapPanel, isMapPanelOpen } from "./map/map-panel.js"
 import { closeOpenSearchPanel } from "./search-results/search-panel.js"
+
+markFailedImages()
 
 document.addEventListener("click", (event) => {
     if (event.target.closest?.("[data-app-theme-switch]")) {

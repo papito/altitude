@@ -520,7 +520,7 @@ import altitude.core.util.SearchQuery
       val result = testApp.service.library.restoreRecycledAssets(Set(asset.persistedId))
 
       result shouldBe RestoreResult(restored = Set.empty, duplicates = Set.empty)
-      (testApp.service.asset.getById(asset.persistedId): Asset).isRecycled shouldBe true
+      testContext.storedAsset(asset.persistedId).map(_.isRecycled) shouldBe Some(true)
     }
 
     storedStats.values.toSet shouldBe Set(0L)

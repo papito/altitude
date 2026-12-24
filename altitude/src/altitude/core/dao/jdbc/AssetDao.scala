@@ -20,6 +20,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CaptureDateSource
+import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.ExtractedMetadata
 import altitude.core.models.Histogram
@@ -140,33 +141,43 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def queryAll(q: Query): QueryResult[Asset] =
     queryRecords(q)
 
-  // A read by ID finds no Recoverable asset (`altitude.core.dao.AssetDao`)
-  private def notRecoverable(q: Query): Query = q.add(FieldConst.Asset.IS_RECOVERABLE -> false)
-
-  override def getById(id: String): Asset = getOneByQuery(notRecoverable(new Query().add(FieldConst.ID -> id)))
+  // A Recoverable asset is marked for purging too
+  override def getById(id: String): Asset =
+    getOneByQuery(new Query().add(FieldConst.ID -> id).add(FieldConst.Asset.IS_PURGED -> false))
 
   override def getByIds(ids: Set[String]): List[Asset] =
     if ids.isEmpty then Nil
-    else queryRecords(notRecoverable(new Query().add(FieldConst.ID -> Query.IN(ids.toSet[Any])))).records
+    else
+      queryRecords(
+        new Query()
+          .add(FieldConst.ID -> Query.IN(ids.toSet[Any]))
+          .add(FieldConst.Asset.IS_RECOVERABLE -> false)).records
 
   override def getIncludingRecoverable(assetId: String): Asset = super.getById(assetId)
 
-  override def isRecoverable(id: String, ofFace: Boolean): Boolean =
-    val repositoryId = RequestContext.getRepository.persistedId
-    val (asset, values) =
-      if ofFace then
-        (
-          s"(SELECT ${FieldConst.Face.ASSET_ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?)",
-          List(repositoryId, id))
-      else ("?", List(id))
+  override def isMarkedForPurging(id: String): Boolean =
     val sql = s"""
       SELECT 1 AS found
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.ID} = $asset
-         AND ${FieldConst.Asset.IS_RECOVERABLE} = TRUE
+         AND ${FieldConst.ID} = ?
+         AND ${FieldConst.Asset.IS_PURGED} = TRUE
     """
-    manyBySqlQuery(sql, repositoryId :: values).nonEmpty
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).nonEmpty
+
+  override def getCurrentImages(assetId: String): Option[CurrentImages] =
+    val sql = s"""
+      SELECT ${FieldConst.Asset.EXTERNAL_FOLDER_ID}, ${FieldConst.Asset.CHECKSUM}, ${FieldConst.Asset.EDIT_REV}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption.map {
+      rec =>
+        val isExternal = rec(FieldConst.Asset.EXTERNAL_FOLDER_ID) != null
+        CurrentImages(
+          contentKey = Option.when(isExternal)(Asset.contentKeyOf(rec(FieldConst.Asset.CHECKSUM).toString)),
+          editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)))
+    }
 
   override def getUserMetadata(assetId: String): UserMetadata =
     val sql = s"""
@@ -809,7 +820,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"""
       SELECT id
         FROM asset
-       WHERE ${FieldConst.REPO_ID} = ? AND id = ? AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND id = ?
+         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = FALSE
+         AND ${FieldConst.Asset.IS_PURGED} = FALSE
       $forUpdate
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty

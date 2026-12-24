@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ IntegrationTestUtil, TestContext, TestFocus }
+import altitude.test.{ IntegrationTestUtil, SwitchableFileStores, TestAltitudeApp, TestContext, TestFocus }
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -26,7 +26,11 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Millis
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
@@ -48,13 +52,17 @@ import altitude.core.models.{
   Repository,
   SceneEmbedding,
   SceneEmbeddings,
+  Storage,
   User
 }
+import altitude.core.service.filestore.StorageState
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
 import altitude.core.util.Util
 
 class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll with BeforeAndAfterEach with TestFocus {
+
+  App.newInstance = () => TestAltitudeApp.buildServed()
 
   val testApp: Altitude = SqliteSuiteBundle.testApp
 
@@ -137,7 +145,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /** A new Library under `name` that `account` can see: a User with every Permission, a Guest with none */
   def addLibrary(name: String, account: User): Repository = {
-    val library = testApp.service.repository.addRepository(name = name, fileStoreType = C.StorageEngineName.FS)
+    val library = testApp.service.repository.addRepository(name = name, storage = Storage.ThisServer)
     account.accountType match {
       case AccountType.Admin =>
       case AccountType.User => testContext.grant(account, library)
@@ -145,6 +153,31 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     }
     library
   }
+
+  /** The server's own file stores, by which a test answers for its Object store */
+  def serverFileStores: SwitchableFileStores = TestAltitudeApp.fileStoresOf(App.altitude)
+
+  /**
+   * Has the server look for the Library's files on an Object store where nothing listens, so that the Library is Unreachable,
+   * unless the test answers for it: [[serverFileStores]] with its `markerFor` makes it Reachable. The fixtures come first, as
+   * their files stay on the disk. Answers the Library as it is then.
+   */
+  def keepOnObjectStore(library: Repository): Repository = {
+    val changed = testContext.keepOnObjectStore(library, isMarked = false)
+    // A login may have cached the Library
+    App.altitude.clearState()
+    changed
+  }
+
+  /** [[keepOnObjectStore]], once the server has found the Library Unreachable */
+  def cutOff(library: Repository): Repository = {
+    val changed = keepOnObjectStore(library)
+    eventually(serverFileStores.stateOf(changed) shouldBe a[StorageState.Unreachable])
+    changed
+  }
+
+  protected def eventually[T](f: => T): T =
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
   /**
    * An External folder of the context Library on a fresh, empty directory, deleted when the tests end. Its owner is the context

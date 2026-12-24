@@ -1,8 +1,10 @@
+@import altitude.core.App
 @import altitude.core.FieldConst
 @import altitude.core.Urls
 @import altitude.core.models.BackupFormat
 @import altitude.core.models.BackupScheduleKind
 @import altitude.core.models.BackupSpec
+@import altitude.core.models.Storage
 @import java.time.DayOfWeek
 @import java.time.format.TextStyle
 @import java.util.Locale
@@ -12,6 +14,7 @@
 @(entered: BackupSpec, serverZone: String, errors: Map[String, String] = Map.empty)
 
 @F = @{ FieldConst.Backup }
+@notBackedUp = @{ App.altitude.service.repository.getAll.filterNot(_.storage.contains(Storage.ThisServer)).map(_.name) }
 
 @firstRefused = @{
   List(F.DESTINATION, F.FORMAT, F.KEEP_COUNT, F.SCHEDULE_KIND, F.SCHEDULE_WEEKDAY, F.SCHEDULE_MINUTE).find(errors.contains)
@@ -59,6 +62,9 @@
         <div class="help">Use the full path to an existing directory, ideally on a separate disk. In Docker, use the container path.</div>
         <p class="notice warning">Backups contain media, account password hashes, and the link-signing key. Limit who can read this directory.</p>
         <div class="help">Back up your config file and External folder originals separately.</div>
+        @if(notBackedUp.nonEmpty) {
+        <p class="notice warning" data-app-not-backed-up>Backups leave out the files of Libraries on Object stores: @for((name, index) <- notBackedUp.zipWithIndex) {@if(index > 0) {, }<bdi>@name</bdi>}. Copy their buckets separately.</p>
+        }
     }
 
     <div class="setting" role="radiogroup" aria-labelledby="backupFormatLabel">

@@ -173,6 +173,8 @@ export const Const = {
         // On the name in the row of an External folder's top folder: what it is doing, in the words its stylesheet writes after
         // the name ("on hold"); absent while it is available
         externalState: "data-external-state",
+        // On an image of the Library that did not load, which its stylesheet shows as a grey tile (`common/failed-images.js`)
+        imageFailed: "data-app-image-failed",
         // On a stage pane's lens: the Loupe's level ("200%"), which its stylesheet shows
         loupeLevel: "data-level",
         isRoot: "data-is-root",

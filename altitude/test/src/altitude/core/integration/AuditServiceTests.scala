@@ -11,7 +11,6 @@ import org.slf4j.LoggerFactory
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
-import altitude.core.Const as C
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.AccountSnapshot
@@ -20,6 +19,7 @@ import altitude.core.models.AuditEvent
 import altitude.core.models.AuditEventType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.AuditService
 
@@ -159,6 +159,7 @@ import altitude.core.service.AuditService
     RequestContext.clear()
     val (admin, _) = testApp.service.system.initializeSystem(
       repositoryName = s"Set up ${altitude.core.util.Util.randomStr()}",
+      storage = Storage.ThisServer,
       adminModel = testContext.makeAdminUser(),
       password = "password3000",
       clientIp = Some("192.0.2.10")
@@ -192,7 +193,7 @@ import altitude.core.service.AuditService
 
     val library = testApp.service.repository.addRepository(
       s"Granted ${altitude.core.util.Util.randomStr()}",
-      C.StorageEngineName.FS,
+      Storage.ThisServer,
       creatorId = Some(creator.persistedId))
 
     def detail(permissions: Permissions) =
@@ -204,7 +205,7 @@ import altitude.core.service.AuditService
     own.actor.map(_.id) shouldBe Some(creator.persistedId)
     own.detail shouldBe detail(Permissions.all)
 
-    testApp.service.repository.addRepository(s"Granted ${altitude.core.util.Util.randomStr()}", C.StorageEngineName.FS)
+    testApp.service.repository.addRepository(s"Granted ${altitude.core.util.Util.randomStr()}", Storage.ThisServer)
     val actors = eventsOn(switchedOn, AuditEventType.PermissionsChanged).map(_.actor.map(_.id))
     actors.size shouldBe 2
     actors.toSet shouldBe Set(Some(creator.persistedId), None)

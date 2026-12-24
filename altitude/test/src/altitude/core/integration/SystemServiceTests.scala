@@ -15,6 +15,7 @@ import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
+import altitude.core.models.Storage
 import altitude.core.util.Util
 
 @DoNotDiscover class SystemServiceTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
@@ -37,7 +38,11 @@ import altitude.core.util.Util
     val userModel = testContext.makeAdminUser()
     val (accountsBefore, librariesBefore) = accountsAndLibraries
 
-    testApp.service.system.initializeSystem(repositoryName = "My Repository", adminModel = userModel, password = "password3000")
+    testApp.service.system.initializeSystem(
+      repositoryName = "My Repository",
+      storage = Storage.ThisServer,
+      adminModel = userModel,
+      password = "password3000")
 
     val systemMetadata = testApp.service.system.readMetadata
 
@@ -61,6 +66,7 @@ import altitude.core.util.Util
   private def setUp(): Unit =
     testApp.service.system.initializeSystem(
       repositoryName = s"Set up ${Util.randomStr()}",
+      storage = Storage.ThisServer,
       adminModel = testContext.makeAdminUser(),
       password = "password3000"): Unit
 

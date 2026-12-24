@@ -69,8 +69,9 @@ import altitude.core.service.backup.BackupMarker
       check = false
     )
 
-  private def eventuallyEnded(): Unit =
+  private def eventuallyEnded(eachTime: => Unit = ()): Unit =
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(50, Millis))) {
+      eachTime
       App.altitude.service.backup.status.underWay shouldBe None
     }: Unit
 
@@ -151,6 +152,31 @@ import altitude.core.service.backup.BackupMarker
     }
   }
 
+  test("The Backup page names the Libraries whose files no Backup has") {
+
+    /**
+     * Setup:
+     *
+     * An Admin with a Library on This server and one on an Object store.
+     *
+     * Assertions:
+     *
+     * The page's note on what to copy separately names the second Library alone. While both were on This server, it named none.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val remote = addLibrary("Studio Jones", testContext.user)
+
+    withServer(App) {
+      host =>
+        def named =
+          """(?s)<p[^>]*data-app-not-backed-up[^>]*>(.*?)</p>""".r.findFirstMatchIn(page(host, repoId).text()).map(_.group(1))
+        named shouldBe None
+        keepOnObjectStore(remote)
+        named.get should include("Studio Jones")
+        (named.get should not).include(testApp.service.repository.getById(repoId).name)
+    }
+  }
+
   test("Back up now makes a Backup that the page lists, and is refused while one runs or nothing was saved") {
 
     /**
@@ -205,9 +231,8 @@ import altitude.core.service.backup.BackupMarker
           refused.text() should not be notSaved.text()
           readsAgain(fragment(host, repoId, "status")) shouldBe true
         }
-        // Opened both ways it waits for nobody, and ends the read
-        finally new RandomAccessFile(marker.toFile, "rw").close()
-        eventuallyEnded()
+        // Opened both ways it waits for nobody, and ends a read that has begun, which the backup's may not have yet
+        finally eventuallyEnded(new RandomAccessFile(marker.toFile, "rw").close())
 
         val ended = fragment(host, repoId, "status")
         readsAgain(ended) shouldBe false

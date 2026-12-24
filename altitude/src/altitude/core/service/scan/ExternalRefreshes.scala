@@ -77,7 +77,7 @@ class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
    */
   private def toRefresh(run: ExternalRun, file: ExternalFile): Option[AssetWithData] =
     val assetId = file.assetId.get
-    val isOurs = !inFlight.containsKey(assetId) && run.goesOn
+    val isOurs = !inFlight.containsKey(assetId) && run.goesOnReading
     for
       found <- run.foundAt.get(file.relPath) if isOurs && found.isAsFound
       described <- readFor(run, file, found)

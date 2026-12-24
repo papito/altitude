@@ -8,6 +8,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually.*
@@ -64,6 +65,23 @@ import altitude.core.service.backup.BackupWriter
         f(exitCode, output, data)
       }
     } finally FileUtils.deleteDirectory(data.toFile)
+  }
+
+  /** A config file with an Object store named `archive`, whose keys are substitutions of two `ALTITUDE_ARCHIVE_` variables */
+  private def withObjectStore[T](f: Path => T): T = {
+    val file = Files.createTempFile("object-store", ".conf")
+    try {
+      Files.writeString(
+        file,
+        s"""${Const.Conf.OBJECT_STORES}.archive {
+           |  region = eu-central-1
+           |  bucket = my-photos
+           |  access_key = $${ALTITUDE_ARCHIVE_ACCESS_KEY}
+           |  secret_key = $${ALTITUDE_ARCHIVE_SECRET_KEY}
+           |}""".stripMargin
+      )
+      f(file)
+    } finally Files.delete(file)
   }
 
   private def filesIn(dir: Path): List[Path] = Using.resource(Files.list(dir))(_.iterator().asScala.toList)
@@ -158,6 +176,66 @@ import altitude.core.service.backup.BackupWriter
         output should include("Altitude could not start: ")
         output should include("ALTITUDE_DATA_DIR")
         (output should not).include("Altitude is listening")
+    }
+  }
+
+  test("An Object store with an unset variable stops startup before the database or models open") {
+
+    /**
+     * Setup:
+     *
+     * A second JVM started as the server with a config file whose one Object store takes both its keys from `ALTITUDE_`
+     * variables, of which the process has the access key's alone.
+     *
+     * Assertions:
+     *
+     * The process ends with status 1 and an ERROR line that names the secret key's full key and not the access key's. The value
+     * of the access key is not in the log, and the Data directory is still empty.
+     */
+    withObjectStore {
+      file =>
+        startOf(Environment.Variable.CONFIG -> file.toString, "ALTITUDE_ARCHIVE_ACCESS_KEY" -> "AKIAEXAMPLE") {
+          (exitCode, output, data) =>
+            exitCode shouldBe 1
+            output should include("Altitude could not start: ")
+            output should include(s"${Const.Conf.OBJECT_STORES}.archive.secret_key")
+            (output should not).include("archive.access_key")
+            (output should not).include("AKIAEXAMPLE")
+            filesIn(data) shouldBe empty
+        }
+    }
+  }
+
+  test("A start that logs its whole config leaves out the keys of the Object stores") {
+
+    /**
+     * Setup:
+     *
+     * A second JVM started as the server with an Object store whose keys are in `ALTITUDE_` variables, and with Pekko set to log
+     * the config it is given. The start gets as far as the HTTP server, whose port the test itself listens on.
+     *
+     * Assertions:
+     *
+     * The log has the config and names the Object store. The value of neither key is in it.
+     */
+    Using.resource(new ServerSocket(0, 1, InetAddress.getLoopbackAddress)) {
+      taken =>
+        withObjectStore {
+          file =>
+            Files.writeString(file, "\npekko.log-config-on-start = on", StandardOpenOption.APPEND)
+            startOf(
+              Environment.Variable.CONFIG -> file.toString,
+              "ALTITUDE_ARCHIVE_ACCESS_KEY" -> "AKIAEXAMPLE",
+              "ALTITUDE_ARCHIVE_SECRET_KEY" -> "wJalrEXAMPLEKEY",
+              "ALTITUDE_HOST" -> "127.0.0.1",
+              "ALTITUDE_PORT" -> taken.getLocalPort.toString
+            ) {
+              (_, output, _) =>
+                output should include("\"log-config-on-start\"")
+                output should include("Object store [archive]")
+                output shouldNot (include("AKIAEXAMPLE").or(include("wJalrEXAMPLEKEY")))
+            }
+        }
     }
   }
 

@@ -830,7 +830,7 @@ import altitude.core.util.Sha256
     for (_ <- 1 to 2) scanAndSettle(archive)
     for ((asset, n) <- all.take(4).zipWithIndex) {
       originalsOf(archive)(asset.persistedId) shouldBe s"${n + 7}.png"
-      assets.originalOf(asset).map(Sha256.hex) shouldBe Some(asset.checksum)
+      testContext.originalChecksum(asset) shouldBe Some(asset.checksum)
     }
   }
 

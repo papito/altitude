@@ -9,6 +9,7 @@ import assert from "node:assert/strict"
 import {
     displayUrl,
     isOriginalGone,
+    isOutOfReach,
     originalUrl,
     previewUrl,
     repointImage,
@@ -108,10 +109,11 @@ test("An unloaded image updates only data-src, and an image already pointing to 
     assert.equal(repointImage(img, previewUrl(repo, asset, 1)), false)
 })
 
-test("A fresh single-byte request checks whether the original still exists at its URL", async (t) => {
+test("A fresh single-byte request tells a missing original and files out of reach from any other failure", async (t) => {
     const url = originalUrl(repo, asset)
-    const answers = [206, 200, 404, 403, 500]
+    const answers = [206, 200, 404, 403, 500, 503]
     const found = []
+    const outOfReach = []
 
     for (const status of answers) {
         const fetched = t.mock.method(globalThis, "fetch", async () => ({
@@ -124,13 +126,16 @@ test("A fresh single-byte request checks whether the original still exists at it
         assert.equal(asked, url)
         assert.equal(options.cache, "no-store")
         assert.deepEqual(options.headers, { Range: "bytes=0-0" })
+        outOfReach.push(await isOutOfReach(url))
         fetched.mock.restore()
     }
-    assert.deepEqual(found, [false, false, true, false, false])
+    assert.deepEqual(found, [false, false, true, false, false, false])
+    assert.deepEqual(outOfReach, [false, false, false, false, false, true])
 
     // A server that does not answer says nothing of the file
     t.mock.method(globalThis, "fetch", async () => {
         throw new TypeError("Failed to fetch")
     })
     assert.equal(await isOriginalGone(url), false)
+    assert.equal(await isOutOfReach(url), false)
 })

@@ -31,8 +31,8 @@ is copied on is in [database.md](database.md) (**Connections and transactions**)
   comes after them, `backup.json` last.
 - **Restore nothing over anything, and put the database in its place last.** A server with its database and without its
   files looks complete, and is not.
-- **Have the restored server do nothing to what the original one may still use**: its Watch folders and its destination.
-  What a new feature does outside the Data directory by itself is switched off in `ServerRestore.adapt`.
+- **Have the restored server do nothing to what the original one may still use**: its Watch folders, its destination and
+  its buckets. What a new feature does outside the Data directory by itself is switched off in `ServerRestore.adapt`.
 
 ## A run
 
@@ -41,18 +41,20 @@ is copied on is in [database.md](database.md) (**Connections and transactions**)
 1. records its start in the `backup` table,
 2. checks the marker,
 3. holds the purge queue, reads which originals must exist, and writes the Backup,
-4. records its outcome, still within the hold, whose end first deletes the Face files that waited,
+4. records its outcome, still within the hold, whose end first deletes the files that waited,
 5. lets the purge queue go, and deletes the old Backups.
 
 No other run starts before the last of these, and the success shows from the fourth. Whatever is thrown is recorded as a
 failure, with words for the page, and the log has the cause.
 
-- **The originals that must exist** are those of the completed assets of every Library, the Trash included, but for External
-  assets and those marked for purging (`AssetDao.getOriginalSizes`). One is missing if it is gone, cannot be read, or has
-  another size than was imported (`asset.size_bytes`), as after a power cut. A run that misses some succeeds, and the log
-  names a few of them.
-- **A run fails if every original is missing**, or if the Data directory has no `repositories`: a disk is then likely not
-  connected, as adding a Library makes that directory.
+- **The originals that must exist** are those of the completed assets of every Library on This server, the Trash included,
+  but for External assets and those marked for purging (`AssetDao.getOriginalSizes`). One is missing if it is gone, cannot be
+  read, or has another size than was imported (`asset.size_bytes`), as after a power cut. A run that misses some succeeds,
+  and the log names a few of them.
+- **A run fails if every original is missing**, or if the Data directory has no `repositories` though there is a Library on
+  This server: a disk is then likely not connected, as adding such a Library makes that directory.
+- **A Library on an Object store** has its rows in a Backup and none of its files, which the bucket has. The Backup page names
+  these Libraries, and so does the log of a Server restore.
 - **Two numbers tell of missing originals.** `missing_files`, in the table and on the pages, counts those missing on the disk.
   `lacked_originals`, in `backup.json`, counts those that the Backup does not hold whole either, which retention goes by.
 - **What the pages show is in memory** (`BackupService.status`), as the row has lost the last outcome once another run starts,
@@ -112,8 +114,10 @@ is none. A backup fails if the file is gone, cannot be read or names another ser
 replaces a marker that is there: the retention of each server would delete the Backups of the other. The refusal says to choose
 another directory, or to delete the marker if the other server is no longer in use.
 
-A restored server has the ID and the destination of the original one, which may still run. So `start` refuses until an Admin
-has saved the Backup page (`Start.Restored`), and that save gives the restored server an ID of its own. The original's
+This ID (`backup.marker_id`) is not the one that names the server in the buckets of Object stores (`system.server_id`).
+
+A restored server has the marker's ID and the destination of the original one, which may still run. So `start` refuses until an
+Admin has saved the Backup page (`Start.Restored`), and that save gives the restored server an ID of its own. The original's
 directory is then refused as any other server's is, until its marker is deleted.
 
 ### What the page lists
@@ -178,7 +182,8 @@ Both formats hold the same things, an Archive backup as entries of its zip:
   that is `../files/<xx>/<sha256>`, so one path through the code finds a file in either format.
 - The store is walked once the database is copied: of each Library the directories `files`, `preview`, `display` and `faces`,
   and in those the ones named by the start of an ID. A new kind of file joins `BackupWriter.STORE_DIRECTORIES`. Symbolic
-  links are followed. The store's hidden `.….tmp` files, and whatever is no regular file, are left out.
+  links are followed. The files whose names end in `.tmp`, which an image is written to first, and whatever is no regular
+  file, are left out.
 - **A file that is gone** by the time it is copied is left out. So is **one that cannot be read**, with a WARN that has its
   path. **A directory that cannot be listed** fails the backup, as too much could be missing.
 - **A file that changes while it is read** is kept as it was read. Its line has the size that was read and the modified
@@ -329,12 +334,15 @@ The original server may still run, on this computer or another, and its director
 | The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
+| It has no server ID (`system.server_id`), so its start makes a new one | The marker of a Library on an Object store names the original server, which may still use the files. So the Library is Unreachable until an Admin has the restored server take it over (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 
 The rest is as it was:
 
 - **External folders** need nothing, as nothing is written to their directories. One whose directory is not there is
   unavailable, and its assets stay (**Do**, [external-folders.md](external-folders.md)).
-- **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop.
+- **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop. The
+  files that such an Import has on an Object store stay there (`LibraryService.pruneDanglingAssets`), unless the server had
+  taken the Library over by then, as the original server may have completed it since, and they may be the only copy.
 - **Logins**: the accounts and their passwords are the same. A login token is worth nothing on the restored server, as its key
   is made anew by each process and never stored (`PasetoService`). The key of signed content URLs is stored, so a link that the
   original server signed opens on both until it expires.

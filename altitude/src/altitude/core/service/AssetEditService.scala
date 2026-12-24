@@ -13,10 +13,13 @@ import altitude.core.EditConflictException
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
+import altitude.core.StorageException
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetEditDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetEdit
+import altitude.core.models.AssetImage
 import altitude.core.models.EditRecipe
 import altitude.core.models.EditState
 import altitude.core.models.MimedPreviewData
@@ -139,21 +142,28 @@ class AssetEditService(val app: Altitude):
         txManager.afterCommit(app.service.editRender.enqueue(assetId))
     }
 
+  /** Marks every Edit of the Library to be rendered again, once its files can be reached (`requeuePendingRenders`) */
+  private[service] def renderAllAgain(repositoryId: String): Unit =
+    app.service.library.inRepository(repositoryId)(_ => txManager.withTransaction(dao.setAllToRender()): Unit)
+
   /**
-   * Only the current revision's edited image is stored, so an earlier `rev` (a page built before the latest render) is `Moved`
-   * rather than answered with bytes it did not name.
+   * Only the current revision's edited image is kept, so an earlier `rev` (a page built before the latest render) is `Moved`.
    *
    * @throws NotFoundException
-   *   for revision 0, one above the asset's (it may name other bytes later), or an asset with no edited images
+   *   for revision 0, one above the asset's (a later render may take it), or an asset with no edited images
    */
   def editedImage(assetId: String, rev: Int, kind: String): AssetEditService.EditedImage =
-    val current = txManager.asReadOnly(assetDao.getById(assetId).editRev)
-    if rev < 1 || rev > current then
-      throw NotFoundException(s"Asset [$assetId] has no edited $kind at revision [$rev]; its revision is [$current]")
-    if rev < current then
-      logger.debug(s"Edited $kind of asset [$assetId] asked for at revision [$rev], moved to [$current]")
-      AssetEditService.EditedImage.Moved(current)
-    else AssetEditService.EditedImage.Current(app.service.fileStore.getEditedImage(assetId, kind))
+    app.service.asset.requireNotMarkedForPurging(assetId)
+    app.service.asset.ofCurrentImages(assetId) {
+      images =>
+        val current = images.editRev
+        if rev < 1 || rev > current then
+          throw NotFoundException(s"Asset [$assetId] has no edited $kind at revision [$rev]; its revision is [$current]")
+        if rev < current then
+          logger.debug(s"Edited $kind of asset [$assetId] asked for at revision [$rev], moved to [$current]")
+          AssetEditService.EditedImage.Moved(current)
+        else AssetEditService.EditedImage.Current(app.service.fileStore.getImage(assetId, AssetImage.Edited(kind, rev)))
+    }
 
   /**
    * The Straighten that levels the original's lines as `recipe` turns and mirrors it, if they agree on one. Nothing is stored.
@@ -189,14 +199,17 @@ class AssetEditService(val app: Altitude):
     AssetEditService.whyNotEditable(asset).foreach(why => throw IllegalOperationException(why))
     (asset, app.service.asset.uprightSize(asset))
 
-  /** None for no still image or a missing original: a state's answer can do without it */
+  /** None for no still image, or an original that is missing or cannot be read: a state's answer can do without it */
   private def uprightSizeIfKnown(asset: Asset): Option[(Int, Int)] =
     if !asset.isStillImage then None
     else
       try Some(app.service.asset.uprightSize(asset))
       catch
-        case ex: IllegalOperationException =>
+        case ex @ (_: IllegalOperationException | _: ObjectStoreException) =>
           logger.debug(s"No upright size for asset [${asset.persistedId}]: ${ex.getMessage}")
+          None
+        case ex: StorageException =>
+          logger.warn(s"No upright size for asset [${asset.persistedId}]", ex)
           None
 
   /** The upright size of an original that is not there to be read: the stored one, or that turned, whichever the Edit's own is of */

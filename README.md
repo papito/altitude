@@ -92,6 +92,8 @@ of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22d
 * Enable Postgres as the data store.
 * Move the server off port 8080.
 * Define dev user and disable login gate after each hot reload cycle.
+* Give the dev server an Object store, with its keys from `ALTITUDE_` variables of the shell that runs `make watch`
+  ([Object stores](README-DOCKER.md#object-stores)). `make clear-db` leaves what is in the bucket alone.
 
 To enable, copy or rename the file as `application-dev.conf`
 
@@ -119,7 +121,7 @@ The path is absolute, so git runs the main checkout's hook even for a branch tha
 ### Build & Run
 
 ```sh
-# Bring up the Postgres database (dev and test at once)
+# Bring up the Postgres databases (dev and test) and the tests' Object store
 make db
 # Run the tests (README-TESTING.md has the rest)
 make test

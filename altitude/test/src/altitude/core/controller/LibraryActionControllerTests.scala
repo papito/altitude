@@ -1,44 +1,73 @@
 package altitude.core.controller
 
+import altitude.test.InterceptedHttp
+import altitude.test.Markup.chosenIn
+import altitude.test.Markup.errorsIn
+import altitude.test.Markup.offeredIn
+import altitude.test.StandInObjectStore
 import altitude.test.TestContext
+import altitude.test.TestObjectStore
+import java.net.HttpCookie
 import org.scalatest.Assertions.fail
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
+import software.amazon.awssdk.http.HttpExecuteResponse
+import software.amazon.awssdk.http.SdkHttpMethod
+import software.amazon.awssdk.http.SdkHttpRequest
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const as C
+import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.AccountType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
+import altitude.core.models.Storage
 import altitude.core.service.RepositoryService
+import altitude.core.service.filestore.StorageState
 import altitude.core.util.Util
 
-/** The New library dialog and create: who may create, the redirect to the new Library, and the name rule's errors */
+/**
+ * The New library dialog and create: who may create, the redirect to the new Library, the name rule's errors, and the choice of
+ * the Storage
+ */
 @DoNotDiscover class LibraryActionControllerTests extends ControllerTestCore {
 
   private def dialogUrl(host: String, repoId: String) = s"$host/htmx/library/r/$repoId/dialogs/new"
 
-  private def create(host: String, repoId: String, name: String, headers: Map[String, String] = Map.empty): requests.Response =
+  private def create(
+      host: String,
+      repoId: String,
+      name: String,
+      headers: Map[String, String] = Map.empty,
+      storage: Option[String] = Some(Storage.ThisServer.name)): requests.Response =
     requests.post(
       s"$host/htmx/library/r/$repoId/new",
       headers = Map("Content-Type" -> "application/json") ++ headers,
-      data = ujson.write(ujson.Obj(Api.Field.Library.NAME -> name)),
+      data = ujson.write(Map(Api.Field.Library.NAME -> name) ++ storage.map(Api.Field.STORAGE -> _)),
       cookies = testContext.cookies,
       maxRedirects = 0,
       check = false
     )
 
-  /** A refused name: the dialog's form replaces the submitted one in place, with `error` under the field and `typed` in it */
-  private def assertRefused(response: requests.Response, error: String, typed: String): Unit =
+  /**
+   * A refused create: the dialog's form replaces the submitted one in place, with `error` alone under its field, and `typed` and
+   * the Storage as they were submitted
+   */
+  private def assertRefused(
+      response: requests.Response,
+      error: String,
+      typed: String,
+      storage: String = Storage.ThisServer.name): Unit =
     withClue(s"[$typed]: ") {
       response.statusCode shouldBe 200
       response.headers("hx-retarget") shouldBe Seq("this")
       response.headers("hx-reswap") shouldBe Seq("outerHTML settle:0")
       response.headers.get("hx-redirect") shouldBe None
       response.text() should include("""id="newLibrary"""")
-      response.text() should include(s"""<div class="error">$error</div>""")
+      errorsIn(response.text()) shouldBe List(error)
       response.text() should include(s"""value="$typed"""")
+      chosenIn(response.text()) shouldBe Some(storage)
     }
 
   private def allLibraryNames: List[String] = testApp.service.repository.getAll.map(_.name).sorted
@@ -301,6 +330,183 @@ import altitude.core.util.Util
         assertRefused(create(host, repoId, "Client   Smith"), "A library named “Client Smith” already exists", "Client   Smith")
         assertRefused(create(host, repoId, "STUDIO JONES"), "A library named “STUDIO JONES” already exists", "STUDIO JONES")
         allLibraryNames shouldBe before
+    }
+  }
+
+  test("A Library needs a Storage choice where the server has an Object store") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, logged in to a Library of a server with an Object store, who opens the New library dialog and submits it with no
+     * Storage, an empty one, and one that the server does not have.
+     *
+     * Assertions:
+     *
+     * The dialog offers This server and the Object store, with nothing chosen. Each submission answers the form with the error
+     * under the field, the typed name kept and nothing chosen; no Library is added.
+     *
+     * Edge cases:
+     *
+     * An error of the name shows together with that of the Storage.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val before = allLibraryNames
+
+    withServer(App) {
+      host =>
+        val dialog = requests.get(dialogUrl(host, repoId), cookies = testContext.cookies).text()
+        offeredIn(dialog) shouldBe List("", Storage.ThisServer.name, TestObjectStore.NAME)
+        chosenIn(dialog) shouldBe Some("")
+
+        for (
+          (storage, error) <- List(
+            None -> C.Msg.Err.STORAGE_REQUIRED,
+            Some("") -> C.Msg.Err.STORAGE_REQUIRED,
+            Some("gone") -> C.Msg.Err.STORAGE_GONE.format("gone"))
+        ) assertRefused(create(host, repoId, "Client Smith", storage = storage), error, "Client Smith", storage = "")
+
+        errorsIn(create(host, repoId, "C", storage = None).text()) shouldBe
+          List(C.Msg.Err.LIBRARY_NAME_TOO_SHORT.format(2), C.Msg.Err.STORAGE_REQUIRED)
+        allLibraryNames shouldBe before
+    }
+  }
+
+  test("A Library is created on an Object store only once that has passed its check") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, logged in to a Library, who creates one on the server's Object store.
+     *
+     * Mocks:
+     *
+     * The Object store, which first cannot be connected to, then refuses the keys, does not list what it has, and gives back
+     * something else than was stored, and at last works.
+     *
+     * Assertions:
+     *
+     * Each fault answers the form with why, under the Storage, which stays chosen. No Library is added and the Object store has
+     * no file. Once it works, the Library is added with its Storage, and the Object store has its marker alone.
+     *
+     * Edge cases:
+     *
+     * A name that is taken is found out after the check. The Object store then has no file of the refused Library.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    addLibrary("Client Smith", testContext.user)
+    val before = allLibraryNames
+    val bucket = new StandInObjectStore
+
+    def createOnObjectStore(host: String, name: String)(answer: SdkHttpRequest => Option[HttpExecuteResponse]) =
+      serverFileStores.answering(answer)(create(host, repoId, name, storage = Some(TestObjectStore.NAME)))
+
+    withServer(App) {
+      host =>
+        val faults = List[(Reason, SdkHttpRequest => Option[HttpExecuteResponse])](
+          Reason.Unreachable -> (_ => None),
+          Reason.Refused -> (_ => Some(InterceptedHttp.refusal(403, "InvalidAccessKeyId"))),
+          Reason.Other -> {
+            request =>
+              if (request.firstMatchingRawQueryParameter("prefix").isPresent)
+                Some(InterceptedHttp.response(200, "<ListBucketResult></ListBucketResult>".getBytes))
+              else bucket(request)
+          },
+          Reason.Other -> {
+            request =>
+              if (request.method == SdkHttpMethod.GET) Some(InterceptedHttp.response(200, "{}".getBytes)) else bucket(request)
+          }
+        )
+        for ((reason, answer) <- faults) {
+          val refused = createOnObjectStore(host, "Studio Jones")(answer)
+          assertRefused(refused, C.Msg.Err.STORAGE_CHECK_FAILED.format(reason.cause), "Studio Jones", TestObjectStore.NAME)
+          allLibraryNames shouldBe before
+          bucket.names shouldBe empty
+        }
+
+        val taken = createOnObjectStore(host, "client smith")(bucket)
+        assertRefused(taken, C.Msg.Err.LIBRARY_NAME_TAKEN.format("client smith"), "client smith", TestObjectStore.NAME)
+        allLibraryNames shouldBe before
+        bucket.names shouldBe empty
+
+        createOnObjectStore(host, "Studio Jones")(bucket).headers.get("hx-redirect") should not be None
+        val created = testApp.service.repository.getAll.find(_.name == "Studio Jones").get
+        created.storage shouldBe Some(Storage.OnObjectStore(TestObjectStore.NAME))
+        bucket.names shouldBe Set(s"${created.persistedId}/library.json")
+    }
+  }
+
+  test("An Admin has the server take over the files of a Library that another server uses") {
+
+    /**
+     * Setup:
+     *
+     * A Library on the server's Object store, which an Admin and a User with every Permission can see, each logged in.
+     *
+     * Mocks:
+     *
+     * The Object store, whose marker of the Library names another server until this one stores its own.
+     *
+     * Assertions:
+     *
+     * The Admin's page offers the dialog, which names the Library. Once it is confirmed the marker names this server, the Library
+     * is Reachable, and the browser is sent to it. The User's page offers nothing, and both routes refuse the User.
+     *
+     * Edge cases:
+     *
+     * While the Object store does not answer, the dialog comes back with why, and the marker still names the other server.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val (dialogPath, takeOverPath) =
+      (s"/htmx/library/r/$repoId/dialogs/take-over-files", s"/htmx/library/r/$repoId/take-over-files")
+    @volatile var isOurs = false
+    @volatile var isOut = false
+
+    withServer(App) {
+      host =>
+        val admin = cookiesOf(host, testContext.persistAdmin())
+        val user = sessionOf(host, library, AccountType.User, Permissions.all)
+        def get(path: String, cookies: Map[String, HttpCookie]) = requests.get(s"$host$path", cookies = cookies, check = false)
+        def takeOver(cookies: Map[String, HttpCookie]) =
+          requests.post(
+            s"$host$takeOverPath",
+            headers = Map("Accept-Encoding" -> "identity"),
+            cookies = cookies,
+            maxRedirects = 0,
+            check = false)
+
+        serverFileStores.answering {
+          request =>
+            val isMarker = request.encodedPath.endsWith("/library.json")
+            if (isOut || !isMarker) None
+            else if (request.method == SdkHttpMethod.PUT) {
+              isOurs = true
+              Some(InterceptedHttp.response(200, Array.emptyByteArray))
+            } else if (isOurs) serverFileStores.markerFor(request)
+            else Some(InterceptedHttp.response(200, s"""{"id": "$repoId", "server_id": "another"}""".getBytes))
+        } {
+          val onObjectStore = cutOff(library)
+          get(s"/r/$repoId", admin).text() should include(dialogPath)
+          (get(s"/r/$repoId", user).text() should not).include(dialogPath)
+          List(get(dialogPath, user), takeOver(user)).map(_.statusCode) shouldBe List(403, 403)
+
+          val dialog = get(dialogPath, admin).text()
+          dialog should include(library.name)
+          dialog should include(takeOverPath)
+
+          isOut = true
+          val refused = takeOver(admin)
+          refused.statusCode shouldBe 200
+          refused.headers.get("hx-retarget").map(_.head) shouldBe Some("this")
+          refused.text() should include(Reason.Unreachable.cause)
+          isOurs shouldBe false
+          isOut = false
+
+          takeOver(admin).headers.get("hx-redirect").map(_.head) shouldBe Some(s"/r/$repoId")
+          isOurs shouldBe true
+          serverFileStores.stateOf(onObjectStore) shouldBe StorageState.Reachable
+        }
     }
   }
 }

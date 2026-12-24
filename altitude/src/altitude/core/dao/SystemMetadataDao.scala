@@ -19,3 +19,8 @@ trait SystemMetadataDao extends BaseDao[SystemMetadata]:
 
   /** Stores the key unless one is stored already; whether this call stored it */
   def setSigningKey(key: String): Boolean
+
+  def getServerId: Option[String]
+
+  /** Stores the server's ID unless one is stored already; whether this call stored it */
+  def setServerId(id: String): Boolean

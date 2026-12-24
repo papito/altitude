@@ -96,7 +96,7 @@ import altitude.core.util.Sha256
       val asset = assetOf(file).get
       (asset.externalFolderId, asset.ownerUserId, asset.isTriaged) shouldBe (archive.id, admin.persistedId, false)
       placeOf(asset) shouldBe place
-      assets.originalOf(asset) shouldBe Some(file)
+      testContext.originalChecksum(asset) shouldBe Some(Sha256.hex(file))
     }
     testContext.externalMemory(archive).map(file => (file.relPath, file.state, file.assetId, file.checksum)) shouldBe
       List("Trips/Lisbon/tram.png" -> tram, "beach.png" -> beach).map(
@@ -562,7 +562,7 @@ import altitude.core.util.Sha256
      */
     val dir = directory()
     val kept = testContext.persistAsset(user = Some(admin))
-    val copy = Files.copy(testApp.service.fileStore.assetFile(kept.persistedId), dir.resolve("copy.jpg"))
+    val copy = Files.copy(testContext.storedFile(kept.persistedId), dir.resolve("copy.jpg"))
     val own = image(dir, "own/a.png")
     Files.copy(own, dir.resolve("own/b.png"))
     // A fixture's stored file does not match its checksum

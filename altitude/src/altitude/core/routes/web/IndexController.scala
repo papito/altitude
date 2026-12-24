@@ -9,6 +9,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.User
 import altitude.core.routes.decorators.authenticate
@@ -77,7 +78,8 @@ class IndexController extends cask.Routes:
     else cask.Response("Asset not found", 404, Seq(("Content-Type", "text/plain")))
 
   private def mainPage(view: String): cask.Response[String] =
-    val payload = "<!doctype html>" + html.index(stats = App.altitude.service.stats.getStats, current = view)
+    val files = App.altitude.service.fileStores.stateOf(RequestContext.getRepository)
+    val payload = "<!doctype html>" + html.index(stats = App.altitude.service.stats.getStats, current = view, files = files)
     cask.Response(payload, 200, Seq(("Content-Type", "text/html")))
 
   initialize()

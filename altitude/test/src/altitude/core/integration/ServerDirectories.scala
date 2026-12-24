@@ -27,6 +27,7 @@ import altitude.core.models.BackupSpec
 import altitude.core.models.Permissions
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.scan.Place
 import altitude.core.service.scan.RealPaths
@@ -233,7 +234,7 @@ trait ServerDirectories extends IntegrationTestCore {
   }
 
   protected def addLibrary(): Repository =
-    testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = Const.StorageEngineName.FS)
+    testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), storage = Storage.ThisServer)
 
   protected val Day: Long = 24 * 60 * 60L
 

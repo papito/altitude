@@ -91,9 +91,10 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 - The `--edit-track-*` gradients of the Edit panel's sliders.
 
 **A color scoped to a component** is a custom property that its rule declares from the tokens: `--view-tint` and
-`--view-stripe`, `--account-type-color`, `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the
-two dialog hosts, from their main action), `--notice-color` (a notice's glyph and edge, by its kind), `--folder-color`
-(an External folder's in its history), `--button-fill`, `--chip-fill`, `--edit-slider-track`.
+`--view-stripe`, `--failed-image-tint` (the grey tile of an image that did not load), `--account-type-color`,
+`--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the two dialog hosts, from their main action),
+`--notice-color` (a notice's glyph and edge, by its kind), `--folder-color` (an External folder's in its history),
+`--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:
 

@@ -25,19 +25,19 @@ import org.scalatest.matchers.should.Matchers.*
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
-import scala.jdk.CollectionConverters.*
 import scala.util.Random
 import scala.util.Try
-import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.ExternalFolderClosedException
+import altitude.core.FieldConst
 import altitude.core.FileChangedException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
-import altitude.core.StorageException
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetRefresh
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
@@ -172,6 +172,9 @@ import altitude.core.util.Sha256
   private def hasFiles(face: Face): Boolean = Try(testApp.service.fileStore.getDetectedFaceById(face.persistedId)).isSuccess
   private def preview(asset: Asset): String = Sha256.hex(assets.getPreview(asset.persistedId).data)
 
+  /** The Preview of the content with this checksum, as `TestContext.storedImages` names it */
+  private def previewOf(checksum: String): String = s"preview-c${Asset.contentKeyOf(checksum)}.webp"
+
   private def now(asset: Asset): Asset = assets.getById(asset.persistedId)
 
   private def editRow(asset: Asset): Map[String, Any] =
@@ -278,8 +281,7 @@ import altitude.core.util.Sha256
 
     for (path <- List("Trips/portrait.png", "place.jpg")) {
       val file = fileAt(archive, path)
-      (file.state, file.attempts, file.newChecksum, file.isSamePicture, file.refreshBeganAt) shouldBe
-        (State.Indexed, 0, None, None, None)
+      (file.state, file.attempts, file.newChecksum, file.isSamePicture) shouldBe (State.Indexed, 0, None, None)
       file.checksum shouldBe Some(Sha256.hex(dir.resolve(path)))
     }
     LoggedLine.during(refreshed(dir, archive)).filter(_.message.contains("efresh")) shouldBe empty
@@ -544,6 +546,38 @@ import altitude.core.util.Sha256
     edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
   }
 
+  test("A file rewritten and put back during a backup keeps its Preview") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture. While the purge queue is held, as during a backup, the file is rewritten with another
+     * picture, and then put back as it was. The assets are refreshed each time.
+     *
+     * Assertions:
+     *
+     * The first Preview stays after the first refresh, as the backup's copy of the database may name it. It is current again
+     * after the second, and still there once the hold has ended.
+     */
+    val (first, second) = (fixture("images/3.png"), fixture("images/4.jpg"))
+    val (dir, archive) = archiveOf("a.png" -> first)
+    val asset = assetAt(archive, "a.png")
+    val before = preview(asset)
+
+    testApp.service.purgePipeline.holding {
+      written(dir, "a.png", second)
+      refreshed(dir, archive)
+      now(asset).checksum should not be asset.checksum
+      testContext.storedImages(asset.persistedId) should contain(previewOf(asset.checksum))
+
+      written(dir, "a.png", first)
+      refreshed(dir, archive)
+      now(asset).checksum shouldBe asset.checksum
+    }
+
+    preview(asset) shouldBe before
+  }
+
   test("An unsupported replacement leaves the asset intact and is reported until the file becomes supported") {
 
     /**
@@ -597,11 +631,11 @@ import altitude.core.util.Sha256
 
   /**
    * The asset of the file at the path, which was rewritten and read by a scan, as the stages of a refresh hand it on: only its
-   * completion is left. Its new Preview is staged
+   * completion is left. Its new Preview is stored
    */
   private def readyToComplete(archive: ExternalFolder, relPath: String): AssetWithData = {
     val (file, asset) = (fileAt(archive, relPath), assetAt(archive, relPath))
-    val path = assets.originalOf(asset).get
+    val path = Path.of(archive.path).resolve(relPath)
     val source =
       new ImportOrigin.Source.External(
         archive.persistedId,
@@ -616,8 +650,16 @@ import altitude.core.util.Sha256
       asset = described.asset.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
       refresh = Some(AssetRefresh(source, keptFaces = None)))
     val measured = assets.measureImage(element.copy(detectedFaces = Some(testApp.service.faceRecognition.detect(element))))
-    assets.stagePreview(measured)
+    assets.addPreview(measured)
     measured
+  }
+
+  /** Hands on the transaction of the completion of a refresh ([[readyToComplete]]), for a test to run it in one of its own */
+  private def completing(element: AssetWithData)(test: (() => Unit) => Unit): Unit = {
+    val upright = Some(assets.uprightSize(element))
+    testApp.service.faceRecognition.withImages(element.asset.persistedId, element.detectedFaces.get) {
+      faces => test(() => library.recordRefresh(element, upright, Some(faces)): Unit)
+    }
   }
 
   test("An interrupted refresh preserves the asset and allows a later scan to read the current file") {
@@ -630,19 +672,21 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * In the first two cases the asset, its Face and its Preview are as they were, and the next scan refreshes the asset. In the
-     * third the rows are as they were, but the store already has the new Preview, so no page is told that it is the asset's
-     * permanently. The file is then put back as it was: the next scan still refreshes the asset, which has its own Preview again.
+     * Each time the asset, its Face and its Preview are as they were, though the store has the new Preview too. The file is then
+     * put back as it was: the next scan finds nothing to refresh. Once it is rewritten again, the next scan refreshes the asset,
+     * and the store has the new Preview alone.
      *
      * Edge cases:
      *
-     * A refresh changes nothing if its file has meanwhile been found changed again, or its asset is marked for purging.
+     * A refresh changes nothing if its file has meanwhile been found changed again, or its asset is marked for purging. An asset
+     * refreshed back to the content it once had shows the Preview it had then.
      */
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
     def stateNow = (ofFile(now(asset)), people.getAllAssetFaces(asset.persistedId).map(_.persistedId), preview(asset))
     val before = stateNow
-    def key = now(asset).contentKey.get
+    val List(former, fresh) = List(bullock, damon).map(content => previewOf(Sha256.hex(content))): @unchecked
+    testContext.storedImages(asset.persistedId) shouldBe Set(former)
 
     written(dir, "portrait.png", damon)
     readOnly(archive)
@@ -652,21 +696,23 @@ import altitude.core.util.Sha256
     val element = readyToComplete(archive, "portrait.png")
     stateNow shouldBe before
 
-    val source = element.refresh.get.file
-    externalFolders.refreshBegins(source, element.asset)
-    intercept[IllegalStateException](testApp.txManager.withTransaction {
-      library.completeRefresh(element): Unit
-      throw new IllegalStateException("The commit fails")
+    val faceFiles = testContext.faceFiles
+    intercept[IllegalStateException](completing(element) {
+      complete =>
+        testApp.txManager.withTransaction {
+          complete()
+          throw new IllegalStateException("The commit fails")
+        }
     })
-    (stateNow._1, stateNow._2) shouldBe (before._1, before._2)
-    stateNow._3 should not be before._3
-    externalFolders.isPreviewOf(asset.persistedId, key) shouldBe false
+    // As the stage does once it gives the refresh up
+    testApp.service.faceRecognition.discardDetected(element)
+    (stateNow, testContext.faceFiles) shouldBe (before, faceFiles)
+    testContext.storedImages(asset.persistedId) shouldBe Set(former, fresh)
 
     written(dir, "portrait.png", bullock)
     refreshed(dir, archive)
-    (ofFile(now(asset)), preview(asset)) shouldBe (before._1, before._3)
-    (fileAt(archive, "portrait.png").state, fileAt(archive, "portrait.png").refreshBeganAt) shouldBe (State.Indexed, None)
-    externalFolders.isPreviewOf(asset.persistedId, key) shouldBe true
+    stateNow shouldBe before
+    fileAt(archive, "portrait.png").state shouldBe State.Indexed
 
     written(dir, "portrait.png", damon)
     readOnly(archive)
@@ -685,6 +731,12 @@ import altitude.core.util.Sha256
     stateNow shouldBe unchanged
     refreshed(dir, archive)
     stateNow._1("checksum") shouldBe Some(Sha256.hex(damon))
+    testContext.storedImages(asset.persistedId) shouldBe Set(fresh)
+
+    written(dir, "portrait.png", bullock)
+    refreshed(dir, archive)
+    (now(asset).checksum, preview(asset)) shouldBe (asset.checksum, before._3)
+    testContext.storedImages(asset.persistedId) shouldBe Set(former)
   }
 
   test("A failure on the last refresh write rolls back the entire refresh") {
@@ -692,47 +744,80 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * An External folder with a portrait that is rewritten with another one. The store cannot put the new Preview in its place,
-     * as the directory is not writable.
+     * An External folder with a portrait that is rewritten with another one. The database refuses the last write of the refresh,
+     * that of the file's row.
      *
      * Assertions:
      *
-     * The asset is as it was, with its Face, its Person and the files of both, and there is no other Person. The store has the
-     * files of no other Face, however often the refresh was tried. The file is still marked, as the Preview might have been
-     * written, so no Preview is assumed to match the asset's content. The scans meanwhile try again and count no attempt, as
-     * nothing is wrong with the file. Once the store is writable, the next scan refreshes the asset, and leaves only the new
-     * Face's files.
+     * The asset is as it was, with its Preview, its Face, its Person and the files of both, and there is no other Person. The
+     * store has the files of no other Face, and the Preview of no other content. Once the database takes the write, the next scan
+     * refreshes the asset, and leaves only the new Preview and the new Face's files.
      */
-    assume(posixPermissions)
     val (dir, archive) = archiveOf("portrait.png" -> bullock)
     val asset = assetAt(archive, "portrait.png")
-    val (before, face, files) = (ofFile(asset), faceOf(asset), testContext.faceFiles)
+    val (before, face, files) = ((ofFile(asset), preview(asset)), faceOf(asset), testContext.faceFiles)
     files should not be empty
     written(dir, "portrait.png", damon)
     readOnly(archive)
-    val element = readyToComplete(archive, "portrait.png")
-    val previews = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW).getParent
 
-    Files.setPosixFilePermissions(previews, PosixFilePermissions.fromString("r-xr-xr-x"))
+    val allow = refuse("UPDATE OF accepted_checksum", "external_file", fileAt(archive, "portrait.png").persistedId)
     try {
-      // Root writes whatever the permissions say
-      assume(!Files.isWritable(previews))
-      intercept[StorageException](library.completeRefresh(element))
-      for (_ <- 1 to C.MAX_ATTEMPTS + 1) scanAndSettle(archive)
-      memory(archive)("portrait.png") shouldBe (State.Changed, 0)
-    } finally Files.setPosixFilePermissions(previews, PosixFilePermissions.fromString("rwxr-xr-x"))
-    ofFile(now(asset)) shouldBe before
+      val refused = LoggedLine.during(scanAndSettle(archive))
+      refused.count(_.message.contains("stays as it was for now")) shouldBe 1
+      memory(archive)("portrait.png") shouldBe (State.Changed, 1)
+    } finally allow()
+    (ofFile(now(asset)), preview(asset)) shouldBe before
     (faceOf(asset).persistedId, hasFiles(face), people.getAll.map(_.id)) shouldBe (face.persistedId, true, List(face.personId))
     testContext.faceFiles shouldBe files
-    fileAt(archive, "portrait.png").refreshBeganAt.isDefined shouldBe true
-    externalFolders.isPreviewOf(asset.persistedId, asset.contentKey.get) shouldBe false
+    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum))
 
     refreshed(dir, archive)
     now(asset).checksum shouldBe Sha256.hex(damon)
+    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(Sha256.hex(damon)))
     eventually {
       testContext.faceFiles should have size files.size
       testContext.faceFiles.foreach(_.getFileName.toString should startWith(faceOf(asset).persistedId))
     }
+  }
+
+  test("Discarding the images of a failed write keeps those that are current") {
+
+    /**
+     * Setup:
+     *
+     * An External asset that shows edited images of revision 1. The store also has the Preview of a content that it does not
+     * have, and edited images of revision 2. A transaction that has it show those is held open until a discard of all these
+     * images waits for it, as where a server that has lost the answer to a commit discards what it wrote.
+     *
+     * Assertions:
+     *
+     * The Preview of the asset's content and the images of revision 2 stay. The others are deleted.
+     *
+     * Edge cases:
+     *
+     * They stay while the asset is a Recoverable asset too. Images of an asset that the database does not have are all deleted.
+     */
+    val (_, archive) = archiveOf("picture.png" -> IntegrationTestUtil.generateRandomImagBytesBgr(60))
+    val asset = assetAt(archive, "picture.png")
+    val previews = List(asset.contentKey, Some("0123456789abcdef")).map(AssetImage.Preview(_))
+    val images = previews ++ List(1, 2).flatMap(AssetImage.editedAt)
+    def addImages(id: String): Unit = images.foreach(testApp.service.fileStore.addImage(id, _, Array[Byte](1)))
+    def show(rev: Int): Unit = assets.updateById(asset.persistedId, Map(FieldConst.Asset.EDIT_REV -> rev)): Unit
+    val current = Set(previewOf(asset.checksum), "preview-r2.webp", "display-r2.webp")
+    addImages(asset.persistedId)
+    show(1)
+
+    contendOutside(show(2))(assets.discardImages(asset.persistedId, images))
+    testContext.storedImages(asset.persistedId) shouldBe current
+
+    library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+    assets.discardImages(asset.persistedId, images)
+    testContext.storedImages(asset.persistedId) shouldBe current
+
+    val unknown = BaseDao.genId
+    addImages(unknown)
+    assets.discardImages(unknown, images)
+    testContext.storedImages(unknown) shouldBe empty
   }
 
   test("A changed original stops retrying after three database refusals") {
@@ -996,8 +1081,7 @@ import altitude.core.util.Sha256
     val before = Files.readAllBytes(path)
     def isToRender = edits.status(asset.persistedId).renderedVersion.isEmpty
     def shape: (Int, Int) = {
-      val file = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.DISPLAY)
-      val image = Imgcodecs.imread(file.toString, Imgcodecs.IMREAD_COLOR)
+      val image = IntegrationTestUtil.decodePreview(testContext.editedImage(asset.persistedId, Const.DataStore.DISPLAY))
       try (image.cols, image.rows)
       finally image.release()
     }
@@ -1025,7 +1109,7 @@ import altitude.core.util.Sha256
           refreshed(dir, archive)
         }) shouldBe Outcome.Discarded
       (isToRender, now(asset).editRev) shouldBe (true, 1)
-      renders.render(asset.persistedId) shouldBe Outcome.Rendered(2, 2)
+      renders.render(asset.persistedId) shouldBe Outcome.Rendered(2, 3)
       shape shouldBe (90, 90)
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
@@ -1064,7 +1148,7 @@ import altitude.core.util.Sha256
         case _ =>
           Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(if (isAway) "---------" else "rw-r--r--")): Unit
       }
-      def shown = testApp.service.fileStore.getEditedImage(asset.persistedId, Const.DataStore.PREVIEW).data.toSeq
+      def shown = testContext.editedImage(asset.persistedId, Const.DataStore.PREVIEW).toSeq
 
       try {
         renders.debounce = DurationInt(50).millis
@@ -1233,13 +1317,10 @@ import altitude.core.util.Sha256
 
     externalFolders.pause(archive.persistedId)
     intercept[ExternalFolderClosedException](library.completeRefresh(element))
-    val preview = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW)
-    def staged =
-      Using.resource(Files.list(preview.getParent))(_.iterator.asScala.map(_.toString).filter(_.endsWith(".tmp")).toList)
-    staged should have size 1
+    testContext.storedImages(asset.persistedId) should have size 2
     val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
     Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
-    eventually(staged shouldBe empty)
+    eventually(testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum)))
     scan(archive) shouldBe a[ScanResult.Blocked]
     now(asset).checksum shouldBe asset.checksum
     externalFolders.resume(archive.persistedId)
@@ -1299,11 +1380,7 @@ import altitude.core.util.Sha256
     written(dir, "portrait.png", damon)
     readOnly(archive)
     val element = readyToComplete(archive, "portrait.png")
-    val former = testApp.service.fileStore.editedImagePath(asset.persistedId, Const.DataStore.PREVIEW)
-    def inTheStore: List[String] =
-      Using
-        .resource(Files.list(former.getParent))(_.iterator.asScala.map(_.getFileName.toString).toList)
-        .filter(_.contains(asset.persistedId))
+    def inTheStore = testContext.storedImages(asset.persistedId)
     inTheStore should have size 2
     val all = originalsOf(archive).keySet
 
@@ -1354,11 +1431,10 @@ import altitude.core.util.Sha256
         written(dir, "portrait.png", portrait("bullock", scale = 0.4))
         readOnly(archive)
         val element = readyToComplete(archive, "portrait.png")
-        externalFolders.refreshBegins(element.refresh.get.file, element.asset)
         var (refreshDropped, correctionRefused) = (false, false)
 
-        def refresh(): Unit =
-          try library.completeRefresh(element): Unit
+        def refresh(complete: () => Unit): Unit =
+          try complete()
           catch { case _: FileChangedException | _: ExternalFolderClosedException => refreshDropped = true }
         def other(): Unit = kind match {
           case "edit" => edits.save(asset.persistedId, 0, leftHalf, admin): Unit
@@ -1369,7 +1445,9 @@ import altitude.core.util.Sha256
           case _ => externalFolders.remove(archive.persistedId) should be > 0
         }
         // A refused correction ends its transaction, so as the second operation it runs in its own
-        if (isRefreshFirst) contend(refresh(), other()) else contend(other(), refresh())
+        completing(element) {
+          complete => if (isRefreshFirst) contend(refresh(complete), other()) else contend(other(), refresh(complete))
+        }
 
         if (kind == "removal") {
           refreshDropped shouldBe !isRefreshFirst

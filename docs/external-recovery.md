@@ -65,7 +65,7 @@ and its Preview, edited images and face images in the store, until the purge que
 
 A read by ID does not find one (`AssetDao.getById`, `getByIds`, `FaceDao.getById`): its ID is answered as an unknown
 one, so whatever a request names is a 404 or is left out. A route that serves what is stored of an asset without
-reading it asks `AssetService.requireNotRecoverable`. The work that goes on with one reads it by
+reading it asks `AssetService.requireNotMarkedForPurging`. The work that goes on with one reads it by
 `getIncludingRecoverable`, `queryAll` or a statement of its own.
 
 | Writer | Does |
@@ -78,8 +78,8 @@ reading it asks `AssetService.requireNotRecoverable`. The work that goes on with
 | An account write | Rewrites the owner and importer record of every asset of the account (`reassignOwner`, `rewriteImporterRecords`) |
 | A merge of people | Moves its Faces to the destination with the Person's others, as for a Face in the Trash |
 
-The purge queue leaves one alone: no start queues it (`getPurgePending`), its first stage drops it before a cover moves
-or a file goes, and its last locks no row of one (`lockPurged`).
+The purge queue leaves one alone: neither a start nor the daily job queues it (`getPurgePending`), its first stage
+drops it before a cover moves or a file goes, and its last locks no row of one (`lockPurged`).
 
 ## A removal
 
@@ -138,6 +138,9 @@ file offered to the import as any new file:
   turn, so the return's write waits at `asset_01` for it and fails at its commit (**The one exception**,
   `docs/concurrency.md`).
 - `NoLongerRecoverable`: it came back with another file of the scan, or was purged meanwhile.
+
+A file that cannot be compared, as the stored Preview of a Video of its name cannot be read, is neither returned nor
+offered: it is left for a later scan, with no attempt counted, and the scan goes on with the next file.
 
 The [Data safety backlog](READINESS.md#data-safety) records two limits:
 

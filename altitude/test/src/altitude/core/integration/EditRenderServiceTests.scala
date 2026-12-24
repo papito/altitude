@@ -1,8 +1,14 @@
 package altitude.core.integration
 
+import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
 import ch.qos.logback.classic.Level
+import java.net.ConnectException
 import java.nio.file.Files
+import java.sql.SQLException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
@@ -14,15 +20,24 @@ import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
+import software.amazon.awssdk.http.HttpExecuteResponse
+import software.amazon.awssdk.http.SdkHttpMethod
+import software.amazon.awssdk.http.SdkHttpRequest
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.ObjectStoreException.Reason
+import altitude.core.StorageException
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
+import altitude.core.models.Repository
+import altitude.core.service.AssetEditService.EditedImage
 import altitude.core.service.EditRenderService
 import altitude.core.service.EditRenderService.Outcome
+import altitude.core.service.filestore.StorageState
 
 @DoNotDiscover class EditRenderServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -48,25 +63,18 @@ import altitude.core.service.EditRenderService.Outcome
     query("SELECT last_rev FROM asset_edit WHERE asset_id = ?", assetId).head("last_rev").toString.toInt
   }
 
-  /** The kinds of the asset's edited images on disk: its edited Preview and its Display image */
-  private def editedImages(assetId: String): Set[String] =
-    Set(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
-      .filter(kind => Files.isRegularFile(testApp.service.fileStore.editedImagePath(assetId, kind)))
+  /** Every file that the store has of the asset's edited images, of whatever revision */
+  private def editedImages(assetId: String): Set[String] = testContext.storedImages(assetId) - "preview.webp"
 
-  private val BOTH = Set(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)
+  private def bothOf(rev: Int): Set[String] = Set(s"preview-r$rev.webp", s"display-r$rev.webp")
 
+  /** The edited image that the asset shows, as it is served */
   private def bytesOf(assetId: String, kind: String): Array[Byte] =
-    Files.readAllBytes(testApp.service.fileStore.editedImagePath(assetId, kind))
-
-  /** The temporary files a render stages its two edited images in before publishing them */
-  private def stagedFiles(assetId: String): List[java.nio.file.Path] =
-    List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY).map {
-      kind =>
-        val path = testApp.service.fileStore.editedImagePath(assetId, kind)
-        path.resolveSibling(s".${path.getFileName}.tmp")
+    edits.editedImage(assetId, edits.status(assetId).rev, kind) match {
+      case EditedImage.Current(image) => image.data
+      case EditedImage.Moved(rev) => fail(s"Moved on to revision $rev")
     }
 
-  /** An edited image, decoded as stored */
   private def decoded(assetId: String, kind: String): Mat =
     Imgcodecs.imdecode(new MatOfByte(bytesOf(assetId, kind)*), Imgcodecs.IMREAD_UNCHANGED)
 
@@ -88,7 +96,7 @@ import altitude.core.service.EditRenderService.Outcome
      * Assertions:
      *
      * The first render stores both edited images as revision 1, named by the asset's `edit_rev` and the Edit's `rev`. The second
-     * stores revision 2 with version 2 rendered, and the asset still has one file of each kind, now the second render's.
+     * stores revision 2 with version 2 rendered, and the images of revision 1 are deleted.
      *
      * Edge cases:
      *
@@ -103,18 +111,49 @@ import altitude.core.service.EditRenderService.Outcome
       val first = edits.status(assetId)
       (first.editVersion, first.renderedVersion, first.rev) shouldBe (1, Some(1), 1)
       testApp.service.asset.getById(assetId).editRev shouldBe 1
-      editedImages(assetId) shouldBe BOTH
+      editedImages(assetId) shouldBe bothOf(1)
       val firstPreview = bytesOf(assetId, Const.DataStore.PREVIEW)
 
       edits.save(assetId, 1, warmer, testContext.user)
       renders.render(assetId) shouldBe Outcome.Rendered(2, 2)
       val second = edits.status(assetId)
       (second.editVersion, second.renderedVersion, second.rev) shouldBe (2, Some(2), 2)
-      editedImages(assetId) shouldBe BOTH
+      editedImages(assetId) shouldBe bothOf(2)
       bytesOf(assetId, Const.DataStore.PREVIEW).sameElements(firstPreview) shouldBe false
 
       renders.render(assetId) shouldBe Outcome.UpToDate
       edits.status(assetId).rev shouldBe 2
+    }
+  }
+
+  test("Edited images that are replaced during a backup stay until the asset is purged") {
+
+    /**
+     * Setup:
+     *
+     * An imported image saved once and rendered. While the purge queue is held, as during a backup, it is saved again and
+     * rendered. After the hold the asset is purged.
+     *
+     * Assertions:
+     *
+     * The images of revision 1 stay beside those of revision 2, as the backup's copy of the database may name them. The purge
+     * deletes them all.
+     */
+    withDebounce {
+      val assetId = testContext.persistAsset().persistedId
+      edits.save(assetId, 0, brighter, testContext.user)
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+
+      testApp.service.purgePipeline.holding {
+        edits.save(assetId, 1, warmer, testContext.user)
+        renders.render(assetId) shouldBe Outcome.Rendered(2, 2)
+      }
+      editedImages(assetId) shouldBe bothOf(1) ++ bothOf(2)
+
+      testApp.service.library.recycleAssets(Set(assetId))
+      testApp.service.library.purgeSelectedAssets(Set(assetId)) shouldBe 1
+      eventually(testContext.storedAsset(assetId) shouldBe None)
+      testContext.storedImages(assetId) shouldBe empty
     }
   }
 
@@ -146,7 +185,7 @@ import altitude.core.service.EditRenderService.Outcome
 
       edits.save(assetId, 2, brighter, testContext.user)
       renders.render(assetId) shouldBe Outcome.Rendered(3, 2)
-      editedImages(assetId) shouldBe BOTH
+      editedImages(assetId) shouldBe bothOf(2)
     }
   }
 
@@ -160,8 +199,7 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Assertions:
      *
-     * The identity's render is `Original`, yet the later render's images stay at revision 2: the delete runs under the asset's
-     * lock and only while the asset shows its original.
+     * The identity's render is `Original` and deletes the images of revision 1 alone: the later render's, of revision 2, stay.
      */
     withDebounce {
       val assetId = testContext.persistAsset().persistedId
@@ -176,7 +214,7 @@ import altitude.core.service.EditRenderService.Outcome
           renders.render(assetId) shouldBe Outcome.Rendered(3, 2): Unit
         }) shouldBe Outcome.Original(2)
 
-      editedImages(assetId) shouldBe BOTH
+      editedImages(assetId) shouldBe bothOf(2)
       edits.status(assetId).rev shouldBe 2
     }
   }
@@ -190,8 +228,8 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Assertions:
      *
-     * The render is discarded: nothing is stored or left staged, and version 1 is never recorded rendered. The asset is queued
-     * again, and the queue renders version 2 as revision 1.
+     * The render is discarded: none of its images are left in the store, and version 1 is never recorded rendered. The asset is
+     * queued again, and the queue renders version 2, under a revision of its own.
      */
     val assetId = testContext.persistAsset().persistedId
     withDebounce(edits.save(assetId, 0, brighter, testContext.user))
@@ -199,14 +237,13 @@ import altitude.core.service.EditRenderService.Outcome
     renders.render(assetId, beforeWrite = () => edits.save(assetId, 1, warmer, testContext.user): Unit) shouldBe
       Outcome.Discarded
     editedImages(assetId) shouldBe Set.empty
-    stagedFiles(assetId).filter(Files.exists(_)) shouldBe Nil
     edits.status(assetId).renderedVersion shouldBe None
 
     eventually {
       val state = edits.status(assetId)
-      (state.editVersion, state.renderedVersion, state.rev) shouldBe (2, Some(2), 1)
+      (state.editVersion, state.renderedVersion, state.rev) shouldBe (2, Some(2), 2)
     }
-    editedImages(assetId) shouldBe BOTH
+    editedImages(assetId) shouldBe bothOf(2)
   }
 
   test("Storing a render waits for a concurrent save and discards the stale Edit's images") {
@@ -218,8 +255,8 @@ import altitude.core.service.EditRenderService.Outcome
      *
      * Assertions:
      *
-     * The render never records version 2 rendered: on PostgreSQL, having read version 2 before the commit, it is discarded once
-     * its locks are granted; on SQLite, which waits before the read, it renders version 3.
+     * The render, which has read version 2, is discarded once the save has committed: version 2 is never recorded rendered, and
+     * its images are not left in the store.
      */
     withDebounce {
       val assetId = testContext.persistAsset().persistedId
@@ -227,12 +264,10 @@ import altitude.core.service.EditRenderService.Outcome
       edits.save(assetId, 1, warmer, testContext.user)
 
       val outcome = new java.util.concurrent.atomic.AtomicReference[Outcome]()
-      contend(
-        first = edits.save(assetId, 2, contrasty, testContext.user): Unit,
-        second = outcome.set(renders.render(assetId))
-      )
-      outcome.get should (be(Outcome.Discarded).or(be(Outcome.Rendered(3, 1))))
-      edits.status(assetId).renderedVersion should not be Some(2)
+      contendOutside(edits.save(assetId, 2, contrasty, testContext.user): Unit)(outcome.set(renders.render(assetId)))
+      outcome.get shouldBe Outcome.Discarded
+      edits.status(assetId).renderedVersion shouldBe None
+      editedImages(assetId) shouldBe Set.empty
     }
   }
 
@@ -461,8 +496,8 @@ import altitude.core.service.EditRenderService.Outcome
       editedImages(purged) shouldBe Set.empty
 
       edits.save(gone, 1, warmer, testContext.user)
-      Files.delete(testApp.service.fileStore.assetFile(gone))
-      Files.write(testApp.service.fileStore.assetFile(corrupt), "not an image".getBytes): Unit
+      Files.delete(testContext.storedFile(gone))
+      Files.write(testContext.storedFile(corrupt), "not an image".getBytes): Unit
       renders.render(gone) shouldBe Outcome.Unrenderable(2)
       val corruptLines = LoggedLine.during(renders.render(corrupt) shouldBe Outcome.Unrenderable(1))
       corruptLines.filter(line => line.level == Level.WARN && line.message.contains(corrupt)).map(_.cause.isDefined) shouldBe
@@ -476,30 +511,74 @@ import altitude.core.service.EditRenderService.Outcome
     }
   }
 
-  test("The next render replaces images left by a failed render") {
+  test("An original that the store fails to read keeps the edited images, and the Edit renders once it can be read") {
 
     /**
      * Setup:
      *
-     * An imported image saved once, never rendered, with non-image bytes at its edited images' paths, as if a render's
-     * transaction had failed after storing them; then the Edit rendered.
+     * An imported image saved and rendered, then saved again. Its stored original then cannot be read, though it is there.
      *
      * Assertions:
      *
-     * The render takes revision 1, the next after `last_rev`, and both files now hold images it rendered.
+     * The second render fails with a `StorageException`. The asset still shows the images of the first, and the Edit is still to
+     * be rendered. Once the original can be read, it renders as revision 2.
+     */
+    val assetId = testContext.persistAsset().persistedId
+    val stored = testContext.storedFile(assetId)
+    withDebounce {
+      edits.save(assetId, 0, brighter, testContext.user)
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+      edits.save(assetId, 1, warmer, testContext.user)
+
+      val original = Files.readAllBytes(stored)
+      testContext.makeUnreadable(stored)
+      intercept[StorageException](renders.render(assetId))
+      val state = edits.status(assetId)
+      (state.renderedVersion, state.rev, editedImages(assetId)) shouldBe (Some(1), 1, bothOf(1))
+
+      Files.delete(stored)
+      Files.write(stored, original)
+      renders.render(assetId) shouldBe Outcome.Rendered(2, 2)
+    }
+  }
+
+  test("After a render whose write fails, the former edited images are served") {
+
+    /**
+     * Setup:
+     *
+     * An imported image saved and rendered, then saved again. The second render stores its images, and then the write of its rows
+     * fails.
+     *
+     * Assertions:
+     *
+     * The asset is still served the images of the first render, byte for byte, and the store has no others. The next render of
+     * the Edit takes a revision that the failed one did not have, and the images of the first are deleted.
+     *
+     * Edge cases:
+     *
+     * Images that a crash left in the store, of a revision that no render ended with, are not served.
      */
     val assetId = testContext.persistAsset().persistedId
     withDebounce {
       edits.save(assetId, 0, brighter, testContext.user)
-      for (kind <- List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)) {
-        testApp.service.fileStore.stageEditedImage(assetId, kind, "left behind".getBytes)
-        testApp.service.fileStore.publishEditedImage(assetId, kind)
-      }
       renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
-      edits.status(assetId).rev shouldBe 1
-      for (kind <- List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)) withClue(s"$kind: ") {
-        decoded(assetId, kind).empty shouldBe false
-      }
+      edits.save(assetId, 1, warmer, testContext.user)
+      def served = List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY).map(bytesOf(assetId, _).toSeq)
+      val before = served
+
+      // Not by `refuse`: on SQLite a trigger made before a read connection's first vector scan leaves that connection with the
+      // database as it was, for the suites after this one
+      intercept[SQLException](renders.render(assetId, beforeWrite = () => throw new SQLException("The write fails")))
+      served shouldBe before
+      editedImages(assetId) shouldBe bothOf(1)
+
+      val leftBehind = AssetImage.Edited(Const.DataStore.PREVIEW, 2)
+      testApp.service.fileStore.addImage(assetId, leftBehind, "left behind".getBytes)
+      served shouldBe before
+      renders.render(assetId) shouldBe Outcome.Rendered(2, 3)
+      served should contain noElementsOf before
+      editedImages(assetId) shouldBe bothOf(3) + "preview-r2.webp"
     }
   }
 
@@ -508,32 +587,25 @@ import altitude.core.service.EditRenderService.Outcome
     /**
      * Setup:
      *
-     * An imported image whose Display image cannot be staged (a non-empty directory stands at its temporary path), saved with the
-     * render delay at 100 ms; the directory removed a second later.
+     * An imported image whose Display image cannot be stored, though its edited Preview can, saved with the render delay at 100
+     * ms; the store repaired a second later.
      *
      * Assertions:
      *
-     * Nothing is rendered while the directory stands; once it is gone, a retry after a growing delay renders the Edit as revision
-     * 1 with both edited images.
+     * Nothing is rendered while the store is broken; once it is not, a retry after a growing delay renders the Edit with both
+     * edited images. No image is left of the renders that failed.
      */
     val assetId = testContext.persistAsset().persistedId
-    val blocking = stagedFiles(assetId).last
-    // Not empty, so the render's cleanup of what it staged cannot delete it
-    Files.createDirectories(blocking)
-    Files.write(blocking.resolve("in-the-way"), Array[Byte](1)): Unit
+    breakFileStore(testContext.repository, Const.DataStore.DISPLAY)
     renders.debounce = scala.concurrent.duration.DurationInt(100).millis
     try {
       edits.save(assetId, 0, brighter, testContext.user)
       Thread.sleep(1000)
       edits.status(assetId).renderedVersion shouldBe None
-      Files.delete(blocking.resolve("in-the-way"))
-      Files.delete(blocking)
+      restoreFileStore(testContext.repository, Const.DataStore.DISPLAY)
 
-      eventually {
-        val state = edits.status(assetId)
-        (state.renderedVersion, state.rev) shouldBe (Some(1), 1)
-      }
-      editedImages(assetId) shouldBe BOTH
+      eventually(edits.status(assetId).renderedVersion shouldBe Some(1))
+      editedImages(assetId) shouldBe bothOf(edits.status(assetId).rev)
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
@@ -600,5 +672,201 @@ import altitude.core.service.EditRenderService.Outcome
     stopped.enqueue(assetId)
     Thread.sleep(1000)
     edits.status(assetId).renderedVersion shouldBe None
+  }
+
+  /**
+   * Stands in for the Object store of one Library: it has the Library's marker and one original, and takes every upload, unless
+   * `refusal` has another answer. Another Library finds nothing listening.
+   */
+  private class OneOriginalStore(libraryId: String, original: Array[Byte])
+    extends (SdkHttpRequest => Option[HttpExecuteResponse]) {
+    @volatile var refusal: SdkHttpRequest => Option[HttpExecuteResponse] = _ => None
+
+    override def apply(request: SdkHttpRequest): Option[HttpExecuteResponse] = {
+      if (!request.encodedPath.contains(libraryId)) throw new ConnectException("Nothing listens")
+      refusal(request)
+        .orElse(fileStores.markerFor(request))
+        .orElse(Some(request.method match {
+          case SdkHttpMethod.PUT => InterceptedHttp.response(200, Array.emptyByteArray)
+          case SdkHttpMethod.DELETE => InterceptedHttp.response(204, Array.emptyByteArray)
+          case _ => InterceptedHttp.response(200, original)
+        }))
+    }
+  }
+
+  private def isUploadOfDisplay(request: SdkHttpRequest): Boolean =
+    request.method == SdkHttpMethod.PUT && request.encodedPath.contains(s"/${Const.DataStore.DISPLAY}/")
+
+  /** What the Object store was asked for the asset, each file as `storedImages` names it */
+  private def requestsFor(assetId: String): List[(SdkHttpMethod, String)] =
+    for (request <- fileStores.requests if request.encodedPath.contains(assetId)) yield {
+      val Array(kind, _, file) = request.encodedPath.split('/').takeRight(3): @unchecked
+      request.method -> (kind + file.stripPrefix(assetId))
+    }
+
+  private val deletesOfFirst = bothOf(1).map(SdkHttpMethod.DELETE -> _)
+
+  /**
+   * An asset whose Edit is rendered as revision 1 and then saved as version 2, in a Library that is on an Object store from then
+   * on and not checked yet, and what stands in for the Object store
+   */
+  private def editedOnObjectStore(): (String, Repository, OneOriginalStore) = {
+    val assetId = testContext.persistAsset().persistedId
+    withDebounce {
+      edits.save(assetId, 0, brighter, testContext.user)
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+      edits.save(assetId, 1, warmer, testContext.user)
+    }
+    val original = Files.readAllBytes(testContext.storedFile(assetId))
+    val library = testContext.keepOnObjectStore(testContext.repository, isMarked = false)
+    switchContextRepo(library)
+    (assetId, library, OneOriginalStore(library.persistedId, original))
+  }
+
+  /** The edit version that is rendered, and the revision that the asset shows */
+  private def shown(assetId: String): (Option[Int], Int) = {
+    val state = edits.status(assetId)
+    (state.renderedVersion, state.rev)
+  }
+
+  test("A render that an outage of the Object store cuts off waits, keeps the edited images, and is done after the outage") {
+
+    /**
+     * Setup:
+     *
+     * An Edit rendered as revision 1 and saved again, in a Library on an Object store. The Object store goes out as the queue's
+     * render uploads the Display image, and is back later.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * The Library becomes Unreachable. From then on a render waits: it asks nothing of the Object store and takes no revision.
+     * The asset shows revision 1, whose images nothing has tried to delete. Once the Library is Reachable, the Edit is rendered
+     * with nobody asking for it, and the images of revision 1 are deleted.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val isOut = AtomicBoolean(false)
+    store.refusal = request => {
+      if (isUploadOfDisplay(request)) isOut.set(true)
+      if (isOut.get) throw new ConnectException("Cut off by the test")
+      None
+    }
+
+    renders.debounce = scala.concurrent.duration.DurationInt(100).millis
+    try
+      fileStores.answering(store) {
+        fileStores.stateOf(library)
+        eventually(fileStores.stateOf(library) should matchPattern {
+          case StorageState.Unreachable(Reason.Unreachable, _) =>
+        })
+        // Longer than until the queue's next try
+        Thread.sleep(1000)
+
+        val (asked, taken) = (requestsFor(assetId), lastRev(assetId))
+        renders.render(assetId) shouldBe Outcome.Waiting
+        (requestsFor(assetId), lastRev(assetId)) shouldBe (asked, taken)
+        shown(assetId) shouldBe (Some(1), 1)
+        asked.toSet.intersect(deletesOfFirst) shouldBe empty
+
+        store.refusal = _ => None
+        fileStores.comeBack(library)
+        eventually(shown(assetId) shouldBe (Some(2), taken + 1))
+        eventually(requestsFor(assetId).toSet.intersect(deletesOfFirst) shouldBe deletesOfFirst)
+      }
+    finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("The renders of a Library that is not checked yet wait for the check and hold up no other Library's") {
+
+    /**
+     * Setup:
+     *
+     * An Edit to render in a Library on an Object store, whose check has no answer yet, and one in a Library on This server. The
+     * startup's requeue.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * A render in the first Library waits, and does not hold its thread until the check has ended. The Edit of the second is
+     * rendered meanwhile, and nothing is asked of the Object store for the first. That one is rendered once the check has found
+     * the Library Reachable.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val other = testContext.persistRepository()
+    val otherId = testContext.persistAsset(repository = Some(other)).persistedId
+    switchContextRepo(other)
+    withDebounce(edits.save(otherId, 0, brighter, testContext.user))
+    switchContextRepo(library)
+    val answered = CountDownLatch(1)
+    store.refusal = request => {
+      if (fileStores.markerFor(request).isDefined) answered.await()
+      None
+    }
+
+    try
+      fileStores.answering(store) {
+        renders.render(assetId) shouldBe Outcome.Waiting
+        renders.requeuePendingRenders()
+        switchContextRepo(other)
+        eventually(shown(otherId) shouldBe (Some(1), 1))
+        fileStores.stateOf(library) shouldBe StorageState.NotChecked
+        requestsFor(assetId) shouldBe empty
+
+        answered.countDown()
+        switchContextRepo(library)
+        eventually(shown(assetId) shouldBe (Some(2), 2))
+      }
+    finally answered.countDown()
+  }
+
+  test("Uploads that a Reachable Object store goes on refusing end the retries and undo nothing") {
+
+    /**
+     * Setup:
+     *
+     * An Edit rendered as revision 1 and saved again, in a Library on an Object store that answers, and refuses the Display image
+     * at every try.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * After the last retry the Library is still Reachable, the asset shows revision 1, whose images nothing has tried to delete,
+     * and the Edit is still to be rendered. The startup's requeue renders it, once the uploads are taken.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val refused = AtomicInteger(0)
+    store.refusal = request =>
+      Option.when(isUploadOfDisplay(request)) {
+        refused.incrementAndGet()
+        InterceptedHttp.refusal(400, "InvalidRequest")
+      }
+
+    renders.debounce = scala.concurrent.duration.DurationInt(10).millis
+    try
+      fileStores.answering(store) {
+        // The queue renders the Edit once the check that this begins has ended
+        fileStores.stateOf(library)
+        eventually(refused.get shouldBe EditRenderService.MAX_RETRIES + 1)
+        // Longer than until one more try
+        Thread.sleep(1000)
+        refused.get shouldBe EditRenderService.MAX_RETRIES + 1
+        fileStores.isReachable(library) shouldBe true
+        shown(assetId) shouldBe (Some(1), 1)
+        requestsFor(assetId).toSet.intersect(deletesOfFirst) shouldBe empty
+
+        store.refusal = _ => None
+        renders.requeuePendingRenders()
+        eventually(shown(assetId)._1 shouldBe Some(2))
+      }
+    finally renders.debounce = EditRenderService.DEBOUNCE
   }
 }

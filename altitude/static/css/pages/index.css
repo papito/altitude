@@ -7,6 +7,11 @@ body:where(.index) {
   margin: 0;
 }
 
+/* The row of a notice between the nav and the results, empty while it is hidden */
+body:where(.index):has(> #filesUnreachable) {
+  grid-template-rows: auto auto 1fr var(--footer-height);
+}
+
 /* The explorer, the divider and the results: a grid shaped by the Dock side (`data-dock-side` on <html>, written before
    the first paint). The explorer's track is its share, --explorer-share, bounded by the minimums; the results take the
    rest */

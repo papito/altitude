@@ -4,10 +4,13 @@ import altitude.test.{
   IntegrationTestUtil,
   ModelSwitch,
   SwitchableDescribeEmbedder,
+  SwitchableFileStores,
   SwitchableSceneEmbedder,
+  TestAltitudeApp,
   TestContext,
   TestFocus
 }
+import java.sql.SQLException
 import java.util.HexFormat
 import java.util.Locale
 import java.util.UUID
@@ -102,6 +105,9 @@ abstract class IntegrationTestCore
         s"The test instance's Describe embedder is a ${other.getClass.getName}, which cannot be switched: build the instance " +
           "with TestAltitudeApp.build")
   }
+
+  /** The test instance's file stores, by which a test cuts its Object store off or answers for it */
+  protected def fileStores: SwitchableFileStores = TestAltitudeApp.fileStoresOf(testApp)
 
   // The suites of a bundle run one after another, so the switches set here affect only this suite until afterAll turns them
   // off
@@ -249,17 +255,23 @@ abstract class IntegrationTestCore
 
   /**
    * Runs `first` and `second` on threads of their own, each in its transaction, `first` holding its open until `second` waits on
-   * it: for a row lock on PostgreSQL (seen by backend PID), for the one write connection on SQLite (a thread parked in the pool).
+   * it: for a row lock on PostgreSQL (seen by the holder's backend PID), for the one write connection on SQLite (a thread parked
+   * in the pool).
    */
-  def contend(first: => Unit, second: => Unit): Unit = {
+  def contend(first: => Unit, second: => Unit): Unit = contendOutside(first)(testApp.txManager.withTransaction(second))
+
+  /** [[contend]] for a second that opens its transactions itself, as work does that also writes files */
+  def contendOutside(first: => Unit)(second: => Unit): Unit = {
+    val isPostgres = testApp.dataSourceType == Const.DbEngineName.POSTGRES
     val holding = new CountDownLatch(1)
     val release = new CountDownLatch(1)
-    val secondBackend = new AtomicReference[Option[AnyRef]](None)
+    val holderPid = new AtomicReference[AnyRef]()
     var secondThread: Option[Thread] = None
 
     val (firstThread, firstFailure) = onAnotherThread {
       testApp.txManager.withTransaction {
         first
+        if (isPostgres) holderPid.set(backendPid())
         holding.countDown()
         holdUntil(release)
       }
@@ -271,18 +283,12 @@ abstract class IntegrationTestCore
       firstFailure.get.foreach(throw _)
       held shouldBe true
 
-      val (thread, secondFailure) = onAnotherThread {
-        testApp.txManager.withTransaction {
-          if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) secondBackend.set(Some(backendPid()))
-          second
-        }
-      }
+      val (thread, secondFailure) = onAnotherThread(second)
       secondThread = Some(thread)
 
-      def secondIsWaiting: Boolean = testApp.dataSourceType match {
-        case Const.DbEngineName.POSTGRES => secondBackend.get.exists(waitsOnLock)
-        case _ => thread.getState == Thread.State.TIMED_WAITING || thread.getState == Thread.State.WAITING
-      }
+      def secondIsWaiting: Boolean =
+        if (isPostgres) backendsWaitingOn(holderPid.get) > 0
+        else thread.getState == Thread.State.TIMED_WAITING || thread.getState == Thread.State.WAITING
 
       Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(20, Millis))) {
         // If the second failed before it waited, its failure is the reason
@@ -300,6 +306,9 @@ abstract class IntegrationTestCore
     withClue("The first still runs: ")(firstThread.isAlive shouldBe false)
     firstFailure.get.foreach(throw _)
   }
+
+  /** A failed statement of a deadlock's victim, as the PostgreSQL driver reports it */
+  def deadlock: SQLException = new SQLException("Statement failed", new SQLException("deadlock detected", "40P01"))
 
   /** A new asset in two albums and at two Locations; [[delete]] deletes one of the `kind`, "album" or "Location" */
   final class InAlbumsAndLocations(kind: String) {

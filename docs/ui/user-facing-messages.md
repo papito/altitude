@@ -46,6 +46,10 @@ Dialogs below name these sets in bold.
 
      For example: This path is reserved for the deleted External folder "Old drive". You can restore the folder until Jan 16. To use this path sooner, select Purge now in the External folder history.
   - Where the other Watch folder or External folder belongs to another Library, ` of the Library "{library}"` follows its name or path. For a Watch folder that already uses the path, the suffix goes before "already watches this path." For example: This path is inside the Watch folder "Phone" (/mnt/phone) of the Library "Family"
+- **Storage errors**, in the New library dialog and in Setup:
+  - Choose where to keep the Library’s files
+  - “{name}” is no longer available. Choose another. *(the Object store was taken out of the config file since the form was opened)*
+  - Where the Object store fails its check, "Nothing was created: {cause}.", where {cause} is "the Object store does not answer, or is failing" · "the Object store rejects the server’s keys, their rights or the region" · "the bucket does not exist" · "the Object store is getting more requests than it accepts" · "the Object store could not carry out a request"
 - **Any dialog**, in the snackbar: "The server did not respond. Please try again." where no answer came, and "Action couldn’t be completed." where a refusal comes after its dialog closed.
 - **Request failures**, in the snackbar, for any request of the app with no message of its own: "The server could not complete the request. Please try again." · "The server did not respond. Please try again." where no answer came. The path and the status go to the browser's console. Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
 - **`{error}`**, in a message that ends with it: the server's reason, or else "The server could not complete the request" · "The server took too long to answer" · "The server could not be reached" · "Something went wrong on this page", for a failure of the page's own script. The details go to the browser's console.
@@ -60,6 +64,7 @@ Dialogs below name these sets in bold.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
+- **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -366,6 +371,7 @@ Where no original can be read, for one asset and for several:
 **Refused, in the snackbar**, or else the **Request failures**:
 
 - When the dialog is asked for, after Select all on a Describe search: "Select individual Describe search results.", a warning.
+- When the dialog is asked for or Download is pressed while the Library’s files cannot be reached: "This Library’s files can’t be reached right now.", an error.
 - When Download is pressed and nothing can be exported any more: the sentences of "Nothing to export", as a warning.
 - When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the request. Please try again.", an error.
 
@@ -1071,18 +1077,23 @@ Opens from "New library…", the last entry of the nav's Library menu.
 
 **Fields:**
 
-- A field with the placeholder "Library name" and no visible label
+- A field with the placeholder "Library name", labeled "Library name" where there is a Storage field too
+- Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
 
 **Buttons:** Cancel · Create
 
 **Errors:**
 
-- Enter a name for the library
-- Remove tabs, line breaks, or other control characters.
-- Use at least 2 characters
-- Use at most 80 characters
-- Enter a shorter value.
-- A library named “{name}” already exists
+- Library name:
+  - Enter a name for the library
+  - Remove tabs, line breaks, or other control characters.
+  - Use at least 2 characters
+  - Use at most 80 characters
+  - Enter a shorter value.
+  - A library named “{name}” already exists
+- Storage: **Storage errors**
+
+**Snackbar, where the dialog was closed before the Library was created:** "Library created", with Open.
 
 ### Add Watch folder
 
@@ -1248,7 +1259,7 @@ Under the title is the External folder's name, with a status chip: **Available**
 
 **Buttons:** Scan now · Pause · Retry reading · History · Edit… *(Retry reading only where files failed or are unsupported)*
 
-**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes."
+**Snackbars of the band:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "Retrying 1 file in {name}" · "Retrying {n} files in {name}". While paused: "Altitude will retry 1 file in {name} when scanning resumes." · "Altitude will retry {n} files in {name} when scanning resumes." On Scan now while the Library’s files cannot be reached, an error: "This Library’s files can’t be reached right now."
 
 It can open with a warning notice in place of what was asked for:
 
@@ -1810,6 +1821,24 @@ Why, on a file:
 
 ### Results
 
+**While the Library’s files cannot be reached**, a warning notice under the nav: "This Library’s files can’t be reached
+right now. Nothing has been lost." To an Admin it adds a line, "Reason: {cause}.", then "This may pass by itself." or
+"This won’t pass by itself: check the Object store and the config file." `{cause}` is one of those of the **Storage
+errors**, or "the config file has no Object store with the name that this Library was created with" · "the bucket is not
+the one with this Library’s files" · "another server uses this Library’s files". The last is followed instead by "This
+is expected after a Server restore." and the button "Use files on this server…".
+
+**The Use files on this server dialog:**
+
+> Use the files of **{Library}** on this server?
+>
+> First stop the other server for good. If both use the files, each can permanently delete photos that the other still shows.
+> The other server will lose access to these files.
+
+- Main action: **Use files**. It opens the Library. If the dialog was closed meanwhile, the snackbar says "This server now uses
+  the Library’s files", with an "Open".
+- Where the Object store fails: "The files can’t be used yet: {cause}."
+
 **Empty results**, over the grid:
 - Browse: "No assets here"
 - Triage: "No triaged assets here"
@@ -2004,7 +2033,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 **Snackbars:**
 - "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
 - "Auto-straighten found no usable lines.", a warning.
-- "Auto-straighten is busy with other photos; try again in a moment", a warning.
+- "Auto-straighten is busy with other photos; try again in a moment", a warning. So is "This Library’s files can’t be
+  reached right now."
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
   asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
   shows its original", once a saved Edit's render stored no edited images
@@ -2055,6 +2085,10 @@ marked Keep is no longer available."
 
 The File upload and Folder upload sections of the Import page.
 
+**While the Library’s files cannot be reached**, a warning notice at the top of the page: "This Library’s files can’t be
+reached right now. Nothing has been lost. To upload files, reload this page later." To an Admin with the reason, as over
+the **Results**.
+
 **Under the section:**
 - "Choose a destination folder", an error, where Skip Triage or Keep folder structure is on and no folder is chosen.
 - "Keep this page open until the upload ends.", while it runs.
@@ -2068,9 +2102,9 @@ The File upload and Folder upload sections of the Import page.
 **Errors, in the snackbar:**
 - "Could not start the upload: {error}". Among the `{error}`s: "The destination folder is in the Trash" · "This External
   folder is read-only and can’t be changed or moved." · "Use no more than 255 characters" · "The
-  library is busy: nothing was saved. Try again in a moment"
+  library is busy: nothing was saved. Try again in a moment" · "This Library’s files can’t be reached right now."
 - "The upload was stopped: {error}". Among the `{error}`s: "This import has already ended." · "The
-  library is busy: nothing was saved. Try again in a moment"
+  library is busy: nothing was saved. Try again in a moment" · "This Library’s files can’t be reached right now."
 - "Import status will show In progress until the server restarts."
 
 ### Import history
@@ -2155,7 +2189,8 @@ To others:
 
 **Snackbars:** "Scanning {name}" · "{name} paused" · "{name} resumed" · "{name} will retry failed files on its next scan."
 On Scan now from a card shown before a change, a warning: "The Watch folder is paused" · "The destination
-folder is in the Trash".
+folder is in the Trash". While the Library’s files cannot be reached, an error: "This Library’s files can’t be reached
+right now."
 
 ## 9. Sign-in, accounts and settings
 
@@ -2170,6 +2205,9 @@ folder is in the Trash".
 - A request the route refused, in the route's words: any other plain-text 400
 - Any other failure: "Setup failed. The server log says why."
 - No answer: "The server did not respond. Please try again."
+
+**The Storage field**, only on a server with an Object store: as in the **New library** dialog, with the **Storage
+errors**.
 
 ### Opening a Library
 
@@ -2196,6 +2234,9 @@ The same on Defaults and on Library overrides, except where an entry names its p
 - On Defaults, after the label of a system-wide Setting, or on the heading of a group whose every Setting is: "System-wide"
 - On Library overrides, after the label of an overridden Setting: "Overridden", and beside its reset button:
   "Default: {value}"
+- On Library overrides, under the heading: "Storage: This server" · "Storage: {name} · bucket {bucket}", for an Object
+  store · "Storage: {name} · no longer in the config file", for one that is not there any more · "Storage: unknown", where
+  the Library's row names none
 - On Library overrides, the filter: "Show only overridden ({n})"; ticked, with nothing overridden: "No overrides."
 
 **Under a setting:**
@@ -2263,6 +2304,8 @@ Else:
 - Under Directory: "Use the full path to an existing directory, ideally on a separate disk. In Docker, use the container path."
 - A warning notice there: "Backups contain media, account password hashes, and the link-signing key. Limit who can read this directory."
 - Under it: "Back up your config file and External folder originals separately."
+- With a Library on an Object store, a warning notice: "Backups leave out the files of Libraries on Object stores: {names}. Copy
+  their buckets separately."
 - Incremental: "Shares unchanged files to save time and space."
 - Archive: "Creates a single, self-contained archive."
 - Under Backups to keep: "Keep this many recent Backups, plus one older Backup if it’s missing fewer originals."

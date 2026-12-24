@@ -45,6 +45,10 @@ smoke test, and before adding a dependency with native libraries. See the instal
 `ALTITUDE_PLATFORM` picks the platform of `platformJar` and `distNative`, so one machine builds all of them. Compile, run
 and test always take the build machine's natives.
 
+**The client of the Object stores** is the AWS SDK for Java: `s3` with `apache5-client`, both at `awsSdkVersion`. With
+what they bring it is 11 MB of jars, with no native library, under Apache 2.0 but for `reactive-streams` (MIT-0). Leave
+`netty-nio-client` out, as it serves the asynchronous client alone.
+
 Update each value everywhere it appears.
 
 | Fact | Held in | Check |
@@ -117,8 +121,8 @@ The Dockerfile comments explain the build.
 ### Compose files
 
 `compose.yaml` runs the image, in a project of its own, `altitude-app`. `compose.dev.yaml` and `compose.test.yaml` hold
-the dev and test databases of `make db`, in the project `altitude`. Compose drops all capabilities, blocks privilege
-escalation, and defaults to UID 1000. Set `user:` in an override file to change the user.
+what `make db` starts, the dev and test databases and the tests' Garage, in the project `altitude`. Compose drops all
+capabilities, blocks privilege escalation, and defaults to UID 1000. Set `user:` in an override file to change the user.
 
 ## The workflows
 
@@ -126,8 +130,8 @@ escalation, and defaults to UID 1000. Set `user:` in an override file to change 
 JAR on its own system, then discards it. Pushing a version tag triggers `release.yml`, which calls `jars.yml` with the
 tagged version and drafts a GitHub release for manual publication.
 
-- Run the Docker build and smoke test locally, along with the PostgreSQL and Controller suites. No workflow
-  runs them, and none starts on a pull request or a push to another branch.
+- Run the Docker build and smoke test locally, along with the PostgreSQL, Controller and Object store suites. No
+  workflow runs them, and none starts on a pull request or a push to another branch.
 - `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-js` and `smoke-jar`, since Windows has no
   `make`. Keep the workflow steps in sync with the Make targets.
 - The workflow builds its model cache key from the pins in `ModelFiles.scala`. Changes to the file layout can break

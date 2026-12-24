@@ -1,0 +1,27 @@
+@import altitude.core.Api
+@import altitude.core.App
+
+@* Where the new Library keeps its files, in the New library dialog and Setup alike: nothing is chosen for the user. A server
+   with no Object store has nothing to choose, so its forms leave the field out, but for a refusal of an Object store that it
+   had as the form was opened. *@
+@(formJson: ujson.Obj, fieldErrors: Map[String, String])
+
+@storages = @{ App.altitude.service.repository.storages }
+@error = @{ fieldErrors.get(Api.Field.STORAGE) }
+@chosen = @{ formJson.obj.get(Api.Field.STORAGE).flatMap(_.strOpt) }
+
+@if(storages.size > 1 || error.isDefined) {
+<div>
+    <label for="field-@{ Api.Field.STORAGE }">Storage</label>
+    <select id="field-@{ Api.Field.STORAGE }" name="@{ Api.Field.STORAGE }" aria-describedby="@if(error.isDefined) {storageError }storageHint"@if(error.isDefined) { class="error" aria-invalid="true"}>
+        <option value="" hidden>Choose…</option>
+        @for(storage <- storages) {
+        <option value="@storage.name"@if(chosen.contains(storage.name)) { selected}>@storage.name</option>
+        }
+    </select>
+    @for(message <- error) {
+    <div class="error"><span id="storageError">@message</span></div>
+    }
+    <div id="storageHint">You can’t change this later.</div>
+</div>
+}

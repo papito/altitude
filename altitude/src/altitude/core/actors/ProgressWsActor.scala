@@ -15,19 +15,28 @@ import altitude.core.models.Progress
 import altitude.core.models.Report
 import altitude.core.models.TaskScope
 import altitude.core.service.AccountVersions
+import altitude.core.service.filestore.StorageState
 
 /**
- * The progress feed: the latest report of every Background task, and every page's socket, by Library and account. A socket is
- * sent a frame as it opens and after each change to the tasks it shows: its Library's and, for an Admin, the server's. A frame is
- * everything the socket's viewer may see, so a missed one loses nothing.
+ * The progress feed: the latest report of every Background task, the state of each Library's files, and every page's socket, by
+ * Library and account. A socket is sent a frame as it opens and after each change to what it shows: its Library's tasks and files
+ * and, for an Admin, the server's tasks. A frame is everything the socket's viewer may see, so a missed one loses nothing.
  */
 object ProgressWsActor:
   sealed trait Command
 
-  /** `viewer` is what the account may see, as read when the socket opened */
-  final case class AddClient(repositoryId: String, userId: String, client: FeedSockets.Client, viewer: Progress.Viewer)
+  /** `viewer` is what the account may see, and `files` the state of the Library's files, each as read when the socket opened */
+  final case class AddClient(
+      repositoryId: String,
+      userId: String,
+      client: FeedSockets.Client,
+      viewer: Progress.Viewer,
+      files: StorageState)
     extends AltitudeActorSystem.Command
     with Command
+
+  /** The Library's files have another state than before */
+  final case class FilesChanged(repositoryId: String, files: StorageState) extends AltitudeActorSystem.Command with Command
 
   final case class RemoveClient(repositoryId: String, userId: String, client: FeedSockets.Client)
     extends AltitudeActorSystem.Command
@@ -87,12 +96,21 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
   // By ID, in the order of their first reports, which is the order a frame lists them in
   private val tasks = collection.mutable.LinkedHashMap[String, Known]()
 
+  // The state of each Library's files, by its ID, of those that had a socket or a change
+  private val files = collection.mutable.Map[String, StorageState]()
+
   // The scopes whose frames changed since the last push. A push is due while this is not empty.
   private val changed = collection.mutable.Set[TaskScope]()
 
   override def onMessage(msg: ProgressWsActor.Command): Behavior[ProgressWsActor.Command] =
     msg match
-      case AddClient(repositoryId, userId, client, viewer) =>
+      case FilesChanged(repositoryId, state) =>
+        // The frame has no reason, so a change of that alone changes no frame
+        if !files.put(repositoryId, state).exists(_.apiValue == state.apiValue) then changedIn(TaskScope.Library(repositoryId))
+
+      case AddClient(repositoryId, userId, client, viewer, state) =>
+        // A change told already is newer than what was read as the socket opened
+        files.getOrElseUpdate(repositoryId, state): Unit
         sockets.sendOrDrop(sockets.add(repositoryId, userId, client, viewer), frame(repositoryId, viewer))
 
       case Reported(report) =>
@@ -208,4 +226,4 @@ class ProgressWsActor(context: ActorContext[ProgressWsActor.Command], timers: Ti
   private def frame(repositoryId: String, viewer: Progress.Viewer): cask.Ws.Text =
     val scopes = Set(TaskScope.Library(repositoryId), TaskScope.Server)
     val shown = tasks.values.filter(known => known.isShown && scopes(known.scope)).map(_.task)
-    cask.Ws.Text(ujson.write(Progress.frame(shown, viewer)))
+    cask.Ws.Text(ujson.write(Progress.frame(shown, viewer, files(repositoryId))))

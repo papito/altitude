@@ -7,17 +7,54 @@ import altitude.core.{ Const => C }
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.FieldConst
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.routes.BaseController
+import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLibraryCreator
 import altitude.core.routes.decorators.requireLogin
 
 /**
- * The New library dialog. A creator who is not an Admin reaches the new Library by a grant of every Permission
- * (`RepositoryService.addRepository`).
+ * The New library dialog, and what an Admin sees and does where the Library's files cannot be reached. A creator who is not an
+ * Admin reaches the new Library by a grant of every Permission (`RepositoryService.addRepository`).
  */
 class LibraryActionController extends BaseController:
+  /** For the notice of an Admin's open page. Nothing to swap in where the files can be reached by now. */
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.unreachableReason.path)
+  def unreachableReason(repoId: String)(using request: Request): Response[String] =
+    App.altitude.service.fileStores
+      .stateOf(RequestContext.getRepository)
+      .whyUnreachable
+      .fold(noContentResponse)(why => htmlResponse(includes.html.unreachable_reason(why)))
+
+  /** The confirmation of [[takeOverFiles]] */
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.takeOverFilesDialog.path)
+  def showTakeOverFilesDialog(repoId: String)(using request: Request): Response[String] =
+    htmlResponse(htmx.html.take_over_files_dialog(RequestContext.getRepository.name))
+
+  /**
+   * Has this server use the files of a Library on an Object store that another server uses, as after a Server restore, and opens
+   * the Library. A failure of the Object store answers the confirmation again with why.
+   */
+  @requireLogin()
+  @requireAdmin()
+  @cask.post(Urls.Library.takeOverFiles.path)
+  def takeOverFiles(repoId: String)(using request: Request): Response[String] =
+    val library = RequestContext.getRepository
+    try
+      App.altitude.service.fileStores.takeOver(library)
+      logger.info(s"Account [${RequestContext.getAccount.persistedId}] had this server take over the files of Library [$repoId]")
+      cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.library(repoId)))
+    catch
+      case failure: ObjectStoreException =>
+        logger.warn(s"The files of Library [$repoId] were not taken over. ${failure.msg}")
+        dialogFormValidationResponse(htmx.html.take_over_files_dialog(library.name, refused = Some(failure.reason)))
+
   @requireLogin()
   @requireLibraryCreator()
   @cask.get(Urls.Library.newDialog.path)
@@ -44,9 +81,10 @@ class LibraryActionController extends BaseController:
         // A creator who is not an Admin already holds as many grants as an account may
         refusedAt = Some(Api.Field.Library.NAME)
       ) {
-        val repo = App.altitude.service.repository
-          .addRepository(name = name, fileStoreType = C.StorageEngineName.FS, creatorId = Some(account.persistedId))
-        logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}]")
+        val repositories = App.altitude.service.repository
+        val storage = repositories.validStorage(fieldText(jsonIn, Api.Field.STORAGE), name)
+        val repo = repositories.addRepository(name = name, storage = storage, creatorId = Some(account.persistedId))
+        logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}] on [${storage.name}]")
         cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
       }
     }

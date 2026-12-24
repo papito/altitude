@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
@@ -59,6 +61,7 @@ import altitude.core.RequestContext
 import altitude.core.StorageException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.VideoException
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
@@ -78,6 +81,7 @@ import altitude.core.pipeline.PipelineTypes.TAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils
 import altitude.core.pipeline.QueuedPipeline
+import altitude.core.pipeline.flows.FileStoreFlow
 import altitude.core.pipeline.sinks.AssetSeqOutputSink
 import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.ImportPipelineService
@@ -168,6 +172,12 @@ import altitude.core.util.Query
       .head("n")
       .toString
       .toInt
+  }
+
+  /** Has what is marked for purging purged, as the daily job does, until the test's repository has that many asset rows */
+  private def purgeAllBut(assets: Int): Unit = {
+    testApp.service.library.requeuePurgePending()
+    eventually(rowCount("asset") shouldBe assets)
   }
 
   /** A staged copy of an import fixture, its checksum the file's own, in the test's context */
@@ -547,6 +557,40 @@ import altitude.core.util.Query
     repositoryId shouldBe otherRepository.persistedId
   }
 
+  test("As many originals are stored at once as there are import threads, and the assets keep their order") {
+
+    /**
+     * Setup:
+     *
+     * As many staged images as the import dispatcher has threads, sent through the file store's stage. None is stored before the
+     * stage has begun with all of them.
+     *
+     * Assertions:
+     *
+     * Every image is stored, its staged file is gone, and the assets leave the stage in the order they entered it.
+     */
+    val allBegun = CyclicBarrier(testApp.importParallelism)
+    class Meeting(photo: AssetWithData) extends AssetWithData(photo.asset.copy(id = Some(BaseDao.genId)), photo.path) {
+      override def ownFile: Option[Path] = {
+        allBegun.await(30, TimeUnit.SECONDS): Unit
+        super.ownFile
+      }
+    }
+    val photos = List.fill(testApp.importParallelism)(Meeting(testContext.makeAssetWithData()))
+    val elements: List[TDataAssetOrInvalidWithContext] =
+      photos.map(photo => (Left(photo), PipelineContext(testContext.repository, Some(testContext.user))))
+
+    val passed = Await.result(
+      Source(elements).via(FileStoreFlow(testApp)).runWith(Sink.seq)(using matFromSystem(using testApp.actorSystem)),
+      60.seconds)
+
+    passed.flatMap(_._1.left.toOption).map(_.asset.persistedId) shouldBe photos.map(_.asset.persistedId)
+    for (photo <- photos) {
+      Files.exists(testContext.storedFile(photo.asset.persistedId)) shouldBe true
+      Files.exists(photo.path) shouldBe false
+    }
+  }
+
   test("The stage drops an undecodable image and imports the following asset") {
 
     /**
@@ -713,10 +757,10 @@ import altitude.core.util.Query
     }
     Files.exists(clip.path) shouldBe false
 
-    // The clip was persisted and stored before its preview failed; its discard takes the row and the stored file
+    // The clip was persisted before its preview failed; its discard takes the row
     testApp.service.asset.queryAll(new Query(Map(FieldConst.ID -> droppedClip.persistedId))).total shouldBe 0
-    Files.exists(testApp.service.fileStore.assetFile(droppedClip.persistedId)) shouldBe false
-    intercept[NotFoundException](testApp.service.asset.getPreview(droppedClip.persistedId))
+    Files.exists(testContext.storedFile(droppedClip.persistedId)) shouldBe false
+    testContext.storedImages(droppedClip.persistedId) shouldBe empty
 
     pipelineRes(1) match {
       case (Left(asset), _) => testApp.service.asset.getById(asset.persistedId).isPipelineProcessed shouldBe true
@@ -757,24 +801,30 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A broken file store, then a portrait imported, whose Face starts a Person before the file store stage fails.
+     * A store that takes no original, then a portrait imported, whose Face starts a Person and whose Preview is stored before the
+     * file store stage fails.
      *
      * Assertions:
      *
-     * The asset is dropped with `StorageException`, leaving no asset, face, person or search document row, no face file and no
-     * staged file.
+     * The asset is dropped with `StorageException`, leaving no Preview, no face file and no staged file. No asset of the content
+     * is found. Once the store can say that it has no original, there is no asset, face, person or search document row either.
      */
     breakFileStore(testContext.repository)
     val photo = staged("people/affleck.jpg")
 
-    dropped(runPipeline(photo)).cause.failure shouldBe a[StorageException]
+    val result = dropped(runPipeline(photo))
+    result.cause.failure shouldBe a[StorageException]
 
-    rowCount("asset") shouldBe 0
+    testApp.service.asset.getByChecksum(photo._1.asset.checksum) shouldBe None
+    testContext.storedImages(result.payload.persistedId) shouldBe empty
+    testContext.faceFiles shouldBe empty
+    Files.exists(photo._1.path) shouldBe false
+
+    restoreFileStore(testContext.repository)
+    purgeAllBut(assets = 0)
     rowCount("face") shouldBe 0
     rowCount("person") shouldBe 0
     rowCount("search_document") shouldBe 0
-    testContext.faceFiles shouldBe empty
-    Files.exists(photo._1.path) shouldBe false
   }
 
   test("A dropped import removes the Face it added to an existing Person, including a Hidden person") {
@@ -787,8 +837,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The second import is dropped with `StorageException`. The Person keeps one Face, still their cover, whose files are the
-     * only face files left.
+     * The second import is dropped with `StorageException`. The Person counts one Face, still their cover, whose files are the
+     * only face files left. It is their only Face once the store can say that it has no original of the second.
      */
     val first = imported(runPipeline(staged("people/meme-ben2.png")))
     val (face, person) = testApp.service.person.getAssetFacesWithPeople(first.persistedId).head
@@ -801,8 +851,12 @@ import altitude.core.util.Query
     val after: Person = testApp.service.person.getPersonById(person.persistedId)
     after.numOfFaces shouldBe 1
     after.coverFaceId shouldBe Some(face.persistedId)
-    rowCount("face") shouldBe 1
     testContext.faceFiles should contain theSameElementsAs filesOfFirstFace
+
+    restoreFileStore(testContext.repository)
+    purgeAllBut(assets = 1)
+    rowCount("face") shouldBe 1
+    testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
   }
 
   test("Reuploading a failed file succeeds after its failure clears") {
@@ -848,7 +902,7 @@ import altitude.core.util.Query
     dropped(runPipeline(staged("people/affleck.jpg"))).cause.failure shouldBe a[DuplicateException]
 
     testApp.service.asset.getById(original.persistedId).isPipelineProcessed shouldBe true
-    Files.exists(testApp.service.fileStore.assetFile(original.persistedId)) shouldBe true
+    Files.exists(testContext.storedFile(original.persistedId)) shouldBe true
     testApp.service.asset.getPreview(original.persistedId).data should not be empty
     testApp.service.person.getAssetFacesWithPeople(original.persistedId).map(_._1.persistedId) shouldBe List(face.persistedId)
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
@@ -1127,8 +1181,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The file is dropped with a storage error, its Import file is failed with that reason and no asset, the Import counts it
-     * failed, and nothing of the asset is left.
+     * The file is dropped with a storage error, its Import file is failed with that reason and no asset, and the Import counts it
+     * failed. The asset is not found, and its row goes once the store works.
      */
     val repository = testContext.repository
     val opened = testApp.service.imports.open(ImportSource.Upload)
@@ -1143,7 +1197,8 @@ import altitude.core.util.Query
     val settled = storedFile(file)
     (settled.outcome, settled.reason, settled.assetId) shouldBe (ImportOutcome.Failed, Some("Storage error"), None)
     testApp.service.imports.getById(opened.persistedId).failed shouldBe 1
-    rowCount("asset") shouldBe 0
+    intercept[NotFoundException](testApp.service.asset.getById(result.payload.persistedId))
+    purgeAllBut(assets = 0)
   }
 
   test("A file cannot be imported if its outcome cannot be recorded") {
@@ -1156,7 +1211,7 @@ import altitude.core.util.Query
      * Assertions:
      *
      * The completion, which settles the Import file in the asset's completing transaction, fails as a whole: the file is dropped
-     * as not found and no asset is left.
+     * as not found and no asset is left, nor the original that was stored before.
      */
     val orphan = testContext.makeAssetWithData().copy(origin = Some(ImportOrigin("no-such-import-file")))
 
@@ -1164,6 +1219,7 @@ import altitude.core.util.Query
 
     result.cause.failure shouldBe a[NotFoundException]
     rowCount("asset") shouldBe 0
+    Files.exists(testContext.storedFile(result.payload.persistedId)) shouldBe false
   }
 
   /** A staged random image as an upload stages it, a file of the Import at `relPath`, its origin carrying the path's folders */

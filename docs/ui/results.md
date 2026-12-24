@@ -28,6 +28,8 @@ its parameters in [search-panel.md](search-panel.md), the server's side of Triag
   (**Results title**).
 - **Give the crowded-pin panel's fragment no `hx-preserve` host.** htmx finds the page's element by its ID and moves it
   into whichever fragment holds a host of that ID, and in the panel it is out of sight (**Crowded-pin panel**).
+- **Leave an image that does not load to `js/common/failed-images.js`**, with no `error` handler that hides or replaces
+  it (**Files that cannot be reached**).
 - **Measure whatever sticks above the grid** in `js/search-results/sticky-offsets.js` (**What sticks above the grid**).
 - **Change both halves of what the client repeats of the server's** (**Written on both sides**). No test compares them.
 - **Write a name into a cell as text** (`textContent`), since a folder's or a Location's name can hold markup.
@@ -80,6 +82,38 @@ the window counts and folds.
 - A thumbnail that lazy loading released keeps its rendered size as an inline `width` and `height`, also once it is
   back, because box selection hit-tests it. Code that sizes such an image sets both and puts both back, as the asset
   drag does.
+
+## Files that cannot be reached
+
+While the Library is Unreachable (**Object stores**, `docs/runtime.md`), one notice says so and each image that does not
+load is a grey tile. Both go again without a reload.
+
+- **The notice** (`includes/files_unreachable`) stands between the nav and `main`, outside `#content`, which each search
+  replaces. The page is rendered with it, hidden unless the Library is Unreachable, and `js/listeners/library-files.js`
+  shows and hides it by the progress feed. A Library on This server has none, and a Guest, who has no feed, sees a
+  change at the next load.
+- **The reason is an Admin's alone**, and the feed does not carry it. An Admin's notice reads it from a route with an
+  Admin's gate as it shows, then every 30 seconds while it shows, as the checks run after the first minute of an outage,
+  since an outage that began as one that may pass can turn into one that somebody has to put right. The notice is a live
+  region that tells only what is new in it (`aria-atomic="false"`), and the reason is morphed in, so a screen reader
+  does not hear one again that has not changed. Where another server uses the files, the reason has the button that
+  opens the dialog to take them over (`htmx/take_over_files_dialog`), on the Import page too. Its success opens the
+  Library anew.
+- **The grey tile** is for each image of `/content/` on every page: grid, People, map, Curation, Asset detail, the
+  search panel. One listener marks an image that failed (`data-app-image-failed`), and one rule in `core.css` draws the
+  tile. It has the size of the image: that of its own rule, else `--preview-box` or `--face-box`, so a container of Face
+  crops that sizes none sets `--face-box`. The `<img>` keeps its `src` and `alt`, so its name, clicks, drags and
+  selection are as ever.
+- A tile does not ask why the image failed, so one whose file is missing is grey as well. A page can also meet an outage
+  before it is told of it, or, as a Guest's, without being told.
+- **Once the files can be reached, the failed images on the page are requested again**, each once and six at a time
+  (`allowReloads`), and Asset detail shows its asset again if the server answered 503 for its media. "Not checked" is no
+  outage: it shows no notice, and the images that failed meanwhile are requested as the Library becomes Reachable.
+- **An image that fails while the Library is Reachable is requested once more**, 5 seconds later, as the Object store
+  may have had too many requests. One that fails again stays grey until an outage has come and gone.
+- **A new connection of the feed is no reason to request anything**, as each return to the tab makes one. But an image
+  that failed while the feed was cut or the tab hidden may have met an outage that the page was not told of, so the
+  first message that says "reachable" has it requested. On This server none of this runs.
 
 ## Results title
 

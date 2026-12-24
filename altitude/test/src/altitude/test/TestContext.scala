@@ -14,6 +14,7 @@ import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.dbutils.handlers.MapListHandler
+import org.apache.commons.io.FileUtils
 import org.apache.pekko.stream.scaladsl.Source
 
 import scala.collection.mutable
@@ -25,11 +26,15 @@ import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const as C
+import altitude.core.FieldConst
+import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.CaptureDateSource
@@ -49,6 +54,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.models.UserMetadata
 import altitude.core.models.WatchFolderFile
@@ -63,6 +69,8 @@ import altitude.core.service.FaceRecognitionService
 import altitude.core.service.WatchFolderService
 import altitude.core.service.scan.DirectoryWalk.Found
 import altitude.core.service.scan.ScanRounds
+import altitude.core.util.Query
+import altitude.core.util.Sha256
 import altitude.core.util.Util
 
 object TestContext {
@@ -120,7 +128,7 @@ object TestContext {
   /** A detection with the given embedding and random crops, as detection hands it to recognition */
   def detection(features: Array[Float], isEnrolled: Boolean = true): (Face, FaceImages) =
     (
-      detectedFace(features, isEnrolled),
+      detectedFace(features, isEnrolled).copy(id = Some(BaseDao.genId)),
       FaceImages(
         image = generateRandomImagBytesBgr(),
         displayImage = generateRandomImagBytesBgr(),
@@ -235,13 +243,13 @@ class TestContext(val testApp: Altitude) {
    * since every asset has an owner; the first Library becomes the context repository. It is recorded as no account's last active
    * one, so a test of where a login lands records that itself.
    */
-  def persistRepository(): Repository = {
+  def persistRepository(storage: Storage = Storage.ThisServer): Repository = {
     if (users.isEmpty) {
       persistUser(None)
     }
 
     val persistedRepo: Repository =
-      testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = C.StorageEngineName.FS)
+      testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), storage = storage)
     repositories = repositories ::: persistedRepo :: Nil
 
     if (repositories.length == 1) {
@@ -249,6 +257,37 @@ class TestContext(val testApp: Altitude) {
     }
 
     persistedRepo
+  }
+
+  /**
+   * Rewrites where the Library keeps its files, as nothing in the app does, and answers the Library as it is then, for the test
+   * to switch to. `config` is the JSON of its `file_store_config`. Files that it has already stay where they are.
+   */
+  def setStorage(repository: Repository, storeType: String, config: String): Repository = {
+    val json = if (testApp.dataSourceType == C.DbEngineName.POSTGRES) "CAST(? AS jsonb)" else "?"
+    testApp.txManager.withTransaction {
+      new QueryRunner().update(
+        RequestContext.getConn,
+        s"UPDATE repository SET file_store_type = ?, file_store_config = $json WHERE id = ?",
+        storeType,
+        config,
+        repository.persistedId): Unit
+    }
+    testApp.clearState()
+    val changed = testApp.service.repository.getById(repository.persistedId)
+    repositories = repositories.map(library => if (library.id == changed.id) changed else library)
+    changed
+  }
+
+  /**
+   * [[setStorage]] to the test instance's Object store, which gets the marker of the Library, unless `isMarked` is false, as for
+   * one that cannot be reached
+   */
+  def keepOnObjectStore(repository: Repository, isMarked: Boolean = true): Repository = {
+    val config = ujson.write(ujson.Obj(FieldConst.Repository.OBJECT_STORE -> TestObjectStore.NAME))
+    val library = setStorage(repository, C.StorageEngineName.S3, config)
+    if (isMarked) testApp.service.fileStores.prepare(library)
+    library
   }
 
   /** Gives a User or a Guest access to the Library with `permissions` (none for a Guest, who holds none) */
@@ -427,9 +466,74 @@ class TestContext(val testApp: Altitude) {
   def importFiles(importId: String, outcome: Option[ImportOutcome] = None): List[ImportFile] =
     testApp.service.imports.filesShown(importId, outcome, shown = Int.MaxValue).files
 
+  /** The asset as its row has it, also while it is marked for purging, when no read by ID finds it; none once the row is gone */
+  def storedAsset(assetId: String): Option[Asset] =
+    testApp.service.asset.queryAll(new Query().add(FieldConst.ID -> assetId)).records.headOption
+
+  /** Where the server's disk has the original that the context repository keeps of an asset; it need not exist */
+  def storedFile(assetId: String): Path = onDisk(storedName(C.DataStore.FILES, assetId))
+
+  /** [[storedFile]] of a version of the asset's images */
+  def storedImage(assetId: String, image: AssetImage): Path = onDisk(storedName(image.kind, assetId, image.suffix))
+
+  /** [[storedFile]] of one of the four images of a Face */
+  def storedFaceImage(faceId: String): Path = onDisk(storedName(C.DataStore.FACES, faceId, "-detected.png"))
+
+  /** What a file of the context repository is called in every kind of store */
+  def storedName(kind: String, id: String, suffix: String = ""): String =
+    s"${RequestContext.getRepository.persistedId}/$kind/${id.take(2)}/$id$suffix"
+
+  private def onDisk(name: String): Path = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, name)
+
+  /**
+   * Every version of the asset's images that the store of the context repository has, and what a write has left: each as its kind
+   * and what its name has after the asset's ID, such as `preview.webp` or `display-r2.webp`
+   */
+  def storedImages(assetId: String): Set[String] =
+    Set(C.DataStore.PREVIEW, C.DataStore.DISPLAY).flatMap {
+      kind => testApp.service.fileStore.namesOf(assetId, kind).map(name => kind + name.stripPrefix(assetId))
+    }
+
+  /** The edited image of the kind that the asset's row says is current */
+  def editedImage(assetId: String, kind: String): Array[Byte] =
+    testApp.service.fileStore
+      .getImage(assetId, AssetImage.Edited(kind, testApp.service.asset.getById(assetId).editRev))
+      .data
+
+  /** The checksum of the asset's original as the app reads it,wherever it is, or none while there is none to read */
+  def originalChecksum(asset: Asset): Option[String] =
+    try Some(testApp.service.asset.readOriginal(asset)(Sha256.hex(_)))
+    catch { case _: IllegalOperationException => None }
+
+  /** Puts a directory in the file's place, so that on every system it is there and cannot be read, whoever asks */
+  def makeUnreadable(file: Path): Unit = {
+    Files.delete(file)
+    Files.createDirectory(file): Unit
+  }
+
+  /**
+   * Runs `test` with a directory that is not empty in the place of each file, so that on every system it is there and cannot be
+   * deleted, whoever asks. The files are then put back.
+   */
+  def whileUndeletable[A](files: Path*)(test: => A): A = {
+    val contents = files.map(file => file -> Files.readAllBytes(file))
+    files.foreach {
+      file =>
+        Files.delete(file)
+        Files.createFile(Files.createDirectory(file).resolve("in the way"))
+    }
+    try test
+    finally
+      contents.foreach {
+        (file, bytes) =>
+          FileUtils.deleteDirectory(file.toFile)
+          Files.write(file, bytes)
+      }
+  }
+
   /** Every file that the store has of the Faces of the context repository */
   def faceFiles: List[Path] = {
-    val faces = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES, RequestContext.getRepository.persistedId, C.DataStore.FACES)
+    val faces = onDisk(s"${RequestContext.getRepository.persistedId}/${C.DataStore.FACES}")
     if (!Files.exists(faces)) Nil
     else Using.resource(Files.walk(faces))(_.iterator.asScala.filter(Files.isRegularFile(_)).toList.sorted)
   }
@@ -691,7 +795,7 @@ class TestContext(val testApp: Altitude) {
       asset,
       person
     )
-    if (withFiles) testApp.service.fileStore.addFace(face, randomFaceImages(generateRandomImagBytesGray()))
+    if (withFiles) testApp.service.fileStore.addFaces(List((face, randomFaceImages(generateRandomImagBytesGray()))))
     face
   }
 
@@ -716,7 +820,6 @@ class TestContext(val testApp: Altitude) {
       people.foreach {
         person =>
           val face = Face(
-            id = Some(Util.randomStr(32)),
             x1 = Random.nextInt(100) + 1,
             y1 = Random.nextInt(100) + 1,
             width = Random.nextInt(100) + 1,
@@ -732,7 +835,7 @@ class TestContext(val testApp: Altitude) {
           )
 
           val persistedFace = testApp.service.person.addFace(face, asset, person)
-          testApp.service.fileStore.addFace(persistedFace, randomFaceImages(randomGrImage))
+          testApp.service.fileStore.addFaces(List((persistedFace, randomFaceImages(randomGrImage))))
       }
     }
   }

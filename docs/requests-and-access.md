@@ -105,7 +105,11 @@ A failure's line names the method and the path, escaped, never the query, which 
 search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
 `App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
 reaches only cask's own handler, which prints it to stderr, and an answer that stated no length then ends as if it were
-whole. So `ExportStreaming` logs its failure itself and closes the connection.
+whole. So `RangeStreaming` and `ExportStreaming` log their own failures, and the latter also closes the connection, as an
+archive states no length.
+
+A request that an outage of an Object store refuses is one line at DEBUG, as a page makes dozens of them. The outage
+itself is logged once, as it begins (**Object stores**, `docs/runtime.md`). An archive that it cuts off is one WARN.
 
 A request with no login is answered by its kind:
 
@@ -154,6 +158,7 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `NotFoundException` | 404 | 404 |
 | `IllegalOperationException` | 409, which the client shows as a warning | 400 |
 | `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
+| `ObjectStoreException`, as the Library's files cannot be reached | 503, in words that name no Object store | 503 |
 | `QueryTimeoutException`, a read past its time limit | 503 | left to the route |
 | Anything else, a `DuplicateException` too | left to the route; a form places a `DuplicateException` with `submitting`'s `taken` | left to the route |
 
@@ -206,7 +211,8 @@ An account's email address and its username are each unique by name key (`accoun
 
 **Setup** (`POST /htmx/setup`) needs no login and makes the first Admin and Library. Never decide by
 `Altitude.isInitialized` alone whether it may run: the `system` row decides, marked by the first statement of the
-transaction, so of two submissions at once the second is refused.
+transaction, so of two submissions at once the second is refused. The check of the Library's Object store comes before
+that transaction (**Libraries**).
 
 ### Permissions on routes
 
@@ -225,7 +231,7 @@ transaction, so of two submissions at once the second is refused.
 | `@requirePermission(Purge)` | Its holder | Purge, and emptying the Trash |
 | `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
-| `@requireAdmin()` | An Admin | Settings; the Backup page; Watch folders but their cards; External folders; every other write of another's account |
+| `@requireAdmin()` | An Admin | Settings; the Backup page; why a Library's files cannot be reached, and taking them over from another server; Watch folders but their cards; External folders; every other write of another's account |
 
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.
@@ -263,7 +269,7 @@ in the table.
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
-| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees. An Export of picked assets leaves out what the Guest does not see | `refusedView`, `visibleOnly`, `ExportService.contents` |
+| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. The crop of a Face that the Library has is served, as it may be the cover of a Person the Guest sees. An Export of picked assets leaves out what the Guest does not see | `refusedView`, `visibleOnly`, `ExportService.contents` |
 
 With Curate own alone, Curation shows the account its own frames and no others. A new read of Curation takes
 `AssetRules.curatedOwner` too, so that a set never holds a frame its outcome would be refused for (**Curation**,
@@ -344,6 +350,14 @@ A Library belongs to the server, not to an account, so deleting an account never
 `RepositoryService.addRepository` for Setup and the New library dialog alike. The name is stored normalized, and is
 unique on the server by its name key (`repository_01`). Do not trim or scrub a name before the rule: a trim hides the
 control characters at its ends that the rule refuses.
+
+**The Storage.** A form names it (`RepositoryService.validStorage`), and only a server with an Object store has a form
+ask for it. `RepositoryService.preparing` has the Object store checked before the Library's row is written, outside any
+transaction, so Setup runs its own transaction inside it. A check that fails adds nothing and is an error at the
+Storage. Where the add is refused after the check, as for a name that is taken, the marker is deleted again. After any
+other failure it stays, as the commit may have gone through though its answer was lost: a marker without a Library harms
+nothing, and a Library without its marker is never Reachable. So what may be left of a Library that was not created is
+one small file below its ID in the bucket. A WARN names it where the delete itself failed.
 
 **Where a login lands.** A login with no page to come back to, and `/`, open the account's last active Library while it
 can still see it, else the first it can see by name (`landingRepositoryOf`). `@rememberRepository()` records it once a

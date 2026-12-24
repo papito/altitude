@@ -1,10 +1,16 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestContext
+import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Millis
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 import altitude.core.*
 import altitude.core.dao.jdbc.BaseDao
@@ -84,7 +90,7 @@ import altitude.core.util.Util
 
     switchContextRepo(secondRepo)
     testApp.service.asset.getDanglingAssets.map(_.persistedId) shouldBe List(secondAsset.persistedId)
-    Files.exists(testApp.service.fileStore.assetFile(secondAsset.persistedId)) shouldBe true
+    Files.exists(testContext.storedFile(secondAsset.persistedId)) shouldBe true
   }
 
   test("Pruning an interrupted Import removes its rows and files and reverses its face counts") {
@@ -116,8 +122,8 @@ import altitude.core.util.Util
     cutOff.foreach {
       asset =>
         testApp.service.asset.queryAll(new Query(Map(FieldConst.ID -> asset.persistedId))).total shouldBe 0
-        Files.exists(testApp.service.fileStore.assetFile(asset.persistedId)) shouldBe false
-        intercept[NotFoundException](testApp.service.asset.getPreview(asset.persistedId))
+        Files.exists(testContext.storedFile(asset.persistedId)) shouldBe false
+        testContext.storedImages(asset.persistedId) shouldBe empty
     }
     cutOffFaces.foreach {
       case (face, _) =>
@@ -166,6 +172,55 @@ import altitude.core.util.Util
     person.coverFaceId shouldBe Some(kept.persistedId)
     intercept[NotFoundException](testApp.service.person.getFaceById(cover.persistedId))
     intercept[NotFoundException](testApp.service.fileStore.getDisplayFaceById(cover.persistedId))
+  }
+
+  test("Discarding an import deletes the files that it can, and the next purge deletes the rest") {
+
+    /**
+     * Setup:
+     *
+     * A cut-off import with an original, a Preview, its own Face and two more, each with its images. The original and one image
+     * of each of the two cannot be deleted. Then the import is discarded.
+     *
+     * Assertions:
+     *
+     * The discard does not fail, and the asset is gone: its content can be imported again. The three files are all that is left,
+     * and one line at WARN names each. Once they can be deleted, the daily job deletes them and the asset's row.
+     *
+     * Edge cases:
+     *
+     * A start in between, which prunes what is left of imports, takes nothing from the Person's count a second time.
+     */
+    val shared = testApp.service.person.addPerson(Person())
+    testContext.addTestFace(shared, testContext.insertAsset(), TestContext.unitVector(9))
+    val cutOff = danglingImport("people/bullock.jpg")
+    val assetId = cutOff.persistedId
+    val people = List(testApp.service.person.getPersonById(shared.persistedId), testApp.service.person.addPerson(Person()))
+    val faces =
+      people.zipWithIndex.map((person, n) => testContext.addTestFace(person, cutOff, TestContext.unitVector(n), withFiles = true))
+    val stuckImages = faces.map(face => testContext.storedFaceImage(face.persistedId))
+    val stuck = testContext.storedFile(assetId) :: stuckImages
+
+    val warnings = testContext.whileUndeletable(stuck*) {
+      val lines = LoggedLine.during(testApp.service.library.discardImport(cutOff)).filter(_.level.isGreaterOrEqual(Level.WARN))
+      testApp.service.library.pruneDanglingAssets()
+      lines
+    }
+
+    intercept[NotFoundException](testApp.service.asset.getById(assetId))
+    testApp.service.asset.getByChecksum(cutOff.checksum) shouldBe None
+    testContext.storedImages(assetId) shouldBe empty
+    testContext.faceFiles should contain theSameElementsAs stuckImages
+    for (file <- stuck) withClue(s"$file: ") {
+      warnings.filter(_.message.contains(file.getFileName.toString)).map(_.level) shouldBe Seq(Level.WARN)
+    }
+
+    testApp.service.library.requeuePurgePending()
+    Eventually.eventually(Eventually.timeout(Span(30, Seconds)), Eventually.interval(Span(50, Millis))) {
+      testContext.storedAsset(assetId) shouldBe None
+    }
+    stuck.filter(Files.exists(_)) shouldBe empty
+    testApp.service.person.getPersonById(shared.persistedId).numOfFaces shouldBe 1
   }
 
   test("Discarding an Import, renaming its importer and recycling an asset that shares a Person all commit") {
@@ -217,15 +272,15 @@ import altitude.core.util.Util
     testApp.service.person.getById(person.persistedId).persistedId shouldBe person.persistedId
   }
 
-  /** An import cut off before it completed: persisted and indexed, its file stored, its preview made, its faces recognized */
+  /** An import cut off before it completed: persisted and indexed, its faces recognized, its preview made, its file stored */
   private def danglingImport(relPath: String): Asset = {
-    val dataAsset = testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath))
-    val persisted = testApp.service.library.persistAndIndex(dataAsset.asset.copy(id = Some(BaseDao.genId)))
-    testApp.service.fileStore.addAsset(dataAsset.copy(asset = persisted))
+    val staged = testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath))
+    val persisted = testApp.service.library.persistAndIndex(staged.asset.copy(id = Some(BaseDao.genId)))
+    val dataAsset = staged.copy(asset = persisted)
 
-    val stored = AssetWithData(persisted, testApp.service.fileStore.assetFile(persisted.persistedId))
-    testApp.service.faceRecognition.recognizeAndStore(persisted, testApp.service.faceRecognition.detect(stored))
-    testApp.service.asset.addPreview(stored)
+    testApp.service.faceRecognition.recognizeAndStore(persisted, testApp.service.faceRecognition.detect(dataAsset))
+    testApp.service.asset.addPreview(dataAsset)
+    testApp.service.fileStore.addAsset(dataAsset)
     persisted
   }
 }

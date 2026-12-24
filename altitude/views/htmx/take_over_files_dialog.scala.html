@@ -1,0 +1,30 @@
+@import altitude.core.Const
+@import altitude.core.ObjectStoreException.Reason
+@import altitude.core.Urls
+
+@* Has this server use a Library's files in place of the server that uses them. Both would otherwise delete what the other one
+   shows, so it says to stop that one first. A refusal comes back over the button, which keeps the focus to be pressed again. *@
+@(name: String, refused: Option[Reason] = None)
+
+<form id="takeOverFiles"
+      action="#"
+      x-data
+      data-app-fragment="modal"
+      data-app-modal-title="@Const.UI.TAKE_OVER_FILES_DIALOG_TITLE"
+      @if(refused.isDefined) {data-app-dialog-autofocus-selector="#takeOverFilesConfirm"}
+      data-app-closed-message="This server now uses the Library’s files"
+      hx-target="this"
+      hx-swap="none"
+      hx-post="@Urls.Library.takeOverFiles()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-disable="findAll button">
+    <div class="dialog-body">
+        <p>Use the files of <strong>@name</strong> on this server?</p>
+        <p>First stop the other server for good. If both use the files, each can permanently delete photos that the other still shows. The other server will lose access to these files.</p>
+        @for(why <- refused) {
+        <div id="takeOverFilesRefused" class="error">The files can’t be used yet: @{why.cause}.</div>
+        }
+    </div>
+    @includes.html.dialog_actions() {<button id="takeOverFilesConfirm" type="submit" class="action-button warning"@if(refused.isDefined) { aria-describedby="takeOverFilesRefused"}>Use files</button>}
+</form>

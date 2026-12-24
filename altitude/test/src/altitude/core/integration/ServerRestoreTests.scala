@@ -50,7 +50,8 @@ import altitude.core.util.Sha256
   private val RESTORED_COLUMNS = Map(
     "backup" -> Set("is_restored", "schedule_kind", "updated_at"),
     "import_watch_folder" -> Set("is_paused", "status_reason", "updated_at"),
-    "asset_edit" -> Set("rendered_version", "updated_at")
+    "asset_edit" -> Set("rendered_version", "updated_at"),
+    "system" -> Set("server_id", "updated_at")
   )
 
   test("A Backup restored into an empty server gives back every row and every file") {
@@ -395,7 +396,7 @@ import altitude.core.util.Sha256
      * The External folder is unavailable, and keeps its asset. A Library with no file is no reason to lack the store.
      */
     val (_, lost) = (workedOn(), imported())
-    Files.delete(testApp.service.fileStore.assetFile(lost.persistedId))
+    Files.delete(testContext.storedFile(lost.persistedId))
     val photos = directory("photos")
     val archive = withImages(photos, Seq("beach.png"))
     val external = assetAt(archive, "beach.png")

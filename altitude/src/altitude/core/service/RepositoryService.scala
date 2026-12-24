@@ -3,13 +3,17 @@ package altitude.core.service
 import java.sql.SQLException
 
 import altitude.core.{ Const => C }
+import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
+import altitude.core.Api
 import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
+import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.RepositoryDao
 import altitude.core.dao.RepositoryGrantDao
@@ -21,6 +25,7 @@ import altitude.core.models.Folder
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Stats
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.SortKey
@@ -42,22 +47,69 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
   override protected val txManager: TransactionManager = app.txManager
 
+  /** What a new Library can have for its Storage, as its forms list them */
+  val storages: List[Storage] =
+    Storage.ThisServer :: app.objectStores.keys.toList.sortBy(SortKey.of(_)).map(Storage.OnObjectStore(_))
+
+  /**
+   * The Storage that a form names for a new Library called `name`, or a `ValidationException` with an error for each of the two
+   * that is refused. Where This server is all there is, a form asks for no Storage and names none.
+   */
+  def validStorage(storage: String, name: String): Storage =
+    val refusal = ValidationException()
+    try Repository.validName(name): Unit
+    catch case ex: ValidationException => refusal.errors ++= ex.errors
+
+    val named =
+      if storage.isBlank && app.objectStores.isEmpty then Some(Storage.ThisServer) else storages.find(_.name == storage)
+    if named.isEmpty then
+      refusal.errors += Api.Field.STORAGE ->
+        (if storage.isBlank then C.Msg.Err.STORAGE_REQUIRED else C.Msg.Err.STORAGE_GONE.format(storage))
+
+    refusal.trigger()
+    named.get
+
   /**
    * Adds a Library with its root folder, stats and new-Library grants ([[grantNewLibrary]]). A Library has no owner: an Admin
    * reaches it by type, anyone else by a grant. `repository_01` decides a name-key clash, so of two adds racing on one name, one
    * fails with a `DuplicateException`. A non-Admin creator at its grant bound fails the whole add, so no Library is left that its
    * creator cannot open.
    */
-  def addRepository(name: String, fileStoreType: String, creatorId: Option[String] = None): Repository =
-    val id = BaseDao.genId
+  def addRepository(name: String, storage: Storage, creatorId: Option[String] = None): Repository =
+    preparing(name, storage)(addPrepared(_, creatorId))
 
-    val repoToSave = Repository(
-      id = Some(id),
+  /**
+   * Makes the Library, has its Object store checked and marked, and runs `add`, which stores it by [[addPrepared]] in a
+   * transaction of its own: the check takes as long as the Object store does, and holds none open. An Object store that fails the
+   * check is a `ValidationException` at the Storage, and `add` does not run. Where `add` is refused, the mark is taken back.
+   */
+  def preparing[A](name: String, storage: Storage)(add: Repository => A): A =
+    val library = Repository(
+      id = Some(BaseDao.genId),
       name = Repository.validName(name),
       rootFolderId = BaseDao.genId,
-      fileStoreType = fileStoreType
+      fileStoreType = storage.fileStoreType,
+      fileStoreConfig = storage.fileStoreConfig
     )
+    try app.service.fileStores.prepare(library)
+    catch
+      case failure: ObjectStoreException =>
+        logger.warn(s"No Library was created on [${storage.name}], which failed its check: ${failure.getMessage}")
+        val refusal = ValidationException()
+        refusal.errors += Api.Field.STORAGE -> C.Msg.Err.STORAGE_CHECK_FAILED.format(failure.reason.cause)
+        throw refusal
 
+    try add(library)
+    catch
+      // The refusals, all from before the commit. After any other failure the Library may be stored, or be about to be, as where
+      // the answer to the commit was lost. It would never be Reachable without its mark, and a mark without a Library harms nothing
+      case refusal: (ValidationException | DuplicateException | ForbiddenException | IllegalOperationException |
+            AlreadyInitializedException) =>
+        app.service.fileStores.discard(library)
+        throw refusal
+
+  /** Stores the Library that [[preparing]] made: see [[addRepository]] */
+  def addPrepared(repoToSave: Repository, creatorId: Option[String] = None): Repository =
     // The add switches the request's Library to the new one; a refusal puts the caller's back, so the error response still names
     // the Library it came from
     val previousContext = RequestContext.repository.value
@@ -99,7 +151,6 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
       app.service.stats.createStat(Stats.RECYCLED_ASSETS)
       app.service.stats.createStat(Stats.RECYCLED_BYTES)
-      app.service.fileStore.addLibrary()
       logger.debug(s"Created repository [$repo]")
 
       grantNewLibrary(repo, creatorId)

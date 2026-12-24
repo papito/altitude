@@ -61,7 +61,8 @@ object SqliteSearchDialect extends SearchDialect:
    * cosine distance (rows without an embedding are absent). The matching assets join this `scanned` CTE by rowid, so the search's
    * filters, cutoff, order and limit apply to the scan's output. The column is registered with the extension on every new
    * connection (`TransactionManager.setUpSqliteConnection`). SQLite has no vector index, so the scan reads every embedding
-   * whatever the filters leave.
+   * whatever the filters leave. `MATERIALIZED` has it run once: as the inner loop of the join, which stale statistics can make
+   * the planner choose, sqlite-vector's scan finds nothing after the first row and leaves the connection on an old snapshot.
    */
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     val rowid = SearchQueries.assetColumn(matching, "rowid")
@@ -79,7 +80,7 @@ object SqliteSearchDialect extends SearchDialect:
     val vector = scalasql.Bytes(SqliteOverrides.vectorBytes(ranking.embedding.values))
     RankedRows(
       rows = nearest,
-      sources = Seq(sql"""scanned (asset_rowid, distance) AS (
+      sources = Seq(sql"""scanned (asset_rowid, distance) AS MATERIALIZED (
         SELECT rowid, distance FROM vector_full_scan('asset', '${SqlStr.raw(SceneModel.Siglip2.column)}', $vector))""")
     )
 

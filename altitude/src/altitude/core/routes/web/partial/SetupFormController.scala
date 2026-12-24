@@ -14,7 +14,6 @@ import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.AccountType
-import altitude.core.models.Repository
 import altitude.core.models.User
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.smallBody
@@ -111,15 +110,19 @@ class SetupFormController extends BaseController:
             }
         }
 
-    // The Library name rule, likewise; addRepository applies it again
-    try Repository.validName(repositoryName)
-    catch
-      case ex: ValidationException =>
-        ex.errors.get(FieldConst.Repository.NAME).foreach {
-          error => validationException.errors += (Api.Field.Setup.REPOSITORY_NAME -> error)
-        }
+    // The Library's rules, likewise; initializeSystem applies the name's again
+    val storage =
+      try Some(App.altitude.service.repository.validStorage(fieldText(jsonIn, Api.Field.STORAGE), repositoryName))
+      catch
+        case ex: ValidationException =>
+          validationException.errors ++= ex.errors.map {
+            (field, error) => (if field == FieldConst.Repository.NAME then Api.Field.Setup.REPOSITORY_NAME else field) -> error
+          }
+          None
 
-    if validationException.errors.nonEmpty then htmlResponse(htmx.html.setup_form(jsonIn, validationException.errors.toMap))
+    def refused(errors: Map[String, String]) = htmlResponse(htmx.html.setup_form(jsonIn, errors))
+
+    if validationException.errors.nonEmpty then refused(validationException.errors.toMap)
     else
       // The Library is recorded as the Admin's last active one when the redirect loads its page
       // The flag is set once a Setup commits, so a submission racing one that has not yet is refused by the system row. That
@@ -128,6 +131,7 @@ class SetupFormController extends BaseController:
         try
           App.altitude.service.system.initializeSystem(
             repositoryName = repositoryName,
+            storage = storage.get,
             adminModel = userModel,
             password = password,
             clientIp = BaseController.clientIpOf(request)
@@ -136,6 +140,8 @@ class SetupFormController extends BaseController:
           case _: AlreadyInitializedException =>
             App.altitude.isInitialized = true
             return alreadyInitialized
+          // An Object store that failed its check, the one thing not known before
+          case ex: ValidationException if ex.errors.contains(Api.Field.STORAGE) => return refused(ex.errors.toMap)
 
       val claims = App.altitude.service.user.claimsOf(RequestContext.getAccount.persistedId).get
       val token = App.altitude.service.paseto.createToken(claims)

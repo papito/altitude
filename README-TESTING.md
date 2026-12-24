@@ -8,6 +8,8 @@ How the tests are organized, how to run them, and what to know before writing on
 * The Postgres integration tests need the Postgres test database (`altitude-core-postgres-test`, on port 5433), and
   so Docker. Every make target that runs them starts it when it is down and waits until it accepts connections
   (`make test-db`); `make db` starts it together with the dev one.
+* The Object store tests need Docker too, for Garage, an S3-compatible server (`altitude-core-garage-test`, on port
+  13900). `make test-db` and `make db` start it too, and `make test-garage` starts it alone.
 * The first test run downloads the model files (about 1.6 GB) into the Models directory, the same one the dev server
   uses ([Models](README.md#models)), so a machine downloads them once. The download is logged, so the run does not look
   hung.
@@ -15,7 +17,7 @@ How the tests are organized, how to run them, and what to know before writing on
 ## Running the tests
 
 ```sh
-make test              # the JS tests, then every bundle at once (starts the Postgres test database if it is down)
+make test              # the JS tests, then every bundle at once (starts Postgres and Garage if they are down)
 ```
 
 One bundle at a time:
@@ -24,6 +26,7 @@ One bundle at a time:
     make test-sqlite
     make test-psql
     make test-controllers
+    make test-object-store
     make test-js
 
 `make test` runs the bundles in parallel, each in its own JVM and sandbox
@@ -53,6 +56,7 @@ For integration tests, **this runs the test twice, once for each database**. To 
     make test-focused-psql
     make test-focused-controllers
     make test-focused-unit
+    make test-focused-object-store
 
 A name filter (`-z`) does not reach the tests inside a bundle, so `Focused` is the way to pick one test.
 
@@ -70,20 +74,21 @@ Every target skips them but `make test-with-slow` and the focused ones, so to ru
 
 ## How the tests work
 
-There are four kinds of tests:
+There are five kinds of tests:
 
 | Kind | What they test | Bundle | Runs against |
 |---|---|---|---|
 | Integration | The services, with a real database (`altitude/test/src/altitude/core/integration/`) | `SqliteSuiteBundle`, `PostgresSuiteBundle` | SQLite, then Postgres |
 | Controller | The web interface, over HTTP (`altitude/test/src/altitude/core/controller/`) | `ControllerSuiteBundle` | SQLite |
+| Object store | What needs a real Object store (`altitude/test/src/altitude/core/integration/`) | `ObjectStoreSuiteBundle` | Garage |
 | Unit | Models and functions, without a database (`altitude/test/src/altitude/core/unit/`) | `UnitSuiteBundle` | Nothing |
 | JS | The browser's DOM-free modules (`scripts/test-js/`) | None: `make test-js` | Node's built-in runner, no dependencies |
 
 ### Bundles
 
 The Scala tests run only through the bundles in `altitude/test/src/altitude/core/suites/`. The suites of each kind are
-listed in one place: `AllIntegrationTestSuites`, `AllControllerTestSuites` and `AllUnitTestSuites`. A new suite is
-added to its list, or it never runs.
+listed in one place: `AllIntegrationTestSuites`, `AllControllerTestSuites`, `AllUnitTestSuites` and, for the Object
+store tests, `ObjectStoreSuiteBundle` itself. A new suite is added to its list, or it never runs.
 
 Every suite is annotated `@DoNotDiscover`, because the bundles run it: if the test runner found it too, it would run
 twice, once on its own and once in its bundle.
@@ -111,6 +116,17 @@ builds its fixtures through its own instance, never over HTTP.
 A test logs in the way a person does: `login()` posts the test account's email and password to `/login` and keeps the
 session cookies for the requests that follow. There is no test-only way in. `loginAs(accountType, permissions)` logs
 in an account with the Permissions the test names.
+
+### Object store tests
+
+They run against Garage, with the bucket and keys of `compose.test.yaml`. To run them against another service, set all
+of these, or the tests stop and name what is missing:
+
+    ALTITUDE_TEST_OBJECT_STORE_ENDPOINT
+    ALTITUDE_TEST_OBJECT_STORE_REGION
+    ALTITUDE_TEST_OBJECT_STORE_BUCKET
+    ALTITUDE_TEST_OBJECT_STORE_ACCESS_KEY
+    ALTITUDE_TEST_OBJECT_STORE_SECRET_KEY
 
 ### Scene models
 

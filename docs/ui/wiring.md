@@ -100,6 +100,7 @@ What these hold, or which other file they have to match, does not show in their 
 | `js/common/content-urls.js` | The one place the browser builds the URL of an asset's content, as `Urls.Content` is on the server. An External asset's original and unedited Preview need the key of their content, which the server gives with the asset. Whoever keeps the asset keeps it too: a cell's image as `data-content-key`, Asset detail and a map cell as `contentKey` |
 | `js/common/context-menu-markup.js`, `includes/menu_ctrl` | Two builders of one menu markup, in the browser and on the server. Change both together (**Context menus**, `docs/ui/dialogs.md`) |
 | `js/common/name-key.js`, `js/common/clipping.js` | Mirrors of the server's `NameKey.of` and of the sampling in `ImageMeasurement`. Change both sides together |
+| `js/common/failed-images.js` | Marks every image of the Library that does not load, on every page (`js/global.js`), for the grey tile, and requests them again (**Files that cannot be reached**, `docs/ui/results.md`) |
 | `js/common/anchored-panel.js` | Places the panels of the `contextMenu` component alone, which close on scroll. A panel that follows its trigger uses CSS anchor positioning, as the popover dialog and the comboboxes do |
 | `js/search-results/click-suppression.js` | How a drag swallows the click that its release fires. A new drag source uses it. One with inertia arms `suppressClickAfterRelease()` as the drag starts, since its `end` can come after the click |
 | `includes/html_common` | Holds Asset detail's toolbar too. The asset's fragment swaps in below it |
@@ -166,7 +167,7 @@ reports its own refusals (**What a dialog submits**, **A dialog that goes stale*
 |---|---|
 | 401 | The window goes to the login (**Requests and a refused session**) |
 | A plain-text 409 | Its text, as a warning |
-| A plain-text 403, or 503 (a read past its time limit) | Its text, as an error |
+| A plain-text 403, or 503 (a read past its time limit, files that cannot be reached) | Its text, as an error |
 | Any other 400 or above | Plain words, or a message the caller of `reportFailure` passes, as an error. The path and status go to the console. The text of a 400 or a 404 is not shown |
 | A 404 of a search, with `App-Not-Found` | No failure: the header names the parameter, a folder no longer in the Library. The page says so in the server's words, searches on without the folder and reads the tree again (`js/search-results/not-found.js`) |
 | A 200 with `HX-Retarget: this` | A refused form, swapped in with its errors. No success event, unless a dialog's answer has `App-Success-Detail` too: it was carried out, and has more to say |
@@ -290,7 +291,8 @@ Swaps:
   it.
 - An `innerHTML` or `outerHTML` swap that replaces the focused element focuses the new one of its ID, with a plain
   `focus()`. `js/common/focus.js` puts its ring back as it was (**Keyboard focus**, `docs/ui/themes.md`).
-- htmx's Alpine extension is not loaded, since nothing here uses a morph swap.
+- htmx's Alpine extension is not loaded, since the one morph swap here is of plain text
+  (`includes/files_unreachable`).
 
 **A WebSocket** (`hx-ws.js`) carries a live feed to two pages:
 
@@ -310,7 +312,9 @@ Swaps:
 - `hx-ws` closes the socket of a hidden tab. That close has the code 1000 and can arrive after the tab's return, so
   `htmx:ws:close` means a lost connection only in a visible tab and with another code. The `htmx-config` meta adds 1000
   to the codes after which `hx-ws` connects again. When the socket reopens, the Import page reads its history again, and
-  the progress feed sends its whole state.
+  the progress feed sends its whole state. `js/listeners/library-files.js` forgets the state of the
+  Library's files with a lost connection and at each `htmx:ws:after:connection`, as it may have changed twice meanwhile
+  (**Files that cannot be reached**, `docs/ui/results.md`).
 
 ## Selection
 

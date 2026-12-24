@@ -19,7 +19,6 @@ case class ExternalFileRow[T[_]](
     newChecksum: T[Option[String]],
     isSamePicture: T[Option[Boolean]],
     acceptedChecksum: T[Option[String]],
-    refreshBeganAt: T[Option[OffsetDateTime]],
     state: T[String],
     attempts: T[Int],
     assetId: T[Option[String]],

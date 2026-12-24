@@ -87,42 +87,56 @@ An asset recycled from Triage stays triaged in the Trash, and is sorted only onc
 that then hold a sorted asset enter Browse with it (**Entering Browse**, `docs/organizing.md`).
 
 **The purge queue.** An asset marked for purging (`is_purged`) is **purge-pending**: in no library operation, no stat
-and no results, while its row, files and Faces are still there. So a new read of the Trash leaves it out by that flag.
-The queue (`PurgePipelineService`) then goes in this order:
+and no results, and not found by its ID, while its row, files and Faces are still there. That can take days (below), so
+a new read of the Trash leaves it out by that flag, and a route that serves what is stored of an asset without reading
+the asset asks `AssetService.requireNotMarkedForPurging`. The queue (`PurgePipelineService`) then goes in this order:
 
 1. The covers move off the asset's Faces, those that a failure left there after its recycle. Were the row to go first,
    the key would empty the cover, and nothing would pick another.
 2. The files of the Faces go, then those of the asset, its edited images too.
 3. The row goes, with the Faces, the Edit and the unnamed people left with no Face.
 
-An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
-purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
+An asset stops at the first step that fails and stays purge-pending, with its row and its Faces' rows: nothing else
+tells which files are left. The others go on. A discarded import is purge-pending too, with its import unfinished, where
+its files could not all be deleted or an upload of one failed, which may still arrive. The daily job and each start
+queue again what is purge-pending and not in the queue, with whatever a stop cut off (`requeuePurgePending`), and the
+steps already done change nothing the second time. Those of a Library whose Object store cannot be reached are queued as
+soon as it can (**Object stores**, `docs/runtime.md`), but for one that is just leaving the queue as that happens, which
+waits for the daily job. Files that cannot be deleted are one line at WARN for each asset and each try, and any other
+failure is an ERROR.
 
 **The hold.** `PurgePipelineService.holding` runs a piece of work while the queue takes nothing new. An asset purged
 meanwhile is purge-pending at once, and its files and row stay until the work ends, when it is queued. The files of a
-Face that a correction, a merge or a refresh deletes meanwhile wait too. So the files of every asset that a database
-snapshot taken within the hold shows as complete and not purge-pending, and those of its Faces, are there until then.
-This rests on three rules:
+Face that a correction, a merge or a refresh deletes meanwhile wait too. So the original and the images of every asset
+that a database snapshot taken within the hold shows as complete and not purge-pending, and those of its Faces, are
+there until then. This rests on three rules:
 
 - `enqueue` is the one way into the queue, and is called only once the marking has committed.
-- The purge queue alone deletes the files of an asset whose import has completed. The edited images that a revert
-  deletes are the exception, and the hold does not cover them, since they can be rendered again.
-- What else deletes the files of a completed asset's Face does so through `PersonService.purgeLostFaceFiles`, once the
-  Face's delete has committed.
+- The purge queue alone deletes the original of an asset whose import has completed.
+- What else deletes a file of such an asset does so once the change has committed, and through
+  `PurgePipelineService.onceReleased`, as `PersonService.purgeLostFaceFiles` does for the images of a Face that is gone.
+
+A version of an asset's images that is replaced during a hold is not deleted at all, but left for the asset's purge
+(`AssetService.deleteImages`). A file of an External folder that is put back as it was makes its former Preview current
+again, and a delete that waited would then take it.
+
+A Library on an Object store is not held up, as no Backup has its files.
 
 What waits is kept in memory, an asset by its ID alone. The end of the hold reads those assets again, a chunk at a time
-as the queue takes them, and passes over one whose row is gone. If a read fails, the rest wait for the next start. After
-a stop during the hold, the next start queues the assets, but the images of the Faces stay on the disk with no row to
-them.
+as the queue takes them, and passes over one whose row is gone. If a read fails, the rest wait for the daily job or the
+next start. After a stop during the hold, the next start queues the assets, but the images of Faces that waited stay in
+the store with no row to them.
 
-A Library's assets in the queue show as one Background task, which counts those that have left the queue, purged or not
-(**A purge**, `docs/progress.md`).
+All Libraries share the queue and take turns by the whole purge, so a large one holds up the next
+([READINESS.md](READINESS.md)). A Library's assets in it show as one Background task, which counts those that have left
+the queue, purged or not (**A purge**, `docs/progress.md`).
 
 An External asset is never found in the Trash: its removal recycles it and marks it for purging in one statement, as
 the schema refuses one that is in the Trash unmarked, and it is a Recoverable asset from then on. It is not purged
-while it is one: no start queues it, the first step drops it before any cover moves or file goes, and the last locks no
-row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it once that has
-committed, and the queue then purges it as any asset (**The end of the window**, `docs/external-recovery.md`).
+while it is one: `requeuePurgePending` leaves it out, the first step drops it before any cover moves or file goes, and
+the last locks no row of one (`lockPurged`). The end of its Recovery window, or Purge now, clears the flag and queues it
+once that has committed, and the queue then purges it as any asset (**The end of the window**,
+`docs/external-recovery.md`).
 
 ## An operation on a whole search
 
@@ -186,6 +200,10 @@ read-only transaction that takes no turn. No transaction is open while a file is
 - **What cannot be exported ends nothing.** The dialog counts the originals that the last scan could not read. The
   download tries every one, and an archive's `NOT EXPORTED.txt` names those left out, cut short or exported without
   their Edit (`ExportStreaming`).
+- **An outage of the Library's Object store ends an export.** While the Library is Unreachable the dialog, the check and
+  each download are a 503. An archive under way is cut off and its connection closed, because a finished one would list
+  every remaining file as lost. One original that the Object store fails to send while the Library stays Reachable is
+  listed like any other that cannot be read (**Object stores**, `docs/runtime.md`).
 - **A folder's Export is a search** of that folder and every one below it, in the page's view. `fromFolder` changes only
   the archive's name and what the dialog opens on.
 - How an edited photo is rendered is **An export's render** (`docs/image-edits.md`), and what becomes of an External

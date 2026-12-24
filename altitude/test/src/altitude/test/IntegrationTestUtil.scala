@@ -43,6 +43,13 @@ object IntegrationTestUtil {
     finally TimeZone.setDefault(original)
   }
 
+  /** Runs `f` with these system properties set, and then puts back what each was, as the test run itself may have one */
+  def withSystemProperties[T](properties: (String, String)*)(f: => T): T = {
+    val before = properties.map((name, value) => name -> Option(System.setProperty(name, value)))
+    try f
+    finally before.foreach((name, value) => value.fold(System.clearProperty(name))(System.setProperty(name, _)))
+  }
+
   def createFileStoreDir(testApp: Altitude): Unit = {
     val dataDir = new File(testApp.config.getString(C.Conf.FS_DATA_DIR))
 

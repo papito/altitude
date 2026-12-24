@@ -4,6 +4,8 @@ import com.typesafe.config.Config
 import scalasql.Sc
 import scalasql.Table
 
+import scala.util.Try
+
 import altitude.core.FieldConst
 import altitude.core.dao.sql.tables.RepositoryRow
 import altitude.core.models.Repository
@@ -28,10 +30,11 @@ abstract class RepositoryDao(override val config: Config) extends BaseDao[Reposi
       createdAt = row.createdAt.map(toLocalDateTime)
     )
 
-  // `jsonb` reads as a PGobject on the raw path, whose text is the JSON
+  // `jsonb` reads as a PGobject on the raw path, whose text is the JSON. What is malformed is left out: it stops the use of that
+  // Library's files (`FileStores.of`), where a throw would stop every list of Libraries
   private def fileStoreConfigOf(column: AnyRef): Map[String, String] =
-    val json = ujson.read(column.toString).asInstanceOf[ujson.Obj]
-    json.obj.map { case (k, v) => k -> v.str }.toMap
+    val entries = Try(ujson.read(column.toString)).toOption.flatMap(_.objOpt).getOrElse(Map.empty)
+    entries.collect { case (key, ujson.Str(value)) => key -> value }.toMap
 
   override protected def makeModel(rec: Map[String, AnyRef]): Repository =
     val fileStoreConfig = fileStoreConfigOf(rec(FieldConst.Repository.FILES_STORE_CONFIG))

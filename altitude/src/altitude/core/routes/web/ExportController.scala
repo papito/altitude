@@ -2,7 +2,6 @@ package altitude.core.routes.web
 
 import cask.Request
 import cask.model.Response
-import java.io.IOException
 import java.time.LocalDate
 import org.xnio.IoUtils
 
@@ -12,7 +11,9 @@ import altitude.core.Const
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
+import altitude.core.StorageException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.ExportedAsset
@@ -104,7 +105,8 @@ class ExportController extends BaseController:
 
   /**
    * One asset's file, for the dialog's separate files: the edited photo, or the original. An asset that is in no export, as one
-   * that the account may not see or that is in the Trash, is a 404, and so is one with no original to read.
+   * that the account may not see or that is in the Trash, is a 404, and so is one with no original to read. One that the Object
+   * store does not give is a 503, as it is not gone.
    */
   @requireLogin()
   @cask.get(Urls.Export.file.path)
@@ -118,6 +120,7 @@ class ExportController extends BaseController:
         .contents(Set(BaseController.uuid(assetId)))
         .headOption
         .getOrElse(throw notFound("the account sees none in the Library"))
+      refuseUnreachable()
       def nameOf(newExtension: Option[String]): String = ExportNames(List(asset), ExportLayout.Files).pathOf(asset, newExtension)
 
       val response: Response.Raw =
@@ -126,12 +129,12 @@ class ExportController extends BaseController:
             case EditedFile.Rendered(data, mimeType, newExtension) =>
               cask.Response(data, headers = Seq("Content-Type" -> mimeType, dispositionOf(nameOf(newExtension))))
             case _ =>
-              val original = App.altitude.service.asset
-                .openOriginal(App.altitude.service.asset.getById(assetId))
-                .getOrElse(throw notFound("no original to read"))
+              val original = App.altitude.service.asset.requireOriginal(App.altitude.service.asset.getById(assetId))
               // Whole, whatever range is asked for: with no validator, a resumed download could join the parts of two contents
               RangeStreaming.respond(original, asset.assetType.mime, nameOf(None), rangeHeader = None, asAttachment = true)
-        catch case unreadable: (IllegalOperationException | IOException) => throw notFound(Util.printable(unreadable))
+        catch
+          case failure: ObjectStoreException => throw failure
+          case unreadable: (IllegalOperationException | StorageException) => throw notFound(Util.printable(unreadable))
 
       logger.debug(s"Exporting the file of asset [$assetId]")
       response.copy(headers = response.headers ++ DOWNLOAD_HEADERS)
@@ -148,23 +151,31 @@ class ExportController extends BaseController:
     scoped.refusal.foreach(why => throw IllegalOperationException(why))
     scoped
 
-  /** What the scope holds now, for the account: a view that it does not see is refused, and so is a folder that is not there */
+  /**
+   * What the scope holds now, for the account: a view that it does not see is refused, and so is a folder that is not there, and
+   * then any scope while the Library is Unreachable
+   */
   private def read(scope: ujson.Obj): Scoped =
     val exports = App.altitude.service.exports
     def ofLibrary(contents: List[ExportedAsset]) =
       Scoped(contents, RequestContext.getRepository.name, date = Some(LocalDate.now))
 
-    if BatchOpForm.namesPickedAssets(scope, BatchOp.Export) then ofLibrary(exports.contents(selectionIds(scope)))
-    else
-      val search = BatchOpForm.wholeSearch(scope, BatchOp.Export)
-      if refusedView(search.scope.request.view, search.scope.request.triaged).isDefined then
-        throw ForbiddenException(Const.Msg.Err.FORBIDDEN_GUEST)
+    val scoped =
+      if BatchOpForm.namesPickedAssets(scope, BatchOp.Export) then ofLibrary(exports.contents(selectionIds(scope)))
+      else
+        val search = BatchOpForm.wholeSearch(scope, BatchOp.Export)
+        if refusedView(search.scope.request.view, search.scope.request.triaged).isDefined then
+          throw ForbiddenException(Const.Msg.Err.FORBIDDEN_GUEST)
 
-      val folders = App.altitude.service.folder
-      val folder = Option.when(isOfFolder(scope))(folders.getById(uuidOf(scope, Api.Field.Search.FOLDER_ID)))
-      val contents = exports.contentsMatching(search.query, search.scope.description)
-      folder
-        .filterNot(folder => folders.isRootFolder(folder.persistedId))
-        .fold(ofLibrary(contents))(folder => Scoped(contents, folder.name, date = None))
+        val folders = App.altitude.service.folder
+        val folder = Option.when(isOfFolder(scope))(folders.getById(uuidOf(scope, Api.Field.Search.FOLDER_ID)))
+        val contents = exports.contentsMatching(search.query, search.scope.description)
+        folder
+          .filterNot(folder => folders.isRootFolder(folder.persistedId))
+          .fold(ofLibrary(contents))(folder => Scoped(contents, folder.name, date = None))
+    refuseUnreachable()
+    scoped
+
+  private def refuseUnreachable(): Unit = App.altitude.service.fileStores.refuseUnreachable(RequestContext.getRepository)
 
   initialize()

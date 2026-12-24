@@ -9,7 +9,7 @@ object Const:
     val SERVER_PORT = "server.port"
     val SERVER_SECURE_COOKIES = "server.secure_cookies"
     val FS_DATA_DIR = "fs.data.dir"
-    val DEFAULT_STORAGE_ENGINE = "storage.engine.default"
+    val OBJECT_STORES = "storage.object_stores"
     val DB_ENGINE = "db.engine"
     val POSTGRES_USER = "db.postgres.user"
     val POSTGRES_PASSWORD = "db.postgres.password"
@@ -88,6 +88,7 @@ object Const:
 
   object StorageEngineName:
     val FS = "fs"
+    val S3 = "s3"
 
   object Search:
     val DEFAULT_RPP = 50
@@ -185,6 +186,8 @@ object Const:
     // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
+    // Why none of a Library whose Object store cannot be reached is scanned. For the log alone: it is no status of one
+    val FILES_UNREACHABLE = "the Library's files cannot be reached"
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
@@ -502,6 +505,8 @@ object Const:
       val TODOS_TIMED_OUT = "Triage to-dos took too long to load."
       val LOCATIONS_TIMED_OUT = "Locations took too long to load."
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
+      // Everybody who sees the Library reads it, so it says nothing of the Object store or of what is wrong with it
+      val FILES_UNREACHABLE = "This Library’s files can’t be reached right now."
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Names such as \"Unknown 42\" are reserved."
       // A rename to a name another live Person holds, spelled as that Person's name is stored
@@ -518,6 +523,11 @@ object Const:
       val CONTROL_CHARACTERS = "Remove tabs, line breaks, or other control characters."
       // A Library name whose name key another Library holds (`repository_01`), shown as submitted, once normalized
       val LIBRARY_NAME_TAKEN = "A library named “%s” already exists"
+      // The Storage field of the same two forms: none chosen, one that the config file no longer has, and an Object store that
+      // failed its check, with the `cause` of its `ObjectStoreException.Reason`
+      val STORAGE_REQUIRED = "Choose where to keep the Library’s files"
+      val STORAGE_GONE = "“%s” is no longer available. Choose another."
+      val STORAGE_CHECK_FAILED = "Nothing was created: %s."
       // `/` for an account that sees no Library
       val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
@@ -631,8 +641,11 @@ object Const:
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
+    val TAKE_OVER_FILES_DIALOG_TITLE = "Use files on this server"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"
+    // The Storage that is no Object store, beside those that the operator has named
+    val THIS_SERVER = "This server"
     // The account dialogs; an edit, a set password and a delete are titled by the account's name
     val ADD_USER_DIALOG_TITLE = "Add User"
     val EDIT_USER_DIALOG_TITLE = "Edit %s"

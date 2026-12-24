@@ -36,6 +36,8 @@ reach for.
   that it does not set itself (**Creating assets**).
 - **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
 - **Put a read that only tests need into `TestContext`**, never into a service.
+- **Never name Garage's address or keys**: the Object store bundle also runs against other services, whose bucket keeps
+  what a test leaves. `OnObjectStore` gives a suite the Library, and empties it.
 - **Capture log lines with `LoggedLine`**, not with a logger set up by hand (**Logs**).
 - **Search for a helper before you write one**: `TestContext`, `IntegrationTestCore` and the traits. Keep a new one
   private to its suite. Move it up only when a second suite needs it: to the feature's trait, or to
@@ -298,6 +300,8 @@ contend(first = ensure(), second = ensure())
 ensured.toArray.distinct.length shouldBe 1
 ```
 
+A second that also writes files opens its transactions itself: `contendOutside(first)(second)`.
+
 A thread inherits neither the request's context nor the transaction (**Thread handoffs**, `docs/concurrency.md`).
 `onAnotherThread(f)` starts one that acts as the test's account, in its Library, with its Permissions. A test that
 starts a thread itself wraps the work in `underThisContext(f)`. `onAnotherThread` answers the thread and what `f` threw,
@@ -360,6 +364,8 @@ try {
 | To have | Use |
 |---|---|
 | A file store that fails | `breakFileStore(repository)`, which replaces the Library's `files` directory with a plain file. `restoreFileStore(repository)` puts it back |
+| An Object store that is out | `fileStores`, a `SwitchableFileStores`. A controller test's server has its own: `serverFileStores` |
+| A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`, which works on every system and for root |
 | An outside HTTP service | A local stub, as tests rarely mock. `NominatimStub` is the geocoder's: it answers what the test sets and remembers the request. Stop it in a `finally` |
 | A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`: a second JVM with the test's classpath, which answers its exit code and its output. Give a start that may succeed a data folder of its own, as `AppStartTests` does |
 

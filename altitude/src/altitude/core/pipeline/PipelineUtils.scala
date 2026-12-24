@@ -8,8 +8,12 @@ import org.slf4j.LoggerFactory
 
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
 import scala.util.control.NonFatal
 
+import altitude.core.Altitude
 import altitude.core.FileChangedException
 import altitude.core.RequestContext
 import altitude.core.UnreadableFileException
@@ -77,21 +81,20 @@ object PipelineUtils:
   /** Runs a stage for one asset in its pipeline context; whatever it throws drops the asset with that cause ([[causeOf]]) */
   def guarded(stage: String, dataAsset: AssetWithData, ctx: PipelineContext)(
       work: => TDataAssetOrInvalid): TDataAssetOrInvalidWithContext =
-    withContext(ctx) {
-      val result =
-        try lookedAtTwice(dataAsset)(work)
-        catch
-          case NonFatal(failure) =>
-            val dropped = InvalidAsset(dataAsset, causeOf(failure, dataAsset))
-            val cause = dropped.cause
-            val fileName = DirectoryWalk.logged(dataAsset.asset.fileName)
-            // An expected cause is logged once, where the asset leaves the pipeline (AssetErrorLoggingSink)
-            if !cause.isExpected then logger.error(s"$stage failed for $fileName", cause.failure)
-            else if (cause.failure ne failure) && !DropCause.of(failure).isExpected then
-              logger.warn(s"$stage failed for $fileName, which changed meanwhile", failure)
-            Right(dropped)
-      (result, ctx)
-    }
+    (withContext(ctx)(droppedOnFailure(stage, dataAsset)(Try(lookedAtTwice(dataAsset)(work)))), ctx)
+
+  private def droppedOnFailure(stage: String, dataAsset: AssetWithData)(done: Try[TDataAssetOrInvalid]): TDataAssetOrInvalid =
+    done match
+      case Success(result) => result
+      case Failure(failure) =>
+        val dropped = InvalidAsset(dataAsset, causeOf(failure, dataAsset))
+        val cause = dropped.cause
+        val fileName = DirectoryWalk.logged(dataAsset.asset.fileName)
+        // An expected cause is logged once, where the asset leaves the pipeline (AssetErrorLoggingSink)
+        if !cause.isExpected then logger.error(s"$stage failed for $fileName", cause.failure)
+        else if (cause.failure ne failure) && !DropCause.of(failure).isExpected then
+          logger.warn(s"$stage failed for $fileName, which changed meanwhile", failure)
+        Right(dropped)
 
   /** [[guarded]] on the import dispatcher, off the stream's actor, which only routes the elements */
   def guardedAsync(stage: String, dataAsset: AssetWithData, ctx: PipelineContext)(work: => TDataAssetOrInvalid)(using
@@ -106,6 +109,27 @@ object PipelineUtils:
       dispatcher: ExecutionContext): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     Flow[TDataAssetOrInvalidWithContext].mapAsync(parallelism) {
       case (Left(dataAsset), ctx) => guardedAsync(name, dataAsset, ctx)(work(dataAsset))
+      case dropped => Future.successful(dropped)
+    }
+
+  /**
+   * [[stage]] for work that stores files. Where the Library's Object store fails it, the work is done again from its start for a
+   * while (`FileStores.retrying`), and the dispatcher's threads are free for other files meanwhile. `discard` is called once for
+   * an asset that the stage drops, after its last try, to delete what the tries have stored. It must not throw.
+   */
+  def storingStage(app: Altitude, name: String, parallelism: Int, discard: AssetWithData => Unit = _ => ())(
+      work: AssetWithData => TDataAssetOrInvalid)(using
+      dispatcher: ExecutionContext): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
+    Flow[TDataAssetOrInvalidWithContext].mapAsync(parallelism) {
+      case (Left(dataAsset), ctx) =>
+        app.service.fileStores
+          .retrying(ctx.repository)(Future(withContext(ctx)(lookedAtTwice(dataAsset)(work(dataAsset)))))
+          .transform {
+            done =>
+              val result = droppedOnFailure(name, dataAsset)(done)
+              if result.isRight then withContext(ctx)(discard(dataAsset))
+              Success((result, ctx))
+          }
       case dropped => Future.successful(dropped)
     }
 

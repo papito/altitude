@@ -248,6 +248,15 @@ No suite loads `alpine/components/merge-suggestions.js` or `frontend-app.js`. If
 
 Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
 
+## Keep an Import from showing as stalled while a large file is being stored
+
+`MEDIUM` · fix `LOW` · progress reporting · 2026-12-23 13:21 EST
+
+An Import reports only when a file settles, so it shows "No recent updates" after 2 minutes on one file and leaves the footer after an hour. With an Object store (`plans/todo/object-store.md`, task 10) this would be common: at 20 Mbps, 2 minutes is about 300 MB. Files settle in upload order, so one large Video also holds back the count of those behind it.
+
+Possible fix: a message to `ProgressWsActor` that a task is still alive, sent as each part of an upload is stored. It restarts the task's silence timers and changes no counts. Repeating the Import's last report would not do: the actor drops a report that does not raise `seq`.
+
+Source: When comparing `plans/todo/object-store.md` with the progress feed (pull request #101)
 ## The health check always answers "ok"
 
 `MEDIUM` · fix `MEDIUM` · operations · 2026-12-24 05:25 EST

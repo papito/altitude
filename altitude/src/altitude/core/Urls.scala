@@ -190,6 +190,9 @@ object Urls:
   object Library:
     val newDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/new")
     val create: InLibrary = InLibrary("/htmx/library/r/:repoId/new")
+    val unreachableReason: InLibrary = InLibrary("/htmx/library/r/:repoId/unreachable-reason")
+    val takeOverFilesDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/take-over-files")
+    val takeOverFiles: InLibrary = InLibrary("/htmx/library/r/:repoId/take-over-files")
 
   object Location:
     val tab: InLibrary = InLibrary("/htmx/location/r/:repoId/tab")

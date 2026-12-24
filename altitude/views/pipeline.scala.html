@@ -4,8 +4,11 @@
 @import altitude.core.models.AccountType
 @import altitude.core.models.ImportHistory
 @import altitude.core.models.Stats
+@import altitude.core.service.filestore.StorageState
 
-@(stats: Stats, history: ImportHistory, watchFolders: Html)
+@(stats: Stats, history: ImportHistory, watchFolders: Html, files: StorageState)
+
+@isUnreachable = @{ files.whyUnreachable.isDefined }
 
 <!DOCTYPE html>
 
@@ -26,8 +29,10 @@
     @* Two columns, which stack in this order on a narrow screen: the upload sections over the Watch folders, then the
        Import history *@
     <main>
+      @if(isUnreachable) {@includes.html.files_unreachable(files, "To upload files, reload this page later.")}
+
       <div id="importSources">
-        @includes.html.upload_sections()
+        @includes.html.upload_sections(isClosed = isUnreachable)
 
         @* The Library's Watch folders; an Admin adds one here *@
         <section id="watchFolders" aria-labelledby="watchFoldersTitle">

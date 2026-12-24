@@ -10,11 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.time.Millis
-import org.scalatest.time.Seconds
-import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
@@ -108,9 +104,6 @@ import altitude.core.util.Util
     testContext.grant(user, repository, permissions)
     cookiesOf(host, user)
   }
-
-  private def eventually[T](f: => T): T =
-    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
   test("The Import page shows Watch folder cards with actions for Admins and without actions for accounts with Import alone") {
 
@@ -633,6 +626,39 @@ import altitude.core.util.Util
         removed.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head should include("Watch folder Phone sync removed")
         get(at("list")).text() should include("Add a Watch folder to import supported files automatically.")
         Files.exists(file) shouldBe true
+    }
+  }
+
+  test("Scan now of a Watch folder says so while the Library's files cannot be reached") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with two Watch folders, one of them paused, whose Object store does not answer.
+     *
+     * Assertions:
+     *
+     * Scan now is a 503 with the message for people, and the Watch folder is not scanned.
+     *
+     * Edge cases:
+     *
+     * Scan now of the paused one still says that it is paused.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val (watched, paused) = (watch("Phone sync"), watch("Scanner"))
+    watchFolders.pause(paused.persistedId)
+    cutOff(testContext.repository)
+
+    withServer(App) {
+      host =>
+        def scanned(watchFolder: WatchFolder): (Int, String) = {
+          val answer = send("PUT", route(host, repoId, "scan"), named(watchFolder.persistedId))
+          (answer.statusCode, answer.text())
+        }
+
+        scanned(watched) shouldBe (503, Const.Msg.Err.FILES_UNREACHABLE)
+        watchFolders.getById(watched.persistedId).lastScanAt shouldBe None
+        scanned(paused) shouldBe (409, Const.Msg.Err.WATCH_FOLDER_PAUSED)
     }
   }
 

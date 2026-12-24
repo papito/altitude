@@ -5,7 +5,7 @@
 @import altitude.core.models.Permission
 @import altitude.core.util.IgnoredFiles
 
-@()
+@(isClosed: Boolean)
 
 @* The Import page's two upload sections. File upload sends every file under its bare name, a dropped folder's files
    too; Folder upload sends each file under its path in the tree. One upload runs at a time, and the other section is
@@ -15,7 +15,7 @@
    The destination option is rendered for a holder of Organize alone; without it both sections upload to Triage. Its
    folder field sits in an element of the advanced search panel's class because its rules are scoped by it, and says in
    its options' URL that it picks a destination, so an empty folder is an option. The option and its field take no
-   change while an upload runs. *@
+   change while an upload runs. `isClosed` takes no upload, as while the Library's files cannot be reached. *@
 
 
 @* One section; `kind` is the component's name for it (`file` or `folder`), `sorted` the label of the option's second
@@ -31,7 +31,7 @@
              x-on:drop="onDrop($event, '@kind')">
             <i class="fas fa-upload" aria-hidden="true"></i>
             <strong>@prompt</strong>
-            <button type="button" class="action-button primary" :disabled="isBusy" x-on:click="choose('@kind')"><i class="fas @icon" aria-hidden="true"></i> @choose</button>
+            <button type="button" class="action-button primary"@if(isClosed) { disabled} :disabled="takesNone" x-on:click="choose('@kind')"><i class="fas @icon" aria-hidden="true"></i> @choose</button>
             @picker
         </div>
 
@@ -72,6 +72,7 @@
      x-data="importUploads"
      x-on:dragover.window.prevent
      x-on:drop.window.prevent
+     @if(isClosed) {data-app-uploads-closed}
      data-app-imports-url="@Urls.Import.uploads()"
      data-app-ignored-files="@{IgnoredFiles.toJson.render()}">
     @uploadSection("file", "File upload", "Drop files here", "Choose files", "fa-file", "Skip Triage") {

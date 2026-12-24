@@ -141,9 +141,11 @@ class ImportService(val app: Altitude):
 
   /**
    * Opens the Import of a browser upload. A destination also takes Organize, since its files arrive sorted; it is checked after
-   * the folder is read, so another repository's folder is not found rather than refused.
+   * the folder is read, so another repository's folder is not found rather than refused. An `ObjectStoreException` while the
+   * Library is Unreachable.
    */
   def openUpload(name: Option[String] = None, destFolderId: Option[String] = None, expectedFiles: Option[Int] = None): Import =
+    app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     txManager.withTransaction {
       destFolderId.foreach {
         folderId =>
@@ -201,14 +203,15 @@ class ImportService(val app: Altitude):
     found
 
   /**
-   * Checks, before anything of the file is read, that the Import takes a file under the path from the context account. [[upload]]
-   * decides for good, since the Import can be marked complete in between.
+   * Checks, before anything of the file is read, that the Import takes a file under the path from the context account, and that
+   * the Library is not Unreachable. [[upload]] decides for good, since the Import can be marked complete in between.
    */
   def requireTakes(importId: String, relPath: String): Unit =
     RelPath.segments(relPath): Unit
     txManager.asReadOnly {
       if ownUploadTakingFiles(importId).isComplete then throw complete
     }
+    app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
 
   /**
    * Fails a file by its path and size alone when it cannot be imported whatever its content: its path holds a NUL, the upload's

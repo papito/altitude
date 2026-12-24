@@ -3,9 +3,7 @@ package altitude.core.integration
 import altitude.test.Archives.unpacked
 import altitude.test.LoggedLine
 import ch.qos.logback.classic.Level
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -15,77 +13,25 @@ import java.sql.SQLException
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.collection.mutable
-import scala.util.Random
 import scala.util.Using
 
 import altitude.core.Altitude
-import altitude.core.RequestContext
 import altitude.core.models.Asset
-import altitude.core.models.ExportedAsset
 import altitude.core.models.Folder
 import altitude.core.routes.ArchiveFormat
-import altitude.core.routes.ExportStreaming
 import altitude.core.service.ExportService.EditedFile
-import altitude.core.util.ExportLayout
+import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.ExportNames.NOT_EXPORTED
 
-@DoNotDiscover class ExportStreamingTests(override val testApp: Altitude) extends IntegrationTestCore with EditedAssets {
+@DoNotDiscover class ExportStreamingTests(override val testApp: Altitude) extends IntegrationTestCore with ExportedArchives {
 
-  /** Bytes with no run of zeros, which could pass for the end of a tar */
-  private def content(size: Int): Array[Byte] = Array.fill(size)((1 + Random.nextInt(255)).toByte)
-
-  private def fileOf(asset: Asset): Path = testApp.service.fileStore.assetFile(asset.persistedId)
+  private def fileOf(asset: Asset): Path = testContext.storedFile(asset.persistedId)
 
   private def added(name: String, original: Array[Byte], in: Option[Folder] = None): Asset =
     val asset = testContext.insertAsset(testContext.makeAsset(filename = name, folder = in))
     Files.createDirectories(fileOf(asset).getParent)
     Files.write(fileOf(asset), original)
     asset
-
-  private def contentsOf(assets: Asset*): List[ExportedAsset] =
-    val contents = testApp.service.exports.contents(assets.map(_.persistedId).toSet)
-    assets.toList.map(asset => contents.find(_.assetId == asset.persistedId).value)
-
-  /** An export as a tree. It keeps the originals that it opened and counts how often it closed the client's connection. */
-  private class Export(contents: List[ExportedAsset], format: ArchiveFormat):
-    val originals = mutable.ListBuffer.empty[FileChannel]
-    var disconnects = 0
-
-    def open(assetId: String, original: Option[FileChannel]): Option[FileChannel] = original
-
-    private val streaming =
-      new ExportStreaming(testApp, contents, ExportLayout.Tree, format, () => disconnects += 1):
-        override protected def openOriginal(assetId: String): Option[FileChannel] =
-          val original = open(assetId, super.openOriginal(assetId))
-          originals ++= original
-          original
-
-    /** Writes the archive as a request does: once its context is cleared */
-    def writeTo(out: OutputStream): Unit =
-      RequestContext.repository.withValue(None)(RequestContext.account.withValue(None)(streaming.writeBytesTo(out)))
-
-    def written: Array[Byte] =
-      val out = ByteArrayOutputStream()
-      writeTo(out)
-      out.toByteArray
-
-  /** A client that takes `accepted` bytes, and before each later write runs `onLater`, which may throw */
-  private class Client(accepted: Int)(onLater: => Unit) extends OutputStream:
-    val received = ByteArrayOutputStream()
-
-    override def write(b: Int): Unit = write(Array(b.toByte), 0, 1)
-
-    override def write(bytes: Array[Byte], offset: Int, length: Int): Unit =
-      if received.size + length > accepted then onLater
-      received.write(bytes, offset, length)
-
-  /** Whether the archive has the end that its format puts after the last file */
-  private def isWhole(format: ArchiveFormat, archive: Array[Byte]): Boolean = format match
-    case ArchiveFormat.Zip => archive.containsSlice("PK\u0005\u0006".getBytes)
-    case ArchiveFormat.Tar => archive.length >= 1024 && archive.takeRight(1024).forall(_ == 0)
-
-  private def noted(files: List[(String, Seq[Byte])]): String = String(files.toMap.apply(NOT_EXPORTED).toArray, "UTF-8")
 
   test("An archive of a tree unpacks to the Library's folders, with the originals byte for byte and edited photos as edited") {
 
@@ -266,9 +212,9 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
       }
 
       val noDatabase = new Export(contents, format):
-        override def open(assetId: String, original: Option[FileChannel]): Option[FileChannel] =
+        override def open(assetId: String, original: OpenOriginal): OpenOriginal =
           if assetId == contents(1).assetId then
-            original.foreach(_.close())
+            original.close()
             throw SQLException("The connection is closed")
           else original
       val failures = List(

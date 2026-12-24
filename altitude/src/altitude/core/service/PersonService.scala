@@ -11,7 +11,6 @@ import altitude.core.Api
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
-import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FaceDao
@@ -23,6 +22,7 @@ import altitude.core.models.Face
 import altitude.core.models.ListedPeople
 import altitude.core.models.ListedPerson
 import altitude.core.models.Person
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.NameKey
 import altitude.core.util.Query
@@ -178,17 +178,15 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def merge(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
     if source == dest then throw IllegalArgumentException("Cannot merge a person with itself. That's perverse!")
 
-    val (merged, lost) = txManager.withTransaction {
+    txManager.withTransaction {
       mergeLocked(dest, source, takeSourceName)
     }
-    purgeLostFaceFiles(lost)
-    merged
 
   /**
-   * [[merge]] in the caller's transaction; also returns the deleted Faces, whose files go once it commits. Either person no
-   * longer live (merged away, a bad match) is not found, as a stale view may still offer them.
+   * [[merge]] in the caller's transaction. Either person no longer live (merged away, a bad match) is not found, as a stale view
+   * may still offer them.
    */
-  private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): (Person, List[Face]) =
+  private def mergeLocked(dest: Person, source: Person, takeSourceName: Boolean = false): Person =
     val ids = Set(dest.persistedId, source.persistedId)
     val notLive = ids -- dao.lockAndGetLive(ids)
     if notLive.nonEmpty then
@@ -216,7 +214,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     )
 
     // After the soft delete: the destination may take the source's cover, which `person_02` allows one live person at a time
-    val lostFaces = keepOneFacePerVideo(sharedVideoFaces, persistedDest, persistedSource)
+    keepOneFacePerVideo(sharedVideoFaces, persistedDest, persistedSource)
 
     val takenName: Option[String] =
       if (!persistedDest.isNamed || takeSourceName) && persistedSource.isNamed then persistedSource.name
@@ -256,14 +254,14 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     updateById(persistedDest.persistedId, Map(FieldConst.Person.NUM_OF_FACES -> mergedFaceCount) ++ nameFields ++ coverFields)
 
     // Read again, as the name, the count and the cover may have changed
-    (dao.getById(persistedDest.persistedId), lostFaces)
+    dao.getById(persistedDest.persistedId)
 
   /**
-   * On each Video where both people had a Face, keeps the higher-quality one (the destination's on a tie) and deletes the rest; a
-   * cover on a deleted Face moves to the survivor. Returns the deleted Faces.
+   * On each Video where both people had a Face, keeps the higher-quality one (the destination's on a tie) and deletes the rest,
+   * their files once committed; a cover on a deleted Face moves to the survivor
    */
-  private def keepOneFacePerVideo(faces: List[Face], dest: Person, source: Person): List[Face] =
-    faces.groupBy(_.assetId.get).toList.flatMap {
+  private def keepOneFacePerVideo(faces: List[Face], dest: Person, source: Person): Unit =
+    faces.groupBy(_.assetId.get).foreach {
       case (videoId, videoFaces) =>
         val survivor = videoFaces.maxBy(face => (face.quality, face.personId.contains(dest.persistedId)))
         val lost = videoFaces.filterNot(_.persistedId == survivor.persistedId)
@@ -277,7 +275,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
         List(dest, source).filter(person => lost.exists(face => person.coverFaceId.contains(face.persistedId))).foreach {
           person => updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> survivor.persistedId))
         }
-        lost
+        txManager.afterCommit(purgeLostFaceFiles(lost))
     }
 
   def getPersonFaces(personId: String, limit: Int = 50): List[Face] =
@@ -344,14 +342,14 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Deletes the people who have no Face left, named or not, and returns their IDs: a discarded import's people it started, and a
-   * correction's Person whose last Face it took ([[deleteFaceless]])
+   * Deletes the people who have no Face left, named or not, and returns their IDs: a correction's Person whose last Face it took
+   * ([[deleteFaceless]])
    */
   def deletePeopleWithoutFaces(personIds: Set[String]): Set[String] = deleteFaceless(personIds, keepNamed = false)
 
   /**
-   * Deletes the unnamed people who have no Face left and returns their IDs: a purge's, which leaves a named person their row and
-   * name with no Face, still someone a Face can be given to ([[deleteFaceless]])
+   * Deletes the unnamed people who have no Face left and returns their IDs: those of a purge or a discarded import, which leaves
+   * a named person their row and name with no Face, still someone a Face can be given to ([[deleteFaceless]])
    */
   def deleteUnnamedPeopleWithoutFaces(personIds: Set[String]): Set[String] = deleteFaceless(personIds, keepNamed = true)
 
@@ -398,24 +396,25 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Deletes the files of Faces whose rows are gone or going with their asset. Every path that deletes a Face moves any cover off
-   * it first ([[settleAfterFaceLeft]], [[moveCoversOff]]).
+   * Deletes the files of Faces that are going with their asset, all that it can; a `StorageException` names the others. Every
+   * path that deletes a Face moves any cover off it first ([[settleAfterFaceLeft]], [[moveCoversOff]]).
    */
   def purgeFaceFiles(faces: List[Face]): Unit =
-    faces.foreach {
+    FileStoreService.deleteEach(faces) {
       face =>
         logger.trace(s"Removing the files of face [${face.persistedId}]")
         app.service.fileStore.purgeFaceById(face.persistedId)
     }
 
+  /** [[purgeFaceFiles]] of Faces that have no row, or none any more: a file that cannot be deleted is logged and left */
+  def discardFaceFiles(faces: List[Face]): Unit = FileStoreService.deleteOrLog(purgeFaceFiles(faces))
+
   /**
-   * As [[purgeFaceFiles]], for Faces that an asset has lost while it stays, once that has committed. A backup's copy of the
+   * As [[discardFaceFiles]], for Faces that an asset has lost while it stays, once that has committed. A backup's copy of the
    * database may still have them, so their files wait for the end of its hold (`PurgePipelineService.holding`).
    */
   def purgeLostFaceFiles(faces: List[Face]): Unit =
-    if faces.nonEmpty then
-      val repository = RequestContext.getRepository
-      app.service.purgePipeline.onceReleased(RequestContext.repository.withValue(Some(repository))(purgeFaceFiles(faces)))
+    if faces.nonEmpty then app.service.purgePipeline.onceReleased(discardFaceFiles(faces))
 
   /**
    * Moves every cover off the Faces of assets about to go (a purge, a discarded import); run before their rows go. Each cover
@@ -643,7 +642,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    * concurrent correction of the same Face waits and then finds it gone. The Face's files go once committed.
    */
   def removeFace(faceId: String): FaceRemoval =
-    val removal = txManager.withTransaction {
+    txManager.withTransaction {
       // Read unlocked, to learn whom to lock
       val personId = faceToCorrect(faceId).personId.get
       dao.lockAndGetLive(Set(personId)): Unit
@@ -652,13 +651,11 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       val before = dao.getById(personId)
 
       faceDao.deleteById(face.persistedId)
+      txManager.afterCommit(purgeLostFaceFiles(List(face)))
       val (person, deleted) = settleAfterFaceLeft(face, before)
       logger.debug(s"Removed face [$faceId] of person [$personId] from asset [${face.assetId.get}]; person deleted: $deleted")
       FaceRemoval(face, person, deleted)
     }
-
-    purgeLostFaceFiles(List(removal.face))
-    removal
 
   /**
    * Gives a Face of an asset outside the trash to another live Person, by ID or by name (the name's live holder, or a new named
@@ -668,7 +665,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
    * deleted, keeping one Face per Person per Video.
    */
   def moveFace(faceId: String, target: FaceTarget): FaceMove =
-    val (move, loser) = txManager.withTransaction {
+    txManager.withTransaction {
       val sourceId = faceToCorrect(faceId).personId.get
       val targetId = target match
         case FaceTarget.ExistingPerson(personId) => personId
@@ -692,8 +689,9 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
           // The target's own Face is the better one: the moved Face is deleted instead
           logger.debug(s"Face [$faceId] loses to face [${kept.persistedId}] of person [$targetId] in video [$assetId]; deleted")
           faceDao.deleteById(face.persistedId)
+          txManager.afterCommit(purgeLostFaceFiles(List(face)))
           val (sourceAfter, sourceDeleted) = settleAfterFaceLeft(face, source)
-          (FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted), Some(face))
+          FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted)
         case _ =>
           val targetHadAsset = rival.isDefined || faceDao.hasFaceOfPerson(assetId, targetId)
           faceDao.updateById(face.persistedId, Map(FieldConst.Face.PERSON_ID -> targetId))
@@ -703,24 +701,20 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
           val (sourceAfter, sourceDeleted) = settleAfterFaceLeft(face, source)
 
           // The target's worse Face goes, the moved Face taking its place as cover if it was the cover
-          val lost = rival.map {
+          rival.foreach {
             worse =>
               logger.debug(
                 s"Face [${worse.persistedId}] of person [$targetId] loses to face [$faceId] in video [$assetId]; deleted")
               faceDao.deleteById(worse.persistedId)
-              settleAfterFaceLeft(worse, targetBefore, successor = Some(face))
-              worse
+              txManager.afterCommit(purgeLostFaceFiles(List(worse)))
+              settleAfterFaceLeft(worse, targetBefore, successor = Some(face)): Unit
           }
 
           if !targetHadAsset then increment(targetId, FieldConst.Person.NUM_OF_FACES)
           if targetBefore.coverFaceId.isEmpty then updateById(targetId, Map(FieldConst.Person.COVER_FACE_ID -> face.persistedId))
           logger.debug(s"Moved face [$faceId] from person [$sourceId] to [$targetId]; source deleted: $sourceDeleted")
-          (FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted), lost)
+          FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted)
     }
-
-    // The deleted Face's files, once committed: the target's lost Face (its cover now the moved Face) or the moved Face itself
-    purgeLostFaceFiles(loser.toList)
-    move
 
   /**
    * Names a nameless Face's Person as a whole ([[updateName]]). `personId` is the Person the client showed, checked against the
@@ -744,17 +738,14 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
   def mergeFacePerson(faceId: String, personId: String, destId: String): FacePersonChange =
     if destId == personId then throw ValidationException(C.Msg.Err.FACE_ALREADY_THEIRS)
 
-    val (change, lost) = txManager.withTransaction {
+    txManager.withTransaction {
       val (face, source) = lockedNamelessFacePerson(faceId, personId, Set(destId))
       val dest = dao.getById(destId)
       if !dest.isNamed then throw ValidationException(C.Msg.Err.MERGE_INTO_NAMELESS)
 
       logger.debug(s"Merging person [$personId] of face [$faceId] into [$destId]")
-      val (merged, lost) = mergeLocked(dest, source)
-      (FacePersonChange(face, source, merged), lost)
+      FacePersonChange(face, source, mergeLocked(dest, source))
     }
-    purgeLostFaceFiles(lost)
-    change
 
   /**
    * Locks the Person and `others`, all of whom must be live, and re-reads the Face under the lock. One not live is a

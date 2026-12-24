@@ -179,31 +179,22 @@ import altitude.core.service.scan.Relocation
     relocated(List(overwritten), copied = Set("K")) shouldBe Nil
   }
 
-  test("A rewritten original keeps its recorded state when it moves and resumes an interrupted Refresh there") {
+  test("A rewritten original keeps its recorded state when it moves") {
 
     /**
      * Setup:
      *
-     * An original that has the same picture with other metadata, went, and is found at another path. Then one whose refresh was
-     * cut off as it wrote, and that is found at another path with the content its asset was made from.
+     * An original that has the same picture with other metadata, went, and is found at another path.
      *
      * Assertions:
      *
-     * The first is still marked as changed at its new path, with the same picture. So is the second, though the content is its
-     * asset's: what the store has of the asset may be of another content. Its refresh is still marked as cut off, and whether the
-     * picture is the same is to be checked again.
+     * It is still marked as changed at its new path, with the same picture.
      */
     val since = Some(goneAt)
     val rewritten = changed("a.png", "A", to = Some("N"), isSamePicture = true).copy(goneAt = since)
     val moved = relocated(List(rewritten, fresh("b.png", "N"))).flatMap(_.files)
     moved.map(file => (file.relPath, file.state, file.newChecksum, file.isSamePicture)) shouldBe
       List(("b.png", Changed, Some("N"), Some(true)))
-
-    val cutOff = changed("a.png", "A", to = Some("N")).copy(goneAt = since, refreshBeganAt = since)
-    relocated(List(cutOff, fresh("b.png", "A")))
-      .flatMap(_.files)
-      .map(file => (file.relPath, file.state, file.newChecksum, file.isSamePicture, file.refreshBeganAt)) shouldBe
-      List(("b.png", Changed, Some("A"), None, since))
   }
 
   test("When several files have the same content, the asset follows the path most like the old one") {

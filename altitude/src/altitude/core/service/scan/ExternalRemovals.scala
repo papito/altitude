@@ -98,7 +98,7 @@ class ExternalRemovals(
    */
   def conclude(run: ExternalRun): List[ExternalFile] =
     val read = run.read
-    if run.found.isQuiet || rounds.isStopping then Nil
+    if run.found.isQuiet || !run.goesOnReading then Nil
     else
       lossesOf(read, run.walked, run.walkStarted).fold(Nil) {
         losses =>

@@ -2,6 +2,7 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { announcePolitely } from "../common/snackbar.js"
 import { ALL_DONE } from "../stores/background-tasks.js"
+import { followFilesState, forgetFilesState } from "./library-files.js"
 
 const TURN_MS = 4000
 
@@ -10,11 +11,11 @@ const TURN_HOLD_SELECTOR =
     "#backgroundTasksLine:is(:hover, :focus-visible), #backgroundTasksPanel:popover-open"
 
 /**
- * The progress feed (`hx-ws`): each message goes to the `backgroundTasks` store, and nothing is swapped in. "All done" and
- * failures are announced. A finished scan is not, since the work it found is a task of its own. The tasks take turns
- * on the footer's line.
+ * The progress feed (`hx-ws`): each message goes to the `backgroundTasks` store, its state of the Library's files to
+ * `library-files.js`, and nothing is swapped in. "All done" and failures are announced. A finished scan is not, since the
+ * work it found is a task of its own. The tasks take turns on the footer's line.
  */
-export function registerBackgroundTaskListeners() {
+export function registerBackgroundTaskListeners(app) {
     const onFeed = (type, handler) =>
         document.body.addEventListener(type, (event) => {
             if ("appProgressFeed" in event.target.dataset) {
@@ -25,17 +26,26 @@ export function registerBackgroundTaskListeners() {
     onFeed("htmx:ws:before:message:incoming", ({ detail }) => {
         // `hx-ws` waits for this, and would swap in non-JSON
         detail.waitUntil(
-            detail.message.json().then(receive, () => {
-                detail.cancelled = true
-            }),
+            detail.message.json().then(
+                (message) => {
+                    receive(message)
+                    followFilesState(message.files, app.searchDetailCoordinator)
+                },
+                () => {
+                    detail.cancelled = true
+                },
+            ),
         )
     })
+
+    onFeed("htmx:ws:after:connection", forgetFilesState)
 
     onFeed("htmx:ws:close", ({ detail }) => {
         // `hx-ws` itself closes the socket of a hidden tab, which needs the last message to tell the outcome on return.
         // That close (1000) can arrive after the return
         if (!document.hidden && detail.code !== 1000) {
             Alpine.store(Const.state.backgroundTasks).forget()
+            forgetFilesState()
         }
     })
 

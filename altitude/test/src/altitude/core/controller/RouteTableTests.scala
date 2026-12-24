@@ -964,6 +964,9 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/backup/r/:repoId/list").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
+    none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
+    none(GET, "/htmx/library/r/:repoId/dialogs/take-over-files").forAdmins,
+    none(POST, "/htmx/library/r/:repoId/take-over-files").forAdmins,
     // Users, and an account's own password
     none(GET, "/users/r/:repoId").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/accounts").forAccountCreators,

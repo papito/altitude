@@ -15,6 +15,7 @@ import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.Deadline
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.util.Success
@@ -213,8 +214,7 @@ class ExternalFolderService(val app: Altitude):
     scanAll = () => scanAll())
 
   private val originals = ExternalOriginals(app, open(_), isThere(_))
-  export originals.{ contentOf, hasOriginal, isPreviewOf, linkOriginal, linkReturned, openOriginal, originalOf, refreshBegins }
-  export originals.{ requireAsRead, setRefreshed, toImport }
+  export originals.{ contentOf, hasOriginal, linkOriginal, linkReturned, openOriginal, requireAsRead, setRefreshed, toImport }
 
   // Not private, or the compiler would keep no field of it: the tests wait for it to be empty (`TestContext.externalInFlight`)
   private[service] val inFlight = FilesInFlight()
@@ -606,7 +606,7 @@ class ExternalFolderService(val app: Altitude):
 
   // Says which removed External folders still wait, and for what. Within its Recovery window one waits for its end, and then for
   // the daily job to purge its Recoverable assets, which is told at DEBUG alone, as every deletion waits so for weeks. What else
-  // holds one up is told at INFO: an asset marked for purging whose purge failed, which the next start queues again, or an Import
+  // holds one up is told at INFO: an asset marked for purging whose purge failed, which the daily job queues again, or an Import
   // of it still open
   private def logUnfinished(): Unit =
     val window = RecoveryWindow.of(app.settings.server)
@@ -850,6 +850,15 @@ class ExternalFolderService(val app: Altitude):
     }
     lastRound.set(Future.sequence(scans.map(_.transform(_ => Success(())))).map(_ => ()))
 
+  /**
+   * Scans those of one Library that are not paused, as its files can be reached again, and looks again as after a change in the
+   * directory. Nothing before [[start]].
+   */
+  def scanLibrary(repositoryId: String): Unit =
+    rounds.between(Duration.Zero)(app.service.library.inRepository(repositoryId) {
+      repository => all().filterNot(_.isPaused).foreach(externalFolder => lookOnChange(repository, externalFolder.persistedId))
+    })
+
   // The scans of the last round as one future, which completes once each has ended, however it ended: the start waits for those
   // of its own round
   private val lastRound = AtomicReference[Future[Unit]](Future.unit)
@@ -869,9 +878,10 @@ class ExternalFolderService(val app: Altitude):
     (watched -- toScan).foreach(watchers.drop)
 
   /**
-   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`. Where one runs
-   * already it may have passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then
-   * `NotStarted`, and a scan starts as soon as that one has ended, once for all who asked meanwhile.
+   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`, and any an
+   * `ObjectStoreException` while the Library is Unreachable, whose return starts a scan. Where one runs already it may have
+   * passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then `NotStarted`, and a
+   * scan starts as soon as that one has ended, once for all who asked meanwhile.
    *
    * One scan alone shows little of what changed: a new file is read only by one that comes after its rest, and a file that is
    * gone is so only for a second scan that misses it. So this one is followed by those ([[LookAgain]]), each only where the one
@@ -879,9 +889,11 @@ class ExternalFolderService(val app: Altitude):
    */
   def scanNow(id: String): Future[ScanResult] =
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
+    app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     scanAndLookAgain(id, Upcoming(isAskedFor = true))
 
-  // The scan that a change in the directory starts, outside any request. The looks of an asked-for scan follow it too
+  // The scan that a change in the directory starts, or an outage that has ended, outside any request. The looks of an asked-for
+  // scan follow it too
   private def lookOnChange(repository: Repository, id: String): Unit =
     RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, Upcoming(isAskedFor = false))): Unit
 

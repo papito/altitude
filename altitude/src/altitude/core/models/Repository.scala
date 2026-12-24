@@ -59,6 +59,9 @@ case class Repository(
   /** The name key `repository_01` keeps unique instance-wide (see [[NameKey]]) */
   val nameKey: String = NameKey.of(name)
 
+  /** None where the row is malformed, so that nothing of the Library may be stored */
+  def storage: Option[Storage] = Storage.of(fileStoreType, fileStoreConfig)
+
   lazy val toJson: ujson.Obj = JsonCodec.writeJs(this).asInstanceOf[ujson.Obj]
 
   override def toString: String = s"<repo> ${id.getOrElse("NO ID")}: $name"
