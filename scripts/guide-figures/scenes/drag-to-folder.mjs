@@ -16,7 +16,7 @@ import {
 } from "../helpers.mjs"
 
 // The hash of the drag-to-folder.md this was written from: the build fails once that file changes
-export const proseHash = "f2ee2d486d58"
+export const proseHash = "4c4b436d8a99"
 
 const FROM = "Family Road Trip"
 const TO = "Summer Vacation in Lake Tahoe"
@@ -41,7 +41,7 @@ export async function play(stage) {
     await showExplorerAndGrid(stage, { height: 480 })
 
     const name = await folderNameBox(page, TO)
-    const end = { x: name.x + 60, y: middleOf(name).y - 20 }
+    const end = { x: name.x + 60, y: middleOf(name).y }
     expect(
         picked.length === MOVED && picked.includes(previews[1].assetId),
         `${picked.length} photos are selected, not ${MOVED} with the dragged one among them`,
