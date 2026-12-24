@@ -62,7 +62,7 @@ object SqliteSearchDialect extends SearchDialect:
    * filters, cutoff, order and limit apply to the scan's output. The column is registered with the extension on every new
    * connection (`TransactionManager.setUpSqliteConnection`). SQLite has no vector index, so the scan reads every embedding
    * whatever the filters leave. `MATERIALIZED` has it run once: as the inner loop of the join, which stale statistics can make
-   * the planner choose, sqlite-vector's scan finds nothing after the first row and leaves the connection on an old snapshot.
+   * the planner choose, it would read every embedding again for each matching asset.
    */
   override def ranked(matching: Select[AssetRow[Expr], AssetRow[Sc]], ranking: DescribeRanking): RankedRows =
     val rowid = SearchQueries.assetColumn(matching, "rowid")

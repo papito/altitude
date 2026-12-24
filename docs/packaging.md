@@ -49,6 +49,13 @@ and test always take the build machine's natives.
 what they bring it is 11 MB of jars, with no native library, under Apache 2.0 but for `reactive-streams` (MIT-0). Leave
 `netty-nio-client` out, as it serves the asynchronous client alone.
 
+**sqlite-vector** is vendored, not a dependency. `altitude/resources/sqlite-vector/` holds four builds of
+[release 1.2.0](https://github.com/sqliteai/sqlite-vector/releases/tag/1.2.0), each byte-identical to the library in
+its `vector-<os>-<arch>-1.2.0.tar.gz` (for Linux, the `linux` archives, not `linux-musl`). The release is under Apache
+2.0, which requires a copy of the license to ship with the library: the build puts
+`altitude/resources/licenses/sqlite-vector.LICENSE` in `altitude.jar`. Versions up to 1.1.0 are under a modified Elastic
+License 2.0.
+
 Update each value everywhere it appears.
 
 | Fact | Held in | Check |
