@@ -35,7 +35,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
   `docs/ui/pages.md`).
 - A partial carries markup only: no `<style>` and no module script. Its behavior is declared by `data-app-*` attributes
   that `static/js/fragments/` hydrates (**Template Layout**, `docs/ui/wiring.md`).
-- A request that is not htmx's goes through the shared axios client `static/js/http/client.js`, never raw `fetch()`.
+- A request that is not htmx's goes through the shared HTTP client `static/js/http/client.js`, never raw `fetch()`.
 - JS finds an element by its `data-*` identity, never by its position or a class (**DOM Addressing Convention**,
   `docs/ui/wiring.md`). It reaches a store by `Const.state.*` and `Const.context.*`, never by the key's string.
 - Feature logic lives in the module folder of its concern, never in `frontend-app.js` (**JS Directory ↔ Template
@@ -91,7 +91,7 @@ The rules of [altitude/AGENTS.md](../AGENTS.md) **Do** apply here too. For front
 - **Alpine.js**: reactive state and UI behavior
 - **No bundler**: JS is native ES modules (`<script type="module">`, `import`/`export`), served as written
 - Libraries are vendored in `static/js/lib/`; its [README.md](../static/js/lib/README.md) lists versions, sources and
-  patches, and how to add one (**Adding a library**). They are htmx, Alpine and its focus plugin, axios, interact.js
+  patches, and how to add one (**Adding a library**). They are htmx, Alpine and its focus plugin, interact.js
   (drags, the Crop tool), Split.js (People tab), Viselect (box selection), Leaflet (Location pin editor, map),
   supercluster (map clustering), media-chrome (video player), Flatpickr (date ranges) and tokentweak (the dev-only
   design tweaks panel, loaded on no page: **Design tweaks**, `docs/ui/themes.md`)

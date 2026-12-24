@@ -8,7 +8,6 @@ import java.util.Base64
 
 import altitude.core.Api
 import altitude.core.SearchCursorException
-import altitude.core.util.Query.QueryParam
 
 /**
  * Where a search continues from, never a page number: the last returned image's position and a fingerprint of its search. To the
@@ -81,7 +80,7 @@ object SearchCursor:
     def canonical(value: Any): String = value match
       case None => ""
       case Some(present) => canonical(present)
-      case param: QueryParam => s"${param.paramType}:${param.negate}:${param.values.map(_.toString).toList.sorted.mkString(",")}"
+      case Query.IN(values) => canonical(values)
       case pairs: Map[?, ?] => pairs.toList.map((key, value) => s"$key=${canonical(value)}").sorted.mkString(";")
       case values: Iterable[?] => values.map(canonical).toList.sorted.mkString(",")
       case other => other.toString

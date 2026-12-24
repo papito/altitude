@@ -49,7 +49,7 @@ import altitude.core.util.*
       cursor: Option[SearchCursor] = None,
       text: Option[String] = None,
       params: Map[String, Any] = Map(FieldConst.Asset.IS_RECYCLED -> false),
-      metadataFilters: Map[String, Any] = Map(),
+      metadataFilters: Map[String, SearchQuery.MetadataValue] = Map(),
       folderIds: Set[String] = Set(),
       personIds: Set[String] = Set(),
       albumIds: Set[String] = Set(),

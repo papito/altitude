@@ -321,7 +321,7 @@ object decorators:
         existingRepositoryOnly(req)(endpoint)
       else
         // The answer does not say why; the log does, never with the signature. An expired link is routine, so DEBUG; a mismatch
-        // otherwise is a tampered or forged link or a retired key, so WARN, as an invalid login token is
+        // otherwise is a tampered or forged link or a retired key, so WARN, as a refused session token is
         if exp.toLongOption.exists(_ <= now.getEpochSecond) then
           logger.debug(s"Signed URL for [$requested] refused: expired at [$exp]")
         else logger.warn(s"Signed URL for [$requested] refused: the signature does not match")

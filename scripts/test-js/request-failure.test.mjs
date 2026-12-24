@@ -15,7 +15,7 @@ const { Const } = await import(`${js}constants.js`)
 const { reportFailure, reportUnaskedReadFailure } = await import(
     `${js}common/request-failure.js`
 )
-const { getHttpErrorMessage } = await import(`${js}http/client.js`)
+const { getHttpErrorMessage, HttpError } = await import(`${js}http/client.js`)
 
 /** What the snackbar was told, as [type, message] */
 let told
@@ -82,33 +82,23 @@ test("Failures without a user-facing message show a plain one and log details", 
     }
 })
 
-test("Failed axios calls show a plain message and log details", (t) => {
+test("Failed calls of the HTTP client show a plain message and log details", (t) => {
     const logged = t.mock.method(console, "error", () => {})
     const url = "/api/asset/r/2321fb8c/move"
     const failures = {
-        "a 500": Object.assign(
-            new Error("Request failed with status code 500"),
-            {
-                isAxiosError: true,
-                config: { url },
-                response: {
-                    status: 500,
-                    statusText: "Internal Server Error",
-                    data: "Error 500: Internal Server Error",
-                },
+        "a 500": new HttpError("Request failed with status 500", {
+            config: { url },
+            response: {
+                status: 500,
+                data: "Error 500: Internal Server Error",
             },
-        ),
-        "a timeout": Object.assign(new Error("timeout of 60000ms exceeded"), {
-            isAxiosError: true,
-            code: "ECONNABORTED",
-            config: { url },
-            request: {},
         }),
-        "a lost connection": Object.assign(new Error("Network Error"), {
-            isAxiosError: true,
-            code: "ERR_NETWORK",
+        "a timeout": new HttpError("No answer within 60000 ms", {
             config: { url },
-            request: {},
+            isTimeout: true,
+        }),
+        "a lost connection": new HttpError("Connection failed", {
+            config: { url },
         }),
         "a script error": new TypeError(
             "Cannot read properties of undefined (reading 'id')",
@@ -142,7 +132,6 @@ test("The server's user-facing rejection message is shown as is", (t) => {
     const reason = "The destination folder is in the Trash"
     assert.equal(
         getHttpErrorMessage({
-            isAxiosError: true,
             response: { status: 400, data: { error: reason } },
         }),
         reason,
