@@ -46,6 +46,7 @@ import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
 import altitude.core.unit.NaturalOrderTests
 import altitude.core.unit.NetPoolTests
+import altitude.core.unit.PasswordHashTests
 import altitude.core.unit.PathRulesTests
 import altitude.core.unit.PermissionsTests
 import altitude.core.unit.PersonModelTests
@@ -129,6 +130,7 @@ abstract class AllUnitTestSuites
     new SystemLibrariesTests,
     new LogSettingsTests,
     new Sha256Tests,
+    new PasswordHashTests,
     new ModelDownloaderTests,
     new NetPoolTests,
     new ImportParallelismTests,
