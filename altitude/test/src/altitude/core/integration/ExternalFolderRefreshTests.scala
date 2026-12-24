@@ -186,7 +186,7 @@ import altitude.core.util.Sha256
       state.renderedVersion shouldBe Some(state.editVersion)
     }
 
-  test("Refreshing after a metadata-only rewrite preserves the asset, Faces and Library metadata", Focused) {
+  test("Refreshing after a metadata-only rewrite preserves the asset, Faces and Library metadata") {
 
     /**
      * Setup:
@@ -287,7 +287,7 @@ import altitude.core.util.Sha256
     LoggedLine.during(refreshed(dir, archive)).filter(_.message.contains("efresh")) shouldBe empty
   }
 
-  test("Refreshing a different picture rebuilds imported attributes and reassigns Faces", Focused) {
+  test("Refreshing a different picture rebuilds imported attributes and reassigns Faces") {
 
     /**
      * Setup:
@@ -362,7 +362,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Person still present in a changed picture keeps their identity after Face detection", Focused) {
+  test("A Person still present in a changed picture keeps their identity after Face detection") {
 
     /**
      * Setup:
@@ -404,7 +404,7 @@ import altitude.core.util.Sha256
     jpeg.take(2) ++ Array(0xff, 0xe1, length >> 8, length & 0xff).map(_.toByte) ++ segment ++ jpeg.drop(2)
   }
 
-  test("Changing orientation in metadata triggers a refresh with Faces at their new positions", Focused) {
+  test("Changing orientation in metadata triggers a refresh with Faces at their new positions") {
 
     /**
      * Setup:
@@ -442,7 +442,7 @@ import altitude.core.util.Sha256
     preview(asset) should not be shown
   }
 
-  test("Refreshing a rewritten Video runs Face detection again", Focused) {
+  test("Refreshing a rewritten Video runs Face detection again") {
 
     /**
      * Setup:
@@ -503,7 +503,7 @@ import altitude.core.util.Sha256
     now(other).originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 11, 8, 9, 10))
   }
 
-  test("Refreshing preserves the saved Edit and recalculates its size for the new image", Focused) {
+  test("Refreshing preserves the saved Edit and recalculates its size for the new image") {
 
     /**
      * Setup:
@@ -662,7 +662,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An interrupted refresh preserves the asset and allows a later scan to read the current file", Focused) {
+  test("An interrupted refresh preserves the asset and allows a later scan to read the current file") {
 
     /**
      * Setup:
@@ -739,7 +739,7 @@ import altitude.core.util.Sha256
     testContext.storedImages(asset.persistedId) shouldBe Set(former)
   }
 
-  test("A failure on the last refresh write rolls back the entire refresh", Focused) {
+  test("A failure on the last refresh write rolls back the entire refresh") {
 
     /**
      * Setup:
@@ -965,7 +965,7 @@ import altitude.core.util.Sha256
     now(tagged).checksum shouldBe Sha256.hex(dir.resolve("tagged.png"))
   }
 
-  test("A bulk metadata rewrite refreshes automatically, while replacing the pictures triggers a hold", Focused) {
+  test("A bulk metadata rewrite refreshes automatically, while replacing the pictures triggers a hold") {
 
     /**
      * Setup:
@@ -1058,7 +1058,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("An Edit renders only after the asset has been refreshed to match its current original", Focused) {
+  test("An Edit renders only after the asset has been refreshed to match its current original") {
 
     /**
      * Setup:
@@ -1114,7 +1114,7 @@ import altitude.core.util.Sha256
     } finally renders.debounce = EditRenderService.DEBOUNCE
   }
 
-  test("Rendering waits for an unavailable original while the asset retains the last rendered result", Focused) {
+  test("Rendering waits for an unavailable original while the asset retains the last rendered result") {
 
     /**
      * Setup:
@@ -1181,7 +1181,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A line break in a file name cannot start a new log line", Focused) {
+  test("A line break in a file name cannot start a new log line") {
 
     /**
      * Setup:
@@ -1296,7 +1296,7 @@ import altitude.core.util.Sha256
     names.map(memory(archive)) shouldBe List((State.Indexed, 0), (State.Changed, C.MAX_ATTEMPTS), (State.Changed, 0))
   }
 
-  test("Pausing an External folder prevents refreshes from starting or committing", Focused) {
+  test("Pausing an External folder prevents refreshes from starting or committing") {
 
     /**
      * Setup:
@@ -1329,7 +1329,7 @@ import altitude.core.util.Sha256
     now(asset).checksum shouldBe Sha256.hex(smilingMan)
   }
 
-  test("Editing the path cancels a refresh from the old directory and uses the file at the new path", Focused) {
+  test("Editing the path cancels a refresh from the old directory and uses the file at the new path") {
 
     /**
      * Setup:
@@ -1362,7 +1362,7 @@ import altitude.core.util.Sha256
     stored(archive).isPathUnproven shouldBe false
   }
 
-  test("Deleting an External folder cancels an in-progress refresh and leaves no stored asset files", Focused) {
+  test("Deleting an External folder cancels an in-progress refresh and leaves no stored asset files") {
 
     /**
      * Setup:
@@ -1397,7 +1397,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("Refresh serializes with Edit saves, Face corrections, recycling and External folder removal", Focused) {
+  test("Refresh serializes with Edit saves, Face corrections, recycling and External folder removal") {
 
     /**
      * Setup:

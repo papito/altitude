@@ -16,7 +16,7 @@ import altitude.core.service.VideoService
 
   private val service = VideoService(() => TestSettings.library())
 
-  test("The video probe reports duration, encoded dimensions, frame rate, and the absence of audio", Focused) {
+  test("The video probe reports duration, encoded dimensions, frame rate, and the absence of audio") {
 
     /**
      * Setup:
@@ -63,7 +63,7 @@ import altitude.core.service.VideoService
     service.sampleTimes(2 * 60 * 60 * 1000) should have size 120
   }
 
-  test("Sampled frames decode in order and carry their decoded Frame times", Focused) {
+  test("Sampled frames decode in order and carry their decoded Frame times") {
 
     /**
      * Setup:
@@ -90,7 +90,7 @@ import altitude.core.service.VideoService
     times shouldEqual times.sorted
   }
 
-  test("Multiple decoding passes seek back within one open video", Focused) {
+  test("Multiple decoding passes seek back within one open video") {
 
     /**
      * Setup:
@@ -114,7 +114,7 @@ import altitude.core.service.VideoService
     times.zip(Seq(2000L, 0L, 1000L)).foreach { case (actual, requested) => actual shouldBe requested +- 150 }
   }
 
-  test("A Frame time past the end of the video returns no frame", Focused) {
+  test("A Frame time past the end of the video returns no frame") {
 
     /**
      * Setup:
@@ -155,7 +155,7 @@ import altitude.core.service.VideoService
     }
   }
 
-  test("The Preview uses the first Sampled frame after the black opening", Focused) {
+  test("The Preview uses the first Sampled frame after the black opening") {
 
     /**
      * Setup:

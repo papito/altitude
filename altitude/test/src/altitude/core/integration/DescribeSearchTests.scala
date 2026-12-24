@@ -246,7 +246,7 @@ object DescribeSearchTests {
       sort: Option[SearchSort] = None): List[SearchResult] =
     continued(cursor => describe(description, filters, cursor, pageSize, sort = sort))(_.nextCursor)
 
-  test("Describe search ranks still images by how closely they match the description", Focused) {
+  test("Describe search ranks still images by how closely they match the description") {
 
     /**
      * Setup:
@@ -309,7 +309,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("Each row uses the cosine distance between the image and description embeddings", Focused) {
+  test("Each row uses the cosine distance between the image and description embeddings") {
 
     /**
      * Setup:
@@ -339,7 +339,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("Describe search skips Trash and includes triaged assets only on request", Focused) {
+  test("Describe search skips Trash and includes triaged assets only on request") {
 
     /**
      * Setup:
@@ -421,7 +421,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("Describe search excludes assets from other Libraries, Videos and images without a Scene embedding", Focused) {
+  test("Describe search excludes assets from other Libraries, Videos and images without a Scene embedding") {
 
     /**
      * Setup:
@@ -458,7 +458,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("The Describe match threshold leaves out an image the model finds less likely to match", Focused) {
+  test("The Describe match threshold leaves out an image the model finds less likely to match") {
 
     /**
      * Setup:
@@ -779,7 +779,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("Describe search pagination preserves rank without gaps or duplicates", Focused) {
+  test("Describe search pagination preserves rank without gaps or duplicates") {
 
     /**
      * Setup:
@@ -866,7 +866,7 @@ object DescribeSearchTests {
     } finally embedder.turnOn()
   }
 
-  test("Describe search applies each Search filter alone and in combination while preserving rank", Focused) {
+  test("Describe search applies each Search filter alone and in combination while preserving rank") {
 
     /**
      * Setup:
@@ -986,9 +986,7 @@ object DescribeSearchTests {
     }
   }
 
-  test(
-    "Filtered Describe search excludes recycled assets, other Libraries' assets, Videos and images without embeddings",
-    Focused) {
+  test("Filtered Describe search excludes recycled assets, other Libraries' assets, Videos and images without embeddings") {
 
     /**
      * Setup:
@@ -1231,7 +1229,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("Filtered PostgreSQL Describe search ranks small result sets exactly and uses the vector index for large sets", Focused) {
+  test("Filtered PostgreSQL Describe search ranks small result sets exactly and uses the vector index for large sets") {
 
     /**
      * Setup:

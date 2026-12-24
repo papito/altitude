@@ -929,7 +929,7 @@ import altitude.core.util.Util
     } finally if (isLocked) for (one <- Using.resource(Files.list(tempRoot))(_.iterator.asScala.toList)) setWritable(one, true)
   }
 
-  test("An External folder leaves the directory's files untouched throughout its lifecycle", Focused) {
+  test("An External folder leaves the directory's files untouched throughout its lifecycle") {
 
     /**
      * Setup:
@@ -952,7 +952,7 @@ import altitude.core.util.Util
     throughItsLife(isLocked = false)
   }
 
-  test("An External folder works throughout its lifecycle on a read-only directory", Focused) {
+  test("An External folder works throughout its lifecycle on a read-only directory") {
 
     /**
      * Setup:

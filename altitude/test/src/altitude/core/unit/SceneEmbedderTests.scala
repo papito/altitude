@@ -137,7 +137,7 @@ import altitude.core.util.OnnxSceneEmbedder
 
   private def sha256(bytes: Array[Byte]): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
-  test("Each Scene model returns a repeatable unit embedding with the expected dimensions", Focused) {
+  test("Each Scene model returns a repeatable unit embedding with the expected dimensions") {
 
     /**
      * Setup:
@@ -276,7 +276,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(landscape, portrait, small, strip).foreach(_.release())
   }
 
-  test("A shifted, brightened copy of a photo is closer to it than a flipped copy, a heavy crop, or another photo", Focused) {
+  test("A shifted, brightened copy of a photo is closer to it than a flipped copy, a heavy crop, or another photo") {
 
     /**
      * Setup:
@@ -312,7 +312,7 @@ import altitude.core.util.OnnxSceneEmbedder
     finally List(image, shifted, flipped, crop, other).foreach(_.release())
   }
 
-  test("Grayscale, BGRA, and BGR versions of the same image produce equivalent embeddings", Focused) {
+  test("Grayscale, BGRA, and BGR versions of the same image produce equivalent embeddings") {
 
     /**
      * Setup:

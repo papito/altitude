@@ -346,7 +346,7 @@ import altitude.core.util.SequenceRule
     }
   }
 
-  test("The undated read returns only the matches and counts the rows it scanned", Focused) {
+  test("The undated read returns only the matches and counts the rows it scanned") {
 
     /**
      * Setup:
@@ -400,7 +400,7 @@ import altitude.core.util.SequenceRule
     read(limit = 100).scanned shouldBe 3
   }
 
-  test("A dated candidate lookup matches the frame's size and camera and counts the rows scanned", Focused) {
+  test("A dated candidate lookup matches the frame's size and camera and counts the rows scanned") {
 
     /**
      * Setup:
@@ -446,7 +446,7 @@ import altitude.core.util.SequenceRule
     read(stored(noCamera), _ => true).scanned shouldBe 1
   }
 
-  test("Undated frames of the same scene share a Sequence, and dated frames stay separate", Focused) {
+  test("Undated frames of the same scene share a Sequence, and dated frames stay separate") {
 
     /**
      * Setup:
@@ -588,7 +588,7 @@ import altitude.core.util.SequenceRule
     List(later1, later2, earlier1, earlier2, bridge).map(stored(_).sequenceId).distinct shouldBe List(Some(earlierSequence))
   }
 
-  test("Frames do not pair across different cameras, sizes, distant times or dissimilar images", Focused) {
+  test("Frames do not pair across different cameras, sizes, distant times or dissimilar images") {
 
     /**
      * Setup:
@@ -726,7 +726,7 @@ import altitude.core.util.SequenceRule
     stored(completed).ownerUserId shouldBe otherAccount.persistedId
   }
 
-  test("Apple export names a second apart form a Sequence separate from a frame with EXIF and a camera model", Focused) {
+  test("Apple export names a second apart form a Sequence separate from a frame with EXIF and a camera model") {
 
     /**
      * Setup:

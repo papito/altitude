@@ -403,7 +403,7 @@ import altitude.core.util.Query
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(faces(2).persistedId)
   }
 
-  test("Purging assets deletes face data only for the purged assets", Focused) {
+  test("Purging assets deletes face data only for the purged assets") {
 
     /**
      * Setup:
@@ -485,7 +485,7 @@ import altitude.core.util.Query
     (kept.isRecycled, kept.originalOwner.name) shouldBe (true, renamed.name)
   }
 
-  test("Purging the Trash leaves assets outside the Trash alone", Focused) {
+  test("Purging the Trash leaves assets outside the Trash alone") {
 
     /**
      * Setup:

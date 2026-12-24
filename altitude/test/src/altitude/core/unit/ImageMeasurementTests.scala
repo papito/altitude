@@ -109,7 +109,7 @@ import altitude.core.util.ImageMeasurement
         }
     }
 
-  test("A sharp photo measures sharper and scores higher than its blurred copies", Focused) {
+  test("A sharp photo measures sharper and scores higher than its blurred copies") {
 
     /**
      * Setup:
@@ -193,7 +193,7 @@ import altitude.core.util.ImageMeasurement
     all(List(white, black, gray).map(_.score)) shouldBe 0
   }
 
-  test("Grayscale, BGR, and BGRA versions measure alike and unsupported channel counts are rejected", Focused) {
+  test("Grayscale, BGR, and BGRA versions measure alike and unsupported channel counts are rejected") {
 
     /**
      * Setup:
@@ -254,7 +254,7 @@ import altitude.core.util.ImageMeasurement
     binsHolding(white).map(_._2) shouldBe List.fill(4)(List(Histogram.BINS - 1))
   }
 
-  test("The Histogram counts each pixel once per channel across image formats and resolutions", Focused) {
+  test("The Histogram counts each pixel once per channel across image formats and resolutions") {
 
     /**
      * Setup:
@@ -289,7 +289,7 @@ import altitude.core.util.ImageMeasurement
     List(bgr, gray, bgra, large).foreach(_.release())
   }
 
-  test("A well-exposed photo scores higher than overexposed or underexposed copies", Focused) {
+  test("A well-exposed photo scores higher than overexposed or underexposed copies") {
 
     /**
      * Setup:
@@ -314,7 +314,7 @@ import altitude.core.util.ImageMeasurement
     List(image, blown, crushed).foreach(_.release())
   }
 
-  test("Image sharpness measures the entire frame regardless of its Faces", Focused) {
+  test("Image sharpness measures the entire frame regardless of its Faces") {
 
     /**
      * Setup:
@@ -339,7 +339,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Faces large enough to measure determine Image quality", Focused) {
+  test("Faces large enough to measure determine Image quality") {
 
     /**
      * Setup:
@@ -361,7 +361,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("Each Face large enough to measure has its own sharpness", Focused) {
+  test("Each Face large enough to measure has its own sharpness") {
 
     /**
      * Setup:
@@ -384,7 +384,7 @@ import altitude.core.util.ImageMeasurement
     }
   }
 
-  test("A face's box is clamped to the image", Focused) {
+  test("A face's box is clamped to the image") {
 
     /**
      * Setup:
@@ -424,7 +424,7 @@ import altitude.core.util.ImageMeasurement
     ImageMeasurement.score(0, ImageMeasurement.TARGET_LUMINANCE, 0, 0) shouldBe 0
   }
 
-  test("Perceptual hashes stay close after a shift and brightening and differ for another photo", Focused) {
+  test("Perceptual hashes stay close after a shift and brightening and differ for another photo") {
 
     /**
      * Setup:
@@ -457,7 +457,7 @@ import altitude.core.util.ImageMeasurement
     List(image, shifted, shift, half, other).foreach(_.release())
   }
 
-  test("Resized copies of a photo have comparable sharpness", Focused) {
+  test("Resized copies of a photo have comparable sharpness") {
 
     /**
      * Setup:

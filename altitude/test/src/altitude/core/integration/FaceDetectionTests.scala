@@ -17,7 +17,7 @@ import altitude.core.util.ImageUtil.matFromBytes
 
 @DoNotDiscover class FaceDetectionTests(override val testApp: Altitude) extends IntegrationTestCore {
 
-  test("The detector finds one Face in the first fixture image", Focused) {
+  test("The detector finds one Face in the first fixture image") {
 
     /**
      * Setup:
@@ -31,7 +31,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     detectedIn("people/woman-at-desk.jpg") should be(1)
   }
 
-  test("The detector finds a Face in a small image cropped close to it", Focused) {
+  test("The detector finds a Face in a small image cropped close to it") {
 
     /**
      * Setup:
@@ -52,7 +52,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     }
   }
 
-  test("The detector finds a Face in a large portrait", Focused) {
+  test("The detector finds a Face in a large portrait") {
 
     /**
      * Setup:
@@ -73,7 +73,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     }
   }
 
-  test("A blurred copy of a portrait has a lower embedding norm than the sharp one", Focused) {
+  test("A blurred copy of a portrait has a lower embedding norm than the sharp one") {
 
     /**
      * Setup:
@@ -89,7 +89,7 @@ import altitude.core.util.ImageUtil.matFromBytes
       TestVideos.personFrame("woman-in-park.jpg", TestVideos.FRAME_BLUR))
   }
 
-  test("A sharp portrait is enrolled", Focused) {
+  test("A sharp portrait is enrolled") {
 
     /**
      * Setup:
@@ -106,7 +106,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     face.isEnrolled should be(true)
   }
 
-  test("A blurred face is kept as match-only", Focused) {
+  test("A blurred face is kept as match-only") {
 
     /**
      * Setup:
@@ -125,7 +125,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     faces.head._1.isEnrolled should be(false)
   }
 
-  test("A heavily blurred Face is detected and discarded", Focused) {
+  test("A heavily blurred Face is detected and discarded") {
 
     /**
      * Setup:
@@ -143,7 +143,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     testApp.service.faceDetection.extractFaces(bytes) shouldBe empty
   }
 
-  test("Embeddings computed concurrently match the ones computed one at a time", Slow, Focused) {
+  test("Embeddings computed concurrently match the ones computed one at a time", Slow) {
 
     /**
      * Setup:

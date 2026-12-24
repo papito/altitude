@@ -100,7 +100,7 @@ import altitude.core.util.SearchQuery
     Files.readAllBytes(stored) should equal(importAsset.bytes)
   }
 
-  test("Importing a Video stores its duration, display dimensions and Preview", Focused) {
+  test("Importing a Video stores its duration, display dimensions and Preview") {
 
     /**
      * Setup:
@@ -188,7 +188,7 @@ import altitude.core.util.SearchQuery
     val dir = testApp.service.staging.dir
     if Files.exists(dir) then Files.list(dir).toList.asScala.toList else Nil
 
-  test("Importing an image stores its extracted metadata", Focused) {
+  test("Importing an image stores its extracted metadata") {
 
     /**
      * Setup:
@@ -359,7 +359,7 @@ import altitude.core.util.SearchQuery
     } shouldBe empty
   }
 
-  test("Importing a still image stores its Image quality and perceptual hash, while Videos have neither", Focused) {
+  test("Importing a still image stores its Image quality and perceptual hash, while Videos have neither") {
 
     /**
      * Setup:
@@ -391,7 +391,7 @@ import altitude.core.util.SearchQuery
     storedVideo.perceptualHash shouldBe None
   }
 
-  test("Only a dedicated Histogram query reads the stored Histogram, and Videos have none", Focused) {
+  test("Only a dedicated Histogram query reads the stored Histogram, and Videos have none") {
 
     /**
      * Setup:
@@ -526,7 +526,7 @@ import altitude.core.util.SearchQuery
     rawEmbeddingColumns(frameAsset.persistedId) shouldBe (dinov2Column, siglip2Column)
   }
 
-  test("A Video completes with no Scene embeddings", Focused) {
+  test("A Video completes with no Scene embeddings") {
 
     /**
      * Setup:
@@ -546,7 +546,7 @@ import altitude.core.util.SearchQuery
     }
   }
 
-  test("Face sharpness is measured per Face, and image sharpness covers the whole frame", Focused) {
+  test("Face sharpness is measured per Face, and image sharpness covers the whole frame") {
 
     /**
      * Setup:
@@ -596,7 +596,7 @@ import altitude.core.util.SearchQuery
     an[IOException] should be thrownBy testApp.service.asset.measureImage(unreadable)
   }
 
-  test("Comparing a file with an asset's picture fails when the store cannot read the asset's Preview", Focused) {
+  test("Comparing a file with an asset's picture fails when the store cannot read the asset's Preview") {
 
     /**
      * Setup:

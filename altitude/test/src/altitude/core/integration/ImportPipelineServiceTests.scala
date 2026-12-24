@@ -725,7 +725,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("The pipeline skips a Video with no decodable frame and continues importing", Focused) {
+  test("The pipeline skips a Video with no decodable frame and continues importing") {
 
     /**
      * Setup:
@@ -796,7 +796,7 @@ import altitude.core.util.Query
     persisted.extractedMetadata.getFieldValues("GPS").get("GPS Latitude Ref") shouldBe Some("N")
   }
 
-  test("A dropped import leaves no asset row, Face, file or newly created Person", Focused) {
+  test("A dropped import leaves no asset row, Face, file or newly created Person") {
 
     /**
      * Setup:
@@ -827,7 +827,7 @@ import altitude.core.util.Query
     rowCount("search_document") shouldBe 0
   }
 
-  test("A dropped import removes the Face it added to an existing Person, including a Hidden person", Focused) {
+  test("A dropped import removes the Face it added to an existing Person, including a Hidden person") {
 
     /**
      * Setup:
@@ -884,7 +884,7 @@ import altitude.core.util.Query
     testApp.service.asset.getById(asset.persistedId).isPipelineProcessed shouldBe true
   }
 
-  test("A dropped duplicate leaves the existing asset untouched", Focused) {
+  test("A dropped duplicate leaves the existing asset untouched") {
 
     /**
      * Setup:
@@ -909,10 +909,7 @@ import altitude.core.util.Query
     testContext.faceFiles should contain theSameElementsAs filesOfOriginal
   }
 
-  test(
-    "Concurrently importing more photos of one Person than there are import threads still creates only one Person",
-    Slow,
-    Focused) {
+  test("Concurrently importing more photos of one Person than there are import threads still creates only one Person", Slow) {
 
     /**
      * Setup:
@@ -1014,7 +1011,7 @@ import altitude.core.util.Query
     (preview.cols, preview.rows, preview.channels) shouldBe (box, box, 3)
   }
 
-  test("Importing an animated GIF stores its duration and Preview and skips Face detection", Focused) {
+  test("Importing an animated GIF stores its duration and Preview and skips Face detection") {
 
     /**
      * Setup:

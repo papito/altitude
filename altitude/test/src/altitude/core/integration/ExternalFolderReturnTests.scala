@@ -143,7 +143,7 @@ import altitude.core.util.Sha256
       "preview" -> Sha256.hex(assets.getPreview(assetId).data)
     )
 
-  test("A Recoverable asset matches by content or by name and picture within its own External folder", Focused) {
+  test("A Recoverable asset matches by content or by name and picture within its own External folder") {
 
     /**
      * Setup:
@@ -461,7 +461,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Video returned by content keeps its Face, and a return by name and picture reruns Face detection", Focused) {
+  test("A Video returned by content keeps its Face, and a return by name and picture reruns Face detection") {
 
     /**
      * Setup:
@@ -509,7 +509,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A scan goes on past a file that cannot be compared, as a stored Preview cannot be read", Focused) {
+  test("A scan goes on past a file that cannot be compared, as a stored Preview cannot be read") {
 
     /**
      * Setup:

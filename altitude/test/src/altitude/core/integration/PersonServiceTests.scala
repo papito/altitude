@@ -180,7 +180,7 @@ import altitude.core.util.Util
     updatedPerson.isMatched should be(true)
   }
 
-  test("Importing a photo with one Face makes it the new Person's cover", Focused) {
+  test("Importing a photo with one Face makes it the new Person's cover") {
 
     /**
      * Setup:
@@ -950,7 +950,7 @@ import altitude.core.util.Util
     withClue(plan)("person_0[23]".r.findFirstIn(plan).isDefined shouldBe true)
   }
 
-  test("Merging people with Faces on the same asset counts that asset once", Focused) {
+  test("Merging people with Faces on the same asset counts that asset once") {
 
     /**
      * Setup:
@@ -1229,7 +1229,7 @@ import altitude.core.util.Util
     facesOfPeopleMergedAway shouldBe Nil
   }
 
-  test("The same Person can have multiple Faces on one image", Focused) {
+  test("The same Person can have multiple Faces on one image") {
 
     /**
      * Setup:
@@ -1569,7 +1569,7 @@ import altitude.core.util.Util
     withClue(plan)(plan should include("asset_triage_"))
   }
 
-  test("An asset's People list omits hidden people", Focused) {
+  test("An asset's People list omits hidden people") {
 
     /**
      * Setup:
@@ -1682,7 +1682,7 @@ import altitude.core.util.Util
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 1
   }
 
-  test("An asset's faces are read with their people", Focused) {
+  test("An asset's faces are read with their people") {
 
     /**
      * Setup:
