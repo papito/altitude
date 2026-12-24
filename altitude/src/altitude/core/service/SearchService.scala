@@ -96,7 +96,9 @@ class SearchService(val app: Altitude):
   def resolveText(expression: SearchExpression, probeLimit: Int = Const.Search.TEXT_PROBE_LIMIT): ResolvedSearchText =
     txManager.asReadOnly {
       val started = System.currentTimeMillis
-      val names = searchDao.searchNames(SearchSource.names)
+      val library = app.settings.library
+      val sources = SearchSource.names.filter(_.feature.forall(library.has))
+      val names = searchDao.searchNames(sources).withDefaultValue(Nil)
       // The readings of each name once, however many terms there are
       val variants = names.view.mapValues(_.map(name => name.id -> SearchWords.variants(name.name))).toMap
       val locationsByCategory = names(SearchSource.Location).groupMap(_.parentId)(_.id)

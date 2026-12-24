@@ -19,6 +19,7 @@ import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSearch
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireAnyOf
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
@@ -75,6 +76,7 @@ class BatchController extends BaseController:
         case Some(op: Confirmable) => op
         case _ => throw ValidationException(s"${Api.Field.OP} names no Batch op confirmed here")
       requireAnyOf(request, op.apiValue)(op.anyOf*)
+      requireFeatures(op.feature)
 
       htmlResponse(op match
         // The dialogs of these three take picked assets; a search is read for any other op, which refuses them
@@ -188,6 +190,7 @@ class BatchController extends BaseController:
    */
   private def submitted(op: BatchOp.Confirmed)(run: WholeSearch => BatchCounts)(using request: Request): Response[String] =
     answering {
+      requireFeatures(op.feature)
       batchOpResponse(run(BatchOpForm.wholeSearch(unscrubbedJson.get, op)))
     }
 

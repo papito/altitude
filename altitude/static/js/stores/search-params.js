@@ -95,8 +95,19 @@ export const ID_LISTS = ["personId", "locationId"]
 
 const PARAM_NAMES = Object.keys(DEFAULTS)
 
-/** URL values override stored preferences for this search. Seeding leaves those preferences intact. */
-export function seedSearchParams(search, { seesTriaged = false } = {}) {
+/** What names something of a Feature, which the server refuses while the Library has that Feature off */
+const FEATURE_PARAMS = {
+    [Const.features.albums]: ["albumId"],
+}
+
+/**
+ * URL values override stored preferences for this search. Seeding leaves those preferences intact. A link from before a
+ * Feature was turned off opens without what it named of it.
+ */
+export function seedSearchParams(
+    search,
+    { seesTriaged = false, hasFeature = () => true } = {},
+) {
     const urlParams = new URLSearchParams(search || "")
     const seeded = { ...DEFAULTS, layout: rememberedLayout() }
 
@@ -105,6 +116,12 @@ export function seedSearchParams(search, { seesTriaged = false } = {}) {
             seeded[name] = normalize(name, urlParams.get(name))
         }
     })
+
+    for (const [feature, names] of Object.entries(FEATURE_PARAMS)) {
+        if (!hasFeature(feature)) {
+            names.forEach((name) => (seeded[name] = DEFAULTS[name]))
+        }
+    }
 
     if (seesTriaged) {
         seeded.triaged ??= rememberedTriaged()
@@ -376,13 +393,10 @@ export function createSearchParamsStore() {
         shown: {},
 
         // Read the URL once on page load. Later it bookmarks the store.
-        seedFromLocation(
-            search = window.location.search,
-            { seesTriaged = false } = {},
-        ) {
-            const seeded = seedSearchParams(search, { seesTriaged })
+        seedFromLocation(search = window.location.search, options = {}) {
+            const seeded = seedSearchParams(search, options)
 
-            if (seesTriaged) {
+            if (options.seesTriaged) {
                 adoptTabTriaged(search, seeded)
             }
 

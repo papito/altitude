@@ -2,6 +2,7 @@ package altitude.core.util
 
 import altitude.core.Const
 import altitude.core.Urls
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 
 /**
@@ -57,6 +58,11 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
     case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation | ShiftDate | Export =>
       view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
+
+  /** The Feature that the op is of, without which a Library does not have it */
+  def feature: Option[Feature] = this match
+    case RemoveFromAlbum | AddToAlbum => Some(Feature.Albums)
+    case Move | Recycle | Restore | Purge | RemoveFromLocation | AddToLocation | Sort | ShiftDate | Export => None
 
   /** Whether the op leaves the External assets of what it acts on where they are, so that its dialog counts them apart */
   def leavesExternal: Boolean = this == Move || this == Recycle

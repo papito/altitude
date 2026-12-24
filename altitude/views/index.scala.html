@@ -1,13 +1,17 @@
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.models.AccountType
+@import altitude.core.models.Feature
 @import altitude.core.models.Stats
 @import altitude.core.models.Storage
 @import altitude.core.service.filestore.StorageState
 
 @* `current` is the nav entry of the view shown (a `Const.NavEntry` key), and `files` the state of the Library's files *@
 @(stats: Stats, current: String, files: StorageState)
+
+@features = @{ App.altitude.settings.library.features }
 
 @* An option of the Dock side menu: its glyph and its label, not a search trigger *@
 @dockOption(side: String, label: String) = {
@@ -31,9 +35,9 @@
     }
   </head>
 
-  @* The Permissions the account holds in this Library, whether it may recycle what this view shows, and whether it is an
-     Admin's, so the controls the scripts build or bind follow them as the templates' do *@
-  <body class="index" data-app-permissions="@{RequestContext.permissions.value.toList.mkString(" ")}"@if(RequestContext.recyclesIn(current)) { data-app-recycles}@if(RequestContext.getAccount.accountType == AccountType.Admin) { data-app-admin}>
+  @* The Permissions the account holds in this Library, the Features that the Library has on, whether the account may recycle
+     what this view shows, and whether it is an Admin's, so the controls the scripts build or bind follow them as the templates' do *@
+  <body class="index" data-app-permissions="@{RequestContext.permissions.value.toList.mkString(" ")}" data-app-features="@{Feature.values.filter(features.contains).map(_.apiValue).mkString(" ")}"@if(RequestContext.recyclesIn(current)) { data-app-recycles}@if(RequestContext.getAccount.accountType == AccountType.Admin) { data-app-admin}>
     <nav>
       @includes.html.nav(stats = stats, current = current)
     </nav>
@@ -65,7 +69,7 @@
               </a>
 
               @* Triage has no Albums tab *@
-              @if(current != Const.NavEntry.TRIAGE) {
+              @if(current != Const.NavEntry.TRIAGE && features.contains(Feature.Albums)) {
               <a id="albumsTab"
                  role="tab"
                  aria-selected="false"
@@ -160,6 +164,7 @@
           const searchParams = Alpine.store(Const.state.searchParams)
           searchParams.seedFromLocation(window.location.search, {
               seesTriaged: window.ctx.seesTriaged(),
+              hasFeature: window.ctx.hasFeature,
           })
 
           const view = searchParams.view

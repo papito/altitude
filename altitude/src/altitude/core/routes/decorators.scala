@@ -21,12 +21,14 @@ import scala.util.control.NonFatal
 
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.FeatureOffException
 import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.TokenClaims
@@ -247,8 +249,8 @@ object decorators:
   /**
    * Requires a login. Without one, the answer also clears a session cookie whose token will never be good again. A repository in
    * the path the account cannot see is answered as not found, as any foreign entity is, and the gate reads only the token, no
-   * database. The token's Permissions, grants and expiry go into `RequestContext`, and a rebuilt token becomes the answer's
-   * cookie.
+   * database. A route of a Feature that the Library has turned off is refused ([[refusedFeature]]). The token's Permissions,
+   * grants and expiry go into `RequestContext`, and a rebuilt token becomes the answer's cookie.
    */
   class requireLogin extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
@@ -274,7 +276,9 @@ object decorators:
           claims.permissionsIn(repo.persistedId) match
             case Some(permissions) =>
               RequestContext.permissions.value = permissions
-              endpoint
+              featuresOff(Feature.ofPath(req.exchange.getRequestPath)) match
+                case Some(off) => Result.Success(refusedFeature(off, json = isApiRequest(req)))
+                case None => endpoint
             case None =>
               logger.warn(s"User [${account.persistedId}] denied repository [${repo.persistedId}]: no access")
               handleNotFound(req)
@@ -439,6 +443,21 @@ object decorators:
   class requireLibraryCreator extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       allowedOnly(req, delegate, "requireLibraryCreator", Const.Msg.Err.FORBIDDEN_LIBRARY_CREATOR)(mayCreateLibraries)
+
+  /** The first of these Features that the context Library has turned off, if any */
+  def featuresOff(asked: Iterable[Feature]): Option[Feature] =
+    val library = App.altitude.settings.library
+    asked.find(!library.has(_))
+
+  /** [[featuresOff]] for a route whose Features depend on its request: throws for `BaseController.answering` to refuse it */
+  def requireFeatures(asked: Iterable[Feature]): Unit = featuresOff(asked).foreach(off => throw FeatureOffException(off))
+
+  /** A 409, whose words the page shows: a page opened before the Feature was turned off still offers it */
+  def refusedFeature(off: Feature, json: Boolean): Response[String] =
+    val why = Const.Msg.Err.FEATURE_OFF.format(off.label)
+    logger.debug(s"Refused a request for $off, which is off in Library [${RequestContext.getRepository.persistedId}]")
+    if json then Response(ujson.write(ujson.Obj("error" -> why)), 409, Seq("Content-Type" -> "application/json"))
+    else Response(why, 409, Seq("Content-Type" -> "text/plain"))
 
   /**
    * For the routes that take the view as a parameter, which no decorator reads: a Guest sees Browse alone, without the triaged

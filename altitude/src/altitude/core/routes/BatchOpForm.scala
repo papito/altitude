@@ -13,6 +13,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
 import altitude.core.models.PurgeBound
 import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.util.BatchOp
 import altitude.core.util.SearchQuery
 
@@ -107,6 +108,8 @@ object BatchOpForm:
       (name, ids) =>
         if ids.isDefined && SearchRequestParser.idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
     }
+
+    requireFeatures(SearchRequestParser.featuresOf(params))
 
     WholeSearch(
       exceptIds = textOf(form, Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),

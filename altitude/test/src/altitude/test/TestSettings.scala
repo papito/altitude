@@ -1,5 +1,6 @@
 package altitude.test
 
+import altitude.core.models.Feature
 import altitude.core.models.LibrarySettings
 import altitude.core.models.Settings
 
@@ -8,6 +9,7 @@ object TestSettings {
 
   /** The seed values of `all.sql`, which the table's default_value column carries */
   val seeds: Map[String, String] = Map(
+    Feature.Albums.setting -> "true",
     Settings.FACE_YUNET_CONFIDENCE_THRESHOLD -> "0.85",
     Settings.FACE_YUNET_NMS_THRESHOLD -> "0.3",
     Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "1280",

@@ -6,6 +6,11 @@ export const Const = {
     },
 
     // The Permissions scripts ask about (`context.holds`), by their server `Permission` names
+    // The Features of a Library (`models/Feature.apiValue`), as the body's `data-app-features` lists those that are on
+    features: {
+        albums: "albums",
+    },
+
     permission: {
         curateOwn: "CurateOwn",
         curateAll: "CurateAll",

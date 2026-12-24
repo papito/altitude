@@ -3,6 +3,7 @@ package altitude.core.routes
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.FieldConst
+import altitude.core.models.Feature
 import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.PeopleMatch
@@ -111,6 +112,10 @@ object SearchRequestParser:
     searchParameters.foldLeft[Either[String, Params]](Right(Params())) {
       case (read, (name, set)) => read.flatMap(search => valueOf(name).fold(Right(search))(set(search, _)))
     }
+
+  /** The Features that a search names something of. One that the Library has off is refused by each route, never widened */
+  def featuresOf(request: Params): Set[Feature] =
+    request.albumId.map(_ => Feature.Albums).toSet
 
   /** `layout` is the layout the search is shown in, handed in by a route that has one: a description refuses the map layout */
   def parse(request: Params, layout: Option[String] = None): Either[String, Scope] =

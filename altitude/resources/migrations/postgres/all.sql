@@ -112,6 +112,7 @@ CREATE TABLE setting (
 CREATE TRIGGER setting_updated_at BEFORE UPDATE ON setting FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 INSERT INTO setting (name, value, default_value) VALUES
+  ('feature.albums.enabled', 'true', 'true'),
   ('face.yunet.confidence_threshold', '0.85', '0.85'),
   ('face.yunet.nms_threshold', '0.3', '0.3'),
   ('face.detection.bounding_box_size', '1280', '1280'),

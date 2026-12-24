@@ -15,6 +15,7 @@ import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExportControllerTests
 import altitude.core.controller.ExternalFolderControllerTests
+import altitude.core.controller.FeatureControllerTests
 import altitude.core.controller.FolderActionControllerTests
 import altitude.core.controller.FolderControllerTests
 import altitude.core.controller.HealthControllerTests
@@ -43,6 +44,7 @@ import altitude.core.controller.WatchFolderControllerTests
 abstract class AllControllerTestSuites
   extends Suites(
     new HealthControllerTests(),
+    new FeatureControllerTests(),
     new ErrorAnswerControllerTests(),
     new IndexControllerTests(),
     new LibraryActionControllerTests(),

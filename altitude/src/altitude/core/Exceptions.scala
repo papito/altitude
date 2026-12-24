@@ -6,6 +6,7 @@ import scala.collection.mutable
 
 import altitude.core.models.Asset
 import altitude.core.models.EditState
+import altitude.core.models.Feature
 import altitude.core.util.Util
 
 case class ValidationException(message: String = "") extends Exception:
@@ -53,6 +54,9 @@ case class AlreadyInitializedException() extends Exception(Const.Msg.Err.ALREADY
 case class QueryTimeoutException(msg: String) extends Exception(msg)
 
 /** A grouped-search continuation cursor that is malformed or belongs to a different search */
+/** A request for something of a Feature that the context Library has turned off */
+class FeatureOffException(feature: Feature) extends IllegalOperationException(Const.Msg.Err.FEATURE_OFF.format(feature.label))
+
 case class SearchCursorException(msg: String) extends IllegalArgumentException(msg)
 
 case class MetadataExtractorException(asset: Asset, ex: Throwable) extends Exception(ex)

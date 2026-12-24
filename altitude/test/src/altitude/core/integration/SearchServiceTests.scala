@@ -2508,6 +2508,31 @@ import altitude.core.util.*
     found("winter") shouldBe Set()
   }
 
+  test("Search text finds nothing by the names of a Feature that is off") {
+
+    /**
+     * Setup:
+     *
+     * One asset in a folder "Trips", with something of each Feature that has a name: an album "Best".
+     *
+     * Assertions:
+     *
+     * With a Feature off its names find nothing, and find the asset again once it is on. The folder's name finds it throughout.
+     */
+    val asset = importAsset("one.jpg", Some(testApp.service.folder.add("Trips"))).persistedId
+    testApp.service.album.addAssets(testApp.service.album.add("Best").persistedId, Set(asset))
+
+    val namesOf: Map[Feature, Seq[String]] = Map(Feature.Albums -> Seq("best"))
+    for ((feature, names) <- namesOf; name <- names) {
+      found(name) shouldBe Set(asset)
+      withoutFeature(feature) {
+        found(name) shouldBe Set()
+        found("trips") shouldBe Set(asset)
+      }
+      found(name) shouldBe Set(asset)
+    }
+  }
+
   test("Phrases and multiword terms match within a single name") {
 
     /**

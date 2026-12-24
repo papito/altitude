@@ -1,0 +1,197 @@
+package altitude.core.controller
+
+import java.util.UUID
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Api
+import altitude.core.App
+import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.Urls
+import altitude.core.models.Feature
+import altitude.core.models.Permissions
+import altitude.core.models.Repository
+import altitude.core.util.BatchOp
+
+/** What the server refuses and the pages leave out of a Library with a Feature turned off, one Feature at a time */
+@DoNotDiscover class FeatureControllerTests extends ControllerTestCore {
+
+  /**
+   * What there is of a Feature beyond its own routes: the search parameters that name something of it, its Batch ops, and what
+   * the pages show of it over a Library that has some ([[pagesOf]])
+   */
+  private case class Traces(searches: Seq[(String, String)], batchOps: Seq[BatchOp], shown: Seq[String])
+
+  private def tracesOf(feature: Feature): Traces = feature match {
+    case Feature.Albums =>
+      Traces(
+        searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
+        batchOps = Seq(BatchOp.AddToAlbum, BatchOp.RemoveFromAlbum),
+        shown = Seq(
+          """id="albumsTab"""",
+          "batchAddToAlbumRequested",
+          "batchAssetsRemovedFromAlbum",
+          "<dt>Albums</dt>",
+          """data-app-features="albums""")
+      )
+  }
+
+  private def randomId: String = UUID.randomUUID.toString
+
+  private def refusal(feature: Feature): String = Const.Msg.Err.FEATURE_OFF.format(feature.label)
+
+  /** Has the server, and the suite's instance, turn a Feature on or off in a Library */
+  private def turn(feature: Feature, library: Repository, isOn: Boolean): Unit =
+    RequestContext.repository.withValue(Some(library)) {
+      App.altitude.settings.saveOverrides(Map(feature.setting -> Some(isOn.toString)))
+      testApp.settings.load()
+    }
+
+  /** A request to a route, its parameters other than the Library filled with IDs of nothing */
+  private def requestTo(host: String, library: Repository, method: String, path: String): requests.Response = {
+    val filled = path.replace(":repoId", library.persistedId).replaceAll(":[A-Za-z]+", randomId)
+    requests.send(method)(
+      s"$host$filled",
+      headers = Map("Content-Type" -> "application/json"),
+      data = if (method == "get") "" else "{}",
+      cookies = testContext.cookies,
+      check = false)
+  }
+
+  test("A Feature that is off refuses each of its routes, in its Library alone") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries of one account, and a third that it has no access to. Each Feature in turn is off in the first and the third.
+     *
+     * Assertions:
+     *
+     * Every route the Feature owns answers 409 in the first Library, saying which Feature is off. In the second none does.
+     *
+     * Edge cases:
+     *
+     * In the Library the account has no access to, the answer is the 404 of a Library that does not exist.
+     */
+    val library = testContext.persistRepository()
+    val other = testContext.persistRepository()
+    val foreign = testContext.persistRepository()
+    login()
+    testContext.grant(testContext.user, other, Permissions.all)
+    login()
+
+    withServer(App) {
+      host =>
+        for (feature <- Feature.values) {
+          List(library, foreign).foreach(turn(feature, _, isOn = false))
+          val routes = for {
+            controller <- App.allRoutes
+            metadata <- controller.caskMetadata.value
+            if Feature.ofPath(metadata.endpoint.path.replace(":repoId", library.persistedId)).contains(feature)
+            method <- metadata.endpoint.methods
+          } yield (method, metadata.endpoint.path)
+          routes should not be empty
+
+          for ((method, path) <- routes) withClue(s"$method $path: ") {
+            val refused = requestTo(host, library, method, path)
+            refused.statusCode shouldBe 409
+            refused.text() should include(refusal(feature))
+            (requestTo(host, other, method, path).text() should not).include(refusal(feature))
+            requestTo(host, foreign, method, path).statusCode shouldBe 404
+          }
+          List(library, foreign).foreach(turn(feature, _, isOn = true))
+        }
+    }
+  }
+
+  test("A search and a Batch op that name something of a Feature that is off are refused, not widened") {
+
+    /**
+     * Setup:
+     *
+     * A Library with each Feature turned off in turn.
+     *
+     * Assertions:
+     *
+     * The results, the map and the advanced search panel answer 409 to a search that names something of the Feature, and so does
+     * the confirmation dialog of each of its Batch ops. With the Feature on, none says that it is off.
+     */
+    val library = testContext.persistRepository()
+    login()
+
+    withServer(App) {
+      host =>
+        val id = library.persistedId
+        def answers(feature: Feature): Seq[(String, requests.Response)] = {
+          val traces = tracesOf(feature)
+          val searched = for {
+            parameter <- traces.searches
+            path <- Seq(s"/htmx/search/r/$id", s"/api/map/r/$id/bounds", s"/htmx/search/r/$id/panel")
+          } yield s"$path $parameter" ->
+            requests.get(s"$host$path", params = Seq(parameter), cookies = testContext.cookies, check = false)
+          val confirmed = traces.batchOps.map {
+            op =>
+              val body = ujson.Obj(Api.Field.OP -> op.apiValue, Api.Field.Search.VIEW -> Const.Search.View.DEFAULT)
+              s"${op.apiValue}" -> postRows(s"$host/htmx/batch/r/$id/dialogs/confirm", ujson.write(body))
+          }
+          searched ++ confirmed
+        }
+
+        for (feature <- Feature.values) {
+          turn(feature, library, isOn = false)
+          for ((what, answer) <- answers(feature)) withClue(s"$what: ") {
+            answer.statusCode shouldBe 409
+            answer.text() should include(refusal(feature))
+          }
+          turn(feature, library, isOn = true)
+          for ((what, answer) <- answers(feature)) withClue(s"$what: ")((answer.text() should not).include(refusal(feature)))
+        }
+    }
+  }
+
+  test("The pages show nothing of a Feature that is off") {
+
+    /**
+     * Setup:
+     *
+     * A Library whose one asset is in an album, with each Feature turned off in turn.
+     *
+     * Assertions:
+     *
+     * With every Feature on, the main page, the results, the panels and the Detail panel hold each Feature's tab, controls and
+     * rows. With one off they hold none of its own, and still those of the others.
+     */
+    val library = testContext.persistRepository()
+    val asset = testContext.insertAsset()
+    val album = testApp.service.album.add("Best")
+    testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
+    login()
+
+    withServer(App) {
+      host =>
+        def pages(): String = Seq(
+          Urls.Page.library(library.persistedId),
+          s"/htmx/search/r/${library.persistedId}",
+          s"/htmx/search/r/${library.persistedId}/panel",
+          s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}"
+        ).map {
+          path =>
+            val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false)
+            withClue(s"$path: ")(answer.statusCode shouldBe 200)
+            answer.text()
+        }.mkString
+
+        val whole = pages()
+        for (feature <- Feature.values; trace <- tracesOf(feature).shown)
+          withClue(s"$feature on: ")(whole should include(trace))
+
+        for (feature <- Feature.values) {
+          turn(feature, library, isOn = false)
+          val without = pages()
+          for (trace <- tracesOf(feature).shown) withClue(s"$feature off: ")((without should not).include(trace))
+          turn(feature, library, isOn = true)
+        }
+    }
+  }
+}

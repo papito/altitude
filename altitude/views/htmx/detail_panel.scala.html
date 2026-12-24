@@ -1,8 +1,10 @@
 @import java.util.Locale
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.Permission
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
@@ -12,6 +14,8 @@
    detail stays open; a plain click on the Curation row opens Curation over it instead. The Curation row follows the Curate
    Permissions, as every way into Curation does. *@
 @(detail: DetailPanelData)
+
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
 @row(label: String)(value: Html) = {
 <div class="row"><dt>@label</dt><dd>@value</dd></div>
@@ -37,7 +41,7 @@
                     @for(source <- asset.originalCreatedAtSource) {<span class="source">from @{source.label}</span>}
                 } else {No date}
             }
-            @if(detail.albums.nonEmpty) {
+            @if(detail.albums.nonEmpty && has(Feature.Albums)) {
                 @row("Albums") {<ul class="links">@for(album <- detail.albums) {<li><a href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a></li>}</ul>}
             }
             @if(detail.locations.nonEmpty) {
