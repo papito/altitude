@@ -34,6 +34,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new LocationServiceTests(testApp),
     new FileStoreServiceTests(testApp),
     new StatsServiceTests(testApp),
+    new StatsBreakdownTests(testApp),
     new UserServiceTests(testApp),
     new ShortcutServiceTests(testApp),
     new AccountManagementTests(testApp),

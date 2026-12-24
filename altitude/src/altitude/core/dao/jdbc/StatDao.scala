@@ -11,6 +11,8 @@ import altitude.core.RequestContext
 import altitude.core.dao.sql.tables.StatRow
 import altitude.core.models.Stat
 import altitude.core.models.Stats
+import altitude.core.models.StatsBreakdown
+import altitude.core.models.Tally
 
 abstract class StatDao(override val config: Config) extends BaseDao[Stat] with altitude.core.dao.StatDao:
 
@@ -91,6 +93,30 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
     val wrong = counted.filter((dimension, value) => !stored.get(dimension).contains(value))
     wrong.foreach((dimension, value) => setStat(dimension, value))
     wrong.map((dimension, _) => dimension -> stored(dimension))
+
+  override def breakdown(): StatsBreakdown =
+    val sql = s"""
+      SELECT media_type, mime_type, external_folder_id IS NOT NULL AS is_external,
+             CAST(SUBSTR(CAST(${dayOf("original_created_at")} AS TEXT), 1, 4) AS INTEGER) AS year_taken,
+             COUNT(*) AS assets, SUM(size_bytes) AS bytes
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND is_pipeline_processed = TRUE
+         AND is_recycled = FALSE
+         AND is_purged = FALSE
+    GROUP BY media_type, mime_type, is_external, year_taken
+      """
+
+    StatsBreakdown(manyBySqlQuery(sql, List(repositoryId)).map {
+      rec =>
+        StatsBreakdown.Group(
+          mediaType = rec("media_type").asInstanceOf[String],
+          mimeType = rec("mime_type").asInstanceOf[String],
+          yearTaken = getLongField(rec("year_taken")).map(_.toInt),
+          isExternal = getBooleanField(rec("is_external")),
+          tally = Tally(getLongField(rec("assets")).get, getLongField(rec("bytes")).get)
+        )
+    })
 
   private def setStat(statName: String, value: Long): Unit =
     val sql = s"""

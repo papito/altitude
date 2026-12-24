@@ -9,6 +9,7 @@ import altitude.core.dao.StatDao
 import altitude.core.models.Asset
 import altitude.core.models.Stat
 import altitude.core.models.Stats
+import altitude.core.models.StatsBreakdown
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Query
 
@@ -31,6 +32,9 @@ class StatsService(val app: Altitude):
 
       Stats(wTotals)
     }
+
+  /** Counted from the assets at each call, unlike [[getStats]] */
+  def getBreakdown: StatsBreakdown = txManager.asReadOnly(dao.breakdown())
 
   /**
    * The one write of the stats: the non-zero deltas, applied in one transaction in dimension-name order. Every write takes the
