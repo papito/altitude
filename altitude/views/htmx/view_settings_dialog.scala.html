@@ -1,4 +1,6 @@
+@import altitude.core.App
 @import altitude.core.RequestContext
+@import altitude.core.models.Feature
 
 @* The ⚙ View panel's content. Each switch applies at once and there is no submit, so the panel is dismissed like any
    context menu. The left column shows or hides the grid's metadata classes the switches are named after. Its first,
@@ -31,7 +33,9 @@
     <div x-show="hasTodosOption()">@metadataSwitch("triageTodos", "Triage To-dos")</div>
     @metadataSwitch("fileName", "File Name")
     @metadataSwitch("folderPath", "Folder Path")
+    @if(App.altitude.settings.library.has(Feature.Locations)) {
     @metadataSwitch("location", "Location")
+    }
     @metadataSwitch("originalCreatedAt", "Date/Time Created")
     @metadataSwitch("importedAt", "Date/Time Imported")
     @metadataSwitch("dimensions", "Media Dimensions")

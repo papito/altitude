@@ -1,7 +1,9 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.SearchFilterNames
 @import altitude.core.routes.SearchRequestParser
 @import altitude.core.util.DateRange
@@ -105,8 +107,10 @@
             @for(person <- names.people) {@chosen("person", person.persistedId, person.name.getOrElse(""), lead = Some(includes.html.search_person_cover(person)))}
         }
 
+        @if(App.altitude.settings.library.has(Feature.Locations)) {
         @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, Urls.Search.locationOptions, "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
             @for(location <- names.locations) {@chosen("location", location.id, location.label)}
+        }
         }
 
         <div class="dates">

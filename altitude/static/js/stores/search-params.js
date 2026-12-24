@@ -98,6 +98,7 @@ const PARAM_NAMES = Object.keys(DEFAULTS)
 /** What names something of a Feature, which the server refuses while the Library has that Feature off */
 const FEATURE_PARAMS = {
     [Const.features.albums]: ["albumId"],
+    [Const.features.locations]: ["locationId"],
 }
 
 /**

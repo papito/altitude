@@ -2513,7 +2513,8 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * One asset in a folder "Trips", with something of each Feature that has a name: an album "Best".
+     * One asset in a folder "Trips", with something of each Feature that has a name: in the album "Best", and in the Location
+     * "Harbor" of the Category "Portugal".
      *
      * Assertions:
      *
@@ -2522,7 +2523,12 @@ import altitude.core.util.*
     val asset = importAsset("one.jpg", Some(testApp.service.folder.add("Trips"))).persistedId
     testApp.service.album.addAssets(testApp.service.album.add("Best").persistedId, Set(asset))
 
-    val namesOf: Map[Feature, Seq[String]] = Map(Feature.Albums -> Seq("best"))
+    val portugal = testApp.service.location.addCategory("Portugal")
+    val harbor = testApp.service.location.addLocation("Harbor", 1, 2, Some(portugal.persistedId))
+    testApp.service.location.addAssets(harbor.persistedId, Set(asset))
+
+    val namesOf: Map[Feature, Seq[String]] =
+      Map(Feature.Albums -> Seq("best"), Feature.Locations -> Seq("harbor", "portugal"))
     for ((feature, names) <- namesOf; name <- names) {
       found(name) shouldBe Set(asset)
       withoutFeature(feature) {

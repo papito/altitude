@@ -62,7 +62,8 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
   /** The Feature that the op is of, without which a Library does not have it */
   def feature: Option[Feature] = this match
     case RemoveFromAlbum | AddToAlbum => Some(Feature.Albums)
-    case Move | Recycle | Restore | Purge | RemoveFromLocation | AddToLocation | Sort | ShiftDate | Export => None
+    case RemoveFromLocation | AddToLocation => Some(Feature.Locations)
+    case Move | Recycle | Restore | Purge | Sort | ShiftDate | Export => None
 
   /** Whether the op leaves the External assets of what it acts on where they are, so that its dialog counts them apart */
   def leavesExternal: Boolean = this == Move || this == Recycle

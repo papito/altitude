@@ -14,6 +14,14 @@ enum Feature(val apiValue: String, val label: String, val help: String, val path
       "Albums",
       "Sets of photos that you put together. Turning this off hides the albums and keeps what is in them.",
       path = "album")
+  case Locations
+    extends Feature(
+      "locations",
+      "Locations",
+      "Places that you pin on the map. Turning this off hides the Locations and keeps what is in them. The map then shows " +
+        "only photos with a position of their own.",
+      path = "location"
+    )
 
   val setting: String = s"feature.$apiValue.enabled"
 

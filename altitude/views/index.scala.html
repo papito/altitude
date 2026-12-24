@@ -93,6 +93,7 @@
                 <i class="fas fa-users"></i> People
               </a>
 
+              @if(features.contains(Feature.Locations)) {
               <a id="locationsTab"
                  role="tab"
                  aria-selected="false"
@@ -103,6 +104,7 @@
                  hx-get="@Urls.Location.tab()">
                 <i class="fas fa-map-marker-alt"></i> Locations
               </a>
+              }
             </div>
 
             @* The Dock side menu: a compact choice menu whose trigger shows the current side's glyph alone *@

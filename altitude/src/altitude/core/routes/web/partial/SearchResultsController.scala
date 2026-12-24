@@ -13,6 +13,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.SearchCursorException
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.NamedPath
@@ -352,7 +353,7 @@ class SearchResultsController extends BaseController:
   /**
    * `groupDirection` applies to date grouping alone. Only a frame in triage carries a Sequence, so `sequence` outside the Triage
    * view is no grouping rather than a 400: the client keeps asking for it across a change of view, so a return to Triage groups
-   * by Sequence again.
+   * by Sequence again. Nor does `location` group in a Library with Locations off.
    */
   private def parseGrouping(
       view: String,
@@ -373,7 +374,9 @@ class SearchResultsController extends BaseController:
         return Left(s"${Api.Field.Search.GROUP_DIRECTION} does not apply to ${by.apiValue}: the order is fixed")
       case Some(Some(direction)) => direction
 
-    Right(Option.unless(by == GroupBy.Sequence && view != Const.Search.View.TRIAGE)(SearchGrouping(by, direction)))
+    val groupsNothing = (by == GroupBy.Sequence && view != Const.Search.View.TRIAGE) ||
+      (by == GroupBy.Location && !App.altitude.settings.library.has(Feature.Locations))
+    Right(Option.unless(groupsNothing)(SearchGrouping(by, direction)))
 
   /** `after` is valid only with `isContinuousScroll`; without it the request is for a first page */
   private def parseCursor(after: Option[String], isContinuousScroll: Boolean): Either[String, Option[SearchCursor]] =
@@ -423,7 +426,8 @@ class SearchResultsController extends BaseController:
 
   /** The Locations of a page's assets, read whether or not the browser shows the field, which the server does not know */
   private def locationsOf(assets: List[Asset]): Map[String, List[Location]] =
-    App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
+    if !App.altitude.settings.library.has(Feature.Locations) then Map.empty
+    else App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
 
   /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
   private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)

@@ -2,13 +2,17 @@ package altitude.core.routes.web.partial
 
 import cask.Request
 import cask.model.Response
+import play.twirl.api.Html
 
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.Urls
 import altitude.core.models.CountedAssets
+import altitude.core.models.Feature
 import altitude.core.routes.BaseController
 import altitude.core.routes.SearchRequestParser
+import altitude.core.routes.decorators.featuresOff
+import altitude.core.routes.decorators.refusedFeature
 import altitude.core.routes.decorators.refusedView
 import altitude.core.routes.decorators.requireLogin
 
@@ -54,11 +58,9 @@ class SearchPanelController extends BaseController:
   @cask.get(Urls.Search.locationOptions.path)
   def locationOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) =>
-        val options = App.altitude.service.search.locationOptions(q, counted)
-        htmlResponse(htmx.html.search_options_locations(options))
+    optionsOf(Feature.Locations, view, triaged) {
+      counted => htmx.html.search_options_locations(App.altitude.service.search.locationOptions(q, counted))
+    }
 
   /**
    * The panel's form filled in from a search's parameters, parsed as a search of that view parses them, so what a search refuses
@@ -83,6 +85,13 @@ class SearchPanelController extends BaseController:
         view = scope.request.view,
         showTriaged = scope.request.triaged.contains(true)
       ))
+
+  /** The options of a Feature's field, which has none while the Library has the Feature off */
+  private def optionsOf(feature: Feature, view: String, triaged: Option[Boolean])(options: CountedAssets => Html)(using
+      Request): Response[String] =
+    featuresOff(List(feature)) match
+      case Some(off) => refusedFeature(off, json = false)
+      case None => scopeOf(view, triaged).fold(identity, counted => htmlResponse(options(counted)))
 
   /**
    * The assets an options request's `view` and `triaged` put in scope: the triaged alone in the Triage view, every asset with

@@ -44,7 +44,7 @@
             @if(detail.albums.nonEmpty && has(Feature.Albums)) {
                 @row("Albums") {<ul class="links">@for(album <- detail.albums) {<li><a href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a></li>}</ul>}
             }
-            @if(detail.locations.nonEmpty) {
+            @if(detail.locations.nonEmpty && has(Feature.Locations)) {
                 @row("Locations") {<ul class="links">@for(location <- detail.locations) {<li><a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank">@for(category <- location.categoryName) {<span class="category">@category</span> › }@{location.name}</a></li>}</ul>}
             }
             @if(detail.folderPath.nonEmpty) {

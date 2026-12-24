@@ -32,7 +32,10 @@ beforeEach(() => {
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
 test("a link that names something of a Feature that is off opens without it, and with the rest", () => {
-    const NAMED = { [Const.features.albums]: "albumId=best" }
+    const NAMED = {
+        [Const.features.albums]: "albumId=best",
+        [Const.features.locations]: "locationId=lisbon",
+    }
 
     for (const [off, named] of Object.entries(NAMED)) {
         const seeded = (hasFeature) =>

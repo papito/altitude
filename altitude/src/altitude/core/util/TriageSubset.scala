@@ -1,15 +1,18 @@
 package altitude.core.util
 
+import altitude.core.models.Feature
+
 /**
  * Keep the API values in sync with `Const.search.subsets` in `static/js/constants.js`. Declaration order determines the display
- * order and the mask bits consumed by [[TriageSubset.ofMask]].
+ * order and the mask bits consumed by [[TriageSubset.ofMask]]. `feature` is the one without which nobody can do the to-do, so a
+ * Library that has it off has no such to-do.
  */
-enum TriageSubset(val apiValue: String, val label: String):
+enum TriageSubset(val apiValue: String, val label: String, val feature: Option[Feature] = None):
   /** In no folder or in the root folder, which counts as none */
   case NoFolder extends TriageSubset("noFolder", "No folder")
 
   /** No Location points at it; a GPS position of its own does not count */
-  case NoLocation extends TriageSubset("noLocation", "No Location")
+  case NoLocation extends TriageSubset("noLocation", "No Location", Some(Feature.Locations))
 
   /** With a Face of an Unknown person */
   case UnknownPeople extends TriageSubset("unknownPeople", "Unknown people")

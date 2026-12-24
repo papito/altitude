@@ -13,15 +13,20 @@ import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.util.BatchOp
+import altitude.core.util.TriageSubset
 
 /** What the server refuses and the pages leave out of a Library with a Feature turned off, one Feature at a time */
 @DoNotDiscover class FeatureControllerTests extends ControllerTestCore {
 
   /**
-   * What there is of a Feature beyond its own routes: the search parameters that name something of it, its Batch ops, and what
-   * the pages show of it over a Library that has some ([[pagesOf]])
+   * What there is of a Feature beyond the routes under its own path: the search parameters that name something of it, its Batch
+   * ops, what the pages show of it over a Library that has some, and its routes under other paths
    */
-  private case class Traces(searches: Seq[(String, String)], batchOps: Seq[BatchOp], shown: Seq[String])
+  private case class Traces(
+      searches: Seq[(String, String)],
+      batchOps: Seq[BatchOp],
+      shown: Seq[String],
+      otherRoutes: Seq[(String, String)] = Nil)
 
   private def tracesOf(feature: Feature): Traces = feature match {
     case Feature.Albums =>
@@ -34,6 +39,23 @@ import altitude.core.util.BatchOp
           "batchAssetsRemovedFromAlbum",
           "<dt>Albums</dt>",
           """data-app-features="albums""")
+      )
+    case Feature.Locations =>
+      Traces(
+        searches = Seq(Api.Field.Search.LOCATION_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.NoLocation.apiValue),
+        batchOps = Seq(BatchOp.AddToLocation, BatchOp.RemoveFromLocation),
+        shown = Seq(
+          """id="locationsTab"""",
+          "batchAddToLocationRequested",
+          "batchAssetsRemovedFromLocation",
+          "<dt>Locations</dt>",
+          "Harbor",
+          """data-app-search-group-by="location"""",
+          """data-results-group-by="location"""",
+          """name="locationId"""",
+          """"locationSwitch""""
+        ),
+        otherRoutes = Seq("get" -> Urls.Search.locationOptions.path)
       )
   }
 
@@ -93,7 +115,7 @@ import altitude.core.util.BatchOp
           } yield (method, metadata.endpoint.path)
           routes should not be empty
 
-          for ((method, path) <- routes) withClue(s"$method $path: ") {
+          for ((method, path) <- routes ++ tracesOf(feature).otherRoutes) withClue(s"$method $path: ") {
             val refused = requestTo(host, library, method, path)
             refused.statusCode shouldBe 409
             refused.text() should include(refusal(feature))
@@ -155,17 +177,23 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A Library whose one asset is in an album, with each Feature turned off in turn.
+     * A Library whose one asset is in an album and a Location, with each Feature turned off in turn.
      *
      * Assertions:
      *
      * With every Feature on, the main page, the results, the panels and the Detail panel hold each Feature's tab, controls and
      * rows. With one off they hold none of its own, and still those of the others.
+     *
+     * Edge cases:
+     *
+     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused.
      */
     val library = testContext.persistRepository()
     val asset = testContext.insertAsset()
     val album = testApp.service.album.add("Best")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
+    val harbor = testApp.service.location.addLocation("Harbor", 1, 2)
+    testApp.service.location.addAssets(harbor.persistedId, Set(asset.persistedId))
     login()
 
     withServer(App) {
@@ -173,7 +201,9 @@ import altitude.core.util.BatchOp
         def pages(): String = Seq(
           Urls.Page.library(library.persistedId),
           s"/htmx/search/r/${library.persistedId}",
+          s"/htmx/search/r/${library.persistedId}?groupBy=location",
           s"/htmx/search/r/${library.persistedId}/panel",
+          s"/htmx/view-settings/r/${library.persistedId}/dialogs/view-settings",
           s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}"
         ).map {
           path =>
@@ -189,7 +219,8 @@ import altitude.core.util.BatchOp
         for (feature <- Feature.values) {
           turn(feature, library, isOn = false)
           val without = pages()
-          for (trace <- tracesOf(feature).shown) withClue(s"$feature off: ")((without should not).include(trace))
+          for (other <- Feature.values; trace <- tracesOf(other).shown if !trace.startsWith("data-app-features"))
+            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature))
           turn(feature, library, isOn = true)
         }
     }
