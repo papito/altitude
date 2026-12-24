@@ -80,8 +80,8 @@ import altitude.core.models.SettingType
     library.faceRecognitionMatchCount shouldBe 5
     server.faceRecognitionHnswEfSearch shouldBe 100
     library.faceSuggestionCosineDistanceThreshold shouldBe 0.6
-    library.faceQualityEnrollThreshold shouldBe 18.0
-    library.faceQualityKeepThreshold shouldBe 15.0
+    library.faceQualityEnrollThreshold shouldBe 19.0
+    library.faceQualityKeepThreshold shouldBe 17.0
     library.videoFacesSampleIntervalMs shouldBe 1000
     library.videoFacesMaxSampledFrames shouldBe 120
     library.videoFacesMinClusterFrames shouldBe 2
@@ -1071,7 +1071,7 @@ import altitude.core.models.SettingType
      *
      * Edge cases:
      *
-     * The keep threshold is the rule's other side, so its bound is the most it may be, 16 or lower. Where the new Defaults break
+     * The keep threshold is the rule's other side, so its bound is the most it may be, 18 or lower. Where the new Defaults break
      * the rule too, the Library's error shows if a value that meets its bound also meets theirs, and their own error otherwise.
      */
     val first = testContext.repository
@@ -1088,12 +1088,12 @@ import altitude.core.models.SettingType
         "two Libraries under one Default, one under another",
         Map.empty[String, String],
         Map(
-          first -> Map(smallestFace -> "600", Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "16"),
+          first -> Map(smallestFace -> "600", Settings.FACE_QUALITY_ENROLL_THRESHOLD -> "18"),
           second -> Map(smallestFace -> "700")),
-        Map(box -> "500", keep -> "17"),
+        Map(box -> "500", keep -> "19"),
         Map(
           box -> libraryError(second, "Smallest face", "700", "700 or higher"),
-          keep -> libraryError(first, "Enroll threshold", "16", "16 or lower"))
+          keep -> libraryError(first, "Enroll threshold", "18", "18 or lower"))
       ),
       (
         "a Library's bound tighter than the Defaults' own",

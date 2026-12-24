@@ -5,7 +5,9 @@ import altitude.test.TestVideos
 import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Point
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.tagobjects.Slow
@@ -13,6 +15,7 @@ import org.scalatest.tagobjects.Slow
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.Altitude
+import altitude.core.service.FaceDetectionService
 import altitude.core.util.ImageUtil.matFromBytes
 
 @DoNotDiscover class FaceDetectionTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -70,6 +73,70 @@ import altitude.core.util.ImageUtil.matFromBytes
      */
     for (file <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg", "people/smiling-man.jpg")) withClue(s"[$file] ") {
       detectedIn(file) should be(1)
+    }
+  }
+
+  test("The alignment is the closest fit to all five landmarks of a face") {
+
+    /**
+     * Setup:
+     *
+     * The landmarks of a face turned to the side: the template's, scaled, rotated and moved, with the nose off its place.
+     *
+     * Assertions:
+     *
+     * No nearby transform brings the landmarks closer to the template in total: a small change of the scale, the rotation or the
+     * shift, in either direction, takes them farther from it.
+     */
+    val template = FaceDetectionService.ARCFACE_REF_LANDMARKS_112
+    val landmarks = template.zipWithIndex.map {
+      (point, i) =>
+        val noseShift = if i == 2 then 12.0 else 0.0
+        new Point(900 + 4 * point.x - point.y + 5 * noseShift, 700 + point.x + 4 * point.y)
+    }
+
+    val transform = FaceDetectionService.estimateSimilarityTransform(landmarks, template)
+    val found = List(transform.get(0, 0)(0), transform.get(1, 0)(0), transform.get(0, 2)(0), transform.get(1, 2)(0))
+
+    // The transform's four values are its scale and rotation (a, b) and its shift
+    def distanceToTemplate(values: List[Double]): Double =
+      val List(a, b, shiftX, shiftY) = values: @unchecked
+      landmarks
+        .zip(template)
+        .map {
+          (from, to) =>
+            Math.pow(a * from.x - b * from.y + shiftX - to.x, 2) + Math.pow(b * from.x + a * from.y + shiftY - to.y, 2)
+        }
+        .sum
+
+    for (value <- found.indices; change <- List(-1, 1)) {
+      val step = if value < 2 then 0.0001 else 0.1
+      withClue(s"[value $value, $change] ") {
+        distanceToTemplate(found.updated(value, found(value) + change * step)) should be > distanceToTemplate(found)
+      }
+    }
+  }
+
+  test("An aligned face is embedded as InsightFace's own code embeds it") {
+
+    /**
+     * Setup:
+     *
+     * A synthetic 112x112 image with a different gradient in each channel. The model embeds any image, with or without a face.
+     *
+     * Assertions:
+     *
+     * The norm and the first values match those from InsightFace's `ArcFaceONNX` for the same pixels. With another scaling or
+     * channel order they would differ.
+     */
+    val image = new Mat(112, 112, CvType.CV_8UC3)
+    for (y <- 0 until 112; x <- 0 until 112) image.put(y, x, 2.0 * x, 2.0 * y, (x + y).toDouble)
+
+    val embedding = testApp.service.faceDetection.getArcFaceEmbedding(image)
+
+    embedding.norm should be(15.42f +- 0.05f)
+    embedding.features.take(4).zip(List(-0.0329f, -0.0630f, -0.0131f, -0.0115f)).foreach {
+      (value, reference) => value should be(reference +- 0.001f)
     }
   }
 

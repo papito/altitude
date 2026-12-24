@@ -45,9 +45,9 @@ A Face is one detection: its box, its crop, its ArcFace embedding (512 floats, L
 distance) and its quality. It always belongs to a Person, so a detection that is nobody's is not stored.
 
 Its Face quality (`face.quality`) is the norm that the raw embedding had before it was normalized, so it costs nothing
-extra. It drops with blur and occlusion, but not with low resolution, and sharp faces differ by identity. So beyond the
-two thresholds below, compare it only between Faces of one Person. It is not the detector's score, nor the Face
-sharpness that curation compares (**Sequences and Image quality**, `docs/sequences.md`).
+extra. It drops with occlusion and heavy blur, but not with slight blur or low resolution, and sharp faces differ by
+identity. So beyond the two thresholds below, compare it only between Faces of one Person. It is not the detector's
+score, nor the Face sharpness that curation compares (**Sequences and Image quality**, `docs/sequences.md`).
 
 Quality decides the tier, at import:
 
