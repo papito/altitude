@@ -12,8 +12,8 @@ import altitude.core.Const
 import altitude.core.util.Sha256
 
 /**
- * The PostgreSQL database of this checkout on the test server, which every worktree shares: a run resets its database, and
- * would drop the tables of another's.
+ * The PostgreSQL database of this checkout on the test server, which every worktree shares: a run resets its database, and would
+ * drop the tables of another's.
  */
 object TestPostgres {
 
