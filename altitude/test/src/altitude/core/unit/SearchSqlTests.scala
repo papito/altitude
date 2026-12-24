@@ -26,7 +26,6 @@ import altitude.core.util.BoundingBox
 import altitude.core.util.DateRange
 import altitude.core.util.GroupBy
 import altitude.core.util.PeopleMatch
-import altitude.core.util.Query
 import altitude.core.util.ResolvedSearchGroup
 import altitude.core.util.ResolvedSearchTerm
 import altitude.core.util.ResolvedSearchText
@@ -444,7 +443,7 @@ import altitude.core.util.TriageSubset
      * as many matches as there are filters. The outer query neither joins nor groups, and every value is bound.
      */
     val query =
-      new SearchQuery(metadataFilters = Map("kw_field" -> "beach", "num_field" -> 12, "bool_field" -> Query.EQUALS(false)))
+      new SearchQuery(metadataFilters = Map("kw_field" -> "beach", "num_field" -> 12, "bool_field" -> false))
     val sql = matchingSql(PostgresSearchDialect, query)
 
     withClue(sql) {
