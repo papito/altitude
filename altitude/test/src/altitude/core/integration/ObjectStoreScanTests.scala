@@ -122,7 +122,11 @@ import altitude.core.service.scan.ScanRounds
     }
 
     fileStores.comeBack(testContext.repository)
-    for (one <- both) eventually(one.imported should have size 2)
+    for (one <- both) {
+      eventually(one.imported should have size 2)
+      // An asset is found before its files are stored, which would then outlive the test
+      one.settled()
+    }
   }
 
   test("A scan that is under way as the Library becomes Unreachable ends, and counts no attempt against a file") {

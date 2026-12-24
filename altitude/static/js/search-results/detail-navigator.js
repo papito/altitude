@@ -125,6 +125,8 @@ export function createSearchDetailCoordinator({
     let imageRequestToken = 0
     // Ends the listening for a failure of the Video that plays
     let playbackFailures = null
+    // What `showMedia` could not show last, `media`, and `isCurrent`, whether it is still asked for
+    let failed = null
 
     function isAssetDetailActive() {
         return getActiveModalHost() === ModalHost.assetDetail
@@ -368,6 +370,10 @@ export function createSearchDetailCoordinator({
             }
 
             console.error("Error loading asset media", error)
+            failed = { media, isCurrent }
+            if (!isVideo) {
+                editStage.showFailed()
+            }
             loading.value = false
             showErrorSnackBar(
                 isVideo
@@ -375,6 +381,18 @@ export function createSearchDetailCoordinator({
                     : "Could not load the image",
             )
         }
+    }
+
+    /** Once the Library's files can be reached again: shows the asset on show whose media did not load, if there is one */
+    function showMediaAgain() {
+        if (failed?.isCurrent()) {
+            // Or the stage would take the Edit for one that it cannot draw
+            editStage.clear()
+            // Safari does not request a URL again that failed, unless it was gone between
+            failed.media.imgEl.removeAttribute("src")
+            showMedia({ ...failed.media, token: undefined })
+        }
+        failed = null
     }
 
     /**
@@ -492,6 +510,7 @@ export function createSearchDetailCoordinator({
         handleShowNext,
         handleShowPrevious,
         showMedia,
+        showMediaAgain,
         loadAssetDetail,
         togglePlayback,
     }

@@ -875,9 +875,10 @@ class ExternalFolderService(val app: Altitude):
     (watched -- toScan).foreach(watchers.drop)
 
   /**
-   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`. Where one runs
-   * already it may have passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then
-   * `NotStarted`, and a scan starts as soon as that one has ended, once for all who asked meanwhile.
+   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`, and any an
+   * `ObjectStoreException` while the Library is Unreachable, whose return starts a scan. Where one runs already it may have
+   * passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then `NotStarted`, and a
+   * scan starts as soon as that one has ended, once for all who asked meanwhile.
    *
    * One scan alone shows little of what changed: a new file is read only by one that comes after its rest, and a file that is
    * gone is so only for a second scan that misses it. So this one is followed by those ([[LookAgain]]), each only where the one
@@ -885,6 +886,7 @@ class ExternalFolderService(val app: Altitude):
    */
   def scanNow(id: String): Future[ScanResult] =
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
+    app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     scanAndLookAgain(id, Upcoming(isAskedFor = true))
 
   // The scan that a change in the directory starts, or an outage that has ended, outside any request. The looks of an asked-for

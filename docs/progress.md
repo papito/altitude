@@ -1,8 +1,9 @@
 # Progress: Background tasks and their feed
 
 How the server learns how far along its long-running work is, and tells every open page: the reports, the actor that
-keeps them, the progress feed, and what the main page's footer shows of it. Read it before you report the progress of a
-new process, add a class or a phase, or change the actor, its times, the feed's message or the footer's line and panel.
+keeps them, the progress feed, and what the main page's footer shows of it. The feed also says whether the Library's
+files can be reached. Read it before you report the progress of a new process, add a class or a phase, or change the
+actor, its times, the feed's message or the footer's line and panel.
 The import status feed, which swaps HTML into the Import page, is another feed (**Import history and the status feed**,
 `docs/import.md`). The words used here (Background task, Import, Library, Permission) are in
 [CONTEXT.md](../CONTEXT.md).
@@ -38,6 +39,8 @@ The actor and the feed:
   has, a missed message loses nothing, and a reconnect is just a connect.
 - **The feed carries no words.** The words for a class, a phase and a state are the UI's. A label is a user's text,
   which the UI escapes.
+- **The feed names no reason why files cannot be reached**, as every account but a Guest reads it, and the reason is an
+  Admin's alone.
 - **The page draws what the feed says, and no more.** It adds up no progress and asks the server for nothing
   (**On the page**).
 
@@ -235,6 +238,10 @@ refresh queue until the last one is settled (**Refresh of an External asset**, `
   ended with no total is in no sum, but is remembered just as long. Once an ended task is forgotten, a report of it
   makes a new task. The same goes for a dropped task.
 - Tasks are listed in the order of their first reports.
+- **The state of each Library's files** is the one told last. `FileStores.onChange` tells the actor of each change
+  (`FilesChanged`), which is pushed as a change to a task is, to that Library's sockets alone. A change of the reason
+  alone is not pushed, as the message would be the same. A new socket brings the state as it was read when the socket
+  opened, and only a Library that the actor was told nothing of takes that one: the change may have overtaken it.
 
 A restart forgets every task. A second server process would know only the tasks reported to it (High availability,
 [READINESS.md](READINESS.md)).
@@ -260,7 +267,8 @@ hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/u
       "tasks": [
         { "id": "…", "label": null, "phase": "purging", "done": 40, "total": 120, "state": "running" }
       ] }
-  ]
+  ],
+  "files": "reachable"
 }
 ```
 
@@ -273,6 +281,7 @@ hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/u
 | `id`, `label` | a task | The report's. `label` is null where there is none |
 | `done`, `total` | a task | Its own counts. `total` is null while it is not known |
 | `state` | a task | `running`, `stalled`, `finished` or `failed` |
+| `files` | the Library | The state of its files (**Object stores**, `docs/runtime.md`): `reachable`, `unreachable` or `not_checked`. The last is no outage. On This server always `reachable` |
 
 - The top line sums the classes that the socket sees, so two accounts' sums can differ.
 - The classes come in the order of `TaskClass`. A class is in the message while a task of it is listed or summed, so
@@ -327,3 +336,4 @@ in the panel that a click on the line opens. `js/stores/background-tasks.js` wor
   show the outcome on return.
 - **Screen readers are told** only that all is done or that tasks failed. The name of the line's button leaves out the
   progress, which the panel's rows have as text.
+- **What `files` changes on the page** is not the footer's: **Files that cannot be reached** (`docs/ui/results.md`).

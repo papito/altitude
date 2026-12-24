@@ -3,10 +3,12 @@
 @import altitude.core.models.Face
 @import altitude.core.Api
 @import altitude.core.Urls
+@import altitude.core.service.FaceDetectionService
 
 @(person: Person, faces: List[Face], title: String)
 
 <div id="faceSelector"
+     style="--face-box: @{FaceDetectionService.faceDetectionBoxPx}px"
      data-app-fragment="modal"
      data-app-modal-title="@{title}"
      data-app-success-event="PERSON_COVER_FACE_SET_EVENT"

@@ -26,7 +26,11 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.scalatest.{ funsuite, BeforeAndAfterAll, BeforeAndAfterEach }
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Millis
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
@@ -48,8 +52,10 @@ import altitude.core.models.{
   Repository,
   SceneEmbedding,
   SceneEmbeddings,
+  Storage,
   User
 }
+import altitude.core.service.filestore.StorageState
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
 import altitude.core.util.Util
@@ -139,7 +145,7 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /** A new Library under `name` that `account` can see: a User with every Permission, a Guest with none */
   def addLibrary(name: String, account: User): Repository = {
-    val library = testApp.service.repository.addRepository(name = name, fileStoreType = C.StorageEngineName.FS)
+    val library = testApp.service.repository.addRepository(name = name, storage = Storage.ThisServer)
     account.accountType match {
       case AccountType.Admin =>
       case AccountType.User => testContext.grant(account, library)
@@ -162,6 +168,16 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
     App.altitude.clearState()
     changed
   }
+
+  /** [[keepOnObjectStore]], once the server has found the Library Unreachable */
+  def cutOff(library: Repository): Repository = {
+    val changed = keepOnObjectStore(library)
+    eventually(serverFileStores.stateOf(changed) shouldBe a[StorageState.Unreachable])
+    changed
+  }
+
+  protected def eventually[T](f: => T): T =
+    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
   /**
    * An External folder of the context Library on a fresh, empty directory, deleted when the tests end. Its owner is the context

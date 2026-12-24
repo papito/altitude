@@ -3,9 +3,11 @@
 @import altitude.core.Urls
 @import altitude.core.models.AccountType
 @import altitude.core.models.Stats
+@import altitude.core.models.Storage
+@import altitude.core.service.filestore.StorageState
 
-@* `current` is the nav entry of the view shown (a `Const.NavEntry` key) *@
-@(stats: Stats, current: String)
+@* `current` is the nav entry of the view shown (a `Const.NavEntry` key), and `files` the state of the Library's files *@
+@(stats: Stats, current: String, files: StorageState)
 
 @* An option of the Dock side menu: its glyph and its label, not a search trigger *@
 @dockOption(side: String, label: String) = {
@@ -35,6 +37,11 @@
     <nav>
       @includes.html.nav(stats = stats, current = current)
     </nav>
+
+    @* Outside the results, which each search replaces *@
+    @if(!RequestContext.getRepository.storage.contains(Storage.ThisServer)) {
+    @includes.html.files_unreachable(files, isLive = true)
+    }
 
     <main>
       @includes.html.html_common()

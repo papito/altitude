@@ -17,12 +17,15 @@ class ProgressController(using caskLogger: cask.Logger, context: castor.Context)
   def feed(repoId: String)(using request: cask.Request): cask.WebsocketResult =
     feedSocket("a progress", repoId)(
       opened = socket =>
+        val library = App.altitude.service.repository.getById(socket.repositoryId)
         App.altitude.actorSystem ! ProgressWsActor.AddClient(
           socket.repositoryId,
           socket.account.persistedId,
           socket.client,
-          Progress.Viewer(socket.permissions, isAdmin = socket.account.accountType == AccountType.Admin)
-        ),
+          Progress.Viewer(socket.permissions, isAdmin = socket.account.accountType == AccountType.Admin),
+          App.altitude.service.fileStores.stateOf(library)
+        )
+      ,
       closed = socket =>
         App.altitude.actorSystem ! ProgressWsActor.RemoveClient(socket.repositoryId, socket.account.persistedId, socket.client)
     )

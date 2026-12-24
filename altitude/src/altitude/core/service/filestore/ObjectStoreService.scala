@@ -13,6 +13,7 @@ import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import org.apache.commons.codec.digest.DigestUtils
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -302,9 +303,16 @@ class ObjectStoreService(
     // Its close waits for every write that has begun
     Using.resource(Executors.newFixedThreadPool(FACE_IMAGE_WRITERS, DaemonThreads.named("face-images"))) {
       writers =>
-        val writes = images.map {
-          (name, data) => writers.submit[Unit](() => RequestContext.repository.withValue(library)(storeImage(name, data)))
-        }
+        // The failure is not seen below before every earlier write has ended
+        val hasFailed = AtomicBoolean()
+        def write(name: String, data: Array[Byte]): Unit =
+          if !hasFailed.get then
+            try RequestContext.repository.withValue(library)(storeImage(name, data))
+            catch
+              case failure: Throwable =>
+                hasFailed.set(true)
+                throw failure
+        val writes = images.map((name, data) => writers.submit[Unit](() => write(name, data)))
         try writes.foreach(_.get())
         catch
           case failure: ExecutionException =>
@@ -317,7 +325,7 @@ class ObjectStoreService(
     }
 
   private def put(name: String, body: RequestBody, describe: PutObjectRequest.Builder => Unit = _ => ()): Unit =
-    val request = putOf(name, body)
+    val request = putOf(name, body).overrideConfiguration(limitsFor(body.optionalContentLength.get))
     describe(request)
     upload("store", name)(_.putObject(request.build(), body)): Unit
 
@@ -327,7 +335,6 @@ class ObjectStoreService(
       .bucket(store.bucket)
       .key(name)
       .contentMD5(checksumOf(name, body))
-      .overrideConfiguration(limitsFor(body.optionalContentLength.get))
 
   /** Read ahead of the upload, so that a staged file that cannot be read is not taken for a failure of the Object store */
   private def checksumOf(name: String, body: RequestBody): String =
@@ -337,8 +344,15 @@ class ObjectStoreService(
   override protected def read(name: String): Array[Byte] = Using.resource(get(name))(_.readAllBytes())
 
   override protected def delete(name: String): Unit =
-    try call("delete", name)(_.deleteObject(_.bucket(store.bucket).key(name): Unit)): Unit
-    // What some services answer when there is nothing to delete
+    ignoringMissing(call("delete", name)(_.deleteObject(_.bucket(store.bucket).key(name): Unit)): Unit)
+
+  /** For a Library that is being created, whose files no gate stands before */
+  private def deleteUngated(name: String): Unit =
+    ignoringMissing(request("delete", name)(_.deleteObject(_.bucket(store.bucket).key(name): Unit)): Unit)
+
+  /** Some services answer so when there is nothing to delete */
+  private def ignoringMissing(delete: => Unit): Unit =
+    try delete
     catch case _: NotFoundException => ()
 
   override def close(): Unit =
@@ -391,10 +405,57 @@ class ObjectStoreService(
 
   /**
    * Throws an `ObjectStoreException` unless the bucket has the Library's marker, and so is the one with its files. Like
-   * [[addMarker]], it asks whatever state the Library is in.
+   * [[prepare]] and [[discard]], it asks whatever state the Library is in.
    */
   def requireMarker(libraryId: String): Unit =
     val name = markerOf(libraryId)
+    if !hasId(name, libraryId) then
+      throw ObjectStoreException(Reason.MarkerMissing, s"$name in $described is missing, or does not name the Library")
+
+  /**
+   * For a Library that is being created: does with a test file all that the app asks of an Object store, and then leaves the
+   * marker, which says that the bucket is the one with the Library's files. Where that fails, neither is left, unless it cannot
+   * be deleted, which is logged.
+   */
+  def prepare(libraryId: String): Unit =
+    outsideTransaction {
+      val test = s"$libraryId/test.json"
+      deletingOnFailure(test) {
+        storeId(test, libraryId)
+        if !hasId(test, libraryId) then throw unfit(s"$test does not read as it was stored in $described")
+        val listed = request("list", test)(_.listObjectsV2(_.bucket(store.bucket).prefix(test): Unit)).contents.asScala
+        if !listed.exists(_.key == test) then throw unfit(s"$test is not among the files that $described lists")
+        deleteUngated(test)
+      }
+      val marker = markerOf(libraryId)
+      deletingOnFailure(marker)(storeId(marker, libraryId))
+    }
+
+  /** Takes back the marker that [[prepare]] left */
+  def discard(libraryId: String): Unit = outsideTransaction(deleteOrWarn(markerOf(libraryId)))
+
+  private def deletingOnFailure(name: String)(work: => Unit): Unit =
+    try work
+    catch
+      case NonFatal(failure) =>
+        // An upload whose answer was lost may be stored all the same
+        deleteOrWarn(name)
+        throw failure
+
+  private def deleteOrWarn(name: String): Unit =
+    try deleteUngated(name)
+    catch case failure: ObjectStoreException => logger.warn(s"$name may be left. ${failure.msg}")
+
+  private def unfit(problem: String): ObjectStoreException = ObjectStoreException(Reason.Other, problem)
+
+  private def markerOf(libraryId: String): String = s"$libraryId/library.json"
+
+  /** Under the time limits of a request that uploads nothing, as somebody waits */
+  private def storeId(name: String, libraryId: String): Unit =
+    val body = RequestBody.fromString(ujson.write(ujson.Obj(FieldConst.ID -> libraryId)))
+    request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
+
+  private def hasId(name: String, libraryId: String): Boolean =
     val content =
       try
         request("read", name) {
@@ -405,18 +466,7 @@ class ObjectStoreService(
           )
         }
       catch case _: NotFoundException => Array.emptyByteArray
-    if !Try(ujson.read(content)(FieldConst.ID).str).toOption.contains(libraryId) then
-      throw ObjectStoreException(Reason.MarkerMissing, s"$name in $described is missing, or does not name the Library")
-
-  /** Leaves the marker that says that the bucket is the one with the Library's files, for a Library that is being created */
-  def addMarker(libraryId: String): Unit =
-    outsideTransaction {
-      val name = markerOf(libraryId)
-      val body = RequestBody.fromString(ujson.write(ujson.Obj(FieldConst.ID -> libraryId)))
-      request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
-    }
-
-  private def markerOf(libraryId: String): String = s"$libraryId/library.json"
+    Try(ujson.read(content)(FieldConst.ID).str).toOption.contains(libraryId)
 
   /** A request of a Library that has to be Reachable: the one that `name`, which begins with its ID, is a file of */
   private def call[A](what: String, name: String)(ask: S3Client => A): A =

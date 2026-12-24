@@ -4,6 +4,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.IllegalOperationException
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
@@ -26,7 +27,8 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
   def pipeline(repoId: String): cask.Response[String] =
     val stats = App.altitude.service.stats.getStats
     val history = imports.history(Const.ImportHistory.IMPORTS_STEP)
-    htmlResponse(html.pipeline(stats = stats, history = history, watchFolders = WatchFolderController.list))
+    val files = App.altitude.service.fileStores.stateOf(RequestContext.getRepository)
+    htmlResponse(html.pipeline(stats = stats, history = history, watchFolders = WatchFolderController.list, files = files))
 
   /**
    * Opens an upload's Import. A `destFolderId` (none is Triage) takes Organize as well as Import; `expectedFiles` lets the Import
@@ -64,8 +66,8 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
    * the page does not send it again; so is a file whose destination folder is in the Trash, recorded failed and never staged.
    *
    * A refused file (a bad path, an empty file) is a 400 and is not recorded, refused before its body is read where the path says
-   * so. An Import that is not the account's own upload is a 403, and one that takes no more files a 409; the page stops on
-   * either.
+   * so. An Import that is not the account's own upload is a 403, one that takes no more files a 409, and any a 503 while the
+   * Library is Unreachable, also before the body is read; the page stops on each of them.
    */
   @requireLogin()
   @requirePermission(Permission.Import)

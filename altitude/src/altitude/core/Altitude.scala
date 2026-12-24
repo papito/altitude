@@ -487,6 +487,7 @@ class Altitude(
   ).foreach {
     resume => service.fileStores.onChange((libraryId, state) => if state == StorageState.Reachable then resume(libraryId))
   }
+  service.fileStores.onChange((libraryId, state) => actorSystem ! ProgressWsActor.FilesChanged(libraryId, state))
 
   service.staging.clear()
 

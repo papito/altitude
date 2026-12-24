@@ -1,0 +1,18 @@
+/* At most the window's width, also under a nav that is wider and widens the body's column */
+:where(body.index) #filesUnreachable {
+  width: min(100%, 100vw);
+}
+
+/* The margin is the notice's, so its live region takes no room while it is hidden */
+:where(body.index) #filesUnreachable > .notice {
+  margin: var(--space-4) var(--space-5);
+}
+
+/* A row of its own over the Import page's two columns */
+:where(body.pipeline) #filesUnreachable {
+  flex: 1 0 100%;
+}
+
+#filesUnreachable p {
+  margin: 0;
+}

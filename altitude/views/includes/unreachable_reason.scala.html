@@ -1,0 +1,5 @@
+@import altitude.core.ObjectStoreException.Reason
+
+@* Why a Library's files cannot be reached, for an Admin alone *@
+@(why: Reason)
+Reason: @{why.cause}. @if(why.needsAdmin) {This won’t pass by itself: check the Object store and the config file.} else {This may pass by itself.}

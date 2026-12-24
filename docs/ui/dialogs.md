@@ -229,9 +229,13 @@ multiple", which gives way for good to the other fields, as its title and its ma
 ## New library dialog
 
 `htmx/new_library_dialog` is the Library menu's "New library…", for an Admin or an account with the Create Libraries
-flag. Its field sets no `minlength` or `maxlength`: the name rule counts with the spaces collapsed, which the browser
+flag. Its name field sets no `minlength` or `maxlength`: the name rule counts with the spaces collapsed, which the browser
 cannot, so every error is the server's. A created Library answers an `HX-Redirect` in place of a success event
 (**Libraries**, `docs/requests-and-access.md`).
+
+Where the server has an Object store, the dialog also asks for the Storage, by the field that Setup has too
+(`includes/storage_field`). Nothing is chosen for the user, as the choice is for good. A create on an Object store waits
+for the check of it, a second as a rule and up to a minute.
 
 ## Inline dialogs
 

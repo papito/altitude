@@ -207,7 +207,8 @@ An account's email address and its username are each unique by name key (`accoun
 
 **Setup** (`POST /htmx/setup`) needs no login and makes the first Admin and Library. Never decide by
 `Altitude.isInitialized` alone whether it may run: the `system` row decides, marked by the first statement of the
-transaction, so of two submissions at once the second is refused.
+transaction, so of two submissions at once the second is refused. The check of the Library's Object store comes before
+that transaction (**Libraries**).
 
 ### Permissions on routes
 
@@ -226,7 +227,7 @@ transaction, so of two submissions at once the second is refused.
 | `@requirePermission(Purge)` | Its holder | Purge, and emptying the Trash |
 | `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
-| `@requireAdmin()` | An Admin | Settings; Watch folders but their cards; External folders; every other write of another's account |
+| `@requireAdmin()` | An Admin | Settings; why a Library's files cannot be reached; Watch folders but their cards; External folders; every other write of another's account |
 
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.
@@ -344,6 +345,13 @@ A Library belongs to the server, not to an account, so deleting an account never
 `RepositoryService.addRepository` for Setup and the New library dialog alike. The name is stored normalized, and is
 unique on the server by its name key (`repository_01`). Do not trim or scrub a name before the rule: a trim hides the
 control characters at its ends that the rule refuses.
+
+**The Storage.** A form names it (`RepositoryService.validStorage`), and only a server with an Object store has a form ask
+for it. `RepositoryService.preparing` has the Object store checked before the Library's row is written, outside any
+transaction, so Setup runs its own transaction inside it. A check that fails adds nothing and is an error at the Storage.
+Where the row is refused after the check, as for a name that is taken, the marker is deleted again. What may be left of a
+Library that was not created is one small file below its ID in the bucket, where the Object store failed the delete too or
+the server stopped in between. A WARN names it in the first case.
 
 **Where a login lands.** A login with no page to come back to, and `/`, open the account's last active Library while it
 can still see it, else the first it can see by name (`landingRepositoryOf`). `@rememberRepository()` records it once a

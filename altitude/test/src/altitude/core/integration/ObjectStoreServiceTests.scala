@@ -344,8 +344,8 @@ import altitude.core.service.filestore.StorageGate
     /**
      * Setup:
      *
-     * Ten Faces with their images, in an Object store that answers a first write only once a second is under way, and then in one
-     * that refuses the tenth.
+     * Ten Faces with their images, in an Object store that answers a first write only once a second is under way. Then in one
+     * that refuses the tenth write while the first is still on its way.
      *
      * Assertions:
      *
@@ -369,8 +369,12 @@ import altitude.core.service.filestore.StorageGate
     objects should have size 40
     most.get should ((be > 1).and(be <= ObjectStoreService.FACE_IMAGE_WRITERS))
 
-    val asked = new AtomicInteger(0)
-    withStore(answer = _ => Option.when(asked.incrementAndGet() == 10)(refusal(403, "AccessDenied"))) {
+    val all = new CountDownLatch(40)
+    withStore(answer = _ => {
+      val number = 41 - all.synchronized { val left = all.getCount; all.countDown(); left }
+      if (number == 1) all.await(500, TimeUnit.MILLISECONDS): Unit
+      Option.when(number == 10)(refusal(403, "AccessDenied"))
+    }) {
       (store, http) =>
         intercept[StorageException](store.addFaces(faces))
         http.underWay.get shouldBe 0

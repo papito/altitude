@@ -20,10 +20,8 @@ import java.nio.file.{ Files, Path }
 import java.nio.file.attribute.FileTime
 import java.time.Instant
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.must.Matchers.{ endWith, include, not, startWith }
 import org.scalatest.matchers.should.Matchers.{ should, shouldBe }
-import org.scalatest.time.{ Millis, Seconds, Span }
 import org.slf4j.LoggerFactory
 import software.amazon.awssdk.http.SdkHttpMethod
 
@@ -777,9 +775,7 @@ import altitude.core.routes.decorators
     Files.setLastModifiedTime(path, FileTime.from(Instant.now.minusSeconds(scala.util.Random.between(1000, 1_000_000))))
     for (_ <- 1 to 2) {
       Await.result(testApp.service.externalFolder.scan(externalFolder.persistedId), 60.seconds)
-      Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(50, Millis))) {
-        testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false
-      }
+      eventually(testContext.isExternalFolderWorking(externalFolder.persistedId) shouldBe false)
       testContext.letExternalFilesRest()
     }
   }

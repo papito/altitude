@@ -1,7 +1,7 @@
 package altitude.core.controller
 
+import altitude.test.{ TestContext, TestObjectStore }
 import altitude.test.Markup.{ divIn, errorsIn, plain }
-import altitude.test.TestContext
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
 
@@ -14,6 +14,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.SettingScope
+import altitude.core.models.Storage
 
 /**
  * The settings pages: Defaults and Library overrides, an Admin's pages and saves, refused to everyone else; User Preferences,
@@ -481,6 +482,42 @@ import altitude.core.models.SettingScope
               case Some(text) => plain(row) should include(text)
               case None => (plain(row) should not).include("Default:")
             }
+          }
+    }
+  }
+
+  test("Library overrides names the Library's own Storage") {
+
+    /**
+     * Setup:
+     *
+     * An Admin and three Libraries: one on This server, one on the server's Object store, and one on an Object store that the
+     * config does not have.
+     *
+     * Assertions:
+     *
+     * Each Library's page answers 200 and names the Storage of that Library.
+     */
+    val onThisServer = loginAs(AccountType.Admin, Permissions.all)
+    val onObjectStore = testContext.keepOnObjectStore(testContext.persistRepository(), isMarked = false).persistedId
+    val gone = Storage.OnObjectStore("Old archive")
+    val onGoneObjectStore = testContext
+      .setStorage(testContext.persistRepository(), gone.fileStoreType, ujson.write(gone.fileStoreConfig))
+      .persistedId
+    App.altitude.clearState()
+
+    withServer(App) {
+      host =>
+        for (
+          (repoId, storage) <- List(
+            onThisServer -> Storage.ThisServer.name,
+            onObjectStore -> TestObjectStore.NAME,
+            onGoneObjectStore -> gone.name)
+        )
+          withClue(s"[$storage]: ") {
+            val page = requests.get(overridesUrl(host, repoId), cookies = testContext.cookies, check = false)
+            page.statusCode shouldBe 200
+            plain(page.text()) should include(s"Storage: $storage")
           }
     }
   }

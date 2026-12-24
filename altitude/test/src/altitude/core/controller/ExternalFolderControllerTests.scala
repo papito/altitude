@@ -18,11 +18,7 @@ import java.util.regex.Pattern
 import org.apache.commons.dbutils.QueryRunner
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.time.Millis
-import org.scalatest.time.Seconds
-import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
@@ -165,9 +161,6 @@ import altitude.core.util.Util
   private def stored(externalFolder: ExternalFolder): ExternalFolder = externalFolders.getById(externalFolder.persistedId)
   private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
     externalFolders.statuses()(externalFolder.folderId)
-
-  private def eventually[T](f: => T): T =
-    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis)))(f)
 
   /** Scan on the suite's instance so a server-side follow-up scan cannot interfere, and wait until the offered files settle. */
   private def scan(externalFolder: ExternalFolder): Unit = {
@@ -678,6 +671,37 @@ import altitude.core.util.Util
           put(action, ujson.Obj()).statusCode shouldBe 400
           put(action, named("not-an-id")).statusCode shouldBe 400
         }
+    }
+  }
+
+  test("Scan now of an External folder says so while the Library's files cannot be reached, and a Resume goes through") {
+
+    /**
+     * Setup:
+     *
+     * An Admin logged in to a Library with the External folder "Archive", whose Object store does not answer.
+     *
+     * Assertions:
+     *
+     * Scan now is a 503 with the message for people.
+     *
+     * Edge cases:
+     *
+     * A Resume, which also starts a scan, is done and says so: only the scan waits.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val archive = withImages("Archive", "a.png")
+    externalFolders.pause(archive.persistedId)
+    cutOff(testContext.repository)
+
+    withServer(App) {
+      host =>
+        def put(action: String) = send("PUT", route(host, repoId, action), named(archive.persistedId))
+
+        messageOf(put("resume")) shouldBe "Archive resumed"
+        stored(archive).isPaused shouldBe false
+        val refused = put("scan")
+        (refused.statusCode, refused.text()) shouldBe (503, E.FILES_UNREACHABLE)
     }
   }
 

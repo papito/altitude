@@ -12,6 +12,7 @@ import altitude.core.App
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
@@ -671,10 +672,12 @@ class ExternalFolderController extends BaseController:
   private def done(message: String, haveAssetsLeft: Boolean = false): Response[String] =
     dialogSuccessResponse(ujson.Obj("message" -> message, F.ASSETS_LEFT -> haveAssetsLeft))
 
-  /** Starts a scan after what was done, unless the External folder is paused, when its resume does */
+  /** Starts a scan after what was done, unless its resume does, as it is paused, or the return of the Library's files */
   private def scanAtOnce(id: String): Unit =
     try externalFolders.scanNow(id): Unit
-    catch case paused: IllegalOperationException => logger.debug(s"External folder [$id] is not scanned: ${paused.msg}")
+    catch
+      case notNow: (IllegalOperationException | ObjectStoreException) =>
+        logger.debug(s"External folder [$id] is not scanned: ${notNow.getMessage}")
 
   /** Runs a decision on a Removal hold, or answers the dialog again where the hold is not as the Admin was shown it */
   private def deciding(id: String)(decision: => Response[String]): Response[String] =

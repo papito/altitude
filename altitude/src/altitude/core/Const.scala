@@ -498,6 +498,11 @@ object Const:
       val CONTROL_CHARACTERS = "Remove tabs, line breaks, or other control characters."
       // A Library name whose name key another Library holds (`repository_01`), shown as submitted, once normalized
       val LIBRARY_NAME_TAKEN = "A library named “%s” already exists"
+      // The Storage field of the same two forms: none chosen, one that the config file no longer has, and an Object store that
+      // failed its check, with the `cause` of its `ObjectStoreException.Reason`
+      val STORAGE_REQUIRED = "Choose where to keep the Library’s files"
+      val STORAGE_GONE = "“%s” is no longer available. Choose another."
+      val STORAGE_CHECK_FAILED = "Nothing was created: %s."
       // `/` for an account that sees no Library
       val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
@@ -612,6 +617,8 @@ object Const:
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"
+    // The Storage that is no Object store, beside those that the operator has named
+    val THIS_SERVER = "This server"
     // The account dialogs; an edit, a set password and a delete are titled by the account's name
     val ADD_USER_DIALOG_TITLE = "Add User"
     val EDIT_USER_DIALOG_TITLE = "Edit %s"

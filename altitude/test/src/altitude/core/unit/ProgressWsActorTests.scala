@@ -9,8 +9,10 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.FiniteDuration
 
+import altitude.core.ObjectStoreException.Reason
 import altitude.core.actors.ProgressWsActor
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -21,6 +23,7 @@ import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.models.TaskState
 import altitude.core.service.AccountVersions
+import altitude.core.service.filestore.StorageState
 
 /**
  * The progress actor on its own actor system whose clock the test moves, with sockets that keep what they are sent. The expected
@@ -47,9 +50,9 @@ import altitude.core.service.AccountVersions
 
   override def afterEach(): Unit = system.terminate()
 
-  /** The frame of `tasks` as `viewer` sees them */
+  /** The frame of `tasks` as `viewer` sees them, of a Library that is Reachable */
   private def toldTo(viewer: Progress.Viewer, tasks: Progress.Task*): cask.Ws.Event =
-    cask.Ws.Text(ujson.write(Progress.frame(tasks, viewer)))
+    cask.Ws.Text(ujson.write(Progress.frame(tasks, viewer, StorageState.Reachable)))
 
   /** The frame of `tasks` as an Admin sees them */
   private def told(tasks: Progress.Task*): cask.Ws.Event = toldTo(admin, tasks*)
@@ -72,9 +75,10 @@ import altitude.core.service.AccountVersions
   private def opened(
       repositoryId: String,
       userId: String = "account",
-      viewer: Progress.Viewer = admin): (Socket, cask.Ws.Event) = {
+      viewer: Progress.Viewer = admin,
+      files: StorageState = StorageState.Reachable): (Socket, cask.Ws.Event) = {
     val socket = new Socket
-    system ! ProgressWsActor.AddClient(repositoryId, userId, socket, viewer)
+    system ! ProgressWsActor.AddClient(repositoryId, userId, socket, viewer, files)
     (socket, socket.next())
   }
 
@@ -386,6 +390,48 @@ import altitude.core.service.AccountVersions
     usersElsewhere.taken() shouldBe empty
   }
 
+  test("A change of the state of a Library's files is pushed to its open sockets alone, and a new socket is told at once") {
+
+    /**
+     * Setup:
+     *
+     * A socket on a Library that is not checked yet, and one on another Library. The first is found Unreachable, and Reachable
+     * again.
+     *
+     * Assertions:
+     *
+     * A new socket's first frame has the state, with no time passing. Each change is pushed to the first Library's socket, and
+     * nothing to the other's.
+     *
+     * Edge cases:
+     *
+     * A change of the reason alone pushes nothing. A socket that was told an older state as it opened, which reached the actor
+     * after the change, is sent the newer one.
+     */
+    def withFiles(state: String): cask.Ws.Event =
+      cask.Ws.Text(s"""{"running":0,"done":0,"total":0,"unknown":0,"classes":[],"files":"$state"}""")
+    def changed(files: StorageState): Unit = system ! ProgressWsActor.FilesChanged(LIBRARY, files)
+    def unreachable(why: Reason) = StorageState.Unreachable(why, Deadline.now)
+
+    val (socket, first) = opened(LIBRARY, files = StorageState.NotChecked)
+    first shouldBe withFiles("not_checked")
+    val elsewhere = socketOf(OTHER_LIBRARY)
+
+    changed(unreachable(Reason.Unreachable))
+    after(PUSH_AFTER)
+    socket.taken() shouldBe List(withFiles("unreachable"))
+    opened(LIBRARY, files = StorageState.NotChecked)._2 shouldBe withFiles("unreachable")
+
+    changed(unreachable(Reason.Refused))
+    after(PUSH_AFTER)
+    socket.taken() shouldBe empty
+
+    changed(StorageState.Reachable)
+    after(PUSH_AFTER)
+    socket.taken() shouldBe List(withFiles("reachable"))
+    elsewhere.taken() shouldBe empty
+  }
+
   test("A closed, removed or broken socket is sent nothing more, and the others are still told") {
 
     /**
@@ -408,7 +454,7 @@ import altitude.core.service.AccountVersions
     val removed = socketOf(LIBRARY, "first")
     val elsewhere = socketOf(OTHER_LIBRARY, "first")
     val theirs = socketOf(LIBRARY, "second")
-    system ! ProgressWsActor.AddClient(LIBRARY, "second", new BrokenSocket, admin)
+    system ! ProgressWsActor.AddClient(LIBRARY, "second", new BrokenSocket, admin, StorageState.Reachable)
 
     system ! ProgressWsActor.RemoveClient(LIBRARY, "first", removed)
     system ! ProgressWsActor.CloseAllFor("first", AccountVersions.Change.Bumped)

@@ -1,12 +1,10 @@
 package altitude.core.controller
 
+import altitude.test.SwitchableFileStores
 import java.net.HttpCookie
 import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.time.Millis
-import org.scalatest.time.Span
 
 import altitude.core.Api
 import altitude.core.App
@@ -27,12 +25,6 @@ import altitude.core.models.TaskState
   private def feedPath(repoId: String): String = s"/progress/r/$repoId/feed"
 
   private def allBut(permission: Permission): Permissions = Permissions(Permissions.all.mask & ~permission.mask)
-
-  // A task is not shown until it is `SHOWN_AFTER` old
-  private def eventually[T](f: => T): T =
-    Eventually.eventually(
-      Eventually.timeout(Span((ProgressWsActor.SHOWN_AFTER * 10).toMillis, Millis)),
-      Eventually.interval(Span(200, Millis)))(f)
 
   test("The progress WebSocket refuses another origin, no login, a Library the account cannot see, and a Guest") {
 
@@ -156,6 +148,38 @@ import altitude.core.models.TaskState
             .map(task => (task(F.ID).str, task(F.LABEL).str, task(F.DONE).num, task(F.TOTAL).num)) shouldBe
             List((importId, "Holiday", 1, 2))
         }
+    }
+  }
+
+  test("The progress WebSocket says whether the Library's files can be reached, and tells of a change") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in to a Library whose Object store does not answer, and later does.
+     *
+     * Assertions:
+     *
+     * The first message says that the files are out of reach, and names no reason. Once the Object store answers and has been
+     * checked again, a further message says that they can be reached.
+     */
+    val path = feedPath(loginAs(AccountType.User, Permissions.none))
+    cutOff(testContext.repository)
+    def files(message: String): String = ujson.read(message)(Api.Field.Progress.FILES).str
+
+    withServer(App) {
+      host =>
+        val socket = openSocket(host, testContext.cookies, path).toOption.get
+        val first = socket.next()
+        files(first) shouldBe "unreachable"
+        (first should not).include("Object store")
+
+        serverFileStores.answering(SwitchableFileStores.markerFor) {
+          serverFileStores.checkAgain()
+          // The push of the change to Unreachable may still have been due as the socket opened
+          Iterator.continually(files(socket.next())).find(_ != "unreachable") shouldBe Some("reachable")
+        }
+        socket.socket.abort()
     }
   }
 

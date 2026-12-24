@@ -54,6 +54,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.SceneEmbedding
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.models.UserMetadata
 import altitude.core.models.WatchFolderFile
@@ -242,13 +243,13 @@ class TestContext(val testApp: Altitude) {
    * since every asset has an owner; the first Library becomes the context repository. It is recorded as no account's last active
    * one, so a test of where a login lands records that itself.
    */
-  def persistRepository(): Repository = {
+  def persistRepository(storage: Storage = Storage.ThisServer): Repository = {
     if (users.isEmpty) {
       persistUser(None)
     }
 
     val persistedRepo: Repository =
-      testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = C.StorageEngineName.FS)
+      testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), storage = storage)
     repositories = repositories ::: persistedRepo :: Nil
 
     if (repositories.length == 1) {
@@ -285,7 +286,7 @@ class TestContext(val testApp: Altitude) {
   def keepOnObjectStore(repository: Repository, isMarked: Boolean = true): Repository = {
     val config = ujson.write(ujson.Obj(FieldConst.Repository.OBJECT_STORE -> TestObjectStore.NAME))
     val library = setStorage(repository, C.StorageEngineName.S3, config)
-    if (isMarked) testApp.service.fileStores.addMarker(library)
+    if (isMarked) testApp.service.fileStores.prepare(library)
     library
   }
 

@@ -540,7 +540,10 @@ class WatchFolderService(val app: Altitude):
   private def idsToScan(): List[String] =
     txManager.asReadOnly(dao.all()).filterNot(_.isPaused).map(_.persistedId)
 
-  /** Starts a [[scan]] at once; one paused, or with its destination in the Trash, is an `IllegalOperationException` */
+  /**
+   * Starts a [[scan]] at once; one paused, or with its destination in the Trash, is an `IllegalOperationException`, and any an
+   * `ObjectStoreException` while the Library is Unreachable
+   */
   def scanNow(id: String): Future[ScanResult] =
     txManager.asReadOnly {
       val watchFolder = dao.getById(id)
@@ -548,6 +551,7 @@ class WatchFolderService(val app: Altitude):
       if watchFolder.destFolderId.map(app.service.folder.getById).exists(_.isRecycled) then
         throw IllegalOperationException(Const.Msg.Err.DESTINATION_IN_TRASH)
     }
+    app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     scan(id, isAskedFor = true)
 
   /**

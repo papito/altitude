@@ -10,14 +10,25 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.routes.BaseController
+import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLibraryCreator
 import altitude.core.routes.decorators.requireLogin
 
 /**
- * The New library dialog. A creator who is not an Admin reaches the new Library by a grant of every Permission
- * (`RepositoryService.addRepository`).
+ * The New library dialog, and why the Library's files cannot be reached. A creator who is not an Admin reaches the new Library by
+ * a grant of every Permission (`RepositoryService.addRepository`).
  */
 class LibraryActionController extends BaseController:
+  /** For the notice of an Admin's open page. Nothing to swap in where the files can be reached by now. */
+  @requireLogin()
+  @requireAdmin()
+  @cask.get(Urls.Library.unreachableReason.path)
+  def unreachableReason(repoId: String)(using request: Request): Response[String] =
+    App.altitude.service.fileStores
+      .stateOf(RequestContext.getRepository)
+      .whyUnreachable
+      .fold(noContentResponse)(why => htmlResponse(includes.html.unreachable_reason(why)))
+
   @requireLogin()
   @requireLibraryCreator()
   @cask.get(Urls.Library.newDialog.path)
@@ -44,9 +55,10 @@ class LibraryActionController extends BaseController:
         // A creator who is not an Admin already holds as many grants as an account may
         refusedAt = Some(Api.Field.Library.NAME)
       ) {
-        val repo = App.altitude.service.repository
-          .addRepository(name = name, fileStoreType = C.StorageEngineName.FS, creatorId = Some(account.persistedId))
-        logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}]")
+        val repositories = App.altitude.service.repository
+        val storage = repositories.validStorage(fieldText(jsonIn, Api.Field.STORAGE), name)
+        val repo = repositories.addRepository(name = name, storage = storage, creatorId = Some(account.persistedId))
+        logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}] on [${storage.name}]")
         cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
       }
     }

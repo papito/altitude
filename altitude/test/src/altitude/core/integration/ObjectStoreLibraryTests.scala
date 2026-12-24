@@ -2,6 +2,7 @@ package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.InterceptedHttp
+import altitude.test.TestContext
 import altitude.test.TestObjectStore
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,16 +19,20 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 import altitude.core.Altitude
+import altitude.core.Api
+import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.RequestContext
+import altitude.core.ValidationException
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetOrInvalid
@@ -44,6 +49,38 @@ import altitude.core.util.Query
         .filter(file => Files.isRegularFile(file) && !testApp.sqliteDir.exists(file.toAbsolutePath.startsWith))
         .toList
     }
+
+  test("A Library created on an Object store leaves its marker there, and one that was not created leaves nothing") {
+
+    /**
+     * Setup:
+     *
+     * A Library created on the Object store, into which a photo with a Face is imported, and another of the same name. Then the
+     * Object store goes out, and one more is created.
+     *
+     * Assertions:
+     *
+     * The bucket has the marker of the first Library and nothing else of it before the import, and all of the photo's files after
+     * it. The second is refused for its name, the third at the Storage. The bucket has nothing of the second.
+     */
+    val library = addOnObjectStore()
+    allOf(library.persistedId) shouldBe List(markerOf(library))
+
+    switchContextRepo(library)
+    val imported = Await.result(startImport(photo()), 60.seconds).left.toOption.get
+    objectsOf(library).toSet shouldBe filesOf(imported)
+
+    def create(name: String): Repository =
+      testApp.service.repository.addRepository(name, Storage.OnObjectStore(TestObjectStore.NAME))
+    val asked = fileStores.requests.size
+    intercept[DuplicateException](create(library.name))
+    val tried = fileStores.requests.drop(asked).map(_.encodedPath.split('/')).collect { case Array(_, _, id, _) => id }.toSet
+    tried should have size 1
+    allOf(tried.head) shouldBe empty
+
+    val refused = fileStores.whileOut(intercept[ValidationException](create(TestContext.nextRepositoryName())))
+    refused.errors.keySet shouldBe Set(Api.Field.STORAGE)
+  }
 
   test("The files of an imported, edited and purged asset are on the Object store alone, and then gone") {
 
@@ -193,7 +230,7 @@ import altitude.core.util.Query
      * files once: nothing is left of an upload that was tried again.
      */
     for (part <- List("-aligned.png", "/preview/", "/files/")) withClue(s"$part: ") {
-      val library = testContext.keepOnObjectStore(testContext.persistRepository())
+      val library = addOnObjectStore()
       switchContextRepo(library)
       val imported = fileStores.whileOutFrom(part) {
         endOutage =>
@@ -221,7 +258,7 @@ import altitude.core.util.Query
      * The first import succeeds. The second fails with the Storage error after the one request, though the Library is Reachable.
      */
     for ((status, code, mayPass) <- List((503, "SlowDown", true), (403, "AccessDenied", false))) withClue(s"$code: ") {
-      val library = testContext.keepOnObjectStore(testContext.persistRepository())
+      val library = addOnObjectStore()
       switchContextRepo(library)
       val refused = new AtomicInteger(0)
       val result = fileStores.answering {

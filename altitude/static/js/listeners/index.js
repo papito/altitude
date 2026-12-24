@@ -29,5 +29,5 @@ export function registerAppEventListeners(app) {
     registerDialogListeners(app)
     registerAccountListeners()
     registerEditListeners(app)
-    registerBackgroundTaskListeners()
+    registerBackgroundTaskListeners(app)
 }

@@ -1,0 +1,9 @@
+#newLibrary .dialog-body {
+    display: grid;
+    row-gap: var(--control-vertical-space);
+}
+
+#newLibrary :is(input, select) {
+    width: 100%;
+    box-sizing: border-box;
+}

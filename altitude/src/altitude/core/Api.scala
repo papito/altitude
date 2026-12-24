@@ -91,6 +91,9 @@ object Api:
     object Library:
       val NAME = "name"
 
+    // Of the New library dialog and Setup: a `Storage` by its name
+    val STORAGE = "storage"
+
     // The account forms. `permissions` holds a "<Library ID>:<Permission>" per Permission given in a Library,
     // `newLibraryPermissions` the Permission names of the new-Library grant.
     object User:
@@ -358,3 +361,4 @@ object Api:
       val LABEL = "label"
       val PHASE = "phase"
       val STATE = "state"
+      val FILES = "files"

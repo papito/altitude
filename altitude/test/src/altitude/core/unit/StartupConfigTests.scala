@@ -393,9 +393,10 @@ import altitude.core.util.ImportParallelism
     /**
      * Setup:
      *
-     * A config file with three Object stores: one at an endpoint, whose keys are substitutions of two `ALTITUDE_` variables; one
-     * at AWS, with no endpoint, under a name with a space and accents; and one with the endpoint and the bucket of the first,
-     * which turns path-style off.
+     * A config file with five Object stores: one at an endpoint, whose keys are substitutions of two `ALTITUDE_` variables; one
+     * at AWS, with no endpoint, under a name with a space and accents; one with the endpoint and the bucket of the first, which
+     * turns path-style off; and two at a host that begins with the bucket's name and is no address of the bucket: a server of the
+     * operator's own, and a region of a service that shows a bucket's name in front.
      *
      * Assertions:
      *
@@ -412,12 +413,14 @@ import altitude.core.util.ImportParallelism
           root.resolve("application.conf"),
           objectStore("archive", WORKING + ("access_key" -> "${ALTITUDE_A}") + ("secret_key" -> "${?ALTITUDE_S}")) +
             objectStore("\"Été 2\"", WORKING - "endpoint") +
-            objectStore("second", WORKING + ("path_style" -> "false"))
+            objectStore("second", WORKING + ("path_style" -> "false")) +
+            objectStore("own", WORKING + ("endpoint" -> "\"https://my-photos.example.com\"")) +
+            objectStore("region", WORKING + ("bucket" -> "nyc3") + ("endpoint" -> "\"https://nyc3.digitaloceanspaces.com\""))
         )
         val variables = Map("ALTITUDE_A" -> "key of a variable", "ALTITUDE_S" -> "secret of a variable")
         val stores = ObjectStore.allOf(Altitude.loadConfig(PROD, variables, root.toString))
 
-        stores.keySet shouldBe Set("archive", "Été 2", "second")
+        stores.keySet shouldBe Set("archive", "Été 2", "second", "own", "region")
         val archive = stores("archive")
         archive.name shouldBe "archive"
         archive.endpoint shouldBe Some(URI.create("https://s3.example.com"))
@@ -431,6 +434,8 @@ import altitude.core.util.ImportParallelism
         stores("Été 2").isPathStyle shouldBe false
         stores("Été 2").secretKey shouldBe SECRET_KEY
         stores("second").isPathStyle shouldBe false
+        stores("own").endpoint shouldBe Some(URI.create("https://my-photos.example.com"))
+        stores("region").endpoint shouldBe Some(URI.create("https://nyc3.digitaloceanspaces.com"))
     }
 
     withRoot(root => ObjectStore.allOf(Altitude.loadConfig(PROD, noVariables, root.toString)) shouldBe empty)
@@ -442,8 +447,9 @@ import altitude.core.util.ImportParallelism
      * Setup:
      *
      * Config files whose Object stores are each wrong in one way: a value that is missing, empty or a substitution of an unset
-     * variable, one of the wrong type, an endpoint that is no web address, an unknown key, a name that is not allowed, two names
-     * that differ in case alone, and a section or an entry that is none.
+     * variable, one of the wrong type, an endpoint that is no web address or is a bucket's own address at a service that shows it
+     * with the bucket's name in front, an unknown key, a name that is not allowed or is the one of This server, two names that
+     * differ in case alone, and a section or an entry that is none.
      *
      * Assertions:
      *
@@ -471,11 +477,14 @@ import altitude.core.util.ImportParallelism
       archive("endpoint" -> "s3.example.com") -> Seq("archive.endpoint"),
       archive("endpoint" -> "\"ftp://s3.example.com\"") -> Seq("archive.endpoint"),
       archive("endpoint" -> s"\"https://me:$SECRET_KEY@s3.example.com\"") -> Seq("archive.endpoint"),
+      archive("endpoint" -> "\"https://my-photos.nyc3.digitaloceanspaces.com\"") -> Seq("archive.endpoint"),
+      archive("endpoint" -> "\"https://My-Photos.s3.amazonaws.com\"", "path_style" -> "false") -> Seq("archive.endpoint"),
       archive("regoin" -> "eu") -> Seq("archive.regoin"),
       objectStore("s3.example", WORKING) -> Seq("s3.example", "s3.region"),
       objectStore("\"s3.example\"", WORKING) -> Seq("\"s3.example\""),
       objectStore("\"\"", WORKING) -> Seq("\"\""),
       objectStore("\"archive \"", WORKING) -> Seq("\"archive \""),
+      objectStore("\"this server\"", WORKING) -> Seq("\"this server\""),
       objectStore("archive", WORKING) + objectStore("Archive", WORKING) -> Seq("archive", "Archive"),
       s"$section.archive = $SECRET_KEY" -> Seq("archive"),
       s"$section.archive = $${ALTITUDE_UNSET} { secret_key = $SECRET_KEY }" -> Seq("archive"),

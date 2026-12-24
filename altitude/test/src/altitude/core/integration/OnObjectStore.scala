@@ -11,6 +11,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.filestore.StorageState
 
@@ -39,11 +40,17 @@ trait OnObjectStore extends IntegrationTestCore {
   protected def isUnreachable(library: Repository = testContext.repository): Boolean =
     fileStores.stateOf(library).isInstanceOf[StorageState.Unreachable]
 
+  /** A new Library that is created on the Object store */
+  protected def addOnObjectStore(): Repository = testContext.persistRepository(Storage.OnObjectStore(TestObjectStore.NAME))
+
   /** The names of all that the bucket has of the test's Library, but for its marker */
   protected def objects: List[String] = objectsOf(testContext.repository)
 
   protected def objectsOf(library: Repository): List[String] =
-    inBucket(keysOf(_, library.persistedId)).filterNot(_ == markerOf(library))
+    allOf(library.persistedId).filterNot(_ == markerOf(library))
+
+  /** The names of all that the bucket has of the Library with the ID, the marker too */
+  protected def allOf(libraryId: String): List[String] = inBucket(keysOf(_, libraryId))
 
   protected def markerOf(library: Repository): String = s"${library.persistedId}/library.json"
 

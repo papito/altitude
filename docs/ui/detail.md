@@ -82,6 +82,13 @@ has seen it.
   error in the snackbar, as ever.
 - Nothing watches for its return. Opening the asset again, or stepping back to it, asks the server again.
 
+### Media that did not load
+
+An image that does not load is a grey tile of the asset's size (`editStage.showFailed`), under an error in the snackbar.
+The navigator remembers it, and shows the asset again, if it is still the one on show, once the Library's files can be
+reached (`showMediaAgain`; **Files that cannot be reached**, `docs/ui/results.md`). A Video that breaks off as it plays is
+not started again.
+
 ## Detail panel
 
 The asset's People and its Details. `js/search-results/detail-panel.js` owns the panel, the selected Face and what a

@@ -19,6 +19,7 @@ import altitude.core.models.AuditEventType
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.User
 import altitude.core.service.RepositoryService
 import altitude.core.service.UserService.TokenCheck
@@ -34,7 +35,7 @@ import altitude.core.util.Util
   private val users = testApp.service.user
 
   private def addLibrary(): Repository =
-    testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), fileStoreType = C.StorageEngineName.FS)
+    testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), storage = Storage.ThisServer)
 
   /** A User or Guest to create, with random names */
   private def model(accountType: AccountType = AccountType.User): User = testContext.makeUser().copy(accountType = accountType)

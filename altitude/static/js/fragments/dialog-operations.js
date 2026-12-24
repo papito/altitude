@@ -6,8 +6,8 @@
  * its form replaced by the response, which a refusal does and a success that has more to say. A refused
  * submit is reported, unless the fragment's `data-app-failure-event` names an event to dispatch with
  * `{ failure, close }`, whose `close` acts only while the dialog is still active; one with no answer always
- * is. While an operation is out its fragment is `aria-busy`, which shows the general modal's spinner after
- * a second (`core.css`).
+ * is. While an operation is out its fragment is `aria-busy`, which shows the spinner of the general modal or
+ * the popover dialog after a second (`core.css`).
  */
 import { Const } from "../constants.js"
 import {

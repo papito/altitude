@@ -1,13 +1,16 @@
 package altitude.core.controller
 
 import altitude.test.LoggedLine
+import altitude.test.StandInObjectStore
+import altitude.test.TestObjectStore
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ be, include, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
 
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.ObjectStoreException.Reason
+import altitude.core.models.Storage
 import altitude.core.routes.decorators
 import altitude.core.routes.web.SessionController
 import altitude.core.util.Query
@@ -32,12 +35,14 @@ import altitude.core.util.Query
       host: String,
       libraryName: String,
       username: String = "admin",
-      name: String = "Administrator"): requests.Response = requests.post(
+      name: String = "Administrator",
+      storage: String = Storage.ThisServer.name): requests.Response = requests.post(
     s"$host/htmx/setup",
     headers = Map("Content-Type" -> "application/json"),
     data = ujson.write(
       ujson.Obj(
         Api.Field.Setup.REPOSITORY_NAME -> libraryName,
+        Api.Field.STORAGE -> storage,
         Api.Field.Setup.ADMIN_NAME -> name,
         Api.Field.Setup.ADMIN_USERNAME -> username,
         Api.Field.Setup.ADMIN_EMAIL -> "admin@example.com",
@@ -241,6 +246,53 @@ import altitude.core.util.Query
           data = Map("login" -> "chief.admin", "password" -> "password123"))
         login.statusCode shouldBe 302
         login.headers("location") shouldBe Seq(s"/r/${testApp.service.repository.getAll.head.persistedId}")
+    }
+  }
+
+  test("Setup needs a Storage choice, and a failed check of an Object store leaves a new installation") {
+
+    /**
+     * Setup:
+     *
+     * A new installation with an Object store, and setup forms valid but for the Storage: none chosen, then the Object store,
+     * where nothing listens. Then the form again once the Object store works.
+     *
+     * Mocks:
+     *
+     * The Object store that works.
+     *
+     * Assertions:
+     *
+     * Each refused submission answers the setup form with why, under the Storage, with the names and the email address kept, and
+     * neither password in it. There is no account and no Library, and the server is not set up in the database or in memory. The
+     * last submission sets it up, with the Library on the Object store.
+     */
+    onNewInstallation {
+      host =>
+        for (
+          (storage, error) <- List(
+            "" -> Const.Msg.Err.STORAGE_REQUIRED,
+            TestObjectStore.NAME -> Const.Msg.Err.STORAGE_CHECK_FAILED.format(Reason.Unreachable.cause))
+        ) withClue(s"[$storage]: ") {
+          val refused = postSetup(host, "My Library", storage = storage)
+          refused.statusCode shouldBe 200
+          refused.text() should include("""id="setupForm"""")
+          refused.text() should include(s"""<div class="error">$error</div>""")
+          for (kept <- List("My Library", "admin", "Administrator", "admin@example.com"))
+            refused.text() should include(s"value='$kept'")
+          (refused.text() should not).include("password123")
+
+          testApp.service.user.query(new Query()).records shouldBe empty
+          testApp.service.repository.getAll shouldBe empty
+          testApp.service.system.readMetadata.isInitialized shouldBe false
+          App.altitude.isInitialized shouldBe false
+        }
+
+        val response = serverFileStores.answering(new StandInObjectStore) {
+          postSetup(host, "My Library", storage = TestObjectStore.NAME)
+        }
+        response.headers.get("hx-redirect") should not be None
+        testApp.service.repository.getAll.map(_.storage) shouldBe List(Some(Storage.OnObjectStore(TestObjectStore.NAME)))
     }
   }
 

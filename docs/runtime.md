@@ -50,6 +50,8 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
   have no line in `environment.conf`: the config file takes them from variables of the operator's own, as
   `${ALTITUDE_…}`. `ObjectStore.allOf` checks them all, and the instance then drops the section from its config, which
   the actor system also gets and can be set to log.
+- **An Object store's name is its identity.** Libraries record it, people see it and forms send it, so no Object store may be
+  called "This server".
 - **Never put a refused value of an Object store, or the config library's own parse error, into a message or a log
   line.** Either can hold a secret key.
 
@@ -138,7 +140,8 @@ can need one (`ModelFiles.ensure`).
 
 A Library on an Object store has a state in memory (`FileStores.stateOf`). One on This server has none and is always
 Reachable. The bucket has a marker of each Library, `<Library ID>/library.json` with its ID, left there as the Library is
-created. A check looks for it, and nothing but a check changes the state.
+created, once the Object store has stored, read, listed and deleted a test file (`ObjectStoreService.prepare`). A check
+looks for it, and nothing but a check changes the state.
 
 | State | When | A read, a write or a delete |
 |---|---|---|
@@ -147,15 +150,18 @@ created. A check looks for it, and nothing but a check changes the state.
 | Unreachable | a request failed and the check after it too, or the marker is missing, unreadable or another Library's | fails at once with an `ObjectStoreException`, whose reason tells whether it needs an Admin or may pass by itself |
 
 - **Every request for a Library's files goes through `ObjectStoreService.call`**, which asks the state first and tells it
-  of a failure. Only the check and the write of the marker go past it. A new request that did so could write to a bucket
-  that is not the Library's.
+  of a failure. Only the check, and the requests of a Library that is being created, go past it. A new request that did so
+  could write to a bucket that is not the Library's.
 - A check is made at the start, after a failed request of a Reachable Library, and 30 seconds after each check of an
   Unreachable one. So a Library comes back by itself, also once somebody has put the bucket or the keys right. The config
   is read at the start alone: a name that it does not have stays an Unreachable Library until the next start.
 - A request that the Object store found one too many (`Throttled`), or that says nothing of it (`Other`), starts no check.
 - `FileStores.onChange` tells of each change, on the thread of the check. What waits for a Library's files is queued
   there, as its purges are (`LibraryService.requeuePurgePending`), its Edits that are not rendered
-  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`), and never used there.
+  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`), and never used there. The progress feed tells
+  the open pages (**The progress actor**, `docs/progress.md`).
+- **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload and Scan now
+  do. A Library that is not checked yet passes.
 - **Run a write that somebody waits for through `FileStores.retrying`**, which tries it again for a minute and holds no
   thread meanwhile (**An Object store that is out**, `docs/import.md`).
 - **A bucket that is swapped while the server runs is noticed only at the next failure or start.** A missing object starts

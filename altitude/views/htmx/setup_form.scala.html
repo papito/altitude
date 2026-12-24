@@ -5,10 +5,14 @@
 
 @(formJson: ujson.Obj = ujson.Obj(), fieldErrors: Map[String, String] = Map.empty)
 
+@* A refused form comes back with all that was typed but the passwords. Setup on an Object store waits for its check: a submit
+   made meanwhile is dropped (`hx-sync`), and setup-page.js marks the form `aria-busy`, which shows the spinner. *@
 <form
     action="#" id="setupForm"
     hx-swap="outerHTML"
     hx-post="@Urls.Setup.submit()"
+    hx-sync="drop"
+    hx-disable="findAll button"
     hx-json-enc>
 
     <div>
@@ -24,6 +28,7 @@
             <div class="error">@{ fieldErrors(Api.Field.Setup.REPOSITORY_NAME) }</div>
         }
     </div>
+    @includes.html.storage_field(formJson, fieldErrors)
     <div id="dbEngine">Database: @{ App.altitude.config.getString(Const.Conf.DB_ENGINE) }</div>
     <div>
         <label for="@{ Api.Field.Setup.ADMIN_NAME }">Administrator Name</label>
@@ -71,7 +76,6 @@
         <input type="password"
         id="@{ Api.Field.Setup.PASSWORD }"
         name="@{ Api.Field.Setup.PASSWORD  }"
-        value='@{ formJson.obj.get(Api.Field.Setup.PASSWORD).flatMap(_.strOpt).getOrElse("") }'
         minlength="@{ Api.Constraints.MIN_PASSWORD_LENGTH }"
         maxlength="@{ Api.Constraints.MAX_PASSWORD_LENGTH }"/>
         @if(fieldErrors.contains(Api.Field.Setup.PASSWORD)) {
@@ -83,7 +87,6 @@
         <input type="password"
         id="@{ Api.Field.Setup.PASSWORD2 }"
         name="@{ Api.Field.Setup.PASSWORD2 }"
-        value='@{ formJson.obj.get(Api.Field.Setup.PASSWORD2).flatMap(_.strOpt).getOrElse("") }'
         minlength="@{ Api.Constraints.MIN_PASSWORD_LENGTH }"
         maxlength="@{ Api.Constraints.MAX_PASSWORD_LENGTH }"/>
         @if(fieldErrors.contains(Api.Field.Setup.PASSWORD2)) {
@@ -96,5 +99,6 @@
         id="initialize">
             Take Off
         </button>
+        <i class="fas fa-spinner fa-spin busy" aria-hidden="true"></i>
     </div>
 </form>

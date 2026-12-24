@@ -168,7 +168,7 @@ for nothing. Nothing is remembered, forgotten or deleted.
 - One that is not checked yet is passed over as well. Waiting for the check would hold an import thread for each scan.
 - As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
 - A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
-- It is no status: the card and the explorer show what they showed before.
+- It is no status: the card and the explorer show what they showed before. Scan now is refused with a 503 that says so.
 - For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
 
 ## Shared by every scanned directory

@@ -2,15 +2,12 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
+import altitude.test.SwitchableFileStores
 import java.net.HttpCookie
 import java.net.http.HttpResponse
 import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
-import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.time.Millis
-import org.scalatest.time.Seconds
-import org.scalatest.time.Span
 
 import scala.jdk.CollectionConverters.*
 
@@ -310,9 +307,6 @@ object ImportControllerTests {
     }
   }
 
-  private def eventually[T](f: => T): T =
-    Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(200, Millis)))(f)
-
   private val JSON = Map("Content-Type" -> "application/json")
 
   /** The bytes of a random image, as a browser would send a file */
@@ -549,6 +543,58 @@ object ImportControllerTests {
         val closed = imports.getById(importId)
         (closed.pending, closed.failed) shouldBe (0, 2)
         closed.closedAt should not be empty
+    }
+  }
+
+  test("While the Library's files cannot be reached, uploads are refused and the Import page offers none") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import in a Library, with an Import open as its Object store stops answering.
+     *
+     * Assertions:
+     *
+     * Opening an Import and sending a file to the open one are each a 503 with the message for people. No Import is added, and
+     * the file is neither staged nor recorded. The Import page's upload buttons are disabled.
+     *
+     * Edge cases:
+     *
+     * A file of another account's Import is a 403 all the same. The open Import can be closed. Once the Library is Reachable
+     * again, an Import opens.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+    val library = testContext.repository
+    val uploadsClosed = "data-app-uploads-closed"
+    def stagedFiles: Int = Option(App.altitude.service.staging.dir.toFile.listFiles).fold(0)(_.length)
+    def page(host: String): String = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
+
+    withServer(App) {
+      host =>
+        (page(host) should not).include(uploadsClosed)
+        val importId = openedImport(host, repoId)
+        val importer = testContext.cookies
+        testContext.cookies = sessionOf(host, library, AccountType.User, Permissions.of(Permission.Import))
+        val foreignId = openedImport(host, repoId)
+        testContext.cookies = importer
+        val stagedBefore = stagedFiles
+        cutOff(library)
+
+        for (refused <- List(openImport(host, repoId), sendFile(host, repoId, importId, "sea.jpg", imageBytes()))) {
+          refused.statusCode shouldBe 503
+          ujson.read(refused.text())("error").str shouldBe Const.Msg.Err.FILES_UNREACHABLE
+        }
+        sendFile(host, repoId, foreignId, "sea.jpg", imageBytes()).statusCode shouldBe 403
+        testContext.imports.size shouldBe 2
+        testContext.importFiles(importId) shouldBe empty
+        stagedFiles shouldBe stagedBefore
+        page(host) should include(uploadsClosed)
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+
+        serverFileStores.answering(SwitchableFileStores.markerFor) {
+          serverFileStores.checkAgain()
+          eventually(openImport(host, repoId).statusCode shouldBe 200)
+        }
     }
   }
 

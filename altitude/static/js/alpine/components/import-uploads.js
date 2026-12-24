@@ -71,6 +71,11 @@ export function importUploads() {
             return this.running !== null
         },
 
+        /** While an upload runs, or on a page of a Library whose files could not be reached as it loaded */
+        get takesNone() {
+            return this.isBusy || "appUploadsClosed" in this.$root.dataset
+        },
+
         get isCancelling() {
             return this.running?.cancelled ?? false
         },
@@ -121,7 +126,7 @@ export function importUploads() {
         /** Also flags a missing destination, so the field says one is needed */
         isReady(kind) {
             const section = this.sections[kind]
-            if (this.isBusy) {
+            if (this.takesNone) {
                 return false
             }
 
@@ -130,11 +135,11 @@ export function importUploads() {
         },
 
         zoneClasses(kind) {
-            return { over: this.sections[kind].over, waiting: this.isBusy }
+            return { over: this.sections[kind].over, waiting: this.takesNone }
         },
 
         onDragOver(event, kind) {
-            if (!this.isBusy && event.dataTransfer.types.includes("Files")) {
+            if (!this.takesNone && event.dataTransfer.types.includes("Files")) {
                 event.preventDefault()
                 event.dataTransfer.dropEffect = "copy"
                 this.sections[kind].over = true

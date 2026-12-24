@@ -3,8 +3,9 @@
  * client (not htmx). Each file is its own request, `CONCURRENCY` at a time. A file that gets no answer
  * or a 5xx is retried `RETRIES` times, then recorded failed on the server, and the rest go on; a 400
  * refuses that file alone. Any other refusal ends the upload, since no later file would fare better:
- * the Import is gone or closed (404, 409), or the account may no longer import (401, 403). Cancelling,
- * or leaving the page (by a beacon), closes the Import, which the server sees as one with fewer files.
+ * the Import is gone or closed (404, 409), the account may no longer import (401, 403), or the Library's
+ * files cannot be reached (a 503 with a reason). Cancelling, or leaving the page (by a beacon), closes
+ * the Import, which the server sees as one with fewer files.
  */
 import { getHttpErrorMessage, http } from "../http/client.js"
 
@@ -26,10 +27,14 @@ function pause(ms, signal) {
     })
 }
 
-/** No answer at all, or a 5xx */
+/**
+ * No answer at all, or a 5xx, but not the server's own 503 (`{"error": …}`): the Library's files are then out of reach for
+ * longer than the retries take, each of which would send the whole file
+ */
 function isTransient(error) {
-    const status = error?.response?.status
-    return !status || status >= 500
+    const { status, data } = error?.response ?? {}
+    const isOutage = status === 503 && data?.error
+    return !status || (status >= 500 && !isOutage)
 }
 
 /**

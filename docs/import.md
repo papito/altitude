@@ -184,7 +184,8 @@ for a minute, and then the file fails with "Storage error", which counts no atte
   Library has no room. What can still hold up the others is a request under way: it has its thread until it fails, up to
   a minute for a small file.
 - The scans offer no more files of the Library meanwhile (**Not scanned while its files cannot be reached**,
-  `docs/watch-folders.md`). Files that somebody uploads are staged and wait their turn.
+  `docs/watch-folders.md`). An upload is refused as it opens its Import, and a file of one under way before it is staged
+  (`FileStores.refuseUnreachable`). The files that were taken by then have their minute.
 
 ### Refresh of an External asset
 
@@ -231,8 +232,9 @@ page:
 |---|---|---|
 | 200 with an outcome | The file is recorded, pending or failed | Never sends it again |
 | 400 | It is refused and not recorded: a bad or ignored path, an empty file | Counts it as failed and goes on |
+| 503 with a reason | The Library is Unreachable. Nothing is staged or recorded, though a browser sends the whole file before it takes the answer | Ends the upload |
 | 401, 403, 404, 409 | No login any more; not the account's own upload, or no Permission for it any more; no such Import; one that takes no more files | Ends the upload |
-| 5xx, or none | The server failed, or the connection did | Tries twice more, then has the file recorded through `…/failures` |
+| Any other 5xx, or none | The server failed, or the connection did | Tries twice more, then has the file recorded through `…/failures` |
 
 - An account sends files only into an upload it opened itself, so it never fills one whose destination it may not hold
   Organize for (`ImportService.ownUpload`). Organize is asked again for every file, but not by `close`, so the page of

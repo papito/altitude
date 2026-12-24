@@ -922,6 +922,7 @@ import altitude.core.util.Sha256
     none(POST, "/htmx/settings/r/:repoId/library").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
+    none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
     // Users, and an account's own password
     none(GET, "/users/r/:repoId").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/accounts").forAccountCreators,

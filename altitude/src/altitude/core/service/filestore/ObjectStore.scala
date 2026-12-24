@@ -6,6 +6,7 @@ import com.typesafe.config.ConfigObject
 import com.typesafe.config.ConfigUtil
 import com.typesafe.config.ConfigValue
 import java.net.URI
+import java.util.Locale
 
 import scala.collection.mutable.ListBuffer
 import scala.jdk.CollectionConverters._
@@ -40,6 +41,9 @@ object ObjectStore:
     val PATH_STYLE = "path_style"
     val ALL: Set[String] = Set(ENDPOINT, REGION, BUCKET, ACCESS_KEY, SECRET_KEY, PATH_STYLE)
 
+  /** Services that show a bucket's address with its name in front: `my-photos.nyc3.digitaloceanspaces.com` */
+  private val SHOWN_WITH_BUCKET = List("digitaloceanspaces.com", "amazonaws.com")
+
   // No dot, at which HOCON splits an unquoted name
   private val NAME = """[\p{L}\p{M}\p{N}]+([ _-][\p{L}\p{M}\p{N}]+)*""".r
 
@@ -61,6 +65,10 @@ object ObjectStore:
     }
     entries.keys.groupBy(NameKey.of).values.filter(_.size > 1).foreach {
       alike => problems += s"${alike.map(pathOf(_)).mkString(" and ")} must have names that differ in more than case"
+    }
+
+    entries.keys.filter(name => NameKey.of(name) == NameKey.of(Const.UI.THIS_SERVER)).foreach {
+      name => problems += s"${pathOf(name)} must have another name, as people see this one for the server's own disk"
     }
 
     val stores = entries.toList.flatMap {
@@ -90,12 +98,21 @@ object ObjectStore:
       if value.isBlank then refuse(key, "is missing, empty or not text")
       value
 
+    val bucket = text(Key.BUCKET)
+
     def endpoint: Option[URI] =
       val value = text(Key.ENDPOINT)
       val address = Try(URI(value)).toOption
         .filter(uri => Set("http", "https").contains(uri.getScheme) && uri.getHost != null && uri.getUserInfo == null)
       if !value.isBlank && address.isEmpty then
         refuse(Key.ENDPOINT, "must be an http or https URL without a user name, such as https://s3.example.com")
+      // The client names the bucket itself, so it would be named twice
+      if address.exists(uri => isBucketsOwn(uri.getHost, bucket)) then
+        refuse(
+          Key.ENDPOINT,
+          "must leave out the bucket's name: https://nyc3.digitaloceanspaces.com, not " +
+            "https://my-photos.nyc3.digitaloceanspaces.com for a bucket my-photos"
+        )
       address
 
     def pathStyle: Boolean =
@@ -112,11 +129,17 @@ object ObjectStore:
       name = NameKey.normalized(name),
       endpoint = if keys(Key.ENDPOINT) then endpoint else None,
       region = text(Key.REGION),
-      bucket = text(Key.BUCKET),
+      bucket = bucket,
       accessKey = text(Key.ACCESS_KEY),
       secretKey = text(Key.SECRET_KEY),
       isPathStyle = if keys(Key.PATH_STYLE) then pathStyle else keys(Key.ENDPOINT)
     )
+
+  /** Whether the host is a bucket's address as its service shows it. At any other service the name may be the server's. */
+  private def isBucketsOwn(host: String, bucket: String): Boolean =
+    val shown = host.toLowerCase(Locale.ROOT)
+    val rest = shown.stripPrefix(s"${bucket.toLowerCase(Locale.ROOT)}.")
+    rest != shown && SHOWN_WITH_BUCKET.exists(service => rest.endsWith(s".$service"))
 
   private def pathOf(keys: String*): String = s"${Const.Conf.OBJECT_STORES}.${ConfigUtil.joinPath(keys*)}"
 

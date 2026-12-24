@@ -1,0 +1,25 @@
+@import altitude.core.Const
+@import altitude.core.RequestContext
+@import altitude.core.Urls
+@import altitude.core.models.AccountType
+@import altitude.core.service.filestore.StorageState
+
+@* The notice that the Library's files cannot be reached, for every account, and for an Admin why. `more` is a page's own last
+   words. On the main page (`isLive`) it is there while hidden too: js/listeners/library-files.js shows and hides it by the
+   progress feed, which gives no reason, so the reason's element asks for it then, and at the interval of the checks for one
+   that has changed meanwhile. The live region stays while the notice comes and goes, or a screen reader might not tell of it *@
+@(files: StorageState, more: String = "", isLive: Boolean = false)
+
+<div id="filesUnreachable" role="status">
+  <div class="notice warning" data-app-files-notice@if(files.whyUnreachable.isEmpty) { hidden}>
+    <p>@Const.Msg.Err.FILES_UNREACHABLE Nothing has been lost. @more</p>
+    @if(RequestContext.getAccount.accountType == AccountType.Admin) {
+    <p data-app-unreachable-reason
+       @if(isLive) {hx-get="@Urls.Library.unreachableReason()"
+       hx-trigger="reasonAsked, every[document.visibilityState === 'visible' && !document.querySelector('#filesUnreachable > .notice').hidden] 30s"
+       hx-target="this"
+       hx-swap="innerHTML"
+       data-app-silent-failure}>@files.whyUnreachable.map(includes.html.unreachable_reason(_))</p>
+    }
+  </div>
+</div>

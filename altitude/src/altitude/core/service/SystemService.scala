@@ -7,11 +7,11 @@ import org.slf4j.LoggerFactory
 
 import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
-import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.models.AuditEventType
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.models.SystemMetadata
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
@@ -51,40 +51,41 @@ class SystemService(val app: Altitude):
 
   /**
    * Sets the instance up: its first Admin, signed in on the request, and its first Library. An instance set up already is refused
-   * with an `AlreadyInitializedException` and nothing is added. The system row is marked first, so of two setups at once the
-   * second waits for the first to commit and is refused; the instance's flag is set once the change has committed, so a failed
-   * commit leaves Setup open.
+   * with an `AlreadyInitializedException` and nothing is added, as nothing is where the Library's Object store fails its check
+   * (`RepositoryService.preparing`). The system row is marked first, so of two setups at once the second waits for the first to
+   * commit and is refused; the instance's flag is set once the change has committed, so a failed commit leaves Setup open.
    */
   def initializeSystem(
       repositoryName: String,
+      storage: Storage,
       adminModel: User,
       password: String,
       clientIp: Option[String] = None): (User, Repository) =
-    txManager.withTransaction {
-      if !systemMetadataDao.setInitialized() then throw AlreadyInitializedException()
-      logger.warn("INITIALIZING SYSTEM")
+    app.service.repository.preparing(repositoryName, storage) {
+      library =>
+        txManager.withTransaction {
+          if !systemMetadataDao.setInitialized() then throw AlreadyInitializedException()
+          logger.warn("INITIALIZING SYSTEM")
 
-      val admin = app.service.user.add(adminModel, password = password)
-      // The setup Admin creates itself: no other account exists to act
-      app.service.audit.record(
-        AuditEventType.AccountCreated,
-        actor = Some(admin),
-        target = Some(admin),
-        detail = ujson.Obj("accountType" -> admin.accountType.toString, "setup" -> true),
-        clientIp = clientIp
-      )
+          val admin = app.service.user.add(adminModel, password = password)
+          // The setup Admin creates itself: no other account exists to act
+          app.service.audit.record(
+            AuditEventType.AccountCreated,
+            actor = Some(admin),
+            target = Some(admin),
+            detail = ujson.Obj("accountType" -> admin.accountType.toString, "setup" -> true),
+            clientIp = clientIp
+          )
 
-      val repo: Repository = app.service.repository.addRepository(
-        name = repositoryName,
-        fileStoreType = Const.StorageEngineName.FS
-      )
+          val repo: Repository = app.service.repository.addPrepared(library)
 
-      RequestContext.repository.value = Some(repo)
+          RequestContext.repository.value = Some(repo)
 
-      txManager.afterCommit(app.isInitialized = true)
+          txManager.afterCommit(app.isInitialized = true)
 
-      // Setup signs the new Admin in: the request is the Admin's from here on
-      app.service.user.switchContextToUser(admin)
+          // Setup signs the new Admin in: the request is the Admin's from here on
+          app.service.user.switchContextToUser(admin)
 
-      (admin, repo)
+          (admin, repo)
+        }
     }

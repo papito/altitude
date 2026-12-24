@@ -17,12 +17,11 @@ import scala.jdk.CollectionConverters._
 import scala.util.Failure
 import scala.util.control.NonFatal
 
-import altitude.core.{ Const => C }
 import altitude.core.Altitude
-import altitude.core.FieldConst
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.Repository
+import altitude.core.models.Storage
 import altitude.core.service.scan.ScanRounds
 
 /**
@@ -79,6 +78,15 @@ class FileStores(app: Altitude) extends AutoCloseable:
   def isReachable(library: Repository): Boolean = stateOf(library) == StorageState.Reachable
 
   /**
+   * An `ObjectStoreException` when the Library is Unreachable, for work to refuse before it begins. One that is not checked yet
+   * passes, as what needs its files waits for the check.
+   */
+  def refuseUnreachable(library: Repository): Unit =
+    stateOf(library).whyUnreachable.foreach {
+      why => throw ObjectStoreException(why, s"Library [${library.persistedId}] is Unreachable: ${why.cause}")
+    }
+
+  /**
    * Runs work that stores files of the Library, and runs it again from its start where the Object store fails it, for as long as
    * [[Reachability.awaitReachable]] has it, up to [[Reachability.WRITE_PATIENCE]] from the first failure on. The work's own
    * threads are free between the tries, for the work of other Libraries. Any other failure is the answer at once.
@@ -108,9 +116,16 @@ class FileStores(app: Altitude) extends AutoCloseable:
    */
   def onChange(listener: (String, StorageState) => Unit): Unit = listeners.add(listener): Unit
 
-  /** Marks the bucket as the one that has the Library's files, as the Library is created. Nothing for one on This server. */
-  def addMarker(library: Repository): Unit =
-    if !isOnDisk(library) then onObjectStore(library).addMarker(library.persistedId)
+  /**
+   * Checks that the Object store of a Library that is being created does all that the app needs, and marks the bucket as the one
+   * that has the Library's files. An `ObjectStoreException` where it does not. Nothing for a Library on This server.
+   */
+  def prepare(library: Repository): Unit =
+    if !isOnDisk(library) then onObjectStore(library).prepare(library.persistedId)
+
+  /** Takes back what [[prepare]] left, for a Library that was not created after all */
+  def discard(library: Repository): Unit =
+    if !isOnDisk(library) then onObjectStore(library).discard(library.persistedId)
 
   /** Has every Library on an Object store checked, in the background */
   def start(): Unit =
@@ -128,13 +143,10 @@ class FileStores(app: Altitude) extends AutoCloseable:
     stopChecks()
     objectStores.values.foreach(_.files.close())
 
-  private def isOnDisk(library: Repository): Boolean = library.fileStoreType == C.StorageEngineName.FS
+  private def isOnDisk(library: Repository): Boolean = library.storage.contains(Storage.ThisServer)
 
   private def objectStoreOf(library: Repository): Option[OnObjectStore] =
-    for
-      name <- library.fileStoreConfig.get(FieldConst.Repository.OBJECT_STORE) if library.fileStoreType == C.StorageEngineName.S3
-      on <- objectStores.get(name)
-    yield on
+    library.storage.flatMap(storage => objectStores.get(storage.name))
 
   private def onObjectStore(library: Repository): ObjectStoreService =
     objectStoreOf(library).getOrElse(throw notConfigured(library)).files
