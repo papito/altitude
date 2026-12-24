@@ -4,8 +4,8 @@
 # with `java -jar` from another, with a scratch home folder, user cache and temp folder, the models folder named and a free
 # port, as a person would start it: the environment holds no ALTITUDE_ variable but the models folder and the port, and no
 # ORT_DISABLE_TELEMETRY, so the launcher's second JVM is part of what it tests. It runs Setup, imports photos with faces and a
-# video, has a photo come to an External folder's directory, stops the jar, starts it a second time and stops it again, and
-# checks what the jar promises:
+# video, has a photo come to an External folder's directory, makes a Backup, stops the jar, starts it a second time and stops it
+# again, restores the Backup beside a second copy of the jar and starts that one, and checks what the jar promises:
 #
 #   - the server listens on localhost alone;
 #   - the launcher started a second JVM with ONNX Runtime's telemetry off, and a stop of the launcher reaches it and drains;
@@ -13,7 +13,9 @@
 #   - the natives are unpacked into the user cache's natives/ folder, and nothing of Altitude's goes anywhere else: the home
 #     folder holds javacpp's cache alone, and the real home folder, user cache and temp folder are left as they were;
 #   - nothing is left in the temp folder after a stop;
-#   - a second start writes nothing in the natives folder.
+#   - a second start writes nothing in the natives folder;
+#   - the launcher passes --restore on and ends with the Server restore's exit status: 0 for an empty server, which then has the same
+#     photos and people, and 1 for a server in use.
 #
 # On the host it needs a Java 21 or later (a JDK's jar tool, or unzip, reads the jar's manifest), curl, ffmpeg, bash with the usual
 # tools (sed, grep, find, mktemp), ss (Linux) or netstat (macOS, Windows) for the address check, and pgrep (Linux, macOS) or
@@ -40,7 +42,7 @@
 #   KEEP                 set to 1 to leave the scratch folder in place after the run, for a look at a failure
 #
 # The checks read the server's log for lines of ServerShutdown, QueuedPipeline, Altitude, NativeLibraries,
-# ExternalWatchers, SceneEmbedder and App by their text: a reworded line fails its check here. A line that must not be
+# ExternalWatchers, SceneEmbedder, ServerRestore and App by their text: a reworded line fails its check here. A line that must not be
 # there is first found in the sources (forbid_own_line in smoke-common.sh, which holds what this script shares with
 # smoke-docker.sh).
 
@@ -75,8 +77,6 @@ repo_root="$(host_path "$(cd "$(dirname "$0")/.." && pwd)")"
 
 work=""
 passed=0
-# The Admin's password in the scratch instance
-password="smoke-test-password"
 # Set by the functions below
 url=""
 token=""
@@ -96,7 +96,7 @@ jar_pids() {
         query="$query ForEach-Object { \$_.ProcessId }"
         powershell -NoProfile -NonInteractive -Command "$query" | tr -d '\r'
     else
-        pgrep -f "$name/app/altitude-" || true
+        pgrep -f "$name/(app|restored)/altitude-" || true
     fi
 }
 
@@ -128,6 +128,8 @@ stop_leftovers() {
 cleanup() {
     status=$?
     trap - EXIT INT TERM
+    # Bash can end with 0 on a syntax error that it finds midway
+    [ "$passed" = 1 ] || [ "$status" != 0 ] || status=1
     if [ "$passed" != 1 ] && [ -n "$log" ] && [ -f "$log" ]; then print_log_tail <"$log" || true; fi
     stop_leftovers
     if [ "${KEEP:-0}" = 1 ]; then
@@ -182,21 +184,32 @@ server_log() { cat "$log"; }
 # Whether the launcher is still running
 running() { kill -0 "$pid" 2>/dev/null; }
 
-# Starts the scratch jar in the background as a person would, from the run folder, with the scratch home, cache and temp folders
-# and nothing else of the caller's that steers Altitude: its log, both JVMs' output, is $work/log-<run>
+# Becomes the scratch jar, with the arguments given, as a person would start it: from the run folder, with the scratch home, cache
+# and temp folders and nothing else of the caller's that steers Altitude. For a subshell.
+exec_jar() {
+    local variable
+    cd "$run_dir"
+    for variable in $(compgen -e); do
+        case "$variable" in ALTITUDE_* | ORT_DISABLE_TELEMETRY) unset "$variable" ;; esac
+    done
+    export ALTITUDE_MODELS_DIR="$models_dir" ALTITUDE_PORT="$port"
+    # javacpp caches under user.home, which Java takes from the system's account and not from $HOME: the property too
+    export HOME="$home" XDG_CACHE_HOME="$cache" TMPDIR="$temp" TMP="$temp" TEMP="$temp"
+    exec "$java" "-Duser.home=$home" "-Djava.io.tmpdir=$temp" -jar "$app/$jar_name" "$@"
+}
+
+# Starts the server in the background: its log, both JVMs' output, is $work/log-<run>
 start_server() {
     log="$work/log-$1"
-    (
-        cd "$run_dir"
-        for variable in $(compgen -e); do
-            case "$variable" in ALTITUDE_* | ORT_DISABLE_TELEMETRY) unset "$variable" ;; esac
-        done
-        export ALTITUDE_MODELS_DIR="$models_dir" ALTITUDE_PORT="$port"
-        # javacpp caches under user.home, which Java takes from the system's account and not from $HOME: the property too
-        export HOME="$home" XDG_CACHE_HOME="$cache" TMPDIR="$temp" TMP="$temp" TEMP="$temp"
-        exec "$java" "-Duser.home=$home" "-Djava.io.tmpdir=$temp" -jar "$app/$jar_name"
-    ) >"$log" 2>&1 &
+    exec_jar >"$log" 2>&1 &
     pid=$!
+}
+
+# Restores the Backup beside the jar in $app: its log is $work/log-<run>. Sets $exit_code.
+restore_backup() {
+    log="$work/log-$1"
+    exit_code=0
+    (exec_jar --restore "$backup") >"$log" 2>&1 || exit_code=$?
 }
 
 # Waits until /api/health answers ok. A launcher that exits fails at once.
@@ -274,15 +287,20 @@ manifest_build_of() {
 # What is in a folder, one name a line, sorted, the hidden ones among them
 contents() { (cd "$1" && ls -A) | sort; }
 
-# The leftovers in the scratch temp folder: none, but for the JVM's own hsperfdata folder, which is no file of Altitude's and on
-# Windows is in the temp folder, and, on Windows, where the stop is a kill, ONNX Runtime's empty folder, which a JVM that exits
-# by itself removes
-temp_leftovers() {
+# Makes a folder in the scratch folder and prints its path, as the server has it
+make_folder() { mkdir "$work/$1" && host_path "$(cd "$work/$1" && pwd -P)"; }
+
+# require_empty_temp <when>: nothing is left in the scratch temp folder, but for the JVM's own hsperfdata folder, which is no file
+# of Altitude's and on Windows is in the temp folder, and, on Windows, where the stop is a kill, ONNX Runtime's empty folder,
+# which a JVM that exits by itself removes
+require_empty_temp() {
+    local leftovers
     if [ "$os" = windows ]; then
-        find -H "$temp" -mindepth 1 -maxdepth 1 ! -name 'hsperfdata_*' ! \( -type d -name 'onnxruntime-java*' -empty \)
+        leftovers="$(find -H "$temp" -mindepth 1 -maxdepth 1 ! -name 'hsperfdata_*' ! \( -type d -name 'onnxruntime-java*' -empty \))"
     else
-        find -H "$temp" -mindepth 1 -maxdepth 1 ! -name 'hsperfdata_*'
+        leftovers="$(find -H "$temp" -mindepth 1 -maxdepth 1 ! -name 'hsperfdata_*')"
     fi
+    [ -z "$leftovers" ] || fail "nothing is left in the temp folder" "$1 it holds:" "$leftovers"
 }
 
 # What the runs wrote of Altitude's in the caller's own home folder, user cache and temp folders since the script began: there,
@@ -396,12 +414,15 @@ run_setup
 say "   the Admin and Library $repo exist"
 
 # ---------------------------------------------------------------------------------------------------------------------
-say "3. an import of photos with faces and a video, and one by a file event"
+say "3. an import of photos with faces and a video, one by a file event, and a backup"
 
 import_faces_and_video
 
-mkdir "$work/shown"
-import_by_file_event "$(host_path "$(cd "$work/shown" && pwd -P)")" cp "$(find "$other_photos" -type f | sort | head -n 1)" "$work/shown/"
+shown="$(make_folder shown)"
+import_by_file_event "$shown" cp "$(find "$other_photos" -type f | sort | head -n 1)" "$shown/"
+
+prepare_for_backup "$(make_folder watched)"
+back_up "$(make_folder backups)" incremental
 
 # ---------------------------------------------------------------------------------------------------------------------
 say "4. a stop"
@@ -427,8 +448,7 @@ say "5. what the run wrote, and where"
 [ -z "$(contents "$run_dir")" ] || fail "nothing is written where the jar is started" "the folder it was started from holds:" "$(contents "$run_dir")"
 say "   data/ is beside the jar, and the folder it was started from is empty"
 
-leftovers="$(temp_leftovers)"
-[ -z "$leftovers" ] || fail "nothing is left in the temp folder" "after the stop it holds:" "$leftovers"
+require_empty_temp "after the stop"
 say "   the temp folder is empty"
 
 # The user cache holds the natives alone: the models are where ALTITUDE_MODELS_DIR says, and ONNX Runtime, its telemetry off,
@@ -484,10 +504,31 @@ grep -F 'Native libraries: ' "$log_2" | grep -q -F "$builds" ||
 rewritten="$(find -H "$build_dir" -mindepth 1 -newer "$work/second-began")"
 [ -z "$rewritten" ] || fail "the second start writes nothing in the natives folder" "written again:" "$rewritten"
 forbid_failure_lines "$log_2"
-leftovers="$(temp_leftovers)"
-[ -z "$leftovers" ] || fail "nothing is left in the temp folder" "after the second stop it holds:" "$leftovers"
+require_empty_temp "after the second stop"
 [ -z "$(contents "$run_dir")" ] || fail "nothing is written where the jar is started" "the folder it was started from holds:" "$(contents "$run_dir")"
 say "   the natives were found in place and none was written again; the temp folder is empty"
+
+# ---------------------------------------------------------------------------------------------------------------------
+say "7. a Server restore beside a second copy of the jar"
+
+app="$work/restored"
+mkdir "$app"
+cp "$jar" "$app/"
+restore_backup restore
+[ "$exit_code" = 0 ] || fail "the Server restore" "its exit status is $exit_code"
+# README-DOCKER.md and README-NATIVE.md tell a person to wait for this line, or for the one of a failure below
+require_line "$log" 'The Server restore is complete' "the Server restore"
+restore_backup restore-again
+[ "$exit_code" = 1 ] || fail "a restore into a server in use is refused" "its exit status is $exit_code, not 1"
+require_line "$log" 'The Server restore failed: This server is not empty' "a restore into a server in use is refused"
+require_empty_temp "after the restore"
+say "   exit status 0, then 1 for a second one, which is refused; the temp folder is empty"
+
+start_server 3
+wait_until_healthy "the restored server's start"
+require_restored
+stop_server "the restored server's stop"
+forbid_failure_lines "$log"
 
 passed=1
 say "PASSED"

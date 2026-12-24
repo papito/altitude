@@ -1,26 +1,28 @@
 # shellcheck shell=bash
 #
 # What the smoke tests share (smoke-docker.sh, smoke-jar.sh): the checks' failure and logging, the calls through the API that
-# run Setup and import, the first import's checks of faces and Scene embeddings, and the one of the file events. Sourced, never
-# run.
+# run Setup and import, the first import's checks of faces and Scene embeddings, the one of the file events, and those of a
+# backup and of the server that is restored from it. Sourced, never run.
 #
 # The script that sources it sets, before it calls any of these:
 #   SMOKE_NAME   its name, which starts each line it prints
 #   repo_root    the repository's root
 #   work         a scratch folder of its own, for the bodies and lists these write
-#   password     the Admin's password in the scratch instance
 #   server_log   a function that prints the server's log so far
 # and these set or read:
 #   url          the server's base URL
 #   token        the Admin's session token (run_setup, sign_in)
 #   repo         the Library's ID (run_setup)
 #   first_import the ID of the import of photos with faces and a video (import_faces_and_video)
+#   backup       the path of the latest Backup, as the server has it (back_up)
 #
 # Every tool used is in POSIX or in both GNU and BSD alike (sed -n, grep -E, find without -printf, head -c), so a script that
 # sources it runs on Linux, macOS and Git Bash on Windows.
 
 photos_with_faces="$repo_root/altitude/test/resources/import/people"
 other_photos="$repo_root/altitude/test/resources/import/images"
+# The Admin's password in the scratch instance
+password="smoke-test-password"
 
 say() { printf '%s\n' "$SMOKE_NAME: $*"; }
 
@@ -256,19 +258,24 @@ import_faces_and_video() {
     say "   a Describe search finds $described images"
 }
 
+# add_folder <external-folders or watch-folders> <name> <directory, as the server has its path>
+add_folder() {
+    local status
+    status="$(request "$work/body" --dump-header "$work/headers" -H "Authorization: Bearer $token" \
+        -H 'Content-Type: application/json' --data "{\"name\":\"$2\",\"path\":\"$3\"}" "$url/htmx/$1/r/$repo/add")"
+    if [ "$status" != 200 ] || ! grep -q -i '^app-success-detail:' "$work/headers"; then
+        fail "adding \"$2\" to the $1" "status $status: $(head -c 300 "$work/body")"
+    fi
+}
+
 # import_by_file_event <directory> <command...>: adds an External folder on the empty directory, as the server has its path,
 # runs the command, which is to put a photo there, and waits until the photo is an asset. Nothing asks for a scan and the next
 # round is minutes away, so the system's file events are what starts one: they are FSEvents on macOS, through JNA's native
 # library, inotify on Linux, and on Windows those the JDK's watch service has of the system (ReadDirectoryChangesW).
 import_by_file_event() {
-    local directory="$1" status waited=0 tree
+    local waited=0 tree
+    add_folder external-folders Events "$1"
     shift
-    status="$(request "$work/body" --dump-header "$work/headers" -H "Authorization: Bearer $token" \
-        -H 'Content-Type: application/json' --data "{\"name\":\"Events\",\"path\":\"$directory\"}" \
-        "$url/htmx/external-folders/r/$repo/add")"
-    if [ "$status" != 200 ] || ! grep -q -i '^app-success-detail:' "$work/headers"; then
-        fail "adding an External folder" "status $status: $(head -c 300 "$work/body")"
-    fi
     while ! server_log | grep -F 'is watched for changes at' | grep -q -F '"Events"'; do
         [ "$waited" -lt 60 ] || fail "the External folder is watched" \
             "after 60 seconds: $(server_log | grep -F 'is not watched' | tail -n 1 | cut -c1-300)"
@@ -289,4 +296,103 @@ import_by_file_event() {
         waited=$((waited + 1))
     done
     say "   a photo that came to an External folder's directory is an asset ${waited}s later, by a file event"
+}
+
+# prepare_for_backup <directory>: what a restored server is compared with. Adds a Watch folder on the empty directory, as the server
+# has its path, which a Server restore is to pause, and reads the Library into $work/library.
+prepare_for_backup() {
+    add_folder watch-folders Watched "$1"
+    read_library "$work/library"
+}
+
+# Reads the Library into a new folder: the IDs of its first 100 assets and of the people, and the bytes of each of those assets'
+# original and Preview, and of each cover face. An External asset's original is left out, as no Backup has it.
+read_library() {
+    local into="$1" status content
+    mkdir "$into"
+    status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/htmx/search/r/$repo?triaged=true&rpp=100")"
+    [ "$status" = 200 ] || fail "listing the assets" "status $status"
+    sed -n 's/.*<div class="drag-drop" data-asset-id="\([^"]*\)".*/\1/p' "$work/body" | sort >"$into/assets"
+    # A cell says that its asset is External before it gives the ID
+    sed -n -e '/data-is-external="true"/,/ data-asset-id="/d' \
+        -e 's/.*<div class="drag-drop" data-asset-id="\([^"]*\)".*/file\/\1/p' "$work/body" >"$work/contents"
+    [ -s "$work/contents" ] || fail "reading the Library" "the results list no asset with an original of its own"
+    status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/htmx/people/r/$repo/list?buckets=matched,unmatched&triaged=true")"
+    [ "$status" = 200 ] || fail "listing the people" "status $status"
+    sed -n 's/.* data-person-id="\([^"]*\)".*/\1/p' "$work/body" | sort -u >"$into/people"
+    if [ ! -s "$into/assets" ] || [ ! -s "$into/people" ]; then
+        fail "reading the Library" "$(grep -c . "$into/assets" || true) assets and $(grep -c . "$into/people" || true) people"
+    fi
+
+    {
+        sed 's/^/preview\//' "$into/assets"
+        sed -n "s/.*<img src=\"\/content\/r\/$repo\/\([^\"]*\)\".*/\1/p" "$work/body"
+    } >>"$work/contents"
+    while IFS= read -r content; do
+        status="$(request "$into/$(printf '%s' "$content" | tr / -)" -H "Authorization: Bearer $token" "$url/content/r/$repo/$content")"
+        [ "$status" = 200 ] || fail "reading the Library" "$content answered $status"
+    done <"$work/contents"
+}
+
+# back_up <directory> <format>: saves the Backup page with the directory, as the server has its path, and the format, presses Back
+# up now, waits for the end, and checks that no original was missing. Sets $backup.
+back_up() {
+    local directory="$1" format="$2" status waited=0 weekday name
+    # The schedule is on, so that a Server restore has one to turn off, and is not due for days in any time zone
+    weekday=$((($(date +%u) + 2) % 7 + 1))
+    status="$(request "$work/body" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        --data "{\"destination\":\"$directory\",\"format\":\"$format\",\"keep_count\":\"7\",\"schedule_kind\":\"weekly\",\"schedule_weekday\":\"$weekday\",\"schedule_minute\":\"03:00\"}" \
+        "$url/htmx/backup/r/$repo")"
+    if [ "$status" != 200 ] || grep -q 'class="error"' "$work/body"; then
+        fail "saving the Backup page" "status $status: $(grep 'class="error"' "$work/body" | head -c 500)"
+    fi
+    status="$(request "$work/body" -H "Authorization: Bearer $token" -X POST "$url/htmx/backup/r/$repo/start")"
+    [ "$status" = 204 ] || fail "Back up now" "status $status: $(head -c 300 "$work/body")"
+
+    while :; do
+        status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/htmx/backup/r/$repo/status")"
+        [ "$status" = 200 ] || fail "the backup's status" "status $status: $(head -c 300 "$work/body")"
+        grep -q 'aria-label="Backup progress"' "$work/body" || break
+        [ "$waited" -lt 120 ] || fail "the $format backup" "still under way after 120 seconds"
+        sleep 1
+        waited=$((waited + 1))
+    done
+    # Once this class has another name, no page holds it and the check below would pass whatever was missing
+    grep -r -q -F 'class="missing"' "$repo_root/altitude/views" || fail "the script's own check of missing originals" \
+        "no template in altitude/views has class=\"missing\""
+    if ! grep -q 'status-chip succeeded' "$work/body" || grep -q 'class="missing"' "$work/body"; then
+        fail "the $format backup" "it did not succeed with every original:" "$(grep -E 'status-chip|class="(failure|missing)"' "$work/body")"
+    fi
+
+    # The page lists the latest Backup first, with commands that end in its path
+    status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/htmx/backup/r/$repo/list")"
+    name="$(sed -n 's/.*docker compose run --rm altitude --restore .*\(altitude-[0-9TZ.zip]*\).*/\1/p' "$work/body" | head -n 1)"
+    if [ "$status" != 200 ] || [ -z "$name" ]; then
+        fail "the list of the Backups" "status $status, and no command to restore one: $(head -c 300 "$work/body")"
+    fi
+    backup="$directory/$name"
+    say "   the $format backup $name succeeded, with no original missing"
+}
+
+# Checks a server that was started after a Server restore: the Admin of the Backup signs in, the Library is the one that
+# prepare_for_backup read, the Watch folder is paused, and no backup starts, by the schedule or by hand, until the page is saved
+require_restored() {
+    local status difference
+    sign_in
+    read_library "$work/restored-library"
+    difference="$(diff -r "$work/library" "$work/restored-library" 2>&1 | head -n 10 || true)"
+    [ -z "$difference" ] || fail "the restored Library" "it differs from the one that was backed up:" "$difference"
+    say "   the Admin signs in; $(grep -c . "$work/library/assets") assets with their originals and Previews and $(grep -c . "$work/library/people") people are the same"
+
+    status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/htmx/watch-folders/r/$repo/list")"
+    if [ "$status" != 200 ] || [ "$(lines_with 'status-chip paused' "$work/body")" != 1 ]; then
+        fail "the restored Watch folder is paused" "status $status: $(grep 'status-chip' "$work/body" | head -n 3)"
+    fi
+    status="$(request "$work/body" -H "Authorization: Bearer $token" "$url/settings/backup/r/$repo")"
+    if [ "$status" != 200 ] || ! grep -q '<option value="off" selected>' "$work/body"; then
+        fail "the restored server's schedule is off" "status $status: $(grep '<option value="[a-z]*" selected>' "$work/body")"
+    fi
+    status="$(request "$work/body" -H "Authorization: Bearer $token" -X POST "$url/htmx/backup/r/$repo/start")"
+    [ "$status" = 409 ] || fail "a restored server backs nothing up unasked" "Back up now answered $status, not 409"
+    say "   its Watch folder is paused, the backup schedule is off, and Back up now is refused"
 }

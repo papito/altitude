@@ -235,8 +235,8 @@ Each group can be reviewed and merged on its own. The server tasks are test-driv
 
 ### Group 4: Installing and checking
 
-16. **Extend `scripts/smoke-docker.sh`**: a backup, a Server restore into empty volumes, and a start that shows the
-    photos. No suite runs the packaged app.
+16. **Extend `scripts/smoke-docker.sh` and `scripts/smoke-jar.sh`**: a backup, a Server restore into an empty server, and a
+    start that shows the photos. No suite runs the packaged app.
 17. **Rewrite the backup sections** of `README-DOCKER.md` (the mount, UID 1000, `TZ`, the restore through
     `docker compose run --rm`) and `README-NATIVE.md`, and remove the `Makefile`'s `restore-db`, which copies a SQLite
     file without its log.
