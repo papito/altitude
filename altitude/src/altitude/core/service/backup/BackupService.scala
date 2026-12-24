@@ -2,9 +2,12 @@ package altitude.core.service.backup
 
 import java.nio.file.Path
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import org.apache.pekko.actor.Cancellable
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -18,16 +21,15 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.BackupException
-import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
-import altitude.core.models.BackupSchedule
+import altitude.core.models.BackupSpec
 import altitude.core.models.BackupState
 import altitude.core.models.TaskClass
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.service.TaskOf
+import altitude.core.service.scan.RealPaths
 import altitude.core.util.DaemonThreads
 import altitude.core.util.Util
 
@@ -50,17 +52,32 @@ object BackupService:
   /** The files done and all there are, both 0 until the database is copied */
   final case class Progress(done: Int, total: Int)
 
-  /**
-   * `underWay` is there until the old Backups are deleted too, so `lastEnded` may be that same run by then. `needsAttention` is
-   * whether the last run that ended failed or missed originals, the schedule was not saved since a Server restore, or the run
-   * under way `isStalled`: it has neither read nor written for [[STALL_LIMIT]], as with a drive that does not answer.
-   */
-  final case class Status(underWay: Option[Progress], lastEnded: Option[BackupRun], isStalled: Boolean, needsAttention: Boolean)
+  /** Why the backups need an Admin's attention */
+  enum Attention:
+    /** The run under way has neither read nor written for [[STALL_LIMIT]], as with a drive that does not answer */
+    case Stalled
+
+    /** No Admin has saved the Backup page since a Server restore */
+    case Restored
+
+    /** The last run that ended failed */
+    case Failed
+
+    /** The last run that ended succeeded, but missed originals */
+    case MissedOriginals
+
+  /** `underWay` is there until the old Backups are deleted too, so `lastEnded` may be that same run by then */
+  final case class Status(underWay: Option[Progress], lastEnded: Option[BackupRun], attention: Option[Attention])
 
   val STALL_LIMIT: FiniteDuration = 1.hour
 
   /** How long a stop waits for the run under way: with [[STOP_WRITE_LIMIT]], a part of the 30 s it has beside the queues' drains */
   val STOP_LIMIT: FiniteDuration = 5.seconds
+
+  /** How long a form waits for a destination. Longer than a disk needs that has to spin up */
+  val DESTINATION_LIMIT: FiniteDuration = 15.seconds
+
+  private val TICK: FiniteDuration = 1.minute
 
   private val STOP_WRITE_LIMIT = Duration.ofSeconds(2)
 
@@ -69,19 +86,28 @@ object BackupService:
   private val MISSING_IDS_LOGGED = 10
 
 /**
- * Runs the server's backups, one at a time, each on a thread of its own. What a page shows of them is kept in memory, so
- * [[status]] makes no query.
+ * Runs the server's backups, by hand and by the schedule, one at a time, each on a thread of its own. What a page shows of them
+ * is kept in memory, so [[status]] makes no query.
  */
 class BackupService(
     app: Altitude,
     stopLimit: FiniteDuration = BackupService.STOP_LIMIT,
-    stallLimit: FiniteDuration = BackupService.STALL_LIMIT):
+    stallLimit: FiniteDuration = BackupService.STALL_LIMIT,
+    destinationLimit: FiniteDuration = BackupService.DESTINATION_LIMIT):
   import BackupService.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   private val dao = app.DAO.backup
   private val txManager = app.txManager
+
+  /** Where the directories a destination may not overlap really are */
+  protected def realPaths: RealPaths = app.realPaths
+
+  protected def now(): Instant = Instant.now
+
+  private val destinations = DestinationCheck(app, destinationLimit, realPaths)
+  private val form = BackupForm(app, destinations)
 
   final private class Run(val destination: Path, val markerId: String):
     @volatile private var lastActivity = System.nanoTime
@@ -103,27 +129,36 @@ class BackupService(
   @volatile private var lastEnded: Option[BackupRun] = None
   @volatile private var isRestored = false
 
-  // One for the process, so that two first saves at once do not each take the other for another server's
-  private lazy val newMarkerId = BaseDao.genId
+  private var ticks: Option[Cancellable] = None
+
+  // The schedule is dealt with up to this moment. The row tells neither of a skipped backup nor of a run it could not record
+  @volatile private var passedOver: Option[Instant] = None
 
   def status: Status =
     val (run, last) = (current, lastEnded)
-    val isStalled = run.exists(_.isStalled)
-    val isAmiss = last.exists(run => run.outcome.contains(BackupOutcome.Failed) || run.missingFiles.exists(_ > 0))
-    Status(run.map(_.progress), last, isStalled, needsAttention = isAmiss || isRestored || isStalled)
+    val attention =
+      if run.exists(_.isStalled) then Some(Attention.Stalled)
+      else if isRestored then Some(Attention.Restored)
+      else if last.exists(_.outcome.contains(BackupOutcome.Failed)) then Some(Attention.Failed)
+      else Option.when(last.exists(_.missingFiles.exists(_ > 0)))(Attention.MissedOriginals)
+    Status(run.map(_.progress), last, attention)
+
+  /** What an Admin saved on the Backup page. For how the last run ended ask [[status]]. */
+  def saved: BackupState = txManager.asReadOnly(dao.get)
+
+  /** The directory that the Backups go to; none until an Admin has saved the Backup page */
+  def destination: Option[Path] = saved.destination.map(Path.of(_))
 
   /**
-   * Stores what an Admin saved and has the marker of `destination` name this server. A directory of another server's, or one that
-   * the marker cannot be read from or written to, is a [[BackupException]], and nothing is stored.
-   *
-   * After a Server restore the ID in the database is that of the original server, which may still run, so this one gets its own.
+   * Checks and stores what an Admin entered ([[BackupForm.save]]). A `ValidationException` names every refused field by its
+   * column. A backup under way goes on as it started.
    */
-  def save(destination: Path, format: BackupFormat, schedule: BackupSchedule, keepCount: Int): Unit =
-    val state = txManager.asReadOnly(dao.get)
-    val markerId = state.markerId.filterNot(_ => state.isRestored).getOrElse(newMarkerId)
-    BackupMarker.write(destination, markerId)
-    txManager.withTransaction(dao.save(destination.toString, markerId, format, schedule, keepCount))
+  def save(spec: BackupSpec): Unit =
+    form.save(spec)
     isRestored = false
+
+  /** The complete Backups in the directory, or in words for the page why they cannot be listed */
+  def backupsIn(destination: Path): Either[String, DestinationCheck.Listing] = destinations.backupsIn(destination)
 
   /** For the server's start, before anything can start a backup: marks a run that was cut off as failed */
   def startup(): Unit =
@@ -132,10 +167,50 @@ class BackupService(
     lastEnded = state.lastRun
     isRestored = state.isRestored
 
+  /**
+   * Checks the schedule once a minute from here on, until [[stop]]. For once the server listens: the first check, which starts a
+   * backup that was missed, comes a minute later.
+   */
+  def startSchedule(): Unit = synchronized {
+    if !isStopping then
+      val system = app.actorSystem
+      // With a fixed rate, a computer that wakes up would catch up on every tick it slept through
+      ticks = Some(system.scheduler.scheduleWithFixedDelay(TICK, TICK)(() => tick())(system.executionContext))
+  }
+
+  /**
+   * Starts a backup if one is due. One that falls due while another runs is skipped. Never throws, as the scheduler would not run
+   * it again.
+   */
+  def tick(): Unit =
+    try
+      val now = this.now()
+      if !isStopping then
+        val state = saved
+        passedOver = state.passedOverAt(now, passedOver)
+        nextRun(state, now).filterNot(_.isAfter(now)).foreach {
+          due =>
+            start() match
+              case Start.Started(_) => logger.info(s"Started the backup that was scheduled for $due")
+              case Start.UnderWay => logger.info(s"The backup scheduled for $due is skipped, as another is under way")
+              case Start.Stopping => logger.info(s"The backup scheduled for $due does not start, as the server is stopping")
+              case refused @ (Start.NoDestination | Start.Restored) =>
+                logger.warn(s"The backup scheduled for $due does not start: $refused")
+            passedOver = Some(now)
+        }
+    catch case NonFatal(e) => logger.error("The backup schedule could not be checked. The next check is in a minute", e)
+
+  /**
+   * When the schedule starts the next backup: none if it is off, as it is after a Server restore. A moment that has passed is one
+   * that the next [[tick]] deals with.
+   */
+  def nextRun(state: BackupState = saved, now: Instant = now()): Option[Instant] =
+    state.nextRun(now, ZoneId.systemDefault, passedOver)
+
   /** Starts a backup, unless one is under way, and does not wait for it */
   def start(): Start =
     refusal.getOrElse {
-      val state = txManager.asReadOnly(dao.get)
+      val state = saved
       if state.isRestored then Start.Restored
       else
         state.destination.zip(state.markerId).fold(Start.NoDestination) {
@@ -166,6 +241,7 @@ class BackupService(
   def stop(): Unit =
     val running = synchronized {
       isStopping = true
+      ticks.foreach(_.cancel())
       current
     }
     running.foreach {

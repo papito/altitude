@@ -1,0 +1,25 @@
+/* The Backup page: the status, the form and the Backups there are, laid out as the Settings form's groups are
+   (htmx/settings_form.css) */
+#backup {
+  align-content: start;
+}
+
+#backup > section {
+  display: grid;
+  justify-items: start;
+  row-gap: var(--control-vertical-space);
+}
+
+#backup .notice {
+  max-width: var(--settings-help-max-width);
+}
+
+#backup .empty {
+  margin: 0;
+  color: var(--theme-neutral-3);
+}
+
+/* Refused until the page is saved, as the status says */
+#backupStatus:has([data-app-needs-save]) + button {
+  display: none;
+}

@@ -55,27 +55,79 @@ failure, with words for the page, and the log has the cause.
   connected, as adding a Library makes that directory.
 - **Two numbers tell of missing originals.** `missing_files`, in the table and on the pages, counts those missing on the disk.
   `lacked_originals`, in `backup.json`, counts those that the Backup does not hold whole either, which retention goes by.
-- **What the pages show is in memory** (`BackupService.status`): the run under way with its files, the last run that ended,
-  and whether attention is needed. It is, if that last run failed or missed originals, if the schedule was not saved since a
-  Server restore, or if the run under way is stalled. The row has lost the last outcome once another run starts, and may lack
-  one that the database refused.
-- **A run is stalled** (`isStalled`) once it has read and written nothing for an hour, as with a drive that does not answer.
-  It goes on, and no other starts, until it ends or the server stops. SQLite's own copy into staging does not show as
-  reading or writing, but takes minutes at most.
+- **What the pages show is in memory** (`BackupService.status`), as the row has lost the last outcome once another run starts,
+  and may lack one that the database refused. It has the run under way, the last run that ended, and why an Admin's attention
+  is needed, if it is (`Attention`), which the nav's mark tells of (**Nav**, [ui/pages.md](ui/pages.md)).
+- **A run is stalled** once it has read and written nothing for an hour, as with a drive that does not answer. It goes on, and
+  no other starts, until it ends or the server stops. SQLite's own copy into staging does not show as reading or writing, but
+  takes minutes at most.
 - **The run is a Background task of the server**, which Admins see in the footer (**A backup**, [progress.md](progress.md)).
 - **A stop of the server** waits only seconds for the run (**Shutdown**, [runtime.md](runtime.md)), which may hang on a
   drive that does not answer, then records the failure itself. If the run goes on after that, it records nothing. A run
   whose outcome was never recorded is marked failed by the next start (`startup`).
 
+### The schedule
+
+`BackupState.nextRun` works out the next scheduled backup, and `BackupService.tick` starts it once it is due. The actor
+system's scheduler calls `tick` once a minute, from a minute after the server listens until the stop (**Startup**,
+[runtime.md](runtime.md)). Each tick reads the row, so a save takes effect at the next one.
+
+- **The next backup is at the first scheduled moment after the latest of three**: the schedule's save, and the start and the
+  end of the last run. So however many were missed, one backup runs soon after the start, and a failure waits for the next
+  scheduled time. A stored time that is in the future, as after the clock was set back, does not count. If all are, the
+  next backup is at the first scheduled moment after the first tick that finds them so.
+- **A backup that falls due while another runs is skipped**, and the log says so once. The service remembers up to when it has
+  dealt with the schedule, since the row tells neither of a skipped backup nor of a run that the database refused to record.
+- **The schedule is a time of day in the server's zone.** A clock change neither drops a backup nor doubles it. A time in the
+  hour that is skipped comes later by as much as the clock is put forward, and one in the hour that is repeated comes the
+  first time.
+
+### What an Admin enters
+
+`BackupService.save` takes the values of the form as text (`BackupSpec`), and names every refused field at once
+(`BackupForm`). The weekday and the time may be missing where the schedule has no use for them, and then stay as they were.
+
+- **The destination** is a directory that is there, that the server can list and write to, and that overlaps neither the app's
+  own directories nor a Watch folder or External folder of any Library, one deleted but not purged yet included. A Watch
+  folder that deletes would lose the Backups, one inside the destination would import them, and nothing writes to an External
+  folder's directory.
+- **It is one of the app's own directories from then on**, so no Watch folder or External folder is added over it, and one that
+  comes to overlap it is not scanned (**The app's own directories**, [watch-folders.md](watch-folders.md)).
+- **Turning the schedule off always works.** If the schedule was on and the destination is unchanged, that save neither checks
+  the destination nor writes its marker, as the drive may be gone. The other fields are still checked. Every other save does
+  both, the first one after a Server restore included, which has turned the schedule off.
+- **No transaction waits for the destination.** `DestinationCheck` makes every call to it, waits for a drive that hangs only
+  `DESTINATION_LIMIT`, and is done before the save's transaction. That takes the paths' turn (`lockPaths`), as an add of a Watch
+  folder or an External folder does, and if one was added since the check, the save checks again. A marker that the save wrote
+  is deleted if the save then stores nothing, so saves take turns. One may still be left in a refused directory, by a write that
+  ends after its time ran out, or by a crash. After a first save it has an ID that the next start does not know, so the directory
+  is then refused as another server's until that marker is deleted.
+- **A backup under way goes on as it started**, with the destination, the format and the number to keep of its start. So its
+  retention never reaches a new destination, and its end writes only the columns of the last run.
+
 ### The marker
 
 `altitude-backups.json` in the destination has the ID of the server that owns it, which `BackupService.save` writes if there
 is none. A backup fails if the file is gone, cannot be read or names another server. A save refuses the last two, and never
-replaces a marker that is there: the retention of each server would delete the Backups of the other.
+replaces a marker that is there: the retention of each server would delete the Backups of the other. The refusal says to choose
+another directory, or to delete the marker if the other server is no longer in use.
 
 A restored server has the ID and the destination of the original one, which may still run. So `start` refuses until an Admin
 has saved the Backup page (`Start.Restored`), and that save gives the restored server an ID of its own. The original's
 directory is then refused as any other server's is, until its marker is deleted.
+
+### What the page lists
+
+`BackupService.backupsIn` answers the complete Backups of a directory with their manifests, or why they cannot be listed.
+
+- **`DESTINATION_LIMIT` is for each Backup, not for all**, so a slow drive with hundreds of them is read to the end, and one that
+  hangs is not waited for.
+- **A Backup whose manifest cannot be read** is listed without one.
+- **The size** is that of the files that the Backup holds (`bytes`). An Incremental backup shares them with others, so it is not
+  what it takes up.
+- **A destination on the same disk as the Data directory** is allowed, with a warning if both are on one device. That does not
+  tell that two partitions, or two volumes, are on one disk. In a container, a directory mounted from the host's same file
+  system has the same device, but not under Docker Desktop.
 
 ## The database copy
 

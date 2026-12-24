@@ -7,6 +7,7 @@
 @import "pages/users.css";
 @import "pages/settings.css";
 @import "pages/preferences.css";
+@import "pages/backup.css";
 @import "pages/login.css";
 @import "includes/background_tasks.css";
 @import "includes/batch_ops.css";
@@ -30,6 +31,9 @@
 @import "htmx/map_view.css";
 @import "htmx/setup_form.css";
 @import "htmx/settings_form.css";
+@import "htmx/backup_status.css";
+@import "htmx/backup_form.css";
+@import "htmx/backup_list.css";
 @import "htmx/trashbin_header.css";
 @import "htmx/trashbin_purged.css";
 @import "htmx/view_settings_dialog.css";

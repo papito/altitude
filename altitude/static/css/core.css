@@ -591,6 +591,20 @@ nav .nav-menu-trigger .choice {
     }
 }
 
+/* The mark of an entry that needs attention. On the trigger it is out of the flow, so it does not widen the nav. With no
+   inset it starts where the icon does, and is moved to the icon's corner */
+nav .attention {
+    margin-left: var(--space-5);
+    color: var(--warning-color);
+}
+
+nav .nav-menu-trigger > .attention {
+    position: absolute;
+    margin: 0;
+    font-size: var(--font-size-small);
+    translate: 75% -65%;
+}
+
 /* An account type's color, for the nav's account icon and the account info dialog, whose popover host takes the type of
    the account it shows */
 :is([data-account-type="Admin"], #popoverDialog:has([data-account-type="Admin"])) {
@@ -1500,6 +1514,11 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     height: 1em;
 }
 
+/* A mark takes a column of its own after the label */
+.context-menu .actions a:has(> .attention) {
+    grid-template-columns: var(--space-6) 1fr auto;
+}
+
 .context-menu .actions {
     display: grid;
 }
@@ -1761,8 +1780,8 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
 }
 
 /* A status in words, on a tint of its color and inside an edge of it, which alone say nothing: a Watch folder's, an External
-   folder's, a hidden or discarded Person's. The words are in the text's color, as on any fill of a semantic color: its
-   own is too close to its tint */
+   folder's, a backup's, a hidden or discarded Person's. The words are in the text's color, as on any fill of a semantic
+   color: its own is too close to its tint */
 .status-chip {
     --status-color: var(--theme-neutral-3);
     padding: var(--chip-padding);
@@ -1774,7 +1793,7 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     white-space: nowrap;
 }
 
-.status-chip:is(.watching, .available) {
+.status-chip:is(.watching, .available, .succeeded) {
     --status-color: var(--success-color);
 }
 
@@ -1782,11 +1801,11 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     --status-color: var(--theme-accent);
 }
 
-.status-chip:is(.paused, .on_hold) {
+.status-chip:is(.paused, .on_hold, .lacking) {
     --status-color: var(--warning-color);
 }
 
-.status-chip.unavailable {
+.status-chip:is(.unavailable, .failed) {
     --status-color: var(--error-color);
 }
 

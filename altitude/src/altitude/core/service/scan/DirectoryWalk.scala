@@ -183,7 +183,7 @@ object DirectoryWalk:
    * it is mounted. Two directories of one device that are mounted one in the other are one volume by it. No test has run on
    * Windows.
    */
-  private def deviceOf(directory: Path): Option[Long] =
+  def deviceOf(directory: Path): Option[Long] =
     Try(Files.getAttribute(directory, "unix:dev", LinkOption.NOFOLLOW_LINKS).asInstanceOf[Long])
       .orElse(Try(Files.getFileStore(directory).getAttribute("volume:vsn").asInstanceOf[Int].toLong))
       .toOption

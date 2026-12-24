@@ -39,6 +39,7 @@ import altitude.core.routes.web.UsersController
 import altitude.core.routes.web.partial.AccountInfoController
 import altitude.core.routes.web.partial.AlbumActionController
 import altitude.core.routes.web.partial.AssetActionController
+import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
 import altitude.core.routes.web.partial.ExternalFolderController
@@ -230,6 +231,7 @@ object App extends cask.Main:
       // The port bound, which differs from `port` when that is 0
       val boundPort = undertow.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort
       logStart(boundPort)
+      altitude.service.backup.startSchedule()
 
   /** Stops the HTTP server, if [[main]] has built one, and cask's execution context; whether there was a server to stop */
   private def stopServer(): Boolean =
@@ -292,6 +294,7 @@ object App extends cask.Main:
     // partials
     new SetupFormController,
     new SettingsFormController,
+    new BackupController,
     new NavController,
     new LibraryActionController,
     new UserActionController,

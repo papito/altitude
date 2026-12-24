@@ -234,17 +234,21 @@ The startup tasks, in order:
   `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
   scheduler, which never runs again once it has thrown.
 
+Once the server listens, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
+later, so a backup that was missed does not compete with the start (**The schedule**, [backup.md](backup.md)).
+
 ## Shutdown
 
 A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown. `ServerShutdown` gives it three tasks:
 new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
 HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
 
-1. The backup under way, which holds the purge queue. It is waited for 5 seconds, then its failure is recorded within 2.
+1. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
+   then its failure is recorded within 2. No other starts from here on.
 2. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
 3. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
 4. The embedders, which those threads ran.
-5. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+5. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 

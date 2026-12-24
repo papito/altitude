@@ -183,8 +183,9 @@ export function createBackgroundTasksStore() {
         },
 
         rowProgressOf(task) {
-            const note = STATE_NOTES[task.state]
-            return note ? `${note} · ${countOf(task)}` : countOf(task)
+            return [STATE_NOTES[task.state], countOf(task)]
+                .filter(Boolean)
+                .join(" · ")
         },
     }
 }
@@ -217,6 +218,10 @@ function countOf(task) {
     const done = task.done.toLocaleString()
     if (hasTotal(task)) {
         return `${done} of ${task.total.toLocaleString()}`
+    }
+    // A backup knows its total once it has copied the database
+    if (task.phase === "backing_up" && task.total === null) {
+        return isUnderWay(task) ? "Copying the database" : ""
     }
     return task.phase === "scanning" ? `${done} found` : `${done} processed`
 }

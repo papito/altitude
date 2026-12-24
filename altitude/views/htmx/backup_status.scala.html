@@ -1,0 +1,75 @@
+@import altitude.core.Urls
+@import altitude.core.models.BackupOutcome
+@import altitude.core.models.BackupRun
+@import altitude.core.models.BackupState
+@import altitude.core.service.backup.BackupService
+@import altitude.core.service.backup.BackupService.Attention
+@import altitude.core.util.Util
+@import java.time.Instant
+@import java.time.LocalDateTime
+
+@* What the backups are doing. While one runs, it is read again every 2 s, but not in a hidden tab. If `isReadAgain`, and no
+   backup runs, the page reads the list of the Backups again too. The nav's mark follows `.attention`
+   (`backup.scala.html`). *@
+@(saved: BackupState, status: BackupService.Status, next: Option[Instant], isReadAgain: Boolean)
+
+@count(n: Int) = @{ Util.count(n) }
+
+@row(label: String)(value: Html) = {
+<div>
+    <dt class="form-label">@label</dt>
+    <dd class="control">@value</dd>
+</div>
+}
+
+@time(at: Instant) = {@includes.html.local_time(at, withTime = true)}
+
+@last(run: BackupRun, missing: Int) = {
+    <span>@time(Util.instantOf(run.endedAt.getOrElse(run.startedAt))) @if(run.outcome.contains(BackupOutcome.Failed)) {<span class="status-chip failed">Failed</span>} else {<span class="status-chip succeeded">Succeeded</span>}</span>
+    @for(error <- run.error) {<div class="failure">@error</div>}
+    @if(missing > 0) {<div class="missing">@{Util.counted(missing, "original was", "originals were")} missing or damaged in the Data directory. The server’s log names some of them.</div>}
+}
+
+@for(attention <- status.attention) {<span class="attention" data-app-attention="@attention" hidden></span>}
+
+@if(saved.destination.isEmpty) {
+<p class="notice" data-app-needs-save>Nothing is backed up yet. Choose a directory below, ideally on another disk, then save the page.</p>
+} else if(saved.isRestored) {
+<p class="notice warning" data-app-needs-save>This server was restored from a Backup. No backup starts until you save this page. If the original server is still in use, choose another directory first.</p>
+} else {
+<dl class="form-group">
+    @for(progress <- status.underWay) {
+    @row("Under way") {
+        @if(progress.total == 0) {
+        <span>Copying the database</span>
+        <progress aria-label="Backup progress"></progress>
+        } else {
+        <span>@count(progress.done) of @count(progress.total) files</span>
+        <progress max="@progress.total" value="@progress.done" aria-label="Backup progress"></progress>
+        }
+        @if(status.attention.contains(Attention.Stalled)) {
+        <p class="notice warning">This backup has made no progress for an hour. Check that its drive is connected. No other backup can start until this one ends or the server restarts.</p>
+        }
+    }
+    }
+    @row("Last backup") {@status.lastEnded match {
+        case Some(run) => {@last(run, run.missingFiles.getOrElse(0))}
+        case None => {None yet}
+    }}
+    @row("Next backup") {@next match {
+        case Some(at) if at.isAfter(Instant.now) => {@time(at)}
+        case Some(_) => {Within a minute}
+        case None => {Not scheduled}
+    }}
+</dl>
+}
+
+@if(status.underWay.isDefined) {
+<div hx-get="@Urls.Backup.status()"
+     hx-trigger="every[document.visibilityState === 'visible'] 2s"
+     hx-target="#backupStatus"
+     hx-swap="innerHTML"
+     data-app-silent-failure></div>
+} else if(isReadAgain) {
+<div hx-get="@Urls.Backup.list()" hx-trigger="load" hx-target="#backupList" hx-swap="innerHTML"></div>
+}

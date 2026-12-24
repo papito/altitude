@@ -75,6 +75,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
+| The Backup page's save (`BackupService.save`) | `lockPaths`, the row of `backup` |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |
 | External folder: add, edit | `lockPaths`, `lockTree`, the name, share of the editor, its row, its top folder, its files |
 | Either: a resume; a scan's pause for its owner | share of the editor; share of the owner; then its row |

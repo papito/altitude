@@ -58,7 +58,7 @@ object Markup {
 
   /** The errors a form shows, each as a reader sees it, in their order */
   def errorsIn(html: String): List[String] =
-    """<div class="error">(.*?)</div>""".r.findAllMatchIn(html).map(error => plain(error.group(1))).toList
+    """<div class="error"[^>]*>(.*?)</div>""".r.findAllMatchIn(html).map(error => plain(error.group(1))).toList
 
   /** What an attribute holds on each element that has it, in their order */
   def valuesOf(html: String, attribute: String): List[String] =

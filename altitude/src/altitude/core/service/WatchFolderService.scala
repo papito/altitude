@@ -189,7 +189,7 @@ class WatchFolderService(val app: Altitude):
    */
   def add(spec: WatchFolderSpec): WatchFolder =
     // Not in the transaction, which would stay open while it waits for a directory that hangs
-    realPaths.askAhead(inUse(self = None))
+    realPaths.askAhead(inUse(self = None), app.service.backup.destination)
     txManager.withTransaction {
       dao.lockPaths()
       val valid = validated(spec, self = None)
@@ -219,7 +219,7 @@ class WatchFolderService(val app: Altitude):
    * the next scan to find again; the edit writes no pause, so one paused or resumed meanwhile stays as that left it.
    */
   def update(id: String, spec: WatchFolderSpec): WatchFolder =
-    realPaths.askAhead(inUse(Some(id)))
+    realPaths.askAhead(inUse(Some(id)), app.service.backup.destination)
     txManager.withTransaction {
       dao.lockPaths()
       val stored = dao.getById(id)
@@ -479,9 +479,9 @@ class WatchFolderService(val app: Altitude):
 
   /**
    * The directories in use that a Watch folder's may not overlap, in any Library: every other Watch folder's (`self` is left out)
-   * and every External folder's, whose files nothing may delete
+   * and every External folder's, whose files nothing may delete. The Backups' destination may not overlap them either.
    */
-  private def inUse(self: Option[String]): List[PathRules.InUse] =
+  def inUse(self: Option[String] = None): List[PathRules.InUse] =
     directories(self) ::: app.service.externalFolder.directories()
 
   /** The directory of every Watch folder of every Library but `except`, which no other that the app scans may overlap */

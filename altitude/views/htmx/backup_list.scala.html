@@ -1,0 +1,60 @@
+@import altitude.core.models.BackupFormat
+@import altitude.core.routes.web.partial.BackupController.restoreCommands
+@import altitude.core.service.backup.Backup
+@import altitude.core.service.backup.DestinationCheck.Listing
+@import altitude.core.util.Util
+@import java.net.URLEncoder
+@import java.nio.charset.StandardCharsets.UTF_8
+
+@* The Backups of the saved directory, the latest first, or why they cannot be listed. An open "Restore" stays open when the
+   list is read again (`hx-preserve`), unless it is of another path, which the commands have. *@
+@(listed: Either[String, Listing])
+
+@formatOf(backup: Backup) = {@if(backup.format == BackupFormat.Archive) {Archive} else {Incremental}}
+
+@if(listed.exists(_.isOnDataDevice)) {
+<p class="notice warning">This directory is on the same disk as the Data directory. If that disk fails, you lose both the photos and the Backups. Choose a directory on another disk.</p>
+}
+@listed match {
+case Left(error) => {
+<p class="notice error">@error</p>
+}
+case Right(Listing(Nil, _)) => {
+<p class="empty">There are no Backups here.</p>
+}
+case Right(Listing(backups, _)) => {
+<p class="help">You can restore a Backup only into an empty server, one that has never been started. Run the command there before the first start. If the jar file has another name there, use that name in the Native command. Under Docker, mount this directory at the same path first.</p>
+<ol>
+    @for(entry <- backups) {
+    <li>
+        @entry.manifest match {
+        case Some(manifest) => {
+        <span>@includes.html.local_time(manifest.createdAt, withTime = true)</span>
+        <span>@formatOf(entry.backup)</span>
+        <span>@Util.humanReadableByteCount(manifest.bytes)</span>
+        <span>@if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">Lacks @Util.counted(manifest.lackedOriginals, "original")</span>}</span>
+        <details id="restore-@{URLEncoder.encode(entry.backup.path.toString, UTF_8)}" hx-preserve>
+            <summary>Restore</summary>
+            <div class="commands">
+                @for((label, command) <- restoreCommands(entry.backup)) {
+                <div class="command">
+                    <span>@label</span>
+                    <code>@command</code>
+                    <button type="button" class="action-button small" data-app-copy-command aria-label="Copy the @label command">Copy</button>
+                </div>
+                }
+            </div>
+        </details>
+        }
+        case None => {
+        <span>@entry.backup.name</span>
+        <span>@formatOf(entry.backup)</span>
+        <span></span>
+        <span><span class="status-chip unavailable">Damaged or unreadable</span></span>
+        }
+        }
+    </li>
+    }
+</ol>
+}
+}

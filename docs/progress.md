@@ -216,7 +216,7 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
 `backing_up`, with no label. It runs in `track`, from before its start is recorded until the old Backups are deleted.
 
 - **It counts the files that the run has dealt with**, those taken over from the latest Backup too. It has no total until
-  the database is copied. Files that appear meanwhile can raise the total.
+  the database is copied, and the page says that instead of a count. Files that appear meanwhile can raise the total.
 - **It ends as failed if the run fails or is stopped.** One that only misses originals ends as finished, and
   `BackupService.status` tells of them.
 - **It reports nothing while the database or one file is copied, or while old Backups are deleted**, so it shows as

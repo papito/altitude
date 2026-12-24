@@ -23,6 +23,7 @@ import altitude.core.models.Asset
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
+import altitude.core.models.BackupSpec
 import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.BackupWriter
@@ -40,8 +41,9 @@ trait ServerBackups extends ExternalDirectories {
     testApp.txManager.withTransaction {
       update("UPDATE asset SET is_pipeline_processed = FALSE WHERE is_pipeline_processed = TRUE")
       update("""UPDATE backup
-              SET destination = NULL, marker_id = NULL, schedule_saved_at = NULL, is_restored = FALSE, last_started_at = NULL,
-                  last_ended_at = NULL, last_outcome = NULL, last_error = NULL, last_missing_files = NULL""")
+              SET destination = NULL, marker_id = NULL, schedule_kind = 'off', schedule_saved_at = NULL, is_restored = FALSE,
+                  last_started_at = NULL, last_ended_at = NULL, last_outcome = NULL, last_error = NULL,
+                  last_missing_files = NULL""")
     }
   }
 
@@ -110,6 +112,20 @@ trait ServerBackups extends ExternalDirectories {
   }
 
   protected val NO_SCHEDULE = BackupSchedule(BackupScheduleKind.Off, DayOfWeek.SUNDAY, LocalTime.of(3, 0))
+
+  /** What the Backup page's form sends for these values */
+  protected def entered(
+      destination: Path,
+      format: BackupFormat = BackupFormat.Incremental,
+      schedule: BackupSchedule = NO_SCHEDULE,
+      keepCount: Int = 7): BackupSpec =
+    BackupSpec(
+      destination.toString,
+      format.dbValue,
+      schedule.kind.dbValue,
+      schedule.weekday.getValue.toString,
+      schedule.time.toString,
+      keepCount.toString)
 
   protected def started(start: BackupService.Start): Future[Unit] = start match {
     case BackupService.Start.Started(ended) => ended

@@ -1794,11 +1794,11 @@ all results (in new tab)" in Triage.
 |---|---|
 | Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets" or "Backing up the server" |
 | Upload with no name | "Importing files" |
-| Progress in the footer | "{n}%" with a total, "{n} found" for a scan or "{n} processed" for another task without a total |
+| Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
 | Stalled task in the footer | "No recent updates" |
-| Stalled task in the panel | "No recent updates · {n} of {total}", "No recent updates · {n} found" or "No recent updates · {n} processed" |
-| Failed task in the panel | "Failed · {n} of {total}", "Failed · {n} found" or "Failed · {n} processed" |
+| Stalled task in the panel | "No recent updates · {n} of {total}", "No recent updates · {n} found", "No recent updates · Copying the database" or "No recent updates · {n} processed" |
+| Failed task in the panel | "Failed · {n} of {total}", "Failed · {n} found", "Failed" for a backup without a total or "Failed · {n} processed" |
 | Other tasks in the footer | "+{n} more" |
 | Failed tasks in the footer, beside a task under way | An error icon and "{n}", with the tooltip "1 task failed" or "{n} tasks failed" |
 | Outcome in the footer | "All done", "Scanned {name}", "1 task failed" or "{n} tasks failed" |
@@ -2142,6 +2142,105 @@ The same on Defaults and on Library overrides, except where an entry names its p
   - On Library overrides, under Match count, where the system-wide Vector index search width is under four times it:
     Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
     rounded down.
+
+### Backup
+
+An Admin's page, opened from the nav's Settings menu.
+
+**The mark** on the nav's Settings entry and on the menu's Backup, a warning icon, says why on hover and to a screen reader:
+
+- The backup is not responding *(it has read and written nothing for an hour)*
+- Backups have been off since the Server restore *(until the page is saved)*
+- The last backup failed
+- The last backup missed originals
+
+**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "The command could not be copied. It is selected, so
+you can copy it yourself.", a warning
+
+**Status**, before the page is saved for the first time, a notice:
+
+> Nothing is backed up yet. Choose a directory below, ideally on another disk, then save the page.
+
+After a Server restore, until the page is saved, a warning notice:
+
+> This server was restored from a Backup. No backup starts until you save this page. If the original server is still in use,
+> choose another directory first.
+
+Else:
+
+| Where | Text |
+|---|---|
+| Under way, while a backup runs | "Copying the database", then "{x} of {y} files" |
+| Under way, a warning notice once it has read and written nothing for an hour | "This backup has made no progress for an hour. Check that its drive is connected. No other backup can start until this one ends or the server restarts." |
+| Last backup | "None yet" · "{date and time} Succeeded" · "{date and time} Failed", then the reason (below) |
+| Last backup, a success that missed originals | "{n} originals were missing or damaged in the Data directory. The server’s log names some of them." For one: "1 original was missing …" |
+| Next backup | "{date and time}" · "Within a minute" · "Not scheduled" |
+
+**Why Back up now starts no backup**, in the snackbar, a warning:
+
+- A backup is already under way.
+- Choose a directory for the Backups and save this page first.
+- This server was restored from a Backup. Save this page before you start a backup.
+- The server is stopping. No backup can start.
+
+**The form:**
+
+- Under Directory: "The full path of an existing directory on the server, best on another disk. Under Docker, its path in the
+  container."
+- A warning notice there: "Anyone who can read this directory can read every photo, the password hashes of all accounts, and
+  the key that signs links."
+- Under it: "A Backup does not include the config file or the originals in External folders. Copy those yourself."
+- Incremental: "Copies only what is new or has changed, so it is quick and takes little space."
+- Archive: "Copies everything each time, into one file that you can carry away."
+- Under Backups to keep: "After each successful backup, the oldest Backups beyond this number are deleted."
+- Under Time: "In the server’s time zone, {time zone}."
+
+**Errors**, after Save:
+
+- Directory: the **Path errors**, and
+  - The server cannot write to this directory, so it cannot store Backups there
+  - This directory did not respond in time. Check that its drive is connected, then try again.
+  - {path} holds the Backups of another Altitude server, which may be the one that this server was restored from. Choose
+    another directory. If that server is no longer in use, delete altitude-backups.json there and save the Backup page again.
+  - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
+    and save the Backup page again.
+  - altitude-backups.json could not be written to {path}{: reason}.
+- Format, Automatic backups and Day: Choose one of the options
+- Backups to keep: Must be a whole number · Must be at least 1 · Must be at most 365
+- Time: Enter a time, such as 03:00
+
+**The Backups:**
+
+- While they are read: "Reading the directory…"
+- None: "There are no Backups here."
+- A warning notice: "This directory is on the same disk as the Data directory. If that disk fails, you lose both the photos and
+  the Backups. Choose a directory on another disk."
+- Over the list: "You can restore a Backup only into an empty server, one that has never been started. Run the command there
+  before the first start. If the jar file has another name there, use that name in the Native command. Under Docker,
+  mount this directory at the same path first."
+- After a Backup’s size: "Lacks 1 original" or "Lacks {n} originals", and in place of the size and the commands "Damaged or
+  unreadable"
+- In place of the list, an error notice: "The Backups could not be read. Check that their drive is connected, then reload the
+  page." or the Directory error of a drive that did not respond
+
+**Why the last backup failed:**
+
+- altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
+  Backup page again.
+- The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
+- The Data directory has no "repositories" folder, where the files of the Libraries are kept. Its disk may not be connected.
+- None of the Libraries' original files was found intact in the Data directory. Their disk may not be connected.
+- A folder in the Data directory could not be read. See the server's log for its path.
+- The database could not be copied.
+- The backup's temporary files could not be written to the Data directory, or read there{: reason}.
+- The backup could not be written to {path}{: reason}.
+- The backup needs {size} of free space in {path}, which has {size}. It always leaves 1.0 GB free. (`{path}` is "the Data
+  directory" where the disk of that is too full.)
+- The server stopped before the backup was complete.
+- The backup failed for an unexpected reason. See the server's log.
+
+`{: reason}` is ": access is denied", ": a file or folder is gone, or its drive is no longer connected" or what the system says,
+and is left out where it says nothing.
 
 ### User Preferences
 

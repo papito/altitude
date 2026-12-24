@@ -1,0 +1,40 @@
+#backupForm [name="destination"] {
+  font-family: var(--font-nav);
+}
+
+#backupForm .formats {
+  grid-template-columns: 1fr;
+  max-width: var(--settings-wide-field-width);
+}
+
+#backupForm .formats label {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-content: start;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-5);
+  border: var(--border-hairline) var(--panel-border-color);
+  border-radius: var(--radius);
+  cursor: pointer;
+
+  &:has(:checked) {
+    border-color: var(--theme-accent);
+    background-color: hsl(from var(--theme-accent) h s l / 0.12);
+  }
+}
+
+#backupForm .formats input {
+  margin: 0;
+  align-self: center;
+  accent-color: var(--theme-accent);
+}
+
+#backupForm .formats .help {
+  grid-column: 2;
+}
+
+/* The day counts only in a weekly schedule, and the time in any but Off */
+#backupForm:not(:has(option[value="weekly"]:checked)) .weekday,
+#backupForm:has(option[value="off"]:checked) .time {
+  display: none;
+}

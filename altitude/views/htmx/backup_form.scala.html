@@ -1,0 +1,109 @@
+@import altitude.core.FieldConst
+@import altitude.core.Urls
+@import altitude.core.models.BackupFormat
+@import altitude.core.models.BackupScheduleKind
+@import altitude.core.models.BackupSpec
+@import java.time.DayOfWeek
+@import java.time.format.TextStyle
+@import java.util.Locale
+
+@* The Backup page's form, over the saved values, or over the submitted ones with their errors. The weekday and the time are
+   always sent, and hidden by the schedule chosen in CSS alone (css/htmx/backup_form.css). *@
+@(entered: BackupSpec, serverZone: String, errors: Map[String, String] = Map.empty)
+
+@F = @{ FieldConst.Backup }
+
+@firstRefused = @{
+  List(F.DESTINATION, F.FORMAT, F.KEEP_COUNT, F.SCHEDULE_KIND, F.SCHEDULE_WEEKDAY, F.SCHEDULE_MINUTE).find(errors.contains)
+}
+@focused(name: String) = {@if(firstRefused.contains(name)) { autofocus}}
+@refused(name: String) = {@if(errors.contains(name)) { class="error"}@focused(name)}
+
+@row(name: String, label: String, kind: String = "")(control: Html)(help: Html = Html("")) = {
+<div class="setting @kind">
+    <label for="field-@name">@label</label>
+    <div class="control">
+        @control
+        @error(name)
+        @help
+    </div>
+</div>
+}
+
+@error(name: String) = {@for(message <- errors.get(name)) {<div class="error" role="alert">@message</div>}}
+
+@choice(offered: BackupFormat, label: String, cost: String) = {
+<label>
+    <input type="radio" name="@F.FORMAT" value="@offered.dbValue"@if(entered.format == offered.dbValue) { checked}@if(offered == BackupFormat.Incremental) {@focused(F.FORMAT)}>
+    <span class="name">@label</span>
+    <span class="help">@cost</span>
+</label>
+}
+
+<form action="#"
+      id="backupForm"
+      data-app-success-event="SETTINGS_SAVED_EVENT"
+      hx-target="this"
+      hx-swap="outerHTML settle:0"
+      hx-post="@Urls.Backup.save()"
+      hx-trigger="submit"
+      hx-sync="drop"
+      hx-json-enc>
+
+  <section class="form-group">
+    <h2>Destination</h2>
+
+    @row(F.DESTINATION, "Directory") {
+        <input type="text" id="field-@F.DESTINATION" name="@F.DESTINATION" value="@entered.destination" autocomplete="off" spellcheck="false"@refused(F.DESTINATION)>
+    } {
+        <div class="help">The full path of an existing directory on the server, best on another disk. Under Docker, its path in the container.</div>
+        <p class="notice warning">Anyone who can read this directory can read every photo, the password hashes of all accounts, and the key that signs links.</p>
+        <div class="help">A Backup does not include the config file or the originals in External folders. Copy those yourself.</div>
+    }
+
+    <div class="setting" role="radiogroup" aria-labelledby="backupFormatLabel">
+        <span id="backupFormatLabel" class="form-label">Format</span>
+        <div class="control formats">
+            @choice(BackupFormat.Incremental, "Incremental", "Copies only what is new or has changed, so it is quick and takes little space.")
+            @choice(BackupFormat.Archive, "Archive", "Copies everything each time, into one file that you can carry away.")
+            @error(F.FORMAT)
+        </div>
+    </div>
+
+    @row(F.KEEP_COUNT, "Backups to keep", "number") {
+        <input type="text" inputmode="numeric" id="field-@F.KEEP_COUNT" name="@F.KEEP_COUNT" value="@entered.keepCount" autocomplete="off"@refused(F.KEEP_COUNT)>
+    } {
+        <div class="help">After each successful backup, the oldest Backups beyond this number are deleted.</div>
+    }
+  </section>
+
+  <section class="form-group">
+    <h2>Schedule</h2>
+
+    @row(F.SCHEDULE_KIND, "Automatic backups", "number") {
+        <select id="field-@F.SCHEDULE_KIND" name="@F.SCHEDULE_KIND"@refused(F.SCHEDULE_KIND)>
+            @for((kind, label) <- List(BackupScheduleKind.Off -> "Off", BackupScheduleKind.Daily -> "Daily", BackupScheduleKind.Weekly -> "Weekly")) {
+            <option value="@kind.dbValue"@if(entered.scheduleKind == kind.dbValue) { selected}>@label</option>
+            }
+        </select>
+    }()
+
+    @row(F.SCHEDULE_WEEKDAY, "Day", "number weekday") {
+        <select id="field-@F.SCHEDULE_WEEKDAY" name="@F.SCHEDULE_WEEKDAY"@refused(F.SCHEDULE_WEEKDAY)>
+            @for(day <- DayOfWeek.values) {
+            <option value="@day.getValue"@if(entered.weekday == day.getValue.toString) { selected}>@day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)</option>
+            }
+        </select>
+    }()
+
+    @row(F.SCHEDULE_MINUTE, "Time", "number time") {
+        <input type="time" id="field-@F.SCHEDULE_MINUTE" name="@F.SCHEDULE_MINUTE" value="@entered.time"@refused(F.SCHEDULE_MINUTE)>
+    } {
+        <div class="help">In the server’s time zone, @serverZone.</div>
+    }
+  </section>
+
+  <div class="actions">
+    <button type="submit" class="action-button primary">Save</button>
+  </div>
+</form>

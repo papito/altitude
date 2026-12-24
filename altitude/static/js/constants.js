@@ -110,6 +110,8 @@ export const Const = {
         undoEdit: "UNDO_EDIT_EVENT",
         redoEdit: "REDO_EDIT_EVENT",
         settingsSaved: "SETTINGS_SAVED_EVENT",
+        // Back up now started a backup
+        backupStarted: "BACKUP_STARTED_EVENT",
         // An account was added, changed or deleted; `detail.message` says which
         accountsChanged: "ACCOUNTS_CHANGED_EVENT",
         // A Watch folder was added, changed or removed, here or as the status feed reports; `detail.message`, if any,

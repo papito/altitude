@@ -10,7 +10,12 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.sql.DriverManager
+import java.sql.Timestamp
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
@@ -18,17 +23,21 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.collection.mutable
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
+import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
+import altitude.core.models.BackupSchedule
+import altitude.core.models.BackupScheduleKind
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
@@ -37,8 +46,10 @@ import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupMarker
 import altitude.core.service.backup.BackupRetention
 import altitude.core.service.backup.BackupService
+import altitude.core.service.backup.BackupService.Attention
 import altitude.core.service.backup.DatabaseCopy
 import altitude.core.service.backup.ServerRestore
+import altitude.core.util.Util
 
 /** The backups of the server, and what they hold of its database and its files */
 @DoNotDiscover class BackupServiceTests(override val testApp: Altitude) extends ServerBackups {
@@ -298,7 +309,7 @@ import altitude.core.service.backup.ServerRestore
     val backups = new BackupService(testApp) {
       override protected def onProgress(done: Int, total: Int): Unit = {
         super.onProgress(done, total)
-        status.isStalled shouldBe false
+        status.attention should not be Some(Attention.Stalled)
         whileUnderWay()
       }
     }
@@ -310,12 +321,12 @@ import altitude.core.service.backup.ServerRestore
         Some((ended.outcome, ended.error, ended.missingFiles))
       ended
     }
-    def save(keepCount: Int): Unit = backups.save(destination, BackupFormat.Incremental, NO_SCHEDULE, keepCount)
+    def save(keepCount: Int): Unit = backups.save(entered(destination, keepCount = keepCount))
 
     backups.start() shouldBe BackupService.Start.NoDestination
     save(keepCount = 2)
     for (_ <- 1 to 2) run().missingFiles shouldBe Some(0)
-    backups.status.needsAttention shouldBe false
+    backups.status.attention shouldBe None
     val made = Backup.allIn(destination)
     made should have size 2
     val files = Backup.read(made.head.path)(_.manifest.files)
@@ -329,7 +340,7 @@ import altitude.core.service.backup.ServerRestore
     unexpected.error.value should not be empty
     Backup.allIn(destination) shouldBe made
     destination.toFile.list().count(_.startsWith("altitude-2")) shouldBe 2
-    backups.status.needsAttention shouldBe true
+    backups.status.attention shouldBe Some(Attention.Failed)
 
     whileUnderWay = () => ()
     Files.delete(destination.resolve(BackupMarker.FILE))
@@ -340,7 +351,7 @@ import altitude.core.service.backup.ServerRestore
     contentsOf(destination) shouldBe before
     save(keepCount = 1)
 
-    whileUnderWay = () => backups.status.needsAttention shouldBe true
+    whileUnderWay = () => backups.status.attention shouldBe Some(Attention.Failed)
     val original = testApp.service.fileStore.assetFile(stored.head.persistedId)
     val bytes = Files.readAllBytes(original)
     Files.delete(original)
@@ -353,11 +364,12 @@ import altitude.core.service.backup.ServerRestore
       .map(_.message)
     stored.map(asset => warnings.exists(_.contains(asset.persistedId))) shouldBe List(true, false)
     Backup.allIn(destination) should have size 1
-    backups.status.needsAttention shouldBe true
+    backups.status.attention shouldBe Some(Attention.MissedOriginals)
 
+    whileUnderWay = () => backups.status.attention shouldBe Some(Attention.MissedOriginals)
     Files.write(original, bytes)
     run().missingFiles shouldBe Some(0)
-    backups.status.needsAttention shouldBe false
+    backups.status.attention shouldBe None
 
     val (starts, others) = reports().partition(_.seq == 1)
     starts.map(report => (report.label, report.total, report.state)).distinct shouldBe List((None, None, TaskState.Running))
@@ -369,7 +381,7 @@ import altitude.core.service.backup.ServerRestore
     val another = directory("another")
     BackupMarker.write(another, "another server")
     val marker = Files.readString(another.resolve(BackupMarker.FILE))
-    intercept[BackupException](backups.save(another, BackupFormat.Incremental, NO_SCHEDULE, keepCount = 1))
+    refusal(backups.save(entered(another))).keySet shouldBe Set(FieldConst.Backup.DESTINATION)
     Files.readString(another.resolve(BackupMarker.FILE)) shouldBe marker
     testApp.txManager.asReadOnly(testApp.DAO.backup.get).destination shouldBe Some(destination.toString)
   }
@@ -401,7 +413,7 @@ import altitude.core.service.backup.ServerRestore
     def relPathOf(file: Path): String = store.relativize(file).toString.replace('\\', '/')
 
     val backups = new BackupService(testApp)
-    def save(format: BackupFormat): Unit = backups.save(destination, format, NO_SCHEDULE, keepCount = 1)
+    def save(format: BackupFormat): Unit = backups.save(entered(destination, format, keepCount = 1))
     def run(): BackupRun = {
       completed(backups.start())
       lastRun
@@ -471,14 +483,15 @@ import altitude.core.service.backup.ServerRestore
     Backup.allIn(destination).map(_.format) shouldBe List(BackupFormat.Archive)
   }
 
-  test("A backup cut off by a stop or a crash is recorded as failed") {
+  test("A backup cut off by a stop or a crash is recorded as failed, and the schedule starts the one that is due") {
 
     /**
      * Setup:
      *
      * A backup that hangs once the database is copied, as with a drive that does not answer, and a stop of the service that waits
      * for it for a fraction of a second. It goes on after the stop. Then services over the same database, as further starts have:
-     * one after a run that never ended, and one after a Server restore.
+     * one after a run that never ended, and one after a Server restore. The schedule is daily, and its save and the last run are
+     * put back by days where a backup is to be due.
      *
      * Assertions:
      *
@@ -488,9 +501,16 @@ import altitude.core.service.backup.ServerRestore
      * left. After a Server restore it is needed until the schedule is saved, whatever the last run was, and no backup starts
      * before. The restored server cannot save the original server's directory, only another.
      *
+     * A backup that falls due while another runs is skipped, and the log says so once. After several missed ones a single backup
+     * starts, and the next one is in the future. There is no next one while the schedule is off.
+     *
      * Edge cases:
      *
+     * A start that throws does not end the ticks of the schedule: the next one starts the backup.
+     *
      * A run that has neither read nor written for the time limit counts as stalled, and needs attention, until it ends.
+     *
+     * With the save and the last run in the future, as after the clock was set back, a backup starts at the next scheduled time.
      */
     val destination = directory("backups")
     imported()
@@ -502,7 +522,17 @@ import altitude.core.service.backup.ServerRestore
         release.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS): Unit
       }
     }
-    def save(backups: BackupService): Unit = backups.save(destination, BackupFormat.Incremental, NO_SCHEDULE, keepCount = 7)
+    // Half a day away, so that it is not reached during the test
+    val daily =
+      BackupSchedule(BackupScheduleKind.Daily, DayOfWeek.SUNDAY, LocalTime.now.plusHours(12).truncatedTo(ChronoUnit.MINUTES))
+    def save(backups: BackupService): Unit = backups.save(entered(destination, schedule = daily))
+    def putOff(days: Long): Unit = {
+      val moment = getSqlDateTime(Timestamp.valueOf(Util.utcNow.toLocalDateTime.plusDays(days)))
+      testApp.txManager.withTransaction {
+        update("UPDATE backup SET schedule_saved_at = ?, last_started_at = ?", moment, moment)
+        update("UPDATE backup SET last_ended_at = ? WHERE last_ended_at IS NOT NULL", moment)
+      }
+    }
     save(hanging)
 
     val stopped =
@@ -511,8 +541,12 @@ import altitude.core.service.backup.ServerRestore
         reached.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
         hanging.start() shouldBe BackupService.Start.UnderWay
         hanging.status.underWay.value.total should be > 0
-        Eventually.eventually(Eventually.timeout(THREAD_WAIT_SECONDS.seconds))(hanging.status.isStalled shouldBe true)
-        hanging.status.needsAttention shouldBe true
+        Eventually.eventually(Eventually.timeout(THREAD_WAIT_SECONDS.seconds))(
+          hanging.status.attention shouldBe Some(Attention.Stalled))
+
+        putOff(days = -3)
+        val told = LoggedLine.during(for (_ <- 1 to 3) hanging.tick())
+        told.map(_.level).filter(_.isGreaterOrEqual(Level.INFO)) shouldBe List(Level.INFO)
 
         hanging.stop()
         ended.isCompleted shouldBe false
@@ -524,30 +558,63 @@ import altitude.core.service.backup.ServerRestore
         Await.result(ended, THREAD_WAIT_SECONDS.seconds)
         stopped
       } finally release.countDown()
-    hanging.status.isStalled shouldBe false
+    hanging.status.attention shouldBe Some(Attention.Failed)
     lastRun shouldBe stopped
     Backup.allIn(destination) shouldBe empty
     testApp.service.purgePipeline.holding("free") shouldBe "free"
 
     testApp.txManager.withTransaction(testApp.DAO.backup.startRun())
-    val restarted = new BackupService(testApp)
+    var isBroken = false
+    val starts = mutable.ListBuffer[BackupService.Start]()
+    var later = Duration.ZERO
+    class Restarted extends BackupService(testApp) {
+      override protected def now(): Instant = Instant.now.plus(later)
+      override def start(): BackupService.Start = {
+        if (isBroken) throw new IllegalStateException("A start that fails")
+        val answer = super.start()
+        starts += answer
+        answer
+      }
+    }
+    val restarted = new Restarted
     restarted.startup()
     lastRun.outcome shouldBe Some(BackupOutcome.Failed)
-    restarted.status.needsAttention shouldBe true
-    completed(restarted.start())
+    restarted.status.attention shouldBe Some(Attention.Failed)
+    restarted.tick()
+    starts shouldBe empty
+    putOff(days = -3)
+    isBroken = true
+    restarted.tick()
+    isBroken = false
+    restarted.tick()
+    starts should have size 1
+    completed(starts.head)
+    restarted.tick()
+    starts should have size 1
+    restarted.nextRun().value should be > Instant.now
     lastRun.outcome shouldBe Some(BackupOutcome.Succeeded)
-    restarted.status.needsAttention shouldBe false
+    restarted.status.attention shouldBe None
     destination.toFile.list().count(_.startsWith("altitude-2")) shouldBe 1
 
-    testApp.txManager.withTransaction(update("UPDATE backup SET is_restored = ?", true))
+    putOff(days = 3)
+    val setBack = new Restarted
+    setBack.tick()
+    starts should have size 1
+    later = Duration.ofHours(14)
+    setBack.tick()
+    starts should have size 2
+    completed(starts.last)
+
+    testApp.txManager.withTransaction(update("UPDATE backup SET schedule_kind = 'off', is_restored = ?", true))
     val restored = new BackupService(testApp)
     restored.startup()
-    restored.status.needsAttention shouldBe true
+    restored.status.attention shouldBe Some(Attention.Restored)
     restored.start() shouldBe BackupService.Start.Restored
-    intercept[BackupException](save(restored))
-    restored.status.needsAttention shouldBe true
-    restored.save(directory("another"), BackupFormat.Incremental, NO_SCHEDULE, keepCount = 7)
-    restored.status.needsAttention shouldBe false
+    refusal(save(restored)).keySet shouldBe Set(FieldConst.Backup.DESTINATION)
+    restored.status.attention shouldBe Some(Attention.Restored)
+    restored.save(entered(directory("another")))
+    restored.status.attention shouldBe None
+    restored.nextRun() shouldBe None
     completed(restored.start())
     lastRun.outcome shouldBe Some(BackupOutcome.Succeeded)
   }

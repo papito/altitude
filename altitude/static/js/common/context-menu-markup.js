@@ -185,8 +185,8 @@ export function buildDialogTriggerCtrl({
  * A compact host shows only the checked option's `.glyph`; its pick is applied on the client by
  * whoever takes it. A choice-only host sits beside a label the page shows, so it shows the choice
  * and caret alone. Both name the menu and the choice in `aria-label` and `title`. A nav-entry host is
- * a whole entry of the nav: its icon, the menu's name as the entry's `.label`, the choice only where
- * one is checked, and the caret.
+ * a whole entry of the nav: its icon, the menu's name as the entry's `.label`, the mark of an option
+ * that has one (`data-app-attention`), the choice only where one is checked, and the caret.
  */
 export function buildChoiceMenuCtrl(hostEl) {
     const hostId = hostEl.id
@@ -237,6 +237,10 @@ export function buildChoiceMenuCtrl(hostEl) {
         // The title names the entry where a narrow window hides its label, as every entry's does
         btnEl.title = name
         btnEl.append(_buildIcon(hostEl), _buildName(name, "label"))
+        const markEl = hostEl.querySelector("[data-app-attention]")
+        if (markEl) {
+            btnEl.append(markEl.cloneNode())
+        }
         if (checkedEl) {
             btnEl.append(_buildChoice(checkedEl))
         }

@@ -25,26 +25,32 @@ object BackupMarker:
 
   /** Fails with a [[BackupException]] unless the marker is there and names this server */
   def check(destination: Path, serverId: String): Unit =
-    serverIn(destination) match
-      case None =>
-        throw BackupException(
-          s"$FILE is not in $destination. The backup drive may not be connected. If this is the right directory, save the " +
-            "Backup page again.")
-      case Some(found) => requireSame(destination, found, serverId)
-
-  /** Has the marker name this server. One that names another, or that cannot be read, stays, and is a [[BackupException]]. */
-  def write(destination: Path, serverId: String): Unit =
-    serverIn(destination) match
-      case Some(found) => requireSame(destination, found, serverId)
-      case None =>
-        try Backup.placing(destination.resolve(FILE))(_.write(JsonCodec.write(Marker(serverId)).getBytes(UTF_8)))
-        catch case e: IOException => throw Backup.failure(s"$FILE could not be written to $destination", e)
-
-  private def requireSame(destination: Path, found: String, serverId: String): Unit =
-    if found != serverId then
+    if !isOurs(destination, serverId) then
       throw BackupException(
-        s"$destination holds the Backups of another Altitude server. Choose another directory. If that server is gone, delete " +
-          s"$FILE there and save the Backup page again.")
+        s"$FILE is not in $destination. The backup drive may not be connected. If this is the right directory, save the " +
+          "Backup page again.")
+
+  /**
+   * Has the marker name this server, and answers whether there was none before. One that names another, or that cannot be read,
+   * stays, and is a [[BackupException]].
+   */
+  def write(destination: Path, serverId: String): Boolean =
+    val isNew = !isOurs(destination, serverId)
+    if isNew then
+      try Backup.placing(destination.resolve(FILE))(_.write(JsonCodec.write(Marker(serverId)).getBytes(UTF_8)))
+      catch case e: IOException => throw Backup.failure(s"$FILE could not be written to $destination", e)
+    isNew
+
+  def delete(destination: Path): Unit = Files.deleteIfExists(destination.resolve(FILE)): Unit
+
+  /** Whether the marker is there and names this server. One that names another, or cannot be read, is a [[BackupException]]. */
+  def isOurs(destination: Path, serverId: String): Boolean =
+    val found = serverIn(destination)
+    if found.exists(_ != serverId) then
+      throw BackupException(
+        s"$destination holds the Backups of another Altitude server, which may be the one that this server was restored from. " +
+          s"Choose another directory. If that server is no longer in use, delete $FILE there and save the Backup page again.")
+    found.isDefined
 
   /** The ID in the marker; None if there is no marker */
   private def serverIn(destination: Path): Option[String] =

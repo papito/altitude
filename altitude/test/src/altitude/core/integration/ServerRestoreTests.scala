@@ -127,7 +127,7 @@ import altitude.core.util.Sha256
         }
       }
     }
-    backups.save(destination, BackupFormat.Incremental, NO_SCHEDULE, keepCount = 7)
+    backups.save(entered(destination))
 
     val ofPurged = filesOf(storeOf(testApp.config)).filter(_._1.contains(purged))
     ofPurged should have size 2
@@ -408,7 +408,7 @@ import altitude.core.util.Sha256
     val destination = directory("backups")
     val daily = BackupSchedule(BackupScheduleKind.Daily, NO_SCHEDULE.weekday, NO_SCHEDULE.time)
     val backups = new BackupService(testApp)
-    backups.save(destination, BackupFormat.Archive, daily, keepCount = 7)
+    backups.save(entered(destination, BackupFormat.Archive, daily))
     completed(backups.start())
     FileUtils.deleteDirectory(photos.toFile)
 
@@ -439,7 +439,7 @@ import altitude.core.util.Sha256
           val state = restored.txManager.asReadOnly(restored.DAO.backup.get)
           (state.schedule.kind, state.isRestored, state.lastRun) shouldBe (BackupScheduleKind.Off, true, None)
           services.backup.startup()
-          services.backup.status.needsAttention shouldBe true
+          services.backup.status.attention shouldBe Some(BackupService.Attention.Restored)
           services.backup.start() shouldBe BackupService.Start.Restored
 
           services.user.loginAndSetUser(admin.username, TestContext.USER_PASSWORD).map(_._1.id) shouldBe Some(admin.id)
