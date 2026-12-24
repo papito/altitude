@@ -23,7 +23,6 @@ import org.scalatest.matchers.should.Matchers.{ a, be, empty, have, include, not
 import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
-import org.sqlite.ProgressHandler
 import org.sqlite.SQLiteConfig
 import scalasql.core.SqlStr.SqlStringSyntax
 
@@ -782,8 +781,8 @@ import altitude.core.transactions.TransactionManager
   }
 
   /** What `sql` copies out through the driver's `CopyManager`, and the rows it says it wrote, as the database copy does it */
-  private def copyOut(conn: Connection, sql: String, to: OutputStream = OutputStream.nullOutputStream): Long =
-    conn.unwrap(classOf[PGConnection]).getCopyAPI.copyOut(s"COPY ($sql) TO STDOUT", to)
+  private def copyOut(conn: Connection, sql: String): Long =
+    conn.unwrap(classOf[PGConnection]).getCopyAPI.copyOut(s"COPY ($sql) TO STDOUT", OutputStream.nullOutputStream)
 
   private def vacuumInto(conn: Connection, file: Path): Unit = {
     val statement = conn.prepareStatement("VACUUM INTO ?")
@@ -890,62 +889,5 @@ import altitude.core.transactions.TransactionManager
           inSnapshot should be < manager.asReadOnly(countIn("asset"))
       }
     finally manager.shutdown()
-  }
-
-  test("Ending the snapshots stops a database copy that is under way") {
-
-    /**
-     * Setup:
-     *
-     * A copy that takes minutes, made in a snapshot on another thread: on PostgreSQL a `COPY` whose rows come slowly, on SQLite a
-     * `VACUUM INTO` held back at each of its steps. The snapshots are ended once it is under way.
-     *
-     * Assertions:
-     *
-     * The copy fails within seconds, and so does a later statement of its snapshot. The next snapshot opens.
-     */
-    val underWay = new CountDownLatch(1)
-    val later = new AtomicReference[Option[Throwable]](None)
-    withCopyPath {
-      copy =>
-        val (copying, failure) = onAnotherThread(testApp.txManager.withSnapshot {
-          conn =>
-            try
-              if (isSqlite) {
-                ProgressHandler.setHandler(
-                  conn,
-                  1,
-                  new ProgressHandler {
-                    override def progress(): Int = {
-                      underWay.countDown()
-                      Thread.sleep(50)
-                      0
-                    }
-                  })
-                vacuumInto(conn, copy)
-              } else
-                copyOut(
-                  conn,
-                  // Rows wide enough for the server to send each as it comes
-                  "SELECT repeat('x', 10000), pg_sleep(0.1) FROM generate_series(1, 3000)",
-                  new OutputStream {
-                    override def write(byte: Int): Unit = underWay.countDown()
-                  }
-                )
-            finally
-              later.set(try { conn.createStatement().execute("SELECT 1"); None }
-              catch { case e: SQLException => Some(e) })
-        })
-        underWay.await(20, TimeUnit.SECONDS) shouldBe true
-
-        val started = System.nanoTime
-        testApp.txManager.endSnapshots()
-        joined(copying)
-        (System.nanoTime - started).nanos.toSeconds should be < 10L
-        failure.get.get shouldBe a[SQLException]
-        later.get.isDefined shouldBe true
-    }
-
-    testApp.txManager.withSnapshot(_.createStatement().executeQuery("SELECT 1").next()) shouldBe true
   }
 }

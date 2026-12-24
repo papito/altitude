@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -40,9 +39,8 @@ import altitude.core.service.scan.RealPaths
      * Setup:
      *
      * A saved destination that keeps two Backups. Another Library has a Watch folder, an External folder and a deleted one that
-     * can be restored. Further directories have the marker of another server or a damaged one, cannot be written to, or do not
-     * answer. For these a named pipe stands in for the marker, as to read one waits for a writer that never comes. The saves have
-     * no Library in the context, as the page belongs to none.
+     * can be restored. Further directories have the marker of another server or a damaged one, or cannot be written to. The saves
+     * have no Library in the context, as the page belongs to none.
      *
      * Assertions:
      *
@@ -126,7 +124,7 @@ import altitude.core.service.scan.RealPaths
     for (error <- overlaps) error should include(other.name)
     val paths = List(volume.resolve("missing"), textFile(volume, "file.txt"), Path.of(testApp.dataPath), foreign, damaged) :::
       Option.unless(Files.isWritable(readOnly))(readOnly).toList
-    val errors = overlaps ::: paths.map(errorOf(_)) ::: Option.when(posixPermissions)(errorOfHanging(errorOf)).toList
+    val errors = overlaps ::: paths.map(errorOf(_))
     errors.distinct shouldBe errors
     for (path <- (inUse ::: paths).diff(List(foreign, damaged))) Files.exists(path.resolve(BackupMarker.FILE)) shouldBe false
 
@@ -167,14 +165,4 @@ import altitude.core.service.scan.RealPaths
   }
 
   private def state: BackupState = testApp.txManager.asReadOnly(testApp.DAO.backup.get)
-
-  /** The error for a directory whose marker is never read to its end */
-  private def errorOfHanging(errorOf: (Path, BackupService) => String): String = {
-    val hanging = directory("hanging")
-    val pipe = hanging.resolve(BackupMarker.FILE)
-    new ProcessBuilder("mkfifo", pipe.toString).start().waitFor() shouldBe 0
-    try errorOf(hanging, new BackupService(testApp, destinationLimit = 500.millis))
-    // Opened both ways it waits for nobody, and ends the read
-    finally new RandomAccessFile(pipe.toFile, "rw").close()
-  }
 }

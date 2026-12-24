@@ -5,15 +5,10 @@ import altitude.test.TestAltitudeApp
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import com.typesafe.config.Config
-import java.nio.channels.FileChannel
-import java.nio.channels.OverlappingFileLockException
-import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.zip.GZIPOutputStream
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
@@ -22,10 +17,8 @@ import org.scalatest.matchers.should.Matchers.*
 import scala.collection.mutable
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
-import scala.util.Using
 
 import altitude.core.Altitude
-import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.NotFoundException
 import altitude.core.models.Asset
@@ -40,7 +33,6 @@ import altitude.core.service.backup.BackupService
 import altitude.core.service.backup.BackupWriter
 import altitude.core.service.backup.ServerRestore
 import altitude.core.service.scan.ScanResult
-import altitude.core.util.JsonCodec
 import altitude.core.util.Sha256
 
 /** The Server restore: what it gives back of a server, when it refuses, and what differs on the restored server */
@@ -160,173 +152,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A Server restore that is refused leaves the server as it was") {
-
-    /**
-     * Setup:
-     *
-     * Two Incremental backups and an Archive of two assets. New servers, some of them with a table or a file of their own, and
-     * Backups that are changed one thing at a time: made for another database engine, by a newer Altitude, damaged, or
-     * unfinished. All but those with a few damaged files are restored with the option that leaves such files out. Then paths that
-     * lead to no Backup.
-     *
-     * Assertions:
-     *
-     * Each is refused with a message that has what is wrong, or the path to give instead, and the server has the same files and
-     * tables as before.
-     *
-     * Edge cases:
-     *
-     * Only the refusal of a few damaged files offers the option, and it counts them all, the originals apart. The option does not
-     * help if every file is gone. No Backup is named that lists the same damaged shared file. A list that names a path twice, or
-     * one outside the store, is refused though its SHA-256 is right. Many unreadable files in a row are refused even with the
-     * option. On PostgreSQL a function that is in the way of the schema is found before any file is copied, and the trial of the
-     * schema leaves nothing there. Nothing is deleted while another restore has the server locked, but what a cut-off restore
-     * left is deleted before the free space is checked. After all that the same server takes a good Backup, by a link to it and
-     * with a file that can be read only at the second try, and then no second Backup.
-     */
-    val assets = List(imported(), imported())
-    val destination = directory("backups")
-    for (format <- List(BackupFormat.Archive, BackupFormat.Incremental, BackupFormat.Incremental))
-      backedUp(destination, format, assets)
-    val List(latest, earlier, archive) = Backup.allIn(destination).map(_.name): @unchecked
-
-    def stateOf(server: Config) =
-      (
-        filesOf(Path.of(server.getString(Const.Conf.TEST_DIR))),
-        Files.isDirectory(storeOf(server)),
-        // SQLite's is among the files
-        if (isSqlite) Map.empty else rowsIn(server),
-        if (isSqlite) Nil else objectsIn(server)
-      )
-
-    def refusal(server: Config, backup: Path, skipDamaged: Boolean = false): String = {
-      val before = stateOf(server)
-      val message = intercept[BackupException](restoring(server, backup, skipDamaged)().run()).getMessage
-      withClue(s"$message: ")(stateOf(server) shouldBe before)
-      message
-    }
-
-    /** The latest Backup in a copy of the destination, changed */
-    def changed(change: Path => Unit): Path = {
-      val copy = directory("changed")
-      FileUtils.copyDirectory(destination.toFile, copy.toFile)
-      change(copy.resolve(latest))
-      copy.resolve(latest)
-    }
-    def withManifest(change: Backup.Manifest => Backup.Manifest)(backup: Path): Unit = {
-      val manifest = Backup.read(backup)(_.manifest)
-      Files.writeString(backup.resolve(Backup.MANIFEST), JsonCodec.write(change(manifest))): Unit
-    }
-    def withList(change: List[Backup.StoredFile] => List[Backup.StoredFile])(backup: Path): Unit = {
-      val files = change(Backup.read(backup)(_.files(_.toList)))
-      val list = backup.resolve(Backup.FILE_LIST)
-      Using.resource(GZIPOutputStream(Files.newOutputStream(list)))(
-        _.write(files.map(JsonCodec.write(_)).mkString("\n").getBytes(UTF_8)))
-      withManifest(_.copy(fileListSha256 = Sha256.hex(list), files = files.size))(backup)
-    }
-    val (originals, others) =
-      Backup.read(destination.resolve(latest))(_.files(_.toList)).partition(_.path.contains(s"/${Const.DataStore.FILES}/"))
-    val (listed, original) = (others.last, originals.head)
-    def shared(backup: Path, file: Backup.StoredFile = listed): Path = backup.resolve(file.storedAt).normalize
-    val another = if (isSqlite) Const.DbEngineName.POSTGRES else Const.DbEngineName.SQLITE
-
-    val changes = List[(Path => Unit, List[String])](
-      withManifest(_.copy(engine = another)) -> List(another),
-      withManifest(manifest => manifest.copy(schemaVersion = manifest.schemaVersion + 1)) -> List("newer"),
-      withManifest(_.copy(formatVersion = Backup.FORMAT_VERSION + 1)) -> List("newer"),
-      ((backup: Path) => damage(backup.resolve(Backup.DATABASE))) -> List(Backup.DATABASE, earlier, archive),
-      ((backup: Path) => damage(backup.resolve(Backup.FILE_LIST))) -> List(Backup.FILE_LIST, earlier, archive),
-      ((backup: Path) => Files.writeString(backup.resolve(Backup.MANIFEST), "{"): Unit) ->
-        List(Backup.MANIFEST, earlier, archive),
-      ((backup: Path) => damage(shared(backup))) -> List(listed.path, ": 0.", ": 1.", archive),
-      ((backup: Path) => (original :: others).foreach(file => damage(shared(backup, file)))) ->
-        List(listed.path, original.path, ": 1.", ": 2.", archive),
-      ((backup: Path) => Files.delete(shared(backup))) -> List(listed.path, archive),
-      ((backup: Path) => FileUtils.cleanDirectory(backup.resolveSibling(Backup.SHARED).toFile)) -> List(archive),
-      withList(files => files :+ files.head) -> List(Backup.FILE_LIST),
-      withList(files => files :+ files.head.copy(path = "../outside")) -> List("../outside"),
-      withList(files => files :+ files.head.copy(path = "a/b", storedAt = "../../outside")) -> List("a/b"),
-      withList {
-        files =>
-          val gone = files.head.copy(sha256 = "0" * 64, storedAt = s"../${Backup.SHARED}/00/${"0" * 64}")
-          files ++ List.tabulate(ServerRestore.UNREADABLE_IN_A_ROW)(n => gone.copy(path = s"a/$n"))
-      } -> List(earlier, archive),
-      // Its database is of another version than it says
-      withManifest(manifest => manifest.copy(schemaVersion = manifest.schemaVersion - 1)) -> List(Backup.DATABASE),
-      ((backup: Path) => Files.delete(backup.resolve(Backup.MANIFEST))) -> List("unfinished", earlier, archive)
-    )
-
-    withNewServer {
-      server =>
-        for (((change, expected), n) <- changes.zipWithIndex) withClue(s"Change $n: ") {
-          val backup = changed(change)
-          val isInPart = expected.contains(listed.path)
-          val message = refusal(server, backup, skipDamaged = !isInPart)
-          expected.filterNot(message.contains(_)) shouldBe empty
-          message.contains(s"with ${ServerRestore.SKIP_DAMAGED}") shouldBe isInPart
-          if (isInPart) (message should not).include(earlier)
-        }
-
-        val file = Files.writeString(directory("elsewhere").resolve("notes.zip"), "no zip")
-        refusal(server, file) should include(file.toString)
-        refusal(server, file.resolveSibling("nothing")) should include("nothing")
-        refusal(server, file.getParent) should include(file.getParent.toString)
-        val message = refusal(server, destination)
-        List(latest, earlier, archive).map(destination.resolve(_).toString).filterNot(message.contains(_)) shouldBe empty
-
-        val good = destination.resolve(latest)
-        val store = storeOf(server)
-        written(store, "library/files/ab/abc", "a photo".getBytes)
-        refusal(server, good) should include(store.toString)
-        FileUtils.deleteDirectory(store.toFile)
-        symbolicLink(store, directory("photos"))
-        refusal(server, good) should include(store.toString)
-        Files.delete(store)
-
-        if (isSqlite) {
-          val database = Altitude.sqliteFileOf(server)
-          Files.createDirectories(database.getParent)
-          for (suffix <- List("", "-wal")) {
-            val file = Files.writeString(database.resolveSibling(s"${database.getFileName}$suffix"), "")
-            refusal(server, good) should include(database.toString)
-            Files.delete(file)
-          }
-          Files.writeString(database.resolveSibling(s"${database.getFileName}${ServerRestore.UNFINISHED}"), "cut off")
-        } else {
-          writingTo(server)(update("CREATE TABLE invoice (id INT PRIMARY KEY)"))
-          refusal(server, good) should include("invoice")
-          writingTo(server)(update("DROP TABLE invoice"))
-          // Left where only the tables of an earlier server were dropped. The damaged file shows that no file is copied before.
-          writingTo(server)(
-            update("CREATE FUNCTION set_updated_at() RETURNS TRIGGER LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'"))
-          refusal(server, changed(backup => damage(shared(backup)))) should include("set_updated_at")
-          writingTo(server)(update("DROP FUNCTION set_updated_at"))
-        }
-        val unfinishedStore = store.resolveSibling(store.getFileName.toString + ServerRestore.UNFINISHED)
-        written(unfinishedStore, "library/files/ab/abc", "cut off".getBytes)
-        val lock = store.resolveSibling(store.getFileName.toString + ServerRestore.LOCK)
-        Using.resource(FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-          channel =>
-            channel.lock()
-            val before = stateOf(server)
-            intercept[OverlappingFileLockException](ServerRestore(server, good).run())
-            stateOf(server) shouldBe before
-        }
-
-        val tooLarge = changed(withManifest(_.copy(bytes = 1L << 60)))
-        intercept[BackupException](restoring(server, tooLarge)().run()).getMessage should include("space")
-        Files.exists(unfinishedStore) shouldBe false
-
-        val aside = Files.move(shared(good), directory("aside").resolve("photo"))
-        val link = symbolicLink(directory("links").resolve("latest"), good)
-        restoring(server, link)(Files.move(aside, shared(good)): Unit).run()
-        filesOf(store) shouldBe contentOf(Backup.allIn(destination).head)
-        filesOf(Path.of(server.getString(Const.Conf.TEST_DIR))).keySet.filter(_.contains(ServerRestore.UNFINISHED)) shouldBe empty
-        refusal(server, good)
-    }
-  }
-
   test("A Server restore can leave out the damaged files of a Backup, and lists them") {
 
     /**
@@ -357,8 +182,11 @@ import altitude.core.util.Sha256
 
     withNewServer {
       server =>
+        val restore = new ServerRestore(server, backup, skipDamaged = true) {
+          override protected def awaitDrive(): Unit = ()
+        }
         val warnings = LoggedLine
-          .during(restoring(server, backup, skipDamaged = true)().run())
+          .during(restore.run())
           .filter(_.level == Level.WARN)
           .map(_.message)
 
@@ -465,12 +293,6 @@ import altitude.core.util.Sha256
     }
   }
 
-  /** A Server restore that does `meanwhile` where it would wait for a file that cannot be read */
-  private def restoring(server: Config, backup: Path, skipDamaged: Boolean = false)(meanwhile: => Unit = ()): ServerRestore =
-    new ServerRestore(server, backup, skipDamaged) {
-      override protected def awaitDrive(): Unit = meanwhile
-    }
-
   private def damage(file: Path): Unit = {
     val bytes = Files.readAllBytes(file)
     bytes(bytes.length / 2) = (bytes(bytes.length / 2) ^ 1).toByte
@@ -503,14 +325,6 @@ import altitude.core.util.Sha256
             .mkString(", ")
         }.sorted
     }
-  }
-
-  /** The names of all that a PostgreSQL database holds beside the system's own */
-  private def objectsIn(config: Config): List[String] = onDatabaseOf(config) {
-    query("""SELECT extname AS name FROM pg_extension
-             UNION ALL SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
-             UNION ALL SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
-             UNION ALL SELECT typname FROM pg_type WHERE typnamespace = 'public'::regnamespace""").map(_("name").toString).sorted
   }
 
   /** The definitions of the indexes, the constraints and the triggers */

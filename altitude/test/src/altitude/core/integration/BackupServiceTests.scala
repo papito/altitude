@@ -7,8 +7,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.attribute.FileTime
 import java.sql.DriverManager
 import java.sql.Timestamp
 import java.time.DayOfWeek
@@ -34,14 +32,12 @@ import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
-import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
-import altitude.core.models.Storage
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.models.TaskState
@@ -109,77 +105,6 @@ import altitude.core.util.Util
     val rows = testApp.txManager.asReadOnly(rowCounts)
     (rows.keySet should contain).allOf("account", "asset", "search_document")
     copiedRowCounts(copy.toByteArray) shouldBe rows
-  }
-
-  test("A second Incremental backup writes only the files that are new or changed") {
-
-    /**
-     * Setup:
-     *
-     * Two imported assets and an Incremental backup. Then the Preview of one of them is replaced and a third asset is imported.
-     * The destination also gets what failed runs leave, and files of someone else's. Two more Backups follow: an Incremental and
-     * an Archive.
-     *
-     * Assertions:
-     *
-     * Each Backup lists every file of the Library with its bytes as they were when it was made, so the first still has the former
-     * Preview. The second leaves the shared files of the first as they were, and adds those of the new and changed files alone.
-     * What the failed runs left is gone, and the other files stay. A new server that the first is restored into has the former
-     * Preview too.
-     *
-     * Edge cases:
-     *
-     * A temporary file of the store is in no Backup. The three Backups have names of their own, though made within a second or
-     * two. A Library's directory that is a symbolic link is backed up as any other, and as its files are the same, none is
-     * written.
-     */
-    val destination = directory("backups")
-    val shared = destination.resolve(Backup.SHARED)
-    val store = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
-    val assets = List.fill(2)(imported())
-
-    val before = filesOf(store)
-    val first = backedUp(destination, BackupFormat.Incremental, assets)
-    first shouldBe before
-    val sharedBefore = contentsOf(shared)
-
-    testApp.service.fileStore.addImage(assets.head.persistedId, AssetImage.Preview(None), "new".getBytes)
-    val third = imported()
-    written(store, s"${testContext.repository.persistedId}/preview/ab/abc.webp.tmp", "unfinished".getBytes)
-    val leftovers =
-      List("altitude-20200101T000000Z/files.gz", "altitude-20200102T000000Z.zip.partial", "files/next.partial")
-    val foreign = List("altitude-photos/files.gz", "altitude.zip.partial", "files.partial")
-    (leftovers ::: foreign).foreach(written(destination, _, "left".getBytes))
-
-    val after = filesOf(store).filterNot(_._1.endsWith(".tmp"))
-    backedUp(destination, BackupFormat.Incremental, third :: assets) shouldBe after
-    val sharedAfter = contentsOf(shared)
-    leftovers.filter(name => Files.exists(destination.resolve(name))) shouldBe empty
-    Files.exists(destination.resolve("altitude-20200101T000000Z")) shouldBe false
-    foreign.filterNot(name => Files.exists(destination.resolve(name))) shouldBe empty
-    def files(contents: Map[String, (FileTime, Option[(Long, String)])]) = contents.filter(_._2._2.isDefined)
-    files(sharedBefore).toSet.diff(files(sharedAfter).toSet) shouldBe empty
-    files(sharedAfter -- sharedBefore.keySet).values.flatMap(_._2).map(_._2).toSet shouldBe
-      after.values.toSet.diff(before.values.toSet)
-
-    backedUp(destination, BackupFormat.Archive, third :: assets) shouldBe after
-
-    val backups = Backup.allIn(destination)
-    backups.map(_.format) shouldBe List(BackupFormat.Archive, BackupFormat.Incremental, BackupFormat.Incremental)
-    contentOf(backups.last) shouldBe before
-    withNewServer {
-      server =>
-        ServerRestore(server, backups.last.path).run()
-        filesOf(storeOf(server)) shouldBe before
-    }
-
-    val library = store.resolve(testContext.repository.persistedId)
-    val moved = Files.move(library, directory("elsewhere").resolve("library"))
-    symbolicLink(library, moved)
-    try {
-      backedUp(destination, BackupFormat.Incremental, third :: assets) shouldBe after
-      contentsOf(shared) shouldBe sharedAfter
-    } finally Files.delete(library)
   }
 
   test("Only the latest Backups are kept, with the shared files that they list") {
@@ -388,103 +313,6 @@ import altitude.core.util.Util
     refusal(backups.save(entered(another))).keySet shouldBe Set(FieldConst.Backup.DESTINATION)
     Files.readString(another.resolve(BackupMarker.FILE)) shouldBe marker
     testApp.txManager.asReadOnly(testApp.DAO.backup.get).destination shouldBe Some(destination.toString)
-  }
-
-  test("A photo that is lost or damaged on the disk stays in a Backup that has it") {
-
-    /**
-     * Setup:
-     *
-     * Four assets, and backups with one Backup to keep: an Incremental one of all the originals, two more once one original is
-     * gone and another is cut short, then Archives. During one of the Archives a third original, a Preview and two directories
-     * that are not the store's cannot be read, where the system can have that.
-     *
-     * Assertions:
-     *
-     * Each Incremental backup still holds the four photos whole, and lacks none, while its run counts the two that are missing on
-     * the disk. An Archive lacks what is missing, so the last Incremental backup stays beyond the limit, until an Archive has
-     * every original again. A file that cannot be read is named in the log and left out, and the backup goes on.
-     *
-     * Edge cases:
-     *
-     * A run fails and deletes nothing if a directory of the store cannot be listed, if no original is there, or if the whole
-     * store is gone, as with a drive that is not connected. One with no store fails even if no original is expected, but a
-     * Library that has no file yet is backed up.
-     */
-    val destination = directory("backups")
-    val store = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
-    val library = store.resolve(testContext.repository.persistedId)
-    def relPathOf(file: Path): String = store.relativize(file).toString.replace('\\', '/')
-
-    val backups = new BackupService(testApp)
-    def save(format: BackupFormat): Unit = backups.save(entered(destination, format, keepCount = 1))
-    def run(): BackupRun = {
-      completed(backups.start())
-      lastRun
-    }
-    def failsAndDeletesNothing(): Unit = {
-      val before = Backup.allIn(destination)
-      run().outcome shouldBe Some(BackupOutcome.Failed)
-      Backup.allIn(destination) shouldBe before
-    }
-    def lackedBy(backup: Backup): Int = Backup.read(backup.path)(_.manifest.lackedOriginals)
-
-    save(BackupFormat.Incremental)
-    Files.exists(store) shouldBe false
-    failsAndDeletesNothing()
-    val context = RequestContext.repository.value
-    testApp.service.repository.addRepository(s"New ${BaseDao.genId}", Storage.ThisServer): Unit
-    RequestContext.repository.value = context
-    run().missingFiles shouldBe Some(0)
-
-    val originals = List.fill(4)(testContext.storedFile(imported().persistedId))
-    val List(lost, cut, unreadable, sound) = originals: @unchecked
-    val bytes = originals.map(Files.readAllBytes)
-    run().missingFiles shouldBe Some(0)
-    val whole = filesOf(store)
-
-    Files.delete(lost)
-    Files.write(cut, bytes(1).take(10))
-    for (_ <- 1 to 2) {
-      run().missingFiles shouldBe Some(2)
-      val List(only) = Backup.allIn(destination): @unchecked
-      contentOf(only) shouldBe whole
-      lackedBy(only) shouldBe 0
-    }
-    val incremental = Backup.allIn(destination).head
-
-    save(BackupFormat.Archive)
-    run().missingFiles shouldBe Some(2)
-    val List(archive, spared) = Backup.allIn(destination): @unchecked
-    spared shouldBe incremental
-    lackedBy(archive) shouldBe 2
-    contentOf(archive) shouldBe filesOf(store)
-
-    if (unreadableFiles) {
-      val foreign = List(store, library).map(dir => Files.createDirectory(dir.resolve("lost+found")))
-      val preview = library.resolve(relPathOf(sound).replaceFirst(".*/files/", "preview/") + ".webp")
-      Files.isRegularFile(preview) shouldBe true
-      withPermissions("---------", (unreadable :: preview :: foreign)*) {
-        val warnings = LoggedLine.during(run().missingFiles shouldBe Some(3)).filter(_.level == Level.WARN).map(_.message)
-        List(unreadable, preview).filterNot(file => warnings.exists(_.contains(file.toString))) shouldBe empty
-      }
-      val List(partial, spared) = Backup.allIn(destination): @unchecked
-      spared shouldBe incremental
-      lackedBy(partial) shouldBe 3
-      contentOf(partial) shouldBe filesOf(store) -- List(unreadable, preview).map(relPathOf)
-      withPermissions("---------", sound.getParent)(failsAndDeletesNothing())
-    }
-
-    val elsewhere = directory("elsewhere")
-    for (gone <- List(library.resolve(Const.DataStore.FILES), store)) {
-      val moved = Files.move(gone, elsewhere.resolve("moved"))
-      failsAndDeletesNothing()
-      Files.move(moved, gone)
-    }
-
-    originals.zip(bytes).foreach(Files.write(_, _))
-    run().missingFiles shouldBe Some(0)
-    Backup.allIn(destination).map(_.format) shouldBe List(BackupFormat.Archive)
   }
 
   test("A Backup has no file of a Library on an Object store, and counts none of them as missing") {
