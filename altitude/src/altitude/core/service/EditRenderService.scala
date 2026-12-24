@@ -30,6 +30,7 @@ import altitude.core.dao.AssetEditDao
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.EditRecipe
+import altitude.core.models.Repository
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils.withContext
 import altitude.core.pipeline.QueuedPipeline
@@ -42,7 +43,10 @@ object EditRenderService:
   /** How long after the last save of an Edit its render is offered to the queue */
   val DEBOUNCE: FiniteDuration = C.Edit.RENDER_DEBOUNCE_MS.millis
 
-  /** Retries of a failed render, the delay doubling from twice the debounce; after the last, the next startup tries again */
+  /**
+   * Retries of a failed render, the delay doubling from twice the debounce. After the last, the next startup tries again, or the
+   * end of an outage of the Library's Object store.
+   */
   val MAX_RETRIES = 5
 
   enum Outcome:
@@ -56,9 +60,11 @@ object EditRenderService:
     case Discarded
 
     /**
-     * The original of the External asset is away, as on a drive that is, or was rewritten and the asset is not of what it has now
-     * yet. Nothing is stored: the asset shows what it did, and the Edit is rendered once a scan finds the original as the asset
-     * was made from it ([[EditRenderService.enqueueWaiting]]), or the asset is refreshed (`LibraryService.completeRefresh`)
+     * Nothing is stored, and the asset shows what it did. Either the Library is not Reachable, and its pending Edits are queued
+     * once it is ([[EditRenderService.requeuePendingRenders]]). Or the original of the External asset is away, as on a drive that
+     * is, or was rewritten and the asset is not of what it has now yet: the Edit is rendered once a scan finds the original as
+     * the asset was made from it ([[EditRenderService.enqueueWaiting]]), or the asset is refreshed
+     * (`LibraryService.completeRefresh`).
      */
     case Waiting
 
@@ -129,8 +135,8 @@ class EditRenderService(app: Altitude):
   // By asset: how many renders in a row have failed, which sets the retry delay
   private val failures = ConcurrentHashMap[String, Int]()
 
-  // The assets whose last render was [[Outcome.Waiting]], each with its External folder. In memory, as the startup renders every
-  // Edit that is left
+  // The assets whose last render waits for an original that is away, each with its External folder. In memory, as the startup
+  // renders every Edit that is left
   private val waiting = ConcurrentHashMap[String, String]()
 
   private val queue = QueuedPipeline[(String, PipelineContext)](
@@ -166,9 +172,9 @@ class EditRenderService(app: Altitude):
     logger.debug(s"Render of the Edit of asset [$assetId] queued in $delay")
 
   /**
-   * Queues the Edits of the External folder's assets whose render waits ([[Outcome.Waiting]]), where a scan has found the
-   * originals there as the assets were made from them. Each scan that could look into the directory calls it: the originals may
-   * be back with a drive, and then nothing of them has changed. The others go on waiting.
+   * Queues the Edits of the External folder's assets whose render waits for the original ([[Outcome.Waiting]]), where a scan has
+   * found the originals there as the assets were made from them. Each scan that could look into the directory calls it: the
+   * originals may be back with a drive, and then nothing of them has changed. The others go on waiting.
    */
   def enqueueWaiting(externalFolderId: String): Unit =
     val assetIds = waiting.asScala.collect { case (assetId, `externalFolderId`) => assetId }.toSet
@@ -212,17 +218,22 @@ class EditRenderService(app: Altitude):
    * one after another under the queue's backpressure, with no account since no request queued them. The first that the queue
    * refuses ends it, as the server is stopping then (`QueuedPipeline.offerAll`).
    */
-  def requeuePendingRenders(): Unit =
-    app.service.library.forEachRepository {
-      repository =>
-        val pending = txManager.asReadOnly(dao.pendingRenders())
-        if pending.nonEmpty then
-          logger.info(s"Queueing ${pending.size} Edits to render. Repo: ${repository.name}")
-          val context = PipelineContext(repository, account = None)
-          queue.offerAll(
-            pending.map((_, context)),
-            left = s"their Edits are not rendered until the next start. Repo: ${repository.name}"): Unit
-    }
+  def requeuePendingRenders(): Unit = app.service.library.forEachRepository(queuePendingRenders)
+
+  /**
+   * [[requeuePendingRenders]] for one Library, as its files can be reached again. An Edit that is queued already is up to date
+   * the second time.
+   */
+  def requeuePendingRenders(repositoryId: String): Unit = app.service.library.inRepository(repositoryId)(queuePendingRenders)
+
+  private def queuePendingRenders(repository: Repository): Unit =
+    val pending = txManager.asReadOnly(dao.pendingRenders())
+    if pending.nonEmpty then
+      logger.info(s"Queueing ${pending.size} Edits to render. Repo: ${repository.name}")
+      val context = PipelineContext(repository, account = None)
+      queue.offerAll(
+        pending.map((_, context)),
+        left = s"their Edits are not rendered until the next start. Repo: ${repository.name}"): Unit
 
   /** Takes no more renders, drops the queued ones and waits up to the shutdown timeout for those under way */
   def shutdown(): Unit =
@@ -310,6 +321,11 @@ class EditRenderService(app: Altitude):
       case Some(None) =>
         logger.debug(s"The Edit of asset [$assetId] is rendered at its edit version already")
         Outcome.UpToDate
+      // Asked first, as a request would hold a thread that all Libraries share while this one is not checked. A render that an
+      // outage cuts off fails, and its retry ends here.
+      case Some(Some(_)) if !app.service.fileStores.isReachable(RequestContext.getRepository) =>
+        logger.debug(s"The Edit of asset [$assetId] waits until the files of its Library can be reached")
+        Outcome.Waiting
       case Some(Some((editVersion, recipe, asset))) =>
         val made =
           if recipe.isIdentity then Made.Original

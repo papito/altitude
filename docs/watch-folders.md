@@ -159,6 +159,18 @@ second mount, as the server sees no more in common there.
   refuses, a destination in the Trash, and the app's own store, staging or database failing, as on a full disk
   (`DropCause.Kind.NoFaultOfFile`). The file is read again, and is a duplicate where it had been imported.
 
+### Not scanned while its files cannot be reached
+
+A Library on an Object store that is not Reachable (**Object stores**, `docs/runtime.md`) has none of its Watch folders
+and External folders scanned (`Availability.heldBack`): each scan would read every new file, and every one that is kept,
+for nothing. Nothing is remembered, forgotten or deleted.
+
+- One that is not checked yet is passed over as well. Waiting for the check would hold an import thread for each scan.
+- As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
+- A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
+- It is no status: the card and the explorer show what they showed before.
+- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
+
 ## Shared by every scanned directory
 
 `service/scan/` and the two shared DAO traits serve Watch folders and External folders alike, with what differs as a

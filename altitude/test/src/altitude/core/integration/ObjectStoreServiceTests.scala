@@ -38,6 +38,7 @@ import altitude.core.models.AssetWithData
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.filestore.ObjectStoreService
+import altitude.core.service.filestore.StorageGate
 
 @DoNotDiscover class ObjectStoreServiceTests(override val testApp: Altitude) extends OnObjectStore with FileStoreCases {
   // The least that AWS takes for a part that is not the last
@@ -61,7 +62,14 @@ import altitude.core.service.filestore.ObjectStoreService
   private def withStore[A](objectStore: ObjectStore = objectStore, answer: Answer = _ => None, connections: Int = 10)(
       test: (ObjectStoreService, InterceptedHttp) => A): A = {
     val http = InterceptedHttp(ObjectStoreService.http(connections))(answer)
-    Using.resource(ObjectStoreService(testApp, objectStore, http, partBytes = PART_BYTES))(test(_, http))
+    Using.resource(ObjectStoreService(testApp, objectStore, http, Open, partBytes = PART_BYTES))(test(_, http))
+  }
+
+  /** Lets every request through, so that a test sees what the Object store makes of it */
+  private object Open extends StorageGate {
+    override def requireReachable(libraryId: String): Unit = ()
+    override def requestFailed(libraryId: String, reason: Reason): Unit = ()
+    override def stored(libraryId: String): Unit = ()
   }
 
   private def newAsset(fileName: String = TestContext.randomFileName): Asset =
@@ -137,7 +145,7 @@ import altitude.core.service.filestore.ObjectStoreService
         _.bucket(objectStore.bucket).key(damaged).contentMD5("XUFAKrxLKna5cZ2REBfFkg=="): Unit,
         RequestBody.fromString("not hello"))
     })
-    refused.statusCode shouldBe 400
+    refused.awsErrorDetails.errorCode shouldBe "BadDigest"
     objects should not contain damaged
   }
 
@@ -357,7 +365,7 @@ import altitude.core.service.filestore.ObjectStoreService
         together.await(5, TimeUnit.SECONDS) shouldBe true
         None
     }
-    Using.resource(ObjectStoreService(testApp, objectStore, http))(_.addFaces(faces))
+    Using.resource(ObjectStoreService(testApp, objectStore, http, Open))(_.addFaces(faces))
     objects should have size 40
     most.get should ((be > 1).and(be <= ObjectStoreService.FACE_IMAGE_WRITERS))
 

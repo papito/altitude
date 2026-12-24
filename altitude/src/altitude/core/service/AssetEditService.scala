@@ -13,6 +13,7 @@ import altitude.core.EditConflictException
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.StorageException
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetEditDao
@@ -200,7 +201,7 @@ class AssetEditService(val app: Altitude):
     else
       try Some(app.service.asset.uprightSize(asset))
       catch
-        case ex: IllegalOperationException =>
+        case ex @ (_: IllegalOperationException | _: ObjectStoreException) =>
           logger.debug(s"No upright size for asset [${asset.persistedId}]: ${ex.getMessage}")
           None
         case ex: StorageException =>

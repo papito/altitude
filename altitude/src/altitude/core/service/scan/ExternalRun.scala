@@ -98,6 +98,9 @@ class ExternalRun(
   def goesOn: Boolean =
     !rounds.isStopping && app.txManager.asReadOnly(app.DAO.externalFolder.find(read.id).exists(read.isAs))
 
+  /** [[goesOn]], and the Library's files can still be reached, without which what is read of the directory comes to nothing */
+  def goesOnReading: Boolean = app.service.fileStores.isReachable(scan.repository) && goesOn
+
   /** Saves a file description for [[take]] to reuse without another disk read. */
   def keep(file: Found, described: AssetWithData): Unit =
     // Reuse the walk's Path object unless resolution changed the path.
@@ -152,7 +155,11 @@ class ExternalRuns(
 
       for
         read <- readOf(id).toRight(ScanResult.Blocked(ExternalMemory.REMOVED))
-        _ <- availability.heldBack(read.externalFolder, read.name, read.owner).toLeft(())
+        _ <- availability.heldBack(read.externalFolder, read.name, read.owner).toLeft(()).left.map {
+          result =>
+            memory.countAnew(read.id)
+            result
+        }
         // This timestamp bounds the oldest observation in the walk.
         (walkStarted, began) = (Instant.now(), now())
         own = OwnDirectories.of(app)

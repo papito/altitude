@@ -776,7 +776,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"""
       SELECT id
         FROM asset
-       WHERE ${FieldConst.REPO_ID} = ? AND id = ? AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND id = ?
+         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = FALSE
+         AND ${FieldConst.Asset.IS_PURGED} = FALSE
       $forUpdate
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty

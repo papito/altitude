@@ -3,8 +3,10 @@ package altitude.test
 import java.net.URI
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.S3Configuration
 
 import altitude.core.service.filestore.ObjectStore
 
@@ -29,6 +31,9 @@ object TestObjectStore {
         throw IllegalStateException(s"The tests' Object store needs all of its variables or none. Missing: $missing")
     }
 
+  /** One at a port where nothing listens, for the bundles that run without Docker */
+  def closed: ObjectStore = like(garage, endpoint = Some("http://127.0.0.1:1"))
+
   /** The same Object store with another address, bucket or secret key */
   def like(
       store: ObjectStore,
@@ -50,6 +55,9 @@ object TestObjectStore {
       .region(Region.of(store.region))
       .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(store.accessKey, store.secretKey)))
       .forcePathStyle(true)
+      // As the app's own: Garage refuses what the client puts into an upload by default
+      .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+      .serviceConfiguration(S3Configuration.builder().chunkedEncodingEnabled(false).build())
       .build()
 
   private def of(endpoint: String, region: String, bucket: String, accessKey: String, secretKey: String) =

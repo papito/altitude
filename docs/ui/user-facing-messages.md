@@ -60,6 +60,7 @@ Dialogs below name these sets in bold.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
+- **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used: "This Library’s files can’t be reached right now."
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -1927,7 +1928,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 **Snackbars:**
 - "This photo was changed elsewhere; showing its latest Edit", a warning, where another save came first.
 - "Auto-straighten found no usable lines.", a warning.
-- "Auto-straighten is busy with other photos; try again in a moment", a warning.
+- "Auto-straighten is busy with other photos; try again in a moment", a warning. So is "This Library’s files can’t be
+  reached right now."
 - Errors: "Could not save the Edit" · "Could not read the Edit" · "Could not level the image" · "The original file of this
   asset is missing" · "The original file of this photo cannot be read" · "Could not render the Edit of this photo, so it
   shows its original", once a saved Edit's render stored no edited images

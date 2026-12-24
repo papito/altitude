@@ -8,8 +8,10 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.util.Using
+import scala.util.control.NonFatal
 
 import altitude.core.Const
+import altitude.core.ObjectStoreException
 import altitude.core.service.filestore.OpenOriginal
 import altitude.core.util.Util
 
@@ -64,6 +66,9 @@ object RangeStreaming:
   /**
    * A `geny.Writable` over `length` bytes of an open original from `start`. It closes the original once they are written, so it
    * is written once. `name` is the file's, for the log.
+   *
+   * A read that fails ends the body short of the `Content-Length` that was sent, at which the server cuts the connection, so the
+   * client does not take it for whole. It is logged here, as cask prints what is thrown while a body is written to stderr.
    */
   class OriginalWindow(original: OpenOriginal, name: String, start: Long, length: Long, mime: String) extends geny.Writable:
     override def contentLength: Option[Long] = Some(length)
@@ -71,12 +76,19 @@ object RangeStreaming:
 
     override def writeBytesTo(out: OutputStream): Unit =
       val client = ClientStream(out)
+      def at = s"around byte ${start + client.written} of $start-${start + length - 1}"
       try Using.resource(original)(open => Using.resource(open.stream(start, length))(_.transferTo(client))): Unit
       catch
         case e: ClientDisconnectedException =>
-          logger.debug(
-            s"The client went away while ${printed(name)} was streamed, around byte ${start + client.written} of " +
-              s"$start-${start + length - 1}: ${e.getCause}")
+          logger.debug(s"The client went away while ${printed(name)} was streamed, $at: ${e.getCause}")
+        case NonFatal(e) =>
+          e match
+            // The outage itself is logged as it begins
+            case _: ObjectStoreException => logger.debug(s"${printed(name)} was cut off, $at: ${e.getMessage}")
+            case _ => logger.error(s"${printed(name)} was cut off, $at", e)
+          // Sends the headers, if they are not sent yet: Undertow would otherwise state the length of what it has, as if whole
+          try out.flush()
+          catch case gone: IOException => logger.debug(s"The client of ${printed(name)} has gone away too: $gone")
 
   // A file's name may hold a line break
   private def printed(name: String): String = Util.printable(name, Const.ScannedDirectory.MAX_PATH_BYTES)

@@ -29,6 +29,7 @@ import altitude.core.Const as C
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.RequestContext
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.AccountType
@@ -126,7 +127,7 @@ object TestContext {
   /** A detection with the given embedding and random crops, as detection hands it to recognition */
   def detection(features: Array[Float], isEnrolled: Boolean = true): (Face, FaceImages) =
     (
-      detectedFace(features, isEnrolled),
+      detectedFace(features, isEnrolled).copy(id = Some(BaseDao.genId)),
       FaceImages(
         image = generateRandomImagBytesBgr(),
         displayImage = generateRandomImagBytesBgr(),
@@ -277,9 +278,16 @@ class TestContext(val testApp: Altitude) {
     changed
   }
 
-  /** [[setStorage]] to an Object store that the test instance was built with (`TestAltitudeApp.build`) */
-  def keepOnObjectStore(repository: Repository, name: String): Repository =
-    setStorage(repository, C.StorageEngineName.S3, ujson.write(ujson.Obj(FieldConst.Repository.OBJECT_STORE -> name)))
+  /**
+   * [[setStorage]] to the test instance's Object store, which gets the marker of the Library, unless `isMarked` is false, as for
+   * one that cannot be reached
+   */
+  def keepOnObjectStore(repository: Repository, isMarked: Boolean = true): Repository = {
+    val config = ujson.write(ujson.Obj(FieldConst.Repository.OBJECT_STORE -> TestObjectStore.NAME))
+    val library = setStorage(repository, C.StorageEngineName.S3, config)
+    if (isMarked) testApp.service.fileStores.addMarker(library)
+    library
+  }
 
   /** Gives a User or a Guest access to the Library with `permissions` (none for a Guest, who holds none) */
   def grant(account: User, repository: Repository, permissions: Permissions = Permissions.all): Unit =

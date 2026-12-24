@@ -28,6 +28,7 @@ import software.amazon.awssdk.core.exception.AbortedException
 import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.core.exception.SdkException
 import software.amazon.awssdk.core.sync.RequestBody
+import software.amazon.awssdk.http.AbortableInputStream
 import software.amazon.awssdk.http.ContentStreamProvider
 import software.amazon.awssdk.http.SdkHttpClient
 import software.amazon.awssdk.http.apache5.Apache5HttpClient
@@ -46,10 +47,12 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.UploadPartRequest
 
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
+import altitude.core.FieldConst
 import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException
 import altitude.core.ObjectStoreException.Reason
@@ -72,6 +75,9 @@ object ObjectStoreService:
 
   /** S3 takes 2 KB of metadata with an object, names included */
   private val MAX_FILE_NAME_BYTES = 1900
+
+  /** Far more than a marker has, so that a file of that name which is none is not read whole */
+  private val MAX_MARKER_BYTES = 1000
 
   private val ATTEMPTS = 3
 
@@ -156,9 +162,14 @@ object ObjectStoreService:
 
 /**
  * The store of the Libraries on one Object store. A call that fails is an `ObjectStoreException`, whose reason says what of the
- * Object store is wrong. The service closes `http`.
+ * Object store is wrong. Every request for a Library's files goes past `gate`. The service closes `http`.
  */
-class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient, partBytes: Long = ObjectStoreService.PART_BYTES)
+class ObjectStoreService(
+    app: Altitude,
+    store: ObjectStore,
+    http: SdkHttpClient,
+    gate: StorageGate,
+    partBytes: Long = ObjectStoreService.PART_BYTES)
   extends FileStoreService
   with AutoCloseable:
   import ObjectStoreService.*
@@ -269,7 +280,7 @@ class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient,
           .contentMD5(checksumOf(name, body))
           .overrideConfiguration(limitsFor(length))
           .build()
-        val tag = call(s"store part $number of", name)(_.uploadPart(request, body)).eTag
+        val tag = upload(s"store part $number of", name)(_.uploadPart(request, body)).eTag
         CompletedPart.builder().partNumber(number).eTag(tag).build()
     }
 
@@ -306,14 +317,17 @@ class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient,
     }
 
   private def put(name: String, body: RequestBody, describe: PutObjectRequest.Builder => Unit = _ => ()): Unit =
-    val request = PutObjectRequest
+    val request = putOf(name, body)
+    describe(request)
+    upload("store", name)(_.putObject(request.build(), body)): Unit
+
+  private def putOf(name: String, body: RequestBody): PutObjectRequest.Builder =
+    PutObjectRequest
       .builder()
       .bucket(store.bucket)
       .key(name)
       .contentMD5(checksumOf(name, body))
       .overrideConfiguration(limitsFor(body.optionalContentLength.get))
-    describe(request)
-    call("store", name)(_.putObject(request.build(), body)): Unit
 
   /** Read ahead of the upload, so that a staged file that cannot be read is not taken for a failure of the Object store */
   private def checksumOf(name: String, body: RequestBody): String =
@@ -364,7 +378,7 @@ class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient,
       else
         val count =
           try answer.read(bytes, offset, math.min(length, left).toInt)
-          catch case failure @ (_: IOException | _: SdkException) => throw failed("read", name, failure)
+          catch case failure @ (_: IOException | _: SdkException) => throw reported(name, failed("read", name, failure))
         if count < 0 then throw StorageException(s"$name from $described has ended $left bytes too soon")
         left -= count
         count
@@ -375,7 +389,47 @@ class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient,
       // As on an interrupted thread. What was to be read has been read
       catch case _: IOException | _: SdkException => answer.abort()
 
+  /**
+   * Throws an `ObjectStoreException` unless the bucket has the Library's marker, and so is the one with its files. Like
+   * [[addMarker]], it asks whatever state the Library is in.
+   */
+  def requireMarker(libraryId: String): Unit =
+    val name = markerOf(libraryId)
+    val content =
+      try
+        request("read", name) {
+          _.getObject(
+            GetObjectRequest.builder().bucket(store.bucket).key(name).build(),
+            // Read within the time limits of the request, as what is read of a stream afterwards is not
+            (_: GetObjectResponse, body: AbortableInputStream) => body.readNBytes(MAX_MARKER_BYTES)
+          )
+        }
+      catch case _: NotFoundException => Array.emptyByteArray
+    if !Try(ujson.read(content)(FieldConst.ID).str).toOption.contains(libraryId) then
+      throw ObjectStoreException(Reason.MarkerMissing, s"$name in $described is missing, or does not name the Library")
+
+  /** Leaves the marker that says that the bucket is the one with the Library's files, for a Library that is being created */
+  def addMarker(libraryId: String): Unit =
+    outsideTransaction {
+      val name = markerOf(libraryId)
+      val body = RequestBody.fromString(ujson.write(ujson.Obj(FieldConst.ID -> libraryId)))
+      request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
+    }
+
+  private def markerOf(libraryId: String): String = s"$libraryId/library.json"
+
+  /** A request of a Library that has to be Reachable: the one that `name`, which begins with its ID, is a file of */
   private def call[A](what: String, name: String)(ask: S3Client => A): A =
+    gate.requireReachable(libraryOf(name))
+    try request(what, name)(ask)
+    catch case failure: ObjectStoreException => throw reported(name, failure)
+
+  private def upload[A](what: String, name: String)(ask: S3Client => A): A =
+    val answer = call(what, name)(ask)
+    gate.stored(libraryOf(name))
+    answer
+
+  private def request[A](what: String, name: String)(ask: S3Client => A): A =
     try ask(client)
     catch
       case _: NoSuchKeyException => throw NotFoundException(s"Cannot find $name in $described")
@@ -383,5 +437,12 @@ class ObjectStoreService(app: Altitude, store: ObjectStore, http: SdkHttpClient,
 
   private def failed(what: String, name: String, failure: Throwable): ObjectStoreException =
     ObjectStoreException(reasonOf(failure), s"Could not $what $name in $described: ${causeOf(failure)}")
+
+  private def reported(name: String, failure: ObjectStoreException): ObjectStoreException =
+    gate.requestFailed(libraryOf(name), failure.reason)
+    failure
+
+  /** Not the context's Library, as an original is streamed once the request's context is gone */
+  private def libraryOf(name: String): String = name.takeWhile(_ != '/')
 
   private def described: String = s"bucket [${store.bucket}] of Object store [${store.name}]"

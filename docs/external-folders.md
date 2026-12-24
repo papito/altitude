@@ -186,7 +186,9 @@ test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.
 
 The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
-1. **Held back or not.** One that is removed or paused is not scanned, and one whose owner is no active Admin is paused.
+1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library whose files cannot be reached
+   (**Not scanned while its files cannot be reached**, `docs/watch-folders.md`), and one whose owner is no active Admin
+   is paused.
 2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is
    an asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a
    volume is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is
@@ -314,9 +316,10 @@ they keep to:
   the missing one until then, or that a directory is open now that may have had it. So a file that was moved, and is
   missed at its new path for a moment, is looked for by two more scans.
 - **It starts anew after a gap too, for every file that is gone**: with the first walk after a start, a resume, a
-  Restore, or a walk that could not look at the directory (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a
-  file that one scan missed before a stop is not removed by the first scan after it. Whatever new lets the scans of an
-  External folder go on after they stopped asks `countAnew` too.
+  Restore, a walk that could not look at the directory, or a scan that was passed over as the Library's files could not
+  be reached (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan missed before a stop is not
+  removed by the first scan after it. Whatever new lets the scans of an External folder go on after they stopped asks
+  `countAnew` too.
 
 ### Hold, wait or remove
 

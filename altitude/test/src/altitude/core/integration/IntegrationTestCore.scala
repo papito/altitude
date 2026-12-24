@@ -4,7 +4,9 @@ import altitude.test.{
   IntegrationTestUtil,
   ModelSwitch,
   SwitchableDescribeEmbedder,
+  SwitchableFileStores,
   SwitchableSceneEmbedder,
+  TestAltitudeApp,
   TestContext,
   TestFocus
 }
@@ -103,6 +105,9 @@ abstract class IntegrationTestCore
         s"The test instance's Describe embedder is a ${other.getClass.getName}, which cannot be switched: build the instance " +
           "with TestAltitudeApp.build")
   }
+
+  /** The test instance's file stores, by which a test cuts its Object store off or answers for it */
+  protected def fileStores: SwitchableFileStores = TestAltitudeApp.fileStoresOf(testApp)
 
   // The suites of a bundle run one after another, so the switches set here affect only this suite until afterAll turns them
   // off

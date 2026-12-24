@@ -61,7 +61,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 |---|---|
 | Import: the insert (`LibraryService.persistAndIndex`) | share of the importer, the new asset |
 | Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
-| Import: the discard (`discardImport`) | the unfinished asset, people |
+| Import: the discard (`discardImport`) | the unfinished asset, people; once committed and its files are gone, as a purge's delete |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
 | Move, restore | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
@@ -234,6 +234,8 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
 | A startup or scheduled task (the prune of the Import history, the rounds of scans) | each Library in turn, through `LibraryService.forEachRepository` |
 | The writers of Face images on an Object store (`ObjectStoreService.storeFaceImages`) | the Library alone. The caller waits for them all, also after one has failed |
+| The wait between two tries of an upload (`FileStores.retrying`), on a virtual thread for each | nothing. Each try runs where the first did, and binds what it needs itself |
+| The checks of the Libraries on an Object store (`Reachability`), four at a time for each | nothing: a check is given the Library's ID, and what listens to a change binds the Library itself. A thread that waits for a check waits on the Library's own monitor in `Reachability`, which is held neither during a request nor while the listeners are called |
 | The import status and progress actors, the WebSocket handlers | nothing, and they read none. The thread that sends an actor a message puts all it needs into it: a listener puts in the committed Import or its `Report`, a task's handle its `Report` (from the work's thread or, when its timer fires, one of the actor system's), and a handshake the socket's account and what it may see |
 
 The database connection is a `ThreadVariable` too (`RequestContext.conn`), bound by `TransactionManager` alone, for as

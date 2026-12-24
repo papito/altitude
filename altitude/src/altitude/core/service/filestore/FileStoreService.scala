@@ -125,7 +125,7 @@ trait FileStoreService:
 
   private def faceImage(faceId: String, kind: FaceImage): MimedFaceData = MimedFaceData(read(faceImageOf(faceId, kind)))
 
-  private def outsideTransaction(change: => Unit): Unit =
+  final protected def outsideTransaction(change: => Unit): Unit =
     if RequestContext.conn.value.isDefined then
       throw IllegalStateException("A file is stored or deleted while a transaction is open")
     change

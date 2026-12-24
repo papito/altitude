@@ -52,6 +52,7 @@ import altitude.core.unit.ProgressTests
 import altitude.core.unit.ProgressWsActorTests
 import altitude.core.unit.QueueTallyTests
 import altitude.core.unit.RangeStreamingTests
+import altitude.core.unit.ReachabilityTests
 import altitude.core.unit.ReadingFormatTests
 import altitude.core.unit.RealPathsTests
 import altitude.core.unit.RelocationTests
@@ -133,6 +134,7 @@ abstract class AllUnitTestSuites
     new ProgressServiceTests,
     new QueueTallyTests,
     new ScanRoundsTests,
+    new ReachabilityTests,
     new ScanPaceTests,
     new TreeWatchTests,
     new ExternalFolderDialogTests,

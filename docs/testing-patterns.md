@@ -364,6 +364,7 @@ try {
 | To have | Use |
 |---|---|
 | A file store that fails | `breakFileStore(repository)`, which replaces the Library's `files` directory with a plain file. `restoreFileStore(repository)` puts it back |
+| An Object store that is out | `fileStores`, a `SwitchableFileStores`. A controller test's server has its own: `serverFileStores` |
 | A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`, which works on every system and for root |
 | An outside HTTP service | A local stub, as tests rarely mock. `NominatimStub` is the geocoder's: it answers what the test sets and remembers the request. Stop it in a `finally` |
 | A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`: a second JVM with the test's classpath, which answers its exit code and its output. Give a start that may succeed a data folder of its own, as `AppStartTests` does |

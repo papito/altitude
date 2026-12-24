@@ -1,9 +1,15 @@
 package altitude.core.integration
 
+import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
+import altitude.test.SwitchableFileStores
 import ch.qos.logback.classic.Level
+import java.net.ConnectException
 import java.nio.file.Files
 import java.sql.SQLException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
@@ -15,18 +21,24 @@ import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
+import software.amazon.awssdk.http.HttpExecuteResponse
+import software.amazon.awssdk.http.SdkHttpMethod
+import software.amazon.awssdk.http.SdkHttpRequest
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.ObjectStoreException.Reason
 import altitude.core.StorageException
 import altitude.core.models.Asset
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditCrop
 import altitude.core.models.EditRecipe
+import altitude.core.models.Repository
 import altitude.core.service.AssetEditService.EditedImage
 import altitude.core.service.EditRenderService
 import altitude.core.service.EditRenderService.Outcome
+import altitude.core.service.filestore.StorageState
 
 @DoNotDiscover class EditRenderServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
 
@@ -630,5 +642,201 @@ import altitude.core.service.EditRenderService.Outcome
     stopped.enqueue(assetId)
     Thread.sleep(1000)
     edits.status(assetId).renderedVersion shouldBe None
+  }
+
+  /**
+   * Stands in for the Object store of one Library: it has the Library's marker and one original, and takes every upload, unless
+   * `refusal` has another answer. Another Library finds nothing listening.
+   */
+  private class OneOriginalStore(libraryId: String, original: Array[Byte])
+    extends (SdkHttpRequest => Option[HttpExecuteResponse]) {
+    @volatile var refusal: SdkHttpRequest => Option[HttpExecuteResponse] = _ => None
+
+    override def apply(request: SdkHttpRequest): Option[HttpExecuteResponse] = {
+      if (!request.encodedPath.contains(libraryId)) throw new ConnectException("Nothing listens")
+      refusal(request)
+        .orElse(SwitchableFileStores.markerFor(request))
+        .orElse(Some(request.method match {
+          case SdkHttpMethod.PUT => InterceptedHttp.response(200, Array.emptyByteArray)
+          case SdkHttpMethod.DELETE => InterceptedHttp.response(204, Array.emptyByteArray)
+          case _ => InterceptedHttp.response(200, original)
+        }))
+    }
+  }
+
+  private def isUploadOfDisplay(request: SdkHttpRequest): Boolean =
+    request.method == SdkHttpMethod.PUT && request.encodedPath.contains(s"/${Const.DataStore.DISPLAY}/")
+
+  /** What the Object store was asked for the asset, each file as `storedImages` names it */
+  private def requestsFor(assetId: String): List[(SdkHttpMethod, String)] =
+    for (request <- fileStores.requests if request.encodedPath.contains(assetId)) yield {
+      val Array(kind, _, file) = request.encodedPath.split('/').takeRight(3): @unchecked
+      request.method -> (kind + file.stripPrefix(assetId))
+    }
+
+  private val deletesOfFirst = bothOf(1).map(SdkHttpMethod.DELETE -> _)
+
+  /**
+   * An asset whose Edit is rendered as revision 1 and then saved as version 2, in a Library that is on an Object store from then
+   * on and not checked yet, and what stands in for the Object store
+   */
+  private def editedOnObjectStore(): (String, Repository, OneOriginalStore) = {
+    val assetId = testContext.persistAsset().persistedId
+    withDebounce {
+      edits.save(assetId, 0, brighter, testContext.user)
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+      edits.save(assetId, 1, warmer, testContext.user)
+    }
+    val original = Files.readAllBytes(testContext.storedFile(assetId))
+    val library = testContext.keepOnObjectStore(testContext.repository, isMarked = false)
+    switchContextRepo(library)
+    (assetId, library, OneOriginalStore(library.persistedId, original))
+  }
+
+  /** The edit version that is rendered, and the revision that the asset shows */
+  private def shown(assetId: String): (Option[Int], Int) = {
+    val state = edits.status(assetId)
+    (state.renderedVersion, state.rev)
+  }
+
+  test("A render that an outage of the Object store cuts off waits, keeps the edited images, and is done after the outage") {
+
+    /**
+     * Setup:
+     *
+     * An Edit rendered as revision 1 and saved again, in a Library on an Object store. The Object store goes out as the queue's
+     * render uploads the Display image, and is back later.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * The Library becomes Unreachable. From then on a render waits: it asks nothing of the Object store and takes no revision.
+     * The asset shows revision 1, whose images nothing has tried to delete. Once the Library is Reachable, the Edit is rendered
+     * with nobody asking for it, and the images of revision 1 are deleted.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val isOut = AtomicBoolean(false)
+    store.refusal = request => {
+      if (isUploadOfDisplay(request)) isOut.set(true)
+      if (isOut.get) throw new ConnectException("Cut off by the test")
+      None
+    }
+
+    renders.debounce = scala.concurrent.duration.DurationInt(100).millis
+    try
+      fileStores.answering(store) {
+        fileStores.stateOf(library)
+        eventually(fileStores.stateOf(library) should matchPattern {
+          case StorageState.Unreachable(Reason.Unreachable, _) =>
+        })
+        // Longer than until the queue's next try
+        Thread.sleep(1000)
+
+        val (asked, taken) = (requestsFor(assetId), lastRev(assetId))
+        renders.render(assetId) shouldBe Outcome.Waiting
+        (requestsFor(assetId), lastRev(assetId)) shouldBe (asked, taken)
+        shown(assetId) shouldBe (Some(1), 1)
+        asked.toSet.intersect(deletesOfFirst) shouldBe empty
+
+        store.refusal = _ => None
+        fileStores.comeBack(library)
+        eventually(shown(assetId) shouldBe (Some(2), taken + 1))
+        eventually(requestsFor(assetId).toSet.intersect(deletesOfFirst) shouldBe deletesOfFirst)
+      }
+    finally renders.debounce = EditRenderService.DEBOUNCE
+  }
+
+  test("The renders of a Library that is not checked yet wait for the check and hold up no other Library's") {
+
+    /**
+     * Setup:
+     *
+     * An Edit to render in a Library on an Object store, whose check has no answer yet, and one in a Library on This server. The
+     * startup's requeue.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * A render in the first Library waits, and does not hold its thread until the check has ended. The Edit of the second is
+     * rendered meanwhile, and nothing is asked of the Object store for the first. That one is rendered once the check has found
+     * the Library Reachable.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val other = testContext.persistRepository()
+    val otherId = testContext.persistAsset(repository = Some(other)).persistedId
+    switchContextRepo(other)
+    withDebounce(edits.save(otherId, 0, brighter, testContext.user))
+    switchContextRepo(library)
+    val answered = CountDownLatch(1)
+    store.refusal = request => {
+      if (SwitchableFileStores.markerFor(request).isDefined) answered.await()
+      None
+    }
+
+    try
+      fileStores.answering(store) {
+        renders.render(assetId) shouldBe Outcome.Waiting
+        renders.requeuePendingRenders()
+        switchContextRepo(other)
+        eventually(shown(otherId) shouldBe (Some(1), 1))
+        fileStores.stateOf(library) shouldBe StorageState.NotChecked
+        requestsFor(assetId) shouldBe empty
+
+        answered.countDown()
+        switchContextRepo(library)
+        eventually(shown(assetId) shouldBe (Some(2), 2))
+      }
+    finally answered.countDown()
+  }
+
+  test("Uploads that a Reachable Object store goes on refusing end the retries and undo nothing") {
+
+    /**
+     * Setup:
+     *
+     * An Edit rendered as revision 1 and saved again, in a Library on an Object store that answers, and refuses the Display image
+     * at every try.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, so that the test needs none.
+     *
+     * Assertions:
+     *
+     * After the last retry the Library is still Reachable, the asset shows revision 1, whose images nothing has tried to delete,
+     * and the Edit is still to be rendered. The startup's requeue renders it, once the uploads are taken.
+     */
+    val (assetId, library, store) = editedOnObjectStore()
+    val refused = AtomicInteger(0)
+    store.refusal = request =>
+      Option.when(isUploadOfDisplay(request)) {
+        refused.incrementAndGet()
+        InterceptedHttp.refusal(400, "InvalidRequest")
+      }
+
+    renders.debounce = scala.concurrent.duration.DurationInt(10).millis
+    try
+      fileStores.answering(store) {
+        // The queue renders the Edit once the check that this begins has ended
+        fileStores.stateOf(library)
+        eventually(refused.get shouldBe EditRenderService.MAX_RETRIES + 1)
+        // Longer than until one more try
+        Thread.sleep(1000)
+        refused.get shouldBe EditRenderService.MAX_RETRIES + 1
+        fileStores.isReachable(library) shouldBe true
+        shown(assetId) shouldBe (Some(1), 1)
+        requestsFor(assetId).toSet.intersect(deletesOfFirst) shouldBe empty
+
+        store.refusal = _ => None
+        renders.requeuePendingRenders()
+        eventually(shown(assetId)._1 shouldBe Some(2))
+      }
+    finally renders.debounce = EditRenderService.DEBOUNCE
   }
 }

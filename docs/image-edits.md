@@ -260,8 +260,15 @@ read. Otherwise it deletes them and queues the asset again. The comments of `ren
   is one, and the Edit panel that waited for the render says the photo shows its original (`docs/ui/detail.md`).
 - An External asset whose file is away, or is not the one the asset was made from, waits and shows what it did. The
   refresh queues it again, or the scan that finds the file as it was (`enqueueWaiting`).
+- **A render in a Library that is not Reachable waits**, whatever the reason, and asks nothing of the Object store. So does
+  one of a Library that is not checked yet, as at a start: renders share their few threads over all Libraries. The asset
+  shows what it did. No list of these is kept: once the Library is Reachable, all of its Edits that are not rendered are
+  queued, as at a start (**Object stores**, `docs/runtime.md`). A render that is cut off by an outage fails, and its retry
+  finds the Library Unreachable and waits. The images it had stored are never shown. Where they cannot be deleted they
+  stay until the asset is purged.
 - A render that cannot read the stored original, or that fails to store or to commit, is tried again after a delay that
-  doubles, and after `MAX_RETRIES` at the next startup. Startup queues every Edit whose edit version is not rendered
+  doubles, and after `MAX_RETRIES` at the next startup, or once its Library is Reachable again after an outage. It never
+  counts as an Edit that cannot be rendered. Startup queues every Edit whose edit version is not rendered
   (`requeuePendingRenders`), so a stop drops what is queued and waits only for the renders under way.
 - One render of an asset runs at a time, as only the latest one's images are kept.
 

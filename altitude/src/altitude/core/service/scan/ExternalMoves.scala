@@ -92,7 +92,8 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
             _ = task.expect(files.ahead.size + files.atOnce.size)
             _ <- oneByOne(files.ahead)(readAhead(run, _, _))
             _ <- oneByOne(files.atOnce)(readAtOnce(run, _, _, files.contents))
-            moves <- Future(run.scan.asOwner(movesOf(run)))
+            // Not where the reads above were passed over: the next scan tells better
+            moves <- Future(run.scan.asOwner(if run.goesOnReading then movesOf(run) else Nil))
             _ <- run.scan.oneByOne(moves)(write(run, _))
             left <- Future(run.scan.asOwner(leftToImport(run)))
           yield left
@@ -177,7 +178,7 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
 
   private def read(run: ExternalRun, file: Found, isWanted: AssetWithData => Boolean = _ => true)(
       isSamePicture: AssetWithData => Boolean)(failed: Throwable => Unit): Unit =
-    if run.goesOn && file.isAsFound then
+    if run.goesOnReading && file.isAsFound then
       try
         run.reading(file) {
           val described = run.readSurely(file)

@@ -180,6 +180,8 @@ object Const:
     // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
+    // Why none of a Library whose Object store cannot be reached is scanned. For the log alone: it is no status of one
+    val FILES_UNREACHABLE = "the Library's files cannot be reached"
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"
     val PATH_UNREADABLE = "the path is not readable"
@@ -478,6 +480,8 @@ object Const:
       val TODOS_TIMED_OUT = "Triage to-dos took too long to load."
       val LOCATIONS_TIMED_OUT = "Locations took too long to load."
       val LIBRARY_BUSY = "The library is busy: nothing was saved. Try again in a moment"
+      // Everybody who sees the Library reads it, so it says nothing of the Object store or of what is wrong with it
+      val FILES_UNREACHABLE = "This Library’s files can’t be reached right now."
       // The form of an unnamed Person's name, which no Person may be given
       val RESERVED_PERSON_NAME = "Names such as \"Unknown 42\" are reserved."
       // A rename to a name another live Person holds, spelled as that Person's name is stored

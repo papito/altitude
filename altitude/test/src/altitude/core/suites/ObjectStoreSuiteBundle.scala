@@ -8,7 +8,9 @@ import org.scalatest.Suites
 import altitude.core.Altitude
 import altitude.core.Const as C
 import altitude.core.integration.ObjectStoreLibraryTests
+import altitude.core.integration.ObjectStoreScanTests
 import altitude.core.integration.ObjectStoreServiceTests
+import altitude.core.integration.ObjectStoreStateTests
 
 object ObjectStoreSuiteBundle {
   val testApp: Altitude = TestAltitudeApp.build(C.DbEngineName.SQLITE, TestObjectStore.fromEnvironment())
@@ -17,7 +19,9 @@ object ObjectStoreSuiteBundle {
 class ObjectStoreSuiteBundle
   extends Suites(
     new ObjectStoreServiceTests(ObjectStoreSuiteBundle.testApp),
-    new ObjectStoreLibraryTests(ObjectStoreSuiteBundle.testApp)
+    new ObjectStoreLibraryTests(ObjectStoreSuiteBundle.testApp),
+    new ObjectStoreScanTests(ObjectStoreSuiteBundle.testApp),
+    new ObjectStoreStateTests(ObjectStoreSuiteBundle.testApp)
   )
   with BeforeAndAfterAll {
 

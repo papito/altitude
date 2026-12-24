@@ -103,7 +103,10 @@ own decorators follow. They run on WebSocket handshakes too, so a new global dec
 A failure's line names the method and the path, escaped, never the query, which can hold a signed URL's `sig` or a
 search's text. What cask still reports itself, a failure of a WebSocket's actor, goes to logback at WARN through
 `App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
-reaches only cask's own handler, which prints it to stderr.
+reaches only cask's own handler, which prints it to stderr. An original's is logged by `RangeStreaming` instead.
+
+A request that an outage of an Object store refuses is one line at DEBUG, as a page makes dozens of them. The outage itself
+is logged once, as it begins (**Object stores**, `docs/runtime.md`).
 
 A request with no login is answered by its kind:
 
@@ -152,6 +155,7 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `NotFoundException` | 404 | 404 |
 | `IllegalOperationException` | 409, which the client shows as a warning | 400 |
 | `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
+| `ObjectStoreException`, as the Library's files cannot be reached | 503, in words that name no Object store | 503 |
 | `QueryTimeoutException`, a read past its time limit | 503 | left to the route |
 | Anything else, a `DuplicateException` too | left to the route; a form places a `DuplicateException` with `submitting`'s `taken` | left to the route |
 

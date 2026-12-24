@@ -1,6 +1,9 @@
 package altitude.test
 
 import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.IOException
+import java.io.SequenceInputStream
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -51,14 +54,20 @@ object InterceptedHttp {
 
   /** `length` is what the answer says of its body, which may be shorter */
   def response(status: Int, body: Array[Byte], length: Option[Int] = None): HttpExecuteResponse =
+    response(status, new ByteArrayInputStream(body), length.getOrElse(body.length))
+
+  /** A body of `length` bytes, of which `body` arrives before the connection is lost */
+  def breakingOff(body: Array[Byte], length: Int): HttpExecuteResponse = {
+    val lost = new InputStream {
+      override def read(): Int = throw new IOException("Cut off by the test")
+    }
+    response(200, new SequenceInputStream(new ByteArrayInputStream(body), lost), length)
+  }
+
+  private def response(status: Int, body: InputStream, length: Int): HttpExecuteResponse =
     HttpExecuteResponse
       .builder()
-      .response(
-        SdkHttpResponse
-          .builder()
-          .statusCode(status)
-          .putHeader("Content-Length", length.getOrElse(body.length).toString)
-          .build())
-      .responseBody(AbortableInputStream.create(new ByteArrayInputStream(body)))
+      .response(SdkHttpResponse.builder().statusCode(status).putHeader("Content-Length", length.toString).build())
+      .responseBody(AbortableInputStream.create(body))
       .build()
 }

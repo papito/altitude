@@ -11,7 +11,7 @@ import altitude.core.SamePersonDetectedTwiceException
 import altitude.core.pipeline.PipelineTypes.InvalidAsset
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
-import altitude.core.pipeline.PipelineUtils.stage
+import altitude.core.pipeline.PipelineUtils.storingStage
 
 /**
  * Matches the faces `DetectFacesFlow` found to people and stores them, one asset at a time and in upload order, so a face can
@@ -20,7 +20,7 @@ import altitude.core.pipeline.PipelineUtils.stage
 object RecognizeFacesFlow:
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
-    stage("Face recognition", parallelism = 1) {
+    storingStage(app, "Face recognition", parallelism = 1) {
       dataAsset =>
         debugInfo(s"\tRecognizing faces ${dataAsset.asset.fileName}")
         val detected = dataAsset.detectedFaces.getOrElse(

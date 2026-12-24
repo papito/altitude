@@ -795,7 +795,8 @@ import altitude.core.service.FaceRecognitionService
     val recognition = testApp.service.faceRecognition
     val List(asset, other) = List.fill(2)(testContext.insertAsset()): @unchecked
     val gone = testContext.makeAsset().copy(id = Some(BaseDao.genId))
-    val detections =
+    // Of each asset its own
+    def detections =
       DetectedFaces(List(TestContext.detection(unitVector(1)), TestContext.detection(unitVector(2), isEnrolled = false)))
 
     recognition.recognizeAndStore(asset, detections)

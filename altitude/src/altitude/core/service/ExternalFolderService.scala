@@ -15,6 +15,7 @@ import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
 import scala.concurrent.duration.Deadline
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
 import scala.util.Success
@@ -846,6 +847,15 @@ class ExternalFolderService(val app: Altitude):
     }
     lastRound.set(Future.sequence(scans.map(_.transform(_ => Success(())))).map(_ => ()))
 
+  /**
+   * Scans those of one Library that are not paused, as its files can be reached again, and looks again as after a change in the
+   * directory. Nothing before [[start]].
+   */
+  def scanLibrary(repositoryId: String): Unit =
+    rounds.between(Duration.Zero)(app.service.library.inRepository(repositoryId) {
+      repository => all().filterNot(_.isPaused).foreach(externalFolder => lookOnChange(repository, externalFolder.persistedId))
+    })
+
   // The scans of the last round as one future, which completes once each has ended, however it ended: the start waits for those
   // of its own round
   private val lastRound = AtomicReference[Future[Unit]](Future.unit)
@@ -877,7 +887,8 @@ class ExternalFolderService(val app: Altitude):
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     scanAndLookAgain(id, Upcoming(isAskedFor = true))
 
-  // The scan that a change in the directory starts, outside any request. The looks of an asked-for scan follow it too
+  // The scan that a change in the directory starts, or an outage that has ended, outside any request. The looks of an asked-for
+  // scan follow it too
   private def lookOnChange(repository: Repository, id: String): Unit =
     RequestContext.repository.withValue(Some(repository))(scanAndLookAgain(id, Upcoming(isAskedFor = false))): Unit
 

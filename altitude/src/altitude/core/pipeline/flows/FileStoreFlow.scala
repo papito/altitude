@@ -8,12 +8,12 @@ import scala.concurrent.ExecutionContext
 import altitude.core.Altitude
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
-import altitude.core.pipeline.PipelineUtils.stage
+import altitude.core.pipeline.PipelineUtils.storingStage
 
 object FileStoreFlow:
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
-    stage("File storage", app.importParallelism) {
+    storingStage(app, "File storage", app.importParallelism) {
       dataAsset =>
         // A file of an External folder stays where it is
         if dataAsset.ownFile.isDefined then

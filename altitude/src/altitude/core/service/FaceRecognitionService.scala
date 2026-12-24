@@ -135,14 +135,18 @@ class FaceRecognitionService(val app: Altitude):
   protected val txManager: TransactionManager = app.txManager
   private val faceDao: FaceDao = app.DAO.face
 
-  /** The faces of an asset, found without touching the database. An animated image (one with a duration) is skipped. */
+  /**
+   * The faces of an asset, found without touching the database. An animated image (one with a duration) is skipped. Each has the
+   * ID that it is to have as a Face, so that its images have the same names whenever they are stored again ([[withImages]]).
+   */
   def detect(dataAsset: AssetWithData): DetectedFaces =
-    dataAsset.asset.assetType.mediaType match
+    val faces = dataAsset.asset.assetType.mediaType match
       case "video" => detectInVideo(dataAsset)
       case _ if dataAsset.asset.durationMs.isDefined =>
         logger.debug(s"Not detecting faces in animated ${dataAsset.asset}")
-        DetectedFaces(Nil)
+        Nil
       case _ => detectInImage(dataAsset)
+    DetectedFaces(faces.map((face, images) => (face.copy(id = Some(BaseDao.genId)), images)))
 
   /** Stores the images of the detected faces, and then those that are somebody's as Faces ([[recognize]]) */
   def recognizeAndStore(asset: Asset, detected: DetectedFaces): Unit =
@@ -151,15 +155,14 @@ class FaceRecognitionService(val app: Altitude):
     logger.trace(s"Face rec DONE: $asset")
 
   /**
-   * Gives each detected face the ID that it is to have as a Face and stores its images, and then has `store` store the Faces, in
-   * a transaction that it opens. The images of those that the asset does not have by the end are deleted, whether `store` dropped
-   * them or failed. So a stored Face always has its images, and a transaction that runs again after a deadlock finds them there.
+   * Stores the images of each detected face, and then has `store` store the Faces, in a transaction that it opens. The images of
+   * those that the asset does not have by the end are deleted, whether `store` dropped them or failed. So a stored Face always
+   * has its images, and a transaction that runs again after a deadlock finds them there.
    */
   def withImages[A](assetId: String, detected: DetectedFaces)(store: List[Face] => A): A =
-    val identified = detected.faces.map { case (face, images) => (face.copy(id = Some(BaseDao.genId)), images) }
-    val faces = identified.map(_._1)
+    val faces = detected.faces.map(_._1)
     try
-      app.service.fileStore.addFaces(identified)
+      app.service.fileStore.addFaces(detected.faces)
       store(faces)
     finally discardImages(assetId, faces)
 
@@ -229,17 +232,17 @@ class FaceRecognitionService(val app: Altitude):
     logger.debug("No match. Adding new person")
     app.service.person.addPerson(Person())
 
-  private def detectInImage(dataAsset: AssetWithData): DetectedFaces =
+  private def detectInImage(dataAsset: AssetWithData): List[(Face, FaceImages)] =
     val faceWithImages = app.service.faceDetection.extractFaces(dataAsset.bytes, Some(dataAsset.asset.fileName))
     logger.debug(s"Detected ${faceWithImages.size} faces")
-    DetectedFaces(faceWithImages)
+    faceWithImages
 
   /**
    * Faces in a Video: the detections of every Sampled frame, clustered by embedding. Each cluster becomes one Face with its best
    * detection's crop, box, Frame time and quality, but the centroid of all members as the vector, steadier than any one frame. A
    * cluster seen in fewer than `video.faces.min_cluster_frames` frames is match-only, so a passer-by cannot start a Person.
    */
-  private def detectInVideo(dataAsset: AssetWithData): DetectedFaces =
+  private def detectInVideo(dataAsset: AssetWithData): List[(Face, FaceImages)] =
     val times = app.service.video.sampleTimes(app.service.asset.videoDuration(dataAsset))
 
     val detections: List[(Face, FaceImages)] = app.service.video.sampledFrames(dataAsset.path, times) {
@@ -263,7 +266,7 @@ class FaceRecognitionService(val app: Altitude):
     val clusters = mergeClusters(cluster(detections, features, _._1.quality, distanceThreshold), features, distanceThreshold)
     logger.trace(s"${clusters.size} distinct faces in ${dataAsset.asset}")
 
-    DetectedFaces(clusters.map {
+    clusters.map {
       cluster =>
         val (best, faceImages) = cluster.best
         val support = cluster.members.map(_._1.frameTimeMs).distinct.size
@@ -272,7 +275,7 @@ class FaceRecognitionService(val app: Altitude):
           isEnrolled = best.isEnrolled && support >= minClusterFrames)
         logger.trace(s"Cluster of ${cluster.members.size} detections in $support frames: $face")
         (face, faceImages)
-    })
+    }
 
   /** The recognition Settings, read once per asset */
   private def currentRecognition: Recognition =

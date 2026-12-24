@@ -1,7 +1,9 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.LoggedLine
 import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
 import java.net.HttpCookie
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -333,6 +335,54 @@ import altitude.core.models.Permissions
         val undecodable = get(autoStraightenUrl(host, repoId, unreadable, brighter.toJson))
         undecodable.statusCode shouldBe 400
         json(undecodable)("error").str shouldBe Const.Msg.Err.ORIGINAL_UNREADABLE
+    }
+  }
+
+  test("While the Library's files cannot be reached, what needs the original returns 503 and the Edit is still read") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in User holding every Permission and an imported image with an Edit, in a Library whose Object store does not
+     * answer.
+     *
+     * Assertions:
+     *
+     * A save and an auto-straighten are each a 503 with the message for people, and the save stores nothing. The Edit is answered
+     * without the original's size. The requests log nothing above DEBUG.
+     *
+     * Edge cases:
+     *
+     * An asset that is not in the Library is a 404 to all three.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val assetId = testContext.persistAsset().persistedId
+    testApp.service.assetEdit.save(assetId, 0, brighter, testContext.user)
+    keepOnObjectStore(library)
+
+    withServer(App) {
+      host =>
+        def answers(id: String, base: Int): List[requests.Response] =
+          List(
+            save(host, repoId, id, base, EditRecipe.Identity.toJson),
+            get(autoStraightenUrl(host, repoId, id, brighter.toJson)),
+            get(editUrl(host, repoId, id)))
+
+        val logged = LoggedLine.during {
+          val List(saved, straightened, read) = answers(assetId, base = 1): @unchecked
+          for (refused <- List(saved, straightened)) {
+            refused.statusCode shouldBe 503
+            json(refused)("error").str shouldBe Const.Msg.Err.FILES_UNREACHABLE
+          }
+          read.statusCode shouldBe 200
+          json(read)("editVersion").num shouldBe 1
+          json(read)("uprightWidth") shouldBe ujson.Null
+        }
+        logged.filter(line => line.onRequestThread && line.level.isGreaterOrEqual(Level.INFO)) shouldBe empty
+
+        answers(UUID.randomUUID.toString, base = 0).map(_.statusCode) shouldBe List(404, 404, 404)
     }
   }
 

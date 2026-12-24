@@ -1,11 +1,21 @@
 package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.InterceptedHttp
+import altitude.test.LoggedLine
+import altitude.test.SwitchableFileStores
 import altitude.test.TestContext
 import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.PrintStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.{ Files, Path }
 import java.nio.file.attribute.FileTime
 import java.time.Instant
@@ -15,6 +25,7 @@ import org.scalatest.matchers.must.Matchers.{ endWith, include, not, startWith }
 import org.scalatest.matchers.should.Matchers.{ should, shouldBe }
 import org.scalatest.time.{ Millis, Seconds, Span }
 import org.slf4j.LoggerFactory
+import software.amazon.awssdk.http.SdkHttpMethod
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
@@ -127,7 +138,7 @@ import altitude.core.routes.decorators
      * Assertions:
      *
      * A non-UUID item ID is a plain-text 400 for every data type. An unknown UUID, a preview or original whose file is gone, and
-     * an unknown data type are plain-text 404s. None carries a Cache-Control.
+     * an unknown data type are plain-text 404s. Each says that it must not be cached.
      *
      * Edge cases:
      *
@@ -143,27 +154,22 @@ import altitude.core.routes.decorators
       host =>
         def get(url: String): requests.Response = requests.get(url, cookies = testContext.cookies, check = false)
 
-        def plainError(response: requests.Response, status: Int): Unit =
-          response.statusCode shouldBe status
-          response.contentType.head should startWith("text/plain")
-          response.headers.contains("cache-control") shouldBe false
-
         Seq(Const.DataStore.PREVIEW, Const.DataStore.FILE, Const.DataStore.FACE).foreach {
           dataType =>
             withClue(dataType) {
               Seq("not-a-uuid", "..%2F..%2Fsecret").foreach {
                 itemId =>
                   val response = get(contentUrl(host, repoId, dataType, itemId))
-                  plainError(response, 400)
+                  assertUncached(response, 400)
                   response.text() shouldBe Const.Msg.Err.VALUE_NOT_A_UUID
               }
-              plainError(get(contentUrl(host, repoId, dataType, BaseDao.genId)), 404)
+              assertUncached(get(contentUrl(host, repoId, dataType, BaseDao.genId)), 404)
             }
         }
 
-        plainError(get(previewUrl(host, repoId, gone.persistedId)), 404)
-        plainError(get(fileUrl(host, repoId, gone.persistedId)), 404)
-        plainError(get(contentUrl(host, repoId, "unknown", BaseDao.genId)), 404)
+        assertUncached(get(previewUrl(host, repoId, gone.persistedId)), 404)
+        assertUncached(get(fileUrl(host, repoId, gone.persistedId)), 404)
+        assertUncached(get(contentUrl(host, repoId, "unknown", BaseDao.genId)), 404)
     }
   }
 
@@ -755,9 +761,8 @@ import altitude.core.routes.decorators
           List(photoFile, clipFile).foreach(java.nio.file.Files.delete)
           for (asset <- List(photo, clip); range <- List(None, Some("bytes=0-99"))) {
             val gone = get(fileUrl(host, repoId, asset.persistedId), range)
-            (gone.statusCode, gone.text()) shouldBe (404, "Not found")
-            gone.contentType.head should startWith("text/plain")
-            gone.headers.contains("cache-control") shouldBe false
+            assertUncached(gone, 404)
+            gone.text() shouldBe "Not found"
             get(previewUrl(host, repoId, asset.persistedId)).statusCode shouldBe 200
           }
       }
@@ -1052,7 +1057,8 @@ import altitude.core.routes.decorators
               val refused =
                 requests.get(fileUrl(host, repoId, asset.persistedId), headers = range, cookies = user, check = false)
               refused.statusCode shouldBe status
-              refused.headers.contains("cache-control") shouldBe false
+              // No cache keeps a 500 of itself
+              refused.headers.get("cache-control") shouldBe Option.when(status == 404)(Seq("no-store"))
             }
             requests.get(previewUrl(host, repoId, asset.persistedId), cookies = user).statusCode shouldBe 200
           }
@@ -1129,10 +1135,7 @@ import altitude.core.routes.decorators
         testApp.service.assetEdit.save(assetId, 2, EditRecipe.Identity, testContext.user)
         testApp.service.editRender.render(assetId)
         for (dataType <- List(Const.DataStore.PREVIEW, Const.DataStore.DISPLAY)) withClue(s"[$dataType?v=2]: ") {
-          val gone = get(dataType, "?v=2")
-          gone.statusCode shouldBe 404
-          gone.contentType.head should startWith("text/plain")
-          gone.headers.contains("cache-control") shouldBe false
+          assertUncached(get(dataType, "?v=2"), 404)
         }
         get(Const.DataStore.PREVIEW, "").bytes shouldBe original
     }
@@ -1269,9 +1272,7 @@ import altitude.core.routes.decorators
           requests.get(contentUrl(host, repoId, dataType, assetId) + query, cookies = testContext.cookies, check = false)
 
         def plainError(response: requests.Response, status: Int, message: String): Unit =
-          response.statusCode shouldBe status
-          response.contentType.head should startWith("text/plain")
-          response.headers.contains("cache-control") shouldBe false
+          assertUncached(response, status)
           response.text() shouldBe message
 
         plainError(get(Const.DataStore.DISPLAY, unedited, "?v=1"), 404, "Not found")
@@ -1323,6 +1324,155 @@ import altitude.core.routes.decorators
         statuses shouldBe List.fill(5)(200)
         testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
         statuses shouldBe List.fill(5)(404)
+    }
+  }
+
+  test("While a Library's files cannot be reached, content is an uncached 503 for those who may see it alone") {
+
+    /**
+     * Setup:
+     *
+     * A Library with a sorted and a triaged image, each edited and rendered, a Face with its images, and an External asset. Every
+     * kind of content is requested by a member, by a Guest, by an account with no access to the Library, with no login, and by
+     * signed URLs: first with the files on This server, and then on an Object store that does not answer.
+     *
+     * Assertions:
+     *
+     * What was served is then a plain-text 503 that is not cached. What was refused is refused as before, so an outage tells
+     * nobody that the item exists.
+     *
+     * Edge cases:
+     *
+     * The External asset's original is still served, as it is in its External folder. A Face that is not in the Library is the
+     * same 503 as one that is. Once the Library is Reachable, a file that its Object store does not have is a 404, not cached
+     * either.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val sorted = editedAsset(saves = 1)
+    val triaged = editedAsset(saves = 1, isTriaged = true)
+    val person = testApp.service.person.addPerson(Person())
+    val face = testContext.addTestFace(person, sorted, TestContext.unitVector(1), withFiles = true)
+    val external = addExternalAsset(addExternalFolder("Archive"))
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+    val stranger = testContext.persistUser()
+
+    val files = Const.DataStore
+    val versions = List(files.FILE -> "", files.PREVIEW -> "", files.PREVIEW -> "?v=1", files.DISPLAY -> "?v=1")
+    val items =
+      List(sorted, triaged).flatMap(asset => versions.map((kind, query) => (kind, asset.persistedId, query))) ++
+        List((files.FACE, face.persistedId, ""), (files.PREVIEW, external.persistedId, ""))
+
+    withServer(App) {
+      host =>
+        val people = List(testContext.cookies, cookiesOf(host, guest), cookiesOf(host, stranger), Map.empty)
+        def answers: List[(String, requests.Response)] =
+          for {
+            (kind, id, query) <- items
+            (url, cookies) <- people.map(contentUrl(host, repoId, kind, id) + query -> _) :+
+              (signedUrl(host, repoId, kind, id) + query.replace('?', '&') -> Map.empty)
+          } yield url -> requests.get(url, cookies = cookies, maxRedirects = 0, check = false)
+
+        val before = answers
+        before.map(_._2.statusCode).toSet shouldBe Set(200, 302, 404)
+        val cutOff = keepOnObjectStore(library)
+        for (((url, was), (_, is)) <- before.zip(answers)) withClue(s"$url, which was a ${was.statusCode}: ") {
+          if (was.statusCode == 200) assertUncached(is, 503)
+          else {
+            is.statusCode shouldBe was.statusCode
+            is.text() shouldBe was.text()
+          }
+        }
+
+        def get(kind: String, id: String): requests.Response =
+          requests.get(contentUrl(host, repoId, kind, id), cookies = people.head, check = false)
+        get(files.FILE, external.persistedId).statusCode shouldBe 200
+        assertUncached(get(files.FACE, BaseDao.genId), 503)
+
+        serverFileStores.answering {
+          request => SwitchableFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(404, "NoSuchKey")))
+        } {
+          serverFileStores.comeBack(cutOff)
+          assertUncached(get(files.PREVIEW, sorted.persistedId), 404)
+        }
+    }
+  }
+
+  private def assertUncached(refused: requests.Response, status: Int): Unit = {
+    refused.statusCode shouldBe status
+    refused.headers("content-type") shouldBe Seq("text/plain")
+    refused.headers("cache-control") shouldBe Seq("no-store")
+  }
+
+  test("An original that breaks off as it is sent is not taken for a whole one, and is logged once") {
+
+    /**
+     * Setup:
+     *
+     * An imported image in a Reachable Library, whose Object store loses the connection halfway through the original.
+     *
+     * Mocks:
+     *
+     * The HTTP answers of the Object store, as the bundle has none.
+     *
+     * Assertions:
+     *
+     * The client is told the size of the original, and its connection ends before it has as much, so the request fails, whole and
+     * in a range. The failure is one line at DEBUG with no stack trace, as a page's requests may all meet it, and nothing goes to
+     * stderr.
+     *
+     * Edge cases:
+     *
+     * A range so short that the server has sent nothing of it by then, and one of which not a byte arrives.
+     */
+    val library = testContext.persistRepository()
+    login()
+    val asset = testContext.persistAsset()
+    val original = Files.readAllBytes(testContext.storedFile(asset.persistedId))
+    keepOnObjectStore(library)
+
+    withServer(App) {
+      host =>
+        // Not by `requests`, which fails before it tells the headers
+        def assertCutOff(range: Option[String], length: Int): Unit = {
+          val request = HttpRequest
+            .newBuilder(URI.create(fileUrl(host, library.persistedId, asset.persistedId)))
+            .header("Cookie", testContext.cookies.values.map(c => s"${c.getName}=${c.getValue}").mkString("; "))
+          range.foreach(request.header("Range", _))
+          val response = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofInputStream())
+          response.headers.firstValueAsLong("Content-Length").getAsLong shouldBe length
+          intercept[IOException](response.body.readAllBytes())
+        }
+
+        def linesOf(range: Option[String], length: Int, arriving: Int): Seq[LoggedLine] =
+          serverFileStores.answering {
+            request =>
+              SwitchableFileStores
+                .markerFor(request)
+                .orElse(Some(request.method match {
+                  case SdkHttpMethod.HEAD => InterceptedHttp.response(200, Array.emptyByteArray, length = Some(original.length))
+                  case _ => InterceptedHttp.breakingOff(original.take(arriving), length)
+                }))
+          }(LoggedLine.during(assertCutOff(range, length)))
+
+        val stderr = ByteArrayOutputStream()
+        val was = System.err
+        System.setErr(PrintStream(stderr, true))
+        try
+          for (
+            (range, length, arriving) <- List(
+              (None, original.length, original.length / 2),
+              (Some("bytes=0-99"), 100, 50),
+              (Some("bytes=0-99"), 100, 0))
+          ) withClue(s"$arriving bytes of $length: ") {
+            linesOf(range, length, arriving)
+              .filter(line => line.onRequestThread && line.message.contains(asset.fileName))
+              .map(line => (line.level, line.cause)) shouldBe Seq((Level.DEBUG, None))
+          }
+        finally System.setErr(was)
+        stderr.toString shouldBe ""
     }
   }
 

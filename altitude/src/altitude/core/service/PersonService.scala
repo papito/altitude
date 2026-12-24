@@ -342,14 +342,14 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
   /**
-   * Deletes the people who have no Face left, named or not, and returns their IDs: a discarded import's people it started, and a
-   * correction's Person whose last Face it took ([[deleteFaceless]])
+   * Deletes the people who have no Face left, named or not, and returns their IDs: a correction's Person whose last Face it took
+   * ([[deleteFaceless]])
    */
   def deletePeopleWithoutFaces(personIds: Set[String]): Set[String] = deleteFaceless(personIds, keepNamed = false)
 
   /**
-   * Deletes the unnamed people who have no Face left and returns their IDs: a purge's, which leaves a named person their row and
-   * name with no Face, still someone a Face can be given to ([[deleteFaceless]])
+   * Deletes the unnamed people who have no Face left and returns their IDs: those of a purge or a discarded import, which leaves
+   * a named person their row and name with no Face, still someone a Face can be given to ([[deleteFaceless]])
    */
   def deleteUnnamedPeopleWithoutFaces(personIds: Set[String]): Set[String] = deleteFaceless(personIds, keepNamed = true)
 

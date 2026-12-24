@@ -90,7 +90,7 @@ class ExternalScan(
    * name that cannot be represented as text is final because a retry will resolve the same unusable path.
    */
   private def take(run: ExternalRun, file: Found): Taken =
-    if !run.goesOn then Taken.Stop
+    if !run.goesOnReading then Taken.Stop
     else if !file.isAsFound then Taken.Skipped
     else
       val described =

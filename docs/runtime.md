@@ -134,6 +134,33 @@ can need one (`ModelFiles.ensure`).
   `README-DOCKER.md` and, as about 1.6 GB, in `README-NATIVE.md`, `README-TESTING.md`, `reference.conf` and the
   `Dockerfile`.
 
+## Object stores
+
+A Library on an Object store has a state in memory (`FileStores.stateOf`). One on This server has none and is always
+Reachable. The bucket has a marker of each Library, `<Library ID>/library.json` with its ID, left there as the Library is
+created. A check looks for it, and nothing but a check changes the state.
+
+| State | When | A read, a write or a delete |
+|---|---|---|
+| Not checked | since the start, or since the Library was first asked about | waits for the check, 15 seconds from then at most. Only so many wait at once (`WAITERS_AT_ONCE`), and the others fail at once, or a page of images would hold the request threads of every Library |
+| Reachable | the marker was found | goes through |
+| Unreachable | a request failed and the check after it too, or the marker is missing, unreadable or another Library's | fails at once with an `ObjectStoreException`, whose reason tells whether it needs an Admin or may pass by itself |
+
+- **Every request for a Library's files goes through `ObjectStoreService.call`**, which asks the state first and tells it
+  of a failure. Only the check and the write of the marker go past it. A new request that did so could write to a bucket
+  that is not the Library's.
+- A check is made at the start, after a failed request of a Reachable Library, and 30 seconds after each check of an
+  Unreachable one. So a Library comes back by itself, also once somebody has put the bucket or the keys right. The config
+  is read at the start alone: a name that it does not have stays an Unreachable Library until the next start.
+- A request that the Object store found one too many (`Throttled`), or that says nothing of it (`Other`), starts no check.
+- `FileStores.onChange` tells of each change, on the thread of the check. What waits for a Library's files is queued
+  there, as its purges are (`LibraryService.requeuePurgePending`), its Edits that are not rendered
+  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`), and never used there.
+- **Run a write that somebody waits for through `FileStores.retrying`**, which tries it again for a minute and holds no
+  thread meanwhile (**An Object store that is out**, `docs/import.md`).
+- **A bucket that is swapped while the server runs is noticed only at the next failure or start.** A missing object starts
+  no check, as it says nothing of the bucket by itself.
+
 ## Settings
 
 A **Setting** is a row of the `setting` table, which an Admin edits on the Defaults page. The companion of
@@ -210,6 +237,9 @@ request arrives before they are done. What decides where a new step goes:
 5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
 6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
 
+Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
+uses the files of one waits for its check (**Object stores**).
+
 The startup tasks, in order:
 
 1. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
@@ -219,7 +249,8 @@ The startup tasks, in order:
 2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
 3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
-   work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep. The daily
+   work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are queued
+   once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep. The daily
    job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
 4. `reconcileStats`.
 5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
@@ -242,7 +273,9 @@ A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown.
 new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
 HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
 
-1. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
+1. The checks of the Libraries on Object stores, after which no upload is tried again, so that no drain waits for one to
+   be Reachable. Then the scans and watches of the External folders and the scans of the Watch folders, which feed the
+   queues.
 2. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
 3. The clients of the Object stores and the embedders, which those threads used.
 4. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.

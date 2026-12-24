@@ -12,7 +12,6 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new ServerShutdownTests(testApp),
     new SettingsServiceTests(testApp),
     new TransactionManagerTests(testApp),
-    new SqlExplainLogTests(testApp),
     new AssetQueryTests(testApp),
     new AssetServiceTests(testApp),
     new AssetEditServiceTests(testApp),
@@ -76,5 +75,8 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new ExternalFolderRestoreTests(testApp),
     new ExternalFolderHistoryTests(testApp),
     new ExternalFolderHistoryReadTests(testApp),
-    new PurgePipelineServiceTests(testApp)
+    new PurgePipelineServiceTests(testApp),
+    // Last, as it has SQLite create its statistics tables: a read connection that makes its first vector scan after such a change
+    // of the schema can go on reading the database as it was then
+    new SqlExplainLogTests(testApp)
   )

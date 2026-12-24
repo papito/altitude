@@ -110,9 +110,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.queryAll(q)
     }
 
+  /** Those whose import is unfinished, but for the discarded ones, which are marked for purging */
   def getDanglingAssets: List[Asset] =
     txManager.asReadOnly {
-      val danglingAssets = dao.queryAll(new Query(Map(FieldConst.Asset.IS_PIPELINE_PROCESSED -> false)))
+      val unfinished = Map(FieldConst.Asset.IS_PIPELINE_PROCESSED -> false, FieldConst.Asset.IS_PURGED -> false)
+      val danglingAssets = dao.queryAll(new Query(unfinished))
       danglingAssets.records
     }
 

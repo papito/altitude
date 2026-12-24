@@ -72,6 +72,7 @@ import altitude.core.service.WatchFolderService
 import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.ObjectStore
+import altitude.core.service.filestore.StorageState
 import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
@@ -83,14 +84,15 @@ import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
 /**
- * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, and Object stores that
- * no config file has.
+ * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, Object stores that no
+ * config file has, and file stores that they can cut off from those.
  */
 class Altitude(
     val dbEngineOverride: Option[String] = None,
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
     newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
-    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf):
+    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf,
+    newFileStores: Altitude => FileStores = FileStores(_)):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   logger.debug(s"Environment is: ${Environment.CURRENT}")
 
@@ -447,7 +449,7 @@ class Altitude(
     val geocoder: GeocoderService = GeocoderService(() => settings.server)
     val video: VideoService = VideoService(() => settings.library)
 
-    val fileStores: FileStores = FileStores(app)
+    val fileStores: FileStores = newFileStores(app)
 
     /** The store of the context's Library; a `StorageException` when its Storage names none */
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
@@ -476,6 +478,16 @@ class Altitude(
   service.watchFolder.onChange(repositoryId => actorSystem ! ImportStatusWsActor.WatchFoldersChanged(repositoryId))
   service.progress.onReport(report => actorSystem ! ProgressWsActor.Reported(report))
 
+  // A listener for each, as one that fails keeps none of the others from running
+  List[String => Unit](
+    service.library.requeuePurgePending(_),
+    service.editRender.requeuePendingRenders(_),
+    service.watchFolder.scanLibrary(_),
+    service.externalFolder.scanLibrary(_)
+  ).foreach {
+    resume => service.fileStores.onChange((libraryId, state) => if state == StorageState.Reachable then resume(libraryId))
+  }
+
   service.staging.clear()
 
   def setIsInitializedState(): Unit =
@@ -494,6 +506,8 @@ class Altitude(
 
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
+    // First, so that no drain waits for an Object store to come back, and none that does fills a queue again
+    service.fileStores.stopChecks()
     service.externalFolder.stop()
     service.watchFolder.stop()
     val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())

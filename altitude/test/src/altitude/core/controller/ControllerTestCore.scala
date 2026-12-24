@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ IntegrationTestUtil, TestContext, TestFocus }
+import altitude.test.{ IntegrationTestUtil, SwitchableFileStores, TestAltitudeApp, TestContext, TestFocus }
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -55,6 +55,8 @@ import altitude.core.util.BatchOp
 import altitude.core.util.Util
 
 class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll with BeforeAndAfterEach with TestFocus {
+
+  App.newInstance = () => TestAltitudeApp.buildServed()
 
   val testApp: Altitude = SqliteSuiteBundle.testApp
 
@@ -144,6 +146,21 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
       case AccountType.Guest => testContext.grant(account, library, Permissions.none)
     }
     library
+  }
+
+  /** The server's own file stores, by which a test answers for its Object store */
+  def serverFileStores: SwitchableFileStores = TestAltitudeApp.fileStoresOf(App.altitude)
+
+  /**
+   * Has the server look for the Library's files on an Object store where nothing listens, so that the Library is Unreachable,
+   * unless the test answers for it: [[serverFileStores]] with `SwitchableFileStores.markerFor` makes it Reachable. The fixtures
+   * come first, as their files stay on the disk. Answers the Library as it is then.
+   */
+  def keepOnObjectStore(library: Repository): Repository = {
+    val changed = testContext.keepOnObjectStore(library, isMarked = false)
+    // A login may have cached the Library
+    App.altitude.clearState()
+    changed
   }
 
   /**

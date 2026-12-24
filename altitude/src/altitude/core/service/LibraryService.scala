@@ -274,29 +274,36 @@ class LibraryService(val app: Altitude):
    * Undoes what an asset's import wrote, for an asset the pipeline dropped or a crash cut off; nothing for one never persisted or
    * already complete. In one transaction it locks the asset's row while it is unfinished, then the people of its faces (assets
    * before people, **Lock order**), so a face another import gives one of them meanwhile keeps that person; moves covers off its
-   * faces as a purge does; gives back its face counts; and deletes its row and any person left with no face, whom only this
-   * import can have started. Its files go after the commit. Stats need nothing: an asset counts once its import completes.
+   * faces as a purge does; gives back its face counts; and marks it for purging, so that its content can be imported again at
+   * once. Its files go after the commit, and its row last. Stats need nothing: an asset counts once its import completes.
    */
   def discardImport(asset: Asset): Unit =
     asset.id.foreach {
       assetId =>
-        val unfinished = new Query(Map(FieldConst.ID -> assetId, FieldConst.Asset.IS_PIPELINE_PROCESSED -> false))
-
         txManager.withTransaction {
           if app.service.asset.lockUnfinished(assetId) then
             app.service.person.moveCoversOff(Set(assetId))
-            val faces = app.service.person.getAllAssetFaces(assetId)
             app.service.person.recycleFacesForAssets(Set(assetId))
-            app.service.asset.deleteByQuery(unfinished)
-            val deletedPeople = app.service.person.deletePeopleWithoutFaces(faces.map(_.personId.get).toSet)
-            txManager.afterCommit {
-              app.service.person.discardFaceFiles(faces)
-              FileStoreService.deleteOrLog(app.service.fileStore.purgeAssetById(assetId))
-              logger.debug(
-                s"Discarded the import of asset [$assetId]: ${faces.size} faces, ${deletedPeople.size} people it started")
-            }
+            val marked = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> true)
+            app.service.asset.updateById(assetId, marked): Unit
+            txManager.afterCommit(purgeDiscarded(assetId))
         }
     }
+
+  /** Where a file cannot be deleted, as in an outage of its Object store, the asset is left for [[requeuePurgePending]] */
+  private def purgeDiscarded(assetId: String): Unit =
+    val deletes = List(
+      () => app.service.person.purgeFaceFiles(app.service.person.getAllAssetFaces(assetId)),
+      () => app.service.fileStore.purgeAssetById(assetId))
+    try
+      FileStoreService.deleteEach(deletes)(_())
+      deletePurgedAsset(assetId)
+      logger.debug(s"Discarded the import of asset [$assetId]")
+    catch
+      case failure: StorageException =>
+        logger.warn(
+          s"The discarded import of asset [$assetId] stays marked for purging, with files that are left. ${failure.msg}")
+      case _: NotFoundException => logger.debug(s"The purge queue has deleted the discarded import of asset [$assetId]")
 
   def query(query: Query): QueryResult[Asset] =
     txManager.asReadOnly {
@@ -1025,17 +1032,25 @@ class LibraryService(val app: Altitude):
 
   /**
    * Queues again, in every repository, the assets marked for purging that are still there and not in the queue: the app stopped
-   * before the purge queue deleted them, or their files or their row could not be deleted. For startup and the daily schedule, as
-   * [[deleteSpentFolders]] is. They were taken out of the stats when they were marked. A Recoverable asset is marked so too, and
-   * is left out: it is not purged while it is one.
+   * before the purge queue deleted them, or their files or their row could not be deleted, those of a discarded import among them
+   * ([[discardImport]]). For startup and the daily schedule, as [[deleteSpentFolders]] is. They were taken out of the stats when
+   * they were marked. A Recoverable asset is marked so too, and is left out: it is not purged while it is one.
+   *
+   * So is a Library that is not Reachable: its assets are queued once it is, as they would hold up the queue that all Libraries
+   * share.
    */
   def requeuePurgePending(): Unit =
     forEachRepositoryOrLog("Queueing the assets marked for purging again") {
-      repository =>
-        // No request queues them, so no account does: a Library has no owner to stand in for one
-        val queued = queueForPurging(app.service.asset.getPurgePending, account = None)
-        if queued > 0 then logger.info(s"Queueing $queued assets marked for purging again. Repo: ${repository.name}")
+      repository => if app.service.fileStores.isReachable(repository) then queuePurgePending(repository)
     }
+
+  /** [[requeuePurgePending]] for one Library, as its files can be reached again */
+  def requeuePurgePending(repositoryId: String): Unit = inRepository(repositoryId)(queuePurgePending)
+
+  private def queuePurgePending(repository: Repository): Unit =
+    // No request queues them, so no account does: a Library has no owner to stand in for one
+    val queued = queueForPurging(app.service.asset.getPurgePending, account = None)
+    if queued > 0 then logger.info(s"Queueing $queued assets marked for purging again. Repo: ${repository.name}")
 
   /** Repairs every repository's stats from its assets, which the library operations only ever adjust */
   def reconcileStats(): Unit =
@@ -1082,3 +1097,8 @@ class LibraryService(val app: Altitude):
     app.service.repository.getAll.foreach {
       repository => RequestContext.repository.withValue(Some(repository))(operation(repository))
     }
+
+  /** As [[forEachRepository]], for one repository alone */
+  def inRepository(repositoryId: String)(operation: Repository => Unit): Unit =
+    val repository = app.service.repository.getById(repositoryId)
+    RequestContext.repository.withValue(Some(repository))(operation(repository))

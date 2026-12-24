@@ -2,6 +2,7 @@ package altitude.core.service
 
 import org.apache.pekko.NotUsed
 import org.apache.pekko.actor.typed.ActorSystem
+import org.apache.pekko.stream.OverflowStrategy
 import org.apache.pekko.stream.scaladsl.Flow
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.stream.scaladsl.Source
@@ -67,6 +68,9 @@ class ImportPipelineService(app: Altitude):
   private val combinedFlow: Flow[TDataAssetWithContext, TAssetOrInvalidWithContext, NotUsed] = Flow[TDataAssetWithContext]
     // One substream per repository, run in parallel
     .groupBy(Int.MaxValue, _._2.repository.id)
+    // Room for what the queue holds. A repository whose stages are full, as while its Object store is out, would otherwise keep
+    // the files of every other repository waiting behind its own
+    .buffer(app.parallelism * 2, OverflowStrategy.backpressure)
     .via(checkMediaTypeFlow)
     .via(checkDuplicateFlow)
     .via(assignIdFlow)

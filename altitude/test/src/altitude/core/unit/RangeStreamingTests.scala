@@ -1,5 +1,7 @@
 package altitude.core.unit
 
+import altitude.test.LoggedLine
+import ch.qos.logback.classic.Level
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -99,7 +101,7 @@ import altitude.core.service.filestore.LocalOriginal
     }
   }
 
-  test("Streaming propagates file read errors") {
+  test("A file that cannot be read on ends the body short of its stated length, and is logged once") {
 
     /**
      * Setup:
@@ -108,12 +110,18 @@ import altitude.core.service.filestore.LocalOriginal
      *
      * Assertions:
      *
-     * The failure to read throws, unlike a client going away.
+     * The body states 20 bytes and ends after 10, at which the server cuts the connection. The failure is one ERROR line with its
+     * cause, unlike a client going away.
      */
     withFile(Array.fill[Byte](10)(1)) {
       path =>
-        a[StorageException] should be thrownBy
-          OriginalWindow(LocalOriginal(opened(path)), "a.bin", 0, 20, MIME).writeBytesTo(ByteArrayOutputStream())
+        val window = OriginalWindow(LocalOriginal(opened(path)), "a.bin", 0, 20, MIME)
+        val out = ByteArrayOutputStream()
+        val logged = LoggedLine.during(window.writeBytesTo(out))
+        window.contentLength shouldBe Some(20)
+        out.size shouldBe 10
+        logged.map(line => (line.level, line.cause.map(_.getClassName))) shouldBe
+          Seq((Level.ERROR, Some(classOf[StorageException].getName)))
     }
   }
 

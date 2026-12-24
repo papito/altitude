@@ -10,6 +10,7 @@ import scala.util.control.NonFatal
 import altitude.core.{ Const => C }
 import altitude.core.App
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.Validators
@@ -28,6 +29,8 @@ class ContentViewController extends cask.Routes:
    * non-UUID is a 400. A Guest is answered a triaged or recycled asset's images as an unknown one; a Face's crop is served, since
    * it may be the cover of a Person the Guest sees. Nobody is answered what is stored of an asset marked for purging, its Faces'
    * crops included, but as of an unknown one: a Recoverable asset, or one whose files cannot be deleted yet.
+   *
+   * What the account may see and the Object store does not give is a 503, never a 404, which would say that it is gone.
    *
    * `v` is the revision of an edited asset's edited images, their URLs' cache key: a Preview with `v` is the edited one, and a
    * Display image needs `v`. An earlier revision, held only by a page built before the last render, is redirected to the current
@@ -65,6 +68,10 @@ class ContentViewController extends cask.Routes:
       case ex: NotFoundException =>
         logger.debug(s"Content [$dataType] [$itemId] not found: ${ex.getMessage}")
         notFound
+      // A page asks for dozens of images, and the outage itself is logged as it begins
+      case ex: ObjectStoreException =>
+        logger.debug(s"Content [$dataType] [$itemId] cannot be reached: ${ex.getMessage}")
+        plainText(C.Msg.Err.FILES_UNREACHABLE, 503)
 
   private def content(dataType: String, itemId: String, revision: Option[Int], contentKey: Option[String])(using
       request: Request): Response.Raw =
@@ -167,9 +174,9 @@ class ContentViewController extends cask.Routes:
             "Location" -> Urls.withQuery(Urls.Content.item(kind, itemId), (("v" -> current.toString) :: signature)*),
             "Cache-Control" -> "no-store"))
 
-  // An error is never cached: the item may yet exist under the same URL
+  // Never cached, as the item may yet be there under the same URL. A shared cache may keep a 404 that does not say so
   private def plainText(message: String, status: Int): Response.Raw =
-    cask.Response(message, status, Seq("Content-Type" -> "text/plain"))
+    cask.Response(message, status, Seq("Content-Type" -> "text/plain", "Cache-Control" -> "no-store"))
 
   private def notFound: Response.Raw = plainText("Not found", 404)
 

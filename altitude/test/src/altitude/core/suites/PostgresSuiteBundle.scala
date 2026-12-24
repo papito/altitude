@@ -1,13 +1,14 @@
 package altitude.core.suites
 
 import altitude.test.TestAltitudeApp
+import altitude.test.TestObjectStore
 import org.scalatest.BeforeAndAfterAll
 
 import altitude.core.Altitude
 import altitude.core.Const as C
 
 object PostgresSuiteBundle {
-  val testApp: Altitude = TestAltitudeApp.build(C.DbEngineName.POSTGRES)
+  val testApp: Altitude = TestAltitudeApp.build(C.DbEngineName.POSTGRES, TestObjectStore.closed)
 
   def setup(testApp: Altitude): Unit = TestDatabase.reset(testApp)
 }

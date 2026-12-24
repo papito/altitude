@@ -21,6 +21,7 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.NotFoundException
+import altitude.core.ObjectStoreException.Reason
 import altitude.core.models.Asset
 import altitude.core.models.DetectedFaces
 import altitude.core.models.Face
@@ -31,6 +32,7 @@ import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineTypes.TAssetWithContext
 import altitude.core.pipeline.sinks.VoidAssetSink
 import altitude.core.service.PurgePipelineService
+import altitude.core.service.filestore.StorageState
 import altitude.core.util.Query
 
 @DoNotDiscover class PurgePipelineServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
@@ -719,6 +721,55 @@ import altitude.core.util.Query
     eventually(testContext.storedAsset(asset.persistedId) shouldBe None)
     intercept[NotFoundException](testApp.service.fileStore.openOriginal(asset.persistedId))
     testContext.storedImages(asset.persistedId) shouldBe empty
+  }
+
+  test("A Library whose Object store cannot be reached holds up no other Library's purges") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries with three recycled assets marked for purging each. The first keeps its files on an Object store at a port
+     * where nothing listens. The startup job queues what is marked, and then the assets of the first are queued on their own, as
+     * a person's purge does.
+     *
+     * Assertions:
+     *
+     * The assets of the second Library are deleted. The first Library is Unreachable, and its assets stay marked for purging,
+     * each with one line at WARN.
+     *
+     * Edge cases:
+     *
+     * The startup job queues none of the first Library's.
+     */
+    val cutOff = testContext.keepOnObjectStore(testContext.repository, isMarked = false)
+    val other = testContext.persistRepository()
+    val List(left, purged) = List(cutOff, other).map {
+      library =>
+        switchContextRepo(library)
+        val assets = List.fill(3)(testContext.insertAsset(testContext.makeAsset(repository = Some(library))))
+        testApp.service.library.recycleAssets(assets.map(_.persistedId).toSet)
+        assets.foreach(asset => testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true)))
+        assets
+    }: @unchecked
+    def warnings(lines: Seq[LoggedLine]) =
+      left.map(asset => lines.count(line => line.level == Level.WARN && line.message.contains(asset.persistedId)))
+
+    LoggedLine.capturing {
+      lines =>
+        testApp.service.library.requeuePurgePending()
+        switchContextRepo(other)
+        eventually(purged.flatMap(asset => testContext.storedAsset(asset.persistedId)) shouldBe empty)
+        warnings(lines()) shouldBe List(0, 0, 0)
+
+        switchContextRepo(cutOff)
+        val source = Source(left).map((_, PipelineContext(cutOff, account = None)))
+        Await.result(testApp.service.purgePipeline.run(source, VoidAssetSink()), Duration.Inf)
+        warnings(lines()) shouldBe List(1, 1, 1)
+    }
+    fileStores.stateOf(cutOff) should matchPattern {
+      case StorageState.Unreachable(Reason.Unreachable, _) =>
+    }
+    testApp.service.asset.getPurgePending.map(_.persistedId).toSet shouldBe left.map(_.persistedId).toSet
   }
 
   test("An asset that is still in the purge queue is not queued again") {

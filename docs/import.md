@@ -19,7 +19,8 @@ The file and the stages:
   imported: a later drop undoes nothing, and has a Watch folder count a failed attempt.
 - **Build a stage with `PipelineUtils.stage`**, which binds the context, runs the work on the import dispatcher, turns a
   throw into a drop and keeps the order. Wire it into `ImportPipelineService.combinedFlow` where its needs say
-  (**The stages**).
+  (**The stages**). One that stores files is a `storingStage`, whose work may run several times (**An Object store that
+  is out**).
 - **Keep the order of the files**: `mapAsync`, never `mapAsyncUnordered`. Faces are matched, and duplicates settled, on
   the assets before them having passed.
 - **Give `app.importParallelism` only to a stage that works on files and no database.** A stage that reaches the
@@ -30,7 +31,8 @@ The file and the stages:
 - **What an import newly reads off a file, a refresh reads too.** Put the stage into `RefreshPipelineService` as well,
   and the column into `AssetDao.setOfFile`, or a rewritten file keeps the old value (**Refresh of an External asset**).
 - **Never block a thread of the import dispatcher on a queue.** The scans run on it, and the stages need its threads to
-  make room. Chain the offers (`ScanRun.offerAll`, `QueuedPipeline.offerAll`).
+  make room. Chain the offers (`ScanRun.offerAll`, `QueuedPipeline.offerAll`). Nor on an Object store that may come
+  back: every Library's files need these threads.
 
 Failures:
 
@@ -159,6 +161,30 @@ and **A file that was rewritten** (`docs/external-folders.md`). A failure before
 - **A failed measurement is no drop.** `AssetService.measureImage` logs it and the asset is imported unmeasured, as every
   reader handles a NULL there. An unreadable file and an embedder closed by a stop do drop the asset, since nothing
   measures it again later.
+- **What a dropped asset has stored may outlast it for a while.** `discardImport` marks the asset for purging, which
+  frees its content for another import at once, and deletes its files and then its row. While a file cannot be deleted
+  the asset stays marked, and the purge queue takes it (**The purge queue**, `docs/library-operations.md`).
+
+### An Object store that is out
+
+An import and a refresh store the images of the Faces, the Preview and the original. An upload that fails is tried again
+for a minute, and then the file fails with "Storage error", which counts no attempt against a scanned file
+(`FileStores.retrying`, through `PipelineUtils.storingStage`).
+
+- The stage's work is done again from its start, so it has to store the same files under the same names. The IDs of the
+  Faces are therefore given as they are detected.
+- It is not tried again where the store needs an Admin or the server stops, nor for a failure that is not the Object
+  store's, as of a staged file that cannot be read.
+- **The minute is the Library's, not each file's.** It counts from the failure of the upload, from when the Library
+  became Unreachable, and from when its uploads began to fail with none succeeding since, whichever ends first. So files
+  that fail one after another all fail at once after the first minute. Five minutes after its uploads began to fail the
+  Library has a new minute, as the cause may have passed.
+- **Nothing of another Library waits for it.** No import thread is held between the tries. Each Library has a buffer as
+  large as the queue ahead of its stages, or the one stream that all share would stop at the first file for which its
+  Library has no room. What can still hold up the others is a request under way: it has its thread until it fails, up to
+  a minute for a small file.
+- The scans offer no more files of the Library meanwhile (**Not scanned while its files cannot be reached**,
+  `docs/watch-folders.md`). Files that somebody uploads are staged and wait their turn.
 
 ### Refresh of an External asset
 
@@ -295,6 +321,16 @@ original is streamed by `RangeStreaming` as it was opened, never read into the h
 | An External asset's original, whatever its key | `private, no-cache`, with an `ETag` | The file may be rewritten at any time, so the browser asks each time |
 | An External asset's Preview under the key of its content | as the first row | Another content has another key |
 | The same under any other key | `no-store` | It is the Preview there is. No cache may keep it under the key of another content |
+| A refusal of the route: a 400, a 404 or a 503 | `no-store` | The item may be there later. A shared cache may keep a 404 that does not say so |
+
+**A file that cannot be reached** is a 503, and only for whoever may see the item: read the asset and check the access
+before the store is asked. A 404 would say that the photo is gone. It has no `Retry-After`: browsers ignore one for an
+image, and nobody knows when an outage ends. A failure of the server's own disk stays a 500, logged at ERROR.
+
+**A body that breaks off is cut, never ended as if whole.** The status is sent by then, so all that tells the client is a
+connection that ends short of the `Content-Length`. Where no byte has been sent yet, Undertow changes that to the length of
+what it has, and the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a read fails. A
+new body that is read while it is sent needs the same.
 
 **The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
 Preview carry `?c=` (`Asset.contentKey`, none for any other asset).

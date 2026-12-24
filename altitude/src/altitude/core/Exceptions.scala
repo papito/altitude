@@ -100,23 +100,33 @@ case class StorageException(msg: String) extends Exception(msg)
 class ObjectStoreException(val reason: ObjectStoreException.Reason, msg: String) extends StorageException(msg)
 
 object ObjectStoreException:
-  enum Reason:
+
+  /**
+   * @param cause
+   *   For an Admin and the log: it names no key, address or bucket
+   * @param needsAdmin
+   *   Whether it stays so until somebody changes something. The others may pass by themselves.
+   */
+  enum Reason(val cause: String, val needsAdmin: Boolean):
     /** The Library's Storage names no Object store of the config */
-    case NotConfigured
+    case NotConfigured extends Reason("the config file has no Object store of the name that it was created with", true)
 
     /** The Object store refuses the keys, or what they ask for */
-    case Refused
+    case Refused extends Reason("the Object store refuses the server's keys, or what they may do is not enough", true)
 
-    case BucketMissing
+    case BucketMissing extends Reason("the Object store does not have the bucket", true)
+
+    /** The bucket has no marker of the Library (`ObjectStoreService.requireMarker`): it is not the one that has its files */
+    case MarkerMissing extends Reason("the bucket is not the one that has the Library's files", true)
 
     /** It answers, and asks for fewer requests */
-    case Throttled
+    case Throttled extends Reason("the Object store asks for fewer requests", false)
 
     /** It does not answer in time, or answers that it is out of order */
-    case Unreachable
+    case Unreachable extends Reason("the Object store does not answer, or is out of order", false)
 
     /** Says nothing of the Object store: the thread was interrupted, or this one request was no good */
-    case Other
+    case Other extends Reason("the Object store could not carry out a request", false)
 
 /** The account an imported file is inserted for is gone or deactivated by then, so nobody can own the asset: the file fails */
 case class ImporterUnavailableException(msg: String) extends Exception(msg)

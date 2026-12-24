@@ -19,6 +19,7 @@ import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.concurrent.ExecutionContext
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters._
 import scala.util.Using
@@ -527,9 +528,17 @@ class WatchFolderService(val app: Altitude):
   /** Scans every Watch folder of every Library that is not paused; the scans run on, each on its own */
   def scanAll(): Unit =
     shown.forgetOld()
-    app.service.library.forEachRepository {
-      _ => txManager.asReadOnly(dao.all()).filterNot(_.isPaused).foreach(watchFolder => scan(watchFolder.persistedId))
-    }
+    app.service.library.forEachRepository(_ => idsToScan().foreach(scan(_)))
+
+  /** Scans those of one Library as a round does, as its files can be reached again. Nothing before [[start]]. */
+  def scanLibrary(repositoryId: String): Unit =
+    rounds.between(Duration.Zero)(app.service.library.inRepository(repositoryId) {
+      // A scan that runs may have been held back, or have passed files, before they could be reached
+      repository => idsToScan().foreach(id => rounds.afterScan(id)(inRepository(repository)(scan(id): Unit)))
+    })
+
+  private def idsToScan(): List[String] =
+    txManager.asReadOnly(dao.all()).filterNot(_.isPaused).map(_.persistedId)
 
   /** Starts a [[scan]] at once; one paused, or with its destination in the Trash, is an `IllegalOperationException` */
   def scanNow(id: String): Future[ScanResult] =
@@ -546,9 +555,10 @@ class WatchFolderService(val app: Altitude):
    * to the import queue; the scan's Import closes when the last of them settles. The files that an earlier scan imported and that
    * were kept are looked at again beside it ([[recheck]]), which no scan and no import waits for.
    *
-   * A Watch folder that is paused, whose owner is no active Admin (which pauses it), whose destination is in the Trash, or whose
-   * directory is unavailable is not scanned, and its memory is untouched; unavailability is stored as its status reason. Offers
-   * wait for the queue without holding an import dispatcher thread, which the pipeline's stages need to make room.
+   * A Watch folder that is paused, whose owner is no active Admin (which pauses it), whose destination is in the Trash, whose
+   * Library's files cannot be reached, or whose directory is unavailable is not scanned, and its memory is untouched;
+   * unavailability is stored as its status reason. Offers wait for the queue without holding an import dispatcher thread, which
+   * the pipeline's stages need to make room.
    *
    * The walk of a scan that somebody asked for (`isAskedFor`), never a round's, shows as a Background task (**A scan**,
    * `docs/progress.md`).
@@ -757,14 +767,14 @@ class WatchFolderService(val app: Altitude):
 
   /**
    * Stages one file, as the Watch folder's owner, and adds it to the scan's Import; the file is never moved, so its source is the
-   * retry. The scan ends if the server is stopping or the Watch folder changed since the scan read it. A file that is gone or
-   * changed since the walk, or while being copied, is left for a later scan; one that cannot be read fails in the Import and
-   * counts as an attempt, and one that the app cannot store fails in it and counts as none. One whose folder has the name of an
-   * External folder fails in the Import unread (`ImportService.externalInTheWay`), which counts as none: it is to be retried, by
-   * the first scan that finds the name free.
+   * retry. The scan ends if the server is stopping, the Library's files cannot be reached any more or the Watch folder changed
+   * since the scan read it. A file that is gone or changed since the walk, or while being copied, is left for a later scan; one
+   * that cannot be read fails in the Import and counts as an attempt, and one that the app cannot store fails in it and counts as
+   * none. One whose folder has the name of an External folder fails in the Import unread (`ImportService.externalInTheWay`),
+   * which counts as none: it is to be retried, by the first scan that finds the name free.
    */
   private def take(run: Run, file: Found): Taken =
-    if rounds.isStopping || !isAsScanned(run) then Taken.Stop
+    if rounds.isStopping || !app.service.fileStores.isReachable(run.scan.repository) || !isAsScanned(run) then Taken.Stop
     else if !file.isAsFound then Taken.Skipped
     else
       var staged: Option[Path] = None
