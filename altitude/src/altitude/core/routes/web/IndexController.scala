@@ -11,6 +11,7 @@ import altitude.core.Const
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.Urls
+import altitude.core.models.Feature
 import altitude.core.models.User
 import altitude.core.routes.decorators.authenticate
 import altitude.core.routes.decorators.refusedView
@@ -57,6 +58,8 @@ class IndexController extends cask.Routes:
       Response("", 302, Seq("Location" -> Urls.Page.setup()), Nil)
     else
       val shown = view.getOrElse(Const.Search.View.DEFAULT)
+      if shown == Const.Search.View.TRIAGE && !App.altitude.settings.library.has(Feature.Triage) then
+        return Response("", 302, Seq("Location" -> Urls.Page.library()), Nil)
       // The client seeds its search from the address, so a view the account may not see is refused here
       val triaged = params.value.get(Api.Field.Search.TRIAGED).flatMap(_.headOption).flatMap(_.toBooleanOption)
       refusedView(shown, triaged).getOrElse(mainPage(shown))

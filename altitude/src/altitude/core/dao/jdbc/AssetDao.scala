@@ -522,6 +522,8 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
 
+  override def getTriaged(): List[Asset] = lockAssets(assetIds = None, isRecycled = None, triagedOnly = true)
+
   override def getAssetsToShift(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]
 

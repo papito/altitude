@@ -111,6 +111,9 @@ trait AssetDao extends BaseDao[Asset]:
   /** The live triaged assets among the IDs */
   def getAssetsToSort(assetIds: Set[String]): List[Asset]
 
+  /** Every triaged asset, live or in the Trash */
+  def getTriaged(): List[Asset]
+
   /** The live assets among the IDs that have a capture date */
   def getAssetsToShift(assetIds: Set[String]): List[Asset]
 

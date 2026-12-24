@@ -10,6 +10,7 @@ import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
+import altitude.core.App
 import altitude.core.DuplicateException
 import altitude.core.FeatureOffException
 import altitude.core.ForbiddenException
@@ -25,6 +26,7 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.actors.FeedSockets
 import altitude.core.models.AccountType
 import altitude.core.models.BatchCounts
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
@@ -172,9 +174,10 @@ abstract class BaseController extends cask.Routes:
   /**
    * Whether a dialog that adds a folder or a Location was opened in Triage, by the view the page requested it with
    * (`Api.Field.Search.VIEW`): Triage's name alone. Any other value, and none, is Browse, so a missing or unknown view never
-   * marks what is added as triaged.
+   * marks what is added as triaged, and neither does a page from before the Library had Triage turned off.
    */
-  def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
+  def openedInTriage(view: Option[String]): Boolean =
+    view.contains(C.Search.View.TRIAGE) && App.altitude.settings.library.has(Feature.Triage)
 
   /** [[openedInTriage]] of such a dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
   def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))

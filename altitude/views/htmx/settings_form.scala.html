@@ -1,20 +1,23 @@
 @import altitude.core.App
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.SettingDef
 @import altitude.core.models.SettingGroup
 @import altitude.core.models.SettingScope
 @import altitude.core.models.SettingType
 @import altitude.core.models.Storage
 @import altitude.core.service.PendingRestart
+@import altitude.core.util.Util
 
 @* The Settings form: of Defaults, or, given the Library's `overrides`, of Library overrides. `values` are the saved values,
    or the submitted ones under a validation replacement; a Restart setting saved but not yet running carries `pending`. The
    reset button fills a field with its entry of `defaults`; only Save writes. On Library overrides a row carries its saved
    value, so the page sends only the fields edited and shows the reset button only on a row overridden or edited
-   (js/settings-page.js). *@
+   (js/settings-page.js). `leavesTriage` is how many assets a save that turns Triage off sorts now, which the switch says while
+   it is unchecked. *@
 @(settings: List[SettingDef], values: Map[String, String], defaults: Map[String, String], errors: Map[String, String],
-  pending: Map[String, PendingRestart], notes: Map[String, String], overrides: Option[Map[String, String]])
+  pending: Map[String, PendingRestart], notes: Map[String, String], leavesTriage: Int, overrides: Option[Map[String, String]])
 
 @onOverridesPage = @{ overrides.isDefined }
 @systemWide = {<span class="system-wide">System-wide</span>}
@@ -113,6 +116,14 @@
 
             @for(note <- notes.get(setting.name)) {
               <div class="note">@note</div>
+            }
+
+            @if(setting.name == Feature.Triage.setting && leavesTriage > 0) {
+              <div class="pending while-unchecked" data-app-leaves-triage="@leavesTriage">
+                @if(leavesTriage == 1) {Saving moves 1 asset out of Triage} else {Saving moves @Util.count(leavesTriage) assets out of Triage}@if(!onOverridesPage) {, in every Library that uses this Default}.
+                @if(leavesTriage == 1) {If it has no folder, it goes to the root folder.} else {Those with no folder go to the root folder.}
+                This cannot be undone.
+              </div>
             }
 
             <div class="help">@setting.help@if(!onOverridesPage) { Default: @defaults(setting.name)}</div>

@@ -101,7 +101,10 @@ class SearchPanelController extends BaseController:
    */
   private def scopeOf(view: String, triaged: Option[Boolean])(using request: Request): Either[Response[String], CountedAssets] =
     val searched = viewOf(view)
-    refusedView(searched, triaged)
+    val off = featuresOff(SearchRequestParser.featuresOf(SearchRequestParser.Params(view = searched)))
+    off
+      .map(refusedFeature(_, json = false))
+      .orElse(refusedView(searched, triaged))
       .orElse(
         SearchRequestParser
           .parse(SearchRequestParser.Params(view = searched, triaged = triaged))

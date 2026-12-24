@@ -100,6 +100,8 @@ const PARAM_NAMES = Object.keys(DEFAULTS)
  * (`SearchRequestParser.featuresOf`): the Feature, the parameter, and its value where that alone does
  */
 const FEATURE_PARAMS = [
+    [Const.features.triage, "view", Const.views.triage],
+    [Const.features.triage, "subset"],
     [Const.features.albums, "albumId"],
     [Const.features.locations, "locationId"],
     [Const.features.locations, "subset", Const.search.subsets.noLocation],

@@ -63,7 +63,8 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
   def feature: Option[Feature] = this match
     case RemoveFromAlbum | AddToAlbum => Some(Feature.Albums)
     case RemoveFromLocation | AddToLocation => Some(Feature.Locations)
-    case Move | Recycle | Restore | Purge | Sort | ShiftDate | Export => None
+    case Sort => Some(Feature.Triage)
+    case Move | Recycle | Restore | Purge | ShiftDate | Export => None
 
   /** Whether the op leaves the External assets of what it acts on where they are, so that its dialog counts them apart */
   def leavesExternal: Boolean = this == Move || this == Recycle

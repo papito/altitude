@@ -180,6 +180,13 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       entered
     }
 
+  /** [[enterBrowse]] for every Triaged folder of the Library, those in the Trash too, under the tree's turn as well */
+  def allEnterBrowse(): Unit =
+    txManager.withTransaction {
+      val entered = dao.clearAllTriaged()
+      if entered > 0 then logger.info(s"All $entered Triaged folder(s) entered Browse")
+    }
+
   /**
    * The folder once it and every folder above it are in Browse ([[enterBrowse]]). A folder that is not triaged is under no
    * Triaged folder, so nothing is written for it; the caller holds the tree's turn, so the folder is as it was read.

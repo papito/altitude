@@ -151,7 +151,8 @@ class SearchResultsController extends BaseController:
     def foundWithTriagedWhenEmpty(total: Int): Boolean =
       val offers = view match
         case Const.Search.View.TRIAGE => isNarrowed
-        case Const.Search.View.DEFAULT => !triaged.contains(true) && maySeeView(view, triaged = Some(true))
+        case Const.Search.View.DEFAULT =>
+          !triaged.contains(true) && App.altitude.settings.library.has(Feature.Triage) && maySeeView(view, triaged = Some(true))
         case _ => false
       offers && total == 0 && foundWithTriaged(scope)
 

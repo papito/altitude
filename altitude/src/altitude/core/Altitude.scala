@@ -483,6 +483,11 @@ class Altitude(
   service.fileStores.onChange((libraryId, state) => actorSystem ! ProgressWsActor.FilesChanged(libraryId, state))
 
   settings.onFeatures((libraryId, changed) => if changed.contains(Feature.People) then service.faceScan.start(libraryId))
+  // On the thread of the save, so that its answer comes once Triage is empty
+  settings.onFeatures {
+    (libraryId, changed) =>
+      if changed.contains(Feature.Triage) then service.library.inRepository(libraryId)(_ => service.library.endTriage(): Unit)
+  }
 
   service.staging.clear()
 
@@ -499,6 +504,7 @@ class Altitude(
     service.library.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
     service.library.requeuePurgePending()
+    service.library.endTriageWhereOff()
     service.faceScan.startAll()
 
   def cleanup(): Unit =

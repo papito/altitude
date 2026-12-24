@@ -25,10 +25,10 @@
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
-@isMember = @{ RequestContext.isMember }
+@seesTriaged = @{ RequestContext.isMember && has(Feature.Triage) }
 
-@* The form's inputs an options request carries: a Guest's form has neither *@
-@scopeParams = @{ if (isMember) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
+@* The form's inputs an options request carries: the form of a Guest, or of a Library with Triage off, has neither *@
+@scopeParams = @{ if (seesTriaged) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
 
 @* The triage filter the form opens on: none in the Triage view *@
 @triaged = @{ if (view == Const.Search.View.TRIAGE) "" else showTriaged.toString }
@@ -65,7 +65,7 @@
 
 <form id="searchPanelForm" role="search" x-data="searchPanel" x-on:submit.prevent="search()" x-on:input="countFilters()" x-on:change="countFilters()">
     <div class="fields">
-        @if(isMember) {
+        @if(seesTriaged) {
         <div class="toggle-group search-in" role="group" aria-label="Search in">
             <input type="hidden" name="@{Api.Field.Search.VIEW}" value="@view">
             <input type="hidden" name="@{Api.Field.Search.TRIAGED}" value="@triaged">

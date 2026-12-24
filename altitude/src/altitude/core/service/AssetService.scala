@@ -527,6 +527,11 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getAssetsToSort(assetIds)
     }
 
+  def getTriaged(): List[Asset] =
+    txManager.withTransaction {
+      dao.getTriaged()
+    }
+
   def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
       dao.getAssetsToRestore(assetIds)

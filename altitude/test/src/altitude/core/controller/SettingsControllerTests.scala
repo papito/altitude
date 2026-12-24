@@ -11,6 +11,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
+import altitude.core.models.Asset
 import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
@@ -324,6 +325,70 @@ import altitude.core.models.Storage
         save(host, repoId, ujson.Obj.from(unchecked)).statusCode shouldBe 200
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "false"
         storedValue(Feature.Albums.setting) shouldBe "true"
+    }
+  }
+
+  test("The Triage switch says how many assets a save would sort, and the save sorts as many") {
+
+    /**
+     * Setup:
+     *
+     * A Library with two assets in Triage and one recycled from it, and one with an asset in Triage and an override that keeps
+     * Triage on. An Admin opens Library overrides in the first, then Defaults, before and after that one asset comes to follow
+     * them too.
+     *
+     * Assertions:
+     *
+     * Library overrides says that two would leave Triage, and the save that turns it off sorts these two. The form it answers
+     * with says nothing more of it. Defaults counts the Libraries that follow them alone, so its number falls by two with the
+     * first Library's override and rises by one as the other loses its own.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val library = testContext.repository
+    val other = testContext.persistRepository()
+    def inTriage(of: Repository, count: Int): List[Asset] =
+      RequestContext.repository.withValue(Some(of)) {
+        List.fill(count)(testContext.insertAsset(testContext.makeAsset(repository = Some(of), isTriaged = true)))
+      }
+    val mine = inTriage(library, 3)
+    RequestContext.repository.withValue(Some(library)) {
+      testApp.service.library.recycleAssets(Set(mine.last.persistedId)): Unit
+    }
+    inTriage(other, 1): Unit
+
+    withServer(App) {
+      host =>
+        def overriding(of: Repository, value: Option[String]): Unit = {
+          testApp.txManager.withTransaction {
+            RequestContext.repository.withValue(Some(of)) {
+              value match {
+                case Some(set) => testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> set))
+                case None => testApp.DAO.settingOverride.deleteByNames(Set(Feature.Triage.setting))
+              }
+            }
+          }
+          App.altitude.settings.load()
+        }
+        def counted(url: String): Option[Int] =
+          """data-app-leaves-triage="(\d+)"""".r
+            .findFirstMatchIn(requests.get(url, cookies = testContext.cookies).text())
+            .map(_.group(1).toInt)
+
+        overriding(other, Some("true"))
+        counted(overridesUrl(host, repoId)) shouldBe Some(2)
+        val following = counted(pageUrl(host, repoId)).get
+
+        val saved = saveOverrides(host, repoId, ujson.Obj(Feature.Triage.setting -> "false"))
+        saved.statusCode shouldBe 200
+        (saved.text() should not).include("data-app-leaves-triage")
+        RequestContext.repository.withValue(Some(library)) {
+          mine.map(asset => (testApp.service.asset.getById(asset.persistedId): Asset).isTriaged) shouldBe List.fill(3)(false)
+          testApp.service.stats.getStats.getSortedAssetCount shouldBe 2
+        }
+
+        counted(pageUrl(host, repoId)).getOrElse(0) shouldBe following - 2
+        overriding(other, None)
+        counted(pageUrl(host, repoId)) shouldBe Some(following - 1)
     }
   }
 

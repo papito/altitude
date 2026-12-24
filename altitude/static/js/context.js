@@ -51,7 +51,7 @@ export const context = {
     },
 
     /**
-     * Whether the account sees triaged items (a member), as the nav's search panel says. A Guest is
+     * Whether the account sees triaged items (a member, while the Library has Triage), as the nav's search panel says. A Guest is
      * refused the triage filter, so nothing asks for it on their behalf.
      */
     seesTriaged: function () {

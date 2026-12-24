@@ -128,6 +128,12 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         entered
     }
 
+  /** [[enterBrowse]] for every Triaged Location and Category of the Library */
+  def allEnterBrowse(): Unit =
+    txManager.withTransaction {
+      enterBrowse(getAll.filter(_.isTriaged).map(_.persistedId).toSet): Unit
+    }
+
   /** Takes the Category into Browse when it is triaged, as it comes to hold a Location of Browse ([[enterBrowse]]) */
   private def categoryEntersBrowse(category: Location): Unit =
     // A row once read as not triaged stays so: the flag is only ever cleared

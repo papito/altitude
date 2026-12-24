@@ -33,6 +33,9 @@ trait FolderDao extends BaseDao[Folder]:
    */
   def clearTriaged(folderIds: Set[String]): Int
 
+  /** Clears the triaged flag of every folder that carries it, those in the Trash too; how many it wrote */
+  def clearAllTriaged(): Int
+
   /**
    * Puts the live folders of an External folder in the Trash that have no live asset, in them or below them, but for its top
    * folder; how many it wrote

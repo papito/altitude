@@ -132,6 +132,7 @@ object App extends cask.Main:
     instance.service.library.deleteSpentFolders()
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
+    instance.service.library.endTriageWhereOff()
     instance.service.library.reconcileStats()
     instance.service.faceScan.startAll()
     instance.service.watchFolder.start()

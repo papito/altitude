@@ -9,6 +9,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.Urls
+import altitude.core.models.AccountType
 import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
@@ -33,12 +34,7 @@ import altitude.core.util.TriageSubset
       Traces(
         searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
         batchOps = Seq(BatchOp.AddToAlbum, BatchOp.RemoveFromAlbum),
-        shown = Seq(
-          """id="albumsTab"""",
-          "batchAddToAlbumRequested",
-          "batchAssetsRemovedFromAlbum",
-          "<dt>Albums</dt>",
-          """data-app-features="albums""")
+        shown = Seq("""id="albumsTab"""", "batchAddToAlbumRequested", "batchAssetsRemovedFromAlbum", "<dt>Albums</dt>")
       )
     case Feature.Locations =>
       Traces(
@@ -67,6 +63,23 @@ import altitude.core.util.TriageSubset
           "put" -> "person/name",
           "put" -> "person/merge",
           "delete" -> "").map((method, below) => method -> s"/htmx/asset/r/:repoId/face/:faceId/$below".stripSuffix("/"))
+      )
+    case Feature.Triage =>
+      Traces(
+        searches =
+          Seq(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, Api.Field.Search.SUBSET -> TriageSubset.NoFolder.apiValue),
+        batchOps = Seq(BatchOp.Sort),
+        shown = Seq(
+          "<div class=\"menu triage",
+          "data-app-sees-triaged",
+          "Show triaged items",
+          "Triage To-dos",
+          """aria-label="Search in"""",
+          "To Triage",
+          "Skip Triage",
+          "will appear in Triage",
+          "<dt>Triage</dt>"
+        )
       )
   }
 
@@ -190,24 +203,26 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * A Library whose one asset is in an album and a Location, with each Feature turned off in turn.
+     * An Admin, and a Library whose one asset is in an album and a Location, with each Feature turned off in turn.
      *
      * Assertions:
      *
-     * With every Feature on, the main page, the results, the panels and the Detail panel hold each Feature's tab, controls and
-     * rows. With one off they hold none of its own, and still those of the others.
+     * With every Feature on, the main page, the results, the panels, the Detail panel, the Import page, a Watch folder's form and
+     * the statistics hold each Feature's tab, controls and rows. With one off they hold none of its own, and still those of the
+     * others.
      *
      * Edge cases:
      *
-     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused.
+     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused. Triage's
+     * own address leads to Browse while Triage is off.
      */
-    val library = testContext.persistRepository()
+    loginAs(AccountType.Admin, Permissions.all): Unit
+    val library = testContext.repository
     val asset = testContext.insertAsset()
     val album = testApp.service.album.add("Best")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val harbor = testApp.service.location.addLocation("Harbor", 1, 2)
     testApp.service.location.addAssets(harbor.persistedId, Set(asset.persistedId))
-    login()
 
     withServer(App) {
       host =>
@@ -217,7 +232,10 @@ import altitude.core.util.TriageSubset
           s"/htmx/search/r/${library.persistedId}?groupBy=location",
           s"/htmx/search/r/${library.persistedId}/panel",
           s"/htmx/view-settings/r/${library.persistedId}/dialogs/view-settings",
-          s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}"
+          s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}",
+          Urls.Page.imports(library.persistedId),
+          Urls.WatchFolder.addDialog.path.replace(":repoId", library.persistedId),
+          Urls.Page.statistics(library.persistedId)
         ).map {
           path =>
             val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false)
@@ -225,15 +243,27 @@ import altitude.core.util.TriageSubset
             answer.text()
         }.mkString
 
+        def featuresIn(page: String): List[String] =
+          """data-app-features="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).split(" ").toList
+
         val whole = pages()
+        featuresIn(whole) shouldBe Feature.values.toList.map(_.apiValue)
         for (feature <- Feature.values; trace <- tracesOf(feature).shown)
           withClue(s"$feature on: ")(whole should include(trace))
 
         for (feature <- Feature.values) {
           turn(feature, library, isOn = false)
           val without = pages()
-          for (other <- Feature.values; trace <- tracesOf(other).shown if !trace.startsWith("data-app-features"))
+          featuresIn(without) shouldBe Feature.values.toList.diff(List(feature)).map(_.apiValue)
+          for (other <- Feature.values; trace <- tracesOf(other).shown)
             withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature))
+          val triage = requests.get(
+            s"$host${Urls.Page.library(library.persistedId)}?view=triage",
+            cookies = testContext.cookies,
+            check = false,
+            maxRedirects = 0)
+          triage.statusCode shouldBe (if (feature == Feature.Triage) 302 else 200)
+          if (feature == Feature.Triage) triage.headers("location") shouldBe Seq(Urls.Page.library(library.persistedId))
           turn(feature, library, isOn = true)
         }
     }

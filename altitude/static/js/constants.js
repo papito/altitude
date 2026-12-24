@@ -5,14 +5,15 @@ export const Const = {
         trashbin: "trashbin",
     },
 
-    // The Permissions scripts ask about (`context.holds`), by their server `Permission` names
     // The Features of a Library (`models/Feature.apiValue`), as the body's `data-app-features` lists those that are on
     features: {
+        triage: "triage",
         albums: "albums",
         locations: "locations",
         people: "people",
     },
 
+    // The Permissions scripts ask about (`context.holds`), by their server `Permission` names
     permission: {
         curateOwn: "CurateOwn",
         curateAll: "CurateAll",

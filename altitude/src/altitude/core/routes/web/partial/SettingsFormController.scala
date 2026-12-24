@@ -14,13 +14,21 @@ import altitude.core.models.SettingType
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.service.LibraryService
 
 object SettingsFormController:
 
   /** The Defaults form over the saved values, or over `submitted` with its `errors`; only this database engine's Settings */
   def form(submitted: Map[String, String] = Map.empty, errors: Map[String, String] = Map.empty): Html =
     val saved = App.altitude.settings.defaults
-    render(App.altitude.settings.applicable, saved.value, saved.default, submitted, errors, overrides = None)
+    render(
+      App.altitude.settings.applicable,
+      saved.value,
+      saved.default,
+      submitted,
+      errors,
+      library.triagedCountByDefault(),
+      overrides = None)
 
   /**
    * The context Library's form: its values over the Defaults, or over `submitted` with its `errors`, a Setting submitted as None
@@ -31,7 +39,16 @@ object SettingsFormController:
     val own = settings.overrides
     val saved = settings.defaults
     val entered = submitted.map((name, value) => name -> value.getOrElse(saved.value(name)))
-    render(settings.overridable, name => own.getOrElse(name, saved.value(name)), saved.value, entered, errors, Some(own))
+    render(
+      settings.overridable,
+      name => own.getOrElse(name, saved.value(name)),
+      saved.value,
+      entered,
+      errors,
+      library.triagedCount(),
+      Some(own))
+
+  private def library: LibraryService = App.altitude.service.library
 
   private def render(
       shown: List[SettingDef],
@@ -39,6 +56,7 @@ object SettingsFormController:
       resetTo: String => String,
       submitted: Map[String, String],
       errors: Map[String, String],
+      leavesTriage: Int,
       overrides: Option[Map[String, String]]): Html =
     htmx.html.settings_form(
       settings = shown,
@@ -47,6 +65,7 @@ object SettingsFormController:
       errors = errors,
       pending = App.altitude.settings.pendingRestart.map(p => p.setting.name -> p).toMap,
       notes = Map(Settings.IMPORT_PARALLELISM -> s"Running ${App.altitude.importParallelismResolution.summary}"),
+      leavesTriage = leavesTriage,
       overrides = overrides
     )
 

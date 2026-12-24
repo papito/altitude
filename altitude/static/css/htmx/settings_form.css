@@ -186,6 +186,11 @@
   color: var(--warning-color);
 }
 
+/* What a save would do that is not undone, shown under a Flag's box while it is not checked */
+#settingsForm .control:has(input:checked) .while-unchecked {
+  display: none;
+}
+
 /* Save stays in view, centered at the bottom of the window; the grid's one column is its width */
 :is(#settingsForm, #backupForm) .actions {
   position: sticky;

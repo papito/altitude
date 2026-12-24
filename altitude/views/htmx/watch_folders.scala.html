@@ -1,3 +1,5 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.Urls
@@ -27,7 +29,7 @@
 
 @destination(card: WatchFolderCard) = {@card.destination match {
     case Some(path) => {<i class="fas fa-folder" aria-hidden="true"></i> @path}
-    case None => {Triage}
+    case None => {@if(App.altitude.settings.library.has(Feature.Triage)) {Triage} else {Root folder}}
 }}
 
 @lastScan(card: WatchFolderCard) = {@card.lastScanAt match {

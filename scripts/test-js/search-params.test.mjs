@@ -32,8 +32,9 @@ beforeEach(() => {
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
 test("a link that names something of a Feature that is off opens without it, and with the rest", () => {
-    const { albums, locations, people } = Const.features
+    const { triage, albums, locations, people } = Const.features
     const NAMED = [
+        [triage, "subset=noFolder"],
         [albums, "albumId=best"],
         [locations, "locationId=lisbon"],
         [locations, "subset=noLocation"],
@@ -57,6 +58,13 @@ test("a link that names something of a Feature that is off opens without it, and
             named,
         )
     }
+
+    assert.equal(
+        seedSearchParams("?view=triage", {
+            hasFeature: (feature) => feature !== triage,
+        }).view,
+        Const.views.repository,
+    )
 })
 
 test("Reloading keeps the description and its filters", () => {

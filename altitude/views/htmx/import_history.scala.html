@@ -1,3 +1,5 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.ImportEntry
@@ -29,7 +31,7 @@
     <header>
         @kind(listed)
         @includes.html.import_title(listed.anImport)
-        <span class="meta">@deliveredBy(listed)@listed.openedAt.map { at => · @includes.html.local_time(at, withTime = true)} · into @listed.destination.getOrElse("Triage")@if(listed.isInterrupted) { · <span class="interrupted">interrupted by a restart</span>}</span>
+        <span class="meta">@deliveredBy(listed)@listed.openedAt.map { at => · @includes.html.local_time(at, withTime = true)} · into @listed.destination.getOrElse(if (App.altitude.settings.library.has(Feature.Triage)) "Triage" else "the root folder")@if(listed.isInterrupted) { · <span class="interrupted">interrupted by a restart</span>}</span>
     </header>
     @includes.html.import_status(listed.anImport)
     <details id="@sizes.filesId(listed.anImport.persistedId)" hx-preserve data-app-import-files>

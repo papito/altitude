@@ -1,10 +1,12 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.models.StatsBreakdown
 
 @* The breakdowns of Library statistics, over the assets in Browse and Triage *@
 @(breakdown: StatsBreakdown)
 
 @if(breakdown.groups.isEmpty) {
-<p class="empty">No assets in Browse or Triage.</p>
+<p class="empty">No assets in Browse@if(App.altitude.settings.library.has(Feature.Triage)) { or Triage}.</p>
 } else {
 @includes.html.tally_table("Images and videos", "Kind", breakdown.byMediaType.map {
   case ("video", tally) => ("videos", "Videos", tally)

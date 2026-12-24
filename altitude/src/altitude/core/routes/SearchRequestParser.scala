@@ -120,7 +120,8 @@ object SearchRequestParser:
       request.albumId -> Feature.Albums,
       request.locationId -> Feature.Locations
     ).collect { case (Some(_), feature) => feature }
-    named.toSet ++ request.subset.flatMap(TriageSubset.fromApiValue).flatMap(_.feature)
+    val ofTriage = Option.when(request.view == Const.Search.View.TRIAGE || request.subset.isDefined)(Feature.Triage)
+    named.toSet ++ ofTriage ++ request.subset.flatMap(TriageSubset.fromApiValue).flatMap(_.feature)
 
   /** `layout` is the layout the search is shown in, handed in by a route that has one: a description refuses the map layout */
   def parse(request: Params, layout: Option[String] = None): Either[String, Scope] =

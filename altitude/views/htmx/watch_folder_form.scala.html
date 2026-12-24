@@ -1,3 +1,5 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.Urls
@@ -75,7 +77,7 @@
                 }
                 <div class="help">Altitude will preserve the original subfolder structure in the destination folder.</div>
             </div>
-            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Imported assets will appear in Triage.</div>
+            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Imported assets will appear in @if(App.altitude.settings.library.has(Feature.Triage)) {Triage} else {the root folder}.</div>
         </fieldset>
 
         <fieldset>

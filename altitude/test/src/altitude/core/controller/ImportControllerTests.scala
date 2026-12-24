@@ -16,6 +16,7 @@ import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Permission
@@ -418,6 +419,42 @@ object ImportControllerTests {
           response.text() should include(Api.Field.Import.EXPECTED_FILES)
         }
         testContext.imports.size shouldBe 4
+    }
+  }
+
+  test("With Triage off, an account with Import alone uploads into the root folder") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import alone in a Library with Triage off. An Import with no destination is opened, sent an image
+     * under Beach/sea.jpg, and closed.
+     *
+     * Assertions:
+     *
+     * The asset is sorted, in the root folder, and no folder is made of its path. The Import history names the root folder as
+     * where it went, and not Triage.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+
+    withServer(App) {
+      host =>
+        App.altitude.settings.load()
+        RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+        }
+        val importId = openedImport(host, repoId)
+        sendFile(host, repoId, importId, "Beach/sea.jpg", imageBytes()).statusCode shouldBe 200
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+
+        eventually(testApp.service.imports.getById(importId).closedAt should not be empty)
+        val asset = testApp.service.asset.getById(testContext.importFiles(importId).head.assetId.get)
+        (asset.isTriaged, asset.folderId) shouldBe (false, testContext.repository.rootFolderId)
+        testApp.service.folder.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
+
+        val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
+        page should include("into the root folder")
+        (page should not).include("Triage")
     }
   }
 

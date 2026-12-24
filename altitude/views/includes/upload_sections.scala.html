@@ -1,6 +1,8 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.NamedPath
 @import altitude.core.models.Permission
 @import altitude.core.util.IgnoredFiles
@@ -12,11 +14,14 @@
    disabled until it ends. The names imports ignore (`data-app-ignored-files`) are left out before anything is sent, and
    the root takes every `dragover` and `drop` of the window, so a file dropped beside a zone does not open in the tab.
 
-   The destination option is rendered for a holder of Organize alone; without it both sections upload to Triage. Its
+   The destination option is rendered for a holder of Organize alone; without it both sections upload to Triage, or
+   in a Library with Triage off to the root folder. Its
    folder field sits in an element of the advanced search panel's class because its rules are scoped by it, and says in
    its options' URL that it picks a destination, so an empty folder is an option. The option and its field take no
    change while an upload runs. `isClosed` takes no upload, as while the Library's files cannot be reached. *@
 
+
+@hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
 
 @* One section; `kind` is the component's name for it (`file` or `folder`), `sorted` the label of the option's second
    choice *@
@@ -37,7 +42,7 @@
 
         @if(RequestContext.holds(Permission.Organize)) {
         <div class="toggle-group" role="group" aria-label="Where a @{kind} upload lands">
-            <button type="button" aria-pressed="true" :aria-pressed="!isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', false)">To Triage</button>
+            <button type="button" aria-pressed="true" :aria-pressed="!isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', false)">@if(hasTriage) {To Triage} else {To root folder}</button>
             <button type="button" aria-pressed="false" :aria-pressed="isSorting('@kind')" :disabled="isBusy" x-on:click="setSorting('@kind', true)">@sorted</button>
         </div>
         <div class="search-panel destination" x-show="isSorting('@kind')" style="display: none" :inert="isBusy" x-on:change="onDestination($event, '@kind')">
@@ -75,7 +80,7 @@
      @if(isClosed) {data-app-uploads-closed}
      data-app-imports-url="@Urls.Import.uploads()"
      data-app-ignored-files="@{IgnoredFiles.toJson.render()}">
-    @uploadSection("file", "File upload", "Drop files here", "Choose files", "fa-file", "Skip Triage") {
+    @uploadSection("file", "File upload", "Drop files here", "Choose files", "fa-file", if (hasTriage) "Skip Triage" else "To a folder") {
         <input type="file" multiple hidden aria-label="Files to upload" x-ref="fileInput" x-on:change="onChosen($event, 'file')">
     }
 

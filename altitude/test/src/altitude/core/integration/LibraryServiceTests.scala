@@ -8,7 +8,7 @@ import ch.qos.logback.core.read.ListAppender
 import java.sql.SQLException
 import java.util.UUID
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.shouldBe
+import org.scalatest.matchers.should.Matchers.{ a, be, should, shouldBe }
 import org.slf4j.LoggerFactory
 
 import scala.jdk.CollectionConverters.*
@@ -149,6 +149,186 @@ import altitude.core.util.Util
 
     triagedFolders shouldBe Set.empty
     triagedLocations shouldBe Set.empty
+  }
+
+  private def inTriageNow(folder: Option[Folder] = None): Asset =
+    testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = true))
+
+  private def turnTriageOff(): Unit = testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+
+  private def nowAsset(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
+
+  private def storedRow(asset: Asset): (Any, Any) = {
+    val row = testApp.txManager
+      .asReadOnly(query("SELECT is_triaged, sequence_id, folder_id FROM asset WHERE id = ?", asset.persistedId))
+      .head
+    (Set("0", "false").contains(row("is_triaged").toString) && row("sequence_id") == null, row("folder_id").toString.trim)
+  }
+
+  test("Turning Triage off sorts everything in it, and leaves the Trash and the other Libraries as they are") {
+
+    /**
+     * Setup:
+     *
+     * In Triage, an asset in no folder and two frames of a Sequence in a Triaged folder under another one, one of them at a
+     * Triaged Location of a triaged Category. In the Trash, an asset recycled from Triage in no folder and one from the lower
+     * Triaged folder. A sorted asset, an empty Triaged folder and an empty Triaged Location. Another Library has an asset in
+     * Triage. Triage is turned off in the first.
+     *
+     * Assertions:
+     *
+     * As many assets are sorted as were counted before the switch was saved. The one in no folder is in the root folder and the
+     * others in the folder they were in, in no Sequence. No folder, Location or Category is triaged any more. The stats count the
+     * three as sorted and nothing in Triage. The other Library's asset is still in its Triage.
+     *
+     * Edge cases:
+     *
+     * The assets in the Trash were not counted, and are still there, counted as recycled. They are out of Triage too, the one in
+     * no folder in the root folder, so each is among the sorted assets once it is restored.
+     */
+    val trip = testApp.service.folder.add("Trip", fromTriage = true)
+    val day = testApp.service.folder.add("Day 1", Some(trip.persistedId), fromTriage = true)
+    testApp.service.folder.add("Empty", fromTriage = true): Unit
+    val portugal = testApp.service.location.addCategory("Portugal", fromTriage = true)
+    val harbor = testApp.service.location.addLocation("Harbor", 1, 2, Some(portugal.persistedId), fromTriage = true)
+    testApp.service.location.addLocation("Nowhere", 1, 2, fromTriage = true): Unit
+    val loose = inTriageNow()
+    val frames = List.fill(2)(inTriageNow(Some(day)))
+    testContext.setAssetSequence(frames, UUID.randomUUID().toString)
+    testApp.service.location.addAssets(harbor.persistedId, Set(frames.head.persistedId))
+    val sorted = testContext.insertAsset()
+    val (looseInTrash, dayInTrash) = (inTriageNow(), inTriageNow(Some(day)))
+    testApp.service.library.recycleAssets(Set(looseInTrash, dayInTrash).map(_.persistedId)): Unit
+    val library = testContext.repository
+    val other = testContext.persistRepository()
+    switchContextRepo(other)
+    val foreign = testContext.insertAsset(testContext.makeAsset(repository = Some(other), isTriaged = true))
+    switchContextRepo(library)
+
+    val counted = testApp.service.library.triagedCount()
+    turnTriageOff()
+
+    counted shouldBe 3
+    val inTriage = loose :: frames
+    inTriage.map(nowAsset(_).isTriaged) shouldBe List(false, false, false)
+    inTriage.map(nowAsset(_).sequenceId) shouldBe List(None, None, None)
+    inTriage.map(nowAsset(_).folderId) shouldBe List(library.rootFolderId, day.persistedId, day.persistedId)
+    testApp.service.library.triagedCount() shouldBe 0
+    testApp.txManager.asReadOnly {
+      for (table <- List("folder", "location"))
+        query(s"SELECT id FROM $table WHERE repository_id = ? AND is_triaged = TRUE", library.persistedId) shouldBe Nil
+    }
+    val stats = testApp.service.stats.getStats
+    (stats.getTriageAssetCount, stats.getSortedAssetCount, stats.getRecycledAssetCount) shouldBe (0, 4, 2)
+
+    List(looseInTrash, dayInTrash).map(nowAsset(_).isRecycled) shouldBe List(true, true)
+    storedRow(looseInTrash) shouldBe (true, library.rootFolderId)
+    storedRow(dayInTrash) shouldBe (true, day.persistedId)
+    testApp.service.library.restoreRecycledAssets(Set(looseInTrash, dayInTrash).map(_.persistedId)): Unit
+    testApp.service.stats.getStats.getSortedAssetCount shouldBe 6
+    nowAsset(sorted).folderId shouldBe library.rootFolderId
+
+    switchContextRepo(other)
+    nowAsset(foreign).isTriaged shouldBe true
+    testApp.service.library.triagedCount() shouldBe 1
+  }
+
+  test("An import that is under way while Triage is turned off leaves nothing in Triage") {
+
+    /**
+     * Setup:
+     *
+     * Twelve images are imported, four at a time, and Triage is turned off as the third is done. Two more assets were read by the
+     * pipeline before that and complete afterwards: one as usual, and one in a transaction that read the switch as on and commits
+     * only once it is off and everything was sorted.
+     *
+     * Assertions:
+     *
+     * Every one of them is sorted, in the root folder, and the stats count them all as sorted and none in Triage.
+     */
+    val library = testApp.service.library
+    val (late, open) = (persisted(), persisted())
+    val done = java.util.concurrent.atomic.AtomicInteger()
+    val writers = List.fill(4)(onAnotherThread {
+      (1 to 3).foreach {
+        _ =>
+          testContext.insertAsset(testContext.makeAsset(isTriaged = true)): Unit
+          if (done.incrementAndGet() == 3) turnTriageOff()
+      }
+    })
+    writers.foreach((thread, _) => joined(thread))
+    writers.flatMap((_, failure) => failure.get) shouldBe Nil
+    library.triagedCount() shouldBe 0
+
+    library.completeImport(late).folderId shouldBe testContext.repository.rootFolderId
+
+    testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
+    testApp.txManager.withTransaction {
+      library.completeImport(open).isTriaged shouldBe true
+      // As another connection would have saved it: the listeners, which sort what they find, have had their turn
+      testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "false"))
+      testApp.settings.load()
+    }
+
+    List(late, open).map(nowAsset(_).isTriaged) shouldBe List(false, false)
+    nowAsset(open).folderId shouldBe testContext.repository.rootFolderId
+    val stats = testApp.service.stats.getStats
+    (stats.getTriageAssetCount, stats.getSortedAssetCount) shouldBe (0, 14)
+  }
+
+  private def persisted(): Asset = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+
+  test("Only a saved change of the Triage switch sorts, in the Libraries it is a change for") {
+
+    /**
+     * Setup:
+     *
+     * An asset in Triage in a Library that follows the Defaults, and one in a Library that has Triage turned on by an override of
+     * its own.
+     *
+     * Assertions:
+     *
+     * Nothing is sorted by a save of another Setting, by one that turns another Feature off, by one that turns Triage off with an
+     * invalid value beside it, nor by one that sets Triage to what it is. Turned off on Defaults, it is sorted in the Library
+     * that follows them alone.
+     *
+     * Edge cases:
+     *
+     * A server that stopped once the switch was saved and before anything was sorted sorts it with its next daily tasks, as at
+     * its next start.
+     */
+    val library = testContext.repository
+    val asset = inTriageNow()
+    val overriding = testContext.persistRepository()
+    switchContextRepo(overriding)
+    // The row that a save made under another Default leaves, as a save of the Default's value writes none
+    testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "true")))
+    testApp.settings.load()
+    val kept = testContext.insertAsset(testContext.makeAsset(repository = Some(overriding), isTriaged = true))
+    switchContextRepo(library)
+
+    val valid = Settings.FACE_DETECTION_MIN_FACE_SIZE
+    testApp.settings.saveOverrides(Map(valid -> Some("60")))
+    testApp.settings.saveOverrides(Map(Feature.Albums.setting -> Some("false")))
+    a[ValidationException] should be thrownBy
+      testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false"), valid -> Some("none")))
+    a[ValidationException] should be thrownBy
+      testApp.settings.save(Map(Feature.Triage.setting -> "false", valid -> "none"))
+    testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("true")))
+    testApp.settings.library.has(Feature.Triage) shouldBe true
+    nowAsset(asset).isTriaged shouldBe true
+
+    withSetting(Feature.Triage.setting, "false") {
+      nowAsset(asset).isTriaged shouldBe false
+      switchContextRepo(overriding)
+      nowAsset(kept).isTriaged shouldBe true
+    }
+
+    testApp.txManager.withTransaction(testApp.DAO.settingOverride.setValues(Map(Feature.Triage.setting -> "false")))
+    testApp.settings.load()
+    nowAsset(kept).isTriaged shouldBe true
+    testApp.runDailyTasks()
+    nowAsset(kept).isTriaged shouldBe false
   }
 
   test("Moving a sorted asset into a Triaged folder brings that folder and its parent folders into Browse") {

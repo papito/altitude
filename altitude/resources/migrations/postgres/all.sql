@@ -112,6 +112,7 @@ CREATE TABLE setting (
 CREATE TRIGGER setting_updated_at BEFORE UPDATE ON setting FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 INSERT INTO setting (name, value, default_value) VALUES
+  ('feature.triage.enabled', 'true', 'true'),
   ('feature.albums.enabled', 'true', 'true'),
   ('feature.locations.enabled', 'true', 'true'),
   ('feature.people.enabled', 'true', 'true'),
