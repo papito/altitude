@@ -29,6 +29,10 @@ is copied on is in [database.md](database.md) (**Connections and transactions**)
   then an unfinished Backup, not a complete one with files missing.
 - **Put a file in its place only once it is whole and flushed**, through `Backup.placing`. What vouches for other files
   comes after them, `backup.json` last.
+- **Restore nothing over anything, and put the database in its place last.** A server with its database and without its
+  files looks complete, and is not.
+- **Have the restored server do nothing to what the original one may still use**: its Watch folders and its destination.
+  What a new feature does outside the Data directory by itself is switched off in `ServerRestore.adapt`.
 
 ## A run
 
@@ -175,3 +179,110 @@ format, and then every shared file that no remaining Backup lists.
   files stay too.
 - A failure is a WARN in the log, and the Backup just made still counts as a success. The next run tries again, as it does
   after a stop.
+
+## The Server restore
+
+`ServerRestore(config, path, skipDamaged).run()` loads a Backup into an empty server, from the loaded config alone: it runs in
+place of the server, before an `Altitude` is built. In this order it:
+
+1. refuses a server that is not empty: one whose database has tables, or on SQLite has a file, or whose `repositories` has
+   anything in it, or is a link or a mount, as the restore puts a folder of its own there,
+2. refuses a path that leads to no complete Backup, and one that this build or this server cannot take: a newer format or
+   schema version, or the other database engine,
+3. compares `database.zip` and `files.gz` with their SHA-256, then finds out what would else fail only after hours of copying
+   (below),
+4. copies the files into `repositories.restoring`, and compares each with its SHA-256. They keep their modified times,
+5. loads the database, compares its schema version with the one in `backup.json`, and changes what is to differ (below),
+6. renames `repositories.restoring` to `repositories`, then puts the database in its place.
+
+- **The checks before the copy** are made under the lock, and leave nothing behind. An empty `repositories` is deleted and made
+  again, as nothing else tells of every mount. On PostgreSQL the Backup's `schema.sql` is run and rolled back, which finds a
+  missing pgvector, a missing right, and the functions that stay where only the tables of a database were dropped. Then what a
+  cut-off restore left is deleted, and only after it the free space is checked (**Space**).
+- **The two engines differ in the last step.** SQLite's database is a file beside its place, `altitude.db.restoring`, that is
+  renamed. PostgreSQL's is loaded in one transaction, whose commit is the last step. The space for it is not checked, as it is
+  on a disk that cannot be asked.
+- **On PostgreSQL** the script of the Backup makes the schema, all tables are emptied of its seeds, and the foreign keys and
+  the vector indexes are dropped for the load and made again after it, with more memory than PostgreSQL gives by default. An
+  extension's own tables are left alone.
+- **A Backup of an older schema version** is loaded as it is. The first start migrates it, as it does any other database.
+- **A line of `files.gz` is refused** if its path leaves the store or was there before, or if its file is stored anywhere but
+  where a backup puts it. So an Archive backup that was unpacked into a directory restores too.
+- **One damaged file refuses the whole restore**, unless `--skip-damaged` is given (below). The copy ends there, but the rest is
+  still checked, so the message can tell what the option would cost: how many originals and how many other files are damaged,
+  the first few by path, and the Backups beside this one that share none of them. The next run starts the copy over. Nothing
+  looks for damaged files on the backup disk before a restore does.
+- **A link to a Backup** is followed first, as an Incremental backup has its files beside itself, not beside the link.
+- **A Backup that lacks originals can be restored.** The log has their number at the end, as a WARN.
+- **A file that cannot be read** is read once more after a wait (`READ_AGAIN_AFTER`), as a drive may drop out for a moment.
+  Only then does it count as damaged. One that is read and has another SHA-256 is damaged at once.
+- **One restore at a time.** From those checks on it holds `repositories.restoring.lock` locked, and a second one is
+  refused, as it would delete what the first has copied.
+
+### Leaving out damaged files
+
+With `--skip-damaged` a Library's file that is damaged, missing or unreadable in the Backup is left out, no part of it is
+put in place, and the restore goes on. All else still refuses, a damaged `database.zip`, `files.gz` or `backup.json` included,
+and so does a failure to write to the Data directory.
+
+- **`server-restore-left-out.txt`**, at the top of the Data directory, lists what was left out: each original by its file
+  name, its Library, its asset ID and its path, any other file by its path. It is written before the database is in place,
+  so a cut-off cannot lose it. It does not make a server count as used, no backup copies it, and the next restore deletes it
+  before it copies.
+- **The log ends with a WARN** that has the number of originals, the number of other files, and the path of the list.
+- **An original that is left out** keeps its asset, which cannot be opened. The next backup counts it as missing, and the mark
+  shows (**A run**). Of an asset that was being imported or purged it is listed with the other files, as no backup expects it.
+- **An edited image** is rendered again by the start, if its original is there. A Preview or a face image shows as missing.
+- **A Backup that is gone is not a damaged one.** A drive that is disconnected midway would have every file after that left out.
+  So `backup.json` is read again at each damaged file, and the restore fails if it cannot be. It also fails after
+  many unreadable files in a row (`UNREADABLE_IN_A_ROW`), and if no original could be restored, or no file at all.
+- **To put a photo back** that a person still has, copy the unchanged file to the path that the list gives, before the first
+  start. The asset then has all it had, in the Trash too. After a start its Edit stays unrendered until it is changed. An
+  import does not do it: it is refused as a duplicate of a live asset, and a Watch folder that deletes would delete the file.
+  With the asset in the Trash it makes a new one, without the albums, the Edit and the people, that keeps the old one there.
+
+### The command
+
+`App.main` runs a Server restore for `--restore <path>`, with the config that the server would start with. `--skip-damaged` can
+come before or after it. The log has the progress, and at the end the outcome.
+
+- **It ends with status 0** once the server can be started, else with 1. The log has the reason in one line. If another
+  error caused it, that error's stack trace follows, as it does for a start that fails.
+- **A relative path** is resolved against the directory that the command runs in, where one in the config is resolved against
+  the jar's folder. In a container that is a directory of the container. The log names the full path.
+- **A path that starts with `~`** is refused. A shell does not expand it inside quotes. `./~name` works, for a name that starts so.
+- **A Ctrl-C or a SIGTERM** ends the process at once, as a crash does (below).
+
+### What a cut-off restore leaves
+
+A refusal changes nothing, and a failure deletes what was copied. After a crash or a power cut, what a person finds depends on
+when it came:
+
+| Cut off | What is there | What to do |
+|---|---|---|
+| Before the last step | `repositories.restoring`, its `.lock`, on SQLite `altitude.db.restoring`, and maybe the list of what was left out. The server is empty | Run the same command again, which deletes them first |
+| Between the files and the database | A whole `repositories`, and an empty database, on SQLite beside `altitude.db.restoring` | The command refuses, and says so. Move `repositories` out of the Data directory, and run it again |
+| After the database | The restored server | Start it |
+
+In the first two a server that is started shows Setup, never the Libraries. It is then no longer empty, so a restore refuses
+it. If the connection to PostgreSQL is lost during the commit, and it cannot be seen afterwards that the database is empty, the
+message says that the restore may be complete, and how to tell.
+
+### What differs on the restored server
+
+The original server may still run, on this computer or another, and its directories may be reachable from both.
+
+| What | Why |
+|---|---|
+| The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
+| The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
+| No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
+
+The rest is as it was:
+
+- **External folders** need nothing, as nothing is written to their directories. One whose directory is not there is
+  unavailable, and its assets stay (**Do**, [external-folders.md](external-folders.md)).
+- **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop.
+- **Logins**: the accounts and their passwords are the same. A login token is worth nothing on the restored server, as its key
+  is made anew by each process and never stored (`PasetoService`). The key of signed content URLs is stored, so a link that the
+  original server signed opens on both until it expires.

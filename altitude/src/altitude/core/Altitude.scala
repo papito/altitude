@@ -81,9 +81,12 @@ import altitude.core.util.OnnxDescribeEmbedder
 import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
-/** The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off. */
+/**
+ * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off. A test config accepts
+ * only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment.
+ */
 class Altitude(
-    val dbEngineOverride: Option[String] = None,
+    loadedConfig: Config = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig(),
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
     newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_)):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -94,29 +97,9 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
-  /** Test config accepts only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment. */
-  private val preConfig: Config = Environment.CURRENT match {
-    case Environment.Name.TEST => Altitude.testConfig(dbEngineOverride)
-    case _ => Altitude.loadConfig()
-  }
-
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
-  private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
-
-  final private val sqliteRelDbPath = preConfig.getString(Const.Conf.REL_SQLITE_DB_PATH)
-
-  // The SQLite file sits under the test directory in tests, otherwise under the Data directory
-  final val config: Config = Environment.CURRENT match {
-
-    case Environment.Name.TEST =>
-      val testDir = preConfig.getString(Const.Conf.TEST_DIR)
-      val sqliteTestUrl = s"$SQLITE_URL_PREFIX$testDir${File.separator}$sqliteRelDbPath"
-      preConfig.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(sqliteTestUrl))
-    case _ =>
-      val sqliteUrl = s"$SQLITE_URL_PREFIX${Altitude.dataPathOf(preConfig)}${File.separator}$sqliteRelDbPath"
-      preConfig.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(sqliteUrl))
-  }
+  final val config: Config = Altitude.withSqliteUrl(loadedConfig)
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -124,7 +107,7 @@ class Altitude(
    */
   @volatile var isInitialized = false
 
-  final val schemaVersion = 2
+  final val schemaVersion: Int = Altitude.SCHEMA_VERSION
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
   logger.debug(s"Datasource type: $dataSourceType")
@@ -159,7 +142,7 @@ class Altitude(
   final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
 
   final val sqliteDir: Option[Path] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
-    Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath.getParent
+    Altitude.sqliteFileOf(config).getParent
   }
 
   // Ensured before the first transaction, which the migration below opens
@@ -523,6 +506,11 @@ class Altitude(
 object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
+  /** The version of the schema that `all.sql` creates */
+  val SCHEMA_VERSION = 2
+
+  private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
+
   /**
    * An explicitly configured file must exist. When no file was selected explicitly, a missing default file leaves the defaults in
    * effect.
@@ -588,6 +576,19 @@ object Altitude:
         s"${Const.Conf.FS_DATA_DIR} is empty: set the ALTITUDE_DATA_DIR environment variable, or ${Const.Conf.FS_DATA_DIR} in " +
           "the config file, to the folder that holds the data, or leave it unset for the default")
     FilenameUtils.concat(rootPath, dir)
+
+  /** The config with the URL of the SQLite file, which is under the test directory in tests, else under the Data directory */
+  def withSqliteUrl(config: Config): Config =
+    val dir =
+      if Environment.CURRENT == Environment.Name.TEST then config.getString(Const.Conf.TEST_DIR) else dataPathOf(config)
+    withSqliteFile(config, Path.of(dir, config.getString(Const.Conf.REL_SQLITE_DB_PATH)))
+
+  def withSqliteFile(config: Config, file: Path): Config =
+    config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(s"$SQLITE_URL_PREFIX$file"))
+
+  /** The SQLite file of a config that has its URL ([[withSqliteUrl]]) */
+  def sqliteFileOf(config: Config): Path =
+    Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath
 
   /** Report the config key and environment variable because the PostgreSQL driver names neither. */
   def requirePostgresPassword(config: Config): Unit =

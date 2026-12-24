@@ -44,6 +44,7 @@ What could go wrong, and what happens then:
 | a photo's file is already lost or damaged | the rest is backed up, you are told how many files are missing, and a backup that still has the photo is kept |
 | the disk with the photos is not connected | the backup fails, and no old one is deleted |
 | you restore onto a server in use | it refuses |
+| a photo in the backup is damaged | the restore stops, counts what is damaged and names the first few, and `--skip-damaged` puts back everything else and lists what is missing |
 | you try a restore on a second computer | it leaves your real Watch folders and backups alone until you turn them on |
 
 The work goes in this order: make backups, put them back, add the page and the schedule, and then check it all in
@@ -75,6 +76,7 @@ The terms Backup, Incremental backup, Archive backup and Server restore are in [
 | How a failure shows | On the Backup page, and as a mark on the nav's Settings entry and its Backup item, for Admins, until a backup succeeds. |
 | Missing originals | The backup finishes, says how many files it could not find whole, and the mark shows. An Incremental backup keeps those that the latest one has. If none is found, the backup fails. |
 | Restore | `--restore <path>` on the command line, into an empty server alone. The process ends when it is done. |
+| Damaged file in a Backup | The restore refuses, says how many files are damaged, and names the way on: `--skip-damaged` leaves out such files, restores everything else and lists the photos by name in a text file. A damaged database copy or file list always refuses. |
 | Compatibility | A Backup restores to the same database engine, and to the same or a newer schema version. |
 | After a Server restore | Watch folders are paused, the schedule is off, no backup starts and the mark shows until an Admin saves the schedule, and every Edit is rendered again. That save makes the server a new one to the marker, so it cannot take the original server's directory. |
 | Access | Admins alone, the Background task included. |
@@ -168,14 +170,22 @@ This one rule covers missed runs, skipped ones and failures.
 an `Altitude` is built:
 
 1. Refuse, changing nothing, unless the database has no tables and `repositories/` is missing or empty.
-2. Check `backup.json`: that it is there, its format version, engine and schema version, and both SHA-256 sums.
-3. Copy the files to `repositories.restoring`, checking the SHA-256 of each.
+2. Check `backup.json`: that it is there, its format version, engine and schema version, and both SHA-256 sums. Then, before the
+   long copy, check that `repositories/` can be replaced, that PostgreSQL can create the Backup's schema, and, once the leftovers
+   of a cut-off restore are deleted, that there is enough free space.
+3. Copy the files to `repositories.restoring`, checking the SHA-256 of each. One that is unreadable is tried again. The first
+   that is damaged, missing or still unreadable ends the copy: the rest is checked, and the restore refuses with the number of
+   damaged files. With `--skip-damaged` such files are left out instead. Refuse even then if the Backup itself is gone, if many
+   files in a row are unreadable, or if none of its originals could be restored.
 4. Load the database: SQLite's into a temporary file beside its place, PostgreSQL's in one transaction that runs
    `schema.sql`, empties the seeded tables, drops the foreign keys, loads each table, restores the keys and sets the
    sequence.
 5. Pause the Watch folders, turn the schedule off and mark the server restored in one statement, with the last run cleared,
    and clear `rendered_version`, before that database is in place. The marker's ID stays, as the save replaces it.
 6. Rename `repositories.restoring`, then put the database in place (the rename, or the commit).
+
+What was left out is listed in `server-restore-left-out.txt` in the Data directory, written with step 5, since the names come
+from the database. The originals have their file name, Library, asset ID and path there, and the list says how to put one back. The log ends with the numbers and the path.
 
 A failure up to step 5 leaves the server empty, and the same command can be run again. An Archive backup is read through
 the JDK's zip file system, so both formats take one path through the code.
@@ -204,8 +214,8 @@ Each group can be reviewed and merged on its own. The server tasks are test-driv
 ### Group 2: Server restore
 
 9. **Add `ServerRestore`** (`service/backup/ServerRestore.scala`), as designed above.
-10. **Read `--restore <path>` in `App.main`**, refuse any other argument, log the progress, and end with status 0 or 1.
-    The launcher and the image pass arguments on already.
+10. **Read `--restore <path> [--skip-damaged]` in `App.main`**, refuse any other argument, log the progress, and
+    end with status 0 or 1. The launcher and the image pass arguments on already.
 
 ### Group 3: The schedule and the Backup page
 
@@ -253,7 +263,8 @@ and the Background task entry in `CONTEXT.md`.
 `ServerRestoreTests`, both engines:
 
 6. Refused, with the server left as it was: a server that is not empty, another engine, a newer schema version, a damaged
-   file, an unfinished Backup.
+   file, an unfinished Backup. With `--skip-damaged` everything but the damaged and missing files is restored, and the originals
+   among those are listed by name. A Backup whose files are all gone is still refused.
 7. After a restore, the Watch folders are paused, the schedule is off, the Edits wait to be rendered, and an account from
    the Backup can log in.
 

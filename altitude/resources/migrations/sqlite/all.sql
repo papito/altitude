@@ -796,12 +796,12 @@ CREATE TABLE import_watch_folder (
   dest_folder_id CHAR(36),
   -- Whether a file is deleted from the directory once it is imported, or is a duplicate of an asset of the Library
   deletes_imported TINYINT NOT NULL DEFAULT 0,
-  -- Paused by an Admin, or because its owner was deactivated or is no Admin any more
+  -- Paused by an Admin, because its owner was deactivated or is no Admin any more, or by a Server restore
   is_paused TINYINT NOT NULL DEFAULT 0,
   -- The Admin who added or last edited it, who owns what it imports. No delete action: a deleted Admin's Watch folders pass
   -- to the deleting Admin first, as its assets do
   account_id CHAR(36) NOT NULL REFERENCES account (id),
-  -- Why it is paused, when its owner is why; otherwise why its directory is unavailable, as its last scan found it
+  -- Why it is paused, unless an Admin paused it; otherwise why its directory is unavailable, as its last scan found it
   status_reason TEXT,
   -- When its directory was last walked; NULL until the first scan that finds it available
   last_scan_at DATETIME,

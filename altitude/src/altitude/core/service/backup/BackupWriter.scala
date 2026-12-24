@@ -1,6 +1,5 @@
 package altitude.core.service.backup
 
-import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -269,7 +268,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
       content
 
     override def store(found: Found): Option[(Content, String)] =
-      val storedAt = Const.DataStore.REPOSITORIES + RelPath.SEPARATOR + found.relPath
+      val storedAt = Backup.storedInArchive(found.relPath)
       // The entry of a file whose reading fails halfway cannot be taken back. No line lists it, so it counts for nothing.
       reading(found)(in => (put(storedAt)(in.transferTo(_): Unit), storedAt))
 
@@ -316,7 +315,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
     private def contentOf(line: Listed): Content = Content(line.size, HexFormat.of().formatHex(line.sha256))
 
-    private def storedAt(content: Content): String = s"../${Backup.SHARED}/${Backup.sharedPath(content.sha256)}"
+    private def storedAt(content: Content): String = Backup.storedShared(content.sha256)
 
     private def placeOf(content: Content): Path = shared.resolve(Backup.sharedPath(content.sha256))
 
@@ -392,15 +391,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
         case e: IOException => leaveOut(found.path, e)
     opened.flatMap {
       stream =>
-        try
-          Some(Using.resource(stream) {
-            in =>
-              f(
-                new FilterInputStream(in):
-                  override def read(bytes: Array[Byte], offset: Int, length: Int): Int =
-                    try super.read(bytes, offset, length)
-                    catch case e: IOException => throw Unreadable(e))
-          })
+        try Some(Using.resource(stream)(in => f(Backup.failingAs(in, Unreadable(_)))))
         catch case e: Unreadable => leaveOut(found.path, e.getCause)
     }
 

@@ -104,6 +104,8 @@ Exactly eight statements reach a Library's table without its Library, and no oth
 - `ScannedDirectoryDao.everywhere`, because overlap checks and Watch folder deletion safeguards reach across
   Libraries. See [Shared by every scanned directory](watch-folders.md#shared-by-every-scanned-directory).
 
+A Server restore writes to every Library too (`ServerRestore.adapt`), as no server runs on the database yet.
+
 `RouteTableTests` discovers ID fields from the controllers' sources. Follow [Permissions on
 routes](requests-and-access.md#permissions-on-routes) when adding a route. When adding helpers under `routes/`:
 
@@ -135,7 +137,8 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
   `answeringJson`, that runs a search or a count catches it itself, as `MapController` does. A cancelled write stays an
   `SQLException`.
 - A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
-  `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it.
+  `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it. A Server restore
+  loads one in `withLoading`, which is alike but writes, and commits at its end.
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which

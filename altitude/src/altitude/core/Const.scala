@@ -222,6 +222,7 @@ object Const:
     export ScannedDirectory.*
     // Why a Watch folder alone is paused, as its card shows it
     val DESTINATION_LOST = "destination folder is in the Trash"
+    val SERVER_RESTORED = "the server was restored from a Backup"
     // Why a Watch folder's directory alone is unavailable, as its card shows it
     val PATH_UNWRITABLE = "the path is not writable, so imported files cannot be deleted"
     // Why a Watch folder whose directory overlaps another's is unavailable. Which one it is is not said, here or of an External

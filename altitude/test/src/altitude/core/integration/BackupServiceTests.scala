@@ -1,6 +1,5 @@
 package altitude.core.integration
 
-import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import ch.qos.logback.classic.Level
 import java.io.ByteArrayInputStream
@@ -11,9 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.sql.DriverManager
-import java.time.DayOfWeek
 import java.time.Instant
-import java.time.LocalTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
@@ -21,9 +18,7 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.collection.mutable
 import scala.concurrent.Await
-import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
@@ -31,12 +26,9 @@ import altitude.core.BackupException
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.jdbc.BaseDao
-import altitude.core.models.Asset
 import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
-import altitude.core.models.BackupSchedule
-import altitude.core.models.BackupScheduleKind
 import altitude.core.models.MimedPreviewData
 import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
@@ -45,25 +37,11 @@ import altitude.core.service.backup.Backup
 import altitude.core.service.backup.BackupMarker
 import altitude.core.service.backup.BackupRetention
 import altitude.core.service.backup.BackupService
-import altitude.core.service.backup.BackupWriter
 import altitude.core.service.backup.DatabaseCopy
-import altitude.core.util.Sha256
+import altitude.core.service.backup.ServerRestore
 
 /** The backups of the server, and what they hold of its database and its files */
-@DoNotDiscover class BackupServiceTests(override val testApp: Altitude) extends ExternalDirectories {
-
-  private val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
-
-  // A backup covers every Library, and the originals of the tests before are gone, so none of their assets may count as complete
-  override def beforeEach(): Unit = {
-    super.beforeEach()
-    testApp.txManager.withTransaction {
-      update("UPDATE asset SET is_pipeline_processed = FALSE WHERE is_pipeline_processed = TRUE")
-      update("""UPDATE backup
-              SET destination = NULL, marker_id = NULL, schedule_saved_at = NULL, is_restored = FALSE, last_started_at = NULL,
-                  last_ended_at = NULL, last_outcome = NULL, last_error = NULL, last_missing_files = NULL""")
-    }
-  }
+@DoNotDiscover class BackupServiceTests(override val testApp: Altitude) extends ServerBackups {
 
   test("The database copy holds every row of every table") {
 
@@ -131,7 +109,8 @@ import altitude.core.util.Sha256
      *
      * Each Backup lists every file of the Library with its bytes as they were when it was made, so the first still has the former
      * Preview. The second leaves the shared files of the first as they were, and adds those of the new and changed files alone.
-     * What the failed runs left is gone, and the other files stay.
+     * What the failed runs left is gone, and the other files stay. A new server that the first is restored into has the former
+     * Preview too.
      *
      * Edge cases:
      *
@@ -173,6 +152,11 @@ import altitude.core.util.Sha256
     val backups = Backup.allIn(destination)
     backups.map(_.format) shouldBe List(BackupFormat.Archive, BackupFormat.Incremental, BackupFormat.Incremental)
     contentOf(backups.last) shouldBe before
+    withNewServer {
+      server =>
+        ServerRestore(server, backups.last.path).run()
+        filesOf(storeOf(server)) shouldBe before
+    }
 
     val library = store.resolve(testContext.repository.persistedId)
     val moved = Files.move(library, directory("elsewhere").resolve("library"))
@@ -568,67 +552,14 @@ import altitude.core.util.Sha256
     lastRun.outcome shouldBe Some(BackupOutcome.Succeeded)
   }
 
-  /** An asset with its original and Preview, and the size that an import stores, where a fixture's is made up */
-  private def imported(): Asset = {
-    val staged = testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
-    testApp.service.library.addAsset(testApp.service.library.fileToAsset("beach.png", staged))
-  }
-
-  private val NO_SCHEDULE = BackupSchedule(BackupScheduleKind.Off, DayOfWeek.SUNDAY, LocalTime.of(3, 0))
-
   /** The last run, as the database has it */
   private def lastRun: BackupRun = testApp.txManager.asReadOnly(testApp.DAO.backup.get).lastRun.value
-
-  private def started(start: BackupService.Start): Future[Unit] = start match {
-    case BackupService.Start.Started(ended) => ended
-    case refused => fail(s"The backup did not start: $refused")
-  }
-
-  private def completed(start: BackupService.Start): Unit = Await.result(started(start), THREAD_WAIT_SECONDS.seconds)
-
-  /** The SHA-256 of each file under the directory, by its path joined with "/" */
-  private def filesOf(dir: Path): Map[String, String] =
-    contentsOf(dir).collect { case (path, (_, Some((_, sha256)))) => path -> sha256 }
-
-  /** Makes a Backup that finds every original of `assets`, and answers what it holds of the Libraries' files */
-  private def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
-    val originals = Map(
-      testContext.repository.persistedId -> mutable.Map.from(assets.map(asset => asset.persistedId -> asset.sizeBytes)))
-    val written = new BackupWriter(testApp, destination).write(format, originals, (_, _) => ())
-    (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
-    contentOf(written.backup)
-  }
-
-  /** The SHA-256 of the bytes that a Backup holds of each of the Libraries' files, which is also the one that it lists */
-  private def contentOf(backup: Backup): Map[String, String] = Backup.read(backup.path) {
-    contents =>
-      contents.manifest.databaseSha256 shouldBe Sha256.hex(contents.database)
-      contents.manifest.fileListSha256 shouldBe Sha256.hex(contents.fileList)
-      contents.files {
-        _.map {
-          file =>
-            Sha256.hex(contents.at(file)) shouldBe file.sha256
-            file.path -> file.sha256
-        }.toMap
-      }
-  }
 
   private def stagedFiles: Array[String] = testApp.service.staging.dir.toFile.list()
 
   /** The rows of each table that has any, on the thread's connection */
-  private def rowCounts: Map[String, Long] = {
-    val tables =
-      if (isSqlite) "SELECT name AS name FROM sqlite_master WHERE type = 'table'"
-      else
-        "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
-    // A parent table answers for the tables that inherit it too
-    val only = if (isSqlite) "" else "ONLY"
-    query(tables)
-      .map(_("name").toString)
-      .map(table => table -> query(s"SELECT count(*) AS n FROM $only $table").head("n").toString.toLong)
-      .filter(_._2 > 0)
-      .toMap
-  }
+  private def rowCounts: Map[String, Long] =
+    eachTable(from => query(s"SELECT count(*) AS n $from").head("n").toString.toLong).filter(_._2 > 0)
 
   /** [[rowCounts]] of a database copy */
   private def copiedRowCounts(copy: Array[Byte]): Map[String, Long] = {

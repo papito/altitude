@@ -51,11 +51,7 @@ import altitude.core.util.Sha256
   private def withFreshInstance[T](f: Altitude => T): T = {
     val other = TestAltitudeApp.build(testApp.dataSourceType)
     try f(other)
-    finally {
-      other.cleanup()
-      other.actorSystem.terminate()
-      Await.ready(other.actorSystem.whenTerminated, 10.seconds)
-    }
+    finally TestAltitudeApp.shutDown(other)
   }
 
   test("An instance's cleanup closes its Describe embedder") {
@@ -76,11 +72,7 @@ import altitude.core.util.Sha256
         case embedder => fail(s"The test instance's Describe embedder is a ${embedder.getClass.getName}")
       }
       other.describeEmbedder.embed("a cactus").value
-    } finally {
-      other.cleanup()
-      other.actorSystem.terminate()
-      Await.ready(other.actorSystem.whenTerminated, 10.seconds)
-    }
+    } finally TestAltitudeApp.shutDown(other)
 
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a man in a suit")
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")

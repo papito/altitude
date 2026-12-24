@@ -190,7 +190,14 @@ input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormContr
 ## Startup
 
 `App.start` builds the instance and runs the startup tasks, and only then does `App.main` start the HTTP server, so no
-request arrives before they are done. What decides where a new step goes:
+request arrives before they are done.
+
+**With `--restore <path>`**, and `--skip-damaged` if wanted, `App.main` runs a Server restore in place of the server, and ends
+the process with status 0 or 1 (**The command**, [backup.md](backup.md)). It takes no other arguments, so a misspelled one never
+starts a server. The restore shares step 1 below (`App.prepare`), but loads neither OpenCV nor FFmpeg and downloads no model. A
+new step that both need goes there.
+
+What decides where a new step goes:
 
 1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.

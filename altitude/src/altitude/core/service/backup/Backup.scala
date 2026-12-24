@@ -2,6 +2,8 @@ package altitude.core.service.backup
 
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.IOException
 import java.io.OutputStream
@@ -31,9 +33,11 @@ import scala.util.Using
 import scala.util.matching.Regex
 
 import altitude.core.BackupException
+import altitude.core.Const
 import altitude.core.models.BackupFormat
 import altitude.core.util.JsonCodec
 import altitude.core.util.JsonCodec.given
+import altitude.core.util.RelPath
 import altitude.core.util.Util
 
 /** A complete Backup in a destination: an Incremental backup is a directory, an Archive backup one file */
@@ -112,7 +116,9 @@ object Backup:
   final class Contents private[Backup] (root: Path):
     val database: Path = root.resolve(DATABASE)
     val fileList: Path = root.resolve(FILE_LIST)
-    lazy val manifest: Manifest = JsonCodec.read[Manifest](Files.readString(root.resolve(MANIFEST)))
+
+    /** Read from the disk each time, which fails once the Backup is gone */
+    def manifest: Manifest = JsonCodec.read[Manifest](Files.readString(root.resolve(MANIFEST)))
 
     /** Reads the file list as a stream, which ends with `f` */
     def files[A](f: Iterator[StoredFile] => A): A =
@@ -180,6 +186,13 @@ object Backup:
     flushDirectory(file.getParent)
     result
 
+  /** `in`, but a failure to read it is thrown as `failed` makes it, so that it is not taken for one to write what was read */
+  private[backup] def failingAs(in: InputStream, failed: IOException => Exception): InputStream =
+    new FilterInputStream(in):
+      override def read(bytes: Array[Byte], offset: Int, length: Int): Int =
+        try super.read(bytes, offset, length)
+        catch case e: IOException => throw failed(e)
+
   /** What to say of a failure of the file system, without its path, which the message of a `FileSystemException` starts with */
   private[backup] def failure(what: String, e: IOException): BackupException =
     val reason = e match
@@ -192,11 +205,11 @@ object Backup:
   /** Whether the bytes fit on the directory's disk and leave the reserve free */
   private[backup] def hasSpace(needed: Long, directory: Path): Boolean = needed + RESERVE_BYTES <= freeSpace(directory)
 
-  /** Fails unless the bytes fit ([[hasSpace]]); `place` names the directory in the message */
-  private[backup] def requireSpace(needed: Long, directory: Path, place: String): Unit =
+  /** Fails unless the bytes fit ([[hasSpace]]); the message says that `work` needs them in `place`, which is the directory */
+  private[backup] def requireSpace(needed: Long, directory: Path, place: String, work: String = "The backup"): Unit =
     if !hasSpace(needed, directory) then
       throw BackupException(
-        s"The backup needs ${Util.humanReadableByteCount(needed + RESERVE_BYTES)} of free space in $place, which has " +
+        s"$work needs ${Util.humanReadableByteCount(needed + RESERVE_BYTES)} of free space in $place, which has " +
           s"${Util.humanReadableByteCount(freeSpace(directory))}. It always leaves " +
           s"${Util.humanReadableByteCount(RESERVE_BYTES)} free.")
 
@@ -204,3 +217,9 @@ object Backup:
 
   /** The place of a shared file, from its destination's [[SHARED]] directory */
   private[backup] def sharedPath(sha256: String): String = s"${sha256.take(2)}/$sha256"
+
+  /** `StoredFile.storedAt` of a shared file, which an Incremental backup lists */
+  private[backup] def storedShared(sha256: String): String = s"../$SHARED/${sharedPath(sha256)}"
+
+  /** `StoredFile.storedAt` in an Archive backup */
+  private[backup] def storedInArchive(path: String): String = Const.DataStore.REPOSITORIES + RelPath.SEPARATOR + path

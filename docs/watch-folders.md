@@ -222,6 +222,8 @@ The owner owns the assets that the scans import, so a directory whose owner is n
   which stay so with no reason, and a delete passes them to the Admin who
   deletes it (**Account management**, `docs/requests-and-access.md`). `UserService` names each kind there
   (`pauseScannedFor`, `delete`), so a new kind joins both.
+- A Server restore pauses the Watch folders of every Library that are not paused already, with a reason of its own
+  (**What differs on the restored server**, [backup.md](backup.md)). A resume by an Admin ends it as any other pause.
 - A resume takes over from such an owner, decided on the row as locked: an edit that was committed meanwhile made its
   editor the owner, and that stands.
 

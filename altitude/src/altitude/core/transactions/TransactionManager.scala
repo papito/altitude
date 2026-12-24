@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Paths
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.ResultSet
 import java.sql.SQLException
 import java.sql.SQLTimeoutException
 import java.sql.SQLTransientConnectionException
@@ -120,6 +121,14 @@ object TransactionManager:
     def evict(conn: Connection): Unit =
       try source.evictConnection(conn)
       finally turns.release()
+
+  /** What `read` makes of each row that `sql` answers, for where no DAO can run */
+  def rowsOf[A](conn: Connection, sql: String)(read: ResultSet => A): List[A] =
+    Using.resource(conn.createStatement()) {
+      statement =>
+        val rows = statement.executeQuery(sql)
+        Iterator.continually(rows).takeWhile(_.next()).map(read).toList
+    }
 
   /** Whether `e`, or an exception it wraps (`BaseDao.statementFailed` wraps the driver's), ended its transaction in a deadlock */
   private def isDeadlockVictim(e: Throwable): Boolean =
@@ -497,7 +506,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
    * a transaction, and it has no vector extension, which `VACUUM INTO` does not need.
    */
   def withSnapshot[A](f: Connection => A): A =
-    Using.resource(openSnapshot()) {
+    Using.resource(openOutsidePools(readOnly = true)) {
       conn =>
         if engine == Const.DbEngineName.POSTGRES then
           conn.setAutoCommit(false)
@@ -522,7 +531,28 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     }
   }
 
-  private def openSnapshot(): Connection = engine match
+  /**
+   * Lends `f` a connection opened outside the pools, as [[withSnapshot]] does, with a write transaction begun that has no time
+   * limit, for loading a whole database. It is committed once `f` ends, and rolled back if `f` fails. On SQLite nothing is left
+   * beside the file, which can then be moved. The vector extension is not loaded.
+   */
+  def withLoading[A](f: Connection => A): A =
+    Using.resource(openOutsidePools(readOnly = false)) {
+      conn =>
+        conn.setAutoCommit(false)
+        if engine == Const.DbEngineName.POSTGRES then
+          Using.resource(conn.createStatement())(_.execute("SET LOCAL statement_timeout = 0")): Unit
+        try
+          val result = f(conn)
+          conn.commit()
+          result
+        catch
+          case e: Throwable =>
+            rollback(conn)
+            throw e
+    }
+
+  private def openOutsidePools(readOnly: Boolean): Connection = engine match
     case Const.DbEngineName.POSTGRES =>
       val properties = java.util.Properties()
       properties.setProperty("user", config.getString(Const.Conf.POSTGRES_USER))
@@ -532,7 +562,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     case _ =>
       val sqliteConfig = SQLiteConfig()
       // Not `query_only`, which would refuse to write the copy too
-      sqliteConfig.setReadOnly(true)
+      if readOnly then sqliteConfig.setReadOnly(true)
+      else sqliteConfig.setJournalMode(SQLiteConfig.JournalMode.DELETE)
       sqliteConfig.setBusyTimeout(TransactionManager.SQLITE_BUSY_TIMEOUT_MS)
       sqliteConfig.createConnection(config.getString(Const.Conf.SQLITE_URL))
 

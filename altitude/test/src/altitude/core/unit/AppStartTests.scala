@@ -1,47 +1,64 @@
 package altitude.core.unit
 
 import altitude.test.ChildJvm
+import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
+import com.typesafe.config.ConfigValueFactory
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
+import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.TempFolder
+import altitude.core.models.BackupFormat
+import altitude.core.service.backup.BackupWriter
 
 /**
- * A start that fails, as a process: `altitude.core.App` run in a second JVM as prod, on SQLite in a scratch Data directory, with
- * the test run's model files and the prod logging configuration.
+ * A start that fails, and a Server restore, as a process: `altitude.core.App` run in a second JVM as prod, on SQLite in a scratch
+ * Data directory, with the test run's model files and the prod logging configuration.
  */
 @DoNotDiscover class AppStartTests extends AnyFunSuite with TestFocus {
 
-  /** The exit code and output of `App`, started with `variables` over a scratch Data directory that `f` then inspects */
-  private def startOf[T](variables: (String, String)*)(f: (Int, String, Path) => T): T = startWith(Seq.empty, variables*)(f)
+  // The prod logging configuration, in place of the test run's, which silences the application
+  private val prodLogging = "-Dlogback.configurationFile=logback.xml"
 
-  /** [[startOf]], the second JVM given `jvmOptions` of its own too */
-  private def startWith[T](jvmOptions: Seq[String], variables: (String, String)*)(f: (Int, String, Path) => T): T = {
+  private def prodOver(data: Path, variables: (String, String)*)(environment: java.util.Map[String, String]): Unit = {
+    environment.put(Environment.Variable.ENV, Environment.Name.PROD)
+    environment.put("ALTITUDE_DATA_DIR", data.toString)
+    // A port nothing listens on, so a start that wrongly succeeds never takes the default port
+    environment.put("ALTITUDE_PORT", Using.resource(new ServerSocket(0))(_.getLocalPort).toString)
+    variables.foreach((name, value) => environment.put(name, value))
+  }
+
+  /** The exit code and output of `App`, started with `variables` over a scratch Data directory that `f` then inspects */
+  private def startOf[T](variables: (String, String)*)(f: (Int, String, Path) => T): T =
+    startWith(Seq.empty, Seq.empty, variables*)(f)
+
+  /** [[startOf]], the second JVM given `jvmOptions` of its own and `App` its `arguments` too */
+  private def startWith[T](jvmOptions: Seq[String], arguments: Seq[String], variables: (String, String)*)(
+      f: (Int, String, Path) => T): T = {
     val data = Files.createTempDirectory("app-start")
     try {
       val (exitCode, output) = ChildJvm.run(
         "altitude.core.App",
-        Seq.empty,
-        environment => {
-          environment.put(Environment.Variable.ENV, Environment.Name.PROD)
-          environment.put("ALTITUDE_DATA_DIR", data.toString)
-          // A port nothing listens on, so a start that wrongly succeeds never takes the default port
-          environment.put("ALTITUDE_PORT", Using.resource(new ServerSocket(0))(_.getLocalPort).toString)
-          variables.foreach((name, value) => environment.put(name, value))
-        },
-        // The prod logging configuration, in place of the test run's, which silences the application
-        jvmOptions = "-Dlogback.configurationFile=logback.xml" +: jvmOptions
+        arguments,
+        prodOver(data, variables*),
+        jvmOptions = prodLogging +: jvmOptions
       )
       withClue(output) {
         f(exitCode, output, data)
@@ -163,7 +180,7 @@ import altitude.core.TempFolder
       try {
         val leftover = Files.writeString(tmp.resolve("undertow123upload"), "a spooled upload")
         val options = Seq(s"-Djava.io.tmpdir=$tmp") ++ Option.when(own)(s"-D${TempFolder.OWN}=true")
-        startWith(options, "ALTITUDE_PORT" -> "no-port") {
+        startWith(options, Seq.empty, "ALTITUDE_PORT" -> "no-port") {
           (exitCode, _, _) =>
             exitCode shouldBe 1
             Files.isDirectory(tmp) shouldBe true
@@ -195,6 +212,93 @@ import altitude.core.TempFolder
           """Altitude could not start: The ALTITUDE_ENV environment variable is "dve", which names no environment""")
         output should include(Environment.ACCEPTED.mkString(", "))
         filesIn(data) shouldBe empty
+    }
+  }
+
+  test("The restore command loads a Backup and ends, and the server then starts") {
+
+    /**
+     * Setup:
+     *
+     * A Backup of an instance on SQLite that is set up. `App` in a second JVM with `--restore` and the Backup's path, relative to
+     * the directory that it runs in, over a Data directory that does not exist. Then `App` with no arguments over the same one.
+     *
+     * Assertions:
+     *
+     * The first process ends by itself with status 0 and never listens. The second listens, and is set up, as the original is.
+     */
+    val scratch = Files.createTempDirectory("app-restore")
+    try {
+      val destination = Files.createDirectory(scratch.resolve("backups"))
+      val config = Altitude
+        .testConfig(Some(Const.DbEngineName.SQLITE))
+        .withValue(Const.Conf.TEST_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original").toString))
+        .withValue(Const.Conf.FS_DATA_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original/data").toString))
+      val original = TestAltitudeApp.build(config)
+      val backup =
+        try {
+          original.txManager.withTransaction(original.DAO.systemMetadata.setInitialized())
+          Files.createDirectories(Path.of(original.dataPath, Const.DataStore.REPOSITORIES))
+          new BackupWriter(original, destination).write(BackupFormat.Incremental, Map.empty, (_, _) => ()).backup
+        } finally TestAltitudeApp.shutDown(original)
+
+      val data = scratch.resolve("restored")
+      val (exitCode, output) = ChildJvm.run(
+        "altitude.core.App",
+        Seq("--restore", backup.name),
+        prodOver(data),
+        directory = Some(destination),
+        jvmOptions = Seq(prodLogging))
+      withClue(output) {
+        exitCode shouldBe 0
+        (output should not).include("Altitude is listening")
+      }
+
+      Using.resource(ChildJvm.start("altitude.core.App", Seq.empty, prodOver(data), jvmOptions = Seq(prodLogging))) {
+        server =>
+          eventually(timeout(Span(60, Seconds)), interval(Span(1, Seconds))) {
+            server.output should include("Altitude is listening")
+          }
+          (server.output should not).include("Altitude is not set up yet")
+      }
+    } finally FileUtils.deleteDirectory(scratch.toFile)
+  }
+
+  test("Arguments that are not understood, and a restore that is refused, end with status 1") {
+
+    /**
+     * Setup:
+     *
+     * `App` in a second JVM over an empty Data directory, with arguments that it does not know, with too few or too many, and
+     * with paths that lead to no Backup, one of them with the option to skip damaged files.
+     *
+     * Assertions:
+     *
+     * Each process ends with status 1 and leaves the Data directory empty. Its log has the accepted arguments, or the path that
+     * is wrong, and no stack trace.
+     */
+    val usage = "--restore <path> [--skip-damaged]"
+    Seq(
+      Seq("--restor", "backup") -> usage,
+      Seq("--restore") -> usage,
+      Seq("--restore", "") -> usage,
+      Seq("--restore", "backup", "another") -> usage,
+      Seq("--skip-damaged") -> usage,
+      Seq("--restore", "--skip-damaged") -> usage,
+      Seq("--restore", "~/backup") -> "~/backup",
+      Seq("--restore", "no-such-backup") -> Path.of("no-such-backup").toAbsolutePath.toString,
+      Seq("--skip-damaged", "--restore", "no-such-backup") -> Path.of("no-such-backup").toAbsolutePath.toString
+    ).foreach {
+      (arguments, expected) =>
+        withClue(s"$arguments: ") {
+          startWith(Seq.empty, arguments) {
+            (exitCode, output, data) =>
+              exitCode shouldBe 1
+              output should include(expected)
+              (output should not).include("\tat ")
+              filesIn(data) shouldBe empty
+          }
+        }
     }
   }
 }

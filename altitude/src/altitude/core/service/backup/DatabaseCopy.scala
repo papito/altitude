@@ -5,7 +5,6 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.sql.Connection
-import java.sql.ResultSet
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.postgresql.PGConnection
@@ -16,6 +15,8 @@ import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.service.MigrationService.IS_OURS
+import altitude.core.transactions.TransactionManager.rowsOf
 
 object DatabaseCopy:
 
@@ -33,11 +34,6 @@ object DatabaseCopy:
 
   /** PostgreSQL's last entry, a statement for each sequence that has been used */
   val SEQUENCES = "sequences.sql"
-
-  // The relations of the current schema, but for an extension's own
-  private val IS_OURS =
-    """c.relnamespace = current_schema()::regnamespace AND NOT EXISTS (
-          SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')"""
 
   // `_core` never holds a row. Another parent table might, so none is left out for being one: a `COPY` of a parent does not
   // read the tables that inherit it.
@@ -123,10 +119,3 @@ class DatabaseCopy(app: Altitude):
     }
     entry(SEQUENCES)(zip.write(rowsOf(conn, SEQUENCE_VALUES)(_.getString(1)).mkString("\n").getBytes(UTF_8)))
     logger.debug(s"Copied the database: ${rowCounts.size} tables, ${rowCounts.sum} rows")
-
-  private def rowsOf[A](conn: Connection, sql: String)(read: ResultSet => A): List[A] =
-    Using.resource(conn.createStatement()) {
-      statement =>
-        val rows = statement.executeQuery(sql)
-        Iterator.continually(rows).takeWhile(_.next()).map(read).toList
-    }

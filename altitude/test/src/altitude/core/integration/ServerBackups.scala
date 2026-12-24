@@ -1,0 +1,147 @@
+package altitude.core.integration
+
+import altitude.test.IntegrationTestUtil
+import com.typesafe.config.Config
+import com.typesafe.config.ConfigValueFactory
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.DayOfWeek
+import java.time.LocalTime
+import java.util.UUID
+import org.scalatest.matchers.should.Matchers.*
+
+import scala.collection.mutable
+import scala.concurrent.Await
+import scala.concurrent.Future
+import scala.concurrent.duration.DurationInt
+import scala.util.Using
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.RequestContext
+import altitude.core.models.Asset
+import altitude.core.models.BackupFormat
+import altitude.core.models.BackupSchedule
+import altitude.core.models.BackupScheduleKind
+import altitude.core.service.backup.Backup
+import altitude.core.service.backup.BackupService
+import altitude.core.service.backup.BackupWriter
+import altitude.core.transactions.TransactionManager
+import altitude.core.util.Sha256
+
+/** What the suites of the backups and the Server restore share: making and reading a Backup, and a new server to restore into */
+trait ServerBackups extends ExternalDirectories {
+
+  protected val isSqlite = testApp.dataSourceType == Const.DbEngineName.SQLITE
+
+  // A backup covers every Library, and the originals of the tests before are gone, so none of their assets may count as complete
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    testApp.txManager.withTransaction {
+      update("UPDATE asset SET is_pipeline_processed = FALSE WHERE is_pipeline_processed = TRUE")
+      update("""UPDATE backup
+              SET destination = NULL, marker_id = NULL, schedule_saved_at = NULL, is_restored = FALSE, last_started_at = NULL,
+                  last_ended_at = NULL, last_outcome = NULL, last_error = NULL, last_missing_files = NULL""")
+    }
+  }
+
+  /**
+   * Lends `f` the config of a server that nothing was started on: a Data directory of its own with an empty `repositories`, and
+   * an empty database of its own. On PostgreSQL that is on the test server, and is dropped afterwards.
+   */
+  protected def withNewServer[T](f: Config => T): T = {
+    val dir = directory("server")
+    val config = Altitude.withSqliteUrl(
+      testApp.config
+        .withValue(Const.Conf.TEST_DIR, ConfigValueFactory.fromAnyRef(dir.toString))
+        .withValue(Const.Conf.FS_DATA_DIR, ConfigValueFactory.fromAnyRef(dir.resolve("data").toString)))
+    Files.createDirectories(storeOf(config))
+    if (isSqlite) f(config)
+    else {
+      val database = s"restore_${UUID.randomUUID.toString.replace("-", "")}"
+      def onServer(sql: String): Unit = testApp.txManager.withConnection(readOnly = false) {
+        conn =>
+          // Neither statement can run in a transaction
+          conn.setAutoCommit(true)
+          Using.resource(conn.createStatement())(_.execute(sql)): Unit
+      }
+      val url = config.getString(Const.Conf.POSTGRES_URL)
+      onServer(s"CREATE DATABASE $database")
+      try
+        f(
+          config.withValue(
+            Const.Conf.POSTGRES_URL,
+            ConfigValueFactory.fromAnyRef(url.substring(0, url.lastIndexOf('/') + 1) + database)))
+      finally onServer(s"DROP DATABASE $database WITH (FORCE)")
+    }
+  }
+
+  /** Where the server of the config has the files of its Libraries */
+  protected def storeOf(config: Config): Path = Path.of(Altitude.dataPathOf(config), Const.DataStore.REPOSITORIES)
+
+  /**
+   * Runs `f` with a connection to the database of the config as the thread's, so that `query` and a DAO read there. It is opened
+   * apart from any instance's, and changes nothing of the database by being opened.
+   */
+  protected def onDatabaseOf[T](config: Config)(f: => T): T =
+    managerOf(config).withSnapshot(conn => RequestContext.conn.withValue(Some(conn))(f))
+
+  /** As [[onDatabaseOf]], for a write. No instance may have the database open. */
+  protected def writingTo[T](config: Config)(f: => T): T =
+    managerOf(config).withLoading(conn => RequestContext.conn.withValue(Some(conn))(f))
+
+  private def managerOf(config: Config) = new TransactionManager(config, None, () => None)
+
+  /** What `read` makes of each table of the database that the thread's connection is to. It gets the SQL `FROM <table>`. */
+  protected def eachTable[T](read: String => T): Map[String, T] = {
+    val tables =
+      if (isSqlite) "SELECT name AS name FROM sqlite_master WHERE type = 'table'"
+      else
+        "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+    // A parent table answers for the tables that inherit it too
+    val only = if (isSqlite) "" else "ONLY"
+    query(tables).map(_("name").toString).map(table => table -> read(s"FROM $only $table")).toMap
+  }
+
+  /** An asset with its original and Preview, and the size that an import stores, where a fixture's is made up */
+  protected def imported(filename: String = "beach.png"): Asset = {
+    val staged = testApp.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
+    testApp.service.library.addAsset(testApp.service.library.fileToAsset(filename, staged))
+  }
+
+  protected val NO_SCHEDULE = BackupSchedule(BackupScheduleKind.Off, DayOfWeek.SUNDAY, LocalTime.of(3, 0))
+
+  protected def started(start: BackupService.Start): Future[Unit] = start match {
+    case BackupService.Start.Started(ended) => ended
+    case refused => fail(s"The backup did not start: $refused")
+  }
+
+  protected def completed(start: BackupService.Start): Unit = Await.result(started(start), THREAD_WAIT_SECONDS.seconds)
+
+  /** The SHA-256 of each file under the directory, by its path joined with "/" */
+  protected def filesOf(dir: Path): Map[String, String] =
+    contentsOf(dir).collect { case (path, (_, Some((_, sha256)))) => path -> sha256 }
+
+  /** Makes a Backup that finds every original of `assets`, and answers what it holds of the Libraries' files */
+  protected def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
+    val originals = Map(
+      testContext.repository.persistedId -> mutable.Map.from(assets.map(asset => asset.persistedId -> asset.sizeBytes)))
+    val written = new BackupWriter(testApp, destination).write(format, originals, (_, _) => ())
+    (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
+    contentOf(written.backup)
+  }
+
+  /** The SHA-256 of the bytes that a Backup holds of each of the Libraries' files, which is also the one that it lists */
+  protected def contentOf(backup: Backup): Map[String, String] = Backup.read(backup.path) {
+    contents =>
+      contents.manifest.databaseSha256 shouldBe Sha256.hex(contents.database)
+      contents.manifest.fileListSha256 shouldBe Sha256.hex(contents.fileList)
+      contents.files {
+        _.map {
+          file =>
+            Sha256.hex(contents.at(file)) shouldBe file.sha256
+            file.path -> file.sha256
+        }.toMap
+      }
+  }
+}

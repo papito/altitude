@@ -2053,8 +2053,8 @@ Admin, "No Watch folders. An Admin can add one." to others.
 - " · deletes imported files" where it does, and " · keeps files that an External folder may still need" while
   it keeps them.
 - The status: "Watching", "Paused" or "Unavailable", then why, as written here: lower case, with no full stop.
-  - Paused: its owner was deactivated · its owner is no longer an Admin · destination folder is in the Trash · nothing,
-    where an Admin paused it
+  - Paused: its owner was deactivated · its owner is no longer an Admin · the server was restored from a Backup ·
+    destination folder is in the Trash · nothing, where an Admin paused it
   - Unavailable: the path does not exist · the path is not a directory · the path is not readable · this path overlaps
     a directory used by Altitude · this path contains a directory used by Altitude ({path}) · the path is
     not writable, so imported files cannot be deleted · the path overlaps another Watch folder · the path overlaps an

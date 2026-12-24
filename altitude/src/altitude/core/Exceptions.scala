@@ -153,8 +153,8 @@ case class SceneEmbedderClosedException() extends Exception("The Scene embedder 
 case class ModelFilesException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 
 /**
- * A backup that failed or was stopped, so it left no new Backup. The message is for an Admin; the cause, for the log, may name a
- * path.
+ * A backup that failed or was stopped, so it left no new Backup, or a Server restore that failed or was refused. The message is
+ * for an Admin; the cause, for the log, may name a path.
  */
 case class BackupException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 

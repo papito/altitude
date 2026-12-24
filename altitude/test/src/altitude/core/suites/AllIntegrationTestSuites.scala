@@ -77,5 +77,6 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new ExternalFolderHistoryTests(testApp),
     new ExternalFolderHistoryReadTests(testApp),
     new PurgePipelineServiceTests(testApp),
-    new BackupServiceTests(testApp)
+    new BackupServiceTests(testApp),
+    new ServerRestoreTests(testApp)
   )
