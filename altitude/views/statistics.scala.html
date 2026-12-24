@@ -1,11 +1,14 @@
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.Stats
-@import altitude.core.models.Tally
+@import altitude.core.util.Util
 
 @* Library statistics, a member's page: the kept numbers, then the breakdowns, which are read after the page, as every asset
    is counted for them *@
 @(stats: Stats)
+
+@tile(kind: String, name: String, assets: Long, bytes: Long) = {
+        <div class="@kind"><dt>@name</dt><dd class="count">@Util.count(assets)</dd><dd>@Util.humanReadableByteCount(bytes)</dd></div>}
 
 <!DOCTYPE html>
 
@@ -22,11 +25,12 @@
     </nav>
 
     <main id="statistics">
-      @includes.html.tally_table("All assets", "State", Seq(
-        "Sorted" -> Tally(stats.getSortedAssetCount, stats.getSortedBytes),
-        "Triage" -> Tally(stats.getTriageAssetCount, stats.getTriageBytes),
-        "Trash" -> Tally(stats.getRecycledAssetCount, stats.getRecycledBytes),
-        "Total" -> Tally(stats.getTotalAssetCount, stats.getTotalBytes)))
+      <dl>
+        @tile("sorted", "Sorted", stats.getSortedAssetCount, stats.getSortedBytes)
+        @tile("triage", "Triage", stats.getTriageAssetCount, stats.getTriageBytes)
+        @tile("trash", "Trash", stats.getRecycledAssetCount, stats.getRecycledBytes)
+        @tile("total", "Total", stats.getTotalAssetCount, stats.getTotalBytes)
+      </dl>
 
       <div id="statsBreakdown"
            hx-get="@Urls.Statistics.breakdown()"

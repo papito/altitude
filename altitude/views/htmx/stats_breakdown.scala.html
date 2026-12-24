@@ -7,14 +7,17 @@
 <p class="empty">No assets in Browse or Triage.</p>
 } else {
 @includes.html.tally_table("Images and videos", "Kind", breakdown.byMediaType.map {
-  case ("video", tally) => "Videos" -> tally
-  case (_, tally) => "Images" -> tally
+  case ("video", tally) => ("videos", "Videos", tally)
+  case (_, tally) => ("images", "Images", tally)
 })
 @includes.html.tally_table("Originals", "Kept in", breakdown.byIsExternal.map {
-  case (isExternal, tally) => (if (isExternal) "External folders" else "This Library") -> tally
+  case (true, tally) => ("external", "External folders", tally)
+  case (false, tally) => ("", "This Library", tally)
 })
-@includes.html.tally_table("File types", "MIME type", breakdown.byMimeType)
-@includes.html.tally_table("Years taken", "Year", breakdown.byYearTaken.map {
-  case (year, tally) => year.fold("No Date Taken")(_.toString) -> tally
-})
+@includes.html.tally_table("File types", "MIME type", breakdown.byMimeType.map((mimeType, tally) => ("", mimeType, tally)))
+@includes.html.tally_table(
+  "Years taken",
+  "Year",
+  breakdown.byYearTaken.map((year, tally) => ("", year.fold("No Date Taken")(_.toString), tally)),
+  chart = Some(includes.html.years_chart(breakdown.byYearTaken)))
 }

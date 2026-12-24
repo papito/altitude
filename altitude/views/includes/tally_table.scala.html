@@ -1,20 +1,35 @@
 @import altitude.core.models.Tally
 @import altitude.core.util.Util
+@import play.twirl.api.Html
 
-@* A table of Library statistics under its heading: a row to a count of assets, with the size of their originals. `rowHeading`
-   says what the rows are. *@
-@(heading: String, rowHeading: String, rows: Seq[(String, Tally)])
+@* A card of Library statistics: a row to a count of assets, with the size of their originals and a bar for its share of the
+   card's assets. `rowHeading` says what the rows are, and a row's `kind` is the class that gives it a color of its own.
+   A `chart` is shown in the place of the rows, which are then a screen reader's alone. *@
+@(heading: String, rowHeading: String, rows: Seq[(String, String, Tally)], chart: Option[Html] = None)
 
-<section class="tally-table">
+@total = @{ rows.map(_._3.assets).sum }
+
+<section class="tally-table@if(chart.isDefined) { charted}">
   <h2>@heading</h2>
+  @chart
+  <div@if(chart.isDefined) { class="visually-hidden"}>
   <table>
     <thead>
-      <tr><th scope="col">@rowHeading</th><th scope="col">Assets</th><th scope="col">Size</th></tr>
+      <tr>
+      @for(column <- Seq(rowHeading, "Assets", "Size")) {
+        <th scope="col"><span class="visually-hidden">@column</span></th>
+      }
+      </tr>
     </thead>
     <tbody>
-    @for((name, tally) <- rows) {
-      <tr><th scope="row">@name</th><td>@Util.count(tally.assets)</td><td>@Util.humanReadableByteCount(tally.bytes)</td></tr>
+    @for((kind, name, tally) <- rows) {
+      <tr class="@kind">
+        <th scope="row"><div>@name<span class="share" style="--share: @{100.0 * tally.assets / total}%"></span></div></th>
+        <td><span class="count">@Util.count(tally.assets)</span></td>
+        <td>@Util.humanReadableByteCount(tally.bytes)</td>
+      </tr>
     }
     </tbody>
   </table>
+  </div>
 </section>

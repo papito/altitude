@@ -94,6 +94,7 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 `--view-stripe`, `--failed-image-tint` (the grey tile of an image that did not load), `--account-type-color`,
 `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the two dialog hosts, from their main action),
 `--notice-color` (a notice's glyph and edge, by its kind), `--folder-color` (an External folder's in its history),
+`--tally-color` (a tile's or a row's of Library statistics, by what it counts),
 `--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:

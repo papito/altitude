@@ -1,7 +1,7 @@
-/* The Settings form, the Backup page (pages/backup.css), Library statistics (pages/statistics.css) and User Preferences'
-   list of shortcuts (pages/preferences.css) set their groups one under another. All but the statistics share the rest of
-   the layout: a group is a heading, then a row to a field, its label and its control on the group's two tracks */
-:is(#settingsForm, #backup, #backupForm, #statistics, #shortcuts) {
+/* The Settings form, the Backup page (pages/backup.css) and User Preferences' list of shortcuts (pages/preferences.css)
+   share their layout: groups one under another, each a heading, then a row to a field, its label and its control on the
+   group's two tracks */
+:is(#settingsForm, #backup, #backupForm, #shortcuts) {
   display: grid;
   row-gap: var(--section-vertical-space);
 }

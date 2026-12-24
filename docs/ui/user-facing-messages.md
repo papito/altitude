@@ -2267,7 +2267,8 @@ A member's page, "Library: Statistics" in the nav's Settings menu.
 
 - While the breakdowns are counted: "Counting assets…"
 - In their place, when there is nothing to count: "No assets in Browse or Triage."
-- The last row of Years taken, for assets with no capture date: "No Date Taken"
+- Under the chart of Years taken, for assets with no capture date: "No Date Taken: {count} assets, {size}". The tooltip of
+  a year's column: "{year}: {count} assets, {size}"
 
 ### Backup
 

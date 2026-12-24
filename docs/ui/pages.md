@@ -264,10 +264,13 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 `statistics.scala.html`, a member's, is a snapshot: nothing on it updates while it is open. What the numbers count is in
 **Library stats and purging** (`docs/library-operations.md`).
 
-- The first table is of the kept numbers and comes with the page.
+- The tiles are of the kept numbers and come with the page.
 - The breakdowns (`htmx/stats_breakdown`) are read after it, as they count every asset of the Library. A breakdown has no row
-  for what the Library has none of, such as External folders. Their wrapper is `display: contents`, so their tables
-  share the grid of the first.
+  for what the Library has none of, such as External folders. Their wrapper is `display: contents`, so their cards
+  are on the page's grid.
+- A bar is a row's share of its card's assets, not of their size. A row's class gives it its color (`--tally-color`).
+- Years taken is a chart (`includes/years_chart`) hidden from a screen reader, which has the same table as the other cards,
+  with their hidden column headings.
 
 ## Import page
 

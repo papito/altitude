@@ -1,31 +1,191 @@
-/* Library statistics: its tables, two to a row where they fit, the breakdowns' among them */
+/* Library statistics: a tile to each kept number, then a card to each breakdown, two to a row where they fit. A tile and a
+   row have a color by what they count */
 #statistics {
+  --tally-color: var(--theme-accent);
+  --card-color: light-dark(hsl(from var(--theme-neutral-1) h s l / 0.9), hsl(from var(--theme-neutral-1) h s l / 0.04));
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--statistics-table-min-width)), 1fr));
-  column-gap: var(--space-9);
-  /* Or the page is never narrower than two tables */
+  gap: var(--space-8);
+  /* Or the page is never narrower than two cards */
   min-width: 0;
   align-content: start;
   align-items: start;
+  font-variant-numeric: tabular-nums;
+}
+
+#statistics .sorted,
+#statistics .external {
+  --tally-color: var(--theme-primary-text);
+}
+
+#statistics .triage {
+  --tally-color: var(--success-color);
+}
+
+#statistics .trash {
+  --tally-color: var(--warning-color);
+}
+
+#statistics .total {
+  --tally-color: var(--theme-neutral-3);
+}
+
+#statistics .images {
+  --tally-color: var(--info-color);
+}
+
+#statistics .videos {
+  --tally-color: var(--theme-magenta);
 }
 
 #statsBreakdown {
   display: contents;
 }
 
-#statistics .empty {
+#statistics :is(dl, .charted) {
+  grid-column: 1 / -1;
+}
+
+#statistics :is(dl > div, section) {
+  min-width: 0;
+  padding: var(--space-6);
+  border: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  border-radius: var(--radius-large);
+  background-color: var(--card-color);
+  box-shadow: var(--sheen-shadow);
+}
+
+#statistics dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--statistics-tile-min-width), 1fr));
+  gap: var(--space-6);
   margin: 0;
+}
+
+#statistics dl > div {
+  display: grid;
+  gap: var(--space-1);
+  border-top: var(--border-band) var(--tally-color);
+}
+
+#statistics dd {
+  margin: 0;
+}
+
+#statistics dl .count {
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+/* The number of assets leads, so the sizes and what stands beside a number are quieter */
+#statistics :is(dt, dd, td, .empty, .years-chart) {
   color: var(--theme-neutral-3);
 }
 
-/* The numbers keep the right edge, their digits in columns */
-.tally-table :is(td, th + th) {
+#statistics :is(.empty, .years-chart p) {
+  margin: 0;
+}
+
+#statistics h2 {
+  color: var(--theme-accent);
+}
+
+/* The column headings are a screen reader's alone, and their row takes no room */
+#statistics thead th {
+  padding: 0;
+  border: 0;
+}
+
+#statistics tbody :is(th, td) {
+  vertical-align: middle;
+}
+
+#statistics tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
+/* The row's name and its bar take what the numbers leave, so the bars of all the cards line up */
+#statistics tbody th {
+  width: 100%;
+  color: inherit;
+  font-weight: inherit;
+}
+
+#statistics tbody th > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+#statistics td {
   text-align: right;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.tally-table th[scope="row"] {
-  color: inherit;
-  font-weight: inherit;
-  overflow-wrap: anywhere;
+#statistics td .count {
+  display: inline-block;
+  padding: var(--chip-padding);
+  border: var(--border-hairline) hsl(from var(--tally-color) h s l / 0.6);
+  border-radius: var(--chip-border-radius);
+  color: var(--theme-neutral-4);
+}
+
+#statistics .share {
+  height: var(--space-3);
+  border-radius: var(--chip-border-radius);
+  overflow: hidden;
+  background-color: hsl(from var(--theme-neutral-3) h s l / 0.2);
+}
+
+/* The least share still shows */
+#statistics .share::before {
+  content: "";
+  display: block;
+  width: max(var(--share), var(--space-1));
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--tally-color);
+}
+
+.years-chart ol {
+  display: flex;
+  gap: var(--space-2);
+  height: var(--statistics-chart-height);
+  margin: 0 0 var(--space-6);
+  /* Room for the number over the tallest column */
+  padding: var(--space-7) 0 0;
+  overflow-x: auto;
+  list-style: none;
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+.years-chart li {
+  display: grid;
+  flex: 1 0 var(--space-7);
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.years-chart .column {
+  position: relative;
+  height: max(var(--height), var(--space-1));
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  background-color: var(--tally-color);
+}
+
+.years-chart .column > span {
+  position: absolute;
+  inset: auto 0 100%;
+  color: var(--theme-neutral-4);
+}
+
+/* Too many columns for a number over each: the tooltip has it */
+.years-chart.crowded .column > span {
+  display: none;
 }

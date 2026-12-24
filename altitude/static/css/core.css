@@ -161,7 +161,7 @@
     --curation-loupe-max-size: 20rem;
     --users-page-max-width: 75rem;
     /* The Settings page: its width, the labels' column, a number's field, a text or URL's, the lines under a field, the
-       Save button, and a table of Library statistics */
+       Save button; and of Library statistics, a card, a tile and the chart's height */
     --settings-page-max-width: 75rem;
     --settings-label-width: 18rem;
     --settings-field-width: 10rem;
@@ -169,6 +169,8 @@
     --settings-help-max-width: 44rem;
     --settings-save-width: 16rem;
     --statistics-table-min-width: 30rem;
+    --statistics-tile-min-width: 10rem;
+    --statistics-chart-height: 13rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
     --import-history-min-width: 26.25rem;
