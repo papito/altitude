@@ -1,0 +1,20 @@
+@import altitude.core.models.StatsBreakdown
+
+@* The breakdowns of Library statistics, over the assets in Browse and Triage *@
+@(breakdown: StatsBreakdown)
+
+@if(breakdown.groups.isEmpty) {
+<p class="empty">No assets in Browse or Triage.</p>
+} else {
+@includes.html.tally_table("Images and videos", "Kind", breakdown.byMediaType.map {
+  case ("video", tally) => "Videos" -> tally
+  case (_, tally) => "Images" -> tally
+})
+@includes.html.tally_table("Originals", "Kept in", breakdown.byIsExternal.map {
+  case (isExternal, tally) => (if (isExternal) "External folders" else "This Library") -> tally
+})
+@includes.html.tally_table("File types", "MIME type", breakdown.byMimeType)
+@includes.html.tally_table("Years taken", "Year", breakdown.byYearTaken.map {
+  case (year, tally) => year.fold("No Date Taken")(_.toString) -> tally
+})
+}

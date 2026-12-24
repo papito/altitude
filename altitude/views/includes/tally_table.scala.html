@@ -1,0 +1,20 @@
+@import altitude.core.models.Tally
+@import altitude.core.util.Util
+
+@* A table of Library statistics under its heading: a row to a count of assets, with the size of their originals. `rowHeading`
+   says what the rows are. *@
+@(heading: String, rowHeading: String, rows: Seq[(String, Tally)])
+
+<section class="tally-table">
+  <h2>@heading</h2>
+  <table>
+    <thead>
+      <tr><th scope="col">@rowHeading</th><th scope="col">Assets</th><th scope="col">Size</th></tr>
+    </thead>
+    <tbody>
+    @for((name, tally) <- rows) {
+      <tr><th scope="row">@name</th><td>@Util.count(tally.assets)</td><td>@Util.humanReadableByteCount(tally.bytes)</td></tr>
+    }
+    </tbody>
+  </table>
+</section>

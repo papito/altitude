@@ -10,12 +10,13 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.SettingsFormController
 
 /**
  * The settings pages: Defaults, the Settings of the whole server; Library overrides, the current Library's own values of some of
- * them; Backup; and User Preferences, every account's own
+ * them; Library statistics, every member's; Backup; and User Preferences, every account's own
  */
 class SettingsController extends BaseController:
 
@@ -39,6 +40,13 @@ class SettingsController extends BaseController:
   @cask.get(Urls.Page.backup.path)
   def backup(repoId: String): Response[String] =
     htmlResponse(html.backup(App.altitude.service.stats.getStats, BackupController.status(), BackupController.form))
+
+  @requireLogin()
+  @requireMember()
+  @rememberRepository()
+  @cask.get(Urls.Page.statistics.path)
+  def statistics(repoId: String): Response[String] =
+    htmlResponse(html.statistics(App.altitude.service.stats.getStats))
 
   @requireLogin()
   @rememberRepository()

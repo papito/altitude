@@ -160,14 +160,15 @@
     --curation-kept-name-max-width: 20rem;
     --curation-loupe-max-size: 20rem;
     --users-page-max-width: 75rem;
-    /* The Settings page: its width, the labels' column, a number's field, a text or URL's, the lines under a field, and
-       the Save button */
+    /* The Settings page: its width, the labels' column, a number's field, a text or URL's, the lines under a field, the
+       Save button, and a table of Library statistics */
     --settings-page-max-width: 75rem;
     --settings-label-width: 18rem;
     --settings-field-width: 10rem;
     --settings-wide-field-width: 44rem;
     --settings-help-max-width: 44rem;
     --settings-save-width: 16rem;
+    --statistics-table-min-width: 30rem;
     --import-page-max-width: 75rem;
     --import-uploads-min-width: 18.75rem;
     --import-history-min-width: 26.25rem;
@@ -765,11 +766,12 @@ nav .search > form .filters span:empty {
     display: none;
 }
 
-/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's on User Preferences, whose
-   Settings entry names the page, with the dev-only Style Guide entry), rounded up to a rem. Below the first, the brand
-   shows its chevron alone, at its content width, its name hidden as `.visually-hidden` hides it, so the link keeps it;
-   the account cell shows its icon alone, whose trigger's name and title keep the username */
-@media (width < 112rem) {
+/* Narrower windows. Each breakpoint is the width the nav needs before the step (an Admin's on Library: Statistics, whose
+   Settings entry names the page, with a Triage count of four digits and the dev-only Style Guide entry), rounded up to a
+   rem. Below the first, the brand shows its chevron alone, at its content width, its name hidden as `.visually-hidden`
+   hides it, so the link keeps it; the account cell shows its icon alone, whose trigger's name and title keep the
+   username */
+@media (width < 114rem) {
     nav .brand {
         flex-basis: auto;
         padding-left: var(--space-3);
@@ -791,7 +793,7 @@ nav .search > form .filters span:empty {
 
 /* Below the second, an entry shows its icon and its count alone. The label stays in the entry's name, hidden as
    `.visually-hidden` hides it, and the entry's title shows it on hover */
-@media (width < 97rem) {
+@media (width < 99rem) {
     nav .menu .label {
         position: absolute;
         width: 1px;

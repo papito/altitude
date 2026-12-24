@@ -1,0 +1,31 @@
+/* Library statistics: its tables, two to a row where they fit, the breakdowns' among them */
+#statistics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--statistics-table-min-width)), 1fr));
+  column-gap: var(--space-9);
+  /* Or the page is never narrower than two tables */
+  min-width: 0;
+  align-content: start;
+  align-items: start;
+}
+
+#statsBreakdown {
+  display: contents;
+}
+
+#statistics .empty {
+  margin: 0;
+  color: var(--theme-neutral-3);
+}
+
+/* The numbers keep the right edge, their digits in columns */
+.tally-table :is(td, th + th) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tally-table th[scope="row"] {
+  color: inherit;
+  font-weight: inherit;
+  overflow-wrap: anywhere;
+}

@@ -36,7 +36,7 @@ What each account sees. The check itself is in the template or the script that m
 | The account | Sees |
 |---|---|
 | Any account | The nav's Settings menu, with User Preferences; outside the Trash, Select all and the Batch ops bar's Tools menu, with Export |
-| Is a member (no Guest) | The nav's Triage and Trash, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
+| Is a member (no Guest) | The nav's Triage and Trash, Library: Statistics in the Settings menu, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
@@ -98,8 +98,8 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 - **The Library menu** (`includes/library_menu`) is a choice menu whose options are links (**Context menus**,
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
-- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides and
-  Backup for an Admin alone, then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
+- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides,
+  Library: Statistics, Backup and User Preferences. A Guest has the last alone, and a User the statistics too. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
   trigger is the whole entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders
   it anew by `current`, and the swap's hydration builds it.
 - **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
@@ -191,7 +191,8 @@ and a submission with no answer says the server did not respond.
 ## Settings screen
 
 The settings pages share `body.settings`, which lays out `main`. Defaults and Library overrides (`settings.scala.html`)
-are the Settings form; Backup is a page of its own kind (**Backup page**); User Preferences (`preferences.scala.html`)
+are the Settings form; Backup is a page of its own kind (**Backup page**), and so is Library: Statistics (**Library
+statistics**); User Preferences (`preferences.scala.html`)
 has one tab, Keyboard shortcuts (`htmx/shortcut_list`): a group to a screen, laid out as the Settings form's groups are
 (`.form-group`, `htmx/settings_form.css`), then the table of keys a focused control takes. What the keys are and how
 they change is in `SHORTCUTS.md`.
@@ -221,7 +222,7 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   So a field left alone or reverted follows the Default, even one changed on Defaults since the page was rendered:
   sending the old Default would make it an override.
 - On Library overrides, the nav's Library menu opens the Library overrides of the Library picked (`includes/nav`), as
-  the page edits the current Library and has no picker of its own.
+  the page edits the current Library and has no picker of its own. Library: Statistics does the same.
 - A new Setting shows with no change here: the form is built from the registry in `models/Settings.scala`. A new
   `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
   input alone, and a numeric type joins the template's `number` class, which sets the field's width.
@@ -257,6 +258,16 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   again.
   `BackupController.restoreCommands` writes them, the path quoted for a shell. They go with **The command** in
   [backup.md](../backup.md).
+
+## Library statistics
+
+`statistics.scala.html`, a member's, is a snapshot: nothing on it updates while it is open. What the numbers count is in
+**Library stats and purging** (`docs/library-operations.md`).
+
+- The first table is of the kept numbers and comes with the page.
+- The breakdowns (`htmx/stats_breakdown`) are read after it, as they count every asset of the Library. A breakdown has no row
+  for what the Library has none of, such as External folders. Their wrapper is `display: contents`, so their tables
+  share the grid of the first.
 
 ## Import page
 

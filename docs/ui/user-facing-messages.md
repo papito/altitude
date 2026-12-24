@@ -2261,6 +2261,14 @@ The same on Defaults and on Library overrides, except where an entry names its p
     Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
     rounded down.
 
+### Library statistics
+
+A member's page, "Library: Statistics" in the nav's Settings menu.
+
+- While the breakdowns are counted: "Counting assets…"
+- In their place, when there is nothing to count: "No assets in Browse or Triage."
+- The last row of Years taken, for assets with no capture date: "No Date Taken"
+
 ### Backup
 
 An Admin's page, opened from the nav's Settings menu.

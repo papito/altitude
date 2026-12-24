@@ -1,0 +1,44 @@
+@import altitude.core.Const
+@import altitude.core.Urls
+@import altitude.core.models.Stats
+@import altitude.core.models.Tally
+
+@* Library statistics, a member's page: the kept numbers, then the breakdowns, which are read after the page, as every asset
+   is counted for them *@
+@(stats: Stats)
+
+<!DOCTYPE html>
+
+<html lang="en">
+  <head>
+    @includes.html.page_title(Some("Library: Statistics"))
+
+    @includes.html.header_common()
+  </head>
+
+  <body class="settings">
+    <nav>
+      @includes.html.nav(stats = stats, current = Const.NavEntry.STATISTICS)
+    </nav>
+
+    <main id="statistics">
+      @includes.html.tally_table("All assets", "State", Seq(
+        "Sorted" -> Tally(stats.getSortedAssetCount, stats.getSortedBytes),
+        "Triage" -> Tally(stats.getTriageAssetCount, stats.getTriageBytes),
+        "Trash" -> Tally(stats.getRecycledAssetCount, stats.getRecycledBytes),
+        "Total" -> Tally(stats.getTotalAssetCount, stats.getTotalBytes)))
+
+      <div id="statsBreakdown"
+           hx-get="@Urls.Statistics.breakdown()"
+           hx-trigger="load"
+           hx-target="this"
+           hx-swap="innerHTML"><p class="empty">Counting assets…</p></div>
+    </main>
+
+    <footer></footer>
+
+    @includes.html.html_common()
+
+    <script type="module" src="/static/js/statistics-page.js"></script>
+  </body>
+</html>
