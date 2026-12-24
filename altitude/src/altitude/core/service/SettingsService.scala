@@ -202,6 +202,22 @@ class SettingsService(app: Altitude):
       state.set(Some(before.copy(overrides = overrides)))
   }
 
+  /**
+   * Stores the Features chosen for the context Library in the transaction that adds it: an override for each that the Defaults
+   * have otherwise. Readers see them once it has committed, so from the Library's first request on.
+   */
+  def chooseFeatures(chosen: Map[Feature, Boolean]): Unit =
+    val repositoryId = RequestContext.getRepository.persistedId
+    val own = chosen.collect { case (feature, isOn) if library.has(feature) != isOn => feature.setting -> isOn.toString }
+    if own.nonEmpty then
+      txManager.withTransaction {
+        settingOverrideDao.setValues(own)
+        txManager.afterCommit {
+          synchronized(state.set(Some(loaded.copy(overrides = loaded.overrides + (repositoryId -> own)))))
+          logger.info(s"Library [$repositoryId] was added with Features of its own: $own")
+        }
+      }
+
   /** The Restart settings whose saved value differs from the running one, loaded at startup */
   def pendingRestart: List[PendingRestart] =
     Settings.all

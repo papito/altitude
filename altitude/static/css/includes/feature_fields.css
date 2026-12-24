@@ -1,0 +1,39 @@
+/* The Features of a new Library, in the New library dialog and Setup: a box and its label, and what the Feature is under the
+   label */
+.feature-fields {
+  display: grid;
+  row-gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.feature-fields > div:has(input) {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--space-4);
+  align-items: center;
+}
+
+.feature-fields input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--theme-accent);
+}
+
+.feature-fields div > label {
+  margin: 0;
+}
+
+.feature-fields div > .help {
+  grid-column: 2;
+}
+
+.feature-fields .help {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}
+
+/* Setup's own palette (pages/setup.css) */
+#setupForm .feature-fields input[type="checkbox"] {
+  accent-color: var(--setup-form-accent);
+}

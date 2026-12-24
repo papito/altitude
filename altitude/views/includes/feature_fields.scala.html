@@ -1,0 +1,25 @@
+@import altitude.core.Api
+@import altitude.core.App
+@import altitude.core.models.Feature
+
+@* Which Features the new Library has, in the New library dialog and Setup alike: a checkbox for each, as the Defaults have it,
+   or in a refused form (`formJson`) as it was submitted *@
+@(formJson: ujson.Obj)
+
+@asked = @{ formJson.obj.contains(Api.Field.SHOWS_FLAGS) }
+@isOn(feature: Feature) = @{
+  if (asked) formJson.obj.contains(feature.setting) else App.altitude.settings.defaults.value(feature.setting) == "true"
+}
+
+<fieldset class="feature-fields">
+    <legend>Features</legend>
+    @includes.html.shows_flags()
+    @for(feature <- Feature.values) {
+    <div>
+        <input type="checkbox" id="field-@feature.setting" name="@feature.setting" value="true" aria-describedby="help-@feature.setting"@if(isOn(feature)) { checked}>
+        <label for="field-@feature.setting">@feature.label</label>
+        <div class="help" id="help-@feature.setting">@feature.about</div>
+    </div>
+    }
+    <div class="help">An Admin can change these later in Library overrides.</div>
+</fieldset>

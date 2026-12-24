@@ -106,6 +106,11 @@ abstract class BaseController extends cask.Routes:
         case flag if flag.valueType == SettingType.Flag && !json.obj.contains(flag.name) => flag.name -> "false"
       }.toMap
 
+  /** The Features that a form which makes a Library was submitted with, none where the body does not say that it asked */
+  def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
+    if fieldText(json, Api.Field.SHOWS_FLAGS).isEmpty then Map.empty
+    else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap
+
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))
 

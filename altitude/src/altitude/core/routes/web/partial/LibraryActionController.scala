@@ -83,7 +83,11 @@ class LibraryActionController extends BaseController:
       ) {
         val repositories = App.altitude.service.repository
         val storage = repositories.validStorage(fieldText(jsonIn, Api.Field.STORAGE), name)
-        val repo = repositories.addRepository(name = name, storage = storage, creatorId = Some(account.persistedId))
+        val repo = repositories.addRepository(
+          name = name,
+          storage = storage,
+          creatorId = Some(account.persistedId),
+          features = chosenFeatures(jsonIn))
         logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}] on [${storage.name}]")
         cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
       }
