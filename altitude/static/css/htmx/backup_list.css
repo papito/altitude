@@ -1,0 +1,64 @@
+#backupList {
+  display: grid;
+  gap: var(--control-vertical-space);
+  width: 100%;
+}
+
+#backupList > .help {
+  max-width: none;
+  margin: 0;
+}
+
+/* A Backup to a row, on the columns of the whole list */
+#backupList ol {
+  display: grid;
+  grid-template-columns: repeat(3, max-content) 1fr;
+  gap: 0 var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#backupList li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  row-gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  font-variant-numeric: tabular-nums;
+}
+
+#backupList summary {
+  color: var(--theme-primary-text);
+  cursor: pointer;
+}
+
+#backupList details {
+  grid-column: 1 / -1;
+}
+
+#backupList .commands {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  margin: var(--space-4) 0;
+}
+
+#backupList .command {
+  display: contents;
+}
+
+/* A click selects the command whole. A path may have two spaces in a row, which a selection would copy as one */
+#backupList code {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-small);
+  background-color: var(--field-background-color);
+  font-family: var(--font-nav);
+  font-size: var(--font-size-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

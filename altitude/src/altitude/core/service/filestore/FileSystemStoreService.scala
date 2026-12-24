@@ -27,8 +27,23 @@ import altitude.core.models.MimedAssetData
 import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 
+object FileSystemStoreService:
+  /** The hidden file beside `destination` that an edited image or a refreshed Preview is staged in */
+  private def temporaryPathOf(destination: Path): Path = destination.resolveSibling(s".${destination.getFileName}.tmp")
+
+  /** Whether the file of the store is one that something is staged in */
+  def isTemporary(file: Path): Boolean =
+    val name = file.getFileName.toString
+    name.startsWith(".") && name.endsWith(".tmp")
+
 class FileSystemStoreService(app: Altitude) extends FileStoreService:
+  import FileSystemStoreService.temporaryPathOf
+
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  override def addLibrary(): Unit =
+    try Files.createDirectories(Path.of(repositoryDataPath)): Unit
+    catch case ex: IOException => throw StorageException(s"Error creating the directory $repositoryDataPath: $ex")
 
   override def getAssetById(id: String): MimedAssetData =
     val path = filePath(id)
@@ -138,9 +153,6 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
       val path = editedImagePath(assetId, kind)
       deleteFile(path, s"asset [$assetId]")
       deleteFile(temporaryPathOf(path), s"asset [$assetId]")
-
-  /** The hidden file beside `destination` that an edited image or a refreshed Preview is staged in */
-  private def temporaryPathOf(destination: Path): Path = destination.resolveSibling(s".${destination.getFileName}.tmp")
 
   /** A file that cannot be deleted is logged and left, so that what deletes several goes on with the next */
   private def deleteFile(file: Path, owner: String): Unit =

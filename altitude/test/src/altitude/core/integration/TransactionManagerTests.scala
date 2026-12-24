@@ -3,7 +3,9 @@ package altitude.core.integration
 import altitude.test.LoggedLine
 import com.typesafe.config.ConfigValueFactory
 import java.io.File
+import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
 import java.sql.Connection
 import java.sql.DriverManager
@@ -11,10 +13,17 @@ import java.sql.SQLException
 import java.sql.SQLTransientConnectionException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import org.postgresql.PGConnection
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.{ a, be, empty, have, include, not, should, shouldBe }
 import org.scalatest.tagobjects.Slow
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
+import org.sqlite.ProgressHandler
 import org.sqlite.SQLiteConfig
 import scalasql.core.SqlStr.SqlStringSyntax
 
@@ -834,5 +843,173 @@ import altitude.core.transactions.TransactionManager
     }
     connections.distinct.size shouldBe 1
     RequestContext.conn.value shouldBe None
+  }
+
+  /** What `sql` copies out through the driver's `CopyManager`, and the rows it says it wrote, as the database copy does it */
+  private def copyOut(conn: Connection, sql: String, to: OutputStream = OutputStream.nullOutputStream): Long =
+    conn.unwrap(classOf[PGConnection]).getCopyAPI.copyOut(s"COPY ($sql) TO STDOUT", to)
+
+  private def vacuumInto(conn: Connection, file: Path): Unit = {
+    val statement = conn.prepareStatement("VACUUM INTO ?")
+    try {
+      statement.setString(1, file.toString)
+      statement.execute(): Unit
+    } finally statement.close()
+  }
+
+  /** A path in the test folder for a copy of a SQLite database, which `VACUUM INTO` creates */
+  private def withCopyPath[A](f: Path => A): A = {
+    val dir = Files.createDirectories(Paths.get(testApp.config.getString(Const.Conf.TEST_DIR)).toAbsolutePath)
+    val file = Files.createTempDirectory(dir, "snapshot").resolve("copy.db")
+    try f(file)
+    finally {
+      List("", "-journal", "-wal", "-shm").foreach(suffix => Files.deleteIfExists(Paths.get(s"$file$suffix")))
+      Files.delete(file.getParent)
+    }
+  }
+
+  test("A snapshot holds one moment of the database while writers commit, and takes no pooled connection") {
+
+    /**
+     * Setup:
+     *
+     * A transaction manager of its own, with one connection to read and one to write (the same one on PostgreSQL), and a thread
+     * that adds assets, one per transaction, through it for as long as the snapshot is open. On PostgreSQL the snapshot copies
+     * the Library's assets out twice, on SQLite it copies the whole database into a file, in both cases with commits before and
+     * after.
+     *
+     * Assertions:
+     *
+     * The writer goes on, so the snapshot holds none of the manager's connections. PostgreSQL's two copies hold the same assets,
+     * fewer than there are at the end, and no statement has a time limit. SQLite's file has every table of the database and
+     * passes the integrity checks, the full-text index's against its documents included, and each asset in it has its document.
+     */
+    val config = List(Const.Conf.POSTGRES_POOL_SIZE, Const.Conf.SQLITE_READ_POOL_SIZE).foldLeft(testApp.config) {
+      (config, key) => config.withValue(key, ConfigValueFactory.fromAnyRef(1))
+    }
+    val manager = new TransactionManager(config, None, () => Some(testApp.settings.server))
+    val libraryId = testContext.repository.persistedId
+    def countIn(table: String): Int =
+      query(s"SELECT count(*) AS n FROM $table WHERE repository_id = ?", libraryId).head("n").toString.toInt
+    def tables: Set[String] = query("SELECT name FROM sqlite_master WHERE type = 'table'").map(_("name").toString).toSet
+
+    val committed = new AtomicInteger()
+    val isDone = new AtomicBoolean()
+    def awaitCommit(): Unit = {
+      val before = committed.get
+      Eventually.eventually(Eventually.timeout(Span(20, Seconds)))(committed.get should be > before): Unit
+    }
+
+    try
+      withCopyPath {
+        copy =>
+          val (writer, failure) = onAnotherThread {
+            while (!isDone.get) {
+              manager.withTransactionWithin(java.time.Duration.ofSeconds(5))(testContext.insertAsset())
+              committed.incrementAndGet()
+            }
+          }
+          val copied =
+            try
+              manager.withSnapshot {
+                conn =>
+                  awaitCommit()
+                  if (isSqlite) {
+                    vacuumInto(conn, copy)
+                    awaitCommit()
+                    None
+                  } else {
+                    def assets = copyOut(conn, s"SELECT id FROM asset WHERE repository_id = '$libraryId'")
+                    val first = assets
+                    awaitCommit()
+                    assets shouldBe first
+                    RequestContext.conn.withValue(Some(conn)) {
+                      query("SHOW statement_timeout").head("statement_timeout") shouldBe "0"
+                    }
+                    Some(first.toInt)
+                  }
+              }
+            finally {
+              isDone.set(true)
+              joined(writer)
+            }
+          failure.get.foreach(throw _)
+
+          val inSnapshot = copied.getOrElse {
+            val tablesCopied = manager.asReadOnly(tables)
+            val copyConfig = config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(s"jdbc:sqlite:$copy"))
+            val ofCopy = new TransactionManager(copyConfig, None, () => None)
+            try
+              ofCopy.withTransaction {
+                tables shouldBe tablesCopied
+                query("PRAGMA integrity_check").head("integrity_check") shouldBe "ok"
+                // Rank 1 has FTS5 compare the index with the documents it was made from; a difference fails the statement
+                update("INSERT INTO search_document_fts (search_document_fts, rank) VALUES ('integrity-check', 1)")
+                countIn("search_document") shouldBe countIn("asset")
+                countIn("asset")
+              }
+            finally ofCopy.shutdown()
+          }
+          inSnapshot should be > 0
+          inSnapshot should be < manager.asReadOnly(countIn("asset"))
+      }
+    finally manager.shutdown()
+  }
+
+  test("Ending the snapshots stops a database copy that is under way") {
+
+    /**
+     * Setup:
+     *
+     * A copy that takes minutes, made in a snapshot on another thread: on PostgreSQL a `COPY` whose rows come slowly, on SQLite a
+     * `VACUUM INTO` held back at each of its steps. The snapshots are ended once it is under way.
+     *
+     * Assertions:
+     *
+     * The copy fails within seconds, and so does a later statement of its snapshot. The next snapshot opens.
+     */
+    val underWay = new CountDownLatch(1)
+    val later = new AtomicReference[Option[Throwable]](None)
+    withCopyPath {
+      copy =>
+        val (copying, failure) = onAnotherThread(testApp.txManager.withSnapshot {
+          conn =>
+            try
+              if (isSqlite) {
+                ProgressHandler.setHandler(
+                  conn,
+                  1,
+                  new ProgressHandler {
+                    override def progress(): Int = {
+                      underWay.countDown()
+                      Thread.sleep(50)
+                      0
+                    }
+                  })
+                vacuumInto(conn, copy)
+              } else
+                copyOut(
+                  conn,
+                  // Rows wide enough for the server to send each as it comes
+                  "SELECT repeat('x', 10000), pg_sleep(0.1) FROM generate_series(1, 3000)",
+                  new OutputStream {
+                    override def write(byte: Int): Unit = underWay.countDown()
+                  }
+                )
+            finally
+              later.set(try { conn.createStatement().execute("SELECT 1"); None }
+              catch { case e: SQLException => Some(e) })
+        })
+        underWay.await(20, TimeUnit.SECONDS) shouldBe true
+
+        val started = System.nanoTime
+        testApp.txManager.endSnapshots()
+        joined(copying)
+        (System.nanoTime - started).nanos.toSeconds should be < 10L
+        failure.get.get shouldBe a[SQLException]
+        later.get.isDefined shouldBe true
+    }
+
+    testApp.txManager.withSnapshot(_.createStatement().executeQuery("SELECT 1").next()) shouldBe true
   }
 }

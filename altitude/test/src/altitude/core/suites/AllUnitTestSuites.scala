@@ -4,6 +4,7 @@ import org.scalatest.Suites
 
 import altitude.core.unit.ApiValidatorTests
 import altitude.core.unit.AppStartTests
+import altitude.core.unit.BackupScheduleTests
 import altitude.core.unit.BaseControllerTests
 import altitude.core.unit.BatchConfirmDialogTests
 import altitude.core.unit.BatchOpFormTests
@@ -145,6 +146,7 @@ abstract class AllUnitTestSuites
     new RealPathsTests,
     new ListingsTests,
     new PathRulesTests,
+    new BackupScheduleTests,
     new RelocationTests,
     new LossesTests,
     new VideoServiceTests,

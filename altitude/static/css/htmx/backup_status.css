@@ -1,0 +1,33 @@
+#backupStatus {
+  width: 100%;
+}
+
+#backupStatus dl {
+  margin: 0;
+}
+
+#backupStatus dd {
+  margin: 0;
+  row-gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A failure may name a long path */
+#backupStatus :is(.failure, .missing) {
+  max-width: var(--settings-help-max-width);
+  line-height: var(--line-height-text);
+  overflow-wrap: anywhere;
+}
+
+#backupStatus .failure {
+  color: var(--error-color);
+}
+
+#backupStatus .missing {
+  color: var(--warning-color);
+}
+
+#backupStatus progress {
+  width: min(100%, var(--settings-help-max-width));
+  accent-color: var(--theme-accent);
+}

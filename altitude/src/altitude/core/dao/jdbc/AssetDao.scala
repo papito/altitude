@@ -5,6 +5,8 @@ import java.time.temporal.ChronoUnit
 import scalasql.Sc
 import scalasql.Table
 
+import scala.collection.mutable
+
 import altitude.core.{ Const => C }
 import altitude.core.FieldConst
 import altitude.core.RequestContext
@@ -721,7 +723,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   // Only a recycled asset is ever marked for purging, so the recycled flag adds nothing to the match, but it narrows the read to
   // the Trash through the indexes led by (repository_id, is_recycled)
-  override def getPurgePending: List[Asset] =
+  override def getPurgePending(among: Option[Set[String]]): List[Asset] =
     val sql = s"""
       SELECT $assetWithoutBulkyMetadata
         FROM asset
@@ -729,8 +731,24 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
          AND ${FieldConst.Asset.IS_RECYCLED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = TRUE
          AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+         ${among.fold("")(_ => s"AND ${FieldConst.ID} $inIdSet")}
     """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(makeModel)
+    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: among.map(idSet).toList).map(makeModel)
+
+  override def getOriginalSizes: mutable.Map[String, Long] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
+         AND ${FieldConst.Asset.IS_PURGED} = FALSE
+         AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS NULL
+    """
+    val sizes = mutable.HashMap[String, Long]()
+    foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId)) {
+      row => sizes(row(FieldConst.ID).toString) = getLongField(row(FieldConst.Asset.SIZE_BYTES)).get
+    }: Unit
+    sizes
 
   override def lockUnpurged(assetId: String): Boolean =
     val sql = s"""

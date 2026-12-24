@@ -10,6 +10,9 @@ import altitude.core.models.MimedFaceData
 import altitude.core.models.MimedPreviewData
 
 trait FileStoreService:
+  /** Makes the place of a new Library's files, so that a store with no file yet can be told from one whose disk is away */
+  def addLibrary(): Unit
+
   /**
    * Renames the asset's staged file into the store; the asset's data is at [[assetFile]] after. Any other file is a
    * `StorageException` and stays where it is.

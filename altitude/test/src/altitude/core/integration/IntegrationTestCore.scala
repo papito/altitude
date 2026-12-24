@@ -661,13 +661,15 @@ abstract class IntegrationTestCore
       .toMap
 
   /**
-   * Starts to collect the reports of the context repository's Background tasks in `phase`, and answers a function that reads
-   * those collected so far, in the order sent. The listener outlives the test on the bundle's instance, so it only collects.
+   * Starts to collect the reports of the Background tasks in `phase` that belong to `scope`, by default the context repository,
+   * and answers a function that reads those collected so far, in the order sent. The listener outlives the test on the bundle's
+   * instance, so it only collects.
    */
-  def reportsOf(phase: TaskPhase): () => List[Report] = {
-    val library = TaskScope.Library(testContext.repository.persistedId)
+  def reportsOf(
+      phase: TaskPhase,
+      scope: TaskScope = TaskScope.Library(testContext.repository.persistedId)): () => List[Report] = {
     val reports = new ConcurrentLinkedQueue[Report]()
-    testApp.service.progress.onReport(report => if (report.phase == phase && report.scope == library) reports.add(report): Unit)
+    testApp.service.progress.onReport(report => if (report.phase == phase && report.scope == scope) reports.add(report): Unit)
     () => reports.asScala.toList
   }
 }

@@ -23,7 +23,7 @@ object StagingService:
 /**
  * The staging directory, `data/staging`, where a file to import waits until the file store renames it into place or the pipeline
  * drops the asset. It shares the store's filesystem, so that rename is atomic. Staged files are named by a fresh UUID, never by
- * their upload name.
+ * their upload name. A backup keeps its temporary files here too.
  */
 class StagingService(app: Altitude):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -80,6 +80,7 @@ class StagingService(app: Altitude):
     logger.trace(s"Staged $source as $staged")
     staged
 
-  private def freshPath(): Path =
+  /** A path in staging where nothing is yet, for a file that the caller writes and then discards */
+  def freshPath(): Path =
     Files.createDirectories(dir)
     dir.resolve(UUID.randomUUID().toString)

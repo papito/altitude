@@ -1,5 +1,7 @@
 package altitude.core.dao
 
+import scala.collection.mutable
+
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
@@ -167,9 +169,16 @@ trait AssetDao extends BaseDao[Asset]:
   /**
    * The assets marked for purging, but Recoverable assets, which are marked so to be out of every read and are not purged while
    * they are recoverable. Not locked and without the bulky metadata: the purge queue reads an asset's ID alone, and a Trash
-   * emptied of thousands of assets would otherwise be read whole.
+   * emptied of thousands of assets would otherwise be read whole. With `among`, only those of these IDs.
    */
-  def getPurgePending: List[Asset]
+  def getPurgePending(among: Option[Set[String]] = None): List[Asset]
+
+  /**
+   * The size of each original that the file store must have, by the asset's ID: those of the completed assets, in the Trash or
+   * not, but the External assets and those marked for purging. A map of the caller's own to change, streamed into, as it may be
+   * of a whole Library.
+   */
+  def getOriginalSizes: mutable.Map[String, Long]
 
   /**
    * Locks the asset's row unless it is marked for purging; whether it is there and unmarked. `FOR NO KEY UPDATE` on PostgreSQL: a

@@ -6,6 +6,7 @@ import altitude.core.controller.AlbumActionControllerTests
 import altitude.core.controller.AlbumControllerTests
 import altitude.core.controller.AssetActionControllerTests
 import altitude.core.controller.AssetControllerTests
+import altitude.core.controller.BackupControllerTests
 import altitude.core.controller.BatchControllerTests
 import altitude.core.controller.ContentViewControllerTests
 import altitude.core.controller.CurationActionControllerTests
@@ -66,6 +67,7 @@ abstract class AllControllerTestSuites
     new SearchResultsControllerTests(),
     new SearchPanelControllerTests(),
     new SettingsControllerTests(),
+    new BackupControllerTests(),
     new ShortcutControllerTests(),
     new SetupFormControllerTests(),
     new StaticControllerTests(),

@@ -22,6 +22,9 @@ Good to know:
 - You can add more Libraries later: open the Library menu (the Library's name at the top, beside Browse) and choose
   **New library…**.
 - You work in one Library at a time and switch between them from the same menu.
+- Set up backups before you rely on Altitude: open **Settings**, choose **Backup**, and enter a directory on another disk.
+  The [Docker](../README-DOCKER.md#back-up) and [native jar](../README-NATIVE.md#back-up) guides show how, and how to
+  restore a Backup.
 
 ## 2. Bring your photos in
 

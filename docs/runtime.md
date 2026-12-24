@@ -190,7 +190,14 @@ input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormContr
 ## Startup
 
 `App.start` builds the instance and runs the startup tasks, and only then does `App.main` start the HTTP server, so no
-request arrives before they are done. What decides where a new step goes:
+request arrives before they are done.
+
+**With `--restore <path>`**, and `--skip-damaged` if wanted, `App.main` runs a Server restore in place of the server, and ends
+the process with status 0 or 1 (**The command**, [backup.md](backup.md)). It takes no other arguments, so a misspelled one never
+starts a server. The restore shares step 1 below (`App.prepare`), but loads neither OpenCV nor FFmpeg and downloads no model. A
+new step that both need goes there.
+
+What decides where a new step goes:
 
 1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
@@ -203,18 +210,19 @@ request arrives before they are done. What decides where a new step goes:
 
 The startup tasks, in order:
 
-1. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
+1. `BackupService.startup` marks a backup that a stop cut off as failed, before anything can start another.
+2. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
    `pruneDanglingAssets` discards their unfinished assets. The External folder history is pruned next
    (`ExternalFolderService.pruneHistory`), as the Import history is in `startup`, so a server restarted more often than
    daily keeps both within their Settings.
-2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
+3. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
-3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
+4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
    work, and a Library has no owner to stand in. Folders that these purges empty go with the next daily sweep.
-4. `reconcileStats`.
-5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
+5. `reconcileStats`.
+6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
-6. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
+7. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
    windows have ended are purged in every Library where nothing holds them up
    (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders: not before, as until a
    scan of this server has walked a directory, a file may have come back to it while the server was down (**The end of
@@ -226,24 +234,29 @@ The startup tasks, in order:
   `deleteSpentFolders`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task on the actor system's
   scheduler, which never runs again once it has thrown.
 
+Once the server listens, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
+later, so a backup that was missed does not compete with the start (**The schedule**, [backup.md](backup.md)).
+
 ## Shutdown
 
 A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown. `ServerShutdown` gives it three tasks:
 new requests are answered with a 503; those under way get 10 seconds; then `Altitude.cleanup` runs, and after it the
 HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
 
-1. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
-2. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
-3. The embedders, which those threads ran.
-4. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+1. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
+   then its failure is recorded within 2. No other starts from here on.
+2. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
+3. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+4. The embedders, which those threads ran.
+5. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 
 - **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
 - **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
-  Pipeline shutdown timeout Setting, and all the rest 30 seconds: 120 seconds by default. The places are the Setting's
-  help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in
-  `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. The
+  places are the Setting's help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the
+  jar** in `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
 
 After a change to the stop, run `make smoke-docker` or `make smoke-jar`: the one stops the image in the middle of an
 import, the other a platform jar through its launcher.

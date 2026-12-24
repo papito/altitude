@@ -46,7 +46,7 @@ What each account sees. The check itself is in the template or the script that m
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
 | Has the Create Libraries flag | "New library…" in the Library menu |
-| Is an Admin | All of it, and alone: Defaults and Library overrides in the Settings menu, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
+| Is an Admin | All of it, and alone: Defaults, Library overrides and Backup in the Settings menu, with the mark of a backup that needs attention, "Add External folder", an External folder's actions and the root folder's "External folder history", "Add Watch folder" and a Watch folder's actions, an account card's ⋯ menu |
 
 Four of these are easy to get wrong:
 
@@ -98,10 +98,14 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
 - **The Library menu** (`includes/library_menu`) is a choice menu whose options are links (**Context menus**,
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
-- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults and Library overrides
-  for an Admin alone, then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
+- **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides and
+  Backup for an Admin alone, then User Preferences. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
   trigger is the whole entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders
   it anew by `current`, and the swap's hydration builds it.
+- **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
+  `BackupService.status` has an `attention`. Its tooltip and its name say why. The server renders it on the option, and the
+  build of the menu copies it to the entry, over the corner of the icon, so it does not widen the nav. Every render of the
+  nav has it, with no query. Only the Backup page reads the nav again for it (**Backup page**).
 - **The account cell** (`includes/account_menu`) opens the account info dialog, and that one the Change password dialog
   in its place. A change of password revokes every session of the account, answers with a new cookie for this one, and
   closes the page's sockets for good. `js/listeners/account.js` then connects them again.
@@ -184,10 +188,10 @@ and a submission with no answer says the server did not respond.
 ## Settings screen
 
 The settings pages share `body.settings`, which lays out `main`. Defaults and Library overrides (`settings.scala.html`)
-are the Settings form; User Preferences (`preferences.scala.html`) has one tab, Keyboard shortcuts
-(`htmx/shortcut_list`): a group to a screen, laid out as the Settings form's groups are (`.form-group`,
-`htmx/settings_form.css`), then the table of keys a focused control takes. What the keys are and how they change is in
-`SHORTCUTS.md`.
+are the Settings form; Backup is a page of its own kind (**Backup page**); User Preferences (`preferences.scala.html`)
+has one tab, Keyboard shortcuts (`htmx/shortcut_list`): a group to a screen, laid out as the Settings form's groups are
+(`.form-group`, `htmx/settings_form.css`), then the table of keys a focused control takes. What the keys are and how
+they change is in `SHORTCUTS.md`.
 
 - A changeable shortcut's keys are a button that opens Change shortcut (`htmx/change_shortcut_dialog`); a fixed one has
   a lock. A changed one has a Reset, which opens Change shortcut instead where another shortcut has the default by then.
@@ -221,6 +225,32 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - Defaults sends every field, so a rule between two Settings with words for each is reported under the one whose
   value the save changes: a recovery window raised past the External folder history is refused under the window
   (**Settings**, `docs/runtime.md`).
+
+## Backup page
+
+`backup.scala.html`, an Admin's, is laid out as the Settings form is. What a save checks and what a run does is in
+[backup.md](../backup.md). Its parts, but for Back up now, are swapped each by itself:
+
+- **The status** (`htmx/backup_status`) comes with the page. While a backup runs it has an element that reads it again every
+  2 s, and once none runs it has none. The status is also read again when the page learns that its own is out of date: after a
+  save, after Back up now, whether that started a backup or was refused, and when the nav has come with another mark. Each such
+  read has the page read the list again too, unless a backup runs. A backup that starts by the schedule shows at one of these,
+  or at the next load of the page.
+- **Back up now** is beside the status and not in it, so a read takes neither the press nor the focus from it. So it stays
+  enabled while a backup runs, and the server refuses it in words of its own. CSS hides it as long as the status says that the
+  page has to be saved first (`data-app-needs-save`).
+- **The nav's mark follows the status.** When their `data-app-attention` differs, as after a backup ends or a save, the page
+  reads the nav again. It waits in a hidden tab, and while the nav has the focus, or a menu or a dialog is open that the swap
+  would close. A nav that still differs then has the status read again, so the two agree after one round.
+- **The form** (`htmx/backup_form`) swaps itself and declares `SETTINGS_SAVED_EVENT`, on which the status and the list are read
+  again. Each field is named by its column (`FieldConst.Backup`), as the service names its errors, and the first refused one
+  takes the focus. The weekday and the time are always sent; CSS alone hides them where the schedule has no use for them.
+- **The list** (`htmx/backup_list`) is read after the page, as its drive may hang: then it says so after
+  `BackupService.DESTINATION_LIMIT`. The warning that the directory is on the Data directory's disk is there for the same
+  reason. A Backup's restore commands are `hx-preserve` by its path, so they stay open when the list of the same directory is read
+  again.
+  `BackupController.restoreCommands` writes them, the path quoted for a shell. They go with **The command** in
+  [backup.md](../backup.md).
 
 ## Import page
 

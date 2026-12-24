@@ -42,13 +42,14 @@ them all, under one `services:` key.
 
 Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again, but a
 newer version is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). A database from before [External folders](#external-folders) is one that this
-version does not open: the log says `Settings missing from the database: external_folder…`. Start anew then, which
-deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
+[docs/READINESS.md](docs/READINESS.md). So before you update, [make a Backup](#back-up) and note your version, which
+`git rev-parse HEAD` prints. With both, you can [go back](#on-the-same-computer). A database from before the Backup page
+is one that this version does not open: the log says `no such table: backup`, under PostgreSQL
+`relation "backup" does not exist`, or `Settings missing from the database: external_folder…` if it is older still. Start
+anew then, which deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
 
 ```sh
-docker compose down
-docker volume rm altitude-app_data    # under PostgreSQL altitude-app_postgres as well
+docker compose down -v
 docker compose up -d
 ```
 
@@ -93,25 +94,211 @@ ALTITUDE_IMPORT_PARALLELISM_MAX=2
 
 | Docker volume | In the container | What it holds |
 |---|---|---|
-| `altitude-app_data` | `/data` | The Data directory: the database, every Library's files, and the uploads not yet imported. **A backup must cover it.** |
+| `altitude-app_data` | `/data` | The Data directory: the database, every Library's files, and the uploads not yet imported. **A backup must cover it.** Under [PostgreSQL](#postgresql), the database is in a volume of its own. |
 | `altitude-app_models` | `/models` | The Models directory: the model files. They can be downloaded again, so they are never part of a backup. |
 
-Stop the server (`docker compose stop`) before copying the Data directory, so that the database's files are copied
-whole.
+Altitude [backs up](#back-up) both the database and the files while it runs. If you have lost a server, go straight to
+[Restore a Backup](#restore-a-backup).
 
 The Data directory holds no original of an [External folder](#external-folders), so **back those directories up on
 their own**. Restored alone, neither half makes up for the other:
 
-- From the Data directory, the Library has these photos with their small Previews, and no original to open or edit.
+- From a Backup, the Library has these photos with their small Previews, and no original to open or edit.
 - From the photos, Altitude imports them anew. Their albums, names, Locations and edits are gone.
 - A backup of the photos that is older than the Library lacks files, which then look deleted. Restore it to a new path
   and enter that path under **Edit…** in the folder's dialog: after a change of the path, Altitude asks before it
   removes anything.
 
-`docker compose down` removes the container and keeps both volumes. `docker compose down -v` deletes them, **your
+You can also copy the volumes yourself, for example with backup software that you already use, or to move everything to
+another computer as it is. Stop the server first (`docker compose stop`), so that the database is copied whole. Under
+[PostgreSQL](#postgresql), copy its volume together with the Data directory.
+
+`docker compose down` removes the container and keeps the volumes. `docker compose down -v` deletes them, **your
 Libraries included**. A plain `down` also leaves behind the unnamed volume that was the container's `/tmp`;
 `docker volume prune` removes such leftovers. While the container exists that volume holds the server's temporary
 files, which every start clears, so it does not grow from one run to the next.
+
+## Back up
+
+1. Create a folder for the Backups, best on another disk. On a Mac or Windows, make it in the Finder or Explorer, such as
+   `/Volumes/Backup/altitude` or `D:\Backups\altitude`. On Linux, also give it to user 1000, the user the container runs as
+   unless `user:` in `compose.override.yaml` names another:
+
+   ```sh
+   sudo mkdir -p /mnt/backup/altitude
+   sudo chown 1000:1000 /mnt/backup/altitude
+   ```
+
+2. Mount it in `compose.override.yaml`, with the path of your folder before `:/backups`:
+
+   ```yaml
+   services:
+     altitude:
+       volumes:
+         - /mnt/backup/altitude:/backups
+   ```
+
+3. Run `docker compose up -d`.
+4. In Altitude, as an Admin, open **Settings** > **Backup** and enter `/backups` as the directory. Choose a format and a
+   schedule, then press **Save**. The time is in the server's [time zone](#time-zone), which is UTC unless `.env` has a
+   `TZ` line.
+5. Press **Back up now** to make the first Backup at once.
+
+There are two formats, and you can restore the whole server from any Backup of either:
+
+- **Incremental** copies only what is new or has changed, so it suits a backup every night. These Backups share the folder
+  `files` beside them, so move or copy the whole directory, never one Backup alone.
+- **Archive** puts everything into one `.zip` file each time. You can carry that file away by itself.
+
+Altitude keeps the latest 7 Backups unless you change the number. If a backup fails, a warning icon shows on **Settings**,
+and the Backup page says why. Altitude does not notify you in any other way, so check that page now and then.
+
+If the backup drive was not connected when the container started, connect it and run `docker compose restart`. On a Mac, do
+not unplug the drive while Altitude runs: Docker Desktop cannot find it again, and Altitude then does not start. If you need
+to unplug it, run Altitude [without Docker](README-NATIVE.md#back-up). Docker Desktop on Windows has not been tried
+with such a drive.
+
+**What a Backup does not hold:**
+
+- The originals of External folders. Back them up [on their own](#your-data-and-what-to-back-up).
+- `.env`, `compose.override.yaml`, and a config file if you use one. Keep copies of them with the Backups, and a note of
+  the version you run, which `git rev-parse HEAD` prints.
+- The model files, which are downloaded again, and uploads that are not yet imported.
+
+**Whoever can read the Backups can read everything**: every photo, the password hashes of all accounts, and the key that
+signs links. Backups are not encrypted, so keep them where only you can read them.
+
+## Restore a Backup
+
+A Backup can be restored only into an empty server, one that has never been started.
+
+### On a new computer
+
+Do not run `docker compose up` before step 7. If you already have, run `docker compose down` now, and do steps 2 and 3 of
+[On the same computer](#on-the-same-computer) after step 4. That deletes nothing.
+
+1. Get Altitude:
+
+   ```sh
+   git clone https://github.com/papito/altitude.git
+   cd altitude
+   ```
+
+2. If you noted the version of the old server, switch to it, as a newer one is not promised to open an older database.
+   Replace `<version>` with what you noted. Before a later update, run `git checkout trunk` to leave this version.
+
+   ```sh
+   git checkout <version>
+   ```
+
+3. Build the image:
+
+   ```sh
+   docker compose build
+   ```
+
+4. Put your copies of `.env` and `compose.override.yaml` beside `compose.yaml`, and create the folders that the second one
+   mounts. On Linux, those that Altitude writes to must belong to user 1000, or to the user that `user:` names in that file.
+   If you have no copies, mount the folder of the Backups as step 2 of [Back up](#back-up) shows. If the old server used
+   PostgreSQL, `.env` also needs the [three lines](#postgresql) for it; the password can be a new one. If you also restore
+   the photos of an External folder from a copy, give them [a new path](#your-data-and-what-to-back-up).
+5. Look in the folder of the Backups for the latest one, which is the last by name (`ls /mnt/backup/altitude` on Linux).
+   The name of an Archive backup ends in `.zip`. Skip a name that ends in `.partial`.
+6. Restore it, with its name after `/backups/`:
+
+   ```sh
+   docker compose run --rm altitude --restore /backups/altitude-20261224T030000Z
+   ```
+
+   Wait for `The Server restore is complete`. If you see `The Server restore failed` instead, that line says why and what
+   to do. If the restore is interrupted, run the same command again before you start Altitude.
+7. Start Altitude, and sign in with your old username and password. The first start downloads the model files again.
+
+   ```sh
+   docker compose up -d
+   ```
+
+Then read [After a restore](#after-a-restore).
+
+### On the same computer
+
+These steps go back to a Backup and keep the Libraries you have now, in case you need them again.
+
+1. Stop Altitude:
+
+   ```sh
+   docker compose down
+   ```
+
+2. Give it new, empty volumes: add this line to `.env`, and leave it there. The name can be any that you have not used yet,
+   of lowercase letters, digits and hyphens. The names of the volumes start with it from then on, and the model files are
+   downloaded again.
+
+   ```sh
+   COMPOSE_PROJECT_NAME=altitude-2
+   ```
+
+3. If your Data directory is [a folder of the host](#a-folder-of-the-host-as-the-data-directory), rename it to a
+   name not in use, and create an empty one in its place. Do the same with a folder that you mount as `/data/db`. On Linux,
+   the new ones must belong to user 1000, or to the user that `user:` names in `compose.override.yaml`:
+
+   ```sh
+   sudo mv /srv/altitude/data /srv/altitude/data-old
+   sudo mkdir /srv/altitude/data
+   sudo chown 1000:1000 /srv/altitude/data
+   ```
+
+4. If you are going back because of an update, switch to the version you had before it and build that, as steps 2 and 3
+   above show. In the next step, take the Backup that you made before the update, not a later one.
+5. Restore the Backup and start Altitude, as steps 5 to 7 above show.
+
+To return to what you had:
+
+1. Run `docker compose down`, and undo your change to `.env`.
+2. If you renamed a folder, rename the restored one too, then give the old one its name back:
+
+   ```sh
+   sudo mv /srv/altitude/data /srv/altitude/data-restored &&
+     sudo mv /srv/altitude/data-old /srv/altitude/data
+   ```
+
+3. If you switched to another version, run `git checkout trunk`, then `docker compose build`.
+4. Run `docker compose up -d`.
+
+Remove the old volumes only once the restored server has everything you need. **This deletes the old Libraries for good**:
+
+```sh
+docker compose -p altitude-app down -v
+```
+
+`altitude-app` is the name before the first restore. After a later one, use the name that `.env` had before. A folder that
+you renamed is not deleted.
+
+### After a restore
+
+- Everyone has to sign in again.
+- Watch folders are paused, so that they do not import or delete files meant for the old server. Resume each one on the
+  Import page.
+- Backups are off until an Admin saves the Backup page. The old directory is refused as long as the file
+  `altitude-backups.json` in it names the old server. If you will not use that server again, delete the file and save the
+  page. Otherwise choose another directory, which can be a new folder inside the old one, such as `/backups/second`.
+
+### If a Backup is damaged
+
+The restore checks every file. If some are damaged, it stops, says how many, and names other Backups to try. To restore
+everything else from this one, add `--skip-damaged` to the end of the same command. It lists what it left out in a file
+that you can read with:
+
+```sh
+docker compose run --rm --entrypoint cat altitude /data/server-restore-left-out.txt
+```
+
+If you still have one of those photos, copy the unchanged file to the path that the list gives, **before you start
+Altitude**. The photo then keeps its albums, people and edits:
+
+```sh
+docker compose run --rm -v /home/me/photos:/photos --entrypoint cp altitude /photos/IMG_0001.jpg /data/<path in the list>
+```
 
 ## A folder of the host as the Data directory
 
@@ -137,9 +324,9 @@ volumes:
 
 The second line keeps the SQLite database in a Docker volume of its own, `altitude-app_db`. SQLite needs a local
 disk, and a network share is none, nor is any folder of the host under Docker Desktop: the database can be corrupted
-there, and a start that recognizes such a folder under its database logs a warning. A backup then covers the folder
-and the `altitude-app_db` volume. [PostgreSQL](#postgresql) is the other way to keep the database off such a folder, and
-needs no `db` line.
+there, and a start that recognizes such a folder under its database logs a warning. If you copy the data yourself instead
+of using [Backups](#back-up), copy both the folder and the `altitude-app_db` volume. [PostgreSQL](#postgresql) is the other
+way to keep the database off such a folder, and needs no `db` line.
 
 The folder starts empty: what the `altitude-app_data` volume held stays in that volume.
 
@@ -313,7 +500,7 @@ ALTITUDE_DB_POSTGRES_PASSWORD=choose-a-password
 
 The first starts a PostgreSQL container beside Altitude, with a volume of its own, `altitude-app_postgres`, and the
 second points Altitude at it. Decide before Setup: the two databases share no data, so switching starts with an empty
-one. A backup then covers the `altitude-app_postgres` volume together with the Data directory.
+one. A [Backup](#back-up) holds the database either way, and can be restored only to the same one of the two.
 
 The password is set when the PostgreSQL volume is first filled. Changing the line afterwards changes what Altitude
 sends, not what PostgreSQL expects.

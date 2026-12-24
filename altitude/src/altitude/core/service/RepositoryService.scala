@@ -99,6 +99,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
       app.service.stats.createStat(Stats.RECYCLED_ASSETS)
       app.service.stats.createStat(Stats.RECYCLED_BYTES)
+      app.service.fileStore.addLibrary()
       logger.debug(s"Created repository [$repo]")
 
       grantNewLibrary(repo, creatorId)

@@ -1354,23 +1354,27 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe true
   }
 
-  test("Deletion rechecks whether External folders were added, redirected or removed") {
+  test("Deletion rechecks where the External folders and the Backups are") {
 
     /**
      * Setup:
      *
-     * A Watch folder that deletes imported files, on a directory with four images, "1.png" to "4.png", and an External folder
-     * "Archive" that shows the last. Once "1.png" is deleted, and "Archive" listed for it, another External folder is added that
-     * shows "2.png". Once that image is settled, the new one is edited to a directory that shows "3.png". Once that is, "Archive"
-     * is gone.
+     * A Watch folder that deletes imported files, on a directory with four images, "1.png" to "4.png", and one in the
+     * subdirectory "backups", and an External folder "Archive" that shows "4.png". Once "1.png" is deleted, and "Archive" listed
+     * for it, another External folder is added that shows "2.png". Once that image is settled, the new one is edited to a
+     * directory that shows "3.png". Once that is, "Archive" is gone. Before the last image is settled, the path that the Backups
+     * go to leads to its subdirectory.
      *
      * Assertions:
      *
      * "2.png" and "3.png" stay, each shown by the time it was to be deleted, and "4.png", which none shows any more, is deleted.
+     * The image in the directory of the Backups stays.
      */
     val dir = directory("watched")
     val List(first, second, third, fourth) = (1 to 4).toList.map(n => image(dir, s"$n.png", size = 40 + 4 * n)): @unchecked
+    val amongBackups = image(dir, "backups/5.png", size = 60)
     val List(shown, added, edited) = List("shown", "added", "edited").map(directory(_)): @unchecked
+    backUpTo(directory("backups"))
     for ((file, dir) <- List(fourth -> shown, second -> added, third -> edited)) mirrored(file, dir, file.getFileName.toString)
     val (archive, _) = elsewhere(shown)
     val watchFolder = watch(dir, deletesImported = true)
@@ -1389,12 +1393,19 @@ import altitude.core.util.Sha256
           update("UPDATE folder SET external_folder_id = NULL WHERE external_folder_id = ?", archive.persistedId)
           update("DELETE FROM external_folder WHERE id = ?", archive.persistedId)
         }: Unit
+      case 4 =>
+        testApp.txManager.withTransaction(update("UPDATE backup SET destination = ?", amongBackups.getParent.toString)): Unit
     }
 
-    kept(second, third)
+    kept(second, third, amongBackups)
     deleted(first, fourth)
     memory(watchFolder).map((relPath, remembered) => relPath -> remembered._1) shouldBe
-      Map("1.png" -> State.Handled, "2.png" -> State.Final, "3.png" -> State.Final, "4.png" -> State.Handled)
+      Map(
+        "1.png" -> State.Handled,
+        "2.png" -> State.Final,
+        "3.png" -> State.Final,
+        "4.png" -> State.Handled,
+        "backups/5.png" -> State.Handled)
   }
 
   test("An unresponsive External folder delays deletion while imports continue") {

@@ -8,6 +8,7 @@
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.routes.decorators.mayCreateLibraries
+@import altitude.core.service.backup.BackupService.Attention
 
 @* `current` is the entry of the page shown (a `Const.NavEntry` key); `reload` is a nav reload's, which renders the Library
    menu's host empty. *@
@@ -19,13 +20,22 @@
 @* An entry shows only where the account may open what it leads to in this Library: Triage and Trash for a member (a
    Guest sees Browse alone), Import for the holder of Import, Users for the holder of Create Users or Create Guests in any
    Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries flag. Settings is every
-   account's, as User Preferences is; its menu lists Defaults and Library overrides for an Admin alone. *@
+   account's, as User Preferences is; its menu lists the other settings pages for an Admin alone. *@
 @isAdmin = @{ RequestContext.getAccount.accountType == AccountType.Admin }
 
 @* An entry's label is a `.label` of its own, apart from its count, so a narrow window can hide it and keep the count
    (core.css); the entry's title names it on hover then. *@
 
 @libraryMenuHostId = @{ "libraryMenuHost" }
+
+@* The build of the menu shows it on the Settings entry too (js/common/context-menu-markup.js) *@
+@backupMark = {@for(attention <- App.altitude.service.backup.status.attention) {@attentionIcon(attention, attention match {
+    case Attention.Stalled => "Backup stalled"
+    case Attention.Restored => "Backup settings need to be saved"
+    case Attention.Failed => "The last backup failed"
+    case Attention.MissedOriginals => "Last backup found missing originals"
+})}}
+@attentionIcon(attention: Attention, reason: String) = {<i class="fas fa-exclamation-triangle attention" role="img" aria-label="@reason" title="@reason" data-app-attention="@attention"></i>}
 
 <div class="brand">
     <a href="@Urls.Page.home()"><i class="fas fa-chevron-up"></i><span>Altitude</span></a>
@@ -90,6 +100,7 @@
         @if(isAdmin) {
         <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>Defaults</a>
         <a href="@Urls.Page.libraryOverrides()"@checkedAttr(Const.NavEntry.LIBRARY_OVERRIDES)>Library overrides</a>
+        <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>Backup @backupMark</a>
         }
         <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>User Preferences</a>
     </div>

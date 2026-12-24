@@ -33,6 +33,9 @@ object Api:
     val MAX_IMPORT_NAME_LENGTH = 255
     val MAX_WATCH_FOLDER_NAME_LENGTH = 80
 
+    // A year of daily ones. The file lists of all that are kept are read after each backup
+    val MAX_BACKUPS_KEPT = 365
+
   object Field:
     val USER_ID = "userId"
     val ASSET_ID = "assetId"

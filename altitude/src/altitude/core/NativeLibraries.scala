@@ -177,7 +177,7 @@ object NativeLibraries:
     }
 
   /** The jar the application is in; None when it is loaded from a folder */
-  private def ownJar: Option[Path] = Environment.codeLocation.filter(Files.isRegularFile(_))
+  def ownJar: Option[Path] = Environment.codeLocation.filter(Files.isRegularFile(_))
 
   /** The jar opened, with its build and platform, when its manifest names both; else None, with the jar closed */
   private def platformJarOf(jar: Path): Option[(JarFile, String, String)] =

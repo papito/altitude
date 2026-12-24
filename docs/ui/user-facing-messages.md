@@ -1869,13 +1869,13 @@ all results (in new tab)" in Triage.
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}" or "Purging assets" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets" or "Backing up the server" |
 | Upload with no name | "Importing files" |
-| Progress in the footer | "{n}%" with a total, "{n} found" for a scan or "{n} processed" for another task without a total |
+| Progress in the footer | "{n}%" with a total, "{n} found" for a scan, "Copying the database" for a backup or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |
 | Stalled task in the footer | "No recent updates" |
-| Stalled task in the panel | "No recent updates · {n} of {total}", "No recent updates · {n} found" or "No recent updates · {n} processed" |
-| Failed task in the panel | "Failed · {n} of {total}", "Failed · {n} found" or "Failed · {n} processed" |
+| Stalled task in the panel | "No recent updates · {n} of {total}", "No recent updates · {n} found", "No recent updates · Copying the database" or "No recent updates · {n} processed" |
+| Failed task in the panel | "Failed · {n} of {total}", "Failed · {n} found", "Failed" for a backup without a total or "Failed · {n} processed" |
 | Other tasks in the footer | "+{n} more" |
 | Failed tasks in the footer, beside a task under way | An error icon and "{n}", with the tooltip "1 task failed" or "{n} tasks failed" |
 | Outcome in the footer | "All done", "Scanned {name}", "1 task failed" or "{n} tasks failed" |
@@ -2130,8 +2130,8 @@ Admin, "No Watch folders. An Admin can add one." to others.
 - " · deletes imported files" where it does, and " · keeps files that an External folder may still need" while
   it keeps them.
 - The status: "Watching", "Paused" or "Unavailable", then why, as written here: lower case, with no full stop.
-  - Paused: its owner was deactivated · its owner is no longer an Admin · destination folder is in the Trash · nothing,
-    where an Admin paused it
+  - Paused: its owner was deactivated · its owner is no longer an Admin · the server was restored from a Backup ·
+    destination folder is in the Trash · nothing, where an Admin paused it
   - Unavailable: the path does not exist · the path is not a directory · the path is not readable · this path overlaps
     a directory used by Altitude · this path contains a directory used by Altitude ({path}) · the path is
     not writable, so imported files cannot be deleted · the path overlaps another Watch folder · the path overlaps an
@@ -2219,6 +2219,115 @@ The same on Defaults and on Library overrides, except where an entry names its p
   - On Library overrides, under Match count, where the system-wide Vector index search width is under four times it:
     Vector index search width is {width} for every Library. Use {max} or lower. `{max}` is the width divided by 4,
     rounded down.
+
+### Backup
+
+An Admin's page, opened from the nav's Settings menu.
+
+**The mark** on the nav's Settings entry and on the menu's Backup, a warning icon, says why on hover and to a screen reader:
+
+- Backup stalled *(it has read and written nothing for an hour)*
+- Backup settings need to be saved *(after a Server restore)*
+- The last backup failed
+- Last backup found missing originals
+
+**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
+
+**Status**, before the page is saved for the first time, a notice:
+
+> Choose a backup destination below and select Save.
+
+After a Server restore, until the page is saved, a warning notice:
+
+> Save these settings to allow backups. If the original server is still in use, choose a different directory first.
+
+Else:
+
+| Where | Text |
+|---|---|
+| In progress, while a backup runs | "Copying the database", then "{x} of {y} files" |
+| In progress, a warning notice once it has read and written nothing for an hour | "This backup has made no progress for an hour. Check that its drive is connected. No other backup can start until this one ends or the server restarts." |
+| Last backup | "None yet" · "{date and time} Succeeded" · "{date and time} Failed", then the reason (below) |
+| Last backup, a success that missed originals | "{n} original files were missing or damaged. See the server log for details." For one, use "1 original file was missing …" |
+| Next backup | "{date and time}" · "Within a minute" · "Not scheduled" |
+
+**Why Back up now starts no backup**, in the snackbar, a warning:
+
+- A backup is already under way.
+- Choose and save a backup destination first.
+- This server was restored from a Backup. Save this page before you start a backup.
+- The server is stopping. No backup can start.
+
+**The form:**
+
+- Under Directory: "Use the full path to an existing directory, ideally on a separate disk. In Docker, use the container path."
+- A warning notice there: "Backups contain media, account password hashes, and the link-signing key. Limit who can read this directory."
+- Under it: "Back up your config file and External folder originals separately."
+- Incremental: "Shares unchanged files to save time and space."
+- Archive: "Creates a single, self-contained archive."
+- Under Backups to keep: "Keep this many recent Backups, plus one older Backup if it’s missing fewer originals."
+- Under Time: "Server time ({time zone})"
+
+**Errors**, after Save:
+
+- Directory: the **Path errors**, and
+  - Choose a directory the server can write to
+  - Backup directory access timed out. Check the drive and try again.
+  - Another Altitude server owns {path}. Choose a different directory. If that server has been retired, you can delete
+    altitude-backups.json and save again.
+  - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
+    and save the Backup page again.
+  - altitude-backups.json could not be written to {path}{: reason}.
+- Format, Automatic backups and Day: Choose one of the options
+- Backups to keep: Must be a whole number · Must be at least 1 · Must be at most 365
+- Time: Enter a time, such as 03:00
+
+**The Backups:**
+
+- While they are read: "Reading the directory…"
+- None: "No Backups found."
+- A warning notice: "The backup destination shares a disk with the Data directory. Choose a separate disk."
+- Over the list: "Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount
+  the directory at the command’s container path in Docker."
+- After a Backup’s size: "1 missing original" or "{n} missing originals". Open the commands with "Restore commands". In place
+  of the size and the commands, "Damaged or unreadable".
+- In place of the list, an error notice: "Couldn’t list Backups. Check the drive and reload the page." or the Directory error
+  of a drive that did not respond.
+
+**Why the last backup failed:**
+
+- altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
+  Backup page again.
+- The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
+- The Data directory is missing its repositories folder. Check the Data disk.
+- No intact original files were found in the Data directory. Check the Data disk.
+- A folder in the Data directory could not be read. See the server's log for its path.
+- The database could not be copied.
+- Couldn’t access temporary backup files in the Data directory{: reason}.
+- The backup could not be written to {path}{: reason}.
+- Available space in {path} is {available}. The backup needs {required} of free space, including a {reserve} reserve.
+  (`{path}` is "the Data directory" when that disk is too full.)
+- The server stopped before the backup was complete.
+- The backup failed for an unexpected reason. See the server's log.
+
+`{: reason}` is ": access is denied", ": a file or folder is gone, or its drive is no longer connected" or what the system says,
+and is left out where it says nothing.
+
+#### Server restore command
+
+- Invalid arguments ({args}). Start with no arguments, or use `--restore <path> [--skip-damaged]` on an empty server.
+  `--skip-damaged` skips and lists damaged files.
+- When the Data directory already contains files, the error adds "If these files are from an interrupted restore, move the
+  folder out of the Data directory and retry."
+- Choose one Backup from {path}. Options include {list}.
+- This Backup requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {engine} and retry.
+- When the restore can skip damaged files, the error adds "Rerun with `--skip-damaged` to restore the remaining files and list
+  what was skipped."
+- {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
+  For one, use "1 original was missing …".
+- In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
+  Data directory to retain their albums, edits and people." · "Altitude rebuilds edited images on startup. Missing Previews
+  and face images stay missing."
 
 ### User Preferences
 

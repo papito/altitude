@@ -6,6 +6,7 @@ import io.undertow.Undertow
 import io.undertow.UndertowOptions
 import io.undertow.server.handlers.GracefulShutdownHandler
 import java.net.InetSocketAddress
+import java.nio.file.Path
 import java.time.ZoneId
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacv.FFmpegFrameGrabber
@@ -39,6 +40,7 @@ import altitude.core.routes.web.UsersController
 import altitude.core.routes.web.partial.AccountInfoController
 import altitude.core.routes.web.partial.AlbumActionController
 import altitude.core.routes.web.partial.AssetActionController
+import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.BatchController
 import altitude.core.routes.web.partial.CurationActionController
 import altitude.core.routes.web.partial.ExternalFolderController
@@ -59,6 +61,7 @@ import altitude.core.routes.web.partial.TriageController
 import altitude.core.routes.web.partial.UserActionController
 import altitude.core.routes.web.partial.ViewSettingsActionController
 import altitude.core.routes.web.partial.WatchFolderController
+import altitude.core.service.backup.ServerRestore
 import altitude.core.service.scan.TreeWatch
 
 object App extends cask.Main:
@@ -81,13 +84,17 @@ object App extends cask.Main:
   /** The HTTP server, once [[main]] has built it: the stop's last task stops it after the cleanup */
   @volatile private var server: Option[Undertow] = None
 
-  private def start(): Altitude =
+  /** What comes before all else, of a start and of a Server restore alike */
+  private def prepare(): Unit =
     // First of all, before anything can spool to it: what an earlier run left in a temp folder that is the server's own
     TempFolder.prepare()
 
     LogSettings.requireValid(sys.props.toMap, sys.env)
 
     NativeLibraries.prepare()
+
+  private def start(): Altitude =
+    prepare()
 
     // Load OpenCV through Bytedeco because the standard org.opencv loader does not link this native build.
     // https://stackoverflow.com/a/58064096/53687
@@ -107,6 +114,7 @@ object App extends cask.Main:
 
     instance.setIsInitializedState()
 
+    instance.service.backup.startup()
     instance.service.imports.startup()
     instance.service.library.pruneDanglingAssets()
     // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps
@@ -142,11 +150,39 @@ object App extends cask.Main:
       req: cask.Request): cask.Response.Raw =
     cask.main.Main.defaultHandleError(routes, metadata, e, debugMode, req)(using CaskLog.Silent)
 
+  override def main(args: Array[String]): Unit =
+    val (skipDamaged, others) = args.toList.partition(_ == ServerRestore.SKIP_DAMAGED)
+    (others, skipDamaged) match
+      case (Nil, Nil) => serveOrExit()
+      case (List(ServerRestore.RESTORE, path), Nil | List(_)) if path.nonEmpty => restore(path, skipDamaged.nonEmpty)
+      case _ =>
+        logger.error(
+          s"Invalid arguments (${args.mkString(" ")}). Start with no arguments, or use " +
+            s"${ServerRestore.RESTORE} <path> [${ServerRestore.SKIP_DAMAGED}] on an empty server. " +
+            s"${ServerRestore.SKIP_DAMAGED} skips and lists damaged files.")
+        System.exit(1)
+
+  /** Restores the Backup at `path`, a relative one taken from the working directory, and ends the process */
+  private def restore(path: String, skipDamaged: Boolean): Unit =
+    try
+      if path.startsWith("~") then
+        throw BackupException(s"The path $path starts with ~, which the shell does not expand inside quotes. Give the full path.")
+      prepare()
+      ServerRestore(Altitude.loadConfig(), Path.of(path), skipDamaged).run()
+    catch
+      case failure: Throwable =>
+        val message = s"The Server restore failed: ${reasonOf(failure)}"
+        failure match
+          case BackupException(_, None) => logger.error(message)
+          case _ => logger.error(message, failure)
+        System.exit(1)
+    System.exit(0)
+
   /**
    * Exit on startup failure because the actor system's non-daemon threads could otherwise keep the process alive without an HTTP
    * server.
    */
-  override def main(args: Array[String]): Unit =
+  private def serveOrExit(): Unit =
     try serve()
     catch
       // A start that fails because the stop is cleaning its instance up is no failed start: the process is ending already
@@ -197,6 +233,7 @@ object App extends cask.Main:
       // The port bound, which differs from `port` when that is 0
       val boundPort = undertow.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort
       logStart(boundPort)
+      altitude.service.backup.startSchedule()
 
   /** Stops the HTTP server, if [[main]] has built one, and cask's execution context; whether there was a server to stop */
   private def stopServer(): Boolean =
@@ -260,6 +297,7 @@ object App extends cask.Main:
     // partials
     new SetupFormController,
     new SettingsFormController,
+    new BackupController,
     new NavController,
     new LibraryActionController,
     new UserActionController,

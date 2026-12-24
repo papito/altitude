@@ -161,7 +161,8 @@ parameter. The classes named `External…`, the watch (`DirectoryWatch`, `ScanPa
 A Watch folder may overlap no other Watch folder and no External folder, of any Library, whether or not it deletes. An
 External folder may overlap no Watch folder of any Library and no other External folder of its own, while two Libraries may
 show one directory. A new kind of scanned directory joins the list of each (`WatchFolderService.inUse`,
-`ExternalFolderService.directoriesInUse`).
+`ExternalFolderService.directoriesInUse`). The Backups' destination may overlap none of them, and is one of the app's own
+directories to all of them (**What an Admin enters**, [backup.md](backup.md)).
 
 ### Two paths to one directory
 
@@ -183,6 +184,16 @@ makes an unrelated Watch folder unavailable.
 a delete. The walk is the one that finds a store *inside* the watched directory under a second path. It then stops, and
 nothing that it found is remembered or read. A store on a share that is mounted twice under two identities is not told
 (READINESS.md).
+
+**The Backups' destination** is one of them (`BackupService.destination`), but may be on a drive that hangs or is away:
+
+- `OwnDirectories` never reads it. `OwnDirectories.of` takes its `Place` from `RealPaths`, which waits for a limited time, and
+  an add, an edit and a Restore ask for it before their transaction (`askAhead`).
+- While it is away or does not answer, only its path is compared, and **files of Watch folders are still deleted**. Keeping
+  them all would stop every deletion whenever the backup drive is unplugged. A second path to a drive that hangs hangs as
+  well, so nothing on it is deleted. But a backup drive that is mounted at another place, inside a Watch folder, is not
+  recognized (READINESS.md).
+- The check of a destination leaves out the present one (`withoutDestination`), so that it can be saved again.
 
 ### A directory that hangs
 
@@ -222,6 +233,8 @@ The owner owns the assets that the scans import, so a directory whose owner is n
   which stay so with no reason, and a delete passes them to the Admin who
   deletes it (**Account management**, `docs/requests-and-access.md`). `UserService` names each kind there
   (`pauseScannedFor`, `delete`), so a new kind joins both.
+- A Server restore pauses the Watch folders of every Library that are not paused already, with a reason of its own
+  (**What differs on the restored server**, [backup.md](backup.md)). A resume by an Admin ends it as any other pause.
 - A resume takes over from such an owner, decided on the row as locked: an edit that was committed meanwhile made its
   editor the owner, and that stands.
 

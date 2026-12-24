@@ -155,7 +155,7 @@ class FaceRecognitionService(val app: Altitude):
 
   /**
    * Has the asset's Faces be those detected in its file as that is now, in place of the ones it has, in one transaction, and
-   * answers the former, whose files are to go once it has committed (`PersonService.purgeFaceFiles`).
+   * answers the former, whose files are to go once it has committed (`PersonService.purgeLostFaceFiles`).
    *
    * The detected faces are matched while the former are there to be matched with, so a person who is in the picture still has the
    * new Face, whether or not they have any on another asset, and with a name, or a Face given to them by hand, as the nearest one
