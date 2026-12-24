@@ -107,11 +107,11 @@ import altitude.core.util.Util
      * files remain, and the Person the cut-off import started is gone. The stats, which count an asset only once its import
      * completes, are unchanged.
      */
-    val complete = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/meme-ben2.png"))
+    val complete = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
     val (coverFace, person) = testApp.service.person.getAssetFacesWithPeople(complete.persistedId).head
     val statsBefore = storedStats
 
-    val cutOff = List(danglingImport("people/meme-ben3.png"), danglingImport("people/bullock.jpg"))
+    val cutOff = List(danglingImport("people/keanu2.jpg"), danglingImport("people/woman-on-grass.jpg"))
     val cutOffFaces = cutOff.flatMap(asset => testApp.service.person.getAssetFacesWithPeople(asset.persistedId))
     testApp.service.person.getPersonById(person.persistedId).numOfFaces shouldBe 2
     val startedPerson = cutOffFaces.map(_._2).find(_.persistedId != person.persistedId).get
@@ -193,7 +193,7 @@ import altitude.core.util.Util
      */
     val shared = testApp.service.person.addPerson(Person())
     testContext.addTestFace(shared, testContext.insertAsset(), TestContext.unitVector(9))
-    val cutOff = danglingImport("people/bullock.jpg")
+    val cutOff = danglingImport("people/woman-on-grass.jpg")
     val assetId = cutOff.persistedId
     val people = List(testApp.service.person.getPersonById(shared.persistedId), testApp.service.person.addPerson(Person()))
     val faces =

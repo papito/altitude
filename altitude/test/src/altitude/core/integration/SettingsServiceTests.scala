@@ -1273,14 +1273,14 @@ import altitude.core.models.SettingType
     /**
      * Setup:
      *
-     * The `people/meme-ben.jpg` portrait, in which detection finds one face at the seeded confidence threshold.
+     * The `people/woman-at-desk.jpg` portrait, in which detection finds one face at the seeded confidence threshold.
      *
      * Assertions:
      *
      * With the threshold saved as 0.999 detection finds no face, and with the seed restored it finds the face again: the
      * threshold is read per detection, not at startup.
      */
-    val bytes = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg").bytes
+    val bytes = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg").bytes
     testApp.service.faceDetection.extractFaces(bytes) should have size 1
 
     withSetting(Settings.FACE_YUNET_CONFIDENCE_THRESHOLD, "0.999") {
