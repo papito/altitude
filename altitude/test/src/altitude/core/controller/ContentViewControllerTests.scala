@@ -175,7 +175,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A logged-in user's repository with people/meme-ben.jpg imported, in which the import detects a face.
+     * A logged-in user's repository with people/woman-at-desk.jpg imported, in which the import detects a face.
      *
      * Assertions:
      *
@@ -190,7 +190,8 @@ import altitude.core.routes.decorators
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
 
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/meme-ben.jpg"))
+    val importedAsset: Asset =
+      testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 
     login()
@@ -223,7 +224,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A logged-in user's repository with people/meme-ben.jpg imported under a file name with non-ASCII characters, spaces, a
+     * A logged-in user's repository with people/woman-at-desk.jpg imported under a file name with non-ASCII characters, spaces, a
      * double quote and a backslash, in which the import detects a face.
      *
      * Assertions:
@@ -234,7 +235,7 @@ import altitude.core.routes.decorators
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
 
-    val fixture = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
+    val fixture = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
     val importAsset = ImportAsset("""Crème brûlée "ben"\1.jpg""", fixture.path, UserMetadata())
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
@@ -269,7 +270,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A user's repository with people/meme-ben.jpg imported, in which the import detects a face. Each item is requested by a
+     * A user's repository with people/woman-at-desk.jpg imported, in which the import detects a face. Each item is requested by a
      * signed URL without a cookie, and by its plain URL with the cookie.
      *
      * Assertions:
@@ -280,7 +281,8 @@ import altitude.core.routes.decorators
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
 
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/meme-ben.jpg"))
+    val importedAsset: Asset =
+      testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg"))
     val face: Face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
 
     login()
@@ -717,7 +719,7 @@ import altitude.core.routes.decorators
     val photoFile =
       java.nio.file.Files.copy(IntegrationTestUtil.getImportAsset("images/1.jpg").path, dir.resolve("2026/beach.jpg"))
     val clipFile = java.nio.file.Files
-      .move(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", seconds = 1))), dir.resolve("clip.mp4"))
+      .move(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", seconds = 1))), dir.resolve("clip.mp4"))
 
     try {
       val List(photo, clip) =
@@ -1586,7 +1588,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A logged-in user's repository with people/meme-ben.jpg imported, in which the import detects a face.
+     * A logged-in user's repository with people/woman-at-desk.jpg imported, in which the import detects a face.
      *
      * Assertions:
      *
@@ -1595,7 +1597,7 @@ import altitude.core.routes.decorators
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
 
-    val importAsset = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
+    val importAsset = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
 
     val faces = testApp.service.person.getAssetFaces(importedAsset.persistedId)

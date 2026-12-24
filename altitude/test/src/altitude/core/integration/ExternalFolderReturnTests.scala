@@ -55,7 +55,7 @@ import altitude.core.util.Sha256
   private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
 
   /** A Video of the person in the image for so many seconds, with the comment in its metadata if any */
-  private def clip(comment: Option[String] = None, seconds: Double = 1, image: String = "affleck.jpg"): Array[Byte] =
+  private def clip(comment: Option[String] = None, seconds: Double = 1, image: String = "woman-in-park.jpg"): Array[Byte] =
     Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person(image, seconds)), metadata = comment.map("comment" -> _).toMap))
 
   private def named(archive: ExternalFolder): String = s"External folder [${archive.persistedId}] \"${nameOf(archive)}\""
@@ -477,14 +477,14 @@ import altitude.core.util.Sha256
      * as a rewritten Video is: its Face is a new one, of the same person, who has only that one.
      */
     // Each shows a different person, who has only that Face
-    val ways = List(("by its content", "affleck.jpg", false), ("by its name and picture", "damon.jpg", true))
+    val ways = List(("by its content", "woman-in-park.jpg", false), ("by its name and picture", "smiling-man.jpg", true))
     for ((way, image, isByPicture) <- ways) withClue(s"$way: ") {
       // Long enough for a Face to be detected in it
       val video = clip(Some(s"before, $way"), seconds = 2, image)
       val (dir, archive) = indexed(Map("clip.mp4" -> video))
       val id = assetAt(archive, "clip.mp4").persistedId
       val face = faceOf(id)
-      val person = people.updateName(people.getById(face.personId.get), s"Ben, $way")
+      val person = people.updateName(people.getById(face.personId.get), s"Carol, $way")
       def coverAndCount(person: Person) = {
         val stored = people.getById(person.persistedId)
         (stored.coverFaceId, stored.numOfFaces)

@@ -73,11 +73,11 @@ import altitude.core.util.ImageMeasurement
     ImageMeasurement.measure(image, boxes.map(faceAt)).faces.map(_.sharpness)
 
   /**
-   * Runs `f` over `people/affleck.jpg` blurred everywhere but a sharp rectangle in the middle, with that rectangle, a box over a
-   * blurred corner, and a 30 x 30 box in the sharp rectangle, under the least face area that counts
+   * Runs `f` over `people/woman-in-park.jpg` blurred everywhere but a sharp rectangle in the middle, with that rectangle, a box
+   * over a blurred corner, and a 30 x 30 box in the sharp rectangle, under the least face area that counts
    */
   private def withPartlySharpPhoto[A](f: (Mat, Rect, Rect, Rect) => A): A =
-    val image = fixture("people/affleck.jpg")
+    val image = fixture("people/woman-in-park.jpg")
     val composite = blurred(image, 3.0)
     val sharpRect = new Rect(image.cols() / 4, image.rows() / 4, image.cols() / 2, image.rows() / 2)
     val sharpSource = image.submat(sharpRect)
@@ -114,14 +114,14 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/affleck.jpg` and copies of it blurred with a Gaussian of sigma 1 and sigma 2, measured with no face boxes.
+     * `people/woman-in-park.jpg` and copies of it blurred with a Gaussian of sigma 1 and sigma 2, measured with no face boxes.
      *
      * Assertions:
      *
      * The sharpness and the score fall with each step of blur, the exposure metrics stay nearly the same, and every score is in
      * [0, 100].
      */
-    val sharp = fixture("people/affleck.jpg")
+    val sharp = fixture("people/woman-in-park.jpg")
     val soft = blurred(sharp, 1.0)
     val softer = blurred(sharp, 2.0)
     val (sharpQuality, softQuality, softerQuality) = (quality(sharp), quality(soft), quality(softer))
@@ -198,15 +198,15 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/damon.jpg` as decoded (BGR), converted to one gray channel (as `IMREAD_ANYCOLOR` decodes a grayscale file) and to
-     * BGRA, and a two-channel image.
+     * `people/smiling-man.jpg` as decoded (BGR), converted to one gray channel (as `IMREAD_ANYCOLOR` decodes a grayscale file)
+     * and to BGRA, and a two-channel image.
      *
      * Assertions:
      *
      * The three layouts give the same sharpness, luminance and hash within rounding; the two-channel image is an
      * `ImageException`.
      */
-    val bgr = fixture("people/damon.jpg")
+    val bgr = fixture("people/smiling-man.jpg")
     val gray = new Mat()
     val bgra = new Mat()
     Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGR2GRAY)
@@ -259,7 +259,7 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/damon.jpg` as decoded (BGR), converted to one gray channel and to BGRA, and enlarged twice.
+     * `people/smiling-man.jpg` as decoded (BGR), converted to one gray channel and to BGRA, and enlarged twice.
      *
      * Assertions:
      *
@@ -267,7 +267,7 @@ import altitude.core.util.ImageMeasurement
      * color channels are its luminance, which is the BGR image's within a hundredth per bin. The enlarged copy's Histogram is the
      * photo's within a hundredth per bin, both counted over the image fitted to the measurement box.
      */
-    val bgr = fixture("people/damon.jpg")
+    val bgr = fixture("people/smiling-man.jpg")
     val gray = new Mat()
     val bgra = new Mat()
     val large = new Mat()
@@ -294,13 +294,13 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/damon.jpg`, and copies with 160 added to and taken from every channel, saturating to white and to black.
+     * `people/woman-on-grass.jpg`, and copies with 160 added to and taken from every channel, saturating to white and to black.
      *
      * Assertions:
      *
      * The blown-out copy has more clipped highlights, the crushed copy more crushed shadows, and both score below the original.
      */
-    val image = fixture("people/damon.jpg")
+    val image = fixture("people/woman-on-grass.jpg")
     val blown = new Mat()
     val crushed = new Mat()
     Core.add(image, new Scalar(160, 160, 160), blown)
@@ -395,7 +395,7 @@ import altitude.core.util.ImageMeasurement
      *
      * Both measure the same, and neither throws.
      */
-    val image = fixture("people/affleck.jpg")
+    val image = fixture("people/woman-in-park.jpg")
     val inside = new Rect(image.cols() - 100, image.rows() - 100, 100, 100)
     val past = new Rect(image.cols() - 100, image.rows() - 100, 200, 200)
     faceSharpness(image, Seq(past)) shouldBe faceSharpness(image, Seq(inside))
@@ -429,15 +429,15 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/affleck.jpg`; a copy shifted three pixels each way and brightened by 12 levels, as a burst's next frame would
-     * differ; a half-size copy; and `people/damon.jpg`.
+     * `people/woman-in-park.jpg`; a copy shifted three pixels each way and brightened by 12 levels, as a burst's next frame would
+     * differ; a half-size copy; and `people/smiling-man.jpg`.
      *
      * Assertions:
      *
      * The hash is deterministic. Both copies are within the default `sequence.max_hash_distance` of the original, the other photo
      * is farther, and the distance is symmetric.
      */
-    val image = fixture("people/affleck.jpg")
+    val image = fixture("people/woman-in-park.jpg")
     val shifted = new Mat()
     val shift = Mat.eye(2, 3, CvType.CV_64F)
     shift.put(0, 2, 3.0)
@@ -446,7 +446,7 @@ import altitude.core.util.ImageMeasurement
     Core.add(shifted, new Scalar(12, 12, 12), shifted)
     val half = new Mat()
     Imgproc.resize(image, half, new Size(), 0.5, 0.5, Imgproc.INTER_AREA)
-    val other = fixture("people/damon.jpg")
+    val other = fixture("people/smiling-man.jpg")
 
     val original = hash(image)
     hash(image) shouldBe original
@@ -462,14 +462,14 @@ import altitude.core.util.ImageMeasurement
     /**
      * Setup:
      *
-     * `people/affleck.jpg` (1280 x 1786, already larger than the measurement box) and the same photo enlarged twice.
+     * `people/woman-in-park.jpg` (1400 x 932, already larger than the measurement box) and the same photo enlarged twice.
      *
      * Assertions:
      *
      * The two sharpness values are within a third of each other and the hashes within the burst distance, since both are measured
      * over the image fitted to the box.
      */
-    val image = fixture("people/affleck.jpg")
+    val image = fixture("people/woman-in-park.jpg")
     val large = new Mat()
     Imgproc.resize(image, large, new Size(), 2.0, 2.0, Imgproc.INTER_CUBIC)
 

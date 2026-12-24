@@ -47,7 +47,7 @@ object DescribeSearchTests {
   /** A Describe match threshold so low that every embedded still image clears it, whatever the description */
   private val EVERY_IMAGE = "0.000000000000001"
 
-  private val PHOTOS = List("people/affleck.jpg", "people/damon.jpg", "people/bullock.jpg")
+  private val PHOTOS = List("people/woman-in-park.jpg", "people/smiling-man.jpg", "people/woman-on-grass.jpg")
   private val CACTUS = "images/cactus.jpg"
 
   /**
@@ -893,27 +893,27 @@ object DescribeSearchTests {
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
 
     val cactus = imported(CACTUS)
-    val affleck = imported(PHOTOS(0), Some(trips))
-    val damon = imported(PHOTOS(1), Some(lisbonFolder))
-    val bullock = imported(PHOTOS(2))
+    val womanInPark = imported(PHOTOS(0), Some(trips))
+    val smilingMan = imported(PHOTOS(1), Some(lisbonFolder))
+    val womanOnGrass = imported(PHOTOS(2))
     val beachOne = placed(description, 0.5, seed = 1, folder = Some(trips), filename = Some("beach one.jpg"))
     val beachTwo = placed(description, 0.45, seed = 2, folder = Some(lisbonFolder), filename = Some("beach two.jpg"))
     val plainOne = placed(description, 0.4, seed = 3, filename = Some("plain.jpg"))
     val beachThree = placed(description, 0.35, seed = 4, filename = Some("beach three.jpg"), isTriaged = true)
     val other = placed(description, 0.3, seed = 5, filename = Some("other.jpg"), isTriaged = true)
-    val all = List(cactus, affleck, damon, bullock, beachOne, beachTwo, plainOne, beachThree, other)
+    val all = List(cactus, womanInPark, smilingMan, womanOnGrass, beachOne, beachTwo, plainOne, beachThree, other)
 
     def faces(person: Person, photos: Photo*): Unit =
       photos.zipWithIndex.foreach((photo, seed) => testContext.addTestFace(person, photo.asset, TestContext.unitVector(seed)))
-    faces(alice, affleck, damon, beachTwo, plainOne, beachThree)
-    faces(bob, damon, bullock, plainOne)
-    testApp.service.location.addAssets(lisbon.persistedId, Set(cactus, damon, beachOne, beachThree).map(_.id))
+    faces(alice, womanInPark, smilingMan, beachTwo, plainOne, beachThree)
+    faces(bob, smilingMan, womanOnGrass, plainOne)
+    testApp.service.location.addAssets(lisbon.persistedId, Set(cactus, smilingMan, beachOne, beachThree).map(_.id))
 
     val dates = Map(
       cactus -> (Some("2024-06-10"), "2025-01-05"),
-      affleck -> (Some("2024-06-15"), "2025-01-08"),
-      damon -> (Some("2024-07-01"), "2025-01-08"),
-      bullock -> (None, "2025-02-01"),
+      womanInPark -> (Some("2024-06-15"), "2025-01-08"),
+      smilingMan -> (Some("2024-07-01"), "2025-01-08"),
+      womanOnGrass -> (None, "2025-02-01"),
       beachOne -> (Some("2024-06-20"), "2025-01-08"),
       beachTwo -> (Some("2024-06-25"), "2025-01-09"),
       plainOne -> (Some("2024-08-01"), "2025-01-09"),
@@ -955,20 +955,24 @@ object DescribeSearchTests {
       }
 
       narrowedTo(Filters(text = Some("beach")), beachOne, beachTwo)
-      narrowedTo(Filters(text = Some("alice")), affleck, damon, beachTwo, plainOne)
-      narrowedTo(Filters(folderIds = trip), affleck, damon, beachOne, beachTwo)
-      narrowedTo(Filters(personIds = people(alice)), affleck, damon, beachTwo, plainOne)
-      narrowedTo(Filters(personIds = people(alice, bob)), damon, plainOne)
+      narrowedTo(Filters(text = Some("alice")), womanInPark, smilingMan, beachTwo, plainOne)
+      narrowedTo(Filters(folderIds = trip), womanInPark, smilingMan, beachOne, beachTwo)
+      narrowedTo(Filters(personIds = people(alice)), womanInPark, smilingMan, beachTwo, plainOne)
+      narrowedTo(Filters(personIds = people(alice, bob)), smilingMan, plainOne)
       val eitherOfThem = Filters(personIds = people(alice, bob), peopleMatch = PeopleMatch.Any)
-      narrowedTo(eitherOfThem, affleck, damon, bullock, beachTwo, plainOne)
-      narrowedTo(Filters(locationIds = inLisbon), cactus, damon, beachOne)
-      narrowedTo(Filters(takenRange = june), cactus, affleck, beachOne, beachTwo)
-      narrowedTo(Filters(importedRange = eighthOfJanuary), affleck, damon, beachOne)
+      narrowedTo(eitherOfThem, womanInPark, smilingMan, womanOnGrass, beachTwo, plainOne)
+      narrowedTo(Filters(locationIds = inLisbon), cactus, smilingMan, beachOne)
+      narrowedTo(Filters(takenRange = june), cactus, womanInPark, beachOne, beachTwo)
+      narrowedTo(Filters(importedRange = eighthOfJanuary), womanInPark, smilingMan, beachOne)
 
-      narrowedTo(Filters(folderIds = trip, takenRange = june), affleck, beachOne, beachTwo)
+      narrowedTo(Filters(folderIds = trip, takenRange = june), womanInPark, beachOne, beachTwo)
       narrowedTo(Filters(text = Some("beach"), personIds = people(alice)), beachTwo)
-      narrowedTo(Filters(triaged = true, locationIds = inLisbon), cactus, damon, beachOne, beachThree)
-      narrowedTo(Filters(triaged = true, personIds = people(alice), importedRange = eighthOfJanuary), affleck, damon, beachThree)
+      narrowedTo(Filters(triaged = true, locationIds = inLisbon), cactus, smilingMan, beachOne, beachThree)
+      narrowedTo(
+        Filters(triaged = true, personIds = people(alice), importedRange = eighthOfJanuary),
+        womanInPark,
+        smilingMan,
+        beachThree)
 
       val unknown = Set(java.util.UUID.randomUUID.toString)
       val nothing = List(

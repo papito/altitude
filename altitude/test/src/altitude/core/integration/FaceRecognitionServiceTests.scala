@@ -54,7 +54,7 @@ import altitude.core.service.FaceRecognitionService
      * Extraction produces all four face images. Recognizing either face returns the Person the first import started, who has two
      * Faces. The second import's face joins that Person, the one Person of the second asset.
      */
-    val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben2.png")
+    val importAsset1 = IntegrationTestUtil.getImportAsset("people/keanu1.jpg")
     testApp.service.library.addImportAsset(importAsset1)
     val (face1, faceImages) = testApp.service.faceDetection.extractFaces(importAsset1.bytes).head
     faceImages.image should not be empty
@@ -63,7 +63,7 @@ import altitude.core.service.FaceRecognitionService
     faceImages.alignedImageGs should not be empty
     val recognizedPerson: Person = testApp.service.faceRecognition.recognizeFace(face1).value
 
-    val importAsset2 = IntegrationTestUtil.getImportAsset("people/meme-ben3.png")
+    val importAsset2 = IntegrationTestUtil.getImportAsset("people/keanu2.jpg")
     val importedAsset2: Asset = testApp.service.library.addImportAsset(importAsset2)
     val (face2, _) = testApp.service.faceDetection.extractFaces(importAsset2.bytes).head
 
@@ -105,7 +105,7 @@ import altitude.core.service.FaceRecognitionService
     try {
       for ((library, onePerson) <- List(overriding -> false, other -> true)) withClue(s"one Person: $onePerson") {
         switchContextRepo(library)
-        (personOf("people/meme-ben2.png") == personOf("people/meme-ben3.png")) shouldBe onePerson
+        (personOf("people/keanu1.jpg") == personOf("people/keanu2.jpg")) shouldBe onePerson
       }
     } finally {
       switchContextRepo(overriding)
@@ -628,7 +628,7 @@ import altitude.core.service.FaceRecognitionService
      * The face has no Person to join and is dropped: the asset has no Faces and no Person exists.
      */
     val blurred: Asset = testApp.service.library.addImportAsset(
-      IntegrationTestUtil.fileToImportAsset(TestVideos.frameStill("affleck.jpg", TestVideos.FRAME_BLUR).toFile))
+      IntegrationTestUtil.fileToImportAsset(TestVideos.frameStill("woman-in-park.jpg", TestVideos.FRAME_BLUR).toFile))
 
     testApp.service.person.getAssetFaces(blurred.persistedId) shouldBe empty
     testApp.service.person.getPeopleForAsset(blurred.persistedId) shouldBe empty
@@ -640,7 +640,7 @@ import altitude.core.service.FaceRecognitionService
     /**
      * Setup:
      *
-     * An import of a synthesized three-second clip of `affleck.jpg` (`TestVideos.oneFace`).
+     * An import of a synthesized three-second clip of `woman-in-park.jpg` (`TestVideos.oneFace`).
      *
      * Assertions:
      *
@@ -660,7 +660,7 @@ import altitude.core.service.FaceRecognitionService
     /**
      * Setup:
      *
-     * An import of a synthesized clip of `bullock.jpg` for three seconds, then `damon.jpg` for three seconds.
+     * An import of a synthesized clip of `woman-on-grass.jpg` for three seconds, then `smiling-man.jpg` for three seconds.
      *
      * Assertions:
      *
@@ -689,10 +689,10 @@ import altitude.core.service.FaceRecognitionService
      *
      * Each asset has one Person, all three are the same Person, and that Person has three Faces.
      */
-    val photo: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/affleck.jpg"))
+    val photo: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg"))
     val clip: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.oneFace.toFile))
     val secondClip: Asset = testApp.service.library.addImportAsset(
-      IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 2))).toFile))
+      IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 2))).toFile))
 
     val people = List(photo, clip, secondClip).map(asset => testApp.service.person.getPeopleForAsset(asset.persistedId))
     people.foreach(_.size should be(1))
@@ -715,7 +715,7 @@ import altitude.core.service.FaceRecognitionService
      */
     val clip: Asset = testApp.service.library.addImportAsset(
       IntegrationTestUtil.fileToImportAsset(
-        TestVideos.clip(Seq(TestVideos.person("bullock.jpg", 0.5), TestVideos.black(2.5))).toFile))
+        TestVideos.clip(Seq(TestVideos.person("woman-on-grass.jpg", 0.5), TestVideos.black(2.5))).toFile))
 
     testApp.service.person.getAssetFaces(clip.persistedId) shouldBe empty
     testApp.service.person.getAll shouldBe empty
@@ -732,10 +732,10 @@ import altitude.core.service.FaceRecognitionService
      *
      * The clip's single Face is match-only and joins the Person the photo started, who then has two Faces.
      */
-    val photo: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/affleck.jpg"))
+    val photo: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg"))
     val clip: Asset = testApp.service.library.addImportAsset(
       IntegrationTestUtil.fileToImportAsset(
-        TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 0.5), TestVideos.black(2.5))).toFile))
+        TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 0.5), TestVideos.black(2.5))).toFile))
 
     val faces = testApp.service.person.getAssetFaces(clip.persistedId)
     faces.size should be(1)
@@ -750,7 +750,7 @@ import altitude.core.service.FaceRecognitionService
     /**
      * Setup:
      *
-     * An import of a three-second clip of `affleck.jpg` blurred at FRAME_BLUR, into a library with no People.
+     * An import of a three-second clip of `woman-in-park.jpg` blurred at FRAME_BLUR, into a library with no People.
      *
      * Assertions:
      *
@@ -758,7 +758,7 @@ import altitude.core.service.FaceRecognitionService
      */
     val clip: Asset = testApp.service.library.addImportAsset(
       IntegrationTestUtil.fileToImportAsset(
-        TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 3, TestVideos.FRAME_BLUR))).toFile))
+        TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 3, TestVideos.FRAME_BLUR))).toFile))
 
     testApp.service.person.getAssetFaces(clip.persistedId) shouldBe empty
     testApp.service.person.getAll shouldBe empty
@@ -769,13 +769,13 @@ import altitude.core.service.FaceRecognitionService
     /**
      * Setup:
      *
-     * An import of `people/meme-ben2.png`, which stores its Face and the Face's files.
+     * An import of `people/keanu1.jpg`, which stores its Face and the Face's files.
      *
      * Assertions:
      *
      * The Face's checksum is the lowercase hex SHA-256 of the crop file the import wrote.
      */
-    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/meme-ben2.png"))
+    val importedAsset: Asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
 
     val face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
     val crop = testApp.service.fileStore.getDetectedFaceById(face.persistedId).data
@@ -795,7 +795,8 @@ import altitude.core.service.FaceRecognitionService
      * directory holds no files.
      */
     val file =
-      testApp.service.library.fileToAsset("twice.png", testApp.service.staging.stage(samePortraitTwice("people/bullock.jpg")))
+      testApp.service.library
+        .fileToAsset("twice.png", testApp.service.staging.stage(samePortraitTwice("people/woman-on-grass.jpg")))
 
     // The second crop is byte-identical to the first, which the face checksum index refuses after the first Face is stored
     val dropped = testContext

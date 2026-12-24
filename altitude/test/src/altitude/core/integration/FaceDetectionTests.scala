@@ -22,13 +22,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The `people/meme-ben.jpg` photo (680x1020) as bytes, detected directly rather than imported.
+     * The `people/woman-at-desk.jpg` photo (1400x934) as bytes, detected directly rather than imported.
      *
      * Assertions:
      *
      * Detection keeps exactly one face.
      */
-    detectedIn("people/meme-ben.jpg") should be(1)
+    detectedIn("people/woman-at-desk.jpg") should be(1)
   }
 
   test("The detector finds a Face in a small image cropped close to it", Focused) {
@@ -57,8 +57,8 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The portraits `people/affleck.jpg` (1280x1786), `people/bullock.jpg` (1000x1500) and `people/damon.jpg` (1280x1665),
-     * detected directly rather than imported.
+     * The portraits `people/woman-in-park.jpg` (1400x932), `people/woman-on-grass.jpg` (932x1400) and `people/smiling-man.jpg`
+     * (1400x932), detected directly rather than imported.
      *
      * Assertions:
      *
@@ -68,7 +68,7 @@ import altitude.core.util.ImageUtil.matFromBytes
      *
      * Each image is larger than the 1280 px detection box, so detection runs on a downscaled copy.
      */
-    for (file <- List("people/affleck.jpg", "people/bullock.jpg", "people/damon.jpg")) withClue(s"[$file] ") {
+    for (file <- List("people/woman-in-park.jpg", "people/woman-on-grass.jpg", "people/smiling-man.jpg")) withClue(s"[$file] ") {
       detectedIn(file) should be(1)
     }
   }
@@ -78,15 +78,15 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `affleck.jpg` letterboxed into a 640x480 clip frame, once sharp and once blurred at FRAME_BLUR. Not the full-size photo,
-     * since a blur small against the face disappears in the 112 px alignment.
+     * `woman-in-park.jpg` letterboxed into a 640x480 clip frame, once sharp and once blurred at FRAME_BLUR. Not the full-size
+     * photo, since a blur small against the face disappears in the 112 px alignment.
      *
      * Assertions:
      *
      * The raw ArcFace embedding norm, the measure behind Face quality, is lower for the blurred copy.
      */
-    embeddingNorm(TestVideos.personFrame("affleck.jpg")) should be > embeddingNorm(
-      TestVideos.personFrame("affleck.jpg", TestVideos.FRAME_BLUR))
+    embeddingNorm(TestVideos.personFrame("woman-in-park.jpg")) should be > embeddingNorm(
+      TestVideos.personFrame("woman-in-park.jpg", TestVideos.FRAME_BLUR))
   }
 
   test("A sharp portrait is enrolled", Focused) {
@@ -94,13 +94,14 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * The full-size `people/affleck.jpg` portrait, detected directly rather than imported.
+     * The full-size `people/woman-in-park.jpg` portrait, detected directly rather than imported.
      *
      * Assertions:
      *
      * Its face is enrolled, its quality at or above the enroll threshold.
      */
-    val face = testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/affleck.jpg").bytes).head._1
+    val face =
+      testApp.service.faceDetection.extractFaces(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").bytes).head._1
     face.quality should be >= testApp.settings.library.faceQualityEnrollThreshold
     face.isEnrolled should be(true)
   }
@@ -110,13 +111,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `affleck.jpg` letterboxed into a clip-sized frame and blurred at FRAME_BLUR, written as a PNG.
+     * `woman-in-park.jpg` letterboxed into a clip-sized frame and blurred at FRAME_BLUR, written as a PNG.
      *
      * Assertions:
      *
      * YuNet finds the face, and detection keeps it as match-only, its quality between the keep and enroll thresholds.
      */
-    val bytes = Files.readAllBytes(TestVideos.frameStill("affleck.jpg", TestVideos.FRAME_BLUR))
+    val bytes = Files.readAllBytes(TestVideos.frameStill("woman-in-park.jpg", TestVideos.FRAME_BLUR))
     testApp.service.faceDetection.detectFacesWithYunet(matFromBytes(bytes)).size should be(1)
 
     val faces = testApp.service.faceDetection.extractFaces(bytes)
@@ -129,13 +130,13 @@ import altitude.core.util.ImageUtil.matFromBytes
     /**
      * Setup:
      *
-     * `meme-ben.jpg` at its own size, blurred at HEAVY_BLUR and written as a PNG.
+     * `woman-at-desk.jpg` at its own size, blurred at HEAVY_BLUR and written as a PNG.
      *
      * Assertions:
      *
      * YuNet finds the face, yet detection keeps nothing: the face falls below the keep threshold.
      */
-    val bytes = Files.readAllBytes(TestVideos.still("meme-ben.jpg", TestVideos.HEAVY_BLUR))
+    val bytes = Files.readAllBytes(TestVideos.still("woman-at-desk.jpg", TestVideos.HEAVY_BLUR))
     // Detected, so an empty result below is the quality floor at work rather than YuNet giving up
     testApp.service.faceDetection.detectFacesWithYunet(matFromBytes(bytes)).size should be(1)
 
@@ -159,7 +160,7 @@ import altitude.core.util.ImageUtil.matFromBytes
      * A net's output shares its data with the net, so copying it after the net is back in the pool would race the next borrower
      * and give a face a wrong vector. The race is intermittent, so one passing run does not prove its absence.
      */
-    val faces = List("people/affleck.jpg", "people/damon.jpg").map {
+    val faces = List("people/woman-in-park.jpg", "people/smiling-man.jpg").map {
       path => alignedFace(matFromBytes(IntegrationTestUtil.getImportAsset(path).bytes))
     }
     val expected = faces.map(testApp.service.faceDetection.getArcFaceEmbedding(_).features)

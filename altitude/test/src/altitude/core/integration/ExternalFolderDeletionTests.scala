@@ -847,7 +847,7 @@ import altitude.core.util.Util
       after("indexed") {
         for ((path, n) <- (numbered(1 to 6) ++ numbered(1 to 6, in = "Trips/Lisbon/")).zipWithIndex)
           image(dir, path, size = 30 + n)
-        written(dir, "People/bullock.jpg", Files.readAllBytes(TestResources.importFile("people/bullock.jpg")))
+        written(dir, "People/woman-on-grass.jpg", Files.readAllBytes(TestResources.importFile("people/woman-on-grass.jpg")))
         Files.copy(dir.resolve("1.png"), dir.resolve("copy.png"))
         textFile(dir, "Trips/notes.txt")
         written(dir, "Trips/empty.png", Array.emptyByteArray)
@@ -855,7 +855,7 @@ import altitude.core.util.Util
       }(())
       assume(!isLocked || !Files.isWritable(dir))
       originalsOf(archive) should have size 13
-      val portrait = assetAt(archive, "People/bullock.jpg")
+      val portrait = assetAt(archive, "People/woman-on-grass.jpg")
       people.getAllAssetFaces(portrait.persistedId) should have size 1
 
       after("worked on", scans = 1)(()) {

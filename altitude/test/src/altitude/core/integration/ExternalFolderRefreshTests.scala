@@ -95,8 +95,8 @@ import altitude.core.util.Sha256
     }
   }
 
-  private lazy val bullock = portrait("bullock", scale = 0.5)
-  private lazy val damon = portrait("damon", scale = 0.5)
+  private lazy val womanOnGrass = portrait("woman-on-grass", scale = 0.5)
+  private lazy val smilingMan = portrait("smiling-man", scale = 0.5)
 
   /** The PNG with only its metadata changed */
   private def retagged(png: Array[Byte], value: String): Array[Byte] = pngWithTextChunk(png, "Comment", value)
@@ -211,11 +211,11 @@ import altitude.core.util.Sha256
      * The refresh is logged once at INFO for all of them, and no file name is logged above DEBUG. Further scans find nothing to
      * do.
      */
-    val undated = bullock
+    val undated = womanOnGrass
     val (dir, archive) =
       archiveOf("Trips/portrait.png" -> undated, "place.jpg" -> fixture("images/exif/gps-north-east.jpg"))
     val (before, place) = (assetAt(archive, "Trips/portrait.png"), assetAt(archive, "place.jpg"))
-    val named = people.updateName(personOf(faceOf(before)), "Sandra")
+    val named = people.updateName(personOf(faceOf(before)), "Alice")
     val detected = faceOf(before)
     workOn(before)
     val List(mistaken, moved) = List.fill(2)(
@@ -313,20 +313,20 @@ import altitude.core.util.Sha256
      */
     withSceneModels {
       val (dir, archive) = archiveOf(
-        "portrait.png" -> bullock,
-        "second.png" -> portrait("bullock", scale = 0.4),
-        "third.png" -> portrait("bullock", scale = 0.45),
-        "nameless.png" -> portrait("affleck", scale = 0.4),
-        "named.png" -> portrait("damon", scale = 0.4)
+        "portrait.png" -> womanOnGrass,
+        "second.png" -> portrait("woman-on-grass", scale = 0.4),
+        "third.png" -> portrait("woman-on-grass", scale = 0.45),
+        "nameless.png" -> portrait("woman-in-park", scale = 0.4),
+        "named.png" -> portrait("smiling-man", scale = 0.4)
       )
       val List(asset, nameless, named) = List("portrait.png", "nameless.png", "named.png").map(assetAt(archive, _)): @unchecked
-      val sandra = personOf(faceOf(asset))
-      sandra.numOfFaces shouldBe 3
-      people.setFaceAsCover(sandra.persistedId, faceOf(asset).persistedId)
-      val (gone, matt) = (faceOf(asset), people.updateName(personOf(faceOf(named)), "Matt"))
-      val ben = personOf(faceOf(nameless))
+      val alice = personOf(faceOf(asset))
+      alice.numOfFaces shouldBe 3
+      people.setFaceAsCover(alice.persistedId, faceOf(asset).persistedId)
+      val (gone, bob) = (faceOf(asset), people.updateName(personOf(faceOf(named)), "Bob"))
+      val carol = personOf(faceOf(nameless))
 
-      written(dir, "portrait.png", portrait("affleck", scale = 0.5))
+      written(dir, "portrait.png", portrait("woman-in-park", scale = 0.5))
       refreshed(dir, archive)
 
       val repository = testContext.repository
@@ -342,10 +342,10 @@ import altitude.core.util.Sha256
       preview(after) shouldBe anew._2
       ofFile(after).filter((column, _) => column.endsWith("_embedding")).values.foreach(_ should not be None)
 
-      personOf(faceOf(asset)).persistedId shouldBe ben.persistedId
-      val sandraNow = people.getById(sandra.persistedId)
-      sandraNow.numOfFaces shouldBe 2
-      sandraNow.coverFaceId.exists(_ != gone.persistedId) shouldBe true
+      personOf(faceOf(asset)).persistedId shouldBe carol.persistedId
+      val aliceNow = people.getById(alice.persistedId)
+      aliceNow.numOfFaces shouldBe 2
+      aliceNow.coverFaceId.exists(_ != gone.persistedId) shouldBe true
       Try(people.getFaceById(gone.persistedId)).isFailure shouldBe true
       hasFiles(gone) shouldBe false
       hasFiles(faceOf(asset)) shouldBe true
@@ -355,9 +355,9 @@ import altitude.core.util.Sha256
       written(dir, "named.png", fixture("images/4.jpg"))
       refreshed(dir, archive)
       for (changed <- List(asset, nameless, named)) people.getAllAssetFaces(changed.persistedId) shouldBe empty
-      exists(ben) shouldBe false
-      val mattNow = people.getById(matt.persistedId)
-      (mattNow.name, mattNow.numOfFaces, mattNow.coverFaceId) shouldBe (Some("Matt"), 0, None)
+      exists(carol) shouldBe false
+      val bobNow = people.getById(bob.persistedId)
+      (bobNow.name, bobNow.numOfFaces, bobNow.coverFaceId) shouldBe (Some("Bob"), 0, None)
       now(nameless).assetType.mediaSubtype shouldBe "jpeg"
     }
   }
@@ -375,14 +375,14 @@ import altitude.core.util.Sha256
      * Each asset has a new Face of the same person as before, who keeps their name and one asset, with the new Face as cover. The
      * files of the former Faces are gone.
      */
-    val (dir, archive) = archiveOf("one.png" -> bullock, "two.png" -> damon)
+    val (dir, archive) = archiveOf("one.png" -> womanOnGrass, "two.png" -> smilingMan)
     val (one, two) = (assetAt(archive, "one.png"), assetAt(archive, "two.png"))
-    people.updateName(personOf(faceOf(one)), "Sandra")
-    people.moveFace(faceOf(two).persistedId, FaceTarget.Named("Matt"))
+    people.updateName(personOf(faceOf(one)), "Alice")
+    people.moveFace(faceOf(two).persistedId, FaceTarget.Named("Bob"))
     val before = List(one, two).map(asset => (faceOf(asset), personOf(faceOf(asset))))
 
-    written(dir, "one.png", portrait("bullock", scale = 0.4))
-    written(dir, "two.png", portrait("damon", scale = 0.4))
+    written(dir, "one.png", portrait("woman-on-grass", scale = 0.4))
+    written(dir, "two.png", portrait("smiling-man", scale = 0.4))
     refreshed(dir, archive)
 
     for ((asset, (former, person)) <- List(one, two).zip(before)) withClue(s"${person.name}: ") {
@@ -417,7 +417,7 @@ import altitude.core.util.Sha256
      * The dimensions are the same, and the Preview is upright. The asset has the Face that a portrait stored upright has, at the
      * same place, and none of its former ones.
      */
-    val image = Imgcodecs.imread(TestResources.importFile("people/bullock.jpg").toString, Imgcodecs.IMREAD_COLOR)
+    val image = Imgcodecs.imread(TestResources.importFile("people/woman-on-grass.jpg").toString, Imgcodecs.IMREAD_COLOR)
     val upsideDown = new Mat()
     Core.rotate(image, upsideDown, Core.ROTATE_180)
     val encoded = new MatOfByte()
@@ -433,7 +433,7 @@ import altitude.core.util.Sha256
     fileAt(archive, "turned.jpg").isSamePicture shouldBe Some(false)
     refreshed(dir, archive)
 
-    val List((expected, _)) = testApp.service.faceDetection.extractFaces(fixture("people/bullock.jpg")): @unchecked
+    val List((expected, _)) = testApp.service.faceDetection.extractFaces(fixture("people/woman-on-grass.jpg")): @unchecked
     val face = faceOf(asset)
     before should not contain face.persistedId
     math.abs(face.x1 - expected.x1) should be < 20
@@ -453,14 +453,14 @@ import altitude.core.util.Sha256
      *
      * The asset has the capture date and the length of the file, and one new Face of the same person.
      */
-    val scene = TestVideos.person("affleck.jpg", 2)
+    val scene = TestVideos.person("woman-in-park.jpg", 2)
     val (dir, archive) = archiveOf("clip.mp4" -> Files.readAllBytes(TestVideos.clip(Seq(scene))))
     val asset = assetAt(archive, "clip.mp4")
     val before = faceOf(asset)
-    people.updateName(personOf(before), "Ben")
+    people.updateName(personOf(before), "Carol")
 
     val dated =
-      TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 2)), metadata = Map("creation_time" -> "2023-06-09T12:34:56Z"))
+      TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 2)), metadata = Map("creation_time" -> "2023-06-09T12:34:56Z"))
     written(dir, "clip.mp4", Files.readAllBytes(dated))
     scanAndSettle(archive)
     refreshed(dir, archive)
@@ -470,7 +470,7 @@ import altitude.core.util.Sha256
     now(asset).durationMs shouldBe asset.durationMs
     val after = faceOf(asset)
     after.persistedId should not be before.persistedId
-    (personOf(after).name, after.personId) shouldBe (Some("Ben"), before.personId)
+    (personOf(after).name, after.personId) shouldBe (Some("Carol"), before.personId)
   }
 
   test("Refreshing keeps a shifted capture date") {
@@ -681,17 +681,17 @@ import altitude.core.util.Sha256
      * A refresh changes nothing if its file has meanwhile been found changed again, or its asset is marked for purging. An asset
      * refreshed back to the content it once had shows the Preview it had then.
      */
-    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
     def stateNow = (ofFile(now(asset)), people.getAllAssetFaces(asset.persistedId).map(_.persistedId), preview(asset))
     val before = stateNow
-    val List(former, fresh) = List(bullock, damon).map(content => previewOf(Sha256.hex(content))): @unchecked
+    val List(former, fresh) = List(womanOnGrass, smilingMan).map(content => previewOf(Sha256.hex(content))): @unchecked
     testContext.storedImages(asset.persistedId) shouldBe Set(former)
 
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
     val file = fileAt(archive, "portrait.png")
-    (file.state, file.isSamePicture, file.newChecksum) shouldBe (State.Changed, Some(false), Some(Sha256.hex(damon)))
+    (file.state, file.isSamePicture, file.newChecksum) shouldBe (State.Changed, Some(false), Some(Sha256.hex(smilingMan)))
     stateNow shouldBe before
     val element = readyToComplete(archive, "portrait.png")
     stateNow shouldBe before
@@ -709,12 +709,12 @@ import altitude.core.util.Sha256
     (stateNow, testContext.faceFiles) shouldBe (before, faceFiles)
     testContext.storedImages(asset.persistedId) shouldBe Set(former, fresh)
 
-    written(dir, "portrait.png", bullock)
+    written(dir, "portrait.png", womanOnGrass)
     refreshed(dir, archive)
     stateNow shouldBe before
     fileAt(archive, "portrait.png").state shouldBe State.Indexed
 
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
     val stale = readyToComplete(archive, "portrait.png")
     val unchanged = stateNow
@@ -730,10 +730,10 @@ import altitude.core.util.Sha256
     intercept[FileChangedException](library.completeRefresh(stale))
     stateNow shouldBe unchanged
     refreshed(dir, archive)
-    stateNow._1("checksum") shouldBe Some(Sha256.hex(damon))
+    stateNow._1("checksum") shouldBe Some(Sha256.hex(smilingMan))
     testContext.storedImages(asset.persistedId) shouldBe Set(fresh)
 
-    written(dir, "portrait.png", bullock)
+    written(dir, "portrait.png", womanOnGrass)
     refreshed(dir, archive)
     (now(asset).checksum, preview(asset)) shouldBe (asset.checksum, before._3)
     testContext.storedImages(asset.persistedId) shouldBe Set(former)
@@ -753,11 +753,11 @@ import altitude.core.util.Sha256
      * store has the files of no other Face, and the Preview of no other content. Once the database takes the write, the next scan
      * refreshes the asset, and leaves only the new Preview and the new Face's files.
      */
-    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
     val (before, face, files) = ((ofFile(asset), preview(asset)), faceOf(asset), testContext.faceFiles)
     files should not be empty
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
 
     val allow = refuse("UPDATE OF accepted_checksum", "external_file", fileAt(archive, "portrait.png").persistedId)
@@ -772,8 +772,8 @@ import altitude.core.util.Sha256
     testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(asset.checksum))
 
     refreshed(dir, archive)
-    now(asset).checksum shouldBe Sha256.hex(damon)
-    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(Sha256.hex(damon)))
+    now(asset).checksum shouldBe Sha256.hex(smilingMan)
+    testContext.storedImages(asset.persistedId) shouldBe Set(previewOf(Sha256.hex(smilingMan)))
     eventually {
       testContext.faceFiles should have size files.size
       testContext.faceFiles.foreach(_.getFileName.toString should startWith(faceOf(asset).persistedId))
@@ -985,7 +985,7 @@ import altitude.core.util.Sha256
       val dir = directory()
       val paths = (1 to 12).map(n => s"DCIM/$n.png")
       for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 40 + n)
-      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 1)))))
+      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 1)))))
       val archive = external(dir)
       scanTwice(archive) shouldBe ScanResult.Scanned(13)
       val all = originalsOf(archive)
@@ -996,14 +996,14 @@ import altitude.core.util.Sha256
       written(
         dir,
         "DCIM/clip.mp4",
-        Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", 1)), metadata = Map("comment" -> "a tag"))))
+        Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", 1)), metadata = Map("comment" -> "a tag"))))
       val lines = LoggedLine.during(refreshed(dir, archive))
       lines.filter(_.message.contains("Removal hold")) shouldBe empty
       contentsNow shouldBe onDisk
 
       val before = contentsNow
       for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 40 + n)
-      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("bullock.jpg", 1)))))
+      written(dir, "DCIM/clip.mp4", Files.readAllBytes(TestVideos.clip(Seq(TestVideos.person("woman-on-grass.jpg", 1)))))
       for (_ <- 1 to 4) scanAndSettle(archive)
       statusOf(archive) shouldBe ExternalFolderStatus.OnHold
       contentsNow shouldBe before
@@ -1075,7 +1075,7 @@ import altitude.core.util.Sha256
      * image has the new shape.
      */
     val renders = testApp.service.editRender
-    val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
+    val (dir, archive) = archiveOf("photo.png" -> portrait("woman-in-park", scale = 0.2))
     val asset = assetAt(archive, "photo.png")
     val path = dir.resolve("photo.png")
     val before = Files.readAllBytes(path)
@@ -1138,7 +1138,7 @@ import altitude.core.util.Sha256
     val kinds = List("the drive is away", "the file is away") ++ Option.when(unreadableFiles)("the file may not be read")
     for (kind <- kinds) withClue(s"$kind: ") {
       // New content each time, as the Library has one asset for each
-      val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("affleck", scale = 0.2), kind))
+      val (dir, archive) = archiveOf("photo.png" -> retagged(portrait("woman-in-park", scale = 0.2), kind))
       val asset = assetAt(archive, "photo.png")
       val file = dir.resolve("photo.png")
       val (driveAway, fileAway) = (dir.resolveSibling(s"away-${UUID.randomUUID}"), directory().resolve("photo.png"))
@@ -1196,7 +1196,7 @@ import altitude.core.util.Sha256
      * read: POSIX permissions and a server that is not root (`unreadableFiles`).
      */
     assume(unreadableFiles)
-    val (dir, archive) = archiveOf("photo.png" -> portrait("affleck", scale = 0.2))
+    val (dir, archive) = archiveOf("photo.png" -> portrait("woman-in-park", scale = 0.2))
     val forged = "a\n12:00:00 ERROR forged"
     val paths = (1 to 5).map(n => s"$forged/$n $forged.png")
     for ((path, n) <- paths.zipWithIndex) image(dir, path, size = 60 + n)
@@ -1309,9 +1309,9 @@ import altitude.core.util.Sha256
      * The asset is as it was each time and no attempt is counted, and the Preview that was made for it is gone from the store.
      * Once the External folder is resumed the next scan refreshes it.
      */
-    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
     val element = readyToComplete(archive, "portrait.png")
 
@@ -1326,7 +1326,7 @@ import altitude.core.util.Sha256
     externalFolders.resume(archive.persistedId)
     memory(archive)("portrait.png") shouldBe (State.Changed, 0)
     refreshed(dir, archive)
-    now(asset).checksum shouldBe Sha256.hex(damon)
+    now(asset).checksum shouldBe Sha256.hex(smilingMan)
   }
 
   test("Editing the path cancels a refresh from the old directory and uses the file at the new path", Focused) {
@@ -1342,13 +1342,13 @@ import altitude.core.util.Sha256
      * The refresh is dropped, as the path was changed. The asset keeps its checksum, Preview and Face, also after the scans of
      * the new directory, which recognize its file as the unchanged original and prove the path.
      */
-    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
     val (face, former) = (faceOf(asset), preview(asset))
     val copy = directory("copy")
     FileUtils.copyDirectory(dir.toFile, copy.toFile)
     Files.setLastModifiedTime(copy.resolve("portrait.png"), FileTime.fromMillis(1_000_000_000_000L))
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
     val element = readyToComplete(archive, "portrait.png")
     editTo(archive, copy)
@@ -1375,9 +1375,9 @@ import altitude.core.util.Sha256
      * The refresh is dropped: the asset is a Recoverable asset with its former content. Once the purge is done there is no row of
      * the asset, and no file of it in the store, neither its Preview nor the one made by the refresh.
      */
-    val (dir, archive) = archiveOf("portrait.png" -> bullock)
+    val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
     val asset = assetAt(archive, "portrait.png")
-    written(dir, "portrait.png", damon)
+    written(dir, "portrait.png", smilingMan)
     readOnly(archive)
     val element = readyToComplete(archive, "portrait.png")
     def inTheStore = testContext.storedImages(asset.persistedId)
@@ -1422,13 +1422,13 @@ import altitude.core.util.Sha256
       withClue(s"$kind, refresh first: $isRefreshFirst: ") {
         // A new Library, where nobody has a Face from another round
         switchContextRepo(addLibrary())
-        val (dir, archive) = archiveOf("portrait.png" -> bullock)
+        val (dir, archive) = archiveOf("portrait.png" -> womanOnGrass)
         val asset = assetAt(archive, "portrait.png")
         val former = faceOf(asset)
-        val sandra = people.updateName(personOf(former), s"Sandra ${UUID.randomUUID}")
+        val alice = people.updateName(personOf(former), s"Alice ${UUID.randomUUID}")
         val own = testContext.persistAsset(repository = Some(RequestContext.getRepository), user = Some(admin))
-        testContext.addTestFace(people.getById(sandra.persistedId), own, TestContext.unitVector(1)): Unit
-        written(dir, "portrait.png", portrait("bullock", scale = 0.4))
+        testContext.addTestFace(people.getById(alice.persistedId), own, TestContext.unitVector(1)): Unit
+        written(dir, "portrait.png", portrait("woman-on-grass", scale = 0.4))
         readOnly(archive)
         val element = readyToComplete(archive, "portrait.png")
         var (refreshDropped, correctionRefused) = (false, false)
@@ -1466,8 +1466,8 @@ import altitude.core.util.Sha256
               now(asset).editRev should be > 0
             case "correction" =>
               correctionRefused shouldBe isRefreshFirst
-              owner.name shouldBe Some(if (isRefreshFirst) sandra.name.get else "Gemma")
-            case _ => (owner.persistedId, people.getById(sandra.persistedId).numOfFaces) shouldBe (sandra.persistedId, 1)
+              owner.name shouldBe Some(if (isRefreshFirst) alice.name.get else "Gemma")
+            case _ => (owner.persistedId, people.getById(alice.persistedId).numOfFaces) shouldBe (alice.persistedId, 1)
           }
         }
       }

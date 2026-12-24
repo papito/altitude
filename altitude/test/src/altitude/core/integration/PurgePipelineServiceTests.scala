@@ -408,14 +408,14 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Three images of one face (people/meme-ben.jpg, meme-ben2.png, meme-ben3.png) imported. The first is recycled, marked for
-     * purging and run straight through the purge pipeline.
+     * Three images of one face (people/keanu1.jpg, keanu2.jpg, keanu3.jpg) imported. The first is recycled, marked for purging
+     * and run straight through the purge pipeline.
      *
      * Assertions:
      *
      * The two assets that were not purged still have their faces, and every image of those faces is still in the file store.
      */
-    val assets = List("people/meme-ben.jpg", "people/meme-ben2.png", "people/meme-ben3.png").map {
+    val assets = List("people/keanu1.jpg", "people/keanu2.jpg", "people/keanu3.jpg").map {
       path => testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(path))
     }
 
@@ -490,15 +490,16 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Three portraits (people/damon.jpg, affleck.jpg, bullock.jpg) imported. The first two are recycled and the recycle bin is
-     * purged, which only queues them, so the test polls for up to a minute until the purge has deleted their records.
+     * Three portraits (people/smiling-man.jpg, woman-in-park.jpg, woman-on-grass.jpg) imported. The first two are recycled and
+     * the recycle bin is purged, which only queues them, so the test polls for up to a minute until the purge has deleted their
+     * records.
      *
      * Assertions:
      *
      * The asset that was not recycled is still in the database, with its preview, its file and its faces, every one of their
      * images included.
      */
-    val assets = List("people/damon.jpg", "people/affleck.jpg", "people/bullock.jpg").map {
+    val assets = List("people/smiling-man.jpg", "people/woman-in-park.jpg", "people/woman-on-grass.jpg").map {
       path => testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(path))
     }
 

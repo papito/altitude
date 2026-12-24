@@ -193,7 +193,7 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A single JPEG carrying full camera EXIF (people/bullock.jpg), run through the whole import pipeline.
+     * A single JPEG carrying full camera EXIF (people/keanu1.jpg), run through the whole import pipeline.
      *
      * Assertions:
      *
@@ -201,7 +201,7 @@ import altitude.core.util.SearchQuery
      * and size when read back. The extracted metadata has the JPEG directory, and every camera field of the public metadata is
      * filled in.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/bullock.jpg")
+    val importAsset = IntegrationTestUtil.getImportAsset("people/keanu1.jpg")
     val fileSha256 = IntegrationTestUtil.jdkSha256Hex(Files.readAllBytes(importAsset.path))
 
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
@@ -364,15 +364,15 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A photo with a face (people/bullock.jpg) and a synthesized two-second MP4 (TestVideos.portrait), each run through the whole
-     * import.
+     * A photo with a face (people/woman-in-park.jpg) and a synthesized two-second MP4 (TestVideos.portrait), each run through the
+     * whole import.
      *
      * Assertions:
      *
      * The photo reads back complete with the five metrics in range and the hash the import returned. The Video, which the
      * measurement stage passes through untouched, has neither. `ImportPipelineServiceTests` covers an animated GIF.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg"))
     val stored: Asset = testApp.service.asset.getById(photo.persistedId)
     stored.isPipelineProcessed shouldBe true
     val quality = stored.imageQuality.value
@@ -396,8 +396,8 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * A photo (people/bullock.jpg) and a synthesized two-second MP4 (TestVideos.portrait), each run through the whole import, and
-     * the photo's stored file decoded and measured again.
+     * A photo (people/woman-on-grass.jpg) and a synthesized two-second MP4 (TestVideos.portrait), each run through the whole
+     * import, and the photo's stored file decoded and measured again.
      *
      * Assertions:
      *
@@ -408,7 +408,7 @@ import altitude.core.util.SearchQuery
      *
      * With no IDs, nothing is read.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
 
     val decoded = ImageUtil.matFromBytes(Files.readAllBytes(testContext.storedFile(photo.persistedId)))
@@ -559,7 +559,7 @@ import altitude.core.util.SearchQuery
      * The measurement ran before recognition stored the Faces, so each Face of the photo has its sharpness. The asset's sharpness
      * is the one measured with no faces, while its score is the one measured with them. The Faces of the Video have none.
      */
-    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    val photo = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/woman-on-grass.jpg"))
     val stored: Asset = testApp.service.asset.getById(photo.persistedId)
     val faces = testApp.service.person.getAssetFaces(photo.persistedId)
     faces should not be empty

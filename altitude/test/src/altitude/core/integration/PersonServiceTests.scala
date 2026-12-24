@@ -185,13 +185,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An import of `people/meme-ben.jpg`, a photo of one person, into a library with no People.
+     * An import of `people/woman-at-desk.jpg`, a photo of one person, into a library with no People.
      *
      * Assertions:
      *
      * The import starts one Person with one Face, and that Face is the person's cover.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
+    val importAsset = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
     val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
     val faces = testApp.service.person.getAssetFaces(importedAsset.persistedId)
@@ -955,8 +955,8 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An import of `people/movies-speed.png`, which starts two People with one Face each in the same asset; the second is merged
-     * into the first. The asset is then recycled, and restored.
+     * An import of `people/two-men.jpg`, which starts two People with one Face each in the same asset; the second is merged into
+     * the first. The asset is then recycled, and restored.
      *
      * Assertions:
      *
@@ -964,7 +964,7 @@ import altitude.core.util.Util
      * a Face, and both Faces are in one asset. Recycling the asset takes the count to zero, not below it, and restoring it brings
      * the count back to one, the two Faces still stored throughout.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
+    val importAsset = IntegrationTestUtil.getImportAsset("people/two-men.jpg")
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
 
     val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes)
@@ -1574,13 +1574,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An import of `people/meme-ben.jpg`, which starts one Person; that person is then hidden.
+     * An import of `people/woman-at-desk.jpg`, which starts one Person; that person is then hidden.
      *
      * Assertions:
      *
      * The asset lists its Person before hiding and no one after.
      */
-    val importAsset1 = IntegrationTestUtil.getImportAsset("people/meme-ben.jpg")
+    val importAsset1 = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
     val asset = testApp.service.library.addImportAsset(importAsset1)
 
     var people = testApp.service.person.getPeopleForAsset(asset.persistedId)
@@ -1687,13 +1687,13 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An import of `people/movies-speed.png`, a still with two faces, and a second asset with no faces.
+     * An import of `people/two-men.jpg`, a still with two faces, and a second asset with no faces.
      *
      * Assertions:
      *
      * Each of the first asset's two Faces comes paired with the Person it belongs to, and the faceless asset yields nothing.
      */
-    val importAsset = IntegrationTestUtil.getImportAsset("people/movies-speed.png")
+    val importAsset = IntegrationTestUtil.getImportAsset("people/two-men.jpg")
     val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
 
     val facesWithPeople = testApp.service.person.getAssetFacesWithPeople(importedAsset.persistedId)

@@ -223,7 +223,7 @@ import altitude.core.util.Util
     written(dir, "torn.png", IntegrationTestUtil.generateRandomImagBytesBgr(60).take(64))
     image(dir, "late.png", size = 90)
     image(dir, "refused.png", size = 70)
-    Files.move(TestVideos.clip(Seq(TestVideos.person("affleck.jpg", seconds = 1))), dir.resolve("clip.mp4"))
+    Files.move(TestVideos.clip(Seq(TestVideos.person("woman-in-park.jpg", seconds = 1))), dir.resolve("clip.mp4"))
     val before = aged(dir)
     val archive = external(dir)
 
@@ -279,7 +279,7 @@ import altitude.core.util.Util
      * edited images stay in the store. The directory never changes and still has the photo.
      */
     val dir = directory()
-    Files.copy(IntegrationTestUtil.getImportAsset("people/affleck.jpg").path, dir.resolve("me.jpg"))
+    Files.copy(IntegrationTestUtil.getImportAsset("people/woman-in-park.jpg").path, dir.resolve("me.jpg"))
     textFile(dir, "readme.txt")
     val before = aged(dir)
     val archive = external(dir)
