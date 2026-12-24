@@ -237,9 +237,9 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
     /**
      * Setup:
      *
-     * An export of three assets whose client goes away at the first byte, or within the second file. In other exports the
-     * database fails at the second asset, the thread is interrupted while the last file is copied, or writing ends in a fatal
-     * error.
+     * An export of three assets whose client goes away at the first byte, or within the second file. In other exports the paths
+     * of the files cannot be made, the database fails at the second asset, the thread is interrupted while the last file is
+     * copied, or writing ends in a fatal error.
      *
      * Assertions:
      *
@@ -255,7 +255,6 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
         val lines = LoggedLine.during(write)
         exporting.disconnects shouldBe 1
         isWhole(format, client.received.toByteArray) shouldBe false
-        exporting.originals should not be empty
         exporting.originals.filter(_.isOpen) shouldBe empty
         lines.filter(_.logger.contains("ExportStreaming")).map(_.level)
 
@@ -263,7 +262,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
         val exporting = Export(contents, format)
         val client = Client(accepted)(throw IOException("Broken pipe"))
         failing(exporting, client)(exporting.writeTo(client)) should (contain(Level.DEBUG).and(not) contain Level.ERROR)
-        exporting.originals.size should be < 3
+        exporting.originals.size should (be > 0).and(be < 3)
       }
 
       val noDatabase = new Export(contents, format):
@@ -273,6 +272,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
             throw SQLException("The connection is closed")
           else original
       val failures = List(
+        (classOf[NullPointerException], Export(contents.map(_.copy(folderPath = null)), format), Client(Int.MaxValue)(())),
         (classOf[SQLException], noDatabase, Client(Int.MaxValue)(())),
         (classOf[InterruptedException], Export(contents, format), Client(inLast)(Thread.currentThread.interrupt())),
         (classOf[OutOfMemoryError], Export(contents, format), Client(100_000)(throw OutOfMemoryError("of the test")))
@@ -281,6 +281,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
         try
           failing(exporting, client)(intercept[Throwable](exporting.writeTo(client)).getClass shouldBe expected) should
             contain(Level.ERROR)
+          exporting.originals.isEmpty shouldBe (expected == classOf[NullPointerException])
         finally Thread.interrupted(): Unit
       }
     }

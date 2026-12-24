@@ -77,17 +77,19 @@
             @layoutCard(ExportLayout.Tree, "Export tree", "Files in their Library folders")
             </div>
         </fieldset>
-        <fieldset>
+        <fieldset aria-describedby="exportNoSeparateFiles">
             <legend>Download as</legend>
             <div class="toggle-group">
             <label><input type="radio" name="@{ Api.Field.Export.FORMAT }" value="@{ ArchiveFormat.SEPARATE_FILES }" data-app-export-separate@if(startsSeparate) { checked}@if(isOfFolder || !offersSeparate) { disabled}> Separate files</label>
             @archiveChoice(ArchiveFormat.Zip, "Zip")
             @archiveChoice(ArchiveFormat.Tar, "Tar")
             </div>
+            <div id="exportNoSeparateFiles" role="status">
             @noSeparateFiles(ExportLayout.Tree) {Export tree needs zip or tar.}
             @if(!offersSeparate) {
             @noSeparateFiles(ExportLayout.Files) {Separate files are limited to @{ Const.Export.MAX_SEPARATE_FILES } assets.}
             }
+            </div>
         </fieldset>
         <p class="saves-as" data-app-export-saves-as@if(startsSeparate) { hidden}>Saves as <output>@archiveName(ArchiveFormat.Zip)</output></p>
         }

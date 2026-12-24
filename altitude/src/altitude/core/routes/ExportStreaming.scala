@@ -14,6 +14,7 @@ import org.apache.commons.compress.archivers.ArchiveOutputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.UnixStat
+import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.slf4j.Logger
@@ -76,6 +77,8 @@ object ExportStreaming:
       entry.setSize(size)
       // Marks the archive as made on Unix, without which macOS' unzip misreads names that are not ASCII
       entry.setUnixMode(UnixStat.FILE_FLAG | UnixStat.DEFAULT_FILE_PERM)
+      // Below 4 GiB, as Deflate makes the file slightly larger, while the writer checks only the file's own size
+      out.setUseZip64(if size > 4_000_000_000L then Zip64Mode.Always else Zip64Mode.AsNeeded)
       out.putArchiveEntry(entry)
 
   private class TarArchive(client: OutputStream) extends Archive:
@@ -161,14 +164,16 @@ class ExportStreaming(
   /** One writing of the archive */
   private class Run(client: OutputStream):
     private val started = System.currentTimeMillis
-    private val names = ExportNames(contents, layout)
-    private val archive: Archive =
+
+    // Lazy, so that a failure to make one is caught in `run`, which then breaks the connection
+    private lazy val names = ExportNames(contents, layout)
+    private lazy val archive: Archive =
       val out = RangeStreaming.ClientStream(client)
       format match
         case ArchiveFormat.Zip => ZipArchive(out)
         case ArchiveFormat.Tar => TarArchive(out)
+    private lazy val buffer = Array.ofDim[Byte](64 * 1024)
 
-    private val buffer = Array.ofDim[Byte](64 * 1024)
     private var bytes = 0L
 
     // The lines of the list, by its headings

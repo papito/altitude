@@ -90,7 +90,7 @@ object RangeStreaming:
 
   /**
    * The response with the file open at `channel`, or with what the `Range` header asks of it; it closes the file. `asAttachment`
-   * is [[contentDisposition]]'s.
+   * is [[contentDisposition]]'s; an attachment offers no byte ranges.
    */
   def respond(
       channel: FileChannel,
@@ -107,7 +107,7 @@ object RangeStreaming:
     val disposition = "Content-Disposition" -> contentDisposition(fileName, asAttachment)
 
     def window(start: Long, length: Long) = Response.Data.WritableData(FileWindow(channel, fileName, start, length, mime))
-    def whole = Response(window(0, size), 200, Seq(ACCEPT_RANGES, disposition))
+    def whole = Response(window(0, size), 200, Option.unless(asAttachment)(ACCEPT_RANGES).toList :+ disposition)
 
     rangeHeader.map(_.trim) match
       case Some(SingleRange(first, last)) if first.nonEmpty || last.nonEmpty =>

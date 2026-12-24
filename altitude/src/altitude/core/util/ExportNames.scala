@@ -49,7 +49,7 @@ object ExportNames:
   private val ROOT = "root"
 
   // To Windows, a device's name with any extension is still the device
-  private val DEVICE = "(?i)^(?=(con|prn|aux|nul|(com|lpt)[1-9]) *(\\.|\\z))"
+  private val DEVICE = "(?i)^(?=(con|prn|aux|nul|(com|lpt)[1-9\u00b9\u00b2\u00b3]) *(\\.|\\z))"
 
   /** An archive's file name: the name of the folder or Library it is of, then the date, if any */
   def archiveName(name: String, date: Option[LocalDate], extension: String): String =

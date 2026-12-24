@@ -8,6 +8,7 @@ import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
 import altitude.test.Markup.valuesOf
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.net.HttpCookie
 import java.net.URLConnection
 import java.nio.file.Files
@@ -24,6 +25,7 @@ import altitude.core.FieldConst
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.AssetEdit
 import altitude.core.models.EditRecipe
 import altitude.core.models.Permissions
 import altitude.core.routes.ArchiveFormat
@@ -81,6 +83,8 @@ import altitude.core.util.ExportLayout
 
   private def fileOf(host: String, assetId: String, cookies: Map[String, HttpCookie] = testContext.cookies): requests.Response =
     requests.get(s"$host/export/r/$repoId/file/$assetId", cookies = cookies, check = false)
+
+  private def originalOf(asset: Asset): Path = testApp.service.fileStore.assetFile(asset.persistedId)
 
   /** The text that the dialog hands on to its form */
   private def scopeIn(dialog: requests.Response): String =
@@ -290,6 +294,41 @@ import altitude.core.util.ExportLayout
     }
   }
 
+  test("An archive that fails once its download has begun breaks the connection") {
+
+    /**
+     * Setup:
+     *
+     * An asset of 1 MB, and after it in the export one whose stored Edit cannot be read, which ends an export.
+     *
+     * Assertions:
+     *
+     * As a zip and as a tar, the answer breaks off while the client reads its body, so no browser takes the archive for whole.
+     */
+    testContext.persistRepository()
+    login()
+    val first = testContext.insertAsset(testContext.makeAsset(filename = "1.mp4"))
+    Files.createDirectories(originalOf(first).getParent)
+    Files.write(originalOf(first), Array.ofDim[Byte](1024 * 1024))
+
+    val broken = testContext.insertAsset(testContext.makeAsset(filename = "2.jpg"))
+    val outOfRange = EditRecipe.Identity.copy(exposure = 1000)
+    testApp.txManager.withTransaction {
+      testApp.DAO.assetEdit
+        .insert(
+          AssetEdit(broken.persistedId, outOfRange, 1, isEdited = true, width = 60, height = 60),
+          testContext.user.persistedId)
+    }
+
+    withServer(App) {
+      host =>
+        for (format <- List(zip, tar)) withClue(s"$format: ") {
+          // Thrown only while the body is read: before that, the client throws a RequestsException
+          intercept[IOException](archiveOf(host, textOf(picking(first, broken)), format = format))
+        }
+    }
+  }
+
   test("A Guest exports what Browse shows it and nothing triaged") {
 
     /**
@@ -339,8 +378,8 @@ import altitude.core.util.ExportLayout
      *
      * Assertions:
      *
-     * The first downloads byte for byte, under a safe name. The edited GIF downloads as a PNG, with that extension. Neither may
-     * be cached.
+     * The first downloads byte for byte, under a safe name, and offers no byte ranges, as none is honored. The edited GIF
+     * downloads as a PNG, with that extension. Neither may be cached.
      *
      * Edge cases:
      *
@@ -348,7 +387,6 @@ import altitude.core.util.ExportLayout
      */
     testContext.persistRepository()
     login()
-    def originalOf(asset: Asset): Path = testApp.service.fileStore.assetFile(asset.persistedId)
     def edit(asset: Asset): Unit =
       testApp.service.assetEdit.save(asset.persistedId, 0, EditRecipe.Identity.copy(exposure = 0.4), testContext.user)
       testApp.service.editRender.render(asset.persistedId): Unit
@@ -365,7 +403,9 @@ import altitude.core.util.ExportLayout
 
     withServer(App) {
       host =>
-        saved(fileOf(host, named.persistedId), "a_b_.jpg") shouldBe original
+        val download = fileOf(host, named.persistedId)
+        saved(download, "a_b_.jpg") shouldBe original
+        download.headers.get("accept-ranges") shouldBe None
 
         val edited = saved(fileOf(host, gif.persistedId), "2.png")
         URLConnection.guessContentTypeFromStream(ByteArrayInputStream(edited)) shouldBe "image/png"

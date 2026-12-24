@@ -63,6 +63,18 @@ const { recountIfEmpty, refreshFolderCounts, reloadFolderTree } = await import(
     `${js}common/folder-tree.js`
 )
 
+/** The view and the triage filter that the page has in force */
+let view
+let showsTriaged
+Alpine.store(Const.context.repoId, "library")
+Alpine.store(Const.state.currentView, {
+    get view() {
+        return view
+    },
+    isTriageView: () => view === Const.views.triage,
+})
+Alpine.store(Const.state.searchParams, { showsTriaged: () => showsTriaged })
+
 const { organize, recycle } = Const.permission
 
 /**
@@ -155,6 +167,8 @@ beforeEach(() => {
     asked = 0
     written.length = 0
     requested.length = 0
+    view = Const.views.repository
+    showsTriaged = false
 })
 
 // With no External folder in the tree nothing is waiting to read it again, which would keep the run going
@@ -495,17 +509,6 @@ test("Export follows Search here, above the rule that parts them from the folder
 })
 
 test("Export follows the view and the triage filter in force as the menu is used", async () => {
-    let view = Const.views.repository
-    let showsTriaged = false
-    Alpine.store(Const.context.repoId, "library")
-    Alpine.store(Const.state.currentView, {
-        get view() {
-            return view
-        },
-        isTriageView: () => view === Const.views.triage,
-    })
-    Alpine.store(Const.state.searchParams, { showsTriaged: () => showsTriaged })
-    document.querySelector = () => null
     await render({ trips: 1 })
 
     const valuesOf = (folderId) => {

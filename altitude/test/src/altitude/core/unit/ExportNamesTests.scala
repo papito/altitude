@@ -131,6 +131,8 @@ import altitude.core.util.ExportNames
       "nul.tar.gz" -> "_nul.tar.gz",
       "Com1 .txt" -> "_Com1 .txt",
       "LPT9" -> "_LPT9",
+      "com\u00b9.jpg" -> "_com\u00b9.jpg",
+      "LPT\u00b3" -> "_LPT\u00b3",
       "Console" -> "Console",
       "COM10" -> "COM10"
     )
