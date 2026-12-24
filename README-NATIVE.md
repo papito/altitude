@@ -150,6 +150,9 @@ stores](README-DOCKER.md#object-stores) in the Docker guide. Read [what to back
 up](README-DOCKER.md#your-data-and-what-to-back-up) there too: the Data directory needs a backup even if every Library
 is on an Object store, as it has the database.
 
+On macOS, the jar ignores `HTTP_PROXY`. To reach an Object store through a proxy there, pass
+`-Dhttp.proxyHost=<host> -Dhttp.proxyPort=<port>` to `java`, before `-jar`.
+
 ## External folders
 
 An External folder shows a directory of the machine in the Library as it is. Altitude only reads the photos there: an

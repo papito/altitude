@@ -45,6 +45,12 @@ object Reachability:
   /** For how long a write is worth trying again: see [[Reachability.awaitReachable]] */
   val WRITE_PATIENCE: FiniteDuration = 1.minute
 
+  /** [[INTERVAL]] in the first [[WRITE_PATIENCE]] of an outage that may pass by itself, as writes wait for its end */
+  val INTERVAL_AT_FIRST: FiniteDuration = 10.seconds
+
+  /** How long before the end of [[WRITE_PATIENCE]] the last of those checks begins, so that it has its answer in time */
+  val LAST_CHECK: FiniteDuration = 5.seconds
+
   /** How long after the writes of a Library began to fail they are worth as much patience again, as the cause may have passed */
   val PATIENCE_RENEWED_AFTER: FiniteDuration = 5.minutes
 
@@ -72,8 +78,8 @@ object Reachability:
 
 /**
  * The states of the Libraries on one Object store, each by a check of its own. A Library is checked when it is first asked about,
- * after a request that failed, and at the [[Reachability.INTERVAL]] while it is Unreachable. One check of a Library runs at a
- * time, and it alone changes the state, so a request that fails late cannot undo what a check has found since.
+ * after a request that failed, and at intervals while it is Unreachable. One check of a Library runs at a time, and it alone
+ * changes the state, so a request that fails late cannot undo what a check has found since.
  *
  * `check` throws an `ObjectStoreException` unless the Library's marker is there. `changed` is called on the thread of the check,
  * after each change. No lock is held during either.
@@ -191,10 +197,14 @@ class Reachability(
         library.check = Check.Idle
         library.notifyAll()
         library.state match
-          case _: Unreachable if !isStopping => library.next = Some(schedule(INTERVAL, () => begin(library)))
+          case state: Unreachable if !isStopping => library.next = Some(schedule(delayIn(state), () => begin(library)))
           case Reachable if isOvertaken => begin(library)
           case _ => ()
       }
+
+  private def delayIn(state: Unreachable): FiniteDuration =
+    val untilLastCheck = state.since + WRITE_PATIENCE - LAST_CHECK - now()
+    if state.why.needsAdmin || untilLastCheck <= Duration.Zero then INTERVAL else untilLastCheck.min(INTERVAL_AT_FIRST)
 
   private def problemOf(library: Library): Option[ObjectStoreException] =
     try
@@ -225,7 +235,7 @@ class Reachability(
   private def log(id: String, before: StorageState, found: StorageState, problem: Option[ObjectStoreException]): Unit =
     (before, found) match
       case (_, Unreachable(why, _)) =>
-        val next = if why.needsAdmin then "An Admin has to put that right" else "It may pass by itself"
+        val next = if why.needsAdmin then "An Admin has to fix this" else "It may pass by itself"
         logger.warn(s"Library [$id] is Unreachable: ${why.cause}. $next. ${problem.fold("")(_.msg)}")
       case (Unreachable(_, since), _) =>
         logger.info(s"Library [$id] is Reachable again, after ${(now() - since).toSeconds} s")

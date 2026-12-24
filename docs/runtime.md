@@ -153,14 +153,16 @@ check looks for it, and nothing but a check changes the state.
   it of a failure. Only the check, and the requests of a Library that is being created, go past it. A new request that
   did so could write to a bucket that is not the Library's.
 - A check is made at the start, after a failed request of a Reachable Library, and 30 seconds after each check of an
-  Unreachable one. So a Library comes back by itself, also once somebody has put the bucket or the keys right. The
-  config is read at the start alone: a name that it does not have stays an Unreachable Library until the next start.
-- A request that the Object store found one too many (`Throttled`), or that says nothing of it (`Other`), starts no
-  check.
-- `FileStores.onChange` tells of each change, on the thread of the check. What waits for a Library's files is queued
-  there, as its purges are (`LibraryService.requeuePurgePending`), its Edits that are not rendered
-  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`), and never used there. The progress feed
-  tells the open pages (**The progress actor**, `docs/progress.md`).
+  Unreachable one. In the first minute of an outage that may pass by itself they are 10 seconds apart, the last 5
+  seconds before its end, as the uploads that wait give up then (`Reachability.WRITE_PATIENCE`). So a Library comes back
+  by itself, also once somebody has put the bucket or the keys right. The config is read at the start alone: a name that
+  it does not have stays an Unreachable Library until the next start.
+- A request that fails because there were too many (`Throttled`), or for a reason that says nothing about the Object
+  store (`Other`), starts no check.
+- `FileStores.onChange` tells of each change, on the thread of the check. A listener only queues the work that waits for
+  a Library's files: its purges (`LibraryService.requeuePurgePending`), its Edits that are not rendered
+  (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`). It never uses the files itself. The
+  progress feed tells the open pages (**The progress actor**, `docs/progress.md`).
 - **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload and Scan now
   do. A Library that is not checked yet passes.
 - **Run a write that somebody waits for through `FileStores.retrying`**, which tries it again for a minute and holds no

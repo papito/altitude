@@ -166,7 +166,7 @@ import altitude.core.service.filestore.StorageState
     soon(telling.refusal shouldBe Some(Reason.Unreachable))
   }
 
-  test("An Unreachable Library is checked every 30 seconds until it is Reachable or the server stops") {
+  test("An Unreachable Library is checked again and again until it is Reachable or the server stops") {
 
     /**
      * Setup:
@@ -219,6 +219,57 @@ import altitude.core.service.filestore.StorageState
     Thread.sleep(200)
     stopped.checks.get shouldBe 2
     stopped.putOff shouldBe empty
+  }
+
+  test("A write that waits is tried again when the Object store is back at any time within the minute") {
+
+    /**
+     * Setup:
+     *
+     * A write that fails as the Object store goes out, in outages of up to a minute and in one that is longer. The checks that
+     * are put off begin as the clock comes to their time.
+     *
+     * Assertions:
+     *
+     * The write is to be tried again where the Object store is back within the minute, and not where the outage is longer.
+     *
+     * Edge cases:
+     *
+     * The checks come at the usual interval once no write waits any more, and from the first one on where the Library needs an
+     * Admin.
+     */
+    def outage(length: FiniteDuration, reason: Reason = Reason.Unreachable): (Boolean, List[FiniteDuration]) = {
+      val store = new ObjectStore
+      store.refusal shouldBe None
+      val began = store.time
+      store.fail(reason)
+      val answer = Future(store.isToTryAgain(limit = 1.minute))
+      val delays = Iterator
+        .continually {
+          soon((store.state == StorageState.Reachable || store.putOff.size == 1) shouldBe true)
+          Option(store.putOff.poll())
+        }
+        .takeWhile(_.isDefined)
+        .flatten
+        .map {
+          next =>
+            val checks = store.checks.get
+            store.time += next.delay
+            if (store.time - began >= length) store.problem = None
+            next.check()
+            soon(store.checks.get shouldBe checks + 1)
+            next.delay
+        }
+        .toList
+      (Await.result(answer, 10.seconds), delays)
+    }
+
+    for (length <- List(55, 45, 25, 1)) withClue(s"$length s: ")(outage(length.seconds)._1 shouldBe true)
+
+    val (isToTryAgain, delays) = outage(2.minutes)
+    isToTryAgain shouldBe false
+    delays shouldBe List(10, 10, 10, 10, 10, 5, 30, 30, 30).map(_.seconds)
+    outage(1.minute, Reason.Refused) shouldBe (false, List(30.seconds, 30.seconds))
   }
 
   test("A write that has failed can wait for the Library to be Reachable, for as long as it may come back by itself") {
@@ -331,7 +382,7 @@ import altitude.core.service.filestore.StorageState
     isToTryAgain shouldBe true
   }
 
-  test("What comes before the first check has ended waits for it, and no longer than a check may take") {
+  test("Requests made before the first check ends wait for it, but no longer than a check may take") {
 
     /**
      * Setup:

@@ -28,6 +28,15 @@ export function originalUrl(repoId, assetId, contentKey = null) {
  * A server that does not answer leaves the original's availability unknown.
  */
 export async function isOriginalGone(url) {
+    return (await statusOf(url)) === 404
+}
+
+/** Whether content failed to load because the server could not reach the Library's files, and not by a fault of its own */
+export async function isOutOfReach(url) {
+    return (await statusOf(url)) === 503
+}
+
+async function statusOf(url) {
     try {
         const response = await fetch(url, {
             credentials: "same-origin",
@@ -36,9 +45,9 @@ export async function isOriginalGone(url) {
             headers: { Range: "bytes=0-0" },
         })
         response.body?.cancel()
-        return response.status === 404
+        return response.status
     } catch {
-        return false
+        return null
     }
 }
 

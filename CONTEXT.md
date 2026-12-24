@@ -27,7 +27,7 @@ _Avoid_: Local, Disk, File system.
 **Object store**:
 A bucket on Amazon S3 or a compatible service that the server's operator has set
 up and named in the config file, for Libraries to keep their files in. People
-see its name. Only an Admin is told its bucket's.
+see its name. Only an Admin is told the bucket's name.
 _Avoid_: Bucket for the Object store itself (a People bucket is something else),
 S3, Cloud storage, Remote storage.
 

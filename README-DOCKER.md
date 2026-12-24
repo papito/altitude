@@ -159,8 +159,8 @@ Every file passes through the server, so an import takes longer than on This ser
 DigitalOcean Spaces. Browsing is hardly slower.
 
 A Library's Storage never changes, and the Library records only the Object store's name. So keep the entry, under the
-same name, for as long as a Library is on it. The address, the bucket and the keys may change, as after a copy of the
-whole bucket to another.
+same name, for as long as a Library is on it. The address, the bucket and the keys may change, for example after you
+copy the whole bucket to another one.
 
 ### The bucket and its key
 
@@ -189,13 +189,13 @@ address that begins with such a name. Then create a key for this bucket alone:
   }
   ```
 
-Without the right to list, no Library can be created on the Object store, and AWS answers for a missing file that access
-is refused, which Altitude cannot tell from wrong keys.
+Without the right to list, no Library can be created on the Object store, and when a file is missing, AWS answers that
+access is refused, which Altitude cannot tell from wrong keys.
 
 ### The config file
 
-Create a file named `application.conf` beside `compose.yaml`, with an entry for each Object store. Here are one on AWS,
-named `archive`, and one on DigitalOcean, named `spaces`. Take over only what you need:
+Create a file named `application.conf` beside `compose.yaml`, with an entry for each Object store. This example has one
+on AWS, named `archive`, and one on DigitalOcean, named `spaces`. Copy only what you need:
 
 ```
 storage.object_stores {
@@ -219,7 +219,7 @@ storage.object_stores {
   page shows in front: `https://nyc3.digitaloceanspaces.com`, not `https://my-photos.nyc3.digitaloceanspaces.com`.
 - `region` on Spaces is always `us-east-1`. The endpoint tells where the bucket really is.
 - The keys come from variables that you name. Only names that start with `ALTITUDE_` work. Write `${…}`, never `${?…}`,
-  which drops an unset key without a word: a dropped `endpoint` means AWS.
+  which silently drops a key whose variable is not set. Without its `endpoint`, an entry means AWS.
 - [reference.conf](altitude/resources/reference.conf) has the rules for an Object store's name, and `path_style`, which
   few services need.
 
@@ -243,15 +243,17 @@ services:
       - ./application.conf:/config/application.conf:ro
 ```
 
-User 1000 must be able to read the file. Altitude reads it at the start alone, so run `docker compose restart altitude`
-after a change to it, and `docker compose up -d` after one to `.env`. The log then names each Object store with its
-bucket and address. A value that is missing or empty, as of a variable that is not passed on, stops the start, and the
-log names it.
+User 1000 must be able to read the file. Then run `docker compose up -d`, and again after any change to
+`compose.override.yaml` or `.env`: a restart alone keeps the container's old variables and mounts. Altitude reads
+`application.conf` only at startup. After you change it, run `docker compose restart altitude`.
+
+The log then names each Object store with its bucket and address. If a value is missing or empty, for example because
+its variable is not passed on, Altitude does not start, and the log names the key.
 
 ### HTTPS and proxies
 
-Use an `https` endpoint. Over plain `http`, whoever is on the way can read and alter your photos, and sees the access
-key, though not the secret key.
+Use an `https` endpoint. Over plain `http`, anyone on the network path can read and alter your photos, and sees
+the access key, though not the secret key.
 
 Altitude follows the `HTTP_PROXY` and `NO_PROXY` variables of its environment, for an `https` endpoint too, and ignores
 `HTTPS_PROXY`. The proxy can read what goes to an `http` endpoint. For an `https` one it sees only the address.
@@ -266,22 +268,25 @@ Set these up at the service:
 - **End unfinished uploads after a week** (`AbortIncompleteMultipartUpload`). An original over 16 MB is uploaded in
   parts, and a crash or an outage can leave some behind. Altitude does not see them, and you pay for them. Spaces
   deletes them after 30 days by itself.
-- **Turn on versioning**, if the service has it. The bucket then keeps what is deleted or overwritten, as an old
-  version, which the policy above does not let the key delete. On Spaces, only the API turns it on. A photo that you
-  purge in Altitude stays there too, so add a rule that deletes old versions. Keep them for as long as you keep backups
-  of the database: an older one still shows the photos purged since.
-- **Never expire current files, or move them to an archive that has to restore a file before it can be read.** Altitude
-  needs each at any time.
+- **Turn on versioning**, if the service has it. The bucket then keeps an old version of each file that is deleted or
+  overwritten. The policy above does not let the key delete old versions. On Spaces, only the API turns it on. A photo
+  that you purge in Altitude stays there too, so add a rule that deletes old versions. Keep them for as long as you keep
+  backups of the database: an older one still shows the photos purged since.
+- **Never let a rule expire current files, or move them to an archive that must restore a file before it can be read.**
+  Altitude needs each at any time.
+- **Never point a Watch folder or an External folder at a mount of the bucket**, or of a part of it. Altitude would take
+  its own files for new photos.
 
 ### When an Object store cannot be reached
 
 The Library shows a notice, and grey tiles in place of photos that do not load, and takes no uploads. Its folders, names
 and searches still work, nothing already imported is lost, and an upload that was cut off is listed as failed in the
-Import history, to upload again.
+Import history, so you can upload it again.
 
 An Admin sees the reason in the notice. The log has it too, with the details, in a line with `is Unreachable`. The
-Library comes back by itself, about half a minute after the Object store does or you have corrected the bucket or the
-rights of the key. A change to the config file or to `.env` needs a restart, as above.
+Library comes back by itself within about half a minute after the Object store is back, or after you correct the bucket
+or the key's rights. In the first minute of an outage it takes about 10 seconds. A change to the config file or to
+`.env` takes effect only once you run the command for it, as above.
 
 ## Watch folders
 

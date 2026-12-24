@@ -62,7 +62,7 @@ import altitude.core.service.filestore.StorageState
     reasons
   }
 
-  test("A Library without its marker uses nothing of the bucket, and the others go on") {
+  test("A Library without its marker does not use the bucket, and other Libraries still work") {
 
     /**
      * Setup:
@@ -162,7 +162,7 @@ import altitude.core.service.filestore.StorageState
     testApp.service.library.purgeSelectedAssets(ids) shouldBe ids.size
   }
 
-  test("A start does not wait for an Object store, and what comes before the check has ended does") {
+  test("A start does not wait for an Object store, but a read made before the check ends does") {
 
     /**
      * Setup:

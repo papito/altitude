@@ -163,7 +163,9 @@ and **A file that was rewritten** (`docs/external-folders.md`). A failure before
   measures it again later.
 - **What a dropped asset has stored may outlast it for a while.** `discardImport` marks the asset for purging, which
   frees its content for another import at once, and deletes its files and then its row. While a file cannot be deleted
-  the asset stays marked, and the purge queue takes it (**The purge queue**, `docs/library-operations.md`).
+  the asset stays marked, and the purge queue takes it (**The purge queue**, `docs/library-operations.md`). So it does
+  where an Object store failed one of its uploads, which may still arrive after the delete: a later purge looks for its
+  files once more.
 
 ### An Object store that is out
 
@@ -173,6 +175,9 @@ for a minute, and then the file fails with "Storage error", which counts no atte
 
 - The stage's work is done again from its start, so it has to store the same files under the same names. The IDs of the
   Faces are therefore given as they are detected.
+- **Delete nothing between two tries**: the Object store may carry the delete out after the next try has stored the file
+  again. Give the stage a `discard`, which runs once, after the last try, for an asset that the stage drops.
+- While uploads wait, the Library is checked every 10 seconds, so that it is found Reachable within the minute.
 - It is not tried again where the store needs an Admin or the server stops, nor for a failure that is not the Object
   store's, as of a staged file that cannot be read.
 - **The minute is the Library's, not each file's.** It counts from the failure of the upload, from when the Library

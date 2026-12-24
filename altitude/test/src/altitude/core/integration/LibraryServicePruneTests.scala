@@ -174,7 +174,7 @@ import altitude.core.util.Util
     intercept[NotFoundException](testApp.service.fileStore.getDisplayFaceById(cover.persistedId))
   }
 
-  test("Discarding an Import whose files cannot all be deleted deletes the rest, and those that are left with the next purge") {
+  test("Discarding an import deletes the files that it can, and the next purge deletes the rest") {
 
     /**
      * Setup:

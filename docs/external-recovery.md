@@ -139,6 +139,9 @@ file offered to the import as any new file:
   `docs/concurrency.md`).
 - `NoLongerRecoverable`: it came back with another file of the scan, or was purged meanwhile.
 
+A file that cannot be compared, as the stored Preview of a Video of its name cannot be read, is neither returned nor
+offered: it is left for a later scan, with no attempt counted, and the scan goes on with the next file.
+
 The [Data safety backlog](READINESS.md#data-safety) records two limits:
 
 - A file that went to another External folder is a new asset there, and nothing records the Recoverable asset that it

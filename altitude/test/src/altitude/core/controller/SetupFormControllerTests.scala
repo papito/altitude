@@ -249,7 +249,7 @@ import altitude.core.util.Query
     }
   }
 
-  test("Setup needs a Storage choice, and a failed check of an Object store leaves a new installation") {
+  test("Setup needs a Storage choice, and does not initialize the installation if the Object store fails its check") {
 
     /**
      * Setup:
@@ -277,7 +277,7 @@ import altitude.core.util.Query
           val refused = postSetup(host, "My Library", storage = storage)
           refused.statusCode shouldBe 200
           refused.text() should include("""id="setupForm"""")
-          refused.text() should include(s"""<div class="error">$error</div>""")
+          refused.text() should include(s"""<span id="storageError">$error</span>""")
           for (kept <- List("My Library", "admin", "Administrator", "admin@example.com"))
             refused.text() should include(s"value='$kept'")
           (refused.text() should not).include("password123")

@@ -5,12 +5,14 @@ import altitude.test.InterceptedHttp
 import altitude.test.InterceptedHttp.refusal
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
+import java.io.IOException
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -18,6 +20,9 @@ import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.http.HttpExecuteResponse
 import software.amazon.awssdk.http.SdkHttpMethod
 import software.amazon.awssdk.http.SdkHttpRequest
+import software.amazon.awssdk.http.SdkHttpResponse
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload
+import software.amazon.awssdk.services.s3.model.CompletedPart
 import software.amazon.awssdk.services.s3.model.S3Exception
 
 import scala.jdk.CollectionConverters.*
@@ -168,9 +173,6 @@ import altitude.core.service.filestore.StorageGate
      */
     val asset = newAsset()
     val file = staged(Random.nextBytes(PART_BYTES + 10))
-    def isCompletion(request: SdkHttpRequest): Boolean =
-      request.method == SdkHttpMethod.POST && request.firstMatchingRawQueryParameter("uploadId").isPresent
-
     val failures = List[(String, Answer)](
       "refused part" -> (request => Option.when(partOf(request).contains("2"))(refusal(403, "AccessDenied"))),
       "refused completion" -> (request => Option.when(isCompletion(request))(refusal(400, "InvalidPart"))),
@@ -193,6 +195,59 @@ import altitude.core.service.filestore.StorageGate
     }
   }
 
+  test("An original whose parts were put together is stored, though the answer was lost") {
+
+    /**
+     * Setup:
+     *
+     * Two originals of two parts. The Object store puts the parts together, and the connection is lost before it answers. The
+     * client then asks again: the connection is lost each time, or the Object store no longer knows the upload.
+     *
+     * Assertions:
+     *
+     * Each original is stored, reads back whole, and its staged file is gone. Its parts went up once and nothing was aborted.
+     */
+    val answers = List[(String, () => HttpExecuteResponse)](
+      "no answer" -> (() => throw new IOException("Cut off by the test")),
+      "unknown upload" -> (() => refusal(404, "NoSuchUpload")))
+    for ((name, answer) <- answers) withClue(s"$name: ") {
+      val asset = newAsset()
+      val bytes = Random.nextBytes(PART_BYTES + 10)
+      val file = staged(bytes)
+      val isStored = new AtomicBoolean(false)
+      withStore(answer = request =>
+        Option.when(isCompletion(request)) {
+          if (isStored.compareAndSet(false, true)) complete(asset, request.firstMatchingRawQueryParameter("uploadId").get)
+          answer()
+        }) {
+        (store, http) =>
+          store.addAsset(AssetWithData(asset, file))
+          http.requests.flatMap(partOf) should have size 2
+          http.requests.map(_.method) should not contain SdkHttpMethod.DELETE
+      }
+      Files.exists(file) shouldBe false
+      Using.resource(store.openOriginal(asset.persistedId)) {
+        original => Using.resource(original.stream(0, original.size))(_.readAllBytes()).sameElements(bytes) shouldBe true
+      }
+    }
+  }
+
+  private def isCompletion(request: SdkHttpRequest): Boolean =
+    request.method == SdkHttpMethod.POST && request.firstMatchingRawQueryParameter("uploadId").isPresent
+
+  /** Has the Object store put the parts of the asset's original together */
+  private def complete(asset: Asset, uploadId: String): Unit = inBucket {
+    client =>
+      val (bucket, name) = (objectStore.bucket, nameOf(asset))
+      val parts = client
+        .listParts(_.bucket(bucket).key(name).uploadId(uploadId): Unit)
+        .parts
+        .asScala
+        .map(part => CompletedPart.builder().partNumber(part.partNumber).eTag(part.eTag).build())
+      val upload = CompletedMultipartUpload.builder().parts(parts.asJava).build()
+      client.completeMultipartUpload(_.bucket(bucket).key(name).uploadId(uploadId).multipartUpload(upload): Unit)
+  }
+
   test("A failure tells what is wrong with the Object store, and is never taken for a missing file") {
 
     /**
@@ -208,7 +263,7 @@ import altitude.core.service.filestore.StorageGate
      *
      * Edge cases:
      *
-     * One request too many is sent again, and then succeeds.
+     * One request too many is sent again, and then succeeds. An answer that does not say how large the original is fails too.
      */
     val asset = newAsset()
     val (id, preview) = (asset.persistedId, AssetImage.Preview(None))
@@ -247,9 +302,12 @@ import altitude.core.service.filestore.StorageGate
       (store, _) => store.getImage(id, preview).data shouldBe Array[Byte](3)
     }
     asked.get shouldBe 2
+
+    val unsized = HttpExecuteResponse.builder().response(SdkHttpResponse.builder().statusCode(200).build()).build()
+    withStore(answer = _ => Some(unsized))((store, _) => intercept[ObjectStoreException](store.openOriginal(id)))
   }
 
-  test("Settings that other software has for Amazon's client send no request elsewhere") {
+  test("Settings meant for other software that uses Amazon's client do not redirect requests") {
 
     /**
      * Setup:
@@ -293,7 +351,7 @@ import altitude.core.service.filestore.StorageGate
     finally Files.delete(profile)
   }
 
-  test("A read that stops early gives its connection back, and one that ends too soon fails") {
+  test("A stream that is closed early frees its connection, and one that the Object store ends too soon fails") {
 
     /**
      * Setup:

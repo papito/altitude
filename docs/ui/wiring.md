@@ -289,7 +289,8 @@ Swaps:
   it.
 - An `innerHTML` or `outerHTML` swap that replaces the focused element focuses the new one of its ID, with a plain
   `focus()`. `js/common/focus.js` puts its ring back as it was (**Keyboard focus**, `docs/ui/themes.md`).
-- htmx's Alpine extension is not loaded, since nothing here uses a morph swap.
+- htmx's Alpine extension is not loaded, since the one morph swap here is of plain text
+  (`includes/files_unreachable`).
 
 **A WebSocket** (`hx-ws.js`) carries a live feed to two pages:
 
@@ -309,8 +310,9 @@ Swaps:
 - `hx-ws` closes the socket of a hidden tab. That close has the code 1000 and can arrive after the tab's return, so
   `htmx:ws:close` means a lost connection only in a visible tab and with another code. The `htmx-config` meta adds 1000
   to the codes after which `hx-ws` connects again. When the socket reopens, the Import page reads its history again, and
-  the progress feed sends its whole state. `js/listeners/library-files.js` takes the first message after each
-  `htmx:ws:after:connection` for news, as what it says of the Library's files may have changed twice meanwhile.
+  the progress feed sends its whole state. `js/listeners/library-files.js` forgets the state of the
+  Library's files with a lost connection and at each `htmx:ws:after:connection`, as it may have changed twice meanwhile
+  (**Files that cannot be reached**, `docs/ui/results.md`).
 
 ## Selection
 

@@ -49,7 +49,7 @@ Dialogs below name these sets in bold.
 - **Storage errors**, in the New library dialog and in Setup:
   - Choose where to keep the Library’s files
   - “{name}” is no longer available. Choose another. *(the Object store was taken out of the config file since the form was opened)*
-  - Where the Object store fails its check, "Nothing was created: {cause}.", where {cause} is "the Object store does not answer, or is out of order" · "the Object store refuses the server's keys, or what they may do is not enough" · "the Object store does not have the bucket" · "the Object store asks for fewer requests" · "the Object store could not carry out a request"
+  - Where the Object store fails its check, "Nothing was created: {cause}.", where {cause} is "the Object store does not answer, or is failing" · "the Object store rejects the server’s keys, their rights or the region" · "the bucket does not exist" · "the Object store is getting more requests than it accepts" · "the Object store could not carry out a request"
 - **Any dialog**, in the snackbar: "The server did not respond. Please try again." where no answer came, and "Action couldn’t be completed." where a refusal comes after its dialog closed.
 - **Request failures**, in the snackbar, for any request of the app with no message of its own: "The server could not complete the request. Please try again." · "The server did not respond. Please try again." where no answer came. The path and the status go to the browser's console. Where the server words the refusal in plain text, its words show instead: as a warning for a 409, as an error for a 403 or a 503.
 - **`{error}`**, in a message that ends with it: the server's reason, or else "The server could not complete the request" · "The server took too long to answer" · "The server could not be reached" · "Something went wrong on this page", for a failure of the page's own script. The details go to the browser's console.
@@ -1015,6 +1015,8 @@ Opens from "New library…", the last entry of the nav's Library menu.
   - A library named “{name}” already exists
 - Storage: **Storage errors**
 
+**Snackbar, where the dialog was closed before the Library was created:** "Library created", with Open.
+
 ### Add Watch folder
 
 An Admin opens it from Add Watch folder on the Import page.
@@ -1744,8 +1746,8 @@ Why, on a file:
 **While the Library’s files cannot be reached**, a warning notice under the nav: "This Library’s files can’t be reached
 right now. Nothing has been lost." To an Admin it adds a line, "Reason: {cause}.", then "This may pass by itself." or
 "This won’t pass by itself: check the Object store and the config file." `{cause}` is one of those of the **Storage
-errors**, or "the config file has no Object store of the name that it was created with" · "the bucket is not the one
-that has the Library's files".
+errors**, or "the config file has no Object store with the name that this Library was created with" · "the bucket is not
+the one with this Library’s files".
 
 **Empty results**, over the grid:
 - Browse: "No assets here"

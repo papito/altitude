@@ -61,20 +61,20 @@ object ObjectStore:
     val problems = ListBuffer[String]()
 
     entries.keys.filterNot(NAME.matches).foreach {
-      name => problems += s"${pathOf(name)} must be named with letters and digits, and a single space, - or _ between words"
+      name => problems += s"${pathOf(name)} must have a name of letters or digits only, with a single space, - or _ between words"
     }
     entries.keys.groupBy(NameKey.of).values.filter(_.size > 1).foreach {
       alike => problems += s"${alike.map(pathOf(_)).mkString(" and ")} must have names that differ in more than case"
     }
 
     entries.keys.filter(name => NameKey.of(name) == NameKey.of(Const.UI.THIS_SERVER)).foreach {
-      name => problems += s"${pathOf(name)} must have another name, as people see this one for the server's own disk"
+      name => problems += s"${pathOf(name)} must have another name, because the app uses this one for the server's own disk"
     }
 
     val stores = entries.toList.flatMap {
       case (name, entry: ConfigObject) => Some(read(name, entry, problems))
       case (name, _) =>
-        problems += s"${pathOf(name)} is not a group of keys"
+        problems += s"${pathOf(name)} must be a group of keys in braces"
         None
     }
 
@@ -110,8 +110,8 @@ object ObjectStore:
       if address.exists(uri => isBucketsOwn(uri.getHost, bucket)) then
         refuse(
           Key.ENDPOINT,
-          "must leave out the bucket's name: https://nyc3.digitaloceanspaces.com, not " +
-            "https://my-photos.nyc3.digitaloceanspaces.com for a bucket my-photos"
+          "must leave out the bucket's name. For a bucket named my-photos, use https://nyc3.digitaloceanspaces.com, not " +
+            "https://my-photos.nyc3.digitaloceanspaces.com"
         )
       address
 

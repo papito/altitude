@@ -672,6 +672,8 @@ import altitude.core.util.Sha256
           throw new IllegalStateException("The commit fails")
         }
     })
+    // As the stage does once it gives the refresh up
+    testApp.service.faceRecognition.discardDetected(element)
     (stateNow, testContext.faceFiles) shouldBe (before, faceFiles)
     testContext.storedImages(asset.persistedId) shouldBe Set(former, fresh)
 

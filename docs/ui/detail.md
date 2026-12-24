@@ -85,9 +85,10 @@ has seen it.
 ### Media that did not load
 
 An image that does not load is a grey tile of the asset's size (`editStage.showFailed`), under an error in the snackbar.
-The navigator remembers it, and shows the asset again, if it is still the one on show, once the Library's files can be
-reached (`showMediaAgain`; **Files that cannot be reached**, `docs/ui/results.md`). A Video that breaks off as it plays
-is not started again.
+Where the server answers 503 for it (`isOutOfReach`), the navigator remembers it, and shows the asset again, if it is
+still the one on show, once the Library's files can be reached (`showMediaAgain`; **Files that cannot be reached**,
+`docs/ui/results.md`). Media that the browser cannot show is not asked for again. A Video that breaks off as it plays is
+not started again.
 
 ## Detail panel
 

@@ -264,7 +264,7 @@ in the table.
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |
-| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. A Face's crop is served, as it may be the cover of a Person the Guest sees | `refusedView`, `visibleOnly` |
+| A Guest is refused Triage, the Trash and `triaged=true` with a 403, and a triaged or recycled asset with a 404. The crop of a Face that the Library has is served, as it may be the cover of a Person the Guest sees | `refusedView`, `visibleOnly` |
 
 With Curate own alone, Curation shows the account its own frames and no others. A new read of Curation takes
 `AssetRules.curatedOwner` too, so that a set never holds a frame its outcome would be refused for (**Curation**,
@@ -349,9 +349,10 @@ control characters at its ends that the rule refuses.
 **The Storage.** A form names it (`RepositoryService.validStorage`), and only a server with an Object store has a form
 ask for it. `RepositoryService.preparing` has the Object store checked before the Library's row is written, outside any
 transaction, so Setup runs its own transaction inside it. A check that fails adds nothing and is an error at the
-Storage. Where the row is refused after the check, as for a name that is taken, the marker is deleted again. What may be
-left of a Library that was not created is one small file below its ID in the bucket, where the Object store failed the
-delete too or the server stopped in between. A WARN names it in the first case.
+Storage. Where the add is refused after the check, as for a name that is taken, the marker is deleted again. After any
+other failure it stays, as the commit may have gone through though its answer was lost: a marker without a Library harms
+nothing, and a Library without its marker is never Reachable. So what may be left of a Library that was not created is
+one small file below its ID in the bucket. A WARN names it where the delete itself failed.
 
 **Where a login lands.** A login with no page to come back to, and `/`, open the account's last active Library while it
 can still see it, else the first it can see by name (`landingRepositoryOf`). `@rememberRepository()` records it once a

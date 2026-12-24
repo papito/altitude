@@ -152,22 +152,15 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   override def getIncludingRecoverable(assetId: String): Asset = super.getById(assetId)
 
-  override def isMarkedForPurging(id: String, ofFace: Boolean): Boolean =
-    val repositoryId = RequestContext.getRepository.persistedId
-    val (asset, values) =
-      if ofFace then
-        (
-          s"(SELECT ${FieldConst.Face.ASSET_ID} FROM face WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?)",
-          List(repositoryId, id))
-      else ("?", List(id))
+  override def isMarkedForPurging(id: String): Boolean =
     val sql = s"""
       SELECT 1 AS found
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.ID} = $asset
+         AND ${FieldConst.ID} = ?
          AND ${FieldConst.Asset.IS_PURGED} = TRUE
     """
-    manyBySqlQuery(sql, repositoryId :: values).nonEmpty
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).nonEmpty
 
   override def getCurrentImages(assetId: String): Option[CurrentImages] =
     val sql = s"""

@@ -7,7 +7,7 @@ dev.password=password
 # server.port = 0
 
 # An Object store that a Library can keep its files on. This is the tests' Garage (make test-garage), whose keys are in
-# compose.test.yaml. Its files go with its container.
+# compose.test.yaml. Its files are deleted with its container.
 # storage.object_stores.garage {
 #   endpoint = "http://127.0.0.1:13900"
 #   region = "garage"

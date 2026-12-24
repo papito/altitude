@@ -29,9 +29,9 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Detect outside a transaction.** Detection is slow, and a transaction would hold SQLite's one write connection.
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
-- **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction and
-  deletes those of the ones that end up not stored (**Storage**). Delete the files of a deleted Face after the commit
-  (`txManager.afterCommit` and `discardFaceFiles`). So a stored Face always has its files.
+- **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction, and
+  have whoever gives up after a failure call `discardDetected` (**Storage**). Delete the files of a deleted Face after
+  the commit (`txManager.afterCommit` and `discardFaceFiles`). So a stored Face always has its files.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).
@@ -157,14 +157,15 @@ the one that stays.
   byte for byte, as a Video and its trimmed copy do. The same crop twice in one asset fails its import, as a
   `SamePersonDetectedTwiceException`.
 - The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFaces`). An Object store takes
-  those of all of an asset's Faces several at once, as recognition holds up every later asset. A purge and the discard
-  of an import alone delete them before the row: the asset is out of every library operation by then, for good.
+  those of all of an asset's Faces several at once, as recognition holds up every later asset. Only a purge and the
+  discard of an import delete them before the row: the asset is out of every library operation by then, for good.
 - Each face has its Face ID as it is detected. So `withImages` can write its images before anything is stored, a
   transaction that runs again after a deadlock finds them, and an upload that is tried again writes them under the same
-  names. However the work ends, `withImages` then reads which of the Faces the asset has, waiting for a commit still
-  under way, and deletes the images of the others: a detection that is nobody's, or every one after a failure. A crash
-  in between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line
-  names them.
+  names. Once the Faces are stored, `withImages` deletes the images of the detections that are nobody's. After a failure
+  it leaves them all for the next try, and the stage deletes them once it gives up (`discardDetected`). Each first reads
+  which of the Faces the asset has, waiting for a commit still under way, and keeps the images of those. A crash in
+  between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line names
+  them. No image is served without its Face's row (`ContentViewController`).
 - Read an asset's Faces with `getAllAssetFaces` wherever you settle or delete them. `getAssetFaces` and
   `getFacesOfAssets` leave out those of hidden and bad-match people.
 - The references of a Face are keys over the Library and the ID, so a Face never joins an asset or a person of another

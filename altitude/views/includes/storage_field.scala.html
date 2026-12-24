@@ -11,16 +11,16 @@
 @chosen = @{ formJson.obj.get(Api.Field.STORAGE).flatMap(_.strOpt) }
 
 @if(storages.size > 1 || error.isDefined) {
-<div class="storage-field">
+<div>
     <label for="field-@{ Api.Field.STORAGE }">Storage</label>
-    <select id="field-@{ Api.Field.STORAGE }" name="@{ Api.Field.STORAGE }" aria-describedby="storageHint"@if(error.isDefined) { class="error"}>
+    <select id="field-@{ Api.Field.STORAGE }" name="@{ Api.Field.STORAGE }" aria-describedby="@if(error.isDefined) {storageError }storageHint"@if(error.isDefined) { class="error" aria-invalid="true"}>
         <option value="" hidden>Choose…</option>
         @for(storage <- storages) {
         <option value="@storage.name"@if(chosen.contains(storage.name)) { selected}>@storage.name</option>
         }
     </select>
     @for(message <- error) {
-    <div class="error">@message</div>
+    <div class="error"><span id="storageError">@message</span></div>
     }
     <div id="storageHint">You can’t change this later.</div>
 </div>

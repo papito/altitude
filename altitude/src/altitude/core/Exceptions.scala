@@ -103,27 +103,29 @@ object ObjectStoreException:
 
   /**
    * @param cause
-   *   For an Admin and the log: it names no key, address or bucket
+   *   Names no key, address or bucket: besides an Admin and the log, whoever creates a Library is told it, in Setup before there
+   *   is any account
    * @param needsAdmin
    *   Whether it stays so until somebody changes something. The others may pass by themselves.
    */
   enum Reason(val cause: String, val needsAdmin: Boolean):
     /** The Library's Storage names no Object store of the config */
-    case NotConfigured extends Reason("the config file has no Object store of the name that it was created with", true)
+    case NotConfigured
+      extends Reason("the config file has no Object store with the name that this Library was created with", true)
 
-    /** The Object store refuses the keys, or what they ask for */
-    case Refused extends Reason("the Object store refuses the server's keys, or what they may do is not enough", true)
+    /** The Object store refuses the keys, what they ask for, or the region that the requests are signed for */
+    case Refused extends Reason("the Object store rejects the server’s keys, their rights or the region", true)
 
-    case BucketMissing extends Reason("the Object store does not have the bucket", true)
+    case BucketMissing extends Reason("the bucket does not exist", true)
 
     /** The bucket has no marker of the Library (`ObjectStoreService.requireMarker`): it is not the one that has its files */
-    case MarkerMissing extends Reason("the bucket is not the one that has the Library's files", true)
+    case MarkerMissing extends Reason("the bucket is not the one with this Library’s files", true)
 
     /** It answers, and asks for fewer requests */
-    case Throttled extends Reason("the Object store asks for fewer requests", false)
+    case Throttled extends Reason("the Object store is getting more requests than it accepts", false)
 
     /** It does not answer in time, or answers that it is out of order */
-    case Unreachable extends Reason("the Object store does not answer, or is out of order", false)
+    case Unreachable extends Reason("the Object store does not answer, or is failing", false)
 
     /** Says nothing of the Object store: the thread was interrupted, or this one request was no good */
     case Other extends Reason("the Object store could not carry out a request", false)

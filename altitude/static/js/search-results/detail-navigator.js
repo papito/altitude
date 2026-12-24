@@ -20,6 +20,7 @@ import { http } from "../http/client.js"
 import { loadMediaChrome } from "../common/vendor-loader.js"
 import {
     isOriginalGone,
+    isOutOfReach,
     originalUrl,
     previewUrl,
 } from "../common/content-urls.js"
@@ -125,7 +126,7 @@ export function createSearchDetailCoordinator({
     let imageRequestToken = 0
     // Ends the listening for a failure of the Video that plays
     let playbackFailures = null
-    // What `showMedia` could not show last, `media`, and `isCurrent`, whether it is still asked for
+    // What an outage kept `showMedia` from showing last, `media`, and `isCurrent`, whether it is still asked for
     let failed = null
 
     function isAssetDetailActive() {
@@ -370,7 +371,6 @@ export function createSearchDetailCoordinator({
             }
 
             console.error("Error loading asset media", error)
-            failed = { media, isCurrent }
             if (!isVideo) {
                 editStage.showFailed()
             }
@@ -380,10 +380,14 @@ export function createSearchDetailCoordinator({
                     ? "Could not load the video"
                     : "Could not load the image",
             )
+            // What was tried last, which for an image is not always `url` (`editStage.showImage`)
+            if (await isOutOfReach(mediaEl.getAttribute("src"))) {
+                failed = { media, isCurrent }
+            }
         }
     }
 
-    /** Once the Library's files can be reached again: shows the asset on show whose media did not load, if there is one */
+    /** Once the Library's files can be reached again: shows the asset on show whose media an outage kept from loading */
     function showMediaAgain() {
         if (failed?.isCurrent()) {
             // Or the stage would take the Edit for one that it cannot draw

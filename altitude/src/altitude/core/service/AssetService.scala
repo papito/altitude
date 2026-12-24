@@ -400,15 +400,14 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     }
 
   /**
-   * Refuses the ID of an asset marked for purging, a Recoverable asset among them, or with `ofFace` that of a Face of one, as an
-   * ID of no asset is refused: what is stored of one is served to nobody. For a read that reads no asset; one by its ID finds
-   * none already ([[getById]]).
+   * Refuses the ID of an asset marked for purging, a Recoverable asset among them, as an ID of no asset is refused: what is
+   * stored of one is served to nobody. For a read that reads no asset; one by its ID finds none already ([[getById]]).
    */
-  def requireNotMarkedForPurging(id: String, ofFace: Boolean = false): Unit =
-    if txManager.asReadOnly(dao.isMarkedForPurging(id, ofFace)) then
+  def requireNotMarkedForPurging(id: String): Unit =
+    if txManager.asReadOnly(dao.isMarkedForPurging(id)) then
       throw NotFoundException.ofRow(
-        if ofFace then NotFoundException.Row.Face else NotFoundException.Row.Asset,
-        s"${if ofFace then "Face" else "Asset"} [$id] not found: it is of an asset marked for purging"
+        NotFoundException.Row.Asset,
+        s"Asset [$id] not found: it is marked for purging"
       )
 
   // The `getAssetsTo*` reads below lock the rows a library operation may change for the caller's transaction, so each is a write

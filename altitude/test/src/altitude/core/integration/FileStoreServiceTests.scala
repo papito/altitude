@@ -180,7 +180,7 @@ trait FileStoreCases extends IntegrationTestCore {
     store.getImage(other, images.head).data shouldBe Array[Byte](9)
   }
 
-  test("A delete that fails is reported, and one of files that are gone succeeds") {
+  test("A delete that fails is reported, and deleting files that are already gone succeeds") {
 
     /**
      * Setup:

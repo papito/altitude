@@ -71,6 +71,7 @@ messages that say what came of an action. Read it before adding or changing any 
 | `data-app-dialog-return-focus` | The control focused on close; without it, the opener |
 | `data-app-success-event`, `data-app-success-detail` and its `-target-attr-*` | What a success announces (**Event Flow**, `docs/ui/wiring.md`) |
 | `data-app-failure-event` | The event a refused submit (400 or above) dispatches in place of the snackbar. A submit with no answer still goes to the snackbar (**What a dialog submits**) |
+| `data-app-closed-message` | For a success that redirects: what the snackbar says, with an "Open" that goes there, where the dialog was closed meanwhile. The page then stays, as the user may have started something else on it |
 | `data-app-dialog-kind` | Wiring beyond the form: a branch of `js/fragments/modal.js` |
 | `data-app-dialog-search-again="true"` | It found nothing to act on, so its close runs the search on show again (**Batch op confirmation**, `docs/ui/batch-ops.md`) |
 
@@ -236,7 +237,7 @@ browser cannot, so every error is the server's. A created Library answers an `HX
 Where the server has an Object store, the dialog also asks for the Storage, by the field that Setup has too
 (`includes/storage_field`). Nothing is chosen for the user, as the choice is for good. A create on an Object store waits
 for the check of it (**Libraries**, `docs/requests-and-access.md`): about a second, or half a minute where nothing
-answers.
+answers. The dialog can be closed meanwhile (`data-app-closed-message`).
 
 ## Inline dialogs
 

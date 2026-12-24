@@ -1323,7 +1323,44 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("While a Library's files cannot be reached, content is an uncached 503 for those who may see it alone") {
+  test("The images of a Face that the Library no longer has are served to nobody") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user's repository with an image that has a Face with its images. Then the Face's row goes and its images stay
+     * in the store, as where they could not be deleted.
+     *
+     * Assertions:
+     *
+     * The Face's image is served to a member, to a Guest and by a signed URL. Once the row is gone, each gets an uncached 404.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    login()
+    val face = testContext.addTestFace(
+      testApp.service.person.addPerson(Person()),
+      testContext.insertAsset(),
+      TestContext.unitVector(1),
+      withFiles = true)
+    val guest = testContext.persistUser(Some(testContext.makeUser().copy(accountType = AccountType.Guest)))
+    testContext.grant(guest, library, Permissions.none)
+
+    withServer(App) {
+      host =>
+        val url = faceUrl(host, repoId, face.persistedId)
+        val signed = signedUrl(host, repoId, Const.DataStore.FACE, face.persistedId)
+        val people = List(url -> testContext.cookies, url -> cookiesOf(host, guest), signed -> Map.empty)
+        def answers: List[requests.Response] =
+          people.map((url, cookies) => requests.get(url, cookies = cookies, maxRedirects = 0, check = false))
+
+        answers.map(_.statusCode) shouldBe List.fill(3)(200)
+        testApp.txManager.withTransaction(testApp.DAO.face.deleteById(face.persistedId))
+        answers.foreach(assertUncached(_, 404))
+    }
+  }
+
+  test("While a Library's files cannot be reached, content is an uncached 503, and only for those who may see it") {
 
     /**
      * Setup:
@@ -1339,9 +1376,8 @@ import altitude.core.routes.decorators
      *
      * Edge cases:
      *
-     * The External asset's original is still served, as it is in its External folder. A Face that is not in the Library is the
-     * same 503 as one that is. Once the Library is Reachable, a file that its Object store does not have is a 404, not cached
-     * either.
+     * The External asset's original is still served, as it is in its External folder. A Face that is not in the Library is a 404
+     * all the same. Once the Library is Reachable, a file that its Object store does not have is a 404, not cached either.
      */
     val library = testContext.persistRepository()
     val repoId = library.persistedId
@@ -1385,7 +1421,7 @@ import altitude.core.routes.decorators
         def get(kind: String, id: String): requests.Response =
           requests.get(contentUrl(host, repoId, kind, id), cookies = people.head, check = false)
         get(files.FILE, external.persistedId).statusCode shouldBe 200
-        assertUncached(get(files.FACE, BaseDao.genId), 503)
+        assertUncached(get(files.FACE, BaseDao.genId), 404)
 
         serverFileStores.answering {
           request => SwitchableFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(404, "NoSuchKey")))

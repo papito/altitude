@@ -276,8 +276,11 @@ class LibraryService(val app: Altitude):
    * before people, **Lock order**), so a face another import gives one of them meanwhile keeps that person; moves covers off its
    * faces as a purge does; gives back its face counts; and marks it for purging, so that its content can be imported again at
    * once. Its files go after the commit, and its row last. Stats need nothing: an asset counts once its import completes.
+   *
+   * With `mayStillArrive` an upload of one of its files has failed, which the Object store may finish all the same after they are
+   * deleted. The row then stays, for a later purge to look for them once more ([[requeuePurgePending]]).
    */
-  def discardImport(asset: Asset): Unit =
+  def discardImport(asset: Asset, mayStillArrive: Boolean = false): Unit =
     asset.id.foreach {
       assetId =>
         txManager.withTransaction {
@@ -286,23 +289,27 @@ class LibraryService(val app: Altitude):
             app.service.person.recycleFacesForAssets(Set(assetId))
             val marked = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> true)
             app.service.asset.updateById(assetId, marked): Unit
-            txManager.afterCommit(purgeDiscarded(assetId))
+            txManager.afterCommit(purgeDiscarded(assetId, mayStillArrive))
         }
     }
 
-  /** Where a file cannot be deleted, as in an outage of its Object store, the asset is left for [[requeuePurgePending]] */
-  private def purgeDiscarded(assetId: String): Unit =
+  /** Where a file cannot be deleted, as in an outage of its Object store, the asset is left for [[requeuePurgePending]] too */
+  private def purgeDiscarded(assetId: String, mayStillArrive: Boolean): Unit =
     val deletes = List(
       () => app.service.person.purgeFaceFiles(app.service.person.getAllAssetFaces(assetId)),
       () => app.service.fileStore.purgeAssetById(assetId))
     try
       FileStoreService.deleteEach(deletes)(_())
-      deletePurgedAsset(assetId)
-      logger.debug(s"Discarded the import of asset [$assetId]")
+      if mayStillArrive then
+        logger.debug(s"Asset [$assetId] of a discarded import stays marked for purging, as an upload may still arrive")
+      else
+        deletePurgedAsset(assetId)
+        logger.debug(s"Discarded the import of asset [$assetId]")
     catch
       case failure: StorageException =>
         logger.warn(
-          s"The discarded import of asset [$assetId] stays marked for purging, with files that are left. ${failure.msg}")
+          s"Asset [$assetId] of a discarded import stays marked for purging, because some of its files could not be deleted. " +
+            failure.msg)
       case _: NotFoundException => logger.debug(s"The purge queue has deleted the discarded import of asset [$assetId]")
 
   def query(query: Query): QueryResult[Asset] =
@@ -1050,7 +1057,7 @@ class LibraryService(val app: Altitude):
   private def queuePurgePending(repository: Repository): Unit =
     // No request queues them, so no account does: a Library has no owner to stand in for one
     val queued = queueForPurging(app.service.asset.getPurgePending, account = None)
-    if queued > 0 then logger.info(s"Queueing $queued assets marked for purging again. Repo: ${repository.name}")
+    if queued > 0 then logger.info(s"Queueing again $queued assets that are marked for purging. Repo: ${repository.name}")
 
   /** Repairs every repository's stats from its assets, which the library operations only ever adjust */
   def reconcileStats(): Unit =

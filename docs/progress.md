@@ -241,7 +241,7 @@ refresh queue until the last one is settled (**Refresh of an External asset**, `
 - **The state of each Library's files** is the one told last. `FileStores.onChange` tells the actor of each change
   (`FilesChanged`), which is pushed as a change to a task is, to that Library's sockets alone. A change of the reason
   alone is not pushed, as the message would be the same. A new socket brings the state as it was read when the socket
-  opened, and only a Library that the actor was told nothing of takes that one: the change may have overtaken it.
+  opened. The actor uses it only if it has been told nothing of that Library yet, as a change may have come since.
 
 A restart forgets every task. A second server process would know only the tasks reported to it (High availability,
 [READINESS.md](READINESS.md)).

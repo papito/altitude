@@ -93,8 +93,10 @@ load is a grey tile. Both go again without a reload.
   shows and hides it by the progress feed. A Library on This server has none, and a Guest, who has no feed, sees a
   change at the next load.
 - **The reason is an Admin's alone**, and the feed does not carry it. An Admin's notice reads it from a route with an
-  Admin's gate as it shows, then every 30 seconds while it does, as the checks run, since an outage that began as one
-  that may pass can turn into one that somebody has to put right.
+  Admin's gate as it shows, then every 30 seconds while it shows, as the checks run after the first minute of an
+  outage, since an outage that began as one that may pass can turn into one that somebody has to put right. The notice
+  is a live region that tells only what is new in it (`aria-atomic="false"`), and the reason is morphed in, so a screen
+  reader does not hear one again that has not changed.
 - **The grey tile** is for each image of `/content/` on every page: grid, People, map, Curation, Asset detail, the
   search panel. One listener marks an image that failed (`data-app-image-failed`), and one rule in `core.css` draws the
   tile. It has the size of the image: that of its own rule, else `--preview-box` or `--face-box`, so a container of Face
@@ -103,9 +105,13 @@ load is a grey tile. Both go again without a reload.
 - A tile does not ask why the image failed, so one whose file is missing is grey as well. A page can also meet an outage
   before it is told of it, or, as a Guest's, without being told.
 - **Once the files can be reached, the failed images on the page are requested again**, each once and six at a time
-  (`reloadFailedImages`), and Asset detail shows its asset again. That follows a change of the state, and the first
-  message of each connection, as a change may have been missed. "Not checked" is no outage: it shows no notice, and the
-  images that failed meanwhile are requested as the Library becomes Reachable.
+  (`allowReloads`), and Asset detail shows its asset again if the server answered 503 for its media. "Not checked" is no
+  outage: it shows no notice, and the images that failed meanwhile are requested as the Library becomes Reachable.
+- **An image that fails while the Library is Reachable is requested once more**, 5 seconds later, as the Object store
+  may have had too many requests. One that fails again stays grey until an outage has come and gone.
+- **A new connection of the feed is no reason to request anything**, as each return to the tab makes one. But an image
+  that failed while the feed was cut or the tab hidden may have met an outage that the page was not told of, so the
+  first message that says "reachable" has it requested. On This server none of this runs.
 
 ## Results title
 

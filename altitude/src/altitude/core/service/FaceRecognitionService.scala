@@ -155,16 +155,23 @@ class FaceRecognitionService(val app: Altitude):
     logger.trace(s"Face rec DONE: $asset")
 
   /**
-   * Stores the images of each detected face, and then has `store` store the Faces, in a transaction that it opens. The images of
-   * those that the asset does not have by the end are deleted, whether `store` dropped them or failed. So a stored Face always
-   * has its images, and a transaction that runs again after a deadlock finds them there.
+   * Stores the images of each detected face, and then has `store` store the Faces, in a transaction that it opens. So a stored
+   * Face always has its images, and a transaction that runs again after a deadlock finds them there. Those of the faces that
+   * `store` dropped are deleted.
+   *
+   * Where it fails, the images stay for the next try, which stores them under the same names: a delete between the two could be
+   * carried out after the second. Whoever gives up calls [[discardDetected]].
    */
   def withImages[A](assetId: String, detected: DetectedFaces)(store: List[Face] => A): A =
     val faces = detected.faces.map(_._1)
-    try
-      app.service.fileStore.addFaces(detected.faces)
-      store(faces)
-    finally discardImages(assetId, faces)
+    app.service.fileStore.addFaces(detected.faces)
+    val stored = store(faces)
+    discardImages(assetId, faces)
+    stored
+
+  /** Deletes what [[withImages]] has left for an asset whose stage has given up */
+  def discardDetected(dataAsset: AssetWithData): Unit =
+    discardImages(dataAsset.asset.persistedId, dataAsset.detectedFaces.toList.flatMap(_.faces.map(_._1)))
 
   /**
    * Deletes the images of those of the Faces that the asset does not have. One that it has all the same keeps them, as where only

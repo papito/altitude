@@ -7,7 +7,8 @@
 @* The New library dialog, an Admin's or the Create Libraries flag's. The field sets no length limits: the rule counts the
    name with its spaces collapsed, which the browser cannot. The bare x-data serves Cancel's Alpine handler, since the
    popover host has none. A create on an Object store waits for its check, so a submit made meanwhile is dropped (`hx-sync`)
-   and the buttons are disabled (`hx-disable`). *@
+   and the buttons are disabled (`hx-disable`). The dialog can be closed meanwhile, and the snackbar then tells of the Library
+   in place of the redirect to it. *@
 @nameError = @{ fieldErrors.get(Api.Field.Library.NAME) }
 @storageField = @{ includes.html.storage_field(formJson, fieldErrors) }
 @isOneField = @{ storageField.body.isBlank }
@@ -18,6 +19,7 @@
       data-app-fragment="modal"
       data-app-modal-title="@{ Const.UI.NEW_LIBRARY_DIALOG_TITLE }"
       data-app-dialog-autofocus-selector="@{ if (fieldErrors.contains(Api.Field.STORAGE) && nameError.isEmpty) s"#field-${Api.Field.STORAGE}" else "#field-libraryName" }"
+      data-app-closed-message="Library created"
       hx-target="this"
       hx-swap="none"
       hx-post="@Urls.Library.create()"

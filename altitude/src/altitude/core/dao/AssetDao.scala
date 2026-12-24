@@ -65,11 +65,10 @@ trait AssetDao extends BaseDao[Asset]:
   def getIncludingRecoverable(assetId: String): Asset
 
   /**
-   * Whether the ID is of an asset marked for purging, a Recoverable asset among them, or with `ofFace` of a Face of one, read by
-   * the keys alone: for a read of what is stored of an asset that reads no asset, as the content route's of a Preview or of a
-   * Face's crop
+   * Whether the ID is of an asset marked for purging, a Recoverable asset among them, read by the key alone: for a read of what
+   * is stored of an asset that reads no asset, as the content route's of a Preview
    */
-  def isMarkedForPurging(id: String, ofFace: Boolean = false): Boolean
+  def isMarkedForPurging(id: String): Boolean
 
   /** Which versions of the asset's images are current, a Recoverable asset's too, and nothing else of it; None for no asset */
   def getCurrentImages(assetId: String): Option[CurrentImages]

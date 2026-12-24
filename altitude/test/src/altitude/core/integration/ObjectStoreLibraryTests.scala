@@ -6,9 +6,13 @@ import altitude.test.TestContext
 import altitude.test.TestObjectStore
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.SQLException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
+import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.http.SdkHttpMethod
 
 import scala.concurrent.Await
@@ -276,6 +280,121 @@ import altitude.core.util.Query
       refused.get shouldBe (if (mayPass) 3 else 1)
       isUnreachable(library) shouldBe false
     }
+  }
+
+  test("The images of a Face are deleted only once their import has given up") {
+
+    /**
+     * Setup:
+     *
+     * An Object store that answers, and refuses one image of the Face of an import: in one Library because it has too many
+     * requests, which has passed by the second try, and in another because of the keys.
+     *
+     * Assertions:
+     *
+     * The first import succeeds, and no image of the Face was deleted between its tries: the delete could have been carried out
+     * after the second one. The second import fails, and leaves nothing in the bucket.
+     */
+    for ((status, code, mayPass) <- List((503, "SlowDown", true), (403, "AccessDenied", false))) withClue(s"$code: ") {
+      val library = addOnObjectStore()
+      switchContextRepo(library)
+      val refused = new AtomicInteger(0)
+      val asked = fileStores.requests.size
+      val result = fileStores.answering {
+        request =>
+          val isRefused = request.method == SdkHttpMethod.PUT && request.encodedPath.endsWith("-aligned.png") &&
+            !(mayPass && refused.get == 3)
+          Option.when(isRefused) {
+            refused.incrementAndGet()
+            InterceptedHttp.refusal(status, code)
+          }
+      }(Await.result(startImport(photo()), 30.seconds))
+
+      result.isLeft shouldBe mayPass
+      if (mayPass)
+        fileStores.requests
+          .drop(asked)
+          .filter(request => request.method == SdkHttpMethod.DELETE && request.encodedPath.contains("/faces/")) shouldBe empty
+      objectsOf(library).toSet shouldBe result.fold(filesOf, _ => Set.empty)
+    }
+  }
+
+  test("The files of an import whose upload failed are looked for once more by a later purge") {
+
+    /**
+     * Setup:
+     *
+     * An import whose original the Object store refuses. After its files were deleted the original arrives after all, as an
+     * upload does whose answer took too long.
+     *
+     * Assertions:
+     *
+     * The Library has no asset of the content at once. The daily job then deletes the original and the asset's row.
+     */
+    val file = photo()
+    val dropped = fileStores
+      .answering {
+        request =>
+          Option.when(request.method == SdkHttpMethod.PUT && request.encodedPath.contains("/files/")) {
+            InterceptedHttp.refusal(403, "AccessDenied")
+          }
+      }(Await.result(startImport(file), 30.seconds))
+      .toOption
+      .get
+    val assetId = dropped.payload.persistedId
+    testApp.service.asset.getByChecksum(file.asset.checksum) shouldBe None
+    objects shouldBe empty
+
+    val late = testContext.storedName("files", assetId)
+    inBucket(_.putObject(_.bucket(objectStore.bucket).key(late): Unit, RequestBody.fromString("late")))
+    objects shouldBe List(late)
+
+    testApp.service.library.requeuePurgePending()
+    soon(testContext.storedAsset(assetId) shouldBe None)
+    objects shouldBe empty
+  }
+
+  test("A Library keeps its marker where its commit may have gone through") {
+
+    /**
+     * Setup:
+     *
+     * A Library is created on the Object store, and the server loses the answer to the commit. The commit itself ends only after
+     * the creation has failed.
+     *
+     * Assertions:
+     *
+     * The Library is there, and so is its marker, without which it would never be Reachable.
+     */
+    val stored = new CountDownLatch(1)
+    val release = new CountDownLatch(1)
+    var created: Option[Repository] = None
+    var committing: Option[(Thread, AtomicReference[Option[Throwable]])] = None
+    val repositories = testApp.service.repository
+
+    intercept[SQLException] {
+      repositories.preparing(TestContext.nextRepositoryName(), Storage.OnObjectStore(TestObjectStore.NAME)) {
+        library =>
+          created = Some(library)
+          committing = Some(onAnotherThread(testApp.txManager.withTransaction {
+            repositories.addPrepared(library)
+            stored.countDown()
+            holdUntil(release)
+          }))
+          holdUntil(stored)
+          throw new SQLException("The answer to the commit is lost")
+      }
+    }
+    release.countDown()
+    val (thread, failure) = committing.get
+    joined(thread)
+    failure.get.foreach(throw _)
+
+    val library = created.get
+    try {
+      repositories.getAll.flatMap(_.id) should contain(library.persistedId)
+      allOf(library.persistedId) shouldBe List(markerOf(library))
+    } finally fileStores.discard(library)
   }
 
   test("While the imports of one Library wait for its Object store, those of another go on") {

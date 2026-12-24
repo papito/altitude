@@ -42,12 +42,12 @@ class FileStores(app: Altitude) extends AutoCloseable:
 
   private val disk = FileSystemStoreService(app)
 
-  // Each thread uses one connection at a time: Undertow's request threads, 8 a core, then the import's threads with those that
-  // store Face images for an import and a refresh, the checks, and 4 a core for purges, Edit renders, scans and after-commit
-  // actions
+  // Each thread uses one connection at a time: Undertow's request threads, 8 a core, then the import's threads, each of which can
+  // have the Face images of another Library's asset stored by threads of their own, the checks, and 4 a core for purges, Edit
+  // renders, scans and after-commit actions
   private val connections =
-    12 * Math.max(2, Runtime.getRuntime.availableProcessors) + app.importParallelism + 2 * ObjectStoreService.FACE_IMAGE_WRITERS +
-      Reachability.CHECKS_AT_ONCE
+    12 * Math.max(2, Runtime.getRuntime.availableProcessors) +
+      app.importParallelism * (1 + ObjectStoreService.FACE_IMAGE_WRITERS) + Reachability.CHECKS_AT_ONCE
 
   private class OnObjectStore(store: ObjectStore):
     val reachability: Reachability = Reachability(store.name, id => files.requireMarker(id), tell, schedule, () => now())
@@ -154,7 +154,7 @@ class FileStores(app: Altitude) extends AutoCloseable:
   private def notConfigured(library: Repository): ObjectStoreException =
     ObjectStoreException(
       Reason.NotConfigured,
-      s"Library [${library.persistedId}] keeps its files where the config file has no Object store: " +
+      s"Library [${library.persistedId}] keeps its files on an Object store that is not in the config file: " +
         s"[${library.fileStoreType}] ${library.fileStoreConfig}"
     )
 

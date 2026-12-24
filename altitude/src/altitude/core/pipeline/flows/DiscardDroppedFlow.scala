@@ -10,6 +10,7 @@ import scala.concurrent.Future
 import scala.util.control.NonFatal
 
 import altitude.core.Altitude
+import altitude.core.ObjectStoreException
 import altitude.core.pipeline.PipelineTypes.TDataAssetOrInvalidWithContext
 import altitude.core.pipeline.PipelineUtils.debugInfo
 import altitude.core.pipeline.PipelineUtils.withContext
@@ -31,7 +32,8 @@ object DiscardDroppedFlow:
             debugInfo(s"\tDiscarding dropped asset ${invalid.payload.fileName}")
             try
               invalid.stagedFile.foreach(app.service.staging.discard)
-              app.service.library.discardImport(invalid.payload)
+              val hasFailedUpload = invalid.cause.failure.isInstanceOf[ObjectStoreException]
+              app.service.library.discardImport(invalid.payload, mayStillArrive = hasFailedUpload)
             catch
               // The drop is still reported with its own cause, and the next startup's prune discards what is left
               case NonFatal(e) => logger.error(s"Discarding the dropped import of ${invalid.payload.fileName} failed", e)

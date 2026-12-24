@@ -63,7 +63,8 @@ A file goes only if all of this holds:
 |---|---|---|
 | Its import completed, or it is a duplicate of a completed asset that is not in the Trash | `whatBecame`, `whatCopyBecame` | The state of its outcome (**The states of a file**) |
 | That asset is no External asset | `whatCopyBecame` | `final` |
-| The file is not that asset's own stored file, by a hard link or a second mount | `isStored` | `final` |
+| Its path is not that of a file that the app stores (**What may be a stored file**) | `isStored` | `final` |
+| The file is not that asset's own stored file, by a hard link on This server | `isStored` | `final` |
 | The store has that asset's original, with the asset's size | `isStored` | Stays for now, as `imported` (**Without a whole original**) |
 | That asset is still there, and not marked for purging | `judge`, after the store and the listings | Stays, as `imported`, and is imported again |
 | The Watch folder is there, deletes imported files and is not paused | `settle`, and `judge` again after the store and the listings | Stays. A pause leaves the memory as it was, so the file is looked at again after it |
@@ -82,6 +83,19 @@ Three things are not checked yet, so rely on none of them ([READINESS.md](READIN
 - That no directory above it is swapped for a symbolic link between the last check and the delete.
 
 Each file is first written `imported`, then judged and deleted (`judge`).
+
+### What may be a stored file
+
+A Watch folder may come to read a store of Altitude's: a mount of the bucket, of a parent or a part of it, or a copy of
+a Data directory. Each file there is then a duplicate or a new import, and a delete of it may delete the one original
+that some Library has, or a Preview or a Face image that nothing makes anew. Neither the file system nor the store can
+tell, so the path alone does, for every store and every Library, on this server or not: a file whose name begins with an
+ID, whatever follows, in a directory named by the first two characters of that ID (`FileStoreService.looksStored`). It
+is imported if it is new, and never deleted. One line at WARN names it. A person's own file that happens to look so is
+kept as well.
+
+The files are still imported as new photos, and one of those directories that is mounted alone under another name is not
+told. So the setup guide has the operator point no Watch folder at a mount of a bucket.
 
 ### Without a whole original
 
@@ -148,7 +162,7 @@ second mount, as the server sees no more in common there.
 | `seen` | New or changed; an Admin retries the failed files; deletion was switched on; the Library no longer has the content of a file that was kept | Once it has rested for 5 seconds |
 | `handled` | Imported, or a duplicate. It is deleted where the Watch folder deletes | Once it changes, or deletion is switched on |
 | `imported` | The same, still to be judged where the Watch folder deletes, or kept for now | Looked at by every scan |
-| `final` | Unsupported or undecodable; maybe an External folder's file; a duplicate of an External asset; the matched asset's own stored file | Once it changes, or an Admin retries |
+| `final` | Unsupported or undecodable; maybe an External folder's file; a duplicate of an External asset; the matched asset's own stored file, or one that may be a file the app stores | Once it changes, or an Admin retries |
 | `retry` | Failed with attempts left; or its folder has the name of an External folder, which counts as no attempt | By the next scan; by the first that finds the name free |
 | `parked` | Failed `MAX_ATTEMPTS` times | Once it changes, or an Admin retries |
 
@@ -194,10 +208,10 @@ makes an unrelated Watch folder unavailable.
 
 ### The app's own directories
 
-`OwnDirectories` tells them by file key, so under a second path too. It is asked by the path rules, by the walk and before
-a delete. The walk is the one that finds a store *inside* the watched directory under a second path. It then stops, and
-nothing that it found is remembered or read. A store on a share that is mounted twice under two identities is not told
-(READINESS.md).
+`OwnDirectories` tells them by file key, so under a second path too. It is asked by the path rules, by the walk and
+before a delete. The walk is the one that finds a store *inside* the watched directory under a second path. It then
+stops, and nothing that it found is remembered or read. A store on a share that is mounted twice under two identities is
+not told (READINESS.md); its files are still not deleted (**What may be a stored file**).
 
 ### A directory that hangs
 

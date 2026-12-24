@@ -39,7 +39,7 @@ class PurgePipelineService(app: Altitude):
   /** The purge's stages. `settled` is called once for each asset, by the stage that drops it or by the last one. */
   private def stages(settled: TAssetWithContext => Unit): Flow[TAssetWithContext, TAssetWithContext, NotUsed] =
     Flow[TAssetWithContext]
-      // One substream per repository, run in parallel
+      // One substream per repository, which take turns: the stages that delete files run in one actor
       .groupBy(Int.MaxValue, _._2.repository.id)
       .via(DeletePersonFilesFlow(app, settled))
       .via(DeleteAssetFilesFlow(app, settled))

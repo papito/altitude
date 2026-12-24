@@ -92,6 +92,7 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
     addRecord(sql, values)
     face.copy(id = Some(id), assetId = asset.id, personId = person.id)
 
+  // None of an asset marked for purging, a Recoverable one among them
   override def getById(id: String): Face =
     val sql = s"""
       SELECT face.*
@@ -100,7 +101,7 @@ abstract class FaceDao(override val config: Config) extends BaseDao[Face] with a
          AND face.${FieldConst.ID} = ?
          AND asset.${FieldConst.REPO_ID} = face.${FieldConst.REPO_ID}
          AND asset.${FieldConst.ID} = face.${FieldConst.Face.ASSET_ID}
-         AND asset.${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+         AND asset.${FieldConst.Asset.IS_PURGED} = FALSE
     """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, id)).headOption
       .map(makeModel)

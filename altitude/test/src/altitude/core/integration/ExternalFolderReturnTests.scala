@@ -5,6 +5,7 @@ import altitude.test.IntegrationTestUtil.pngWithTextChunk
 import altitude.test.LoggedLine
 import altitude.test.StatementCall
 import altitude.test.TestVideos
+import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -21,6 +22,7 @@ import altitude.core.DuplicateException
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.Asset
+import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.EditRecipe
 import altitude.core.models.ExternalFile
@@ -505,6 +507,49 @@ import altitude.core.util.Sha256
         coverAndCount(person)._2 shouldBe 1
       }
     }
+  }
+
+  test("A scan goes on past a file that cannot be compared, as a stored Preview cannot be read") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a Video, whose file is deleted and whose asset the scans remove. The file comes back with another
+     * comment in its metadata, together with a new image that is read after it. The Preview of the Video cannot be read.
+     *
+     * Assertions:
+     *
+     * Two scans import the image, and another one has nothing to import. The Video's asset stays recoverable. Its file is in no
+     * Import, and is still to be read, with no attempt counted. A warning names it. Once the Preview can be read, the next scan
+     * brings the asset back.
+     */
+    val (dir, archive, ids) = removedFrom(Map("clip.mp4" -> clip(Some("before"))), gone = Set("clip.mp4"))
+    val id = ids("clip.mp4")
+    val preview = testContext.storedImage(id, AssetImage.Preview(testContext.storedAsset(id).get.contentKey))
+    val bytes = Files.readAllBytes(preview)
+    written(dir, "clip.mp4", clip(Some("after")))
+    val added = image(dir, "new.png", size = 90)
+    val before = recorded(archive).size
+
+    testContext.makeUnreadable(preview)
+    val warnings = LoggedLine
+      .during {
+        scanTwice(archive) shouldBe ScanResult.Scanned(1)
+        scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
+      }
+      .filter(_.level == Level.WARN)
+      .map(_.message)
+    assetOf(added) should not be empty
+    recorded(archive).drop(before).map(_._1) shouldBe List("new.png")
+    recoverable should contain(id)
+    memory(archive)("clip.mp4") shouldBe (State.Seen, 0)
+    warnings.exists(_.contains("clip.mp4")) shouldBe true
+
+    Files.delete(preview)
+    Files.write(preview, bytes)
+    scanAndSettle(archive)
+    recoverable should not contain id
+    assets.getById(id).isRecycled shouldBe false
   }
 
   test("A return blocked by a live duplicate creates no folder") {

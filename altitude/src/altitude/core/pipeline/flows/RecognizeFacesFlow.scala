@@ -20,7 +20,7 @@ import altitude.core.pipeline.PipelineUtils.storingStage
 object RecognizeFacesFlow:
   def apply(app: Altitude): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     given ExecutionContext = app.importDispatcher
-    storingStage(app, "Face recognition", parallelism = 1) {
+    storingStage(app, "Face recognition", parallelism = 1, discard = app.service.faceRecognition.discardDetected) {
       dataAsset =>
         debugInfo(s"\tRecognizing faces ${dataAsset.asset.fileName}")
         val detected = dataAsset.detectedFaces.getOrElse(

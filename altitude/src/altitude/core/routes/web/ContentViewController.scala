@@ -96,7 +96,8 @@ class ContentViewController extends cask.Routes:
         else withContentHeaders(RangeStreaming.respond(original, asset.assetType.mime, asset.fileName, header("Range")))
 
       case C.DataStore.FACE =>
-        App.altitude.service.asset.requireNotMarkedForPurging(itemId, ofFace = true)
+        // Its images may outlast it, where they could not be deleted
+        App.altitude.service.person.getFaceById(itemId): Unit
         val faceData = App.altitude.service.fileStore.getDisplayFaceById(itemId)
         image(faceData.data, faceData.mimeType)
 

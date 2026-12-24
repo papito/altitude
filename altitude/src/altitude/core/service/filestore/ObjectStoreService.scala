@@ -87,6 +87,9 @@ object ObjectStoreService:
   /** Long, as some services put the parts of an upload together before they answer */
   private val SILENCE_LIMIT = Duration.ofSeconds(30)
 
+  /** For putting together the parts of an original of many GB, which can take AWS minutes. It sends whitespace meanwhile. */
+  private val COMPLETION_LIMIT = Duration.ofMinutes(10)
+
   /**
    * Up to the first byte of the answer to a request that uploads nothing. Short, as people wait for reads, and purges and Watch
    * folder scans make their requests one after another.
@@ -206,13 +209,17 @@ class ObjectStoreService(
   override def openOriginal(assetId: String): OpenOriginal =
     val name = originalOf(assetId)
     val length =
-      try call("open", name)(_.headObject(_.bucket(store.bucket).key(name): Unit)).contentLength.longValue
+      try sizeOf(name)
       catch
         case missing: NotFoundException =>
           // The answer has no body that would tell a missing bucket from a missing object
           call("open", name)(_.headBucket(_.bucket(store.bucket): Unit))
           throw missing
     RemoteOriginal(name, length)
+
+  private def sizeOf(name: String): Long =
+    val answer = call("open", name)(_.headObject(_.bucket(store.bucket).key(name): Unit))
+    Option(answer.contentLength).fold(throw unfit(s"$described does not say how large $name is"))(_.longValue)
 
   override def isOriginal(assetId: String, file: Path): Boolean = false
 
@@ -239,7 +246,8 @@ class ObjectStoreService(
     logger.trace(s"Stored $file as $name")
 
     try app.service.staging.discard(file)
-    catch case ex: IOException => logger.warn(s"Staged file $file is stored as $name and could not be deleted: $ex")
+    catch
+      case ex: IOException => logger.warn(s"Staged file $file is stored as $name, but the staged copy could not be deleted: $ex")
 
   /** One part after another, as the import stores several originals at once */
   private def storeInParts(name: String, file: Path, size: Long, mime: String, metadata: java.util.Map[String, String]): Unit =
@@ -259,13 +267,21 @@ class ObjectStoreService(
         .multipartUpload(CompletedMultipartUpload.builder().parts(parts.asJava).build())
         // AWS refuses the upload when its parts come to another size
         .mpuObjectSize(size)
-        .overrideConfiguration(limitsFor(0))
+        .overrideConfiguration(_.apiCallAttemptTimeout(COMPLETION_LIMIT).apiCallTimeout(COMPLETION_LIMIT): Unit)
         .build()
-      call("store", name)(_.completeMultipartUpload(completion)): Unit
+      try call("store", name)(_.completeMultipartUpload(completion)): Unit
+      catch
+        // The parts may have been put together all the same, and only the answer be lost or late
+        case failure: ObjectStoreException if !failure.reason.needsAdmin && hasSize(name, size) =>
+          logger.info(s"$name is stored, though its upload seemed to fail. ${failure.msg}")
     catch
       case NonFatal(failure) =>
         abort(name, uploadId)
         throw failure
+
+  private def hasSize(name: String, size: Long): Boolean =
+    try sizeOf(name) == size
+    catch case _: NotFoundException | _: StorageException => false
 
   private def storePart(name: String, uploadId: String, number: Int, file: Path, start: Long, length: Long): CompletedPart =
     Using.resource(FilePart(file, start, length)) {
@@ -293,7 +309,7 @@ class ObjectStoreService(
       call("abort the upload of", name) {
         _.abortMultipartUpload(_.bucket(store.bucket).key(name).uploadId(uploadId): Unit)
       }: Unit
-    catch case NonFatal(failure) => logger.warn(s"Parts of an upload may be left. ${failure.getMessage}")
+    catch case NonFatal(failure) => logger.warn(s"Parts of an unfinished upload may be left in the bucket. ${failure.getMessage}")
     finally if wasInterrupted then Thread.currentThread.interrupt()
 
   override protected def storeImage(name: String, data: Array[Byte]): Unit = put(name, RequestBody.fromBytes(data))
@@ -444,7 +460,7 @@ class ObjectStoreService(
 
   private def deleteOrWarn(name: String): Unit =
     try deleteUngated(name)
-    catch case failure: ObjectStoreException => logger.warn(s"$name may be left. ${failure.msg}")
+    catch case failure: ObjectStoreException => logger.warn(s"$name may be left in the bucket. ${failure.msg}")
 
   private def unfit(problem: String): ObjectStoreException = ObjectStoreException(Reason.Other, problem)
 

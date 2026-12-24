@@ -683,7 +683,7 @@ import altitude.core.util.Query
     val pending = new Query().add(FieldConst.ID -> purged.persistedId).add(FieldConst.Asset.IS_PURGED -> true)
     testApp.service.asset.queryAll(pending).records.map(_.persistedId) shouldBe List(purged.persistedId)
     testApp.service.fileStore.openOriginal(purged.persistedId).close()
-    testApp.service.person.getFaceById(cover.persistedId)
+    testApp.service.person.getAllAssetFaces(purged.persistedId).map(_.persistedId) shouldBe List(cover.persistedId)
     hasFaceFiles(cover) shouldBe true
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(cover.persistedId)
 
@@ -691,7 +691,7 @@ import altitude.core.util.Query
 
     eventually(testContext.storedAsset(purged.persistedId) shouldBe None)
     intercept[NotFoundException](testApp.service.fileStore.openOriginal(purged.persistedId))
-    intercept[NotFoundException](testApp.service.person.getFaceById(cover.persistedId))
+    testApp.service.person.getAllAssetFaces(purged.persistedId) shouldBe empty
     hasFaceFiles(cover) shouldBe false
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(next.persistedId)
   }
@@ -842,7 +842,7 @@ import altitude.core.util.Query
 
     testApp.service.asset.queryAll(new Query()).records.map(_.persistedId).toSet shouldBe left
     testApp.service.asset.getPurgePending.map(_.persistedId).toSet shouldBe left
-    faces.foreach(face => testApp.service.person.getFaceById(face.persistedId))
+    left.flatMap(testApp.service.person.getAllAssetFaces).map(_.persistedId) shouldBe faces.map(_.persistedId).toSet
     for ((asset, file) <- List(first -> faceImage, second -> original)) {
       val ofAsset = lines.filter(line => line.level.isGreaterOrEqual(Level.WARN) && line.message.contains(asset.persistedId))
       ofAsset.map(_.level) shouldBe List(Level.WARN)

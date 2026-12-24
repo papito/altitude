@@ -2,9 +2,8 @@ package altitude.core.service
 
 import java.sql.SQLException
 
-import scala.util.control.NonFatal
-
 import altitude.core.{ Const => C }
+import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.DuplicateException
@@ -82,7 +81,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   /**
    * Makes the Library, has its Object store checked and marked, and runs `add`, which stores it by [[addPrepared]] in a
    * transaction of its own: the check takes as long as the Object store does, and holds none open. An Object store that fails the
-   * check is a `ValidationException` at the Storage, and `add` does not run. Where `add` fails, the mark is taken back.
+   * check is a `ValidationException` at the Storage, and `add` does not run. Where `add` is refused, the mark is taken back.
    */
   def preparing[A](name: String, storage: Storage)(add: Repository => A): A =
     val library = Repository(
@@ -102,14 +101,12 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
     try add(library)
     catch
-      case failure: Throwable =>
-        if storage != Storage.ThisServer then discardUnlessStored(library)
-        throw failure
-
-  /** Not where only the answer to the commit was lost: the Library is stored then, and needs its marker */
-  private def discardUnlessStored(library: Repository): Unit =
-    try if getAll.forall(_.id != library.id) then app.service.fileStores.discard(library)
-    catch case NonFatal(failure) => logger.warn(s"The marker of [$library] may be left on its Object store", failure)
+      // The refusals, all from before the commit. After any other failure the Library may be stored, or be about to be, as where
+      // the answer to the commit was lost. It would never be Reachable without its mark, and a mark without a Library harms nothing
+      case refusal: (ValidationException | DuplicateException | ForbiddenException | IllegalOperationException |
+            AlreadyInitializedException) =>
+        app.service.fileStores.discard(library)
+        throw refusal
 
   /** Stores the Library that [[preparing]] made: see [[addRepository]] */
   def addPrepared(repoToSave: Repository, creatorId: Option[String] = None): Repository =

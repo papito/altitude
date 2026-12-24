@@ -26,6 +26,7 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.RequestContext
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderSpec
@@ -1225,6 +1226,62 @@ import altitude.core.util.Sha256
     forgetExternalFolders()
     scanAndSettle(watchFolder)
     deleted(later)
+  }
+
+  test("A Watch folder deletes no file that looks like one the app stores, whichever Library or store it may be of") {
+
+    /**
+     * Setup:
+     *
+     * A Watch folder that deletes imported files, on a directory of copies that stands for a mount of a bucket, as the server
+     * sees nothing in common there. It has an original of the Library, and of a Library that this server does not know an
+     * original, a Preview, an edited image and a Face image. It also has two files of a person's own: one named by an ID in a
+     * directory of another name, and one in a directory named by its first two letters, which begin no ID. A second Watch folder
+     * is on one of the directories that a store keeps its originals in.
+     *
+     * Assertions:
+     *
+     * The first is a duplicate, and all of the others are imported. Those that look stored stay, with one warning each,
+     * remembered as final, so that no later scan reads them. The person's own are deleted.
+     */
+    def storedIn(dir: Path, suffix: String, size: Int): Path = {
+      val id = BaseDao.genId
+      image(dir, s"${id.take(2)}/$id$suffix", size)
+    }
+    val library = directory("library")
+    val known = image(library, "known.png", size = 40)
+    scanTwice(watch(library, name = "Library")) shouldBe ScanResult.Scanned(1)
+    val dir = directory("watched")
+    val own = copied(known, dir, testContext.storedName(Const.DataStore.FILES, assetOf(known).get.persistedId))
+    val foreignLibrary = dir.resolve(BaseDao.genId)
+    val foreign = List(
+      (Const.DataStore.FILES, "", 44),
+      (Const.DataStore.PREVIEW, ".webp", 48),
+      (Const.DataStore.DISPLAY, "-r2.webp", 52),
+      (Const.DataStore.FACES, "-aligned.png", 56)
+    ).map { case (kind, suffix, size) => storedIn(foreignLibrary.resolve(kind), suffix, size) }
+    val inPart = storedIn(directory("files"), suffix = "", size = 60)
+    val stored = own :: inPart :: foreign
+    val others = List(image(dir, s"photos/${BaseDao.genId}", size = 64), image(dir, "be/beach.png", size = 68))
+    val whole = watch(dir, deletesImported = true)
+    val part = watch(inPart.getParent, name = "Part", deletesImported = true)
+
+    val warnings = LoggedLine
+      .during {
+        scanTwice(whole) shouldBe ScanResult.Scanned(7)
+        scanTwice(part) shouldBe ScanResult.Scanned(1)
+      }
+      .filter(_.level == Level.WARN)
+
+    kept(stored*)
+    deleted(others*)
+    recorded(whole).groupMapReduce(_._2)(_ => 1)(_ + _) shouldBe Map(ImportOutcome.Duplicate -> 1, ImportOutcome.Imported -> 6)
+    recorded(part).map(_._2) shouldBe List(ImportOutcome.Imported)
+    (memory(whole) ++ memory(part)).values.map(_._1).count(_ == State.Final) shouldBe stored.size
+    for (file <- stored) warnings.count(_.message.contains(file.toString)) shouldBe 1
+
+    scanAndSettle(whole) shouldBe ScanResult.Scanned(0)
+    scanAndSettle(part) shouldBe ScanResult.Scanned(0)
   }
 
   test("A Watch folder keeps imported and duplicate files until the store has the whole original") {

@@ -62,6 +62,7 @@ import altitude.core.pipeline.DropCause
 import altitude.core.pipeline.DropCause.Kind
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.scan.Availability
 import altitude.core.service.scan.Compared
 import altitude.core.service.scan.DirectoryWalk
@@ -993,24 +994,30 @@ class WatchFolderService(val app: Altitude):
     catch case _: NotFoundException => false
 
   /**
-   * Whether the store has the asset's original, with the asset's size, and the file is not that original itself, which deleting
-   * it would take from the Library: such a file becomes final. While the original is missing, has another size or cannot be read,
-   * the file stays imported, and the next scan has it looked at again ([[recheck]]).
+   * Whether the store has the asset's original, with the asset's size, and the file is neither that original itself nor may be a
+   * stored file of any Library or store, which deleting it would take from there: such a file becomes final. While the original
+   * is missing, has another size or cannot be read, the file stays imported, and the next scan has it looked at again
+   * ([[recheck]]).
    */
   private def isStored(flown: InFlight, asset: Asset): Boolean =
     val assetId = asset.persistedId
+    def spared(what: String): Boolean =
+      logger.warn(
+        s"${flown.file.path} of Watch folder [${flown.watchFolderId}] $what. It is not deleted, and not read again " +
+          "until it changes")
+      record(flown, WatchFileState.Final)
+      false
     try
-      val store = app.service.fileStore
-      if store.isOriginal(assetId, flown.file.path) then
-        logger.warn(
-          s"${flown.file.path} is the stored file of asset [$assetId] itself, under another path: Watch folder " +
-            s"[${flown.watchFolderId}] reads the app's own store. It is not deleted, and not read again until it changes")
-        record(flown, WatchFileState.Final)
-        false
+      if FileStoreService.looksStored(flown.file.path) then
+        spared("has the name and the directory of a file that Altitude stores: the Watch folder may read a store or a copy of it")
       else
-        val size = Using.resource(store.openOriginal(assetId))(_.size)
-        if size != asset.sizeBytes then keepUnstored(flown, asset, s"it has $size bytes instead of ${asset.sizeBytes}")
-        size == asset.sizeBytes
+        val store = app.service.fileStore
+        if store.isOriginal(assetId, flown.file.path) then
+          spared(s"is the stored file of asset [$assetId] itself, under another path")
+        else
+          val size = Using.resource(store.openOriginal(assetId))(_.size)
+          if size != asset.sizeBytes then keepUnstored(flown, asset, s"it has $size bytes instead of ${asset.sizeBytes}")
+          size == asset.sizeBytes
     catch
       case _: NotFoundException =>
         keepUnstored(flown, asset, "it is missing")

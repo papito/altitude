@@ -213,8 +213,7 @@ import altitude.core.util.SortDirection
     ById("its Display image")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.DISPLAY)),
     ById("its edited Preview")(held => testApp.service.assetEdit.editedImage(held.id, 1, Const.DataStore.PREVIEW)),
     ById("its Preview")(held => assets.requireNotMarkedForPurging(held.id)),
-    ById("its Face's crop")(held => assets.requireNotMarkedForPurging(held.face, ofFace = true)),
-    ById("its Face")(held => people.getFaceById(held.face)),
+    ById("its Face, and so its Face's crop")(held => people.getFaceById(held.face)),
     ById("the people suggested for its Face")(held => people.assignablePeople(Some(held.face))),
     ById("a restore of it")(held => library.restoreRecycledAssets(Set(held.id)))
   )
@@ -373,7 +372,8 @@ import altitude.core.util.SortDirection
       afterThePurgeQueue()
     }
 
-    lines.map(_.message).filter(_.endsWith(ofLibrary)) shouldBe List(s"Queueing 1 assets marked for purging again. $ofLibrary")
+    lines.map(_.message).filter(_.endsWith(ofLibrary)) shouldBe List(
+      s"Queueing again 1 assets that are marked for purging. $ofLibrary")
     keptOf(gone.persistedId).isRecoverable shouldBe true
     lines.filter(line => line.level == Level.WARN && line.message.contains(gone.persistedId)) shouldBe empty
   }

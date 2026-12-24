@@ -45,6 +45,7 @@ export function registerBackgroundTaskListeners(app) {
         // That close (1000) can arrive after the return
         if (!document.hidden && detail.code !== 1000) {
             Alpine.store(Const.state.backgroundTasks).forget()
+            forgetFilesState()
         }
     })
 

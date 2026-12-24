@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory
 import altitude.core.{ Const => C }
 import altitude.core.RequestContext
 import altitude.core.StorageException
+import altitude.core.Validators
 import altitude.core.models.AssetImage
 import altitude.core.models.AssetWithData
 import altitude.core.models.Face
@@ -37,6 +38,17 @@ object FileStoreService:
   def deleteOrLog(deletes: => Unit): Unit =
     try deletes
     catch case failure: StorageException => logger.error(s"Files are left in the store. ${failure.msg}")
+
+  /**
+   * Whether the file can be one that the app stores, of any Library in any store, reached by a mount or a copy of it, as far as
+   * its path tells: its name begins with an ID, whatever follows, in a directory named by the first two characters of that, as
+   * `nameOf` has it
+   */
+  def looksStored(file: Path): Boolean =
+    val name = file.getFileName.toString
+    Validators.isUuid(name.take(ID_LENGTH)) && file.getParent.endsWith(name.take(2))
+
+  private val ID_LENGTH = 36
 
 /**
  * A store of a Library's files. A write or a delete while the thread has a transaction open, be it a read's, is an

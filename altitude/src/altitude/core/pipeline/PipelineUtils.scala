@@ -114,15 +114,22 @@ object PipelineUtils:
 
   /**
    * [[stage]] for work that stores files. Where the Library's Object store fails it, the work is done again from its start for a
-   * while (`FileStores.retrying`), and the dispatcher's threads are free for other files meanwhile.
+   * while (`FileStores.retrying`), and the dispatcher's threads are free for other files meanwhile. `discard` is called once for
+   * an asset that the stage drops, after its last try, to delete what the tries have stored. It must not throw.
    */
-  def storingStage(app: Altitude, name: String, parallelism: Int)(work: AssetWithData => TDataAssetOrInvalid)(using
+  def storingStage(app: Altitude, name: String, parallelism: Int, discard: AssetWithData => Unit = _ => ())(
+      work: AssetWithData => TDataAssetOrInvalid)(using
       dispatcher: ExecutionContext): Flow[TDataAssetOrInvalidWithContext, TDataAssetOrInvalidWithContext, NotUsed] =
     Flow[TDataAssetOrInvalidWithContext].mapAsync(parallelism) {
       case (Left(dataAsset), ctx) =>
         app.service.fileStores
           .retrying(ctx.repository)(Future(withContext(ctx)(lookedAtTwice(dataAsset)(work(dataAsset)))))
-          .transform(done => Success((droppedOnFailure(name, dataAsset)(done), ctx)))
+          .transform {
+            done =>
+              val result = droppedOnFailure(name, dataAsset)(done)
+              if result.isRight then withContext(ctx)(discard(dataAsset))
+              Success((result, ctx))
+          }
       case dropped => Future.successful(dropped)
     }
 

@@ -101,7 +101,7 @@ import altitude.core.service.filestore.LocalOriginal
     }
   }
 
-  test("A file that cannot be read on ends the body short of its stated length, and is logged once") {
+  test("A file that ends too soon cuts the body short of its stated length, and is logged once") {
 
     /**
      * Setup:

@@ -33,9 +33,9 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 - **Tell a unique violation by its index** (`BaseDao.violates`), never by searching the message (**Raw statements**).
 - **Write and delete stored files outside a transaction**, a read's included: the store refuses it inside one
   (`FileStoreService`). Write a file before the transaction that stores its row, under a name of its own. However the
-  transaction ends, delete the file unless the database has the row by then, as `FaceRecognitionService.withImages` and
-  `AssetService.discardImages` do. Delete the file of a deleted row in `afterCommit`. A purge and the discard of an
-  import alone delete the files before the row.
+  transaction ends, delete the file unless the database has the row by then, as `FaceRecognitionService.discardImages`
+  and `AssetService.discardImages` do. Where the write is tried again, that is after the last try. Delete the file of a
+  deleted row in `afterCommit`. Only a purge and the discard of an import delete the files before the row.
 - **Run every other delete of a stored file through `FileStoreService.deleteOrLog`**, and one of several files or rows
   through `deleteEach` in it. A delete that fails throws, and neither the user's action nor the other files may suffer
   for a file that is left.
