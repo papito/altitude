@@ -95,11 +95,17 @@ export const ID_LISTS = ["personId", "locationId"]
 
 const PARAM_NAMES = Object.keys(DEFAULTS)
 
-/** What names something of a Feature, which the server refuses while the Library has that Feature off */
-const FEATURE_PARAMS = {
-    [Const.features.albums]: ["albumId"],
-    [Const.features.locations]: ["locationId"],
-}
+/**
+ * What names something of a Feature, which the server refuses while the Library has that Feature off
+ * (`SearchRequestParser.featuresOf`): the Feature, the parameter, and its value where that alone does
+ */
+const FEATURE_PARAMS = [
+    [Const.features.albums, "albumId"],
+    [Const.features.locations, "locationId"],
+    [Const.features.locations, "subset", Const.search.subsets.noLocation],
+    [Const.features.people, "personId"],
+    [Const.features.people, "subset", Const.search.subsets.unknownPeople],
+]
 
 /**
  * URL values override stored preferences for this search. Seeding leaves those preferences intact. A link from before a
@@ -118,11 +124,11 @@ export function seedSearchParams(
         }
     })
 
-    for (const [feature, names] of Object.entries(FEATURE_PARAMS)) {
-        if (!hasFeature(feature)) {
-            names.forEach((name) => (seeded[name] = DEFAULTS[name]))
+    FEATURE_PARAMS.forEach(([feature, name, value = seeded[name]]) => {
+        if (!hasFeature(feature) && seeded[name] === value) {
+            seeded[name] = DEFAULTS[name]
         }
-    }
+    })
 
     if (seesTriaged) {
         seeded.triaged ??= rememberedTriaged()

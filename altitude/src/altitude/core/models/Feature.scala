@@ -22,6 +22,14 @@ enum Feature(val apiValue: String, val label: String, val help: String, val path
         "only photos with a position of their own.",
       path = "location"
     )
+  case People
+    extends Feature(
+      "people",
+      "People",
+      "Finds the faces in photos and videos and groups them by person. Turning this off looks for no faces, hides the people " +
+        "and keeps them. Turned on again, it finds the faces that were missed.",
+      path = "people"
+    )
 
   val setting: String = s"feature.$apiValue.enabled"
 

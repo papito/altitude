@@ -11,6 +11,7 @@ object TestSettings {
   val seeds: Map[String, String] = Map(
     Feature.Albums.setting -> "true",
     Feature.Locations.setting -> "true",
+    Feature.People.setting -> "true",
     Settings.FACE_YUNET_CONFIDENCE_THRESHOLD -> "0.85",
     Settings.FACE_YUNET_NMS_THRESHOLD -> "0.3",
     Settings.FACE_DETECTION_BOUNDING_BOX_SIZE -> "1280",

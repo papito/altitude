@@ -33,6 +33,7 @@
       hx-post="@{ if (onOverridesPage) Urls.Settings.saveOverrides() else Urls.Settings.save() }"
       hx-trigger="submit"
       hx-json-enc>
+  @if(!onOverridesPage) { @includes.html.shows_flags() }
 
   @for(own <- overrides) {
     <header>

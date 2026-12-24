@@ -4,7 +4,7 @@ import altitude.core.models.Feature
 
 /** Where a term of the Search text can match, with the Relevance a match there is worth and the Feature it is of, if any */
 enum SearchSource(val relevance: Int, val feature: Option[Feature] = None):
-  case Person extends SearchSource(5)
+  case Person extends SearchSource(5, Some(Feature.People))
   case Location extends SearchSource(4, Some(Feature.Locations))
   case Category extends SearchSource(3, Some(Feature.Locations))
   case Folder extends SearchSource(2)

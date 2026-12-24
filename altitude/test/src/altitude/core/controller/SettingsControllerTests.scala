@@ -1,15 +1,17 @@
 package altitude.core.controller
 
 import altitude.test.{ TestContext, TestObjectStore }
-import altitude.test.Markup.{ divIn, errorsIn, plain }
+import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain }
 import org.scalatest.DoNotDiscover
-import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ be, contain, empty, include, not, should, shouldBe }
 
 import scala.util.matching.Regex
 
+import altitude.core.Api
 import altitude.core.App
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Settings
@@ -283,7 +285,12 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The answer is the form itself, not retargeted, carrying the success event and the saved values, which the rows hold. A
-     * Setting not submitted keeps its value; an unchecked flag is saved as false.
+     * Setting not submitted keeps its value; a flag that the form showed unchecked is saved as false.
+     *
+     * Edge cases:
+     *
+     * A request that does not say that it showed the flags, and leaves one out, changes no flag: it turns off neither the
+     * place-name search nor a Feature, which could not be undone.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
 
@@ -307,9 +314,16 @@ import altitude.core.models.Storage
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
         storedValue(Settings.FACE_DETECTION_MIN_FACE_SIZE) shouldBe "50"
 
-        // A form with the flag unchecked submits no value for it
         save(host, repoId, ujson.Obj(Settings.FACE_YUNET_CONFIDENCE_THRESHOLD -> "0.9")).statusCode shouldBe 200
+        storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "true"
+        storedValue(Feature.Albums.setting) shouldBe "true"
+
+        // A form with the flag unchecked submits no value for it, and says that it showed it
+        hiddenFieldsOf(response.text()) should contain(Api.Field.SHOWS_FLAGS -> "true")
+        val unchecked = Feature.values.map(_.setting -> ujson.Str("true")) :+ (Api.Field.SHOWS_FLAGS -> ujson.Str("true"))
+        save(host, repoId, ujson.Obj.from(unchecked)).statusCode shouldBe 200
         storedValue(Settings.MAP_GEOCODER_ENABLED) shouldBe "false"
+        storedValue(Feature.Albums.setting) shouldBe "true"
     }
   }
 

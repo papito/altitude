@@ -323,7 +323,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   // In 64 bits: an image over 2^31 pixels (46,341 × 46,341) overflows an Int
   private def areaOf(asset: Asset): Long = asset.width.toLong * asset.height
 
-  /** The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values */
+  /**
+   * The assignments of what the pipeline measured of the asset's file, each absent one as NULL, and their values. Whether faces
+   * were looked for in it is among them, where the pipeline says so.
+   */
   private def measurementsOf(asset: Asset): (String, List[Any]) =
     SceneModel.values.foreach {
       model =>
@@ -346,8 +349,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       FieldConst.Asset.HISTOGRAM -> asset.histogram.map(_.toBytes).orNull
     )
     val embeddings = SceneModel.values.toList.map(model => model.column -> vectorBind(asset.sceneEmbeddings.of(model)))
-    val assignments = columns.map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
-    (assignments.mkString(", "), (columns ::: embeddings).map(_._2))
+    val scanned = asset.isFaceScanned.toList.map(FieldConst.Asset.IS_FACE_SCANNED -> _)
+    val assignments = (columns ::: scanned).map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
+    (assignments.mkString(", "), (columns ::: scanned ::: embeddings).map(_._2))
 
   override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int =
     if assetIds.isEmpty then return 0

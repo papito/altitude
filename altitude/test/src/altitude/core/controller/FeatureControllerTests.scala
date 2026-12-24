@@ -53,9 +53,20 @@ import altitude.core.util.TriageSubset
           """data-app-search-group-by="location"""",
           """data-results-group-by="location"""",
           """name="locationId"""",
-          """"locationSwitch""""
+          "locationSwitch"
         ),
         otherRoutes = Seq("get" -> Urls.Search.locationOptions.path)
+      )
+    case Feature.People =>
+      Traces(
+        searches = Seq(Api.Field.Search.PERSON_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.UnknownPeople.apiValue),
+        batchOps = Nil,
+        shown = Seq("""id="peopleTab"""", "<h3>People</h3>", """name="personId"""", "data-app-face-highlights-toggle"),
+        otherRoutes = ("get" -> Urls.Search.peopleOptions.path) :: List(
+          "put" -> "person",
+          "put" -> "person/name",
+          "put" -> "person/merge",
+          "delete" -> "").map((method, below) => method -> s"/htmx/asset/r/:repoId/face/:faceId/$below".stripSuffix("/"))
       )
   }
 
@@ -75,10 +86,12 @@ import altitude.core.util.TriageSubset
     val filled = path.replace(":repoId", library.persistedId).replaceAll(":[A-Za-z]+", randomId)
     requests.send(method)(
       s"$host$filled",
-      headers = Map("Content-Type" -> "application/json"),
+      // The client cannot read a compressed empty body (a 204)
+      headers = Map("Content-Type" -> "application/json", "Accept-Encoding" -> "identity"),
       data = if (method == "get") "" else "{}",
       cookies = testContext.cookies,
-      check = false)
+      check = false
+    )
   }
 
   test("A Feature that is off refuses each of its routes, in its Library alone") {

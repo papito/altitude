@@ -114,6 +114,7 @@ CREATE TRIGGER setting_updated_at BEFORE UPDATE ON setting FOR EACH ROW EXECUTE 
 INSERT INTO setting (name, value, default_value) VALUES
   ('feature.albums.enabled', 'true', 'true'),
   ('feature.locations.enabled', 'true', 'true'),
+  ('feature.people.enabled', 'true', 'true'),
   ('face.yunet.confidence_threshold', '0.85', '0.85'),
   ('face.yunet.nms_threshold', '0.3', '0.3'),
   ('face.detection.bounding_box_size', '1280', '1280'),
@@ -330,6 +331,9 @@ CREATE TABLE asset (
   -- aside (recoverable_membership). Where its file was (recoverable_asset) is written and deleted with this flag
   is_recoverable BOOLEAN NOT NULL DEFAULT FALSE,
   is_pipeline_processed BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Whether faces were looked for in the asset's file as it is now, whatever was found. False for one that was imported, or whose
+  -- file was rewritten, while the Library had People off (FaceScanService)
+  is_face_scanned BOOLEAN NOT NULL DEFAULT FALSE,
   -- Camera wall-clock time, with no zone. NULL means unknown and forms the native-position "No date" group.
   original_created_at TIMESTAMP WITHOUT TIME ZONE,
   -- CaptureDateSource.dbValue: which metadata rung won; NULL when no capture time was resolved.

@@ -257,8 +257,9 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   private def assess(assets: List[Asset]): Option[CurationSet] =
     Option.when(assets.size >= C.Curation.MIN_FRAMES) {
       val assetIds = assets.map(_.persistedId).toSet
-      val faces = app.service.person.getFacesOfAssets(assetIds).groupBy(_.assetId)
       val library = app.settings.library
+      val faces =
+        if library.has(Feature.People) then app.service.person.getFacesOfAssets(assetIds).groupBy(_.assetId) else Map.empty
       val inAlbums = if library.has(Feature.Albums) then app.service.album.getAssetsInAnyAlbum(assetIds) else Set.empty
       val inLocations =
         if library.has(Feature.Locations) then app.service.location.getAssetsInAnyLocation(assetIds) else Set.empty

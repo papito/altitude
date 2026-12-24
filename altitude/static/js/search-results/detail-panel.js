@@ -283,7 +283,10 @@ export function createDetailPanel({ context, detailUrl }) {
 
     /** The Face highlights read the fragment's rows, so they need it too */
     function wantsFragment() {
-        return state.panelOpen || state.highlightsOn
+        return (
+            state.panelOpen ||
+            (state.highlightsOn && context.hasFeature(Const.features.people))
+        )
     }
 
     async function loadIfWanted() {

@@ -28,6 +28,8 @@ import altitude.core.models.BatchCounts
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
+import altitude.core.models.SettingDef
+import altitude.core.models.SettingType
 import altitude.core.models.User
 import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
@@ -90,6 +92,17 @@ abstract class BaseController extends cask.Routes:
 
   /** A body field's text: empty where the field is missing or is no string */
   def fieldText(json: ujson.Obj, field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
+
+  /**
+   * The flags of `shown` that the body lacks, as off: a browser sends nothing for an unchecked checkbox. None where the body does
+   * not say that a form showed them, so that a request which leaves a flag out never turns it off.
+   */
+  def uncheckedFlags(json: ujson.Obj, shown: List[SettingDef]): Map[String, String] =
+    if fieldText(json, Api.Field.SHOWS_FLAGS).isEmpty then Map.empty
+    else
+      shown.collect {
+        case flag if flag.valueType == SettingType.Flag && !json.obj.contains(flag.name) => flag.name -> "false"
+      }.toMap
 
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))

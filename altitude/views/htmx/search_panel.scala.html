@@ -23,6 +23,8 @@
    option. *@
 
 
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
+
 @isMember = @{ RequestContext.isMember }
 
 @* The form's inputs an options request carries: a Guest's form has neither *@
@@ -103,11 +105,13 @@
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
         }
 
+        @if(has(Feature.People)) {
         @combobox("People", "People", Api.Field.Search.PERSON_ID, Urls.Search.peopleOptions, "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = scopeParams) {
             @for(person <- names.people) {@chosen("person", person.persistedId, person.name.getOrElse(""), lead = Some(includes.html.search_person_cover(person)))}
         }
+        }
 
-        @if(App.altitude.settings.library.has(Feature.Locations)) {
+        @if(has(Feature.Locations)) {
         @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, Urls.Search.locationOptions, "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
             @for(location <- names.locations) {@chosen("location", location.id, location.label)}
         }

@@ -115,9 +115,11 @@ object SearchRequestParser:
 
   /** The Features that a search names something of. One that the Library has off is refused by each route, never widened */
   def featuresOf(request: Params): Set[Feature] =
-    val named = List(request.albumId -> Feature.Albums, request.locationId -> Feature.Locations).collect {
-      case (Some(_), feature) => feature
-    }
+    val named = List(
+      request.personId -> Feature.People,
+      request.albumId -> Feature.Albums,
+      request.locationId -> Feature.Locations
+    ).collect { case (Some(_), feature) => feature }
     named.toSet ++ request.subset.flatMap(TriageSubset.fromApiValue).flatMap(_.feature)
 
   /** `layout` is the layout the search is shown in, handed in by a route that has one: a description refuses the map layout */

@@ -23,10 +23,12 @@
 
 @defining(detail.asset) { asset =>
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
+    @if(has(Feature.People)) {
     <section class="detail-section">
         <h3>People</h3>
         @htmx.html.detail_panel_people(asset, detail.faces)
     </section>
+    }
 
     <section class="detail-section">
         <h3>Details</h3>

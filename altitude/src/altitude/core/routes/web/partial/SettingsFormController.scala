@@ -57,9 +57,7 @@ class SettingsFormController extends BaseController:
   @cask.post(Urls.Settings.save.path)
   def save(repoId: String)(using request: Request): Response[String] =
     val settings = App.altitude.settings
-    // An unchecked checkbox is not submitted at all, so a flag with no value is false
-    val unchecked = settings.applicable.filter(_.valueType == SettingType.Flag).map(_.name -> "false").toMap
-    saveAndAnswer(settings.applicable, unchecked, text, settings.save, SettingsFormController.form)
+    saveAndAnswer(settings.applicable, uncheckedFlags, text, settings.save, SettingsFormController.form)
 
   @requireLogin()
   @requireAdmin()
@@ -68,7 +66,12 @@ class SettingsFormController extends BaseController:
     val settings = App.altitude.settings
     // A null follows the Default as it is at the save, which may have changed since the page showed it
     val textOrNull: PartialFunction[ujson.Value, Option[String]] = text.andThen(Some(_)).orElse { case ujson.Null => None }
-    saveAndAnswer(settings.overridable, Map.empty, textOrNull, settings.saveOverrides, SettingsFormController.overridesForm)
+    saveAndAnswer(
+      settings.overridable,
+      (_, _) => Map.empty,
+      textOrNull,
+      settings.saveOverrides,
+      SettingsFormController.overridesForm)
 
   // A flag or a number may arrive typed
   private val text: PartialFunction[ujson.Value, String] = {
@@ -84,7 +87,7 @@ class SettingsFormController extends BaseController:
    */
   private def saveAndAnswer[V](
       fields: List[SettingDef],
-      unsubmitted: Map[String, V],
+      unsubmitted: (ujson.Obj, List[SettingDef]) => Map[String, V],
       read: PartialFunction[ujson.Value, V],
       save: Map[String, V] => Unit,
       render: (Map[String, V], Map[String, String]) => Html)(using Request): Response[String] =
@@ -92,7 +95,7 @@ class SettingsFormController extends BaseController:
       val json = unscrubbedJson.get
       val sent = fields.flatMap(setting => json.obj.get(setting.name).map(setting.name -> _)).toMap
       val (readable, mistyped) = sent.partition((_, value) => read.isDefinedAt(value))
-      val submitted = unsubmitted ++ readable.map((name, value) => name -> read(value))
+      val submitted = unsubmitted(json, fields) ++ readable.map((name, value) => name -> read(value))
 
       submitting(render(submitted, _)) {
         val typeErrors = ValidationException()

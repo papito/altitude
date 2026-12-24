@@ -15,7 +15,7 @@ enum TriageSubset(val apiValue: String, val label: String, val feature: Option[F
   case NoLocation extends TriageSubset("noLocation", "No Location", Some(Feature.Locations))
 
   /** With a Face of an Unknown person */
-  case UnknownPeople extends TriageSubset("unknownPeople", "Unknown people")
+  case UnknownPeople extends TriageSubset("unknownPeople", "Unknown people", Some(Feature.People))
 
   /** With no Date Taken: no capture time was found when its metadata was extracted */
   case NoDateTaken extends TriageSubset("noDateTaken", "No Date Taken")

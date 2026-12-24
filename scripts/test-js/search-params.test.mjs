@@ -32,12 +32,16 @@ beforeEach(() => {
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
 test("a link that names something of a Feature that is off opens without it, and with the rest", () => {
-    const NAMED = {
-        [Const.features.albums]: "albumId=best",
-        [Const.features.locations]: "locationId=lisbon",
-    }
+    const { albums, locations, people } = Const.features
+    const NAMED = [
+        [albums, "albumId=best"],
+        [locations, "locationId=lisbon"],
+        [locations, "subset=noLocation"],
+        [people, "personId=ann"],
+        [people, "subset=unknownPeople"],
+    ]
 
-    for (const [off, named] of Object.entries(NAMED)) {
+    for (const [off, named] of NAMED) {
         const seeded = (hasFeature) =>
             serializeSearchParams(
                 seedSearchParams(`?${named}&sort=filename0`, { hasFeature }),
@@ -50,7 +54,7 @@ test("a link that names something of a Feature that is off opens without it, and
         assert.equal(
             seeded((feature) => feature !== off),
             "view=repository&sort=filename0",
-            off,
+            named,
         )
     }
 })

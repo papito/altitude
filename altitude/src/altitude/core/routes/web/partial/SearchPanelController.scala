@@ -49,9 +49,9 @@ class SearchPanelController extends BaseController:
   @cask.get(Urls.Search.peopleOptions.path)
   def peopleOptions(repoId: String, q: String = "", view: String = Const.Search.View.DEFAULT, triaged: Option[Boolean] = None)(
       using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) => htmlResponse(htmx.html.search_options_people(App.altitude.service.search.peopleOptions(q, counted)))
+    optionsOf(Feature.People, view, triaged) {
+      counted => htmx.html.search_options_people(App.altitude.service.search.peopleOptions(q, counted))
+    }
 
   /** A Category is no option, and a Location is one where a search of it in the scope finds something, as a folder is */
   @requireLogin()

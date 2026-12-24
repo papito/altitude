@@ -10,6 +10,7 @@ export const Const = {
     features: {
         albums: "albums",
         locations: "locations",
+        people: "people",
     },
 
     permission: {

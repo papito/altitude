@@ -19,7 +19,9 @@ export function registerSearchListeners(app) {
     })
 
     document.body.addEventListener(Const.events.toggleFaceHighlights, () => {
-        app.detailPanel.toggleHighlights()
+        if (app.context.hasFeature(Const.features.people)) {
+            app.detailPanel.toggleHighlights()
+        }
     })
 
     document.body.addEventListener(Const.events.toggleFullscreen, () => {

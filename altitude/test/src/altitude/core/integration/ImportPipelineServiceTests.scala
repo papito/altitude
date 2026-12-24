@@ -66,6 +66,7 @@ import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWithData
 import altitude.core.models.ExtractedMetadata
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Import
 import altitude.core.models.ImportFile
@@ -766,6 +767,40 @@ import altitude.core.util.Query
       case (Left(asset), _) => testApp.service.asset.getById(asset.persistedId).isPipelineProcessed shouldBe true
       case _ => fail("Expected the photo to be imported")
     }
+  }
+
+  test("With People off, an import looks for no faces and remembers that nobody looked") {
+
+    /**
+     * Setup:
+     *
+     * A photo of a person and a random image with nobody in it, imported with People off, and another photo of the person
+     * imported with it on again.
+     *
+     * Assertions:
+     *
+     * The two imported with People off are in the Library with no Face and no mark that faces were looked for, and there is no
+     * Person. The one imported afterwards has its Face, its Person and the mark.
+     *
+     * Edge cases:
+     *
+     * An image with nobody in it has the mark too once faces are looked for in it.
+     */
+    val library = testApp.service.library
+    val (photo, landscape) = withoutFeature(Feature.People) {
+      (library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg")), testContext.persistAsset())
+    }
+    for (asset <- Seq(photo, landscape)) {
+      testApp.service.person.getAllAssetFaces(asset.persistedId) shouldBe empty
+      testContext.isFaceScanned(asset.persistedId) shouldBe false
+    }
+    testApp.service.person.getAll shouldBe empty
+
+    val later = library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu2.jpg"))
+    testApp.service.person.getAllAssetFaces(later.persistedId) should have size 1
+    testApp.service.person.getAll should have size 1
+    testContext.isFaceScanned(later.persistedId) shouldBe true
+    testContext.isFaceScanned(testContext.persistAsset().persistedId) shouldBe true
   }
 
   test("The pipeline stores a photo's coordinates") {

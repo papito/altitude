@@ -82,6 +82,7 @@
               </a>
               }
 
+              @if(features.contains(Feature.People)) {
               <a id="peopleTab"
                  role="tab"
                  aria-selected="false"
@@ -92,6 +93,7 @@
                  hx-get="@Urls.Person.tab()">
                 <i class="fas fa-users"></i> People
               </a>
+              }
 
               @if(features.contains(Feature.Locations)) {
               <a id="locationsTab"
