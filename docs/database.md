@@ -28,8 +28,8 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 - **Turn 0 changed rows into a `NotFoundException`.** `BaseService`'s writes by ID do. A service that calls a DAO write
   itself passes the count to `BaseService.requireFound`, so a write to a row that is gone is no silent success.
 - **Check in code what the database would refuse.** A constraint failure other than a unique one is a 500.
-- **In a DAO, run SQL through `BaseDao`'s helpers or `Db`**, never commons-dbutils' `QueryRunner`, and never put a bound
-  value into a log line or an exception: it can be a password hash or an email address.
+- **In a DAO, run SQL through `BaseDao`'s helpers or `Db`**, and never put a bound value into a log line or an
+  exception: it can be a password hash or an email address.
 - **Tell a unique violation by its index** (`BaseDao.violates`), never by searching the message (**Raw statements**).
 - **Write and delete stored files outside a transaction**, a read's included: the store refuses it inside one
   (`FileStoreService`). Write a file before the transaction that stores its row, under a name of its own. However the

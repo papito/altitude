@@ -4,8 +4,6 @@ import java.sql.ResultSet
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import org.apache.commons.dbutils.BasicRowProcessor
-import org.apache.commons.dbutils.RowProcessor
 import org.postgresql.util.PGobject
 import scalasql.dialects.Dialect
 
@@ -19,24 +17,6 @@ object PostgresOverrides:
 
   /** Floats as a pgvector literal ("[0.1,0.2,...]"), bound with `?::vector` or `?::halfvec`; also how a `vector` column reads back */
   def vectorLiteral(values: Iterable[Float]): String = values.mkString("[", ",", "]")
-
-  /**
-   * pgJDBC hands temporal columns out as java.sql types by default, which represent instants in the JVM zone: a wall-clock
-   * `timestamp` inside the server's DST gap would come back shifted. Read them as the java.time types that carry exactly what the
-   * column stores instead.
-   */
-  private val javaTimeRowProcessor: RowProcessor = new BasicRowProcessor():
-    override def toMap(rs: ResultSet): java.util.Map[String, AnyRef] =
-      val meta = rs.getMetaData
-      val row = new java.util.LinkedHashMap[String, AnyRef]()
-      for column <- 1 to meta.getColumnCount do
-        val value: AnyRef = meta.getColumnTypeName(column) match
-          case "timestamp" => rs.getObject(column, classOf[LocalDateTime])
-          case "timestamptz" => rs.getObject(column, classOf[OffsetDateTime])
-          case "date" => rs.getObject(column, classOf[LocalDate])
-          case _ => rs.getObject(column)
-        row.put(meta.getColumnLabel(column), value)
-      row
 
 trait PostgresOverrides:
   this: BaseDao[?] =>
@@ -72,7 +52,16 @@ trait PostgresOverrides:
 
   override protected def plusMinutes(column: String): String = s"$column + ? * INTERVAL '1 minute'"
 
-  override protected def rowProcessor: RowProcessor = PostgresOverrides.javaTimeRowProcessor
+  /**
+   * pgJDBC hands temporal columns out as java.sql types by default, which represent instants in the JVM zone: a wall-clock
+   * `timestamp` inside the server's DST gap would come back shifted. Read them as the java.time types that carry exactly what the
+   * column stores instead.
+   */
+  override protected def columnValue(rs: ResultSet, column: Int): AnyRef = rs.getMetaData.getColumnTypeName(column) match
+    case "timestamp" => rs.getObject(column, classOf[LocalDateTime])
+    case "timestamptz" => rs.getObject(column, classOf[OffsetDateTime])
+    case "date" => rs.getObject(column, classOf[LocalDate])
+    case _ => rs.getObject(column)
 
   // A wall-clock `timestamp` is returned as-is; an instant (`timestamptz`) as its UTC wall clock, as `toLocalDateTime` gives it
   override protected def getDateTimeField(value: Option[AnyRef]): Option[LocalDateTime] =

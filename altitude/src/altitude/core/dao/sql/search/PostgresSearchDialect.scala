@@ -120,7 +120,7 @@ object PostgresSearchDialect extends SearchDialect:
 
     /**
      * pgJDBC's default `java.sql` temporal types represent instants in the JVM zone, so the column's own type decides how it is
-     * read, as in `PostgresOverrides.javaTimeRowProcessor`
+     * read, as in `PostgresOverrides.columnValue`
      */
     def get(r: ResultSet, idx: Int): SortValue =
       r.getMetaData.getColumnTypeName(idx) match

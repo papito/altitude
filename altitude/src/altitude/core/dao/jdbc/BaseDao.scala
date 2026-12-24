@@ -12,8 +12,6 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
-import org.apache.commons.dbutils.BasicRowProcessor
-import org.apache.commons.dbutils.RowProcessor
 import org.postgresql.util.PSQLException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -28,8 +26,6 @@ import scalasql.core.Queryable
 import scalasql.core.SqlStr.SqlStringSyntax
 import scalasql.dialects.Dialect
 import scalasql.query.TableRef
-
-import scala.jdk.CollectionConverters._
 
 import altitude.core.{ Const => C }
 import altitude.core.ConstraintException
@@ -87,9 +83,8 @@ object BaseDao:
 
   /**
    * Binds `values` to a hand-written statement in order: `setObject`, and for a NULL `setNull` with no type (`Types.NULL`), which
-   * the database takes from where the parameter stands. Asking the driver for the statement's parameter types instead, as
-   * commons-dbutils' `QueryRunner` does, costs a describe round trip per statement on PostgreSQL: a short read or write took
-   * about 300 µs with it and 120 to 190 µs without.
+   * the database takes from where the parameter stands. Asking the driver for the statement's parameter types instead costs a
+   * describe round trip per statement on PostgreSQL: a short read or write took about 300 µs with it and 120 to 190 µs without.
    */
   def bind(statement: PreparedStatement, values: Seq[Any]): Unit =
     values.iterator.zipWithIndex.foreach {
@@ -247,7 +242,12 @@ abstract class BaseDao[Model <: BaseModel]:
   protected def plusMinutes(column: String): String
 
   /** Engines override it to read temporal columns without an instant round trip */
-  protected def rowProcessor: RowProcessor = new BasicRowProcessor()
+  protected def columnValue(rs: ResultSet, column: Int): AnyRef = rs.getObject(column)
+
+  /** The current row of `rs`, keyed by column label exactly as the driver spells it */
+  private def readRow(rs: ResultSet): Map[String, AnyRef] =
+    val meta = rs.getMetaData
+    (1 to meta.getColumnCount).iterator.map(column => meta.getColumnLabel(column) -> columnValue(rs, column)).toMap
 
   protected def getBooleanField(value: AnyRef): Boolean
 
@@ -488,9 +488,7 @@ abstract class BaseDao[Model <: BaseModel]:
   private def executeAndGetMany(sql: String, values: List[Any]): List[Map[String, AnyRef]] =
     BaseDao.incrReadQueryCount()
     trace(s"SELECT SQL: $sql with ${values.length} values")
-    val res = runQuery(sql, values) {
-      rs => Iterator.continually(rs).takeWhile(_.next()).map(rowProcessor.toMap(_).asScala.toMap[String, AnyRef]).toList
-    }
+    val res = runQuery(sql, values)(rs => Iterator.continually(rs).takeWhile(_.next()).map(readRow).toList)
     trace(s"Found ${res.length} records")
     res
 
@@ -521,7 +519,7 @@ abstract class BaseDao[Model <: BaseModel]:
         var scanned = 0
         while rs.next() do
           scanned += 1
-          f(rowProcessor.toMap(rs).asScala.toMap[String, AnyRef])
+          f(readRow(rs))
         trace(s"Scanned $scanned records")
         scanned
     }
