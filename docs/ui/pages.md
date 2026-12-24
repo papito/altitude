@@ -173,7 +173,7 @@ by op: a move's cannot be moved, a recycle's cannot be moved to Trash. They are 
 ## Login page
 
 `login.scala.html` is a plain form post, with no htmx request and no page module. A refused login comes back as the page
-with one error, whatever refused it, the login as typed, the `redirect` and never the password (**Login and the token**,
+with one error, whatever refused it, the login as typed, the `redirect` and never the password (**Login and sessions**,
 `docs/requests-and-access.md`).
 
 Login and Setup have no snackbar, as they include no `html_common`. What goes wrong there has to come back in the page, or

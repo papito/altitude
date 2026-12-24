@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.core
 import java.nio.file.Path
 import java.sql.SQLException
+import java.time.Instant
 import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
@@ -47,9 +48,9 @@ import altitude.core.util.Util
   private def librariesKeyed(nameKey: String): List[Repository] =
     testApp.service.repository.getAll.filter(_.nameKey == nameKey)
 
-  /** Whether the account's login token opens the Library, as the claims built for it from the database say */
+  /** Whether a login of the account opens the Library */
   private def canSee(account: User, library: Repository): Boolean =
-    testApp.service.user.claimsOf(account.persistedId).exists(_.permissionsIn(library.persistedId).isDefined)
+    testApp.service.user.loginOf(account.persistedId, Instant.now).exists(_.permissionsIn(library.persistedId).isDefined)
 
   test("Library names are stored in NFC with trimmed, collapsed whitespace, along with their name keys") {
 
@@ -565,8 +566,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * In the first Library the creator holds every Permission, the User with the switch on Import and Curate own, and the Guest
-     * access alone; the User with the switch off and the Admin hold no grant. The versions of the accounts granted were bumped.
-     * In the Admin's Library the two accounts with the switch on hold their grants, and the Admin, who sees it by type, none.
+     * access alone; the User with the switch off and the Admin hold no grant. A change is told of for each account granted. In
+     * the Admin's Library the two accounts with the switch on hold their grants, and the Admin, who sees it by type, none.
      */
     val creator = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
     val user = grantingNewLibraries(AccountType.User, Permissions.of(Permission.Import, Permission.CurateOwn))
@@ -574,13 +575,15 @@ import altitude.core.util.Util
     val switchedOff = testContext.persistUser()
     val admin = testContext.persistUser(
       Some(testContext.makeAdminUser().copy(grantsNewLibraries = true, newLibraryPermissions = Permissions.all)))
-    def versionOf(account: User) = testApp.service.accountVersions.current(account.persistedId)
-    val versionsBefore = List(creator, user, guest).map(versionOf)
 
-    val library = testApp.service.repository.addRepository(
-      s"Created ${Util.randomStr()}",
-      Storage.ThisServer,
-      creatorId = Some(creator.persistedId))
+    var library = testContext.repository
+    val told = accountChangesDuring {
+      library = testApp.service.repository.addRepository(
+        s"Created ${Util.randomStr()}",
+        Storage.ThisServer,
+        creatorId = Some(creator.persistedId))
+    }
+    (told.map(_._1) should contain).allOf(creator.persistedId, user.persistedId, guest.persistedId)
 
     def grantIn(library: Repository, account: User) = testContext.grantOf(account, library.persistedId)
     grantIn(library, creator) shouldBe Some(Permissions.all)
@@ -588,7 +591,6 @@ import altitude.core.util.Util
     grantIn(library, guest) shouldBe Some(Permissions.none)
     grantIn(library, switchedOff) shouldBe None
     grantIn(library, admin) shouldBe None
-    List(creator, user, guest).map(versionOf).zip(versionsBefore).foreach((after, before) => after should be > before)
 
     val adminsLibrary = testApp.service.repository.addRepository(
       s"Created ${Util.randomStr()}",

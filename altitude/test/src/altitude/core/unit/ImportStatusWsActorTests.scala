@@ -24,7 +24,7 @@ import altitude.core.Const
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.models.Import
 import altitude.core.models.ImportSource
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 
 object ImportStatusWsActorTests {
 
@@ -190,7 +190,7 @@ object ImportStatusWsActorTests {
     mine.head.taken() shouldBe empty
     mine.last.taken() shouldBe List(pushed(further))
 
-    system ! ImportStatusWsActor.CloseAllFor("first", AccountVersions.Change.Bumped)
+    system ! ImportStatusWsActor.CloseAllFor("first", AccountChanges.Change.Changed)
     after(INTERVAL * 2)
     val furthest = anImport("import", imported = 3, total = 4)
     changed(LIBRARY, furthest)

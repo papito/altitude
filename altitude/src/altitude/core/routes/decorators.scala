@@ -1,5 +1,4 @@
 package altitude.core.routes
-import cask.model.Cookie
 import cask.model.FormEntry
 import cask.model.Response
 import cask.model.Response.Raw
@@ -27,12 +26,11 @@ import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.Login
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
-import altitude.core.models.TokenClaims
 import altitude.core.models.User
 import altitude.core.routes.web.SessionController
-import altitude.core.service.UserService.TokenCheck
 import altitude.core.util.MurmurHash
 import altitude.core.util.Util
 
@@ -162,39 +160,26 @@ object decorators:
   private val AUTH_HEADER_NAME = "Authorization"
   private val BEARER_PREFIX = "Bearer "
 
-  /** `renewedToken` replaces the request's stale one as the answer's cookie */
-  final case class Login(claims: TokenClaims, renewedToken: Option[String])
-
-  /** `cookies` clears the session cookie when its token was refused, so the browser stops sending it */
-  final case class NoLogin(cookies: Seq[Cookie])
-
   /**
-   * The dev user, or the token of the Bearer header or else the session cookie. A stale cookie token is rebuilt to be replaced; a
-   * stale Bearer token cannot be replaced, so it is refused as an invalid, expired or revoked one is.
+   * The request's login: the dev user's, or that of the Bearer header's token or else of the session cookie's. A refused cookie
+   * is left with the browser, which may hold a newer one by now (a request in flight while its account changed its own password).
    */
-  def authenticate(req: cask.Request): Either[NoLogin, Login] =
-    // Locally, the dev user bypasses the login, so a hot-reload restart (a new token key) does not log the developer out
-    App.altitude.service.user.getDevUser match
-      case Some(claims) => Right(Login(claims, None))
-      case None =>
-        val bearer = Option(req.exchange.getRequestHeaders.getFirst(AUTH_HEADER_NAME))
-          .filter(_.startsWith(BEARER_PREFIX))
-          .map(_.substring(BEARER_PREFIX.length))
-        val cookie = Option(req.exchange.getRequestCookie(SessionController.AUTH_COOKIE_NAME)).map(_.getValue)
-        // A Bearer header is the client's to send, so only a cookie's token can be replaced
-        bearer.map(_ -> false).orElse(cookie.map(_ -> true)) match
-          case None =>
-            logger.debug("No authentication token found")
-            Left(NoLogin(Nil))
-          case Some((token, fromCookie)) =>
-            App.altitude.service.user.checkToken(token, renewable = fromCookie) match
-              case TokenCheck.Current(claims) =>
-                logger.trace(s"User authenticated: ${claims.account.persistedId}")
-                Right(Login(claims, None))
-              case TokenCheck.Renewed(claims, renewed) => Right(Login(claims, Some(renewed)))
-              case TokenCheck.Refused(clearsCookie) =>
-                logger.warn("Invalid, expired, revoked or stale token")
-                Left(NoLogin(if fromCookie && clearsCookie then Seq(SessionController.clearedAuthCookie) else Nil))
+  def authenticate(req: cask.Request): Option[Login] =
+    // Locally, the dev user bypasses the login
+    App.altitude.service.user.getDevUser.orElse {
+      val bearer = Option(req.exchange.getRequestHeaders.getFirst(AUTH_HEADER_NAME))
+        .filter(_.startsWith(BEARER_PREFIX))
+        .map(_.substring(BEARER_PREFIX.length))
+      val cookie = Option(req.exchange.getRequestCookie(SessionController.AUTH_COOKIE_NAME)).map(_.getValue)
+      bearer.orElse(cookie) match
+        case None =>
+          logger.debug("No authentication token found")
+          None
+        case Some(token) =>
+          val login = App.altitude.service.user.checkToken(token)
+          if login.isEmpty then logger.warn("The token is of no session, or of one that has ended")
+          login
+    }
 
   /**
    * Whether a WebSocket handshake comes from a page of this server or from a non-browser client, so a page of another site cannot
@@ -215,10 +200,6 @@ object decorators:
               .flatMap(Option(_))
           catch case _: java.net.URISyntaxException => None
         authority.exists(a => host.exists(_.equalsIgnoreCase(a)))
-
-  /** The session cookie that replaces the request's, when its token was rebuilt */
-  def renewedCookies(login: Login): Seq[Cookie] =
-    login.renewedToken.toSeq.map(token => SessionController.authCookie(token, login.claims.expiresAt))
 
   // An API request (one that accepts JSON, or an /api/ path) is answered in JSON
   private def isApiRequest(req: cask.Request): Boolean =
@@ -245,33 +226,24 @@ object decorators:
       Result.Success(Response(Const.Msg.Err.LIBRARY_NOT_FOUND, statusCode = 404, headers = Seq("Content-Type" -> "text/plain")))
 
   /**
-   * Requires a login. Without one, the answer also clears a session cookie whose token will never be good again. A repository in
-   * the path the account cannot see is answered as not found, as any foreign entity is, and the gate reads only the token, no
-   * database. The token's Permissions, grants and expiry go into `RequestContext`, and a rebuilt token becomes the answer's
-   * cookie.
+   * Requires a login. A repository in the path the account cannot see is answered as not found, as any foreign entity is. The
+   * login's Permissions, grants and expiry go into `RequestContext`.
    */
   class requireLogin extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
       authenticate(req) match
-        case Right(login) =>
-          val answer =
-            accessibleRepositoryOnly(req, login.claims)(delegate(req, Map("request" -> req, "user" -> login.claims.account)))
-          val cookies = renewedCookies(login)
-          // An answer that sets the session cookie itself keeps it: a password change mints its token after the rebuild, which
-          // the change made stale
-          def setsSession(v: Raw) = v.cookies.exists(_.name == SessionController.AUTH_COOKIE_NAME)
-          if cookies.isEmpty then answer
-          else answer.transform { case v: Raw => if setsSession(v) then v else v.copy(cookies = v.cookies ++ cookies) }
-        case Left(noLogin) => handleUnauthenticated(req, noLogin.cookies)
+        case Some(login) =>
+          accessibleRepositoryOnly(req, login)(delegate(req, Map("request" -> req, "user" -> login.account)))
+        case None => handleUnauthenticated(req)
 
-    /** A repository the token gives no access to and one that does not exist are both not found, so they cannot be told apart */
-    private def accessibleRepositoryOnly(req: cask.Request, claims: TokenClaims)(endpoint: => Result[Raw]): Result[Raw] =
-      val account = claims.account
-      RequestContext.grants.value = claims.grants
-      RequestContext.sessionExpiresAt.value = Some(claims.expiresAt)
+    /** A repository the login gives no access to and one that does not exist are both not found, so they cannot be told apart */
+    private def accessibleRepositoryOnly(req: cask.Request, login: Login)(endpoint: => Result[Raw]): Result[Raw] =
+      val account = login.account
+      RequestContext.grants.value = login.grants
+      RequestContext.sessionExpiresAt.value = Some(login.expiresAt)
       RequestContext.repository.value match
         case Some(repo) =>
-          claims.permissionsIn(repo.persistedId) match
+          login.permissionsIn(repo.persistedId) match
             case Some(permissions) =>
               RequestContext.permissions.value = permissions
               endpoint
@@ -287,20 +259,19 @@ object decorators:
      * An htmx request gets a 401 with `HX-Redirect` to the login, coming back to the page it was sent from: a plain redirect
      * would be followed by the fetch and the login page swapped in as the partial
      */
-    private def handleUnauthenticated(req: cask.Request, cookies: Seq[Cookie]): Result[Raw] =
+    private def handleUnauthenticated(req: cask.Request): Result[Raw] =
       if Option(req.exchange.getRequestHeaders.getFirst("HX-Request")).contains("true") then
         val toLogin = pageOf(req).fold(Urls.Session.login())(Urls.Session.loginFrom)
         val (body, contentType) =
           if isApiRequest(req) then ("""{"error": "Unauthorized", "message": "Authentication required"}""", "application/json")
           else ("Unauthorized", "text/plain")
-        Result.Success(Response(body, 401, Seq("Content-Type" -> contentType, "HX-Redirect" -> toLogin), cookies = cookies))
+        Result.Success(Response(body, 401, Seq("Content-Type" -> contentType, "HX-Redirect" -> toLogin)))
       else if isApiRequest(req) then
         Result.Success(
           Response(
             """{"error": "Unauthorized", "message": "Authentication required"}""",
             statusCode = 401,
-            headers = Seq("Content-Type" -> "application/json"),
-            cookies = cookies
+            headers = Seq("Content-Type" -> "application/json")
           ))
       else
         val requestPath = req.exchange.getRequestPath
@@ -310,8 +281,7 @@ object decorators:
           Response(
             "",
             statusCode = 302,
-            headers = Seq("Location" -> Urls.Session.loginFrom(s"$requestPath$queryString")),
-            cookies = cookies
+            headers = Seq("Location" -> Urls.Session.loginFrom(s"$requestPath$queryString"))
           ))
 
   /** The path and query of `HX-Current-URL`; None when it is missing, no URL, or has no absolute path */

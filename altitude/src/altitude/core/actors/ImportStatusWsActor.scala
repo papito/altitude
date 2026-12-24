@@ -15,7 +15,7 @@ import altitude.core.AltitudeActorSystem
 import altitude.core.Api
 import altitude.core.Const
 import altitude.core.models.Import
-import altitude.core.service.AccountVersions
+import altitude.core.service.AccountChanges
 
 /**
  * The import status feed: the Import pages' sockets, by Library and account. An Import's status goes to every socket of its
@@ -36,8 +36,8 @@ object ImportStatusWsActor:
 
   final case class WatchFoldersChanged(repositoryId: String) extends AltitudeActorSystem.Command with Command
 
-  /** Closes and forgets the account's sockets in every Library: its versions changed, so what opened them may no longer hold */
-  final case class CloseAllFor(userId: String, change: AccountVersions.Change) extends AltitudeActorSystem.Command with Command
+  /** Closes and forgets the account's sockets in every Library: it changed, so what opened them may no longer hold */
+  final case class CloseAllFor(userId: String, change: AccountChanges.Change) extends AltitudeActorSystem.Command with Command
 
   // The Import's interval has passed: push it again if it changed meanwhile
   final private case class PushDue(importId: String) extends Command

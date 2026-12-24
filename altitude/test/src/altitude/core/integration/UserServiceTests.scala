@@ -317,7 +317,7 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Each fails validation under the name or the email field and adds no account. These limits bound the login token's length.
+     * Each fails validation under the name or the email field and adds no account.
      */
     val refused = List(
       testContext.makeUser().copy(name = "J") -> FieldConst.User.NAME,
@@ -474,18 +474,18 @@ import altitude.core.util.Util
       .str shouldBe s"${user.username}\\u0000"
   }
 
-  test("Dev login reads claims from the database on every request and delays retrying a failed login") {
+  test("Dev login reads the account from the database on every request and delays retrying a failed login") {
 
     /**
      * Setup:
      *
-     * A User logged in as the dev user, then granted a Library, then deactivated by hand-written SQL, neither raising its
-     * version; and dev credentials that name no account.
+     * A User logged in as the dev user, then granted a Library, then deactivated, both by hand-written SQL; and dev credentials
+     * that name no account.
      *
      * Assertions:
      *
-     * The dev user's claims carry the grant once it is written, and none once the account is deactivated. The unknown credentials
-     * fail twice with one failed login recorded: the failure is remembered rather than retried on every request.
+     * The dev user's login has the grant once it is written, and there is none once the account is deactivated. The unknown
+     * credentials fail twice with one failed login recorded: the failure is remembered rather than retried on every request.
      */
     val user = testContext.persistUser()
     val credentials = (user.username, TestContext.USER_PASSWORD)

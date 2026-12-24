@@ -21,8 +21,8 @@ import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Storage
 import altitude.core.models.User
+import altitude.core.service.AccountChanges
 import altitude.core.service.RepositoryService
-import altitude.core.service.UserService.TokenCheck
 import altitude.core.util.JsonCodec
 import altitude.core.util.Util
 
@@ -60,8 +60,6 @@ import altitude.core.util.Util
         .filter(row => Option(row("target")).exists(_.toString.contains(account.persistedId)))
         .map(row => ujson.read(row("detail").toString))
     }
-
-  private def version(account: User): Long = testApp.service.accountVersions.current(account.persistedId)
 
   /** The account state that an Admin's edit form opens with and sends back on save */
   private def stateOf(account: User): String = users.openForEdit(account.persistedId).state
@@ -315,8 +313,8 @@ import altitude.core.util.Util
      * Assertions:
      *
      * The importer record of the first User's three assets, whoever owns them, names the account as it is now, and the owners
-     * stay. The second User's asset keeps its record. The account's changes are stored, its version is bumped, and the edit and
-     * the Permissions change are recorded.
+     * stay. The second User's asset keeps its record. The account's changes are stored and told of once, and the edit and the
+     * Permissions change are recorded.
      */
     val admin = testContext.persistAdmin()
     val (first, second) = (addLibrary(), addLibrary())
@@ -328,13 +326,14 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction(
       update("UPDATE asset SET owner_user_id = ? WHERE id = ?", other.persistedId, handedOver.persistedId))
     val others = assetIn(first, other)
-    val before = version(user)
 
     val changed = user.copy(
       name = "Renamed Person",
       username = s"renamed.${Util.randomStr(6)}",
       email = s"r.${Util.randomStr(6)}@example.com")
-    users.update(admin.persistedId, changed, Map(first.persistedId -> Permissions.of(Permission.Import)), stateOf(user))
+    accountChangesDuring {
+      users.update(admin.persistedId, changed, Map(first.persistedId -> Permissions.of(Permission.Import)), stateOf(user))
+    } shouldBe List(user.persistedId -> AccountChanges.Change.Changed)
 
     val owners = ownership(mine :+ handedOver :+ others*)
     for (asset <- mine) owners(asset.persistedId) shouldBe (user.persistedId, AccountSnapshot.of(changed))
@@ -344,7 +343,6 @@ import altitude.core.util.Util
     val stored = users.getById(user.persistedId)
     (stored.name, stored.username, stored.email) shouldBe (changed.name, changed.username, changed.email)
     grantsOf(user) shouldBe Map(first.persistedId -> Permissions.of(Permission.Import))
-    version(user) should be > before
     (eventsOn(user) should contain).allOf(AuditEventType.AccountEdited.dbValue, AuditEventType.PermissionsChanged.dbValue)
   }
 
@@ -432,27 +430,25 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * Once deactivated, the User cannot log in and has no claims, and its version is bumped. Once reactivated, it logs in again.
-     * Both changes are recorded. The Admin's own deactivation and deletion each fail with an `IllegalOperationException`, and it
-     * stays active.
+     * Once deactivated, the User cannot log in, and it is told that its sessions ended. Once reactivated, it logs in again. Both
+     * changes are recorded. The Admin's own deactivation and deletion each fail with an `IllegalOperationException`, and it stays
+     * active.
      *
      * Edge cases:
      *
-     * The User's token from before the deactivation stays refused after the reactivation, since a deactivation revokes the
-     * account's tokens.
+     * The User's token from before the deactivation stays refused after the reactivation, since a deactivation ends the account's
+     * sessions.
      */
     val admin = testContext.persistAdmin()
     val user = users.create(admin.persistedId, model(), "password 1", Map(addLibrary().persistedId -> Permissions.none))
     val token = users.loginAndSetUser(user.username, "password 1").get._2
-    val before = version(user)
 
-    users.deactivate(admin.persistedId, user.persistedId)
+    accountChangesDuring(users.deactivate(admin.persistedId, user.persistedId)) shouldBe
+      List(user.persistedId -> AccountChanges.Change.SignedOut)
     logsIn(user, "password 1") shouldBe false
-    users.claimsOf(user.persistedId) shouldBe None
-    version(user) should be > before
 
     users.reactivate(admin.persistedId, user.persistedId)
-    users.checkToken(token, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = false)
+    users.checkToken(token) shouldBe None
     logsIn(user, "password 1") shouldBe true
     (eventsOn(user) should contain).allOf(AuditEventType.AccountDeactivated.dbValue, AuditEventType.AccountReactivated.dbValue)
 
@@ -475,7 +471,7 @@ import altitude.core.util.Util
      *
      * The count and the delete both give 2, the recycled asset included. Both assets are the Admin's, their importer records
      * still naming the User; the second User's asset stays its own. The account and its grants are gone, the account it created
-     * has no creator, its version is bumped, and the delete is recorded with the number of assets moved.
+     * has no creator, and the delete is told of and recorded with the number of assets moved.
      */
     val admin = testContext.persistAdmin()
     val (first, second) = (addLibrary(), addLibrary())
@@ -488,10 +484,10 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(mine.last.persistedId))
     switchContextRepo(testContext.repository)
     val others = assetIn(first, other)
-    val before = version(user)
 
     users.countOwnedAssets(user.persistedId) shouldBe 2
-    users.delete(admin.persistedId, user.persistedId) shouldBe 2
+    accountChangesDuring(users.delete(admin.persistedId, user.persistedId) shouldBe 2) shouldBe
+      List(user.persistedId -> AccountChanges.Change.Changed)
 
     val owners = ownership(mine :+ others*)
     for (asset <- mine) owners(asset.persistedId) shouldBe (admin.persistedId, AccountSnapshot.of(user))
@@ -502,7 +498,6 @@ import altitude.core.util.Util
     testApp.txManager.asReadOnly(
       query("SELECT repository_id FROM repository_grant WHERE account_id = ?", user.persistedId)) shouldBe empty
     users.getById(created.persistedId).createdByAccountId shouldBe None
-    version(user) should be > before
     detailsOn(user, AuditEventType.AccountDeleted) shouldBe List(ujson.Obj("assetsMoved" -> 2))
   }
 
@@ -532,7 +527,7 @@ import altitude.core.util.Util
     testApp.txManager.withTransaction(testApp.DAO.user.lockActiveAdmins()).map(_.persistedId) shouldBe List(admin.persistedId)
   }
 
-  test("Changing the name, username or email address rewrites importer records, and every edit increments the account version") {
+  test("Changing the name, username or email address rewrites importer records, and every edit is told of") {
 
     /**
      * Setup:
@@ -542,8 +537,8 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * After each change, the asset's importer record names the account as it is now. Each of the four edits bumps the account's
-     * version, the flag's included, though it changes no importer record.
+     * After each change, the asset's importer record names the account as it is now. Each of the four edits is told of, the
+     * flag's included, though it changes no importer record.
      */
     val admin = testContext.persistAdmin()
     val library = addLibrary()
@@ -558,12 +553,11 @@ import altitude.core.util.Util
       "flag" -> (_.copy(canCreateLibraries = true))
     )
     for ((field, edit) <- edits) withClue(s"[$field]: ") {
-      val before = version(account)
       val changed = edit(account)
-      users.update(admin.persistedId, changed, grants, stateOf(account))
+      accountChangesDuring(users.update(admin.persistedId, changed, grants, stateOf(account))) shouldBe
+        List(account.persistedId -> AccountChanges.Change.Changed)
 
       ownership(asset)(asset.persistedId) shouldBe (account.persistedId, AccountSnapshot.of(changed))
-      version(account) should be > before
       account = changed
     }
     users.getById(account.persistedId).canCreateLibraries shouldBe true
@@ -908,11 +902,11 @@ import altitude.core.util.Util
     users.setPassword(admin.persistedId, user.persistedId, "password 2")
     logsIn(user, "password 1") shouldBe false
     logsIn(user, "password 2") shouldBe true
-    users.checkToken(token, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = false)
+    users.checkToken(token) shouldBe None
     eventsOn(user) should contain(AuditEventType.PasswordSet.dbValue)
   }
 
-  test("Changing your password requires the current password and invalidates existing tokens") {
+  test("Changing your password requires the current password and ends every earlier session") {
 
     /**
      * Setup:
@@ -924,8 +918,7 @@ import altitude.core.util.Util
      *
      * The wrong current password is refused under the current password's error key and recorded as a failed change with the
      * client IP; the short one is refused under the password's key; neither changes the password. After the valid change only the
-     * new password logs in, the earlier token is refused, and a token minted from the current claims, as the changing session's
-     * is, is valid.
+     * new password logs in, the earlier token is refused, and the token that the change answered gives the User's login.
      */
     val admin = testContext.persistAdmin()
     val user = users.create(admin.persistedId, model(), "password 1", Map(addLibrary().persistedId -> Permissions.none))
@@ -943,13 +936,11 @@ import altitude.core.util.Util
       Set(FieldConst.User.PASSWORD)
     logsIn(user, "password 1") shouldBe true
 
-    users.changeOwnPassword(user.persistedId, "password 1", "password 2")
+    val (fresh, _) = users.changeOwnPassword(user.persistedId, "password 1", "password 2")
     logsIn(user, "password 2") shouldBe true
     logsIn(user, "password 1") shouldBe false
-    users.checkToken(token, renewable = true) shouldBe TokenCheck.Refused(clearsCookie = false)
-    val fresh = users.claimsOf(user.persistedId).get
-    users.checkToken(testApp.service.paseto.createToken(fresh), renewable = false) shouldBe
-      TokenCheck.Current(fresh)
+    users.checkToken(token) shouldBe None
+    users.checkToken(fresh).map(_.account.id) shouldBe Some(user.id)
   }
 
   test("Admins see every account, while other creators see accounts they created and grants in Libraries they can access") {

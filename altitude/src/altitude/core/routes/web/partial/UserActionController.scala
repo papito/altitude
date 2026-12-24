@@ -21,6 +21,7 @@ import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.routes.web.SessionController
 import altitude.core.service.RepositoryService
 import altitude.core.service.UserService
 import altitude.core.util.SortKey
@@ -306,7 +307,7 @@ class UserActionController extends BaseController:
       htmlResponse(htmx.html.set_password_dialog(users.getById(uuid(accountId))))
     }
 
-  /** Refuses every session of the account; when it is the Admin's own, this session is given a new token */
+  /** Ends every session of the account; when it is the Admin's own, the browser goes on in a new one */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.User.password.path)
@@ -319,10 +320,9 @@ class UserActionController extends BaseController:
       val account = users.getById(accountId)
       // The dialog's one field shows every reason
       submitting(errors => htmx.html.set_password_dialog(account, errors.values.mkString(" "))) {
-        users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
-        val answer = dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
-        if accountId == admin.persistedId then answer.copy(cookies = OwnPasswordController.renewedSession(accountId))
-        else answer
+        val session = users.setPassword(admin.persistedId, accountId, password, BaseController.clientIpOf(request))
+        dialogSuccessResponse(ujson.Obj("message" -> s"Password set for ${account.name}"))
+          .copy(cookies = session.toSeq.map(SessionController.authCookie(_, _)))
       }
     }
 

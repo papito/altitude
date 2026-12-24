@@ -219,12 +219,11 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A User with the Create Libraries flag, logged in; its flag is then cleared in the database, which leaves its login token as
-     * it was, so the route's gate, which reads the token, still lets it through.
+     * A User with the Create Libraries flag, logged in; its flag is then cleared in the database.
      *
      * Assertions:
      *
-     * The create answers 403 naming the flag, as the creator's row reads under its lock, and adds no Library.
+     * The create answers 403 naming the flag, and adds no Library.
      */
     val account = testContext.persistUser(Some(testContext.makeUser().copy(canCreateLibraries = true)))
     val repoId = testContext.persistRepository().persistedId

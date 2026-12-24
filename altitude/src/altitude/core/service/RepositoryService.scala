@@ -163,8 +163,8 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
    * add; the creator's does. Each grant is audited as the creator's act (no actor at setup).
    *
    * The creator is read as its lock finds it, as `UserService.create` reads its creator: one deactivated or deleted since the
-   * request's login token was made is refused (`FORBIDDEN_INACTIVE`), and so is one that is no Admin and has lost the Create
-   * Libraries flag (`FORBIDDEN_LIBRARY_CREATOR`), failing the add.
+   * request's login was read is refused (`FORBIDDEN_INACTIVE`), and so is one that is no Admin and has lost the Create Libraries
+   * flag (`FORBIDDEN_LIBRARY_CREATOR`), failing the add.
    */
   private def grantNewLibrary(repo: Repository, creatorId: Option[String]): Unit =
     // Rows are locked in the order of every account write, so none deadlocks with this: the active Admins first (an Admin's
@@ -218,7 +218,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
   /**
    * Gives the account `permissions` in the Library, replacing what it held there. The account's type is read under its row lock,
    * not taken from a caller's model, and the lock makes the second of two grants racing past `MAX_GRANTS_PER_ACCOUNT` count the
-   * first. Once committed, the bumped account version makes its sessions pick the grant up at their next request.
+   * first. The account's sessions pick the grant up at their next request.
    */
   def setGrant(accountId: String, repositoryId: String, permissions: Permissions): Unit =
     txManager.withTransaction {
@@ -232,7 +232,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
       txManager.afterCommit {
         logger.info(s"Account [$accountId] granted $permissions in [$repositoryId]")
-        app.service.accountVersions.bump(accountId)
+        app.service.accountChanges.tell(accountId, AccountChanges.Change.Changed)
       }
     }
 
@@ -248,7 +248,7 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
       txManager.afterCommit {
         logger.info(s"Account [$accountId] holds grants in [${grants.size}] libraries")
-        app.service.accountVersions.bump(accountId)
+        app.service.accountChanges.tell(accountId, AccountChanges.Change.Changed)
       }
     }
 
@@ -271,8 +271,8 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
     }
 
   /**
-   * The Library login and `/` open: the last active one (from the database, as the login token does not carry it) while `user`
-   * can still see it, else the first they can see by name, recorded as the new last active one; None when they can see none
+   * The Library login and `/` open: the last active one while `user` can still see it, else the first they can see by name,
+   * recorded as the new last active one; None when they can see none
    */
   def landingRepositoryOf(user: User): Option[Repository] =
     val (lastActiveId, accessible) = txManager.asReadOnly {
