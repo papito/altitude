@@ -99,9 +99,10 @@ label, and no link. The quick search form is in `docs/ui/search-panel.md`, the t
   `docs/ui/dialogs.md`). It is built once, with the page, and a nav reload keeps what was built. So a Library created in
   another tab appears at the next full page load.
 - **The Settings menu** is a choice menu of the settings pages, whose options are links: Defaults, Library overrides,
-  Library: Statistics, Backup and User Preferences. A Guest has the last alone, and a User the statistics too. Its host is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its
-  trigger is the whole entry, and on a settings page it names that page. It is no `hx-preserve`: a nav reload renders
-  it anew by `current`, and the swap's hydration builds it.
+  Library: Statistics, Backup and User Preferences. A Guest has the last alone, and a User the statistics too. Its host
+  is a nav entry (**Choice menus**, `docs/ui/dialogs.md`), so its trigger is the whole entry, and on a settings page it
+  names that page. It is no `hx-preserve`: a nav reload renders it anew by `current`, and the swap's hydration builds
+  it.
 - **The mark of the backups** is a warning icon on the menu's Backup and on the Settings entry, for an Admin alone, while
   `BackupService.status` has an `attention`. Its tooltip and its name say why. The server renders it on the option, and the
   build of the menu copies it to the entry, over the corner of the icon, so it does not widen the nav. Every render of the

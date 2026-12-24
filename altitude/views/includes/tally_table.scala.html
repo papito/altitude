@@ -7,9 +7,8 @@
    A `chart` is shown in the place of the rows, which are then a screen reader's alone. *@
 @(heading: String, rowHeading: String, rows: Seq[(String, String, Tally)], chart: Option[Html] = None)
 
-@total = @{ rows.map(_._3.assets).sum }
-
-<section class="tally-table@if(chart.isDefined) { charted}">
+@defining(rows.map(_._3.assets).sum) { total =>
+<section@if(chart.isDefined) { class="charted"}>
   <h2>@heading</h2>
   @chart
   <div@if(chart.isDefined) { class="visually-hidden"}>
@@ -33,3 +32,4 @@
   </table>
   </div>
 </section>
+}

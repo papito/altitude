@@ -97,7 +97,7 @@ abstract class StatDao(override val config: Config) extends BaseDao[Stat] with a
   override def breakdown(): StatsBreakdown =
     val sql = s"""
       SELECT media_type, mime_type, external_folder_id IS NOT NULL AS is_external,
-             CAST(SUBSTR(CAST(${dayOf("original_created_at")} AS TEXT), 1, 4) AS INTEGER) AS year_taken,
+             CAST(SUBSTR(CAST(original_created_at AS TEXT), 1, 4) AS INTEGER) AS year_taken,
              COUNT(*) AS assets, SUM(size_bytes) AS bytes
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?

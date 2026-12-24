@@ -15,9 +15,11 @@
   case (false, tally) => ("", "This Library", tally)
 })
 @includes.html.tally_table("File types", "MIME type", breakdown.byMimeType.map((mimeType, tally) => ("", mimeType, tally)))
+@defining(breakdown.byYearTaken) { years =>
 @includes.html.tally_table(
   "Years taken",
   "Year",
-  breakdown.byYearTaken.map((year, tally) => ("", year.fold("No Date Taken")(_.toString), tally)),
-  chart = Some(includes.html.years_chart(breakdown.byYearTaken)))
+  years.map((year, tally) => ("", year.fold("No Date Taken")(_.toString), tally)),
+  chart = Some(includes.html.years_chart(years)))
+}
 }

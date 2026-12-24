@@ -106,7 +106,7 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 403 as plain text to a browser and as JSON to a JSON request, and the save is refused too. The nav's
-     * Settings menu links to User Preferences, and to neither of the Admin's pages.
+     * Settings menu links to User Preferences, and to neither Defaults nor Library overrides.
      */
     for (accountType <- List(AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -152,8 +152,8 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The User's page answers 200 with the size of the sorted asset and of both, and the nav's Settings menu marks it as the page
-     * shown. The breakdowns, which the page reads by themselves, name the MIME type and add both assets up. The Guest's nav has
-     * no link to the page.
+     * shown. It loads the script by which the nav's dialogs post JSON. The breakdowns, which the page reads by themselves, name
+     * the MIME type and add both assets up. The Guest's nav has no link to the page.
      */
     for (accountType <- List(AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -172,6 +172,7 @@ import altitude.core.models.Storage
             val breakdownPath = s"/htmx/statistics/r/$repoId/breakdown"
             val page = get(pagePath)
             (page should include).regex(menuLink(pagePath, checked = true))
+            page should include("/static/js/lib/json-enc.js")
             page should include(s"""hx-get="$breakdownPath"""")
             plain(page) should include("1.2 KB")
             plain(page) should include("1.3 KB")
