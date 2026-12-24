@@ -13,6 +13,7 @@ enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case ExternalFolder extends TaskClass("external_folder", None)
   case Purge extends TaskClass("purge", Some(Permission.Purge))
   case Backup extends TaskClass("backup", None)
+  case Migration extends TaskClass("migration", None)
 
 object TaskClass:
   def of(source: ImportSource): TaskClass = source match
@@ -28,6 +29,7 @@ enum TaskPhase(val apiValue: String):
   case Refreshing extends TaskPhase("refreshing")
   case Purging extends TaskPhase("purging")
   case BackingUp extends TaskPhase("backing_up")
+  case Migrating extends TaskPhase("migrating")
 
 enum TaskState:
   case Running, Finished, Failed

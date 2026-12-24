@@ -7,8 +7,9 @@ hand-written SQL or either `all.sql`. Lock order, write timeouts and thread hand
 ## Do
 
 - **Never add a migration or raise the schema version.** A schema change edits the original `CREATE` statements in both
-  `altitude/resources/migrations/postgres/all.sql` and `sqlite/all.sql`. `Altitude.schemaVersion` stays 2, there are no
-  `<version>.sql` files, and a database is recreated from scratch (**Schema migrations**).
+  `altitude/resources/migrations/postgres/all.sql` and `sqlite/all.sql`. The registry of versions (`Migrations.VERSIONS`)
+  stays empty, which keeps `Altitude.schemaVersion` at 2, and a database is recreated from scratch (**Schema
+  migrations**).
 - **Put `repository_id = ?` in every hand-written statement on a Library's table**, in both arms of a recursive one and
   in the `SELECT` of one that picks the rows it writes. Without it the statement reaches every Library
   (**Repository scoping**).
@@ -97,9 +98,9 @@ an email address may hold any index's name.
 ### Repository scoping
 
 Every DAO is scoped to the context repository by default (`BaseDao.repositoryScoped`), so to its generic reads and
-writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Seven opt
-out: `RepositoryDao`, `UserDao`, `SettingDao`, `SystemMetadataDao` and `BackupDao`, whose tables have no
-`repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
+writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Eight opt
+out: `RepositoryDao`, `UserDao`, `SettingDao`, `SystemMetadataDao`, `MigrationStepDao` and `BackupDao`, whose tables
+have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
 
 Exactly eight statements reach a Library's table without its Library, and no other may:
 
@@ -145,6 +146,7 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
 - A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
   `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it. A Server restore
   loads one in `withLoading`, which is alike but writes, and commits at its end.
+- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md)).
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which
@@ -160,14 +162,21 @@ is a 503, never a short result. `withFaceVector` and `withFaceVectorReadOnly` ke
 
 ## Schema migrations
 
-`Altitude`'s constructor migrates in every environment, after the DAOs and before the Settings load. A fresh database
-gets the whole of `all.sql` in one transaction with its version stamp. A start never empties a database, and refuses one
-that holds tables but no Altitude schema (`MigrationService.requireEmpty`). Whoever means to recreate the dev database
-runs `make clear-db`, which deletes the stored files with it; a test uses `TestDatabase.reset`. What has to come before
+Until the schema freezes, a changed schema is written as if it had always been so, in both `all.sql` files, and never as
+an `ALTER` of an earlier definition. PostgreSQL's few `ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer
+to each other, added once both exist. A database made before the change has to be recreated. `make clear-db` does so for
+the dev database and deletes the stored files with it, and `TestDatabase.reset` for a test. What has to come before
 anyone has real data is in [READINESS.md](READINESS.md).
 
-A changed schema is written as if it had always been so, never as an `ALTER` of an earlier definition. PostgreSQL's few
-`ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer to each other, added once both exist.
+What brings an older database to a later schema version, and the rules for a version after the freeze, are in
+[migrations.md](migrations.md).
+
+`Altitude`'s constructor never migrates: `App` has already done that (**Startup**, [runtime.md](runtime.md)). Once the DAOs
+are built and before the Settings load, it calls `MigrationService.ensureSchema`:
+
+- An empty database gets the whole of `all.sql` in one transaction with its version stamp.
+- A database at another schema version, or with an unfinished Migration, is refused.
+- A database that holds tables but no Altitude schema is refused too (`requireEmpty`). No start ever empties a database.
 
 ### Schema guards
 
@@ -199,6 +208,10 @@ them writes the others in the same statement:
 - `backup`: the destination, its marker's ID and the time of the save are there together or not at all; a schedule that
   is on has them and is not `is_restored`; a run that ended has an outcome, with an error exactly when it failed and a
   count of missing originals exactly when it succeeded.
+- `system`: a Migration under way (`upgrading_to`) leads to a version later than `version`, so the stamp of that version
+  clears it.
+- `migration_step`: only a data step has a `total`, only a step with a `total` can have a `position`, and a step with items
+  done always has one.
 
 What no `CHECK` can hold, as it spans two tables, code and a test do. A Recoverable asset has its `recoverable_asset`
 row and no other asset has one: every writer writes both in one transaction, and the External folder suites check both

@@ -53,14 +53,8 @@ object ImportParallelism:
 
   private def counted(count: Int, noun: String): String = if count == 1 then s"$count $noun" else s"$count ${noun}s"
 
-  /**
-   * The Setting if set, else the automatic rule (the only one the floor applies to), then the cap: 0 for none, and an error when
-   * under the floor, whatever the Setting.
-   */
+  /** The Setting if set, else the automatic rule (the only one the floor applies to), then the cap: 0 for none */
   def resolve(setting: Int, cores: Int, totalMemoryBytes: Long, cap: Int): Resolution =
-    if cap != 0 && cap < MIN_THREADS then
-      throw IllegalStateException(s"${Const.Conf.IMPORT_PARALLELISM_MAX} is $cap: must be 0 for no cap or at least $MIN_THREADS")
-
     val uncapped = if setting > 0 then Resolution(setting, "the Setting") else automatic(cores, totalMemoryBytes)
     if cap > 0 && cap < uncapped.value then Resolution(cap, s"capped by ${Const.Conf.IMPORT_PARALLELISM_MAX}") else uncapped
 
@@ -73,14 +67,23 @@ object ImportParallelism:
     val reason = s"chosen automatically from half the CPU cores or half the memory, whichever allows fewer$floor"
     Resolution(math.max(affordable, MIN_THREADS), reason)
 
+  def requireValidCap(config: Config): Unit =
+    capIn(config).filter(cap => cap != 0 && cap < MIN_THREADS).foreach {
+      cap =>
+        throw IllegalStateException(
+          s"${Const.Conf.IMPORT_PARALLELISM_MAX} is $cap. It must be 0 (no cap) or at least $MIN_THREADS")
+    }
+
+  private def capIn(config: Config): Option[Int] =
+    Option.when(config.hasPath(Const.Conf.IMPORT_PARALLELISM_MAX))(config.getInt(Const.Conf.IMPORT_PARALLELISM_MAX))
+
   /**
    * 0 when there is none. To HOCON the `import.parallelism` Setting and this key are a number and an object at one path, so a
    * leftover number for the Setting in application.conf replaces reference.conf's object and hides the cap. reference.conf
    * promises such a leftover is ignored, so it counts as no cap.
    */
   def configuredCap(config: Config): Int =
-    if config.hasPath(Const.Conf.IMPORT_PARALLELISM_MAX) then config.getInt(Const.Conf.IMPORT_PARALLELISM_MAX)
-    else
+    capIn(config).getOrElse {
       val isLeftover = config.hasPath(Settings.IMPORT_PARALLELISM) &&
         config.getValue(Settings.IMPORT_PARALLELISM).valueType != ConfigValueType.OBJECT
       if isLeftover then
@@ -88,3 +91,4 @@ object ImportParallelism:
           s"Ignoring ${Settings.IMPORT_PARALLELISM} in the server config, it is a Setting: " +
             s"the key also hides any ${Const.Conf.IMPORT_PARALLELISM_MAX}, so no cap applies. Remove it.")
       0
+    }

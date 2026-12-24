@@ -1,11 +1,9 @@
 package altitude.core.integration
 
-import altitude.test.IntegrationTestUtil
 import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigFactory
-import io.undertow.Undertow
-import io.undertow.UndertowOptions
+import com.typesafe.config.ConfigValueFactory
 import io.undertow.server.HttpHandler
 import io.undertow.server.handlers.BlockingHandler
 import io.undertow.server.handlers.GracefulShutdownHandler
@@ -32,11 +30,13 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.HttpServer
 import altitude.core.ServerShutdown
 
 /**
- * The server's stop (`ServerShutdown`): the coordinated shutdown of a second instance against the test database, behind an HTTP
- * server built as `App.main` builds its own. Nothing else may run against that instance meanwhile.
+ * The server's stop (`ServerShutdown`): the coordinated shutdown of a second instance against the test database, behind an
+ * `HttpServer`. Nothing else may run against that instance meanwhile.
  */
 @DoNotDiscover class ServerShutdownTests(override val testApp: Altitude)
   extends IntegrationTestCore
@@ -70,16 +70,11 @@ import altitude.core.ServerShutdown
 
     val requestsHandler = GracefulShutdownHandler(routes)
 
-    private val server = Undertow.builder
-      .addHttpListener(0, "localhost")
-      .setServerOption[Integer](UndertowOptions.SHUTDOWN_TIMEOUT, ServerShutdown.SERVER_STOP_TIMEOUT.toMillis.toInt)
-      .setHandler(requestsHandler)
-      .build
-    server.start()
+    private val server = HttpServer(instance.config.withValue(Const.Conf.SERVER_PORT, ConfigValueFactory.fromAnyRef(0)))
 
-    val host: String = IntegrationTestUtil.addressOf(server)
+    val host: String = server.serve(requestsHandler)
 
-    // In `App`'s order: the cleanup as soon as the instance exists, the requests' tasks once there is a server
+    // In `App`'s order: the cleanup as soon as the instance exists, the requests' tasks just before the app is served
     ServerShutdown.registerCleanup(
       instance.actorSystem,
       cleanup = () => {

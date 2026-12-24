@@ -14,6 +14,16 @@ object FieldConst:
     val IS_INITIALIZED = "is_initialized"
     val SIGNING_KEY = "signing_key"
     val SERVER_ID = "server_id"
+    val UPGRADING_TO = "upgrading_to"
+
+  object MigrationStep:
+    val VERSION = "version"
+    val KEY = "key"
+    val POSITION = "position"
+    val DONE = "done"
+    val TOTAL = "total"
+    val STARTED_AT = "started_at"
+    val ENDED_AT = "ended_at"
 
   object Backup:
     val DESTINATION = "destination"

@@ -20,7 +20,8 @@ docker compose ps
 ```
 
 `docker compose ps` shows the container as `starting` until the server answers, then `healthy`. A download that takes
-more than about 15 minutes shows it as `unhealthy` and goes on all the same.
+more than about 15 minutes shows it as `unhealthy` and goes on all the same. A container is also `healthy` while it
+waits for an Admin to start a [database upgrade](#upgrade-to-a-newer-version), and during the upgrade.
 
 Then open http://localhost:8080 and run Setup **at once**. Altitude is published on port 8080 of every network
 interface of the machine, and until Setup is done, whoever reaches that address first creates the Admin account. The
@@ -42,10 +43,9 @@ them all, under one `services:` key.
 
 Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again, but a
 newer version is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). So before you update, [make a Backup](#back-up) and note your version, which
-`git rev-parse HEAD` prints. With both, you can [go back](#on-the-same-computer). A database from before the Backup page
-is one that this version does not open: the log says `no such table: backup`, under PostgreSQL
-`relation "backup" does not exist`, or `Settings missing from the database: external_folder…` if it is older still. Start
+[docs/READINESS.md](docs/READINESS.md). So before you update, read
+[Upgrade to a newer version](#upgrade-to-a-newer-version). This version does not open a database from before Altitude had
+upgrades: the log says `no such column: upgrading_to`, or under PostgreSQL `column "upgrading_to" does not exist`. Start
 anew then, which deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
 
 ```sh
@@ -317,6 +317,131 @@ Altitude**. The photo then keeps its albums, people and edits:
 ```sh
 docker compose run --rm -v /home/me/photos:/photos --entrypoint cp altitude /photos/IMG_0001.jpg /data/<path in the list>
 ```
+
+## Upgrade to a newer version
+
+Some newer versions of Altitude have to change the database first. Altitude then shows a page that says so, and an Admin
+starts the upgrade there. Nobody can use Altitude until the upgrade is done, which can take hours with a large Library. You
+can skip versions, as one upgrade does all that is needed. It never changes your originals.
+
+**Upgrades begin with the first release**, which is not out yet. Until then, a newer version may not open an older version's
+database at all, as the top of this page says, and you can only go back or start anew. So make the Backup of step 1 and note
+your version even now.
+
+Run all the commands below in Altitude's folder, the one with `compose.yaml`.
+
+1. In the version you have, make a [Backup](#back-up) with **Back up now**.
+2. Make sure that you know an Admin's password. Only an Admin can start the upgrade, and the page has no way to reset a
+   password.
+3. Note the version you have, which this command prints:
+
+   ```sh
+   git rev-parse HEAD
+   ```
+
+4. Get the newer version, build it and start it:
+
+   ```sh
+   git checkout trunk
+   git pull
+   docker compose up -d --build
+   ```
+
+   For a certain version, run `git fetch --tags` and `git checkout <version>` in place of the first two commands, with the
+   tag of a release, such as `v0.2.0`, or a commit. Altitude is built from what is checked out, so it stays at that version
+   until you check out another one and build again.
+5. Open Altitude as usual. If you see the login page, there is nothing to upgrade, and you are done.
+6. On SQLite, skip this step, as the upgrade begins with a copy of its own. Under [PostgreSQL](#postgresql), copy the
+   database now, while nobody can change it:
+
+   ```sh
+   docker compose exec postgres pg_dump -U altitude --format=custom --file=/tmp/altitude.dump altitude
+   docker compose cp postgres:/tmp/altitude.dump altitude.dump
+   ```
+
+   Then check **I have a backup of the database** on the page. Keep the file `altitude.dump` where only you can read it.
+7. Enter an Admin's username or email and password, and press **Start upgrade**. You can close the page meanwhile. When the
+   upgrade is done, the login page opens.
+
+On SQLite, the copy is `altitude-v<version>-<time>.db`, beside the database in `/data/db`. It takes as much space as the
+database, and the upgrade does not begin unless another 1 GB stays free. Altitude never deletes these copies. Once you are
+sure that you will not go back, delete the copy yourself. The first command lists the files. Use the name of your copy in
+the second:
+
+```sh
+docker compose exec altitude ls -l /data/db
+docker compose exec altitude rm /data/db/altitude-v2-2026-12-24-1402.db
+```
+
+### If the upgrade stops
+
+- **The server was stopped or restarted.** Start it again. The upgrade goes on from the work that was saved, and nobody has
+  to press anything. But if it was still copying the database, an Admin has to start the upgrade again.
+- **A step failed.** The page says which one, and `docker compose logs altitude` says why. Finished work is saved. Fix
+  the cause, such as a full disk, then enter an Admin's login and press **Try again**. Or go back, as below.
+
+### Go back to the previous version
+
+If no Admin has pressed **Start upgrade** yet, or if the page says that nothing was changed, the database is as it was. Then
+you only have to start the previous version, as step 3 for SQLite below shows. Once the upgrade has changed the
+database, the previous version refuses it, even if the upgrade did not finish. Its log then names both database versions.
+
+There are two ways to go back. With either, you lose what was done in Altitude after the copy or the Backup was made.
+
+- **Put back the copy of the database**, as the steps below show. This is quick, but the copy has no photos and no other
+  files. Photos that you imported after it was made are no longer in the Library, and photos that you purged are listed but
+  cannot be opened. An upgrade can also change files that Altitude makes itself, such as Previews, and those stay changed.
+- **Restore the Backup** from before the upgrade, as [On the same computer](#on-the-same-computer) shows. It holds the
+  database and the files, so take this way if you have used the newer version for a while, or if images are missing or
+  wrong after the first way.
+
+On SQLite:
+
+1. Stop Altitude and find the copy, the latest if there are several. The time in its name is in UTC. The number after `v` is
+   the version of the database, not of Altitude.
+
+   ```sh
+   docker compose stop
+   docker compose run --rm --entrypoint ls altitude -l /data/db
+   ```
+
+2. Put the copy in place of the database, and delete the two files that belong to the newer database. Use the name of your
+   copy in the first command:
+
+   ```sh
+   docker compose run --rm --entrypoint cp altitude /data/db/altitude-v2-2026-12-24-1402.db /data/db/altitude.db
+   docker compose run --rm --entrypoint rm altitude -f /data/db/altitude.db-wal /data/db/altitude.db-shm
+   ```
+
+   **Do not leave out the second command**, even if you see no such files. They hold the last changes of the newer database,
+   and SQLite would add these to the copy, which can damage it or bring the upgrade back.
+3. Start the previous version, with what you noted before the upgrade in place of `<version>`:
+
+   ```sh
+   git checkout <version>
+   docker compose up -d --build
+   ```
+
+Under PostgreSQL:
+
+1. Stop Altitude, but leave PostgreSQL running:
+
+   ```sh
+   docker compose stop altitude
+   ```
+
+2. Delete the newer database, create an empty one, and load the copy:
+
+   ```sh
+   docker compose cp altitude.dump postgres:/tmp/altitude.dump
+   docker compose exec postgres dropdb -U altitude altitude
+   docker compose exec postgres createdb -U altitude altitude
+   docker compose exec -e "PGOPTIONS=-c max_parallel_maintenance_workers=0" postgres pg_restore -U altitude --exit-on-error --dbname=altitude /tmp/altitude.dump
+   ```
+
+   Without `PGOPTIONS`, the last command can fail with `could not resize shared memory segment`, as a container has little
+   shared memory. If it fails for any reason, repeat the commands from `dropdb` on.
+3. Start the previous version, as step 3 above shows.
 
 ## A folder of the host as the Data directory
 

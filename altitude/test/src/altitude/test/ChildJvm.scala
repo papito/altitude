@@ -13,8 +13,24 @@ import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
+import altitude.core.Environment
+
 /** A second JVM with the test JVM's classpath, for what a test cannot do in its own: a crash, an exit, another environment */
 object ChildJvm {
+
+  /** An option for the prod logging configuration, as the test run's, `logback-test.xml`, silences the application */
+  val PROD_LOGGING = "-Dlogback.configurationFile=logback.xml"
+
+  /**
+   * An environment for `App` as prod over the Data directory `data`, on a port that the system picks, so that no start takes the
+   * default one. `variables` come on top.
+   */
+  def prodOver(data: Path, variables: (String, String)*)(environment: java.util.Map[String, String]): Unit = {
+    environment.put(Environment.Variable.ENV, Environment.Name.PROD)
+    environment.put("ALTITUDE_DATA_DIR", data.toString)
+    environment.put("ALTITUDE_PORT", "0")
+    variables.foreach((name, value) => environment.put(name, value))
+  }
 
   /**
    * A second JVM that [[start]] started, and its output, stdout and stderr together, in a file. The output goes to a file, not a
@@ -73,8 +89,7 @@ object ChildJvm {
    * @param directory
    *   the second JVM's working directory; this JVM's when none
    * @param jvmOptions
-   *   options of the second JVM itself. It finds `logback-test.xml` on the classpath it shares with this one, which silences the
-   *   application: `-Dlogback.configurationFile=logback.xml` makes it log as a server does.
+   *   options of the second JVM itself, such as [[PROD_LOGGING]]
    */
   def run(
       mainClass: String,

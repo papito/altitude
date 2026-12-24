@@ -102,10 +102,11 @@ decode media. OpenCV also runs the face models, and ONNX Runtime runs the Scene 
 directory-watcher reports changes in External folders, and the AWS SDK talks to Object stores. See `build.mill` for
 versions.
 
-- `App.scala` is the one entry point. It registers every route (`allRoutes`), builds `new Altitude()`, and runs the
-  startup tasks before the server listens (**Startup**, `docs/runtime.md`).
+- `App.scala` is the one entry point. It registers every route (`allRoutes`) except those served during a Migration
+  (`MigrationApp.scala`), prepares the database, builds the `Altitude`, and runs the startup tasks before the app is
+  served (**Startup**, `docs/runtime.md`).
 - `Altitude.scala` is the dependency-injection root: the config, the Settings, the transaction manager, the DAOs, the
-  migration, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
+  schema, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
 - `Altitude.scala` selects each DAO implementation in `object DAO` according to the database engine. Services use the
   shared DAO interfaces.
 - The frontend is server-rendered HTML with htmx and Alpine. It starts from `static/js/frontend-app.js`, a thin
@@ -148,6 +149,7 @@ make test-focused         # tests tagged `Focused`, every bundle; also test-focu
 make test-flaky           # tests tagged `Flaky`, which every other target skips: they do not pass every time or on every system
 make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
+make migration-demo       # the upgrade page and a slow Migration, on a scratch database (FAIL=1 fails a step once, PORT=<port>)
 make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
 

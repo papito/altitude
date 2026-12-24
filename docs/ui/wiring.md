@@ -60,10 +60,12 @@ Markup and modules:
 | The main page (`index`) and the style guide | `header_common`, the nav, `html_common` | `initApp()` (`js/app.js`) |
 | The nav pages: Import (`pipeline`), Users, the settings pages (`settings`, `preferences`) | the same | a module of its own, which calls `startNavPage()` (`js/nav-page.js`) |
 | Login and setup | `header_common` alone | nothing on the login page; on the setup page `js/setup-page.js`, which starts its background and reports a failed submission |
+| The migration page | `header_common` alone | `js/migration-page.js`, with Alpine and one component (**Migration page**, `docs/ui/pages.md`) |
 
 - A page with the nav needs `html_common`, which holds the snackbar and the four dialog hosts, and `js/lib/json-enc.js`,
   since the nav's dialogs post JSON.
-- `page_title` names the Library in the tab's title. Login and setup have no Library and write their own `<title>`.
+- `page_title` names the Library in the tab's title. Login, setup and the migration page have no Library and write their
+  own `<title>`.
 - The partials of the explorer's tabs are shells, whose lists the browser renders (`js/common/folder-tree.js`,
   `album-list.js`, `location-list.js`). Only the People tab's come from the server.
 
@@ -294,21 +296,24 @@ Swaps:
 - htmx's Alpine extension is not loaded, since the one morph swap here is of plain text
   (`includes/files_unreachable`).
 
-**A WebSocket** (`hx-ws.js`) carries a live feed to two pages:
+**A WebSocket** (`hx-ws.js`) carries a live feed to three pages:
 
 | Page | Feed | Module |
 |---|---|---|
 | Import | The import status feed (**Import page**, `docs/ui/pages.md`) | `js/import-status.js` |
 | Main, but not for a Guest | The progress feed (**The progress feed**, `docs/progress.md`) | `js/listeners/background-tasks.js` |
+| Migration | The migration feed (**The migration feed**, `docs/migrations.md`) | `js/migration-page.js` |
 
 - The element with `hx-ws:connect` has no `hx-target`. Each message is JSON. An Import status names the element it
-  replaces (`target`, `swap`, `content`). A message with no `content`, as all of the progress feed's, swaps nothing. One
-  that is no JSON would be swapped in as it is, so both modules drop it.
+  replaces (`target`, `swap`, `content`). A message with no `content`, as all of the other two feeds', swaps nothing.
+  One that is no JSON would be swapped in as it is, so each module drops it.
 - A refused handshake is tried again for ever, unless the page cancels `htmx:ws:before:connection`, as the Import page
   does after `MAX_RECONNECTS` failures.
 - It connects again after a close with 1013 (the account has changed), and not after one with 1008 (its sessions were
   revoked). After a change of its own password the page swaps the element for a copy, which connects
   (`js/listeners/account.js`).
+- The migration page turns off two things in its element's `hx-config` (`ws`): reconnecting, which it does itself, and
+  closing a hidden tab's socket, as the tab's title shows the progress.
 - `hx-ws` closes the socket of a hidden tab. That close has the code 1000 and can arrive after the tab's return, so
   `htmx:ws:close` means a lost connection only in a visible tab and with another code. The `htmx-config` meta adds 1000
   to the codes after which `hx-ws` connects again. When the socket reopens, the Import page reads its history again, and

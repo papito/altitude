@@ -21,19 +21,26 @@ abstract class SystemMetadataDao(override val config: Config)
   final override protected def table: Table[Row] = SystemRow
 
   override protected def toModel(row: SystemRow[Sc]): SystemMetadata =
-    SystemMetadata(version = row.version, isInitialized = row.isInitialized)
+    SystemMetadata(version = row.version, isInitialized = row.isInitialized, upgradingTo = row.upgradingTo)
 
   override protected def makeModel(rec: Map[String, AnyRef]): SystemMetadata = SystemMetadata(
     version = rec(FieldConst.SystemMetadata.VERSION).asInstanceOf[Int],
-    isInitialized = getBooleanField(rec(FieldConst.SystemMetadata.IS_INITIALIZED))
+    isInitialized = getBooleanField(rec(FieldConst.SystemMetadata.IS_INITIALIZED)),
+    upgradingTo = Option(rec(FieldConst.SystemMetadata.UPGRADING_TO)).map(getIntField)
   )
 
   def updateVersion(toVersion: Int): Unit =
-    val sql = s"UPDATE system SET ${FieldConst.SystemMetadata.VERSION} = ? WHERE id = ?"
+    val upgradingTo = FieldConst.SystemMetadata.UPGRADING_TO
+    val sql =
+      s"UPDATE system SET ${FieldConst.SystemMetadata.VERSION} = ?, $upgradingTo = NULLIF($upgradingTo, ?) WHERE id = ?"
     logger.trace(s"Setting the schema version to $toVersion")
-    val stamped = updateByBySql(sql, List(toVersion, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
+    val stamped = updateByBySql(sql, List(toVersion, toVersion, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
     // A schema with no row stamped would read as a fresh database at the next start, and get the schema script run over it
     if stamped != 1 then throw IllegalStateException(s"No system row was stamped with schema version $toVersion")
+
+  def setUpgradingTo(version: Int): Unit =
+    val sql = s"UPDATE system SET ${FieldConst.SystemMetadata.UPGRADING_TO} = ? WHERE id = ?"
+    updateByBySql(sql, List(version, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)): Unit
 
   // Only while the instance is not set up, so of two setups at once the second waits on the row (PostgreSQL) and then matches
   // nothing; SQLite runs writers one at a time
@@ -65,10 +72,12 @@ abstract class SystemMetadataDao(override val config: Config)
     val sql = s"UPDATE system SET $column = ? WHERE id = ? AND $column IS NULL"
     updateByBySql(sql, List(value, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)) == 1
 
-  // The one row's ID is an integer, bound as one
+  // The one row's ID is an integer, bound as one. A Migration can add a column to the table, and PostgreSQL then fails a
+  // `SELECT *` that a connection has cached.
   override def getById(id: String): SystemMetadata =
-    val sql: String = """
-      SELECT *
+    val sql: String = s"""
+      SELECT ${FieldConst.SystemMetadata.VERSION}, ${FieldConst.SystemMetadata.IS_INITIALIZED},
+             ${FieldConst.SystemMetadata.UPGRADING_TO}
         FROM system
        WHERE id = ?
      """

@@ -17,6 +17,7 @@ import scala.util.matching.Regex
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.MigrationApp
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
@@ -41,8 +42,9 @@ import altitude.core.util.ExportLayout
 import altitude.core.util.Sha256
 
 /**
- * One table over every route of `App.allRoutes`: who may call it, and how it answers another repository's IDs. A new route fails
- * the first test until it has a row, with its ID parameters probed and the access its decorators declare.
+ * One table over every route of `App.allRoutes` and `MigrationApp.allRoutes`: who may call it, and how it answers another
+ * repository's IDs. A new route fails the first test until it has a row, with its ID parameters probed and the access its
+ * decorators declare.
  */
 @DoNotDiscover class RouteTableTests extends ControllerTestCore {
 
@@ -352,6 +354,14 @@ import altitude.core.util.Sha256
     none(POST, "/api/logout", publicRoute("ending a session needs no valid one")),
     none(GET, "/setup", publicRoute("setup runs before any account exists")),
     none(POST, "/htmx/setup", publicRoute("setup runs before any account exists, and refuses once the instance is set up")),
+    none(
+      POST,
+      "/migration/start",
+      publicRoute("no session exists during a Migration, so the route checks an Admin's password itself")),
+    none(
+      WEBSOCKET,
+      "/migration/feed",
+      publicRoute("anyone may see the migration page, whose feed names no account, Library or reason for a failure")),
     none(GET, "/static/", publicRoute("the app's own scripts, styles and fonts")),
     none(GET, "/assets/:name", publicRoute("the app's stylesheet bundle")),
     // Pages
@@ -1143,8 +1153,11 @@ import altitude.core.util.Sha256
     def namedIdFields: Set[String] = RouteTableTests.idFieldsOf(controller, handler) -- params
   }
 
+  private val migrationRoutes: Seq[cask.Routes] =
+    MigrationApp(migrate = () => (), adminOf = (_, _) => None, needsBackup = false, assets = 0, tellFeed = _ => ()).allRoutes
+
   private def endpoints: List[Endpoint] =
-    App.allRoutes.toList.flatMap {
+    (App.allRoutes ++ migrationRoutes).toList.flatMap {
       routes =>
         routes.caskMetadata.value.flatMap {
           metadata =>
@@ -1254,7 +1267,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `App.allRoutes`, as cask registers them, the table, and the controllers' sources, parsed with Scalameta.
+     * The routes of `App.allRoutes` and `MigrationApp.allRoutes`, as cask registers them, the table, and the controllers'
+     * sources, parsed with Scalameta.
      *
      * Assertions:
      *
@@ -1366,7 +1380,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `App.allRoutes`, with the decorators cask builds from their annotations, and the table.
+     * The routes of `App.allRoutes` and `MigrationApp.allRoutes`, with the decorators cask builds from their annotations, and the
+     * table.
      *
      * Assertions:
      *
@@ -1393,8 +1408,8 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The routes of `DevApp`, which are the app's and the style guide's, every route `Urls` declares, read off its groups, and a
-     * Library in the request's context.
+     * The routes of `DevApp`, which are the app's and the style guide's, those of `MigrationApp`, every route `Urls` declares,
+     * read off its groups, and a Library in the request's context.
      *
      * Assertions:
      *
@@ -1405,7 +1420,7 @@ import altitude.core.util.Sha256
      *
      * A route of a Library gives the URL in another Library when its ID is given.
      */
-    val registered = DevApp.allRoutes.flatMap(_.caskMetadata.value).map(_.endpoint.path).toSet
+    val registered = (DevApp.allRoutes ++ migrationRoutes).flatMap(_.caskMetadata.value).map(_.endpoint.path).toSet
     val library = testContext.persistRepository()
 
     def filled(path: String, values: String*): String = {

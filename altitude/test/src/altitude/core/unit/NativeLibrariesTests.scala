@@ -212,7 +212,7 @@ import altitude.core.util.LockFile
           val started = ChildJvm.start(
             NativeLibrariesProbe.getClass.getName.stripSuffix("$"),
             Seq(jar.toString, natives.toString),
-            jvmOptions = Seq("-Dlogback.configurationFile=logback.xml"))
+            jvmOptions = Seq(ChildJvm.PROD_LOGGING))
           try {
             val waiting = "Another process is unpacking the native libraries"
             val deadline = System.nanoTime() + 60.seconds.toNanos

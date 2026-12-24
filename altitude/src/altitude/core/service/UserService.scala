@@ -66,9 +66,20 @@ object UserService:
   // password's and does not tell whether the account exists
   private val DUMMY_HASH = "$2a$10$b58qVLgVVVxh9C4.bF9JjuIB5nbMgw7MrQ69ysrJAXSJG.cdAjbSa"
 
-  // How much of a failed login, as typed, its audit event keeps: enough to tell which account was tried, and little of a password
-  // typed into the login field by mistake
-  private val MAX_AUDITED_LOGIN_LENGTH = 64
+  /**
+   * The account that `find` returns for `login`, with its password hash, and whether `password` is right. `find` gets the login
+   * folded to the form of the key columns, and whether to compare it to `email_key` (it holds an "@", which no username does) or
+   * to `username_key`. A login with a control character is not looked up, as none holds one and PostgreSQL refuses a NUL in a
+   * text parameter. A login that names no account takes as long as a wrong password.
+   */
+  def checkLogin[A](login: String, password: String)(
+      find: (String, Boolean) => Option[(A, String)]): (Option[(A, String)], Boolean) =
+    val key = NameKey.of(login)
+    val found = if login.exists(_.isControl) then None else find(key, key.contains('@'))
+    (found, Util.checkPassword(password, found.fold(DUMMY_HASH)(_._2)))
+
+  /** A login as typed, for a log line or an audit event: escaped, and cut to a length that still tells which account was tried */
+  def printableLogin(login: String): String = Util.printable(login, maxLength = 64)
 
   // How long a failed dev login is not retried, so a page of thumbnails does not cost a bcrypt check and an audit event each
   private val DEV_LOGIN_RETRY_AFTER = Duration.ofSeconds(30)
@@ -105,20 +116,15 @@ class UserService(val app: Altitude) extends BaseService[User]:
     MDC.put(Const.LogContext.USER, user.persistedId)
 
   /**
-   * Logs an account in by username or email address in any case or Unicode form: the folded login is compared to `email_key` when
-   * it holds an "@" (no username does), else to `username_key`. Returns the account, a session token and its expiry; None alike
-   * for an unknown login, a wrong password or a deactivated account, so they cannot be told apart. A login with a control
-   * character is not looked up, as none holds one and PostgreSQL refuses a NUL in a text parameter.
+   * Logs an account in by username or email address ([[UserService.checkLogin]]). Returns the account, a session token and its
+   * expiry; None alike for an unknown login, a wrong password or a deactivated account, so they cannot be told apart.
    *
    * The lookup and the slow password check only read, so on SQLite they hold no write connection, which imports queue for. The
    * last login time and the audit event are written after, in a short transaction of their own.
    */
   def loginAndSetUser(login: String, password: String, clientIp: Option[String] = None): Option[(User, String, Instant)] =
-    val key = NameKey.of(login)
-
     val (found, passwordMatches) = txManager.asReadOnly {
-      val found = if login.exists(_.isControl) then None else dao.getWithPasswordHash(key, byEmail = key.contains('@'))
-      (found, Util.checkPassword(password, found.fold(UserService.DUMMY_HASH)(_._2)))
+      UserService.checkLogin(login, password)(dao.getWithPasswordHash)
     }
 
     def failed(): None.type =
@@ -127,7 +133,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
           AuditEventType.LoginFailed,
           actor = None,
           target = found.map(_._1),
-          detail = ujson.Obj("login" -> Util.printable(login, UserService.MAX_AUDITED_LOGIN_LENGTH)),
+          detail = ujson.Obj("login" -> UserService.printableLogin(login)),
           clientIp = clientIp
         )
       }
@@ -740,7 +746,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
             verifiedDevUser.set(Some((credentials, account.persistedId)))
             claimsOf(account.persistedId)
           case None =>
-            logger.warn(s"The dev user [${Util.printable(login, UserService.MAX_AUDITED_LOGIN_LENGTH)}] does not log in")
+            logger.warn(s"The dev user [${UserService.printableLogin(login)}] does not log in")
             verifiedDevUser.set(None)
             failedDevLogin.set(Some((credentials, now)))
             None

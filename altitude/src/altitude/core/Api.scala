@@ -359,6 +359,24 @@ object Api:
       // Alone in a message: the Library's Watch folders changed, and the page reads them again
       val WATCH_FOLDERS = "watchFolders"
 
+    // A message of the migration feed. It has no `content`, so `hx-ws` swaps nothing.
+    object Migration:
+      val STATE = "state"
+      val NOW = "now"
+      val SNAPSHOT = "snapshot"
+      val STEPS = "steps"
+      val KEY = "key"
+      val VERSION = "version"
+      val MESSAGE = "message"
+      val TITLE = "title"
+      val DETAIL = "detail"
+      val DONE = "done"
+      val TOTAL = "total"
+      val STARTED_AT = "started_at"
+      val ENDED_AT = "ended_at"
+      val RESUMED_AT = "resumed_at"
+      val RESUMED_FROM = "resumed_from"
+
     // A message of the progress feed. It has no `content`, so `hx-ws` swaps nothing.
     object Progress:
       val RUNNING = "running"
