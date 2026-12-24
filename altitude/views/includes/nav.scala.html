@@ -20,7 +20,8 @@
 @* An entry shows only where the account may open what it leads to in this Library: Triage and Trash for a member (a
    Guest sees Browse alone), Import for the holder of Import, Users for the holder of Create Users or Create Guests in any
    Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries flag. Settings is every
-   account's, as User Preferences is; its menu lists the other settings pages for an Admin alone. *@
+   account's, as User Preferences is; its menu lists Library statistics for a member, and the other settings pages for an
+   Admin alone. *@
 @isAdmin = @{ RequestContext.getAccount.accountType == AccountType.Admin }
 
 @* An entry's label is a `.label` of its own, apart from its count, so a narrow window can hide it and keep the count
@@ -41,8 +42,8 @@
     <a href="@Urls.Page.home()"><i class="fas fa-chevron-up"></i><span>Altitude</span></a>
 </div>
 @* A nav reload renders the Library menu's host empty: htmx swaps the page's built host back in by its ID and
-   `hx-preserve`, so a list would be read for nothing. On Library overrides, which edits the current Library, a Library
-   picked opens its own Library overrides. *@
+   `hx-preserve`, so a list would be read for nothing. On Library overrides and Library statistics, which are of the
+   current Library, a Library picked opens its own. *@
 <div class="menu repository"@currentAttr(Const.NavEntry.BROWSE)>
     @includes.html.library_menu(
         hostId = libraryMenuHostId,
@@ -50,7 +51,11 @@
         libraries = if (reload) Seq.empty else App.altitude.service.repository.getAccessibleTo(RequestContext.getAccount),
         currentId = RequestContext.getRepository.persistedId,
         newLibraryDialogUrl = Option.when(mayCreateLibraries(RequestContext.getAccount))(Urls.Library.newDialog()),
-        href = library => (if (current == Const.NavEntry.LIBRARY_OVERRIDES) Urls.Page.libraryOverrides else Urls.Page.library)(library.persistedId),
+        href = library => (current match {
+          case Const.NavEntry.LIBRARY_OVERRIDES => Urls.Page.libraryOverrides
+          case Const.NavEntry.STATISTICS => Urls.Page.statistics
+          case _ => Urls.Page.library
+        })(library.persistedId),
         emptyHost = reload)
 </div>
 
@@ -100,6 +105,11 @@
         @if(isAdmin) {
         <a href="@Urls.Page.defaults()"@checkedAttr(Const.NavEntry.DEFAULTS)>Defaults</a>
         <a href="@Urls.Page.libraryOverrides()"@checkedAttr(Const.NavEntry.LIBRARY_OVERRIDES)>Library overrides</a>
+        }
+        @if(RequestContext.isMember) {
+        <a href="@Urls.Page.statistics()"@checkedAttr(Const.NavEntry.STATISTICS)>Library: Statistics</a>
+        }
+        @if(isAdmin) {
         <a href="@Urls.Page.backup()"@checkedAttr(Const.NavEntry.BACKUP)>Backup @backupMark</a>
         }
         <a href="@Urls.Page.preferences()"@checkedAttr(Const.NavEntry.PREFERENCES)>User Preferences</a>

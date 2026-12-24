@@ -57,6 +57,7 @@ object Urls:
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
     val libraryOverrides: InLibrary = InLibrary("/settings/library/r/:repoId")
     val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
+    val statistics: InLibrary = InLibrary("/settings/statistics/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
@@ -117,6 +118,9 @@ object Urls:
     val start: InLibrary = InLibrary("/htmx/backup/r/:repoId/start")
     val status: InLibrary = InLibrary("/htmx/backup/r/:repoId/status")
     val list: InLibrary = InLibrary("/htmx/backup/r/:repoId/list")
+
+  object Statistics:
+    val breakdown: InLibrary = InLibrary("/htmx/statistics/r/:repoId/breakdown")
 
   object Batch:
     val move: InLibrary = InLibrary("/htmx/batch/r/:repoId/move")

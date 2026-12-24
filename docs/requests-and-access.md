@@ -221,7 +221,7 @@ that transaction (**Libraries**).
 | none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav, an Export; one's own account and password |
-| `@requireMember()` | No Guest | The Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
+| `@requireMember()` | No Guest | Library statistics, the Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
 | `@requirePermission(Import)` | Its holder in the path's Library | The Import page, its history and uploads, the Watch folders' cards; the status WebSocket checks the same itself |
 | `@requirePermission(Organize)` | Its holder | Every dialog and write of folders, albums and Locations, the geocoder; move and sort; a Person's merge, merge suggestions, cover, hide, show and delete |
 | `@requirePermission(EditMetadata)` | Its holder | A Person's name; whose Face it is, and removing a Face; a date shift |

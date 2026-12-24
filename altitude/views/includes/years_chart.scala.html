@@ -1,0 +1,29 @@
+@import altitude.core.models.Tally
+@import altitude.core.util.Util
+
+@* Years taken as a column to a year, the oldest first, and the undated assets in a line below. A year with no assets has no
+   column. Hidden from a screen reader, which has the table. `years` is in the order of `StatsBreakdown.byYearTaken`. *@
+@(years: List[(Option[Int], Tally)])
+
+@words(tally: Tally) = {@Util.counted(tally.assets, "asset"), @Util.humanReadableByteCount(tally.bytes)}
+
+@defining(years.collect { case (Some(year), tally) => year -> tally }.reverse) { dated =>
+<div class="years-chart@if(dated.sizeIs > 12) { crowded}" aria-hidden="true">
+  @if(dated.nonEmpty) {
+  @defining(dated.map(_._2.assets).max) { most =>
+  <ol>
+  @for((year, tally) <- dated) {
+    <li title="@year: @words(tally)">
+      <span class="column" style="--height: @{100.0 * tally.assets / most}%"><span>@Util.count(tally.assets)</span></span>
+      @* Past 30 columns, only every fifth year has room for its name *@
+      <span>@if(dated.sizeIs <= 30 || year % 5 == 0) {@year}</span>
+    </li>
+  }
+  </ol>
+  }
+  }
+  @for(tally <- years.collectFirst { case (None, tally) => tally }) {
+  <p>No Date Taken: @words(tally)</p>
+  }
+</div>
+}

@@ -56,11 +56,11 @@ What each color is for is in **Color tokens**, and the focus ring is in **Keyboa
 | `--theme-secondary` | The surface lifted off the page: a button, a hovered tab, a count pill |
 | `--theme-accent` | Where you are and what to do next: the current nav entry, a main action, a focused field, Triage and what is triaged |
 | `--theme-on-accent` | Text on the accent, and on a dialog's solid main action (**The dialog base**, `docs/ui/dialogs.md`) |
-| `--theme-neutral-1` | Light: a sheen or hover veil at a low alpha, a switch's knob, a line or a handle over a picture. Never a surface |
+| `--theme-neutral-1` | Light: a sheen or hover veil at a low alpha, a switch's knob, a line or a handle over a picture. Never a surface, but for the faint one of Library statistics' cards |
 | `--theme-neutral-2` | The page, a small button, a pressed toggle segment |
 | `--theme-neutral-3` | Lines and secondary text |
 | `--theme-neutral-4` | Text |
-| `--theme-magenta` | The magenta end of the Tint slider's track, and the third color that tells External folders apart in their history |
+| `--theme-magenta` | The magenta end of the Tint slider's track, and the third color that tells External folders apart in their history, and Videos in Library statistics |
 
 - The neutrals run from lightest to darkest in the light theme alone. In the dark one `-1` and `-4` hold one value, by
   design.
@@ -94,6 +94,7 @@ and edge. Info is a cooler blue than the primary, so that a notice does not read
 `--view-stripe`, `--failed-image-tint` (the grey tile of an image that did not load), `--account-type-color`,
 `--todo-color`, `--status-color`, `--outcome-color`, `--action-color` (the two dialog hosts, from their main action),
 `--notice-color` (a notice's glyph and edge, by its kind), `--folder-color` (an External folder's in its history),
+`--tally-color` (a tile's or a row's of Library statistics, by what it counts),
 `--button-fill`, `--chip-fill`, `--edit-slider-track`.
 
 **A new color** is the first of these that fits:

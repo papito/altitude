@@ -1,5 +1,5 @@
-/* The settings pages: Defaults, Library overrides and User Preferences. The bundle applies on every page, so these rules
-   are scoped to the body's class, at zero specificity */
+/* The settings pages: Defaults, Library overrides, Library statistics, Backup and User Preferences. The bundle applies on
+   every page, so these rules are scoped to the body's class, at zero specificity */
 :where(body.settings) main {
   width: 100%;
   max-width: var(--settings-page-max-width);
@@ -7,11 +7,29 @@
   padding: var(--space-8) var(--space-6);
 }
 
-/* A group's heading: of the Settings form's Settings, and of User Preferences' shortcuts */
+/* A group's heading: of the Settings form's Settings, of User Preferences' shortcuts and of Library statistics */
 :where(body.settings) main h2 {
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-large);
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);
+}
+
+/* The tables of User Preferences and Library statistics */
+:where(body.settings) main table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+:where(body.settings) main :is(th, td) {
+  padding: var(--space-3) var(--panel-padding);
+  border-bottom: var(--border-hairline) hsl(from var(--theme-neutral-3) h s l / 0.3);
+  text-align: left;
+  vertical-align: top;
+}
+
+:where(body.settings) main th {
+  color: var(--theme-neutral-3);
+  font-weight: var(--font-weight-semibold);
 }

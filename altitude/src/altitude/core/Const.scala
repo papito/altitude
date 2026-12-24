@@ -301,12 +301,13 @@ object Const:
     val DEFAULTS = "defaults"
     val LIBRARY_OVERRIDES = "library-overrides"
     val BACKUP = "backup"
+    val STATISTICS = "statistics"
     val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
 
     /** The settings pages, which the nav's Settings menu lists */
-    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, BACKUP, PREFERENCES)
+    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format

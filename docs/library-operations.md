@@ -62,11 +62,15 @@ is recycled, else Triage if it is triaged, else sorted. An asset recycled from T
 counts in the Trash, and in Triage again once it is out.
 
 - The buckets are spelled twice, in `StatsService.dimensionsOf` and in `StatDao.reconcile`, which repairs the stats at
-  startup. Change both. A repair is logged at WARN, and means that some operation did not count what it did.
+  startup. Change both, and `StatDao.breakdown` where it changes which assets count. A repair is logged at WARN, and
+  means that some operation did not count what it did.
 - The bytes are those of the originals, an External asset's included, which the store does not hold. Previews and edited
   images count nowhere. So the stats do not say how much of the disk the app fills.
 - A change below zero, or of a counter with no row, is a `ConstraintException` that fails the whole operation. A new
   counter needs its row in `RepositoryService.addRepository`.
+- What the counters do not tell apart (media type, year taken, External assets) is counted from the assets at each call
+  (`StatsService.getBreakdown`), over sorted assets and Triage. It reads every one, so a page asks for it apart from its
+  own render.
 
 **What an operation leaves.** An ID that an operation cannot take is left out, not refused, but for a restore, which
 answers an ID of no asset of the Library with a 404. What the user has to hear of is named in the answer: the External
