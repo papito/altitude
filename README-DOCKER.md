@@ -93,11 +93,17 @@ ALTITUDE_IMPORT_PARALLELISM_MAX=2
 
 | Docker volume | In the container | What it holds |
 |---|---|---|
-| `altitude-app_data` | `/data` | The Data directory: the database, every Library's files, and the uploads not yet imported. **A backup must cover it.** |
+| `altitude-app_data` | `/data` | The Data directory: the database, the files of every Library on This server, and the uploads not yet imported. **A backup must cover it.** |
 | `altitude-app_models` | `/models` | The Models directory: the model files. They can be downloaded again, so they are never part of a backup. |
 
 Stop the server (`docker compose stop`) before copying the Data directory, so that the database's files are copied
 whole.
+
+**The database needs a backup even if every Library is on an [Object store](#object-stores).** Without it, the bucket is
+a heap of files named by ID: no folders, albums, people, Locations or edits. The bucket needs a copy of its own too, at
+another provider or on a disk of yours: the service guards against its own broken disks, not against a delete, a stolen
+key or a closed account. Copy the database first and the bucket after it. Files that the database does not know do no
+harm, while photos whose files are missing cannot be shown.
 
 The Data directory holds no original of an [External folder](#external-folders), so **back those directories up on
 their own**. Restored alone, neither half makes up for the other:
@@ -142,6 +148,140 @@ and the `altitude-app_db` volume. [PostgreSQL](#postgresql) is the other way to 
 needs no `db` line.
 
 The folder starts empty: what the `altitude-app_data` volume held stays in that volume.
+
+## Object stores
+
+A Library can keep its files (originals, Previews, edited images and face images) on Amazon S3 or a service compatible
+with it, instead of on the server's disk. You name such a service, an **Object store**, in a config file. The New
+library dialog and Setup then ask for each Library's **Storage**: This server, or one of your Object stores.
+
+Every file passes through the server, so an import takes longer than on This server: over twice as long in a trial with
+DigitalOcean Spaces. Browsing is hardly slower.
+
+A Library's Storage never changes, and the Library records only the Object store's name. So keep the entry, under the
+same name, for as long as a Library is on it. The address, the bucket and the keys may change, as after a copy of the
+whole bucket to another.
+
+### The bucket and its key
+
+Create a private bucket, with no period in its name: the HTTPS certificates of AWS and DigitalOcean do not cover an
+address that begins with such a name. Then create a key for this bucket alone:
+
+- **DigitalOcean Spaces:** a key with limited access, set to Read/Write/Delete on the bucket.
+- **AWS:** the key of an IAM user with this policy. The first statement covers `HeadBucket` and `ListObjectsV2`, the
+  second everything else that Altitude asks for, uploads in parts included:
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Action": "s3:ListBucket",
+        "Resource": "arn:aws:s3:::my-photos"
+      },
+      {
+        "Effect": "Allow",
+        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+        "Resource": "arn:aws:s3:::my-photos/*"
+      }
+    ]
+  }
+  ```
+
+Without the right to list, no Library can be created on the Object store, and AWS answers for a missing file that access
+is refused, which Altitude cannot tell from wrong keys.
+
+### The config file
+
+Create a file named `application.conf` beside `compose.yaml`, with an entry for each Object store. Here are one on AWS,
+named `archive`, and one on DigitalOcean, named `spaces`. Take over only what you need:
+
+```
+storage.object_stores {
+  archive {
+    region = "eu-central-1"
+    bucket = "my-photos"
+    access_key = ${ALTITUDE_ARCHIVE_ACCESS_KEY}
+    secret_key = ${ALTITUDE_ARCHIVE_SECRET_KEY}
+  }
+  spaces {
+    endpoint = "https://nyc3.digitaloceanspaces.com"
+    region = "us-east-1"
+    bucket = "my-photos"
+    access_key = ${ALTITUDE_SPACES_ACCESS_KEY}
+    secret_key = ${ALTITUDE_SPACES_SECRET_KEY}
+  }
+}
+```
+
+- `endpoint` is the service's address, and is left out for AWS alone. Leave out the bucket's name, which DigitalOcean's
+  page shows in front: `https://nyc3.digitaloceanspaces.com`, not `https://my-photos.nyc3.digitaloceanspaces.com`.
+- `region` on Spaces is always `us-east-1`. The endpoint tells where the bucket really is.
+- The keys come from variables that you name. Only names that start with `ALTITUDE_` work. Write `${…}`, never `${?…}`,
+  which drops an unset key without a word: a dropped `endpoint` means AWS.
+- [reference.conf](altitude/resources/reference.conf) has the rules for an Object store's name, and `path_style`, which
+  few services need.
+
+Put the keys in `.env`, those of `archive` here:
+
+```sh
+ALTITUDE_ARCHIVE_ACCESS_KEY=the-access-key
+ALTITUDE_ARCHIVE_SECRET_KEY=the-secret-key
+```
+
+`compose.yaml` passes neither the file nor these variables on to the container. Do so in `compose.override.yaml`:
+
+```yaml
+services:
+  altitude:
+    environment:
+      ALTITUDE_CONFIG: /config/application.conf
+      ALTITUDE_ARCHIVE_ACCESS_KEY:
+      ALTITUDE_ARCHIVE_SECRET_KEY:
+    volumes:
+      - ./application.conf:/config/application.conf:ro
+```
+
+User 1000 must be able to read the file. Altitude reads it at the start alone, so run `docker compose restart altitude`
+after a change to it, and `docker compose up -d` after one to `.env`. The log then names each Object store with its
+bucket and address. A value that is missing or empty, as of a variable that is not passed on, stops the start, and the
+log names it.
+
+### HTTPS and proxies
+
+Use an `https` endpoint. Over plain `http`, whoever is on the way can read and alter your photos, and sees the access
+key, though not the secret key.
+
+Altitude follows the `HTTP_PROXY` and `NO_PROXY` variables of its environment, for an `https` endpoint too, and ignores
+`HTTPS_PROXY`. The proxy can read what goes to an `http` endpoint. For an `https` one it sees only the address.
+
+It takes no address, region or key from `AWS_…` variables or `~/.aws`. But where there is a `~/.aws/config` that
+Amazon's client cannot parse, a server with an Object store does not start.
+
+### Rules for the bucket
+
+Set these up at the service:
+
+- **End unfinished uploads after a week** (`AbortIncompleteMultipartUpload`). An original over 16 MB is uploaded in
+  parts, and a crash or an outage can leave some behind. Altitude does not see them, and you pay for them. Spaces
+  deletes them after 30 days by itself.
+- **Turn on versioning**, if the service has it. The bucket then keeps what is deleted or overwritten, as an old
+  version, which the policy above does not let the key delete. On Spaces, only the API turns it on. A photo that you
+  purge in Altitude stays there too, so add a rule that deletes old versions. Keep them for as long as you keep backups
+  of the database: an older one still shows the photos purged since.
+- **Never expire current files, or move them to an archive that has to restore a file before it can be read.** Altitude
+  needs each at any time.
+
+### When an Object store cannot be reached
+
+The Library shows a notice, and grey tiles in place of photos that do not load, and takes no uploads. Its folders, names
+and searches still work, nothing already imported is lost, and an upload that was cut off is listed as failed in the
+Import history, to upload again.
+
+An Admin sees the reason in the notice. The log has it too, with the details, in a line with `is Unreachable`. The
+Library comes back by itself, about half a minute after the Object store does or you have corrected the bucket or the
+rights of the key. A change to the config file or to `.env` needs a restart, as above.
 
 ## Watch folders
 
@@ -198,13 +338,13 @@ container that group's number, under `altitude:`:
 Photos that left unasked within the last 24 hours count towards the 50. It is the Setting **External folder removal
 limit (files)**: at 1, Altitude asks about every file.
 
-A photo that left can come back for the Recovery window, the Setting **External folder recovery window (days)**: 30
-to 365 days, 30 by default. Meanwhile it is out of sight, its Preview still in the Data directory, and it comes back
-as it was once a scan finds its file in the directory again, renamed or with its tags rewritten, though not both. A
-file moved to another External folder is a new photo there. After the window the photo is purged, but not while its
-file may be there unseen, as on a drive that is away; a deleted External folder's photos go by the date alone. A
-directory emptied on purpose looks like a drive that is away: it stays unavailable until an Admin purges the photos
-that left it (**Purge now**, below).
+A photo that left can come back for the Recovery window, the Setting **External folder recovery window (days)**: 30 to
+365 days, 30 by default. Meanwhile it is out of sight, its Preview still stored, and it comes back as it was once a scan
+finds its file in the directory again, renamed or with its tags rewritten, though not both. A file moved to another
+External folder is a new photo there. After the window the photo is purged, but not while its file may be there unseen,
+as on a drive that is away; a deleted External folder's photos go by the date alone. A directory emptied on purpose
+looks like a drive that is away: it stays unavailable until an Admin purges the photos that left it (**Purge now**,
+below).
 
 To restore a deleted External folder, choose **External folder history** in the **⋯** menu of the top folder, as an
 Admin, then **Restore** on the entry of its deletion. It comes back with its photos as they were, and unless it was

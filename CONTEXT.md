@@ -15,29 +15,40 @@ _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 **Storage**:
 Where a Library keeps its originals, Previews, edited images and face images:
 This server, or an Object store. It is chosen when the Library is created and
-does not change.
-An External asset's original is not in it: only what the app derives from it
-is.
+does not change. An External asset's original is not in it: only what the app
+derives from it is.
 _Avoid_: Backend, Store, File store, Storage location in user-facing text.
 
+**This server**:
+The Storage of a Library whose files are in the Data directory, on the server's
+own disk.
+_Avoid_: Local, Disk, File system.
+
 **Object store**:
-An S3-compatible service that the server's operator has set up and named, on
-which a Library can keep its files instead of on the server's own disk.
-_Avoid_: Bucket (a People bucket is something else), S3, Cloud storage, Remote
-storage.
+A bucket on Amazon S3 or a compatible service that the server's operator has set
+up and named in the config file, for Libraries to keep their files in. People
+see its name. Only an Admin is told its bucket's.
+_Avoid_: Bucket for the Object store itself (a People bucket is something else),
+S3, Cloud storage, Remote storage.
+
+**Reachable**:
+The state of a Library whose files can be used. A Library on This server always
+is.
+_Avoid_: Available (an External folder's state), Online, Connected.
 
 **Unreachable**:
 The state of a Library whose Object store does not answer, refuses the server,
 or is not the one that has the Library's files. Its names, folders and searches
-still work, but no file of it can be shown, added or deleted until it is
-reachable again. Nothing is lost.
+still work, but no file in its Storage can be shown, added or deleted until it
+is Reachable again. Nothing is lost.
 _Avoid_: Unavailable (an External folder's state), Offline, Blocked, Down.
 
 **Data directory**:
 The one directory on the server that holds its database, the files of every
-Library kept on This server, and the files of uploads not yet imported. It is
-what a backup of the server must cover. An External folder's directory is
-never in it: those files are backed up by whoever keeps them.
+Library kept on This server, and the files of uploads not yet imported. A
+backup of the server must cover it, and the bucket of each Object store. An
+External folder's directory is never in it: those files are backed up by
+whoever keeps them.
 _Avoid_: Data folder, Data dir, App home, Volume.
 
 **Models directory**:

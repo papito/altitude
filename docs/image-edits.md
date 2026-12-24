@@ -16,7 +16,8 @@ render queue, or the URL of an edited image. The words used here (Edit, Crop too
 - **After a change to a shader, compare the canvas with the Display image in a browser.** No test draws the shaders: the
   vectors check the functions of `geometry.js` and `tone.js` that the shaders repeat or are fed by.
 - **Store the edited images before the transaction that has the asset show them, and delete those it showed only after
-  the commit** (**Versions of an image**, `docs/import.md`). The other order has a page ask for files that are not there.
+  the commit** (**Versions of an image**, `docs/import.md`). The other order has a page ask for files that are not
+  there.
 - **Show the original in Curation**, which judges captures (`Urls.Content.item`). Everywhere else a Preview's URL comes
   from `Urls.Content.preview` or `content-urls.js`, which know the revision.
 - **Never use a revision of edited images twice**, and never let a cache keep the bytes of one revision under another
@@ -249,10 +250,10 @@ never waits behind the renders: it has slots of its own (`autoStraightenSlots`),
 decodes a whole original in floats. Whatever changes an Edit or its original calls `enqueue` once it has committed. The
 call is debounced per asset, so a run of saves renders once, at the last edit version.
 
-A render reads the Edit, takes a revision and stores both images under it with no transaction open. Then, under the locks
-of the asset and the Edit, it has the asset show them if the edit version and the asset's checksum are still the ones it
-read. Otherwise it deletes them and queues the asset again. The comments of `render`, `storeImages`, `record` and
-`Outcome` have the rest. What it means elsewhere:
+A render reads the Edit, takes a revision and stores both images under it with no transaction open. Then, under the
+locks of the asset and the Edit, it has the asset show them if the edit version and the asset's checksum are still the
+ones it read. Otherwise it deletes them and queues the asset again. The comments of `render`, `storeImages`, `record`
+and `Outcome` have the rest. What it means elsewhere:
 
 - `edit_rev` is 0, and the asset shows its original, for the identity and for an Edit that cannot be rendered: its
   original is missing from the store, undecodable or no still image any more. The edit version counts as rendered, so no
@@ -260,12 +261,12 @@ read. Otherwise it deletes them and queues the asset again. The comments of `ren
   is one, and the Edit panel that waited for the render says the photo shows its original (`docs/ui/detail.md`).
 - An External asset whose file is away, or is not the one the asset was made from, waits and shows what it did. The
   refresh queues it again, or the scan that finds the file as it was (`enqueueWaiting`).
-- **A render in a Library that is not Reachable waits**, whatever the reason, and asks nothing of the Object store. So does
-  one of a Library that is not checked yet, as at a start: renders share their few threads over all Libraries. The asset
-  shows what it did. No list of these is kept: once the Library is Reachable, all of its Edits that are not rendered are
-  queued, as at a start (**Object stores**, `docs/runtime.md`). A render that is cut off by an outage fails, and its retry
-  finds the Library Unreachable and waits. The images it had stored are never shown. Where they cannot be deleted they
-  stay until the asset is purged.
+- **A render in a Library that is not Reachable waits**, whatever the reason, and asks nothing of the Object store. So
+  does one of a Library that is not checked yet, as at a start: renders share their few threads over all Libraries. The
+  asset shows what it did. No list of these is kept: once the Library is Reachable, all of its Edits that are not
+  rendered are queued, as at a start (**Object stores**, `docs/runtime.md`). A render that is cut off by an outage
+  fails, and its retry finds the Library Unreachable and waits. The images it had stored are never shown. Where they
+  cannot be deleted they stay until the asset is purged.
 - A render that cannot read the stored original, or that fails to store or to commit, is tried again after a delay that
   doubles, and after `MAX_RETRIES` at the next startup, or once its Library is Reachable again after an outage. It never
   counts as an Edit that cannot be rendered. Startup queues every Edit whose edit version is not rendered
@@ -280,9 +281,9 @@ A test that renders an Edit itself lengthens `EditRenderService.debounce` first,
 
 ## Edited images and caching
 
-An asset shows at most one edited Preview, in the grid and on the map, and one Display image, in Asset detail. Each render
-replaces both. The revision is in their names in the store (`AssetImage.Edited`) and in their URLs, so a URL never has
-another revision's bytes.
+An asset shows at most one edited Preview, in the grid and on the map, and one Display image, in Asset detail. Each
+render replaces both. The revision is in their names in the store (`AssetImage.Edited`) and in their URLs, so a URL
+never has another revision's bytes.
 
 The content route (`ContentViewController`, `AssetEditService.editedImage`) answers `preview` and `display` by `v`:
 
@@ -291,7 +292,7 @@ The content route (`ContentViewController`, `AssetEditService.editedImage`) answ
 | None | The original's Preview (**Serving**, `docs/import.md`); a 400 for `display` |
 | The asset's `edit_rev` | The stored image, cached for good |
 | Below it | A `no-store` 302 to the current `v`, with a signed URL's `exp` and `sig`, which sign the path alone |
-| Above it, or 0 | A 404 that is not marked cacheable, since a later render may have the asset show images there. It says no `no-store` either, so this relies on browsers not keeping it |
+| Above it, or 0 | A `no-store` 404, since a later render may have the asset show images there |
 
 - A request that read the asset's `edit_rev` just before a render replaced the images finds no file. It looks at the
   asset once more, and is answered the redirect to the revision there is by then.

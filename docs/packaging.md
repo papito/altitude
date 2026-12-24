@@ -45,6 +45,10 @@ smoke test, and before adding a dependency with native libraries. See the instal
 `ALTITUDE_PLATFORM` picks the platform of `platformJar` and `distNative`, so one machine builds all of them. Compile, run
 and test always take the build machine's natives.
 
+**The client of the Object stores** is the AWS SDK for Java: `s3` with `apache5-client`, both at `awsSdkVersion`. With
+what they bring it is 11 MB of jars, with no native library, under Apache 2.0 but for `reactive-streams` (MIT-0). Leave
+`netty-nio-client` out, as it serves the asynchronous client alone.
+
 Update each value everywhere it appears.
 
 | Fact | Held in | Check |

@@ -186,9 +186,9 @@ test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.
 
 The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
-1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library whose files cannot be reached
-   (**Not scanned while its files cannot be reached**, `docs/watch-folders.md`), and one whose owner is no active Admin
-   is paused.
+1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library whose files cannot be
+   reached (**Not scanned while its files cannot be reached**, `docs/watch-folders.md`), and one whose owner is no
+   active Admin is paused.
 2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is
    an asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a
    volume is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is
@@ -275,9 +275,9 @@ asset is **refreshed**: what an import reads off a file is read off this one (**
 - **Another picture may mean another volume at the path**, and a refresh forgets the old content, by which the right
   file would be told. So it waits for one that is on a hold or may come to be, whose volume may be away, or whose old
   content a new file may have (`Losses.toRefresh`).
-- **The Preview has the content's key in its name**, so the new one is stored beside the old, and the commit that gives the
-  asset the new checksum replaces it (**Versions of an image**, `docs/import.md`). A refresh that a stop cuts off has
-  changed nothing of the asset, and a file that is put back as it was needs none.
+- **The Preview has the content's key in its name**, so the new one is stored beside the old, and the commit that gives
+  the asset the new checksum replaces it (**Versions of an image**, `docs/import.md`). A refresh that a stop cuts off
+  has changed nothing of the asset, and a file that is put back as it was needs none.
 - **A refresh that is dropped leaves the asset as it was** and the file `changed`, for a later scan to judge anew. A
   content that another asset has by now, and a store or a database that fails, count no attempt.
 - **A file that no import takes any more, or that could not be read `MAX_ATTEMPTS` times, is given up**

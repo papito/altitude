@@ -25,8 +25,8 @@ Before a file is deleted:
   a separate copy as well as a hard link: the External folder's file may go any day, and this one would be the last.
 - **Never delete on the memory's word alone.** Compare a file that was imported some time ago with the Library anew, as
   an edit that switches deletion on does (`handled` files become `seen`), and `recheck` by the content's checksum.
-- **Ask the store for the asset's original before each delete, and in no transaction** (`isStored`). A row is no proof of a
-  file, and a store may be slow.
+- **Ask the store for the asset's original before each delete, and in no transaction** (`isStored`). A row is no proof
+  of a file, and a store may be slow.
 - **Commit what became of a file before you delete it.** A stop in between then leaves a file too many, never one that
   is gone with nothing recorded.
 - **Follow no symbolic link**, neither in the place of the file nor of a directory above it. Read with
@@ -86,17 +86,17 @@ Each file is first written `imported`, then judged and deleted (`judge`).
 ### Without a whole original
 
 While the asset's original is missing, has another size or cannot be read, the file stays `imported`: it may be the last
-copy. No attempt is counted, and the Import history has it as imported or a duplicate all the same. The log names the file
-and the asset once at WARN, then at DEBUG until the next start. The Watch folder's card says nothing of it.
+copy. No attempt is counted, and the Import history has it as imported or a duplicate all the same. The log names the
+file and the asset once at WARN, then at DEBUG until the next start. The Watch folder's card says nothing of it.
 
-Each scan has the file read whole for its checksum and asks the store again, with no Import opened. So the first scan after
-the original is back deletes the file. Where the original is lost for good, moving the asset to the Trash has the file
-imported again: the Library then has its content no longer, and the next scan makes it `seen`.
+Each scan has the file read whole for its checksum and asks the store again, with no Import opened. So the first scan
+after the original is back deletes the file. Where the original is lost for good, moving the asset to the Trash has the
+file imported again: the Library then has its content no longer, and the next scan makes it `seen`.
 
 ### Beside an External folder
 
-With no External folder on the server, the stage that settles a file judges it. With one, in any Library, a thread of the
-service's own does, one file at a time. So no import and no scan waits for an External folder's directory.
+With no External folder on the server, the stage that settles a file judges it. With one, in any Library, a thread of
+the service's own does, one file at a time. So no import and no scan waits for an External folder's directory.
 
 The evidence rests on this: if the file is in that directory, then a walk of it by the External folder's own path, begun
 once the file is there, comes to a file that looks like it. Nothing has to be known of the two paths. Each part is needed:
@@ -158,18 +158,6 @@ second mount, as the server sees no more in common there.
 - A failure that says nothing of the file leaves the memory as it was: a scan that is `Blocked`, a stop, a queue that
   refuses, a destination in the Trash, and the app's own store, staging or database failing, as on a full disk
   (`DropCause.Kind.NoFaultOfFile`). The file is read again, and is a duplicate where it had been imported.
-
-### Not scanned while its files cannot be reached
-
-A Library on an Object store that is not Reachable (**Object stores**, `docs/runtime.md`) has none of its Watch folders
-and External folders scanned (`Availability.heldBack`): each scan would read every new file, and every one that is kept,
-for nothing. Nothing is remembered, forgotten or deleted.
-
-- One that is not checked yet is passed over as well. Waiting for the check would hold an import thread for each scan.
-- As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
-- A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
-- It is no status: the card and the explorer show what they showed before. Scan now is refused with a 503 that says so.
-- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
 
 ## Shared by every scanned directory
 
@@ -238,6 +226,18 @@ among `Walked.files` may be there all the same.
 
 A Watch folder forgets nothing by a scan, but files that have been absent for as long as an Import is kept, and never one
 that its last scan found: one that is not scanned forgets nothing (`forgetAbsent`).
+
+### Not scanned while its files cannot be reached
+
+A Library on an Object store that is not Reachable (**Object stores**, `docs/runtime.md`) has none of its Watch folders
+and External folders scanned (`Availability.heldBack`): each scan would read every new file, and every one that is kept,
+for nothing. Nothing is remembered, forgotten or deleted.
+
+- One that is not checked yet is passed over as well. Waiting for the check would hold an import thread for each scan.
+- As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
+- A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
+- It is no status: the card and the explorer show what they showed before. Scan now is refused with a 503 that says so.
+- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
 
 ## Status and owner
 

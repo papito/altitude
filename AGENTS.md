@@ -13,7 +13,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | A table, a column, a DAO, hand-written SQL, a transaction | [docs/database.md](docs/database.md) |
 | A lock, a write of several rows or kinds of row, work on another thread | [docs/concurrency.md](docs/concurrency.md) |
 | A route, a gate, a Permission, accounts, Libraries, the login, what is logged of a request | [docs/requests-and-access.md](docs/requests-and-access.md) |
-| A config key, an environment variable, a Setting, logging, model files, the start or the stop | [docs/runtime.md](docs/runtime.md) |
+| A config key, an environment variable, a Setting, Object stores, logging, model files, the start or the stop | [docs/runtime.md](docs/runtime.md) |
 | An import stage, uploads, the file names that uploads and scans pass over, Import records, videos, how content is served | [docs/import.md](docs/import.md) |
 | Watch folders, or anything that scans or deletes files of a directory on the server | [docs/watch-folders.md](docs/watch-folders.md) |
 | External folders, or anything given an asset's original file | [docs/external-folders.md](docs/external-folders.md) |
@@ -48,7 +48,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 
 - [CONTEXT.md](CONTEXT.md): the glossary. Search it for each term you use or name in code, UI text or docs.
 - [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message the app shows.
-- [docs/READINESS.md](docs/READINESS.md): security, data safety and operational readiness, what live use needs and where the code stands. Search it for your area first: it lists known gaps, with proposed fixes.
+- [docs/READINESS.md](docs/READINESS.md): what live use needs of security, data safety and operations, and where the code stands. Search it for your area first: it lists known gaps, with fixes.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): research and UX notes on Curation.
 - [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures: making them, adding a scene, showing one.
 - [altitude/static/js/lib/README.md](altitude/static/js/lib/README.md): vendored libraries.

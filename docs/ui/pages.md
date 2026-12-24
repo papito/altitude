@@ -177,10 +177,10 @@ nobody sees it.
 ## Setup page
 
 A field error comes back as the form, redrawn with the error under its field, all that was typed but the passwords, and
-the focus on the first refused field. Where the server has an Object store, the form asks for the first Library's Storage
-(**New library dialog**, `docs/ui/dialogs.md`). While a submission is out, `setup-page.js` keeps the form `aria-busy`,
-which shows the spinner on its button after a second. A failed submission is told above the form,
-in `#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
+the focus on the first refused field. Where the server has an Object store, the form asks for the first Library's
+Storage (**New library dialog**, `docs/ui/dialogs.md`). While a submission is out, `setup-page.js` keeps the form
+`aria-busy`, which shows the spinner on its button after a second. A failed submission is told above the form, in
+`#serverError` (`setup-page.js`), and the next submission hides it. Only a plain-text 400 is the route's own refusal,
 written for people, and its text is shown; any other failure shows a fixed text that sends the reader to the server log,
 and a submission with no answer says the server did not respond.
 
@@ -210,8 +210,8 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   a badge after its label and a chip with the Default. The reset button reads Revert to default, fills in the Default,
   and shows only on a row that is overridden or edited. Show only overridden is CSS alone, and keeps a row with an
   error in sight.
-- The line under that heading names the Library's Storage, and an Object store's bucket. An Admin plans backups by it, so
-  a server without an Object store shows it too. It does not say whether the files can be reached.
+- The line under that heading names the Library's Storage, and an Object store's bucket. An Admin plans backups by it,
+  so a server without an Object store shows it too. It does not say whether the files can be reached.
 - Library overrides sends only the fields edited, those whose value differs from the one the row was rendered with
   (`data-setting-saved`). One reverted (`data-setting-reverted`), or edited back to the Default it shows, goes as null.
   So a field left alone or reverted follows the Default, even one changed on Defaults since the page was rendered:
@@ -254,9 +254,9 @@ What happens to a file that does not go through:
 
 - **Cancel** stops the sending and closes the Import. **Leaving the page** closes it too, by a `pagehide` beacon, as the
   browser drops the requests. Either way what has arrived is imported, and the rest is not sent.
-- **While the Library is Unreachable** the page is rendered with a notice (`includes/files_unreachable`), to an Admin with the
-  reason, and its upload sections take nothing (`data-app-uploads-closed`). It learns of a change at its next load alone.
-  On a page from before, the server refuses to open the Import, so no file is sent.
+- **While the Library is Unreachable** the page is rendered with a notice (`includes/files_unreachable`), to an Admin
+  with the reason, and its upload sections take nothing (`data-app-uploads-closed`). It learns of a change at its next
+  load alone. On a page from before, the server refuses to open the Import, so no file is sent.
 - An Import that could not be closed stays in progress until the server restarts. The page says so, if it is still open.
 
 ### Import history on the page

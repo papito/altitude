@@ -98,9 +98,9 @@ the asset asks `AssetService.requireNotMarkedForPurging`. The queue (`PurgePipel
 An asset stops at the first step that fails and stays purge-pending, with its row and its Faces' rows: nothing else
 tells which files are left. The others go on. A discarded import whose files could not all be deleted is purge-pending
 too, with its import unfinished. The daily job and each start queue again what is purge-pending and not in the queue,
-with whatever a stop cut off (`requeuePurgePending`), and the steps already done change nothing the second time. Those of
-a Library whose Object store cannot be reached are queued as soon as it can (**Object stores**, `docs/runtime.md`). Files
-that cannot be deleted are one line at WARN for each asset and each try, and any other failure is an ERROR.
+with whatever a stop cut off (`requeuePurgePending`), and the steps already done change nothing the second time. Those
+of a Library whose Object store cannot be reached are queued as soon as it can (**Object stores**, `docs/runtime.md`).
+Files that cannot be deleted are one line at WARN for each asset and each try, and any other failure is an ERROR.
 
 A Library's assets in the queue show as one Background task, which counts those that have left the queue, purged or not
 (**A purge**, `docs/progress.md`).

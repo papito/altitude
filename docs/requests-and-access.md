@@ -105,8 +105,8 @@ search's text. What cask still reports itself, a failure of a WebSocket's actor,
 `App.log` (`CaskLog`): most often a send to a socket that had just closed. A failure while the answer's body is written
 reaches only cask's own handler, which prints it to stderr. An original's is logged by `RangeStreaming` instead.
 
-A request that an outage of an Object store refuses is one line at DEBUG, as a page makes dozens of them. The outage itself
-is logged once, as it begins (**Object stores**, `docs/runtime.md`).
+A request that an outage of an Object store refuses is one line at DEBUG, as a page makes dozens of them. The outage
+itself is logged once, as it begins (**Object stores**, `docs/runtime.md`).
 
 A request with no login is answered by its kind:
 
@@ -346,12 +346,12 @@ A Library belongs to the server, not to an account, so deleting an account never
 unique on the server by its name key (`repository_01`). Do not trim or scrub a name before the rule: a trim hides the
 control characters at its ends that the rule refuses.
 
-**The Storage.** A form names it (`RepositoryService.validStorage`), and only a server with an Object store has a form ask
-for it. `RepositoryService.preparing` has the Object store checked before the Library's row is written, outside any
-transaction, so Setup runs its own transaction inside it. A check that fails adds nothing and is an error at the Storage.
-Where the row is refused after the check, as for a name that is taken, the marker is deleted again. What may be left of a
-Library that was not created is one small file below its ID in the bucket, where the Object store failed the delete too or
-the server stopped in between. A WARN names it in the first case.
+**The Storage.** A form names it (`RepositoryService.validStorage`), and only a server with an Object store has a form
+ask for it. `RepositoryService.preparing` has the Object store checked before the Library's row is written, outside any
+transaction, so Setup runs its own transaction inside it. A check that fails adds nothing and is an error at the
+Storage. Where the row is refused after the check, as for a name that is taken, the marker is deleted again. What may be
+left of a Library that was not created is one small file below its ID in the bucket, where the Object store failed the
+delete too or the server stopped in between. A WARN names it in the first case.
 
 **Where a login lands.** A login with no page to come back to, and `/`, open the account's last active Library while it
 can still see it, else the first it can see by name (`landingRepositoryOf`). `@rememberRepository()` records it once a

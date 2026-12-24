@@ -96,7 +96,7 @@ jar's folder.
 | Where | What it holds |
 |---|---|
 | `application.conf`, beside the jar | The config file, if there is one. Without it, the defaults apply. |
-| `data/`, beside the jar | The Data directory: the database, every Library's files, and the uploads not yet imported. **A backup must cover it.** |
+| `data/`, beside the jar | The Data directory: the database, the files of every Library on This server, and the uploads not yet imported. **A backup must cover it.** |
 | `~/.cache/altitude/models/` | The Models directory: the model files. They can be downloaded again, so they are never part of a backup. |
 | `~/.cache/altitude/natives/` | ONNX Runtime's, SQLite's and sqlite-vector's native libraries, and on macOS JNA's. The first start of each build of a jar unpacks them into a folder of that build's own, and later starts load them from there. A folder no start has used for 30 days is removed. |
 | `~/.javacpp/cache/` | OpenCV's, FFmpeg's and OpenBLAS's native libraries, which javacpp, the library that loads them, unpacks itself. |
@@ -133,6 +133,22 @@ A newer jar is not promised to open an older version's database: see Data safety
 [docs/READINESS.md](docs/READINESS.md). A database from before External folders is one that this version does not open:
 the start fails with `Settings missing from the database: external_folder…`. Start anew then: move the `data/` folder
 away (and give PostgreSQL an empty database), run Setup, and import your photos again.
+
+## Object stores
+
+A Library can keep its files on Amazon S3 or a service compatible with it, instead of in the Data directory. Put the
+entry in `application.conf` beside the jar, and its keys in the environment of the user who starts the jar:
+
+```sh
+export ALTITUDE_ARCHIVE_ACCESS_KEY=the-access-key
+export ALTITUDE_ARCHIVE_SECRET_KEY=the-secret-key
+java -jar altitude-<version>-<platform>.jar
+```
+
+The entry, the rights of the key, the rules for the bucket and what an outage looks like are under [Object
+stores](README-DOCKER.md#object-stores) in the Docker guide. Read [what to back
+up](README-DOCKER.md#your-data-and-what-to-back-up) there too: the Data directory needs a backup even if every Library
+is on an Object store, as it has the database.
 
 ## External folders
 

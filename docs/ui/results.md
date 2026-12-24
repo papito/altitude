@@ -90,16 +90,16 @@ load is a grey tile. Both go again without a reload.
 
 - **The notice** (`includes/files_unreachable`) stands between the nav and `main`, outside `#content`, which each search
   replaces. The page is rendered with it, hidden unless the Library is Unreachable, and `js/listeners/library-files.js`
-  shows and hides it by the progress feed. A Library on This server has none, and a Guest, who has no feed, sees a change
-  at the next load.
+  shows and hides it by the progress feed. A Library on This server has none, and a Guest, who has no feed, sees a
+  change at the next load.
 - **The reason is an Admin's alone**, and the feed does not carry it. An Admin's notice reads it from a route with an
   Admin's gate as it shows, then every 30 seconds while it does, as the checks run, since an outage that began as one
   that may pass can turn into one that somebody has to put right.
-- **The grey tile** is for each image of `/content/` on every page: grid, People, map, Curation, Asset detail, the search
-  panel. One listener marks an image that failed (`data-app-image-failed`), and one rule in `core.css` draws the tile. It
-  has the size of the image: that of its own rule, else `--preview-box` or `--face-box`, so a container of Face crops
-  that sizes none sets `--face-box`. The `<img>` keeps its `src` and `alt`, so its name, clicks, drags and selection are
-  as ever.
+- **The grey tile** is for each image of `/content/` on every page: grid, People, map, Curation, Asset detail, the
+  search panel. One listener marks an image that failed (`data-app-image-failed`), and one rule in `core.css` draws the
+  tile. It has the size of the image: that of its own rule, else `--preview-box` or `--face-box`, so a container of Face
+  crops that sizes none sets `--face-box`. The `<img>` keeps its `src` and `alt`, so its name, clicks, drags and
+  selection are as ever.
 - A tile does not ask why the image failed, so one whose file is missing is grey as well. A page can also meet an outage
   before it is told of it, or, as a Guest's, without being told.
 - **Once the files can be reached, the failed images on the page are requested again**, each once and six at a time

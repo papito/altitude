@@ -157,14 +157,14 @@ the one that stays.
   byte for byte, as a Video and its trimmed copy do. The same crop twice in one asset fails its import, as a
   `SamePersonDetectedTwiceException`.
 - The four PNGs of a Face are in the file store under the Face's ID (`FileStoreService.addFaces`). An Object store takes
-  those of all of an asset's Faces several at once, as recognition holds up every later asset. A purge and the discard of
-  an import alone delete them before the row: the asset is out of every library operation by then, for good.
+  those of all of an asset's Faces several at once, as recognition holds up every later asset. A purge and the discard
+  of an import alone delete them before the row: the asset is out of every library operation by then, for good.
 - Each face has its Face ID as it is detected. So `withImages` can write its images before anything is stored, a
   transaction that runs again after a deadlock finds them, and an upload that is tried again writes them under the same
   names. However the work ends, `withImages` then reads which of the Faces the asset has, waiting for a commit still
-  under way, and deletes the images of the others: a detection that is nobody's, or every one after a failure. A crash in
-  between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line names
-  them.
+  under way, and deletes the images of the others: a detection that is nobody's, or every one after a failure. A crash
+  in between leaves images that no row names, and nothing finds them. So does a delete that fails, but the ERROR line
+  names them.
 - Read an asset's Faces with `getAllAssetFaces` wherever you settle or delete them. `getAssetFaces` and
   `getFacesOfAssets` leave out those of hidden and bad-match people.
 - The references of a Face are keys over the Library and the ID, so a Face never joins an asset or a person of another

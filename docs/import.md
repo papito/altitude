@@ -329,10 +329,10 @@ original is streamed by `RangeStreaming` as it was opened, never read into the h
 before the store is asked. A 404 would say that the photo is gone. It has no `Retry-After`: browsers ignore one for an
 image, and nobody knows when an outage ends. A failure of the server's own disk stays a 500, logged at ERROR.
 
-**A body that breaks off is cut, never ended as if whole.** The status is sent by then, so all that tells the client is a
-connection that ends short of the `Content-Length`. Where no byte has been sent yet, Undertow changes that to the length of
-what it has, and the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a read fails. A
-new body that is read while it is sent needs the same.
+**A body that breaks off is cut, never ended as if whole.** The status is sent by then, so all that tells the client is
+a connection that ends short of the `Content-Length`. Where no byte has been sent yet, Undertow changes that to the
+length of what it has, and the browser would keep half a photo for good. So `RangeStreaming` has the headers sent as a
+read fails. A new body that is read while it is sent needs the same.
 
 **The content key.** An External asset's content changes under its one ID, so the URLs of its original and its unedited
 Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
@@ -347,8 +347,8 @@ Preview carry `?c=` (`Asset.contentKey`, none for any other asset).
 ### Versions of an image
 
 An image that changes under its asset's ID has a name for each version (`AssetImage`): the edited images by revision,
-the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`, `checksum`),
-so the commit that changes the row is what replaces the image. For a new version, in this order:
+the unedited Preview of an External asset by content key. The asset's row says which is current (`edit_rev`,
+`checksum`), so the commit that changes the row is what replaces the image. For a new version, in this order:
 
 1. **Write it before the transaction** (`FileStoreService.addImage`), beside the current one.
 2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new

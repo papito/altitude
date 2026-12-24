@@ -86,8 +86,8 @@ has seen it.
 
 An image that does not load is a grey tile of the asset's size (`editStage.showFailed`), under an error in the snackbar.
 The navigator remembers it, and shows the asset again, if it is still the one on show, once the Library's files can be
-reached (`showMediaAgain`; **Files that cannot be reached**, `docs/ui/results.md`). A Video that breaks off as it plays is
-not started again.
+reached (`showMediaAgain`; **Files that cannot be reached**, `docs/ui/results.md`). A Video that breaks off as it plays
+is not started again.
 
 ## Detail panel
 

@@ -59,6 +59,7 @@ import altitude.core.Environment
   // Stored files are keyed by repository and asset IDs that die with the database. Cleared after it, so a failed database
   // clear leaves both intact.
   clearDir(new File(dataDir, Const.DataStore.REPOSITORIES), "repository files")
+  println("Object stores are left alone: the files of a Library on one stay in its bucket, below the Library's ID.")
 
 /** Empties a directory, keeping the directory itself */
 private def clearDir(dir: File, label: String): Unit =

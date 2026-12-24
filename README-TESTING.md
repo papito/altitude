@@ -87,8 +87,8 @@ There are five kinds of tests:
 ### Bundles
 
 The Scala tests run only through the bundles in `altitude/test/src/altitude/core/suites/`. The suites of each kind are
-listed in one place: `AllIntegrationTestSuites`, `AllControllerTestSuites`, `AllUnitTestSuites` and, for the Object store
-tests, `ObjectStoreSuiteBundle` itself. A new suite is added to its list, or it never runs.
+listed in one place: `AllIntegrationTestSuites`, `AllControllerTestSuites`, `AllUnitTestSuites` and, for the Object
+store tests, `ObjectStoreSuiteBundle` itself. A new suite is added to its list, or it never runs.
 
 Every suite is annotated `@DoNotDiscover`, because the bundles run it: if the test runner found it too, it would run
 twice, once on its own and once in its bundle.
@@ -119,8 +119,8 @@ in an account with the Permissions the test names.
 
 ### Object store tests
 
-They run against Garage, with the bucket and keys of `compose.test.yaml`. To run them against another service, set all of
-these, or the tests stop and name what is missing:
+They run against Garage, with the bucket and keys of `compose.test.yaml`. To run them against another service, set all
+of these, or the tests stop and name what is missing:
 
     ALTITUDE_TEST_OBJECT_STORE_ENDPOINT
     ALTITUDE_TEST_OBJECT_STORE_REGION

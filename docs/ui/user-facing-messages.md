@@ -1741,11 +1741,11 @@ Why, on a file:
 
 ### Results
 
-**While the Library’s files cannot be reached**, a warning notice under the nav: "This Library’s files can’t be reached right
-now. Nothing has been lost." To an Admin it adds a line, "Reason: {cause}.", then "This may pass by itself." or "This won’t
-pass by itself: check the Object store and the config file." `{cause}` is one of those of the **Storage errors**, or "the
-config file has no Object store of the name that it was created with" · "the bucket is not the one that has the Library's
-files".
+**While the Library’s files cannot be reached**, a warning notice under the nav: "This Library’s files can’t be reached
+right now. Nothing has been lost." To an Admin it adds a line, "Reason: {cause}.", then "This may pass by itself." or
+"This won’t pass by itself: check the Object store and the config file." `{cause}` is one of those of the **Storage
+errors**, or "the config file has no Object store of the name that it was created with" · "the bucket is not the one
+that has the Library's files".
 
 **Empty results**, over the grid:
 - Browse: "No assets here"
@@ -1994,8 +1994,8 @@ marked Keep is no longer available."
 The File upload and Folder upload sections of the Import page.
 
 **While the Library’s files cannot be reached**, a warning notice at the top of the page: "This Library’s files can’t be
-reached right now. Nothing has been lost. To upload files, reload this page later." To an Admin with the reason, as over the
-**Results**.
+reached right now. Nothing has been lost. To upload files, reload this page later." To an Admin with the reason, as over
+the **Results**.
 
 **Under the section:**
 - "Choose a destination folder", an error, where Skip Triage or Keep folder structure is on and no folder is chosen.
@@ -2114,7 +2114,8 @@ right now."
 - Any other failure: "Setup failed. The server log says why."
 - No answer: "The server did not respond. Please try again."
 
-**The Storage field**, only on a server with an Object store: as in the **New library** dialog, with the **Storage errors**.
+**The Storage field**, only on a server with an Object store: as in the **New library** dialog, with the **Storage
+errors**.
 
 ### Opening a Library
 

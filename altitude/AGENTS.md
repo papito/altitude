@@ -99,7 +99,8 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
 Altitude is a Scala 3 application built with Mill. Cask serves HTTP and Twirl renders the templates. Pekko Streams runs
 the import and purge pipelines. ScalaSql and JDBC connect to SQLite or PostgreSQL. OpenCV and FFmpeg (through Bytedeco)
 decode media. OpenCV also runs the face models, and ONNX Runtime runs the Scene and Describe models. ICU4J sorts names,
-and directory-watcher reports changes in External folders. See `build.mill` for versions.
+directory-watcher reports changes in External folders, and the AWS SDK talks to Object stores. See `build.mill` for
+versions.
 
 - `App.scala` is the one entry point. It registers every route (`allRoutes`), builds `new Altitude()`, and runs the
   startup tasks before the server listens (**Startup**, `docs/runtime.md`).
@@ -116,7 +117,7 @@ and directory-watcher reports changes in External folders. See `build.mill` for 
 | Under `altitude/` | What it holds |
 |---|---|
 | `src/altitude/core/routes/` | Controllers for pages in `web/`, htmx fragments in `web/partial/` and JSON APIs in `api/`. `decorators.scala` contains all gates. |
-| `src/altitude/core/service/` | Services. `scan/` contains shared Watch folder and External folder scan logic, plus scans specific to External folders. |
+| `src/altitude/core/service/` | Services. `scan/` contains shared Watch folder and External folder scan logic, plus scans specific to External folders. `filestore/` contains the store of each Library's files, on This server or an Object store. |
 | `src/altitude/core/dao/` | DAO traits, shared statements in `jdbc/`, engine-specific implementations in `postgres/` and `sqlite/`, and typed tables and search in `sql/`. |
 | `src/altitude/core/pipeline/`, `actors/` | Import, refresh, purge and edit-render queues, plus the import status and progress feeds |
 | `resources/` | `migrations/<engine>/all.sql`, the config defaults (`reference.conf`, `environment.conf`), logging |
@@ -145,7 +146,7 @@ make test-js              # the client modules' tests under Node, seconds
 make test-unit            # one bundle; also test-sqlite, test-controllers, test-psql and test-object-store (the last two need Docker)
 make test-focused         # tests tagged `Focused`, every bundle; also test-focused-sqlite, -psql, -unit, -controllers, -object-store
 make test-with-slow       # NEVER run it unless the user asks for it
-make clear-db             # drops the dev database and its stored files
+make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
 make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
