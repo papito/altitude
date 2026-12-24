@@ -110,6 +110,10 @@ abstract class UserDao(override val config: Config) extends BaseDao[User] with a
     val sql = s"UPDATE account SET ${FieldConst.User.PASSWORD_HASH} = ? WHERE ${FieldConst.ID} = ?"
     updateByBySql(sql, List(passwordHash, id))
 
+  override def replacePasswordHash(id: String, from: String, to: String): Int =
+    val hash = FieldConst.User.PASSWORD_HASH
+    updateByBySql(s"UPDATE account SET $hash = ? WHERE ${FieldConst.ID} = ? AND $hash = ?", List(to, id, from))
+
   override def getShortcuts(id: String): Option[String] = shortcutsOf(id, lock = "")
 
   override def lockShortcuts(id: String): Option[String] = shortcutsOf(id, lock = forNoKeyUpdate)

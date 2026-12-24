@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.MDC
 
+import scala.util.control.NonFatal
+
 import altitude.core._
 import altitude.core.dao.RepositoryGrantDao
 import altitude.core.dao.UserDao
@@ -23,6 +25,7 @@ import altitude.core.models.TokenClaims
 import altitude.core.models.User
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.NameKey
+import altitude.core.util.PasswordHash
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
@@ -62,15 +65,11 @@ object UserService:
     // A NUL separates the fields, as none of them holds one
     altitude.core.util.Sha256.hex(fields.mkString("\u0000").getBytes(java.nio.charset.StandardCharsets.UTF_8))
 
-  // A bcrypt hash of no password anyone has, checked for a login that names no account, so that answer takes as long as a wrong
-  // password's and does not tell whether the account exists
-  private val DUMMY_HASH = "$2a$10$b58qVLgVVVxh9C4.bF9JjuIB5nbMgw7MrQ69ysrJAXSJG.cdAjbSa"
-
   // How much of a failed login, as typed, its audit event keeps: enough to tell which account was tried, and little of a password
   // typed into the login field by mistake
   private val MAX_AUDITED_LOGIN_LENGTH = 64
 
-  // How long a failed dev login is not retried, so a page of thumbnails does not cost a bcrypt check and an audit event each
+  // How long a failed dev login is not retried, so a page of thumbnails does not cost a password check and an audit event each
   private val DEV_LOGIN_RETRY_AFTER = Duration.ofSeconds(30)
 
   /** When a token minted at `now` expires: 7 days later, to the second, as the token keeps it */
@@ -110,16 +109,18 @@ class UserService(val app: Altitude) extends BaseService[User]:
    * for an unknown login, a wrong password or a deactivated account, so they cannot be told apart. A login with a control
    * character is not looked up, as none holds one and PostgreSQL refuses a NUL in a text parameter.
    *
-   * The lookup and the slow password check only read, so on SQLite they hold no write connection, which imports queue for. The
-   * last login time and the audit event are written after, in a short transaction of their own.
+   * The slow password check runs outside any transaction, as it may wait for its turn (`PasswordHash`) and would hold a
+   * connection meanwhile. The last login time and the audit event are written after, in a short transaction of their own.
    */
   def loginAndSetUser(login: String, password: String, clientIp: Option[String] = None): Option[(User, String, Instant)] =
     val key = NameKey.of(login)
 
-    val (found, passwordMatches) = txManager.asReadOnly {
-      val found = if login.exists(_.isControl) then None else dao.getWithPasswordHash(key, byEmail = key.contains('@'))
-      (found, Util.checkPassword(password, found.fold(UserService.DUMMY_HASH)(_._2)))
+    val found = txManager.asReadOnly {
+      if login.exists(_.isControl) then None else dao.getWithPasswordHash(key, byEmail = key.contains('@'))
     }
+    // A login that names no account has a hash checked too, so its answer takes as long as a wrong password's and does not tell
+    // whether the account exists
+    val passwordMatches = PasswordHash.matches(password, found.fold(PasswordHash.OF_NOBODY)(_._2))
 
     def failed(): None.type =
       txManager.withTransaction {
@@ -147,7 +148,8 @@ class UserService(val app: Altitude) extends BaseService[User]:
           // deactivated or deleted since, fails the login as any refusal does.
           val claims = dao
             .lockWithPasswordHash(id)
-            .filter((_, hash) => hash == checkedHash)
+            // The same password under another hash is one that a login at the same time rehashed
+            .filter((_, hash) => hash == checkedHash || PasswordHash.matches(password, hash))
             .flatMap((locked, _) => claimsFor(locked, version, expiresAt))
           if claims.isDefined then
             dao.recordLogin(id)
@@ -158,8 +160,22 @@ class UserService(val app: Altitude) extends BaseService[User]:
         claims match
           case None => failed()
           case Some(claims) =>
+            if PasswordHash.isOutdated(checkedHash) then rehash(id, password, checkedHash)
             switchContextToUser(claims.account)
             Some((account, app.service.paseto.createToken(claims), claims.expiresAt))
+
+  /**
+   * Replaces the outdated hash that `password` was just checked against. A hash stored since is left, as it may be of a new
+   * password. The password has not changed, so the account's sessions go on. A failure leaves the old hash to the next login.
+   */
+  private[core] def rehash(accountId: String, password: String, checkedHash: String): Unit =
+    try
+      val hash = PasswordHash.of(password)
+      txManager.withTransaction {
+        if dao.replacePasswordHash(accountId, checkedHash, hash) > 0 then
+          txManager.afterCommit(logger.info(s"Replaced the outdated password hash of account [$accountId]"))
+      }
+    catch case NonFatal(e) => logger.warn(s"Could not replace the outdated password hash of account [$accountId]", e)
 
   /**
    * What a login token is worth on a request; unless refused, its account is made the request's. A token at the account's current
@@ -250,7 +266,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
     val account = User.valid(objIn)
 
     txManager.withTransaction {
-      val passwordHash = Util.hashPassword(password)
+      val passwordHash = PasswordHash.of(password)
       // An email address and a username each name one account under their name keys (`account_01`, `account_02`)
       val added =
         try dao.addUser(account, passwordHash)
@@ -277,7 +293,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       grants: Map[String, Permissions],
       clientIp: Option[String] = None): User =
     val (account, accountGrants) = valid(model, grants, Some(password))
-    val passwordHash = Util.hashPassword(password)
+    val passwordHash = PasswordHash.of(password)
 
     txManager.withTransaction {
       // The creator's row is locked, so a deactivation or a change of its type in flight is waited for and read
@@ -501,7 +517,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
   /** An Admin sets an account's password: every session of the account is refused from then on, the Admin's own included */
   def setPassword(actorId: String, accountId: String, password: String, clientIp: Option[String] = None): Unit =
     validPassword(FieldConst.User.PASSWORD, password).foreach(e => throw e)
-    val passwordHash = Util.hashPassword(password)
+    val passwordHash = PasswordHash.of(password)
 
     txManager.withTransaction {
       // The active Admins first, in ID order, as every Admin's write locks them, so two Admins setting each other's passwords
@@ -525,7 +541,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
       dao.getWithPasswordHash(account.usernameKey, byEmail = false).map(_._2)
     }
     val wrong = fieldError(FieldConst.User.CURRENT_PASSWORD, Const.Msg.Err.WRONG_PASSWORD)
-    if !checkedHash.exists(hash => Util.checkPassword(currentPassword, hash)) then
+    if !checkedHash.exists(hash => PasswordHash.matches(currentPassword, hash)) then
       logger.warn(s"Account [$accountId] gave a wrong current password from [${clientIp.getOrElse("unknown")}]")
       txManager.withTransaction {
         val account = dao.getById(accountId)
@@ -533,7 +549,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
           .record(AuditEventType.PasswordChangeFailed, actor = Some(account), target = Some(account), clientIp = clientIp)
       }
       throw wrong
-    val passwordHash = Util.hashPassword(newPassword)
+    val passwordHash = PasswordHash.of(newPassword)
 
     txManager.withTransaction {
       val (account, hash) = dao.lockWithPasswordHash(accountId).getOrElse(throw NotFoundException(s"No account [$accountId]"))
@@ -709,7 +725,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
   private val devCredentials: Option[(String, String)] = UserService.devCredentials(app.config)
 
   // The dev user's ID once its password has checked out, with the credentials it is for: every request asks for the dev user, a
-  // page of thumbnails included, and a password check is a deliberately slow bcrypt
+  // page of thumbnails included, and a password check is deliberately slow
   private val verifiedDevUser = AtomicReference[Option[((String, String), String)]](None)
 
   // When a dev login last failed, with the credentials it is for, so it is not tried again on every request

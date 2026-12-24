@@ -66,6 +66,9 @@ trait UserDao extends BaseDao[User]:
   /** Returns how many rows changed */
   def setPasswordHash(id: String, passwordHash: String): Int
 
+  /** Writes `to` only over `from`, in one statement; how many rows changed */
+  def replacePasswordHash(id: String, from: String, to: String): Int
+
   def recordLogin(id: String): Unit
 
   /** The account's stored keyboard shortcuts (`ShortcutKeys.toJson`), or nothing for no such account */
