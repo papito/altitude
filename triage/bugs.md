@@ -143,3 +143,13 @@ Source: When executing `plans/todo/search-filters-one-value.md`
 In a browser check driven by Playwright, a click on the Add button of the add-to-album or add-to-Location dialog sent no request when the click came the instant the dialog appeared. After a wait of 600 ms the click worked every time. The failure was seen under automation only and was not compared with trunk, so it may be older than the change being checked. A person would most likely meet it by pressing Enter as the dialog opens.
 
 Source: When running the browser checks of `plans/todo/after-a-change.md` (pull request #106)
+
+## A purge's Background task ends as finished even when assets could not be purged
+
+`MEDIUM` · fix `LOW` · progress reporting · 2026-12-23 13:21 EST
+
+`DeletePurgedFromDBFlow` settles every asset that reaches it, including one whose row could not be deleted, so the task ends as finished and the footer can say "All done" while assets are still marked for purging. Only the log says so. `plans/todo/object-store.md` makes this more likely: with its task 6, an asset whose files cannot be deleted also stays marked, so a purge during an outage would run quickly to its total and look successful.
+
+Possible fix: let `QueueTally` record that an item failed, and end the key's task as `Failed` if any did.
+
+Source: When comparing `plans/todo/object-store.md` with the progress feed (pull request #101)

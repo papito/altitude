@@ -216,12 +216,19 @@ Only This server exists in this group.
     reached right now. Nothing has been lost." The Import page has a similar one, and refuses uploads before a file is
     sent. An Admin also sees the reason. *Why: a page of broken images looks like lost photos.*
 
+    An open main page learns of a change without a reload: the progress feed's message (`docs/progress.md`) also says
+    whether the socket's Library can be reached. The state's owner tells the progress actor of each change, and the actor
+    sends it to that Library's sockets. The notice then appears or goes, and the grey tiles load their images once the
+    Library is Reachable. The feed carries no reason. Guests, who have no feed, and the Import page see a change at their
+    next load. *Why: an outage can start and end while a page is open.*
+
 ### E. Before release
 
 18. **Update the tools and the guides.** `make clear-db` says that it leaves Object stores alone. The READMEs cover the
     setup, the config file under Docker, what a backup must cover, HTTPS, and bucket versioning where a service has it.
     Update `docs/import.md`, `docs/image-edits.md`, `docs/faces.md`, `docs/watch-folders.md`, `docs/runtime.md`,
-    `docs/testing-patterns.md`, `docs/ui/user-facing-messages.md` and the gaps in `docs/READINESS.md` that this closes.
+    `docs/testing-patterns.md`, `docs/progress.md`, `docs/ui/user-facing-messages.md` and the gaps in
+    `docs/READINESS.md` that this closes.
 19. **Run `ObjectStoreSuiteBundle` against DigitalOcean Spaces**, and time the first view of a page of 50 Previews. The
     bucket and its key are yours to create, and stay in local environment variables. *Why: Garage on the same machine
     shows no delays, HTTPS or rate limits.*
@@ -257,6 +264,7 @@ Tests 1 to 3 are one set of cases that runs against both stores.
 | 16 | A Library needs a Storage choice, and a failed check creates nothing | `LibraryActionControllerTests`, `SetupFormControllerTests` | 15 |
 | 17 | An upload is refused while the Library is Unreachable | `ImportControllerTests` | 17 |
 | 18 | Content of an Unreachable Library is a `503` that is not cached, after the access checks | `ContentViewControllerTests` | 14 |
+| 19 | A change of a Library's state reaches that Library's open sockets alone, and a new socket is told the state at once | `ProgressWsActorTests` | 17 |
 
 The bundles that run without Docker use an Object store at a closed port. The Storage field, the grey tiles and the
 notices are checked in the browser.
