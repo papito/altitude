@@ -9,6 +9,7 @@ import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
 import altitude.core.RequestContext
 import altitude.core.dao.SystemMetadataDao
+import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AuditEventType
 import altitude.core.models.Repository
 import altitude.core.models.Storage
@@ -47,6 +48,18 @@ class SystemService(val app: Altitude):
         systemMetadataDao.getSigningKey.get
       }
       Base64.getDecoder.decode(stored)
+    }
+
+  /**
+   * This server's ID, which the marker of a Library on an Object store carries to say which server uses its files. Made on the
+   * first call if the database has none, as on a new or a restored server (`ServerRestore`).
+   */
+  def serverId: String =
+    txManager.asReadOnly(systemMetadataDao.getServerId).getOrElse {
+      txManager.withTransaction {
+        if systemMetadataDao.setServerId(BaseDao.genId) then logger.info("Generated the ID of this server")
+        systemMetadataDao.getServerId.get
+      }
     }
 
   /**

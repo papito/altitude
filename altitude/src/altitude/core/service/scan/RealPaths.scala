@@ -32,9 +32,10 @@ class RealPaths(resolve: Path => Place = Place.of, limit: FiniteDuration = RealP
 
   /**
    * Spend the stall budget before opening the overlap-check transaction. A still-stalled call times out immediately when the
-   * transaction asks again.
+   * transaction asks again. `destination` is where the Backups go, which [[OwnDirectories.of]] asks.
    */
-  def askAhead(inUse: List[PathRules.InUse]): Unit = of(inUse.map(_.directory)): Unit
+  def askAhead(inUse: List[PathRules.InUse], destination: Option[Path]): Unit =
+    of(inUse.map(_.directory) ::: destination.toList): Unit
 
   private def ask(directory: Path): Place =
     try

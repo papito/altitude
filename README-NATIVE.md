@@ -117,10 +117,10 @@ A relative path is under the jar's folder; in `models.dir` alone, `~/` is the ho
 over the file: `ALTITUDE_DATA_DIR` and `ALTITUDE_MODELS_DIR` here, and `reference.conf` names the variable of each key
 that has one. `ALTITUDE_CONFIG` names another config file, a relative one under the jar's folder.
 
-Stop the server before copying the Data directory, so that the database's files are copied whole. Keep it on a local
-disk: on a network share SQLite's database can be corrupted, and a start that recognizes one under its database logs a
-warning. It holds no original of an [External folder](#external-folders): back those directories up on their own, as
-[Your data](README-DOCKER.md#your-data-and-what-to-back-up) in the Docker guide says.
+Keep the Data directory on a local disk: on a network share SQLite's database can be corrupted, and a start that
+recognizes one under its database logs a warning. It holds no original of an [External folder](#external-folders): back
+those directories up on their own, as [Your data](README-DOCKER.md#your-data-and-what-to-back-up) in the Docker guide
+says.
 
 A Watch folder can be any folder of the machine outside the Data directory. The user who starts the jar must be able to
 read it, and to write to it when the Watch folder deletes the files it has imported. On Linux, start the jar under a UTF-8
@@ -130,9 +130,81 @@ show a photo with such a name, and the start logs a warning. Date Imported's day
 zone, which each start logs.
 
 A newer jar is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). A database from before External folders is one that this version does not open:
-the start fails with `Settings missing from the database: external_folder…`. Start anew then: move the `data/` folder
-away (and give PostgreSQL an empty database), run Setup, and import your photos again.
+[docs/READINESS.md](docs/READINESS.md). So [make a Backup](#back-up) before you change the jar, and keep the old jar, so
+that you can go back to it. A database from before the Backup page is one that this version does not open: the start fails
+with `no such table: backup`, on PostgreSQL `relation "backup" does not exist`, or
+`Settings missing from the database: external_folder…` if it is older still. Start anew then: move the `data/` folder away
+(and give PostgreSQL an empty database), run Setup, and import your photos again.
+
+## Back up
+
+Altitude backs itself up while it runs, the database included.
+
+1. Create a folder for the Backups, best on another disk. The user who starts the jar must be able to write to it.
+2. As an Admin, open **Settings** > **Backup** and enter the folder's full path, such as `/mnt/backup/altitude` or, on
+   Windows, `D:\Backups`. Choose a format and a schedule, then press **Save**. The time is in the machine's own time zone.
+3. Press **Back up now** to make the first Backup at once.
+
+[Back up](README-DOCKER.md#back-up) in the Docker guide explains the two formats, what a Backup does not hold, and why only
+you should be able to read it. Here, the files to keep with the Backups yourself are `application.conf`, if you have one, and
+the jar.
+
+You can also copy the Data directory yourself, for example with backup software that you already use. Stop the server first,
+so that the database is copied whole. On PostgreSQL, copy its database too.
+
+## Restore a Backup
+
+A Backup can be restored only into an empty server, one that has never been started. A Backup made under Docker
+works here too, if both servers use the same database, SQLite or PostgreSQL.
+
+### On a new computer
+
+1. Install Java, and put the jar in a folder of its own, but **do not start it yet**. If you already have, stop it and do
+   step 2 of [On the same computer](#on-the-same-computer), which deletes nothing. Use the same version as before if you can:
+   a newer one is not promised to open an older database.
+2. Put your copy of `application.conf` beside the jar, if you had one. If the old server used PostgreSQL, create a new, empty
+   database, and enter its address, user and password there. If you also restore the photos of an External folder from a
+   copy, give them [a new path](README-DOCKER.md#your-data-and-what-to-back-up).
+3. In the jar's folder, restore the latest Backup, which is the last by name. The name of an Archive backup ends in `.zip`.
+   Skip a name that ends in `.partial`.
+
+   ```sh
+   java -jar altitude-<version>-<platform>.jar --restore /mnt/backup/altitude/altitude-20261224T030000Z
+   ```
+
+   On Windows:
+
+   ```sh
+   java -jar altitude-<version>-windows-x86_64.jar --restore "D:\Backups\altitude-20261224T030000Z"
+   ```
+
+   Wait for `The Server restore is complete`. If you see `The Server restore failed` instead, that line says why and what
+   to do. If the restore is interrupted, run the same command again before you start Altitude.
+4. Start the jar as usual, and sign in with your old username and password. The first start downloads the model files again.
+
+Then read [After a restore](README-DOCKER.md#after-a-restore) in the Docker guide.
+
+### On the same computer
+
+These steps go back to a Backup and keep the Libraries you have now, in case you need them again.
+
+1. Stop Altitude.
+2. Rename the Data directory, `data` beside the jar unless your config names another, to `data-old`. On PostgreSQL, also
+   create a new, empty database, and enter it in `application.conf` in place of the old one.
+3. If you are going back because of an update, put the old jar beside the new one, and use it from here on. In the next
+   step, take the Backup that you made before the update, not a later one.
+4. Restore the Backup and start Altitude, as steps 3 and 4 above show.
+
+To return to what you had, stop Altitude, rename `data` to `data-restored`, then `data-old` to `data`. On PostgreSQL, enter
+the old database again. If you changed the jar, start the newer one. Delete `data-old` only once the restored server has
+everything you need: **it holds your old Libraries**.
+
+### If a Backup is damaged
+
+The restore checks every file. If some are damaged, it stops, says how many, and names other Backups to try. To restore
+everything else from this one, add `--skip-damaged` to the end of the same command. What it left out is listed in
+`server-restore-left-out.txt` in the Data directory. If you still have one of those photos, copy the unchanged file to the path
+that the list gives, **before you start Altitude**, and it keeps its albums, people and edits.
 
 ## Object stores
 
@@ -147,8 +219,8 @@ java -jar altitude-<version>-<platform>.jar
 
 The entry, the rights of the key, the rules for the bucket and what an outage looks like are under [Object
 stores](README-DOCKER.md#object-stores) in the Docker guide. Read [what to back
-up](README-DOCKER.md#your-data-and-what-to-back-up) there too: the Data directory needs a backup even if every Library
-is on an Object store, as it has the database.
+up](README-DOCKER.md#your-data-and-what-to-back-up) there too: Altitude needs [backups](#back-up) even if every Library
+is on an Object store. They hold the database, but none of these Libraries' files.
 
 On macOS, the jar ignores `HTTP_PROXY`. To reach an Object store through a proxy there, pass
 `-Dhttp.proxyHost=<host> -Dhttp.proxyPort=<port>` to `java`, before `-jar`.

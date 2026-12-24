@@ -139,19 +139,19 @@ can need one (`ModelFiles.ensure`).
 ## Object stores
 
 A Library on an Object store has a state in memory (`FileStores.stateOf`). One on This server has none and is always
-Reachable. The bucket has a marker of each Library, `<Library ID>/library.json` with its ID, left there as the Library
-is created, once the Object store has stored, read, listed and deleted a test file (`ObjectStoreService.prepare`). A
-check looks for it, and nothing but a check changes the state.
+Reachable. The bucket has a marker of each Library, `<Library ID>/library.json` with its ID and the server's, left there
+as the Library is created, once the Object store has stored, read, listed and deleted a test file
+(`ObjectStoreService.prepare`). A check looks for it, and nothing but a check changes the state.
 
 | State | When | A read, a write or a delete |
 |---|---|---|
 | Not checked | since the start, or since the Library was first asked about | waits for the check, 15 seconds from then at most. Only so many wait at once (`WAITERS_AT_ONCE`), and the others fail at once, or a page of images would hold the request threads of every Library |
 | Reachable | the marker was found | goes through |
-| Unreachable | a request failed and the check after it too, or the marker is missing, unreadable or another Library's | fails at once with an `ObjectStoreException`, whose reason tells whether it needs an Admin or may pass by itself |
+| Unreachable | a request failed and the check after it too, or the marker is missing, unreadable, another Library's or another server's | fails at once with an `ObjectStoreException`, whose reason tells whether it needs an Admin or may pass by itself |
 
 - **Every request for a Library's files goes through `ObjectStoreService.call`**, which asks the state first and tells
-  it of a failure. Only the check, and the requests of a Library that is being created, go past it. A new request that
-  did so could write to a bucket that is not the Library's.
+  it of a failure. Only the check, the requests of a Library that is being created and those of a takeover go past it. A
+  new request that did so could write to a bucket that is not the Library's.
 - A check is made at the start, after a failed request of a Reachable Library, and 30 seconds after each check of an
   Unreachable one. In the first minute of an outage that may pass by itself they are 10 seconds apart, the last 5
   seconds before its end, as the uploads that wait give up then (`Reachability.WRITE_PATIENCE`). So a Library comes back
@@ -172,6 +172,15 @@ check looks for it, and nothing but a check changes the state.
   thread meanwhile (**An Object store that is out**, `docs/import.md`).
 - **A bucket that is swapped while the server runs is noticed only at the next failure or start.** A missing object
   starts no check, as it says nothing of the bucket by itself.
+
+**Which server uses a Library's files.** Two servers that run on copies of one database would delete each other's files,
+as each purges what its own rows mark, replaces edited images and discards unfinished imports. So the marker names the
+server that uses them, by its ID (`SystemService.serverId`). A restored server gets an ID of its own
+(`ServerRestore.adapt`), and finds the Library Unreachable (`Reason.OtherServer`). An Admin has it take the files over
+(`FileStores.takeOver`). That marks every Edit of the Library to be rendered again, as the other server may have
+replaced the images, then writes the marker anew and has the Library checked. The original server finds out only at its
+next failed request or start, so the dialog says to stop it first. A copy of the volumes has the same ID, so it cannot
+be told apart from the original.
 
 ## Settings
 
@@ -238,7 +247,14 @@ input in `htmx/settings_form.scala.html` and its JSON type in `SettingsFormContr
 ## Startup
 
 `App.start` builds the instance and runs the startup tasks, and only then does `App.main` start the HTTP server, so no
-request arrives before they are done. What decides where a new step goes:
+request arrives before they are done.
+
+**With `--restore <path>`**, and `--skip-damaged` if wanted, `App.main` runs a Server restore in place of the server, and ends
+the process with status 0 or 1 (**The command**, [backup.md](backup.md)). It takes no other arguments, so a misspelled one never
+starts a server. The restore shares step 1 below (`App.prepare`), but loads neither OpenCV nor FFmpeg and downloads no model. A
+new step that both need goes there.
+
+What decides where a new step goes:
 
 1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
@@ -254,20 +270,22 @@ uses the files of one waits for its check (**Object stores**).
 
 The startup tasks, in order:
 
-1. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
-   `pruneDanglingAssets` discards their unfinished assets. The External folder history is pruned next
+1. `BackupService.startup` marks a backup that a stop cut off as failed, before anything can start another.
+2. `ImportService.startup` fails the Imports that a stop cut off, before anything is offered to the import queue, and
+   `pruneDanglingAssets` discards their unfinished assets. After a Server restore, it first waits up to 15 seconds for
+   the check of each Library on an Object store that has such assets. The External folder history is pruned next
    (`ExternalFolderService.pruneHistory`), as the Import history is in `startup`, so a server restarted more often than
    daily keeps both within their Settings.
-2. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
+3. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
-3. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
+4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
    work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
    queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
    The daily job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
-4. `reconcileStats`.
-5. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
+5. `reconcileStats`.
+6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
-6. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
+7. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
    windows have ended are purged in every Library where nothing holds them up
    (`ExternalFolderService.endRecoveryWindows`), as once a day after the sweep of spent folders: not before, as until a
    scan of this server has walked a directory, a file may have come back to it while the server was down (**The end of
@@ -279,6 +297,9 @@ The startup tasks, in order:
   `deleteSpentFolders`, `requeuePurgePending`, `pruneOrLog`, `pruneHistory` and `endRecoveryWindows` do. So does a task
   on the actor system's scheduler, which never runs again once it has thrown.
 
+Once the server listens, `App.serve` starts the backup schedule (`BackupService.startSchedule`). Its first check comes a minute
+later, so a backup that was missed does not compete with the start (**The schedule**, [backup.md](backup.md)).
+
 ## Shutdown
 
 A SIGTERM, a Ctrl-C and a container's stop all run Pekko's coordinated shutdown. `ServerShutdown` gives it three tasks:
@@ -286,19 +307,21 @@ new requests are answered with a 503; those under way get 10 seconds; then `Alti
 HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what brings work in to what the work needs:
 
 1. The checks of the Libraries on Object stores, after which no upload is tried again, so that no drain waits for one to
-   be Reachable. Then the scans and watches of the External folders and the scans of the Watch folders, which feed the
-   queues.
-2. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
-3. The clients of the Object stores and the embedders, which those threads used.
-4. The scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
+   be Reachable.
+2. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
+   then its failure is recorded within 2. No other starts from here on.
+3. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
+4. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+5. The clients of the Object stores and the embedders, which those threads used.
+6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 
 - **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
 - **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
-  Pipeline shutdown timeout Setting, and all the rest 30 seconds: 120 seconds by default. The places are the Setting's
-  help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in
-  `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. The
+  places are the Setting's help, `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the
+  jar** in `README-NATIVE.md`, and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
 
 After a change to the stop, run `make smoke-docker` or `make smoke-jar`: the one stops the image in the middle of an
 import, the other a platform jar through its launcher.

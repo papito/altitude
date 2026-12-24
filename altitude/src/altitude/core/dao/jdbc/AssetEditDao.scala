@@ -116,6 +116,9 @@ abstract class AssetEditDao(override val config: Config) extends BaseDao[AssetEd
     val sql = s"UPDATE $tableName SET ${F.RENDERED_VERSION} = NULL$size WHERE $byAsset"
     updateByBySql(sql, editedSize.toList.flatMap((width, height) => List(width, height)) ::: List(repositoryId, assetId))
 
+  override def setAllToRender(): Int =
+    updateByBySql(s"UPDATE $tableName SET ${F.RENDERED_VERSION} = NULL WHERE ${FieldConst.REPO_ID} = ?", List(repositoryId))
+
   override def pendingRenders(): List[String] =
     val sql = s"SELECT ${F.ASSET_ID} FROM $tableName WHERE ${FieldConst.REPO_ID} = ? AND $versionNotRendered"
     manyBySqlQuery(sql, List(repositoryId)).map(_(F.ASSET_ID).toString)

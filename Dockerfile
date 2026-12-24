@@ -18,11 +18,13 @@ WORKDIR /src
 # The build's sources and nothing else of the context (.dockerignore drops the tests and the guides under altitude/)
 COPY mill build.mill ./
 COPY altitude altitude
-# --no-daemon: a daemon would outlive the task and leave its files in the cache mount for the next build to trip on
+# --no-daemon: a daemon would outlive the task and leave its files in the cache mount for the next build to trip on.
+# rm: Mill keeps the generated source of a template that was deleted, and it may no longer compile.
 RUN --mount=type=cache,id=altitude-coursier,target=/root/.cache/coursier \
     --mount=type=cache,id=altitude-mill-launcher,target=/root/.cache/mill \
     --mount=type=cache,id=altitude-mill-out,target=/src/out,sharing=locked \
-    ./mill --no-daemon altitude.distLib \
+    rm -rf out/altitude/compileTwirl.* \
+    && ./mill --no-daemon altitude.distLib \
     && mkdir /dist \
     && cp -a out/altitude/distLib.dest/. /dist/
 

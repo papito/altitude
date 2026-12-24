@@ -3,7 +3,6 @@ package altitude.core.controller
 import altitude.test.IntegrationTestUtil
 import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
-import altitude.test.SwitchableFileStores
 import altitude.test.TestContext
 import altitude.test.TestVideos
 import ch.qos.logback.classic.{ Level, Logger }
@@ -1424,7 +1423,7 @@ import altitude.core.routes.decorators
         assertUncached(get(files.FACE, BaseDao.genId), 404)
 
         serverFileStores.answering {
-          request => SwitchableFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(404, "NoSuchKey")))
+          request => serverFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(404, "NoSuchKey")))
         } {
           serverFileStores.comeBack(cutOff)
           assertUncached(get(files.PREVIEW, sorted.persistedId), 404)
@@ -1481,7 +1480,7 @@ import altitude.core.routes.decorators
         def linesOf(range: Option[String], length: Int, arriving: Int): Seq[LoggedLine] =
           serverFileStores.answering {
             request =>
-              SwitchableFileStores
+              serverFileStores
                 .markerFor(request)
                 .orElse(Some(request.method match {
                   case SdkHttpMethod.HEAD => InterceptedHttp.response(200, Array.emptyByteArray, length = Some(original.length))

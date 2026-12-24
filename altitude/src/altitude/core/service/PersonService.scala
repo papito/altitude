@@ -275,7 +275,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
         List(dest, source).filter(person => lost.exists(face => person.coverFaceId.contains(face.persistedId))).foreach {
           person => updateById(person.persistedId, Map(FieldConst.Person.COVER_FACE_ID -> survivor.persistedId))
         }
-        txManager.afterCommit(discardFaceFiles(lost))
+        txManager.afterCommit(purgeLostFaceFiles(lost))
     }
 
   def getPersonFaces(personId: String, limit: Int = 50): List[Face] =
@@ -408,6 +408,13 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
   /** [[purgeFaceFiles]] of Faces that have no row, or none any more: a file that cannot be deleted is logged and left */
   def discardFaceFiles(faces: List[Face]): Unit = FileStoreService.deleteOrLog(purgeFaceFiles(faces))
+
+  /**
+   * As [[discardFaceFiles]], for Faces that an asset has lost while it stays, once that has committed. A backup's copy of the
+   * database may still have them, so their files wait for the end of its hold (`PurgePipelineService.holding`).
+   */
+  def purgeLostFaceFiles(faces: List[Face]): Unit =
+    if faces.nonEmpty then app.service.purgePipeline.onceReleased(discardFaceFiles(faces))
 
   /**
    * Moves every cover off the Faces of assets about to go (a purge, a discarded import); run before their rows go. Each cover
@@ -644,7 +651,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       val before = dao.getById(personId)
 
       faceDao.deleteById(face.persistedId)
-      txManager.afterCommit(discardFaceFiles(List(face)))
+      txManager.afterCommit(purgeLostFaceFiles(List(face)))
       val (person, deleted) = settleAfterFaceLeft(face, before)
       logger.debug(s"Removed face [$faceId] of person [$personId] from asset [${face.assetId.get}]; person deleted: $deleted")
       FaceRemoval(face, person, deleted)
@@ -682,7 +689,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
           // The target's own Face is the better one: the moved Face is deleted instead
           logger.debug(s"Face [$faceId] loses to face [${kept.persistedId}] of person [$targetId] in video [$assetId]; deleted")
           faceDao.deleteById(face.persistedId)
-          txManager.afterCommit(discardFaceFiles(List(face)))
+          txManager.afterCommit(purgeLostFaceFiles(List(face)))
           val (sourceAfter, sourceDeleted) = settleAfterFaceLeft(face, source)
           FaceMove(face, sourceAfter, dao.getById(targetId), sourceDeleted)
         case _ =>
@@ -699,7 +706,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
               logger.debug(
                 s"Face [${worse.persistedId}] of person [$targetId] loses to face [$faceId] in video [$assetId]; deleted")
               faceDao.deleteById(worse.persistedId)
-              txManager.afterCommit(discardFaceFiles(List(worse)))
+              txManager.afterCommit(purgeLostFaceFiles(List(worse)))
               settleAfterFaceLeft(worse, targetBefore, successor = Some(face)): Unit
           }
 

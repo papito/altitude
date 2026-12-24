@@ -56,6 +56,7 @@ object Urls:
     val users: InLibrary = InLibrary("/users/r/:repoId")
     val defaults: InLibrary = InLibrary("/settings/defaults/r/:repoId")
     val libraryOverrides: InLibrary = InLibrary("/settings/library/r/:repoId")
+    val backup: InLibrary = InLibrary("/settings/backup/r/:repoId")
     val preferences: InLibrary = InLibrary("/settings/preferences/r/:repoId")
     val styleGuide: InLibrary = InLibrary("/style-guide/r/:repoId")
 
@@ -109,6 +110,13 @@ object Urls:
 
   object AssetDetail:
     val modal: OfItem = OfItem("/htmx/asset/r/:repoId/modals/asset-detail/:assetId")
+
+  /** Every one an Admin's */
+  object Backup:
+    val save: InLibrary = InLibrary("/htmx/backup/r/:repoId")
+    val start: InLibrary = InLibrary("/htmx/backup/r/:repoId/start")
+    val status: InLibrary = InLibrary("/htmx/backup/r/:repoId/status")
+    val list: InLibrary = InLibrary("/htmx/backup/r/:repoId/list")
 
   object Batch:
     val move: InLibrary = InLibrary("/htmx/batch/r/:repoId/move")
@@ -183,6 +191,8 @@ object Urls:
     val newDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/new")
     val create: InLibrary = InLibrary("/htmx/library/r/:repoId/new")
     val unreachableReason: InLibrary = InLibrary("/htmx/library/r/:repoId/unreachable-reason")
+    val takeOverFilesDialog: InLibrary = InLibrary("/htmx/library/r/:repoId/dialogs/take-over-files")
+    val takeOverFiles: InLibrary = InLibrary("/htmx/library/r/:repoId/take-over-files")
 
   object Location:
     val tab: InLibrary = InLibrary("/htmx/location/r/:repoId/tab")

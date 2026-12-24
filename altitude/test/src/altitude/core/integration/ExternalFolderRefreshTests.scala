@@ -546,6 +546,38 @@ import altitude.core.util.Sha256
     edits.get(asset.persistedId).width shouldBe Some(Math.round(now(asset).width / 2.0).toInt)
   }
 
+  test("A file rewritten and put back during a backup keeps its Preview") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a picture. While the purge queue is held, as during a backup, the file is rewritten with another
+     * picture, and then put back as it was. The assets are refreshed each time.
+     *
+     * Assertions:
+     *
+     * The first Preview stays after the first refresh, as the backup's copy of the database may name it. It is current again
+     * after the second, and still there once the hold has ended.
+     */
+    val (first, second) = (fixture("images/3.png"), fixture("images/4.jpg"))
+    val (dir, archive) = archiveOf("a.png" -> first)
+    val asset = assetAt(archive, "a.png")
+    val before = preview(asset)
+
+    testApp.service.purgePipeline.holding {
+      written(dir, "a.png", second)
+      refreshed(dir, archive)
+      now(asset).checksum should not be asset.checksum
+      testContext.storedImages(asset.persistedId) should contain(previewOf(asset.checksum))
+
+      written(dir, "a.png", first)
+      refreshed(dir, archive)
+      now(asset).checksum shouldBe asset.checksum
+    }
+
+    preview(asset) shouldBe before
+  }
+
   test("An unsupported replacement leaves the asset intact and is reported until the file becomes supported") {
 
     /**

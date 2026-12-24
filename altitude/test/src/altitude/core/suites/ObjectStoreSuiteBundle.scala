@@ -9,6 +9,7 @@ import altitude.core.Altitude
 import altitude.core.Const as C
 import altitude.core.integration.ObjectStoreExportTests
 import altitude.core.integration.ObjectStoreLibraryTests
+import altitude.core.integration.ObjectStoreRestoreTests
 import altitude.core.integration.ObjectStoreScanTests
 import altitude.core.integration.ObjectStoreServiceTests
 import altitude.core.integration.ObjectStoreStateTests
@@ -23,7 +24,8 @@ class ObjectStoreSuiteBundle
     new ObjectStoreLibraryTests(ObjectStoreSuiteBundle.testApp),
     new ObjectStoreExportTests(ObjectStoreSuiteBundle.testApp),
     new ObjectStoreScanTests(ObjectStoreSuiteBundle.testApp),
-    new ObjectStoreStateTests(ObjectStoreSuiteBundle.testApp)
+    new ObjectStoreStateTests(ObjectStoreSuiteBundle.testApp),
+    new ObjectStoreRestoreTests(ObjectStoreSuiteBundle.testApp)
   )
   with BeforeAndAfterAll {
 

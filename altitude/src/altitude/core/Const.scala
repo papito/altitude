@@ -231,6 +231,7 @@ object Const:
     export ScannedDirectory.*
     // Why a Watch folder alone is paused, as its card shows it
     val DESTINATION_LOST = "destination folder is in the Trash"
+    val SERVER_RESTORED = "the server was restored from a Backup"
     // Why a Watch folder's directory alone is unavailable, as its card shows it
     val PATH_UNWRITABLE = "the path is not writable, so imported files cannot be deleted"
     // Why a Watch folder whose directory overlaps another's is unavailable. Which one it is is not said, here or of an External
@@ -299,12 +300,13 @@ object Const:
     val IMPORT = "import"
     val DEFAULTS = "defaults"
     val LIBRARY_OVERRIDES = "library-overrides"
+    val BACKUP = "backup"
     val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
 
     /** The settings pages, which the nav's Settings menu lists */
-    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, PREFERENCES)
+    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, BACKUP, PREFERENCES)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format
@@ -362,6 +364,9 @@ object Const:
       val VALIDATION_ERRORS = "There are validation errors in: %s"
       val EMPTY_REQUEST_BODY = "Empty request body"
       val DUPLICATE = "Duplicate"
+      // A choice that no form offers, or none where the field needs one
+      val CHOICE_UNKNOWN = "Choose one of the options"
+      val TIME_INVALID = "Enter a time, such as 03:00"
       val INCORRECT_VALUE_TYPE = "Incorrect value type"
       val PASSWORDS_DO_NOT_MATCH = "Passwords do not match"
       // A Setup submission to an instance set up already, refused by the server's flag or by the system row
@@ -455,6 +460,16 @@ object Const:
       // Follows what such a path overlaps when that is of another Library
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
+      val BACKUP_PATH_UNWRITABLE = "Choose a directory the server can write to"
+      // A drive that hangs, as a network share whose server is gone
+      val BACKUP_PATH_NO_ANSWER =
+        "Backup directory access timed out. Check the drive and try again."
+      val BACKUPS_UNREADABLE = "Couldn’t list Backups. Check the drive and reload the page."
+      // Why Back up now starts none
+      val BACKUP_UNDER_WAY = "A backup is already under way."
+      val BACKUP_NOT_SAVED = "Choose and save a backup destination first."
+      val BACKUP_RESTORED = "This server was restored from a Backup. Save this page before you start a backup."
+      val BACKUP_STOPPING = "The server is stopping. No backup can start."
       // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's
       val WATCH_PATH_SAME = "“%s”%s already watches this path."
       val WATCH_PATH_INSIDE = "This path is inside the Watch folder \"%s\" (%s)%s"
@@ -626,6 +641,7 @@ object Const:
     // What both dialogs that confirm a move say over no asset: the shared one, and the one its folder is chosen in
     val NOTHING_TO_MOVE = "There is nothing to move."
     val NEW_LIBRARY_DIALOG_TITLE = "New library"
+    val TAKE_OVER_FILES_DIALOG_TITLE = "Use files on this server"
     // The nav's Library menu's last entry, for an Admin
     val NEW_LIBRARY_OPTION = "New library…"
     // The Storage that is no Object store, beside those that the operator has named

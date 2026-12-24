@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.sql.SQLException
 import javax.imageio.ImageIO
 
+import scala.collection.mutable
 import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
@@ -18,6 +19,7 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.SceneEmbedderClosedException
 import altitude.core.StorageException
 import altitude.core.dao.AssetDao
@@ -401,9 +403,14 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       deleteImages(assetId, images.filterNot(image => current.exists(_.has(image))))
     catch case NonFatal(e) => logger.error(s"Images of asset [$assetId] that are not used may be left in the store", e)
 
-  /** Deletes versions of the asset's images that are not current. One that cannot be deleted is logged and left, for a purge. */
+  /**
+   * Deletes versions of the asset's images that are not current. One that cannot be deleted is logged and left, for a purge. So
+   * are all of them during a backup, whose copy of the database may name them. They do not wait for its end, as a Preview may be
+   * current again by then.
+   */
   def deleteImages(assetId: String, images: List[AssetImage]): Unit =
-    FileStoreService.deleteOrLog(FileStoreService.deleteEach(images)(app.service.fileStore.deleteImage(assetId, _)))
+    if !app.service.purgePipeline.holdsFilesOf(RequestContext.getRepository) then
+      FileStoreService.deleteOrLog(FileStoreService.deleteEach(images)(app.service.fileStore.deleteImage(assetId, _)))
 
   def isRecoverable(id: String): Boolean =
     txManager.asReadOnly {
@@ -527,7 +534,13 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getIdsInFolders(folderIds)
     }
 
-  def getPurgePending: List[Asset] =
+  /** The sizes of the originals that the file store must have ([[AssetDao.getOriginalSizes]]) */
+  def getOriginalSizes: mutable.Map[String, Long] =
     txManager.asReadOnly {
-      dao.getPurgePending
+      dao.getOriginalSizes
+    }
+
+  def getPurgePending(among: Option[Set[String]] = None): List[Asset] =
+    txManager.asReadOnly {
+      dao.getPurgePending(among)
     }

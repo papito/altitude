@@ -70,6 +70,7 @@ import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
+import altitude.core.service.backup.BackupService
 import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.ObjectStore
@@ -86,10 +87,11 @@ import altitude.core.util.SceneEmbedder
 
 /**
  * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, Object stores that no
- * config file has, and file stores that they can cut off from those.
+ * config file has, and file stores that they can cut off from those. A test config accepts only `ALTITUDE_MODELS_DIR` and
+ * `CONFIG_FORCE_` from the environment.
  */
 class Altitude(
-    val dbEngineOverride: Option[String] = None,
+    loadedConfig: Config = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig(),
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
     newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
     objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf,
@@ -102,12 +104,6 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
-  /** Test config accepts only `ALTITUDE_MODELS_DIR` and `CONFIG_FORCE_` from the environment. */
-  private val loadedConfig: Config = Environment.CURRENT match {
-    case Environment.Name.TEST => Altitude.testConfig(dbEngineOverride)
-    case _ => Altitude.loadConfig()
-  }
-
   final val objectStores: Map[String, ObjectStore] = objectStoresOf(loadedConfig)
   objectStores.values.foreach {
     store =>
@@ -115,26 +111,10 @@ class Altitude(
       logger.info(s"Object store [${store.name}]: bucket [${store.bucket}] at $service, region ${store.region}")
   }
 
-  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
-  private val preConfig: Config = loadedConfig.withoutPath(Const.Conf.OBJECT_STORES)
-
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
-  private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
-
-  final private val sqliteRelDbPath = preConfig.getString(Const.Conf.REL_SQLITE_DB_PATH)
-
-  // The SQLite file sits under the test directory in tests, otherwise under the Data directory
-  final val config: Config = Environment.CURRENT match {
-
-    case Environment.Name.TEST =>
-      val testDir = preConfig.getString(Const.Conf.TEST_DIR)
-      val sqliteTestUrl = s"$SQLITE_URL_PREFIX$testDir${File.separator}$sqliteRelDbPath"
-      preConfig.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(sqliteTestUrl))
-    case _ =>
-      val sqliteUrl = s"$SQLITE_URL_PREFIX${Altitude.dataPathOf(preConfig)}${File.separator}$sqliteRelDbPath"
-      preConfig.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(sqliteUrl))
-  }
+  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
+  final val config: Config = Altitude.withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -142,7 +122,7 @@ class Altitude(
    */
   @volatile var isInitialized = false
 
-  final val schemaVersion = 2
+  final val schemaVersion: Int = Altitude.SCHEMA_VERSION
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
   logger.debug(s"Datasource type: $dataSourceType")
@@ -174,7 +154,7 @@ class Altitude(
   final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
 
   final val sqliteDir: Option[Path] = Option.when(dataSourceType == Const.DbEngineName.SQLITE) {
-    Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath.getParent
+    Altitude.sqliteFileOf(config).getParent
   }
 
   // Ensured before the first transaction, which the migration below opens
@@ -192,6 +172,12 @@ class Altitude(
     val systemMetadata: SystemMetadataDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SystemMetadataDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SystemMetadataDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val backup: dao.BackupDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.BackupDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.BackupDao(app.config) with dao.sqlite.SqliteOverrides
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
@@ -447,6 +433,7 @@ class Altitude(
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
+    val backup: BackupService = BackupService(app)
     val urlService: UrlService = UrlService()
     val geocoder: GeocoderService = GeocoderService(() => settings.server)
     val video: VideoService = VideoService(() => settings.library)
@@ -511,6 +498,8 @@ class Altitude(
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
     // First, so that no drain waits for an Object store to come back, and none that does fills a queue again
     service.fileStores.stopChecks()
+    // Before the purge queue drains, as a running backup holds it
+    service.backup.stop()
     service.externalFolder.stop()
     service.watchFolder.stop()
     val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())
@@ -546,6 +535,11 @@ class Altitude(
 
 object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  /** The version of the schema that `all.sql` creates */
+  val SCHEMA_VERSION = 2
+
+  private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
 
   private val MUST_EXIST = ConfigParseOptions.defaults.setAllowMissing(false)
 
@@ -628,6 +622,19 @@ object Altitude:
         s"${Const.Conf.FS_DATA_DIR} is empty: set the ALTITUDE_DATA_DIR environment variable, or ${Const.Conf.FS_DATA_DIR} in " +
           "the config file, to the folder that holds the data, or leave it unset for the default")
     FilenameUtils.concat(rootPath, dir)
+
+  /** The config with the URL of the SQLite file, which is under the test directory in tests, else under the Data directory */
+  def withSqliteUrl(config: Config): Config =
+    val dir =
+      if Environment.CURRENT == Environment.Name.TEST then config.getString(Const.Conf.TEST_DIR) else dataPathOf(config)
+    withSqliteFile(config, Path.of(dir, config.getString(Const.Conf.REL_SQLITE_DB_PATH)))
+
+  def withSqliteFile(config: Config, file: Path): Config =
+    config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(s"$SQLITE_URL_PREFIX$file"))
+
+  /** The SQLite file of a config that has its URL ([[withSqliteUrl]]) */
+  def sqliteFileOf(config: Config): Path =
+    Path.of(config.getString(Const.Conf.SQLITE_URL).stripPrefix(SQLITE_URL_PREFIX)).toAbsolutePath
 
   /** Report the config key and environment variable because the PostgreSQL driver names neither. */
   def requirePostgresPassword(config: Config): Unit =

@@ -112,14 +112,13 @@ class SwitchableFileStores(app: Altitude) extends FileStores(app) {
     try f
     finally passedMillis = 0
   }
-}
-
-object SwitchableFileStores {
 
   /** The marker of the Library that it is asked for, which makes that one Reachable; none for any other request */
   def markerFor(request: SdkHttpRequest): Option[HttpExecuteResponse] =
     request.encodedPath.split('/').takeRight(2) match {
-      case Array(libraryId, "library.json") => Some(InterceptedHttp.response(200, s"""{"id": "$libraryId"}""".getBytes))
+      case Array(libraryId, "library.json") =>
+        val marker = ujson.Obj("id" -> libraryId, "server_id" -> app.service.system.serverId)
+        Some(InterceptedHttp.response(200, ujson.write(marker).getBytes))
       case _ => None
     }
 }

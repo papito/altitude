@@ -3,7 +3,6 @@ package altitude.core.controller
 import altitude.test.Markup.divIn
 import altitude.test.Markup.plain
 import altitude.test.Markup.valuesOf
-import altitude.test.SwitchableFileStores
 import altitude.test.TestContext
 import java.net.HttpCookie
 import java.net.URLEncoder
@@ -201,7 +200,7 @@ import altitude.core.models.Storage
             asked.text().contains(reason) shouldBe isTold
           }
 
-        serverFileStores.answering(SwitchableFileStores.markerFor) {
+        serverFileStores.answering(serverFileStores.markerFor) {
           serverFileStores.checkAgain()
           eventually(notices(page(user)) shouldBe List(true))
         }

@@ -159,8 +159,8 @@ class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll wit
 
   /**
    * Has the server look for the Library's files on an Object store where nothing listens, so that the Library is Unreachable,
-   * unless the test answers for it: [[serverFileStores]] with `SwitchableFileStores.markerFor` makes it Reachable. The fixtures
-   * come first, as their files stay on the disk. Answers the Library as it is then.
+   * unless the test answers for it: [[serverFileStores]] with its `markerFor` makes it Reachable. The fixtures come first, as
+   * their files stay on the disk. Answers the Library as it is then.
    */
   def keepOnObjectStore(library: Repository): Repository = {
     val changed = testContext.keepOnObjectStore(library, isMarked = false)

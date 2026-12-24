@@ -278,9 +278,10 @@ class LibraryService(val app: Altitude):
    * once. Its files go after the commit, and its row last. Stats need nothing: an asset counts once its import completes.
    *
    * With `mayStillArrive` an upload of one of its files has failed, which the Object store may finish all the same after they are
-   * deleted. The row then stays, for a later purge to look for them once more ([[requeuePurgePending]]).
+   * deleted. The row then stays, for a later purge to look for them once more ([[requeuePurgePending]]). With `keepsFiles` its
+   * files stay, and its row goes at once, so that no later purge finds them by it.
    */
-  def discardImport(asset: Asset, mayStillArrive: Boolean = false): Unit =
+  def discardImport(asset: Asset, mayStillArrive: Boolean = false, keepsFiles: Boolean = false): Unit =
     asset.id.foreach {
       assetId =>
         txManager.withTransaction {
@@ -289,7 +290,8 @@ class LibraryService(val app: Altitude):
             app.service.person.recycleFacesForAssets(Set(assetId))
             val marked = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> true)
             app.service.asset.updateById(assetId, marked): Unit
-            txManager.afterCommit(purgeDiscarded(assetId, mayStillArrive))
+            if keepsFiles then deletePurgedAsset(assetId)
+            else txManager.afterCommit(purgeDiscarded(assetId, mayStillArrive))
         }
     }
 
@@ -1060,25 +1062,34 @@ class LibraryService(val app: Altitude):
 
   private def queuePurgePending(repository: Repository): Unit =
     // No request queues them, so no account does: a Library has no owner to stand in for one
-    val queued = queueForPurging(app.service.asset.getPurgePending, account = None)
+    val queued = queueForPurging(app.service.asset.getPurgePending(), account = None)
     if queued > 0 then logger.info(s"Queueing again $queued assets that are marked for purging. Repo: ${repository.name}")
 
   /** Repairs every repository's stats from its assets, which the library operations only ever adjust */
   def reconcileStats(): Unit =
     forEachRepository(_ => app.service.stats.reconcile(): Unit)
 
-  /** Discards, in every repository, the imports a crash or a shutdown cut off before they completed ([[discardImport]]) */
+  /**
+   * Discards, in every repository, the imports a crash or a shutdown cut off before they completed ([[discardImport]]). On a
+   * restored server that has not taken the files of a Library over, the original one may have completed them since the Backup, so
+   * their files stay: they may be the only copy.
+   */
   def pruneDanglingAssets(): Unit =
+    val isRestored = app.service.backup.saved.isRestored
     forEachRepository {
       repository =>
         logger.debug(s"Pruning dangling assets. Repo: ${repository.name}")
         val danglingAssets = app.service.asset.getDanglingAssets
 
         if danglingAssets.nonEmpty then logger.warn(s"Found ${danglingAssets.size} dangling assets")
+        val keepsFiles = isRestored && danglingAssets.nonEmpty && !app.service.fileStores.isReachableOnceChecked(repository)
         danglingAssets.foreach {
           asset =>
-            logger.warn(s"Will prune: ${asset.persistedId} - ${asset.fileName}")
-            discardImport(asset)
+            val files =
+              if keepsFiles then ". Its files stay on the Object store, as the original server may have finished importing it"
+              else ""
+            logger.warn(s"Will prune: ${asset.persistedId} - ${asset.fileName}$files")
+            discardImport(asset, keepsFiles = keepsFiles)
         }
     }
 

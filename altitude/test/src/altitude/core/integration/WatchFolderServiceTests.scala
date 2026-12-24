@@ -257,23 +257,25 @@ import altitude.core.util.Sha256
       (watchFolder.name, dir.toString))
   }
 
-  test("Watch folders cannot overlap one another across Libraries or overlap the data directory") {
+  test("Watch folders cannot overlap one another across Libraries, the data directory or the Backups' destination") {
 
     /**
      * Setup:
      *
-     * A Watch folder "Phone sync" on a directory that has a subdirectory, in the first Library, and a second Library.
+     * A Watch folder "Phone sync" on a directory that has a subdirectory, in the first Library, and a second Library. The Backups
+     * go to a directory that was entered as a symbolic link to it.
      *
      * Assertions:
      *
      * In either Library, a Watch folder on the same directory, its subdirectory or its parent is refused on the path's field,
-     * naming "Phone sync" (and, from the second Library, the first Library). The data directory, a directory inside it and its
-     * parent are refused as overlapping it. Nothing is added.
+     * naming "Phone sync" (and, from the second Library, the first Library). The data directory and the Backups' destination, a
+     * directory inside either and the parent of either are refused as overlapping the app's own directories. Nothing is added.
      *
      * Edge cases:
      *
      * A path reaching any of these through a symbolic link is refused the same way. A sibling of the watched directory is
-     * accepted. An edit of "Phone sync" is not refused for its own path.
+     * accepted. An edit of "Phone sync" is not refused for its own path, nor is a save of the same destination again. Once the
+     * link of the destination leads into the directory of "Phone sync", that is not scanned.
      */
     val parent = directory("parent")
     val watched = Files.createDirectory(parent.resolve("watched"))
@@ -285,6 +287,10 @@ import altitude.core.util.Sha256
     val linkToData = symbolicLink(parent.resolve("link-to-data"), data)
     val firstLibrary = testContext.repository
     val phoneSync = watch(watched)
+    val backups = Files.createDirectory(directory("volume").resolve("backups"))
+    val inBackups = Files.createDirectory(backups.resolve("files"))
+    val destination = symbolicLink(parent.resolve("link-to-backups"), backups)
+    for (_ <- 1 to 2) backUpTo(destination)
 
     def refusedAs(path: Path, expected: String): Unit =
       refusal(watch(path, name = "Another")) shouldBe Map(F.PATH -> expected)
@@ -299,6 +305,7 @@ import altitude.core.util.Sha256
       refusedAs(linkToData, E.SERVER_PATH_OVERLAPS_DATA)
       refusedAs(Files.createDirectories(data.resolve("staging")), E.SERVER_PATH_OVERLAPS_DATA)
       refusedAs(data.getParent, E.SERVER_PATH_OVERLAPS_DATA)
+      for (path <- List(backups, destination, inBackups, backups.getParent)) refusedAs(path, E.SERVER_PATH_OVERLAPS_DATA)
     }
 
     refusedEverywhere(library = "")
@@ -311,6 +318,10 @@ import altitude.core.util.Sha256
     watchFolders.cards() shouldBe empty
     watch(sibling, name = "Sibling").path shouldBe sibling.toString
     switchContextRepo(firstLibrary)
+
+    Files.delete(destination)
+    symbolicLink(destination, inside)
+    scanAndSettle(phoneSync) shouldBe ScanResult.Blocked(Const.WatchFolder.PATH_OVERLAPS_DATA)
   }
 
   test("No Watch folder overlaps an External folder of any Library") {
@@ -447,13 +458,14 @@ import altitude.core.util.Sha256
     assetOf(file) shouldBe None
   }
 
-  test("An unresponsive External folder does not block adding or scanning a Watch folder") {
+  test("An unresponsive External folder or Backup destination does not block adding or scanning a Watch folder") {
 
     /**
      * Setup:
      *
      * The External folder "Archive", on a directory that never returns its real path, and a Watch folder on an empty directory.
-     * The test's services wait for a directory only a moment, or long enough to look at what is written.
+     * Then the directory that the Backups go to is the one that does not answer. The test's services wait for a directory only a
+     * moment, or long enough to look at what is written.
      *
      * Assertions:
      *
@@ -470,15 +482,18 @@ import altitude.core.util.Sha256
     testApp.service.externalFolder.add(ExternalFolderSpec("Archive", hung.toString))
     val dir = directory()
     val watchFolder = watch(dir)
+    val destination = directory("backups")
+    backUpTo(destination)
     val release = new CountDownLatch(1)
     val written = new ConcurrentLinkedQueue[List[String]]()
+    def names: List[String] = watchFolders.cards().map(_.watchFolder.name).sorted
 
     def over(hanging: RealPaths): WatchFolderService =
       new WatchFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
     def waitingBriefly: WatchFolderService = over(hangingAt(hung, release, 100.millis)(()))
 
     /** A Watch folder service that, while it waits for the directory, notes which Watch folders are written */
-    def noting: WatchFolderService = over(hangingAt(hung, release, 2.seconds) {
+    def notingAt(hanging: Path): WatchFolderService = over(hangingAt(hanging, release, 2.seconds) {
       testApp.txManager.withTransaction {
         testApp.DAO.watchFolder.lockPaths()
         written.add(testApp.DAO.watchFolder.everywhere().map(_.name).sorted): Unit
@@ -488,11 +503,15 @@ import altitude.core.util.Sha256
     try {
       Await.result(waitingBriefly.scan(watchFolder.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
 
-      noting.add(WatchFolderSpec("Scanner", directory().toString))
-      written.asScala.toList shouldBe List(List("Phone sync"))
-      noting.update(watchFolder.persistedId, WatchFolderSpec("Edited", dir.toString))
-      written.asScala.toList shouldBe List(List("Phone sync"), List("Phone sync", "Scanner"))
-      watchFolders.cards().map(_.watchFolder.name) shouldBe List("Edited", "Scanner")
+      for ((hanging, n) <- List(hung, destination).zipWithIndex) withClue(s"[$hanging]: ") {
+        written.clear()
+        val before = names
+        notingAt(hanging).add(WatchFolderSpec(s"Scanner $n", directory().toString))
+        val between = names
+        notingAt(hanging).update(watchFolder.persistedId, WatchFolderSpec(s"Edited $n", dir.toString))
+        written.asScala.toList shouldBe List(before, between)
+      }
+      names shouldBe List("Edited 1", "Scanner 0", "Scanner 1")
 
       refusal(waitingBriefly.add(WatchFolderSpec("Inside", inside.toString))) shouldBe
         Map(F.PATH -> E.EXTERNAL_PATH_INSIDE.format("Archive", hung, ""))

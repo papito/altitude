@@ -40,7 +40,7 @@ import altitude.core.models.Settings
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.FaceRecognitionService
 
-@DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore {
+@DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
   test("A recognized Face joins the existing Person") {
 
@@ -471,6 +471,31 @@ import altitude.core.service.FaceRecognitionService
 
     nearest(limit = 10) shouldBe List(faceA.persistedId, faceB.persistedId)
     nearest(limit = 1) shouldBe List(faceA.persistedId)
+  }
+
+  test("On SQLite, every nearest Face is found even with statistics gathered while there were almost no Faces") {
+
+    /**
+     * Setup:
+     *
+     * Ten people with a Face each, close to an embedding, and the planner's statistics of a time when there was one Face. A plan
+     * that repeats the vector scan for each Face is then as good as any to SQLite, but a repeated scan finds nothing.
+     *
+     * Assertions:
+     *
+     * All ten Faces are found.
+     */
+    assume(!isPostgres, "PostgreSQL has a vector index")
+    val asset = testContext.persistAsset()
+    val (vector, other) = (unitVector(9), unitVector(10))
+    val faces = (1 to 10).map {
+      n => testContext.addTestFace(testApp.service.person.addPerson(Person()), asset, TestContext.between(vector, other, n + 2))
+    }
+
+    val found = withStatisticsOfOneRow("face") {
+      testApp.DAO.face.searchNearestFacesOfOthers(vector, BaseDao.genId, limit = 20, 0.55)
+    }
+    found.map(_.persistedId).toSet shouldBe faces.map(_.persistedId).toSet
   }
 
   test("The nearest Faces query excludes Faces from other Libraries") {

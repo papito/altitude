@@ -23,9 +23,32 @@ import altitude.core.StorageException
 import altitude.core.models.AssetWithData
 import altitude.core.service.filestore.FileStoreService.deleteOrLog
 
+object FileSystemStoreService:
+  private val TEMPORARY = ".tmp"
+
+  /** Whether the file of the store is one that an image is written to before it gets its name, which a crash may have left */
+  def isTemporary(file: Path): Boolean = file.getFileName.toString.endsWith(TEMPORARY)
+
 /** The store on the server's own disk */
 class FileSystemStoreService(app: Altitude) extends FileStoreService:
+  import FileSystemStoreService.TEMPORARY
+
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
+
+  /**
+   * Makes the directory of a Library that is being created, so that a store with no file yet can be told from one whose disk is
+   * away
+   */
+  def prepare(libraryId: String): Unit =
+    val directory = pathOf(libraryId)
+    try Files.createDirectories(directory): Unit
+    catch case ex: IOException => throw StorageException(s"Error creating the directory $directory: $ex")
+
+  /** Deletes the directory that [[prepare]] made */
+  def discard(libraryId: String): Unit =
+    val directory = pathOf(libraryId)
+    try Files.deleteIfExists(directory): Unit
+    catch case ex: IOException => logger.warn(s"Could not delete the directory $directory of a Library that was not created: $ex")
 
   override def openOriginal(assetId: String): OpenOriginal =
     val file = pathOf(originalOf(assetId))
@@ -61,7 +84,7 @@ class FileSystemStoreService(app: Altitude) extends FileStoreService:
   override protected def storeImage(name: String, data: Array[Byte]): Unit =
     val destination = pathOf(name)
     // Its name begins with the asset's ID too, so that a purge finds one that a crash left
-    val temporary = destination.resolveSibling(s"${destination.getFileName}.tmp")
+    val temporary = destination.resolveSibling(s"${destination.getFileName}$TEMPORARY")
     logger.trace(s"Storing $destination")
     try
       Files.createDirectories(destination.getParent)

@@ -2,7 +2,6 @@ package altitude.core.controller
 
 import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
-import altitude.test.SwitchableFileStores
 import java.net.HttpCookie
 import java.net.http.HttpResponse
 import java.util.regex.Pattern
@@ -591,7 +590,7 @@ object ImportControllerTests {
         page(host) should include(uploadsClosed)
         closeImport(host, repoId, importId).statusCode shouldBe 200
 
-        serverFileStores.answering(SwitchableFileStores.markerFor) {
+        serverFileStores.answering(serverFileStores.markerFor) {
           serverFileStores.checkAgain()
           eventually(openImport(host, repoId).statusCode shouldBe 200)
         }

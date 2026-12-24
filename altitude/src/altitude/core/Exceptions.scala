@@ -121,6 +121,12 @@ object ObjectStoreException:
     /** The bucket has no marker of the Library (`ObjectStoreService.requireMarker`): it is not the one that has its files */
     case MarkerMissing extends Reason("the bucket is not the one with this Library’s files", true)
 
+    /**
+     * The marker names another server, which alone may use the Library's files until an Admin has this one take them over
+     * (`FileStores.takeOver`). Expected after a Server restore, as the original server may still run.
+     */
+    case OtherServer extends Reason("another server uses this Library’s files", true)
+
     /** It answers, and asks for fewer requests */
     case Throttled extends Reason("the Object store is getting more requests than it accepts", false)
 
@@ -185,6 +191,12 @@ case class SceneEmbedderClosedException() extends Exception("The Scene embedder 
  * message names the missing files, their URLs and the directory to put them in by hand; the cause is the download's I/O error.
  */
 case class ModelFilesException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
+
+/**
+ * A backup that failed or was stopped, so it left no new Backup, or a Server restore that failed or was refused. The message is
+ * for an Admin; the cause, for the log, may name a path.
+ */
+case class BackupException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 
 /**
  * A write bounded in time (`TransactionManager.withTransactionWithin`) ran out of its limit, waiting for a connection, on a lock

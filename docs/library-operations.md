@@ -105,6 +105,28 @@ soon as it can (**Object stores**, `docs/runtime.md`), but for one that is just 
 waits for the daily job. Files that cannot be deleted are one line at WARN for each asset and each try, and any other
 failure is an ERROR.
 
+**The hold.** `PurgePipelineService.holding` runs a piece of work while the queue takes nothing new. An asset purged
+meanwhile is purge-pending at once, and its files and row stay until the work ends, when it is queued. The files of a
+Face that a correction, a merge or a refresh deletes meanwhile wait too. So the original and the images of every asset
+that a database snapshot taken within the hold shows as complete and not purge-pending, and those of its Faces, are
+there until then. This rests on three rules:
+
+- `enqueue` is the one way into the queue, and is called only once the marking has committed.
+- The purge queue alone deletes the original of an asset whose import has completed.
+- What else deletes a file of such an asset does so once the change has committed, and through
+  `PurgePipelineService.onceReleased`, as `PersonService.purgeLostFaceFiles` does for the images of a Face that is gone.
+
+A version of an asset's images that is replaced during a hold is not deleted at all, but left for the asset's purge
+(`AssetService.deleteImages`). A file of an External folder that is put back as it was makes its former Preview current
+again, and a delete that waited would then take it.
+
+A Library on an Object store is not held up, as no Backup has its files.
+
+What waits is kept in memory, an asset by its ID alone. The end of the hold reads those assets again, a chunk at a time
+as the queue takes them, and passes over one whose row is gone. If a read fails, the rest wait for the daily job or the
+next start. After a stop during the hold, the next start queues the assets, but the images of Faces that waited stay in
+the store with no row to them.
+
 All Libraries share the queue and take turns by the whole purge, so a large one holds up the next
 ([READINESS.md](READINESS.md)). A Library's assets in it show as one Background task, which counts those that have left
 the queue, purged or not (**A purge**, `docs/progress.md`).

@@ -252,7 +252,7 @@ class ExternalFolderService(val app: Altitude):
    */
   def add(spec: ExternalFolderSpec): ExternalFolder =
     // Not in the transaction, which would stay open while it waits for a directory that hangs
-    realPaths.askAhead(directoriesInUse(self = None))
+    realPaths.askAhead(directoriesInUse(self = None), app.service.backup.destination)
     txManager.withTransaction {
       app.DAO.watchFolder.lockPaths()
       val valid = validated(spec, self = None)
@@ -278,7 +278,7 @@ class ExternalFolderService(val app: Altitude):
    * path, but those of a Removal hold.
    */
   def update(id: String, spec: ExternalFolderSpec): ExternalFolder =
-    realPaths.askAhead(directoriesInUse(Some(id)))
+    realPaths.askAhead(directoriesInUse(Some(id)), app.service.backup.destination)
     txManager.withTransaction {
       app.DAO.watchFolder.lockPaths()
       val stored = dao.getById(id)
@@ -418,7 +418,7 @@ class ExternalFolderService(val app: Altitude):
    */
   def restore(id: String): ExternalRestore =
     // Not in the transaction, which would stay open while it waits for a directory that hangs
-    realPaths.askAhead(directoriesInUse(Some(id)))
+    realPaths.askAhead(directoriesInUse(Some(id)), app.service.backup.destination)
     val window = RecoveryWindow.of(app.settings.server)
     val by = RequestContext.getAccount.persistedId
     txManager.withTransaction {

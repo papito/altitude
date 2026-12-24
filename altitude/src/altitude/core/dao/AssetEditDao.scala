@@ -42,6 +42,9 @@ trait AssetEditDao extends BaseDao[AssetEdit]:
    */
   def setToRender(assetId: String, editedSize: Option[(Int, Int)]): Int
 
+  /** Marks every Edit of the Library to be rendered again; how many rows changed */
+  def setAllToRender(): Int
+
   /** The assets whose Edit's edit version is not rendered */
   def pendingRenders(): List[String]
 

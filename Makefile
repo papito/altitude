@@ -16,10 +16,6 @@ clean:
 clear-db:
 	ALTITUDE_ENV=dev ./mill altitude.runMain altitude.tools.clearDb
 
-# Restores a backed-up dev DB after reproducing a bug, to avoid re-importing
-restore-db:
-	cp data/db/altitude.db.bak data/db/altitude.db
-
 # The native jars, one per platform, all built on this machine: each altitude.platformJar run takes its natives from
 # ALTITUDE_PLATFORM, and each jar is copied out of the task's folder, which the next run replaces, into out/dist-jars/.
 DIST_PLATFORMS = linux-x86_64 linux-arm64 macosx-arm64 windows-x86_64

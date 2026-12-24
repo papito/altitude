@@ -420,13 +420,28 @@ class ObjectStoreService(
       catch case _: IOException | _: SdkException => answer.abort()
 
   /**
-   * Throws an `ObjectStoreException` unless the bucket has the Library's marker, and so is the one with its files. Like
-   * [[prepare]] and [[discard]], it asks whatever state the Library is in.
+   * Throws an `ObjectStoreException` unless the bucket has the Library's marker, and so is the one with its files, and the marker
+   * names this server. Like [[prepare]], [[discard]] and [[takeOver]], it asks whatever state the Library is in.
    */
   def requireMarker(libraryId: String): Unit =
     val name = markerOf(libraryId)
-    if !hasId(name, libraryId) then
+    val content = markIn(name)
+    if !content.get(FieldConst.ID).contains(libraryId) then
       throw ObjectStoreException(Reason.MarkerMissing, s"$name in $described is missing, or does not name the Library")
+    val server = content.get(FieldConst.SystemMetadata.SERVER_ID)
+    if !server.contains(app.service.system.serverId) then
+      throw ObjectStoreException(Reason.OtherServer, s"$name in $described names ${server.fold("no server")("server " + _)}")
+
+  /** Has the Library's marker name this server in place of another. Only a marker of the Library is written over. */
+  def takeOver(libraryId: String): Unit =
+    outsideTransaction {
+      try requireMarker(libraryId)
+      catch
+        case failure: ObjectStoreException if failure.reason == Reason.OtherServer =>
+          // The other server may have replaced the edited images that this server's rows name
+          app.service.assetEdit.renderAllAgain(libraryId)
+          mark(markerOf(libraryId), libraryId)
+    }
 
   /**
    * For a Library that is being created: does with a test file all that the app asks of an Object store, and then leaves the
@@ -437,14 +452,15 @@ class ObjectStoreService(
     outsideTransaction {
       val test = s"$libraryId/test.json"
       deletingOnFailure(test) {
-        storeId(test, libraryId)
-        if !hasId(test, libraryId) then throw unfit(s"$test does not read as it was stored in $described")
+        mark(test, libraryId)
+        if !markIn(test).get(FieldConst.ID).contains(libraryId) then
+          throw unfit(s"$test does not read as it was stored in $described")
         val listed = request("list", test)(_.listObjectsV2(_.bucket(store.bucket).prefix(test): Unit)).contents.asScala
         if !listed.exists(_.key == test) then throw unfit(s"$test is not among the files that $described lists")
         deleteUngated(test)
       }
       val marker = markerOf(libraryId)
-      deletingOnFailure(marker)(storeId(marker, libraryId))
+      deletingOnFailure(marker)(mark(marker, libraryId))
     }
 
   /** Takes back the marker that [[prepare]] left */
@@ -466,12 +482,17 @@ class ObjectStoreService(
 
   private def markerOf(libraryId: String): String = s"$libraryId/library.json"
 
-  /** Under the time limits of a request that uploads nothing, as somebody waits */
-  private def storeId(name: String, libraryId: String): Unit =
-    val body = RequestBody.fromString(ujson.write(ujson.Obj(FieldConst.ID -> libraryId)))
+  /**
+   * Stores a file that names the Library and this server. Under the time limits of a request that uploads nothing, as somebody
+   * waits.
+   */
+  private def mark(name: String, libraryId: String): Unit =
+    val content = ujson.Obj(FieldConst.ID -> libraryId, FieldConst.SystemMetadata.SERVER_ID -> app.service.system.serverId)
+    val body = RequestBody.fromString(ujson.write(content))
     request("store", name)(_.putObject(putOf(name, body).contentType("application/json").build(), body)): Unit
 
-  private def hasId(name: String, libraryId: String): Boolean =
+  /** What a file that [[mark]] stored says; empty where it is missing or is none */
+  private def markIn(name: String): Map[String, String] =
     val content =
       try
         request("read", name) {
@@ -482,7 +503,7 @@ class ObjectStoreService(
           )
         }
       catch case _: NotFoundException => Array.emptyByteArray
-    Try(ujson.read(content)(FieldConst.ID).str).toOption.contains(libraryId)
+    Try(ujson.read(content).obj.toMap).getOrElse(Map.empty).collect { case (key, ujson.Str(value)) => key -> value }
 
   /** A request of a Library that has to be Reachable: the one that `name`, which begins with its ID, is a file of */
   private def call[A](what: String, name: String)(ask: S3Client => A): A =

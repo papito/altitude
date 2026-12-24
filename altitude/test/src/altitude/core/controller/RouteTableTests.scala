@@ -368,6 +368,7 @@ import altitude.core.util.Sha256
     none(GET, "/pipeline/r/:repoId").needs(Permission.Import),
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/library/r/:repoId").forAdmins,
+    none(GET, "/settings/backup/r/:repoId").forAdmins,
     none(GET, "/settings/preferences/r/:repoId"),
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
@@ -957,9 +958,15 @@ import altitude.core.util.Sha256
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),
     none(POST, "/htmx/settings/r/:repoId").forAdmins,
     none(POST, "/htmx/settings/r/:repoId/library").forAdmins,
+    none(POST, "/htmx/backup/r/:repoId").forAdmins,
+    none(POST, "/htmx/backup/r/:repoId/start").forAdmins,
+    none(GET, "/htmx/backup/r/:repoId/status").forAdmins,
+    none(GET, "/htmx/backup/r/:repoId/list").forAdmins,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
     none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
+    none(GET, "/htmx/library/r/:repoId/dialogs/take-over-files").forAdmins,
+    none(POST, "/htmx/library/r/:repoId/take-over-files").forAdmins,
     // Users, and an account's own password
     none(GET, "/users/r/:repoId").forAccountCreators,
     none(GET, "/htmx/users/r/:repoId/accounts").forAccountCreators,

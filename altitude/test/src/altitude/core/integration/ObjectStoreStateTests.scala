@@ -41,6 +41,10 @@ import altitude.core.service.filestore.StorageState
   private def putInBucket(name: String, content: String): Unit =
     inBucket(_.putObject(_.bucket(objectStore.bucket).key(name): Unit, RequestBody.fromString(content))): Unit
 
+  /** A marker of the Library that names the server with this ID, or no server */
+  private def markerNaming(library: Repository, serverId: Option[String]): String =
+    ujson.write(ujson.Obj.from(("id" -> ujson.Str(library.persistedId)) :: serverId.map("server_id" -> ujson.Str(_)).toList))
+
   /** The reasons that each kind of use of the Library's files fails with, where `id` has a Preview in the bucket */
   private def refusals(library: Repository, id: String): Set[Reason] = in(library) {
     val asset = testContext.makeAsset(repository = Some(library)).copy(id = Some(BaseDao.genId))
@@ -94,10 +98,53 @@ import altitude.core.service.filestore.StorageState
       objectsOf(library) shouldBe List(preview)
       List(marked, onDisk).foreach(works)
 
-      putInBucket(markerOf(library), s"""{"id": "${library.persistedId}"}""")
+      putInBucket(markerOf(library), markerNaming(library, Some(testApp.service.system.serverId)))
       fileStores.comeBack(library)
       in(library)(testApp.service.fileStore.getImage(id, PREVIEW)).data shouldBe "a photo".getBytes
     }
+  }
+
+  test("The files of a Library that another server uses are left alone until this server takes them over") {
+
+    /**
+     * Setup:
+     *
+     * Two Libraries on the Object store with a Preview each. The marker of one names another server, and that of the other none.
+     *
+     * Assertions:
+     *
+     * Every read, write and delete fails with the reason, and the bucket keeps what it had. Once this server takes a Library
+     * over, the Library is Reachable at once, and stores and reads files.
+     *
+     * Edge cases:
+     *
+     * A Library whose marker is missing or names another Library cannot be taken over, and its bucket gets no marker. A Library
+     * on This server has nothing to take over.
+     */
+    val own = testContext.repository
+    for (serverId <- List(Some(BaseDao.genId), None)) withClue(s"$serverId: ") {
+      val library = another(isMarked = false)
+      putInBucket(markerOf(library), markerNaming(library, serverId))
+      val id = BaseDao.genId
+      val preview = in(library)(testContext.storedName(PREVIEW.kind, id, PREVIEW.suffix))
+      putInBucket(preview, "a photo")
+
+      refusals(library, id) shouldBe Set(Reason.OtherServer)
+      objectsOf(library) shouldBe List(preview)
+
+      fileStores.takeOver(library)
+      fileStores.stateOf(library) shouldBe StorageState.Reachable
+      in(library)(testApp.service.fileStore.getImage(id, PREVIEW)).data shouldBe "a photo".getBytes
+      works(library)
+    }
+
+    for (marker <- List(None, Some(markerNaming(own, None)))) withClue(s"$marker: ") {
+      val library = another(isMarked = false)
+      marker.foreach(putInBucket(markerOf(library), _))
+      intercept[ObjectStoreException](fileStores.takeOver(library)).reason shouldBe Reason.MarkerMissing
+      allOf(library.persistedId) should have size marker.size
+    }
+    fileStores.takeOver(testContext.persistRepository())
   }
 
   test("An Object store that is out fails in time, holds up no other Library, and is used again once it is back") {

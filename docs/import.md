@@ -360,7 +360,8 @@ the unedited Preview of an External asset by content key. The asset's row says w
 2. **Commit the row.** Where that fails, the old version is still current. `AssetService.discardImages` deletes the new
    one, unless it is current after all: a commit may have gone through though its answer was lost.
 3. **Delete the old version by its name after the commit.** Never delete all but the current: another version may have
-   been written for a commit still to come.
+   been written for a commit still to come. A version that is replaced during a backup stays (**The hold**,
+   `docs/library-operations.md`).
 
 - **A deleted name must not become current again under the delete.** No two renders take the same revision
   (`AssetEditDao.takeRev`), a failed one's included. A content key can come back, as where a file is put back as it was,

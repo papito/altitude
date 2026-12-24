@@ -31,7 +31,9 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
   that an earlier photo of the same upload started.
 - **Store new Faces inside `FaceRecognitionService.withImages`**, which writes their images before the transaction, and
   have whoever gives up after a failure call `discardDetected` (**Storage**). Delete the files of a deleted Face after
-  the commit (`txManager.afterCommit` and `discardFaceFiles`). So a stored Face always has its files.
+  the commit (`txManager.afterCommit`): through `purgeLostFaceFiles` if its asset stays, so that they wait while the
+  purge queue is held (**The hold**, `docs/library-operations.md`), else through `purgeFaceFiles`. So a stored Face
+  always has its files.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).
@@ -125,7 +127,7 @@ The search (`FaceDao`) is hand-written for each engine, and each has a trap:
 |---|---|---|
 | Reads | `face_03`, a partial HNSW index of the enrolled Faces at half precision | `vector_full_scan`, over every Library's Faces, filtered afterwards |
 | Finds | nearly the nearest, so it takes more than it needs and sorts them by their exact distance | exactly the nearest |
-| Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it |
+| Trap | The inner `ORDER BY` and filter must spell the index's cast and predicate, or the index is not used. The distance threshold stays outside: inside, a face that nobody is near has the scan go on for rows that are not there | sqlite-vector's faster, quantized scan misses the rows added since the table was last quantized, such as the Face stored a moment ago. Do not switch to it. The scan has to be the outer side of the join, which `CROSS JOIN` sees to (**SQLite** in [search.md](search.md)) |
 
 Run either under `withFaceVector`, or `withFaceVectorReadOnly` when nothing is stored. The merge suggestions, which read
 more Faces than the few of a match, run under `withVectorSearch` (**Vector search wrappers**, `docs/database.md`).

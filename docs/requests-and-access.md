@@ -231,7 +231,7 @@ that transaction (**Libraries**).
 | `@requirePermission(Purge)` | Its holder | Purge, and emptying the Trash |
 | `@requireAccountCreator()` | An Admin, or Create Users or Create Guests in any Library, not only the path's | The Users page, its cards, adding an account |
 | `@requireLibraryCreator()` | An Admin, or the Create Libraries flag | The New library dialog |
-| `@requireAdmin()` | An Admin | Settings; why a Library's files cannot be reached; Watch folders but their cards; External folders; every other write of another's account |
+| `@requireAdmin()` | An Admin | Settings; the Backup page; why a Library's files cannot be reached, and taking them over from another server; Watch folders but their cards; External folders; every other write of another's account |
 
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.

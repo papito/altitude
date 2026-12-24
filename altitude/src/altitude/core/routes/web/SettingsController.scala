@@ -10,11 +10,12 @@ import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLogin
+import altitude.core.routes.web.partial.BackupController
 import altitude.core.routes.web.partial.SettingsFormController
 
 /**
  * The settings pages: Defaults, the Settings of the whole server; Library overrides, the current Library's own values of some of
- * them; and User Preferences, every account's own
+ * them; Backup; and User Preferences, every account's own
  */
 class SettingsController extends BaseController:
 
@@ -31,6 +32,13 @@ class SettingsController extends BaseController:
   @cask.get(Urls.Page.libraryOverrides.path)
   def libraryOverrides(repoId: String): Response[String] =
     settingsPage("Library overrides", Const.NavEntry.LIBRARY_OVERRIDES, SettingsFormController.overridesForm())
+
+  @requireLogin()
+  @requireAdmin()
+  @rememberRepository()
+  @cask.get(Urls.Page.backup.path)
+  def backup(repoId: String): Response[String] =
+    htmlResponse(html.backup(App.altitude.service.stats.getStats, BackupController.status(), BackupController.form))
 
   @requireLogin()
   @rememberRepository()

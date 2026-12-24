@@ -2,7 +2,6 @@ package altitude.core.integration
 
 import altitude.test.InterceptedHttp
 import altitude.test.LoggedLine
-import altitude.test.SwitchableFileStores
 import ch.qos.logback.classic.Level
 import java.net.ConnectException
 import java.nio.file.Files
@@ -124,6 +123,37 @@ import altitude.core.service.filestore.StorageState
 
       renders.render(assetId) shouldBe Outcome.UpToDate
       edits.status(assetId).rev shouldBe 2
+    }
+  }
+
+  test("Edited images that are replaced during a backup stay until the asset is purged") {
+
+    /**
+     * Setup:
+     *
+     * An imported image saved once and rendered. While the purge queue is held, as during a backup, it is saved again and
+     * rendered. After the hold the asset is purged.
+     *
+     * Assertions:
+     *
+     * The images of revision 1 stay beside those of revision 2, as the backup's copy of the database may name them. The purge
+     * deletes them all.
+     */
+    withDebounce {
+      val assetId = testContext.persistAsset().persistedId
+      edits.save(assetId, 0, brighter, testContext.user)
+      renders.render(assetId) shouldBe Outcome.Rendered(1, 1)
+
+      testApp.service.purgePipeline.holding {
+        edits.save(assetId, 1, warmer, testContext.user)
+        renders.render(assetId) shouldBe Outcome.Rendered(2, 2)
+      }
+      editedImages(assetId) shouldBe bothOf(1) ++ bothOf(2)
+
+      testApp.service.library.recycleAssets(Set(assetId))
+      testApp.service.library.purgeSelectedAssets(Set(assetId)) shouldBe 1
+      eventually(testContext.storedAsset(assetId) shouldBe None)
+      testContext.storedImages(assetId) shouldBe empty
     }
   }
 
@@ -655,7 +685,7 @@ import altitude.core.service.filestore.StorageState
     override def apply(request: SdkHttpRequest): Option[HttpExecuteResponse] = {
       if (!request.encodedPath.contains(libraryId)) throw new ConnectException("Nothing listens")
       refusal(request)
-        .orElse(SwitchableFileStores.markerFor(request))
+        .orElse(fileStores.markerFor(request))
         .orElse(Some(request.method match {
           case SdkHttpMethod.PUT => InterceptedHttp.response(200, Array.emptyByteArray)
           case SdkHttpMethod.DELETE => InterceptedHttp.response(204, Array.emptyByteArray)
@@ -775,7 +805,7 @@ import altitude.core.service.filestore.StorageState
     switchContextRepo(library)
     val answered = CountDownLatch(1)
     store.refusal = request => {
-      if (SwitchableFileStores.markerFor(request).isDefined) answered.await()
+      if (fileStores.markerFor(request).isDefined) answered.await()
       None
     }
 

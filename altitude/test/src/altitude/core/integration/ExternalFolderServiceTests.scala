@@ -350,19 +350,19 @@ import altitude.core.util.Util
     switchContextRepo(firstLibrary)
   }
 
-  test("An External folder cannot overlap any Library's Watch folder or the Data directory") {
+  test("An External folder cannot overlap any Library's Watch folder, the Data directory or the Backups' destination") {
 
     /**
      * Setup:
      *
      * A Watch folder "Phone sync" on a directory that has a subdirectory, in the first Library, an External folder of it on
-     * another directory, and a second Library.
+     * another directory, and a second Library. The Backups go to a third directory.
      *
      * Assertions:
      *
      * In either Library, an External folder on the watched directory, its subdirectory or its parent is refused on the path's
-     * field, naming "Phone sync" (and, from the second Library, the first). The data directory, a directory inside it and its
-     * parent are refused as overlapping it. Nothing is added.
+     * field, naming "Phone sync" (and, from the second Library, the first). The data directory and the Backups' destination, a
+     * directory inside either and the parent of either are refused as overlapping the app's own directories. Nothing is added.
      *
      * Edge cases:
      *
@@ -378,6 +378,9 @@ import altitude.core.util.Util
     watch(watched)
     val dir = directory()
     val archive = external(dir)
+    val backups = Files.createDirectory(directory("volume").resolve("backups"))
+    val inBackups = Files.createDirectory(backups.resolve("files"))
+    backUpTo(backups)
 
     def refusedEverywhere(library: String): Unit =
       List(
@@ -387,7 +390,10 @@ import altitude.core.util.Util
         parent -> E.WATCH_PATH_CONTAINS.format("Phone sync", watched, library),
         data -> E.SERVER_PATH_OVERLAPS_DATA,
         Files.createDirectories(data.resolve("staging")) -> E.SERVER_PATH_OVERLAPS_DATA,
-        data.getParent -> E.SERVER_PATH_OVERLAPS_DATA
+        data.getParent -> E.SERVER_PATH_OVERLAPS_DATA,
+        backups -> E.SERVER_PATH_OVERLAPS_DATA,
+        inBackups -> E.SERVER_PATH_OVERLAPS_DATA,
+        backups.getParent -> E.SERVER_PATH_OVERLAPS_DATA
       ).foreach {
         (path, expected) => withClue(s"[$path]: ")(refusal(external(path, name = "Another")) shouldBe Map(F.PATH -> expected))
       }
@@ -483,19 +489,20 @@ import altitude.core.util.Util
     edit(archive, "Archive", secondPathOf(shown)).path shouldBe secondPathOf(shown).toString
   }
 
-  test("An unresponsive Watch folder directory does not block adding or editing an External folder") {
+  test("An unresponsive Watch folder or Backup destination does not block adding, editing or restoring an External folder") {
 
     /**
      * Setup:
      *
-     * The Watch folder "Phone sync", on a directory that never answers with its real path, and an External folder "Archive". The
-     * test's services wait for a directory only a moment, or long enough to check what is written.
+     * The Watch folder "Phone sync", on a directory that never answers with its real path, and an External folder "Archive". Then
+     * the directory that the Backups go to is the one that does not answer. The test's services wait for a directory only a
+     * moment, or long enough to check what is written.
      *
      * Assertions:
      *
-     * An add of another External folder and an edit of the first commit. Each asks the directory before its transaction: while it
-     * waits, the paths' turn, and on SQLite the one write connection, is free, so another transaction takes them and finds
-     * nothing written yet.
+     * An add of another External folder, and an edit and a Restore of the first, commit. Each asks the directory before its
+     * transaction: while it waits, the paths' turn, and on SQLite the one write connection, is free, so another transaction takes
+     * them and finds nothing written yet.
      *
      * Edge cases:
      *
@@ -506,27 +513,38 @@ import altitude.core.util.Util
     watch(hung)
     val dir = directory()
     val archive = external(dir)
+    val destination = directory("backups")
+    backUpTo(destination)
     val release = new CountDownLatch(1)
     val written = new ConcurrentLinkedQueue[List[String]]()
+
+    def names: List[String] = testApp.txManager.asReadOnly(testApp.DAO.externalFolder.everywhere().map(_.name).sorted)
 
     def over(hanging: RealPaths): ExternalFolderService =
       new ExternalFolderService(testApp) { override protected def realPaths: RealPaths = hanging }
     def waitingBriefly: ExternalFolderService = over(hangingAt(hung, release, 100.millis)(()))
 
     /** The External folders over a file system that notes which of them are written as the directory is asked, while they wait */
-    def noting: ExternalFolderService = over(hangingAt(hung, release, 2.seconds) {
+    def notingAt(hanging: Path): ExternalFolderService = over(hangingAt(hanging, release, 2.seconds) {
       testApp.txManager.withTransaction {
         testApp.DAO.watchFolder.lockPaths()
-        written.add(testApp.DAO.externalFolder.everywhere().map(_.name).sorted): Unit
+        written.add(names): Unit
       }
     })
 
     try {
-      noting.add(ExternalFolderSpec("Scans", directory().toString))
-      written.asScala.toList shouldBe List(List("Archive"))
-      noting.update(archive.persistedId, ExternalFolderSpec("Old photos", dir.toString))
-      written.asScala.toList shouldBe List(List("Archive"), List("Archive", "Scans"))
-      listed.map(_._1).toSet shouldBe Set("Old photos", "Scans")
+      for ((hanging, n) <- List(hung, destination).zipWithIndex) withClue(s"[$hanging]: ") {
+        written.clear()
+        val before = names
+        notingAt(hanging).add(ExternalFolderSpec(s"Scans $n", directory().toString))
+        val added = names
+        notingAt(hanging).update(archive.persistedId, ExternalFolderSpec(s"Old photos $n", dir.toString))
+        externalFolders.remove(archive.persistedId)
+        val removed = names
+        notingAt(hanging).restore(archive.persistedId)
+        written.asScala.toList shouldBe List(before, added, removed)
+      }
+      listed.map(_._1).toSet shouldBe Set("Old photos 1", "Scans 0", "Scans 1")
 
       refusal(waitingBriefly.add(ExternalFolderSpec("Inside", inside.toString))) shouldBe
         Map(F.PATH -> E.WATCH_PATH_INSIDE.format("Phone sync", hung, ""))

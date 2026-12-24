@@ -8,7 +8,6 @@ import altitude.test.Markup.hiddenFieldsOf
 import altitude.test.Markup.plain
 import altitude.test.Markup.radiosIn
 import altitude.test.Markup.valuesOf
-import altitude.test.SwitchableFileStores
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.HttpCookie
@@ -463,7 +462,7 @@ import altitude.core.util.ExportLayout
         refused(fileOf(host, triaged.persistedId), 404)
 
         serverFileStores.answering {
-          request => SwitchableFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(503, "SlowDown")))
+          request => serverFileStores.markerFor(request).orElse(Some(InterceptedHttp.refusal(503, "SlowDown")))
         } {
           serverFileStores.comeBack(library)
           checkOf(host, scope).statusCode shouldBe 200

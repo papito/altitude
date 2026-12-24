@@ -211,7 +211,7 @@ class FaceRecognitionService(val app: Altitude):
     txManager.withFaceVector {
       val owners = ownersOf(asset, detected, replaced = Some(asset.persistedId))
       val former = app.service.person.deleteAssetFaces(asset.persistedId)
-      txManager.afterCommit(app.service.person.discardFaceFiles(former))
+      txManager.afterCommit(app.service.person.purgeLostFaceFiles(former))
       store(asset, detected, owners)
       app.service.person.deleteUnnamedPeopleWithoutFaces(former.map(_.personId.get).toSet): Unit
       logger.debug(s"Replaced ${former.size} faces of $asset by ${detected.size} detected ones")

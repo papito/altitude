@@ -1,6 +1,5 @@
 package altitude.core.controller
 
-import altitude.test.SwitchableFileStores
 import java.net.HttpCookie
 import java.util.UUID
 import org.scalatest.DoNotDiscover
@@ -174,7 +173,7 @@ import altitude.core.models.TaskState
         files(first) shouldBe "unreachable"
         (first should not).include("Object store")
 
-        serverFileStores.answering(SwitchableFileStores.markerFor) {
+        serverFileStores.answering(serverFileStores.markerFor) {
           serverFileStores.checkAgain()
           // The push of the change to Unreachable may still have been due as the socket opened
           Iterator.continually(files(socket.next())).find(_ != "unreachable") shouldBe Some("reachable")

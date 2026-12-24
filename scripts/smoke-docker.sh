@@ -3,24 +3,28 @@
 # Smoke-tests the Docker image (make smoke-docker, after make docker): starts it as the caller's user on a read-only
 # root filesystem, with no capability and no new privileges, as compose.yaml does, runs Setup, imports photos with
 # faces and a video, has a photo come to an External folder's directory, restarts it, stops it in the middle of a second
-# import, starts it a third time, and checks what the image promises: a stop drains what was accepted, nothing is unpacked at
-# runtime, the native libraries are the image's own architecture's, and the application's files are root's.
+# import, and starts it a third time. Then it makes a Backup in each format in a mounted folder, restores each into an empty
+# volume with --restore, as `docker compose run` does, and starts a server on one of them. It checks what the image promises: a
+# stop drains what was accepted, neither a start nor a Server restore unpacks anything, the native libraries are the image's
+# own architecture's, the application's files are root's, and a restored server has the same photos and people. It does not
+# stop a server in the middle of a backup: with so few photos, the backup is over before a stop could reach it.
 #
 # On the host it needs docker (Engine 25 or later), curl, ffmpeg and bash with the usual tools (sed, grep, find, mktemp).
-# The container is one of its own, with volumes of its own and a port Docker picks on 127.0.0.1; all of it is removed
-# when the script ends, whether it passes or fails. It exits 0 when every check passes and 1 at the first that fails,
-# naming it.
+# The containers are its own, with volumes of their own, ports Docker picks on 127.0.0.1 and a folder in TMPDIR for the
+# Backups, which Docker must be able to mount; all of it is removed when the script ends, whether it passes or fails. It
+# exits 0 when every check passes and 1 at the first that fails, naming it.
 #
 #   IMAGE          the image to test (altitude:local)
 #   MODELS_DIR     the folder mounted as /models: the per-user models cache unless set ($XDG_CACHE_HOME/altitude/models,
 #                  else ~/.cache/altitude/models). An empty one is filled by the start's download, about 1.6 GB.
 #   START_TIMEOUT  the seconds a start may take, the model download included (1200)
-#   KEEP           set to 1 to leave the container and its volumes in place after the run, for a look at a failure
+#   KEEP           set to 1 to leave the containers, their volumes and the scratch folder in place after the run, for a look
+#                  at a failure
 #
 # The checks read the server's log for lines of ServerShutdown, QueuedPipeline, Altitude, ImportService,
-# ExternalWatchers and SceneEmbedder by their text: a reworded line fails its check here. That holds for a line that
-# must not be there too: its check first finds the text in the sources, since a text no source logs any more is absent
-# from every log. What it shares with smoke-jar.sh, the calls through the API and those checks among them, is in
+# ExternalWatchers, SceneEmbedder and ServerRestore by their text: a reworded line fails its check here. That holds for a
+# line that must not be there too: its check first finds the text in the sources, since a text no source logs any more is
+# absent from every log. What it shares with smoke-jar.sh, the calls through the API and those checks among them, is in
 # smoke-common.sh.
 
 set -euo pipefail
@@ -35,18 +39,21 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/smoke-common.sh
 . "$repo_root/scripts/smoke-common.sh"
 
-name="altitude-smoke-$$-$(date +%s)"
-data_volume="$name-data"
-tmp_volume="$name-tmp"
+run="altitude-smoke-$$-$(date +%s)"
+# The container, and the volume of its Data directory, that the functions below act on
+name="$run"
+data_volume="$run-data"
+# All that cleanup removes, each added before it is made
+containers=("$name")
+volumes=("$data_volume")
 work=""
 container_made=0
 passed=0
-# The Admin's password in the scratch instance
-password="smoke-test-password"
 # Set by the functions below
 url=""
 token=""
 stop_took=0
+restore_status=0
 
 # The server's log so far, stdout and stderr together
 server_log() { docker logs "$name" 2>&1; }
@@ -54,14 +61,16 @@ server_log() { docker logs "$name" 2>&1; }
 cleanup() {
     status=$?
     trap - EXIT INT TERM
+    # Bash can end with 0 on a syntax error that it finds midway
+    [ "$passed" = 1 ] || [ "$status" != 0 ] || status=1
     if [ "$passed" != 1 ] && [ "$container_made" = 1 ]; then server_log | print_log_tail || true; fi
     if [ "${KEEP:-0}" = 1 ]; then
-        say "KEEP=1: left container $name and volumes $data_volume and $tmp_volume"
+        say "KEEP=1: left the containers ${containers[*]}, the volumes ${volumes[*]} and $work"
     else
-        docker rm -f -v "$name" >/dev/null 2>&1 || true
-        docker volume rm "$data_volume" "$tmp_volume" >/dev/null 2>&1 || true
+        docker rm -f -v "${containers[@]}" >/dev/null 2>&1 || true
+        docker volume rm "${volumes[@]}" >/dev/null 2>&1 || true
+        if [ -n "$work" ]; then rm -rf "$work"; fi
     fi
-    if [ -n "$work" ]; then rm -rf "$work"; fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -116,6 +125,47 @@ stop_server() {
             awk '!seen[$0]++' | head -n 4 | cut -c1-200 || true)"
         fail "$what" "the container's exit code is $exit_code, not 143, after $stop_took seconds" ${crash:+"the JVM crashed:" "$crash"}
     fi
+}
+
+# Makes $data_volume, empty. A new volume takes /data's owner in the image, UID 1000: another caller is given
+# it, as compose's `user:` needs of a folder.
+make_data_volume() {
+    docker volume create "$data_volume" >/dev/null
+    [ "$user" = 1000:1000 ] ||
+        docker run --rm --user 0:0 --entrypoint chown -v "$data_volume:/data" "$IMAGE" -R "$user" /data
+}
+
+# run_server <what>: runs the server in a new container and waits for it; sets $url
+run_server() {
+    # DEBUG, for the line each Import file's outcome is logged in
+    docker run --detach --name "$name" "${as_compose[@]}" --volume "$data_volume:/data" --volume "$MODELS_DIR:/models" \
+        --publish 127.0.0.1::8080 --env ALTITUDE_LOG_LEVEL=DEBUG --stop-timeout "$STOP_GRACE" "$IMAGE" >/dev/null
+    wait_until_healthy "$1"
+    url="$(base_url)"
+}
+
+# restore <Backup>: runs a Server restore as `docker compose run --rm altitude --restore <Backup>` does, but keeps
+# the container, for its log and the checks. Sets $restore_status, its exit status. The models folder is empty, so a download
+# would show in it.
+restore() {
+    name="$run-restore-${#containers[@]}"
+    containers+=("$name")
+    restore_status=0
+    docker run --name "$name" "${as_compose[@]}" --volume "$data_volume:/data" --volume "$work/no-models:/models" \
+        "$IMAGE" --restore "$1" >/dev/null 2>&1 || restore_status=$?
+}
+
+# Nothing of the container's own filesystem changed, and nothing was unpacked into its volumes
+require_nothing_unpacked() {
+    local changed unpacked
+    # Docker itself makes the mount point of the Backups' folder
+    changed="$(docker diff "$name")"
+    [ -z "$changed" ] || [ "$changed" = 'A /backups' ] || fail "the read-only root filesystem" "the container's filesystem changed:" "$changed"
+    # javacpp's cache would be a .javacpp folder in the home folder, which is of the root filesystem, or, with no home, in the
+    # temp folder; a library unpacked by it, by ONNX Runtime or by sqlite-jdbc would be a .so file in the temp folder
+    unpacked="$(docker run --rm --user "$user" --volumes-from "$name" --entrypoint find "$IMAGE" /tmp /data -xdev \
+        \( -name '*javacpp*' -o -name '*.so' -o -name '*.so.*' \))" || fail "nothing unpacked at runtime" "/tmp and /data could not be searched"
+    [ -z "$unpacked" ] || fail "nothing unpacked at runtime" "found:" "$unpacked"
 }
 
 # Starts the stopped server again and waits for it: sets $url, since Docker picks the published port anew
@@ -176,23 +226,15 @@ say "   /app is root's, and $user can write nothing in it"
 # ---------------------------------------------------------------------------------------------------------------------
 say "2. the first start, on a read-only root filesystem"
 
-docker volume create "$data_volume" >/dev/null
-docker volume create "$tmp_volume" >/dev/null
+# As compose.yaml runs a server or a Server restore: a read-only root filesystem, no capability, no new privileges and an
+# anonymous volume for /tmp. The Backups go to a mounted folder of the host, made here so that it is the caller's.
+mkdir "$work/backups" "$work/no-models"
+as_compose=(--user "$user" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --volume /tmp --volume "$work/backups:/backups")
+
+make_data_volume
 container_made=1
-if [ "$user" != "1000:1000" ]; then
-    # A new volume takes /data's owner in the image, UID 1000: another caller is given it, as compose's `user:` needs of
-    # a folder
-    docker run --rm --user 0:0 --entrypoint chown -v "$data_volume:/data" "$IMAGE" -R "$user" /data
-fi
-
-# As compose.yaml runs it: a read-only root filesystem, no capability and no new privileges.
-# DEBUG, for the line each Import file's outcome is logged in
-docker run --detach --name "$name" --user "$user" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-    --volume "$data_volume:/data" --volume "$tmp_volume:/tmp" --volume "$MODELS_DIR:/models" \
-    --publish 127.0.0.1::8080 --env ALTITUDE_LOG_LEVEL=DEBUG --stop-timeout "$STOP_GRACE" "$IMAGE" >/dev/null
-
-wait_until_healthy "the first start"
-url="$(base_url)"
+run_server "the first start"
 status="$(request "$work/body" "$url/api/health")"
 if [ "$status" != 200 ] || ! grep -q '"status":"ok"' "$work/body"; then
     fail "the health check from the host" "$url/api/health answered $status: $(head -c 300 "$work/body")"
@@ -230,7 +272,9 @@ sign_in
 temp_state="$(docker exec "$name" sh -c '
     ls -A /tmp/altitude | grep leftover
     [ -f /tmp/beside-the-temp-folder ] || echo "/tmp/beside-the-temp-folder is gone"
-    ls /tmp/hsperfdata_*/1 >/dev/null 2>&1 || [ ! -d /tmp/hsperfdata_* ] || echo "the running JVM lost its hsperfdata file"
+    # The base image also has one, of root
+    own="$(find /tmp -maxdepth 1 -name "hsperfdata_*" -user "$(id -u)")"
+    [ -z "$own" ] || [ -f "$own/1" ] || echo "the running JVM lost its hsperfdata file"
     true' 2>&1)"
 [ -z "$temp_state" ] || fail "the start empties its temp folder, and that alone" "$temp_state"
 say "   the second start emptied /tmp/altitude and left the rest of /tmp alone"
@@ -298,7 +342,17 @@ fi
 say "   the second import shows $done_count of $second_count files done, none failed"
 
 # ---------------------------------------------------------------------------------------------------------------------
-say "8. the log of the three runs"
+say "8. a backup in each format, to a folder of the host"
+
+docker exec "$name" mkdir /tmp/watched || fail "a directory for a Watch folder" "/tmp/watched could not be made"
+prepare_for_backup /tmp/watched
+back_up /backups archive
+archive="$backup"
+back_up /backups incremental
+incremental="$backup"
+
+# ---------------------------------------------------------------------------------------------------------------------
+say "9. the log of the three runs"
 
 server_log >"$work/log"
 # A start closes each Import still in progress and fails its pending files, with this WARN
@@ -308,25 +362,55 @@ forbid_failure_lines "$work/log"
 say "   no interrupted Import, no crash report, no error, no telemetry"
 
 # ---------------------------------------------------------------------------------------------------------------------
-say "9. nothing was unpacked or written outside the volumes"
+say "10. nothing was unpacked or written outside the volumes"
 
 read_only="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$name")"
 [ "$read_only" = true ] || fail "the read-only root filesystem" "the container is not read-only"
 dropped="$(docker inspect --format '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' "$name")"
 [ "$dropped" = "[ALL] [no-new-privileges:true]" ] || fail "the container's privileges" "CapDrop and SecurityOpt are $dropped"
-changed="$(docker diff "$name")"
-[ -z "$changed" ] || fail "the read-only root filesystem" "the container's filesystem changed:" "$changed"
 if docker exec "$name" sh -c 'touch /app/written 2>/dev/null'; then
     fail "the read-only root filesystem" "a file could be written in /app"
 fi
-# javacpp's cache would be a .javacpp folder in the home folder or, with no home, in the temp folder; a library
-# unpacked by it, by ONNX Runtime or by sqlite-jdbc would be a .so file in the temp folder
-# shellcheck disable=SC2016  # the script is the container's shell's to expand
-unpacked="$(docker exec "$name" sh -c '
-    ls -d "${HOME:-}/.javacpp" 2>/dev/null
-    find /tmp /data -xdev \( -name "*javacpp*" -o -name "*.so" -o -name "*.so.*" \) 2>/dev/null | head -n 20')"
-[ -z "$unpacked" ] || fail "nothing unpacked at runtime" "found:" "$unpacked"
-say "   the root filesystem is unchanged, and no library or javacpp cache is in /tmp, /data or the home folder"
+require_nothing_unpacked
+say "   the root filesystem is unchanged, and no library or javacpp cache is in /tmp or /data"
+
+# ---------------------------------------------------------------------------------------------------------------------
+say "11. a Server restore of each Backup into an empty volume"
+
+# To free its memory for the restored server
+stop_server "the stop before the restore"
+
+for restored in "$archive" "$incremental"; do
+    data_volume="$run-data-${#volumes[@]}"
+    volumes+=("$data_volume")
+    make_data_volume
+    restore "$restored"
+    [ "$restore_status" = 0 ] || fail "the Server restore of $restored" "its exit status is $restore_status"
+    server_log >"$work/log"
+    # README-DOCKER.md and README-NATIVE.md tell a person to wait for this line, or for the one of a failure below
+    require_line "$work/log" 'The Server restore is complete' "the Server restore of $restored"
+    require_nothing_unpacked
+    [ -z "$(ls -A "$work/no-models")" ] || fail "a Server restore needs no models" "/models holds: $(ls -A "$work/no-models")"
+    say "   $restored: exit status 0, no model file downloaded, and nothing unpacked"
+done
+
+restore "$incremental"
+server_log >"$work/log"
+[ "$restore_status" = 1 ] || fail "a restore into a used volume is refused" "its exit status is $restore_status, not 1"
+require_line "$work/log" 'The Server restore failed: This server is not empty' "a restore into a used volume is refused"
+say "   a second restore into the same volume is refused, with exit status 1"
+
+# ---------------------------------------------------------------------------------------------------------------------
+say "12. the restored server"
+
+name="$run-restored"
+containers+=("$name")
+run_server "the restored server's start"
+require_restored
+server_log >"$work/log"
+forbid_failure_lines "$work/log"
+require_nothing_unpacked
+say "   no error in its log, and nothing unpacked"
 
 passed=1
 say "PASSED"

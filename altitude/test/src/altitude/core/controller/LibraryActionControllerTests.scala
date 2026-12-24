@@ -7,6 +7,7 @@ import altitude.test.Markup.offeredIn
 import altitude.test.StandInObjectStore
 import altitude.test.TestContext
 import altitude.test.TestObjectStore
+import java.net.HttpCookie
 import org.scalatest.Assertions.fail
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, empty, include, not, should, shouldBe }
@@ -23,6 +24,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Storage
 import altitude.core.service.RepositoryService
+import altitude.core.service.filestore.StorageState
 import altitude.core.util.Util
 
 /**
@@ -431,6 +433,80 @@ import altitude.core.util.Util
         val created = testApp.service.repository.getAll.find(_.name == "Studio Jones").get
         created.storage shouldBe Some(Storage.OnObjectStore(TestObjectStore.NAME))
         bucket.names shouldBe Set(s"${created.persistedId}/library.json")
+    }
+  }
+
+  test("An Admin has the server take over the files of a Library that another server uses") {
+
+    /**
+     * Setup:
+     *
+     * A Library on the server's Object store, which an Admin and a User with every Permission can see, each logged in.
+     *
+     * Mocks:
+     *
+     * The Object store, whose marker of the Library names another server until this one stores its own.
+     *
+     * Assertions:
+     *
+     * The Admin's page offers the dialog, which names the Library. Once it is confirmed the marker names this server, the Library
+     * is Reachable, and the browser is sent to it. The User's page offers nothing, and both routes refuse the User.
+     *
+     * Edge cases:
+     *
+     * While the Object store does not answer, the dialog comes back with why, and the marker still names the other server.
+     */
+    val library = testContext.persistRepository()
+    val repoId = library.persistedId
+    val (dialogPath, takeOverPath) =
+      (s"/htmx/library/r/$repoId/dialogs/take-over-files", s"/htmx/library/r/$repoId/take-over-files")
+    @volatile var isOurs = false
+    @volatile var isOut = false
+
+    withServer(App) {
+      host =>
+        val admin = cookiesOf(host, testContext.persistAdmin())
+        val user = sessionOf(host, library, AccountType.User, Permissions.all)
+        def get(path: String, cookies: Map[String, HttpCookie]) = requests.get(s"$host$path", cookies = cookies, check = false)
+        def takeOver(cookies: Map[String, HttpCookie]) =
+          requests.post(
+            s"$host$takeOverPath",
+            headers = Map("Accept-Encoding" -> "identity"),
+            cookies = cookies,
+            maxRedirects = 0,
+            check = false)
+
+        serverFileStores.answering {
+          request =>
+            val isMarker = request.encodedPath.endsWith("/library.json")
+            if (isOut || !isMarker) None
+            else if (request.method == SdkHttpMethod.PUT) {
+              isOurs = true
+              Some(InterceptedHttp.response(200, Array.emptyByteArray))
+            } else if (isOurs) serverFileStores.markerFor(request)
+            else Some(InterceptedHttp.response(200, s"""{"id": "$repoId", "server_id": "another"}""".getBytes))
+        } {
+          val onObjectStore = cutOff(library)
+          get(s"/r/$repoId", admin).text() should include(dialogPath)
+          (get(s"/r/$repoId", user).text() should not).include(dialogPath)
+          List(get(dialogPath, user), takeOver(user)).map(_.statusCode) shouldBe List(403, 403)
+
+          val dialog = get(dialogPath, admin).text()
+          dialog should include(library.name)
+          dialog should include(takeOverPath)
+
+          isOut = true
+          val refused = takeOver(admin)
+          refused.statusCode shouldBe 200
+          refused.headers.get("hx-retarget").map(_.head) shouldBe Some("this")
+          refused.text() should include(Reason.Unreachable.cause)
+          isOurs shouldBe false
+          isOut = false
+
+          takeOver(admin).headers.get("hx-redirect").map(_.head) shouldBe Some(s"/r/$repoId")
+          isOurs shouldBe true
+          serverFileStores.stateOf(onObjectStore) shouldBe StorageState.Reachable
+        }
     }
   }
 }

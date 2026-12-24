@@ -1,6 +1,7 @@
-/* The Settings form and User Preferences' list of shortcuts (pages/preferences.css) share their layout: groups one under
-   another, each a heading, then a row to a field, its label and its control on the group's two tracks */
-:is(#settingsForm, #shortcuts) {
+/* The Settings form, the Backup page (pages/backup.css) and User Preferences' list of shortcuts (pages/preferences.css)
+   share their layout: groups one under another, each a heading, then a row to a field, its label and its control on the
+   group's two tracks */
+:is(#settingsForm, #backup, #backupForm, #shortcuts) {
   display: grid;
   row-gap: var(--section-vertical-space);
 }
@@ -15,6 +16,8 @@
 /* A hairline above every group shown but the first, the gap between groups repeated under it. With Show only overridden
    on, the groups shown are those with an override or an error */
 #shortcuts > section + section,
+#backupForm > section,
+#backupForm + section,
 #settingsForm:not(:has(#onlyOverridden:checked)) section + section,
 #settingsForm section:has([data-setting-overridden], .error) ~ section {
   padding-top: var(--section-vertical-space);
@@ -133,18 +136,18 @@
   grid-column: 1 / -1;
 }
 
-#settingsForm .control {
+:is(#settingsForm, #backupForm) .control {
   grid-template-columns: minmax(0, var(--settings-wide-field-width)) max-content 1fr;
 }
 
 /* A number's field, sized apart from a text or URL field */
-#settingsForm .number .control {
+:is(#settingsForm, #backupForm) .number .control {
   grid-template-columns: minmax(0, var(--settings-field-width)) max-content 1fr;
 }
 
-/* A control focused by the keyboard scrolls clear of the Save bar, which is less than two of these steps tall */
-#settingsForm .control > :is(input, button) {
-  scroll-margin-bottom: calc(2 * var(--space-9));
+/* A control focused by the keyboard scrolls clear of the Save bar, which is less than three of these steps tall */
+:is(#settingsForm, #backupForm) .control :is(input, select, button) {
+  scroll-margin-bottom: calc(3 * var(--space-9));
 }
 
 /* A Flag's checkbox starts its row: stretched across the field's track, the box is drawn at its middle */
@@ -156,6 +159,7 @@
 
 /* The lines under a field; a default with no place to break (the Tile attribution's) wraps in a narrow window */
 #settingsForm .help,
+#backup .help,
 #settingsForm .note,
 #settingsForm .pending {
   max-width: var(--settings-help-max-width);
@@ -163,7 +167,7 @@
   overflow-wrap: anywhere;
 }
 
-#settingsForm .help {
+:is(#settingsForm, #backup) .help {
   font-size: var(--font-size-base);
 }
 
@@ -173,6 +177,7 @@
 }
 
 #settingsForm .help,
+#backup .help,
 #settingsForm .note {
   color: var(--theme-neutral-3);
 }
@@ -182,7 +187,7 @@
 }
 
 /* Save stays in view, centered at the bottom of the window; the grid's one column is its width */
-#settingsForm .actions {
+:is(#settingsForm, #backupForm) .actions {
   position: sticky;
   bottom: 0;
   display: grid;

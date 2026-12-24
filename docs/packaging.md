@@ -141,8 +141,8 @@ tagged version and drafts a GitHub release for manual publication.
 
 | After a change to | Run |
 |---|---|
-| `platformJar`, the launcher, `NativeLibraries`, the start | `./mill altitude.platformJar`, then `make smoke-jar` |
-| The `Dockerfile`, `distLib`, `distNative`, `TempFolder`, the shutdown | `make docker`, then `make smoke-docker` |
+| `platformJar`, the launcher, `NativeLibraries`, the start, `--restore` | `./mill altitude.platformJar`, then `make smoke-jar` |
+| The `Dockerfile`, `distLib`, `distNative`, `TempFolder`, the shutdown, `--restore` | `make docker`, then `make smoke-docker` |
 | ONNX Runtime's version | `make docker`, then `make smoke-docker`. The Docker smoke test is the only check for JVM crashes during shutdown mid-import (`OnnxEnvironment.retain`). |
 | A dependency with native libraries | `make dist-jars`, then both rows above |
 
@@ -150,8 +150,12 @@ Smoke tests use existing artifacts (`altitude:local` or the jar in `platformJar`
 the output folder holds the Windows jar, the last one built. Rebuild your platform's JAR or pass its path in `JAR`.
 The header of each script lists what it needs and checks, and `smoke-common.sh` holds what they share.
 
-- Smoke tests depend on exact output. They match log text, the markup of the import history, results and People list,
-  and the field order in the folder tree's JSON. Search `scripts/smoke-*.sh` before rewording logs for startup,
-  shutdown, imports or External folder watches, or changing that markup or field order.
+- Both make a Backup, restore it into an empty server with `--restore`, and compare the photos, Previews and people of the
+  restored server with the original's. The Docker one restores both formats. Neither covers a Server restore on
+  PostgreSQL, or a stop in the middle of a backup.
+- Smoke tests depend on exact output. They match log text, the markup of the import history, results, People list, Watch
+  folder cards and Backup page, and the field order in the folder tree's JSON. Search `scripts/smoke-*.sh` before
+  rewording logs for startup, shutdown, imports, External folder watches or a Server restore, or changing that markup or
+  field order.
 - Use `forbid_own_line` to check that a server log message is absent. It checks the source text first so renamed
   messages can't silently pass.

@@ -34,9 +34,9 @@ object PathRules:
     def directory: Path = Path.of(path)
 
   object InUse:
-    /** A stored directory as the context's Library is told of it */
+    /** A stored directory as the context's Library is told of it, or with none in the context the whole server */
     def of(placed: Placed, words: OverlapWords): InUse =
-      val isOfContext = placed.repositoryId == RequestContext.getRepository.persistedId
+      val isOfContext = RequestContext.repository.value.exists(_.persistedId == placed.repositoryId)
       InUse(placed.path, placed.name, Option.unless(isOfContext)(placed.repositoryName), words)
 
   /**
@@ -92,7 +92,7 @@ object PathRules:
       try Place.of(path)
       catch case _: IOException => Place(written(path))
 
-    if own.overlaps(here.real) then
+    if own.overlaps(here) then
       Some(PathProblem(Const.Msg.Err.SERVER_PATH_OVERLAPS_DATA, Const.ScannedDirectory.PATH_OVERLAPS_DATA))
     else
       val places = realPaths.of(inUse.map(_.directory))

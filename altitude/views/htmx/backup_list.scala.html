@@ -1,0 +1,60 @@
+@import altitude.core.models.BackupFormat
+@import altitude.core.routes.web.partial.BackupController.restoreCommands
+@import altitude.core.service.backup.Backup
+@import altitude.core.service.backup.DestinationCheck.Listing
+@import altitude.core.util.Util
+@import java.net.URLEncoder
+@import java.nio.charset.StandardCharsets.UTF_8
+
+@* The Backups of the saved directory, the latest first, or why they cannot be listed. Restore commands stay open when the
+   list is read again (`hx-preserve`), unless it is of another path, which the commands have. *@
+@(listed: Either[String, Listing])
+
+@formatOf(backup: Backup) = {@if(backup.format == BackupFormat.Archive) {Archive} else {Incremental}}
+
+@if(listed.exists(_.isOnDataDevice)) {
+<p class="notice warning">The backup destination shares a disk with the Data directory. Choose a separate disk.</p>
+}
+@listed match {
+case Left(error) => {
+<p class="notice error">@error</p>
+}
+case Right(Listing(Nil, _)) => {
+<p class="empty">No Backups found.</p>
+}
+case Right(Listing(backups, _)) => {
+<p class="help">Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount the directory at the command’s container path in Docker.</p>
+<ol>
+    @for(entry <- backups) {
+    <li>
+        @entry.manifest match {
+        case Some(manifest) => {
+        <span>@includes.html.local_time(manifest.createdAt, withTime = true)</span>
+        <span>@formatOf(entry.backup)</span>
+        <span>@Util.humanReadableByteCount(manifest.bytes)</span>
+        <span>@if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">@Util.counted(manifest.lackedOriginals, "missing original")</span>}</span>
+        <details id="restore-@{URLEncoder.encode(entry.backup.path.toString, UTF_8)}" hx-preserve>
+            <summary>Restore commands</summary>
+            <div class="commands">
+                @for((label, command) <- restoreCommands(entry.backup)) {
+                <div class="command">
+                    <span>@label</span>
+                    <code>@command</code>
+                    <button type="button" class="action-button small" data-app-copy-command aria-label="Copy the @label command">Copy</button>
+                </div>
+                }
+            </div>
+        </details>
+        }
+        case None => {
+        <span>@entry.backup.name</span>
+        <span>@formatOf(entry.backup)</span>
+        <span></span>
+        <span><span class="status-chip unavailable">Damaged or unreadable</span></span>
+        }
+        }
+    </li>
+    }
+</ol>
+}
+}

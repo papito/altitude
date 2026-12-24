@@ -120,6 +120,31 @@ import altitude.core.util.Query
     objects shouldBe empty
   }
 
+  test("A backup does not hold up the deletes of a Library on an Object store, whose files no Backup has") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a Face in a Library on an Object store. While the purge queue is held, as during a backup, the Face is
+     * removed, and the photo is then purged.
+     *
+     * Assertions:
+     *
+     * The images of the Face are gone as soon as it is removed, and all files of the photo while the queue is still held.
+     */
+    val asset = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("people/bullock.jpg"))
+    val List(face) = testApp.service.person.getAllAssetFaces(asset.persistedId): @unchecked
+
+    testApp.service.purgePipeline.holding {
+      testApp.service.person.removeFace(face.persistedId)
+      objects.filter(_.contains(face.persistedId)) shouldBe empty
+
+      testApp.service.library.recycleAssets(Set(asset.persistedId))
+      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
+      soon(objects shouldBe empty)
+    }
+  }
+
   test("A Library whose Storage names no Object store of the config fails, and never uses the server's disk") {
 
     /**

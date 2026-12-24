@@ -25,6 +25,8 @@ CREATE TABLE system (
   is_initialized TINYINT NOT NULL DEFAULT FALSE,
   -- The HMAC-SHA256 key of signed content URLs (Base64 of 32 random bytes), stored so a signed URL survives a restart
   signing_key CHAR(44),
+  -- Which server this is, for the markers of Libraries on Object stores. NULL until first needed, and again after a Server restore
+  server_id CHAR(36),
   updated_at DATETIME DEFAULT NULL
 );
 
@@ -34,6 +36,55 @@ END;
 
 -- Version 0 until the migration stamps the current one (Altitude.schemaVersion) in the script's transaction
 INSERT INTO system (version, is_initialized) VALUES (0, 0);
+
+-- What an Admin saved on the Backup page, and the last backup run
+CREATE TABLE backup (
+  id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1), -- the one and only row, as in system
+  -- The directory on the server that the Backups go to; NULL until an Admin saves the page
+  destination TEXT,
+  -- The ID in the marker file of that directory, without which it is not written to
+  marker_id CHAR(36),
+  format TEXT NOT NULL DEFAULT 'incremental' CHECK (format IN ('incremental', 'archive')),
+  schedule_kind TEXT NOT NULL DEFAULT 'off' CHECK (schedule_kind IN ('off', 'daily', 'weekly')),
+  -- The day of a weekly schedule, 1 for Monday to 7 for Sunday
+  schedule_weekday INT NOT NULL DEFAULT 7 CHECK (schedule_weekday BETWEEN 1 AND 7),
+  -- Minutes after midnight, in the server's time zone
+  schedule_minute INT NOT NULL DEFAULT 180 CHECK (schedule_minute BETWEEN 0 AND 1439),
+  -- How many Backups stay once a new one is made
+  keep_count INT NOT NULL DEFAULT 7 CHECK (keep_count >= 1),
+  schedule_saved_at DATETIME,
+  -- A Server restore turned the schedule off, and no Admin has saved it since
+  is_restored TINYINT NOT NULL DEFAULT FALSE,
+  last_started_at DATETIME,
+  -- NULL while the run is under way, or once it was cut off, until the next start marks it failed
+  last_ended_at DATETIME,
+  last_outcome TEXT CHECK (last_outcome IN ('succeeded', 'failed')),
+  last_error TEXT,
+  -- How many originals the run did not find whole on the disk
+  last_missing_files INT CHECK (last_missing_files >= 0),
+  updated_at DATETIME DEFAULT NULL,
+  -- One save writes the three
+  CHECK (
+    (destination IS NULL AND marker_id IS NULL AND schedule_saved_at IS NULL)
+    OR (destination IS NOT NULL AND marker_id IS NOT NULL AND schedule_saved_at IS NOT NULL)
+  ),
+  CHECK (schedule_kind = 'off' OR (destination IS NOT NULL AND is_restored = FALSE)),
+  -- A run that ended has its outcome, with the error of a failure or the count of a success, and one under way has none of them
+  CHECK (
+    (last_ended_at IS NULL AND last_outcome IS NULL AND last_error IS NULL AND last_missing_files IS NULL)
+    OR (
+      last_started_at IS NOT NULL AND last_ended_at IS NOT NULL AND last_outcome IS NOT NULL
+      AND (last_outcome = 'failed') = (last_error IS NOT NULL)
+      AND (last_outcome = 'succeeded') = (last_missing_files IS NOT NULL)
+    )
+  )
+);
+
+CREATE TRIGGER backup_updated_at AFTER UPDATE ON backup BEGIN
+  UPDATE backup SET updated_at = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.') WHERE rowid = new.rowid;
+END;
+
+INSERT INTO backup (id) VALUES (1);
 
 -- The Settings an Admin tunes, seeded with their defaults; the registry is models/Settings.scala
 CREATE TABLE setting (
@@ -747,12 +798,12 @@ CREATE TABLE import_watch_folder (
   dest_folder_id CHAR(36),
   -- Whether a file is deleted from the directory once it is imported, or is a duplicate of an asset of the Library
   deletes_imported TINYINT NOT NULL DEFAULT 0,
-  -- Paused by an Admin, or because its owner was deactivated or is no Admin any more
+  -- Paused by an Admin, because its owner was deactivated or is no Admin any more, or by a Server restore
   is_paused TINYINT NOT NULL DEFAULT 0,
   -- The Admin who added or last edited it, who owns what it imports. No delete action: a deleted Admin's Watch folders pass
   -- to the deleting Admin first, as its assets do
   account_id CHAR(36) NOT NULL REFERENCES account (id),
-  -- Why it is paused, when its owner is why; otherwise why its directory is unavailable, as its last scan found it
+  -- Why it is paused, unless an Admin paused it; otherwise why its directory is unavailable, as its last scan found it
   status_reason TEXT,
   -- When its directory was last walked; NULL until the first scan that finds it available
   last_scan_at DATETIME,

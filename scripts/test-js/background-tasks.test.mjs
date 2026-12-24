@@ -84,7 +84,7 @@ test("Tasks under way take turns on the line", () => {
     }
 })
 
-test("A task under way never shows 100%, and one without a total shows a count", () => {
+test("A task under way never shows 100%, and one without a total shows a count, or what a backup copies first", () => {
     const store = createBackgroundTasksStore()
 
     for (const [done, total, share] of [
@@ -105,6 +105,14 @@ test("A task under way never shows 100%, and one without a total shows a count",
         const uncounted = task("a", { done, total })
         assert.match(store.lineProgressOf(uncounted), new RegExp(`^${done} `))
         assert.equal(store.shareOf(uncounted), "")
+    }
+
+    // Counts no files until the database is copied
+    const backup = { phase: "backing_up", done: 0, total: null }
+    for (const state of ["running", "stalled", "failed"]) {
+        const text = store.rowProgressOf(task("a", { ...backup, state }))
+        assert.match(text, /\w/)
+        assert.doesNotMatch(text, /\d/)
     }
 })
 

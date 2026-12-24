@@ -120,14 +120,24 @@ class Reachability(
     refuseUnlessReachable(library)
 
   /**
-   * Tells an outage from one faulty file, after a read that has failed: waits for the check that the failure started, if any, and
-   * throws an `ObjectStoreException` unless the Library is Reachable then
+   * Tells an outage from one faulty file, after a read that has failed: waits for the check that is under way, if any, and throws
+   * an `ObjectStoreException` unless the Library is Reachable then
    */
   def requireStillReachable(libraryId: String): Unit =
     val library = libraryOf(libraryId)
     val end = now() + CHECK_LIMIT
     library.synchronized(waitWhile(library, end)(library.check != Check.Idle))
     refuseUnlessReachable(library)
+
+  /** Has the Library checked now, and throws an `ObjectStoreException` unless it is Reachable then */
+  def checkAgain(libraryId: String): Unit =
+    val library = libraryOf(libraryId)
+    library.synchronized {
+      // A check under way may have started before the caller's change
+      waitWhile(library, now() + CHECK_LIMIT)(library.check != Check.Idle)
+      begin(library)
+    }
+    requireStillReachable(libraryId)
 
   private def refuseUnlessReachable(library: Library): Unit =
     library.state match

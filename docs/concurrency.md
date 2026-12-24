@@ -79,6 +79,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
+| The Backup page's save (`BackupService.save`) | `lockPaths`, the row of `backup` |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |
 | External folder: add, edit | `lockPaths`, `lockTree`, the name, share of the editor, its row, its top folder, its files |
 | Either: a resume; a scan's pause for its owner | share of the editor; share of the owner; then its row |
@@ -232,10 +233,11 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 |---|---|
 | A pipeline stage, a purge's flows, an Edit render, and an Export's archive, which is written on the request's thread once the request's context is cleared | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
-| A startup or scheduled task (the prune of the Import history, the rounds of scans) | each Library in turn, through `LibraryService.forEachRepository` |
+| A startup or scheduled task (the prune of the Import history, the rounds of scans), a backup's read of the originals | each Library in turn, through `LibraryService.forEachRepository` |
 | The writers of Face images on an Object store (`ObjectStoreService.storeFaceImages`) | the Library alone. The caller waits for them all, also after one has failed |
 | The wait between two tries of an upload (`FileStores.retrying`), on a virtual thread for each | nothing. Each try runs where the first did, and binds what it needs itself |
 | The checks of the Libraries on an Object store (`Reachability`), four at a time for each | nothing: a check is given the Library's ID, and what listens to a change binds the Library itself. A thread that waits for a check waits on the Library's own monitor in `Reachability`, which is held neither during a request nor while the listeners are called |
+| A delete that waits for the end of a backup's hold (`PurgePipelineService.onceReleased`), on the backup's thread | the caller's Library alone |
 | The import status and progress actors, the WebSocket handlers | nothing, and they read none. The thread that sends an actor a message puts all it needs into it: a listener puts in the committed Import or its `Report`, a task's handle its `Report` (from the work's thread or, when its timer fires, one of the actor system's), and a handshake the socket's account and what it may see |
 
 The database connection is a `ThreadVariable` too (`RequestContext.conn`), bound by `TransactionManager` alone, for as

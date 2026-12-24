@@ -142,6 +142,10 @@ class AssetEditService(val app: Altitude):
         txManager.afterCommit(app.service.editRender.enqueue(assetId))
     }
 
+  /** Marks every Edit of the Library to be rendered again, once its files can be reached (`requeuePendingRenders`) */
+  private[service] def renderAllAgain(repositoryId: String): Unit =
+    app.service.library.inRepository(repositoryId)(_ => txManager.withTransaction(dao.setAllToRender()): Unit)
+
   /**
    * Only the current revision's edited image is kept, so an earlier `rev` (a page built before the latest render) is `Moved`.
    *

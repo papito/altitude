@@ -25,6 +25,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Sequences, Image quality, the Scene and Describe models, Curation's rules | [docs/sequences.md](docs/sequences.md) |
 | Face detection and recognition, People | [docs/faces.md](docs/faces.md) |
 | Image edits: the Edit, its math, the two renderers | [docs/image-edits.md](docs/image-edits.md) |
+| Backups, what a Backup holds | [docs/backup.md](docs/backup.md) |
 | The jars, the Docker image, the workflows, a dependency with native libraries | [docs/packaging.md](docs/packaging.md) |
 | A Scala test or a fixture | [docs/testing-patterns.md](docs/testing-patterns.md) |
 
@@ -48,8 +49,8 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 
 - [CONTEXT.md](CONTEXT.md): the glossary. Search it for each term you use or name in code, UI text or docs.
 - [docs/ui/user-facing-messages.md](docs/ui/user-facing-messages.md): the words of every dialog and message the app shows.
-- [docs/READINESS.md](docs/READINESS.md): what live use needs of security, data safety and operations, and where the code stands. Search it for your area first: it lists known gaps, with fixes.
+- [docs/READINESS.md](docs/READINESS.md): what live use needs of security, data safety and operations, and what is done. Search it for your area: it lists known gaps.
 - [docs/curation-batch-detection.md](docs/curation-batch-detection.md): research and UX notes on Curation.
-- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures: making them, adding a scene, showing one.
+- [scripts/guide-figures/README.md](scripts/guide-figures/README.md): the user guide's animated figures.
 - [altitude/static/js/lib/README.md](altitude/static/js/lib/README.md): vendored libraries.
 - [docs/reference/alpine-components/](docs/reference/alpine-components/README.md): Alpine UI component notes.

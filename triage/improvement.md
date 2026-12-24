@@ -112,11 +112,11 @@ A recycle, a restore or a move of everything a search matches runs inside its re
 
 Source: When checking the todo plans against the Background tasks work
 
-## A backup and the encryption of an existing Library should report as Background tasks
+## The encryption of an existing Library should report as a Background task
 
 `MINOR` · fix `LOW` · progress reporting · 2026-12-23 04:38 EST
 
-Neither is built: `docs/READINESS.md` lists the backup as missing, and `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
+It is not built: `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`), as a backup does.
 
 Source: When checking the todo plans against the Background tasks work
 
@@ -257,3 +257,30 @@ An Import reports only when a file settles, so it shows "No recent updates" afte
 Possible fix: a message to `ProgressWsActor` that a task is still alive, sent as each part of an upload is stored. It restarts the task's silence timers and changes no counts. Repeating the Import's last report would not do: the actor drops a report that does not raise `seq`.
 
 Source: When comparing `plans/todo/object-store.md` with the progress feed (pull request #101)
+
+## Call a web address after each backup
+
+`MINOR` · fix `LOW` · operations · 2026-12-23 13:36 EST
+
+A failed or missed backup shows only inside Altitude: on the Backup page and as a mark in the nav. An optional web address, called after each backup with its outcome, would let a service such as Healthchecks or ntfy alert an Admin who is away, also when the server is down and no backup runs at all.
+
+Source: When planning backup and Server restore
+
+## Small gaps left in the Server restore
+
+`MINOR` · fix `LOW` · Server restore · 2026-12-24 03:11 EST
+
+Found when the Server restore was reviewed, and left as they are. None loses data. In `ServerRestore.scala` unless noted:
+
+- The space for SQLite's database is checked on the Data directory's disk, also where `/data/db` is a volume of its own.
+- `backup.json` is read whole before its format version, so a later format may be called damaged instead of newer.
+- `adapt` names today's columns, but runs before the migration of an older Backup. It matters once there are migrations.
+- If someone starts the server during a SQLite restore, the message says that the restore may be complete, which it is not.
+- Each file is flushed to the disk on its own, which may add most of an hour for hundreds of thousands of files.
+- On Windows, a virus scanner that has a new file open can make the last rename fail, and the copy is then deleted.
+- If the lock file cannot be deleted, a complete restore is reported as failed.
+- On Windows, a path that ends in a backslash inside quotes is refused with a stack trace.
+- `docs/backup.md` does not say to restore only a Backup that you trust, though its SQL runs on the database.
+- `ServerRestoreTests`: one check of the counts left out can hardly fail, and the failure after the files are in place and the lock of a second process have no test.
+
+Source: When reviewing `plans/done/backup-and-server-restore.md`

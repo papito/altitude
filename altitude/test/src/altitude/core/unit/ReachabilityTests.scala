@@ -57,9 +57,10 @@ import altitude.core.service.filestore.StorageState
     val putOff = new ConcurrentLinkedQueue[PutOff]()
 
     private def check(id: String): Unit = {
+      val found = problem
       checks.incrementAndGet()
       answers.await()
-      problem.foreach(reason => throw new ObjectStoreException(reason, s"$id: $reason"))
+      found.foreach(reason => throw new ObjectStoreException(reason, s"$id: $reason"))
     }
 
     val states: Reachability = Reachability(
@@ -219,6 +220,36 @@ import altitude.core.service.filestore.StorageState
     Thread.sleep(200)
     stopped.checks.get shouldBe 2
     stopped.putOff shouldBe empty
+  }
+
+  test("A check asked for while another is under way gives its own result, not that of the other") {
+
+    /**
+     * Setup:
+     *
+     * A Library that is Unreachable, as another server uses its files. While a check that finds so again is still under way, this
+     * server takes them over and has the Library checked.
+     *
+     * Assertions:
+     *
+     * The Library is Reachable once the call returns.
+     */
+    val store = new ObjectStore
+    store.problem = Some(Reason.OtherServer)
+    store.state
+    soon(store.putOff.size shouldBe 1)
+
+    store.answers = new CountDownLatch(1)
+    store.putOff.remove().check()
+    soon(store.checks.get shouldBe 2)
+    store.problem = None
+    val asked = Future(store.states.checkAgain(LIBRARY))
+    // Nothing signals that the call waits for the check under way
+    Thread.sleep(200)
+    store.answers.countDown()
+
+    Await.result(asked, 10.seconds)
+    store.state shouldBe StorageState.Reachable
   }
 
   test("A write that waits is tried again when the Object store is back at any time within the minute") {

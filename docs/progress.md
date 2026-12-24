@@ -56,8 +56,9 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
   The page needs a class's icon and a phase's words in `js/stores/background-tasks.js`.
 
-An Import is reported by a listener, and every other process through a handle: a scan through its own (**A scan**),
-and a purge or a refresh through its queue's tally (**A tally**, **A purge**, **A refresh**).
+An Import is reported by a listener, and every other process through a handle: a scan or a backup through its own
+(**A scan**, **A backup**), and a purge or a refresh through its queue's tally (**A tally**, **A purge**,
+**A refresh**).
 
 ### An Import
 
@@ -185,6 +186,8 @@ assets is handed to the purge queue until the last one is settled (**The purge q
   Purge now, or the daily job and a server start, which purge what a Recovery window has ended for and queue the
   purge-pending assets again. Assets handed over while the Library's task is under way join it, but for those still in
   the queue, which `enqueue` passes over.
+- **Assets handed over while the queue is held** (**The hold**, `docs/library-operations.md`) are taken when the hold
+  ends, so none shows as stalled meanwhile.
 - **The last stage settles every asset that reaches it** (`DeletePurgedFromDBFlow`), even one whose row is already gone
   or cannot be deleted. **The stages before it settle each asset that they drop** (`PurgeStage`): a Recoverable asset,
   or one whose covers cannot be moved or whose files cannot all be deleted. So the task counts the assets that have
@@ -210,6 +213,20 @@ refresh queue until the last one is settled (**Refresh of an External asset**, `
 - **Assets that never reach the queue are lost**: the one that the queue refuses, as it is closed or down then, and
   those after it, or those left if `offerAll` fails, which fails its scan. They are taken off the total, and a later
   scan hands them over again.
+
+### A backup
+
+A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the server, of class `backup` and phase
+`backing_up`, with no label. It runs in `track`, from before its start is recorded until the old Backups are deleted.
+
+- **It counts the files that the run has dealt with**, those taken over from the latest Backup too. It has no total until
+  the database is copied, and the page says that instead of a count. Files that appear meanwhile can raise the total.
+- **It ends as failed if the run fails or is stopped.** One that only misses originals ends as finished, and
+  `BackupService.status` tells of them.
+- **It reports nothing while the database or one file is copied, or while old Backups are deleted**, so it shows as
+  stalled after 2 minutes of that, and is dropped after an hour (**The progress actor**). This is on purpose: the server
+  cannot tell a slow copy from a drive that does not answer, and "no recent updates" is true of both. The next file makes
+  it show again. What tells Admins of a run that has read and written nothing for an hour is `BackupService.status`.
 
 ## The progress actor
 
@@ -301,6 +318,7 @@ and the actor filters each message by it:
 | `upload`, `watch_folder` | A holder of Import |
 | `external_folder` | Every account on the feed, as the folder tree shows every account the state of an External folder |
 | `purge` | A holder of Purge |
+| `backup` | An Admin, as its tasks are the server's |
 
 - A socket is sent the tasks of its own Library and, if the account is an Admin, the server's. A change to a task of the
   server is pushed to the Admins' sockets of every Library.

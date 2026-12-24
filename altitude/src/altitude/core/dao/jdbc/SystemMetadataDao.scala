@@ -46,16 +46,24 @@ abstract class SystemMetadataDao(override val config: Config)
     val sql = s"UPDATE system SET ${FieldConst.SystemMetadata.IS_INITIALIZED} = ? WHERE id = ?"
     updateByBySql(sql, List(false, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)): Unit
 
-  def getSigningKey: Option[String] =
-    val sql = s"SELECT ${FieldConst.SystemMetadata.SIGNING_KEY} FROM system WHERE id = ?"
-    val rec = executeAndGetOne(sql, List(altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
-    Option(rec(FieldConst.SystemMetadata.SIGNING_KEY).asInstanceOf[String])
+  def getSigningKey: Option[String] = textIn(FieldConst.SystemMetadata.SIGNING_KEY)
 
-  // Only while the column is NULL, so of two instances starting at once the second writes nothing and adopts the first one's key
-  def setSigningKey(key: String): Boolean =
-    val column = FieldConst.SystemMetadata.SIGNING_KEY
+  def setSigningKey(key: String): Boolean = setOnce(FieldConst.SystemMetadata.SIGNING_KEY, key)
+
+  def getServerId: Option[String] = textIn(FieldConst.SystemMetadata.SERVER_ID)
+
+  def setServerId(id: String): Boolean = setOnce(FieldConst.SystemMetadata.SERVER_ID, id)
+
+  private def textIn(column: String): Option[String] =
+    val rec =
+      executeAndGetOne(s"SELECT $column FROM system WHERE id = ?", List(altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID))
+    Option(rec(column).asInstanceOf[String])
+
+  // Only while the column is NULL, so of two instances starting at once the second writes nothing and adopts the first one's
+  // value
+  private def setOnce(column: String, value: String): Boolean =
     val sql = s"UPDATE system SET $column = ? WHERE id = ? AND $column IS NULL"
-    updateByBySql(sql, List(key, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)) == 1
+    updateByBySql(sql, List(value, altitude.core.dao.SystemMetadataDao.SYSTEM_RECORD_ID)) == 1
 
   // The one row's ID is an integer, bound as one
   override def getById(id: String): SystemMetadata =

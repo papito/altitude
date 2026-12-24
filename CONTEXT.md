@@ -38,9 +38,10 @@ _Avoid_: Available (an External folder's state), Online, Connected.
 
 **Unreachable**:
 The state of a Library whose Object store does not answer, refuses the server,
-or is not the one that has the Library's files. Its names, folders and searches
-still work, but no file in its Storage can be shown, added or deleted, and
-nothing can be exported, until it is Reachable again. Nothing is lost.
+or is not the one that has the Library's files, or whose files another server
+uses. Its names, folders and searches still work, but no file in its Storage can
+be shown, added or deleted, and nothing can be exported, until it is Reachable
+again. Nothing is lost.
 _Avoid_: Unavailable (an External folder's state), Offline, Blocked, Down.
 
 **Data directory**:
@@ -56,6 +57,27 @@ The directory on the server that holds the model files the server reads to find
 faces and embed scenes and descriptions. Everything in it can be downloaded
 again, so it is never part of a backup.
 _Avoid_: Models folder, Model cache, Data directory.
+
+**Backup**:
+A copy of the whole server as it was at one moment: every account, Library and
+Setting, and every file of the Libraries kept on This server. It never holds the
+files of Libraries on Object stores, the originals of External assets or the
+model files. It is an Incremental backup or an Archive backup.
+_Avoid_: Snapshot, Export, Dump, Library backup (it is never of one Library).
+
+**Incremental backup**:
+A Backup that shares its files with the others in the same place, so it copies
+only the files that none of them has yet.
+_Avoid_: Partial backup, Differential backup (it restores the whole server).
+
+**Archive backup**:
+A Backup that is one file holding everything, and needs no other Backup.
+_Avoid_: Full backup (every Backup is one), Zip, Export.
+
+**Server restore**:
+Loading a Backup into an empty server, before that server starts.
+_Avoid_: Restore on its own, which brings back assets from the Trash or a
+deleted External folder; Import, Recovery.
 
 **Date Taken**:
 The date and time an asset was captured, distinct from when it was added to the
@@ -197,14 +219,14 @@ entries, each the record of one change).
 **Background task**:
 One piece of long-running work on the server whose progress the app counts, in
 files or in assets: how many are done and, once that is known, of how many. It
-has a class (uploads, Watch folders, External folders or purges), and belongs
-to one Library or to the server itself. An account sees its Library's tasks of
-the classes that its Permissions cover. Only an Admin sees the server's. The
-Background tasks are an Import while it is in progress, the walk of a scan
-that somebody asked for, any scan's reading of External folder files that were
-rewritten or may have been moved, the refresh of an External folder's assets
-whose originals were rewritten, and a Library's purge until the last asset
-handed over for purging is dealt with.
+has a class (uploads, Watch folders, External folders, purges or backups), and
+belongs to one Library or to the server itself. An account sees its Library's
+tasks of the classes that its Permissions cover. Only an Admin sees the
+server's. The Background tasks are an Import while it is in progress, the walk
+of a scan that somebody asked for, any scan's reading of External folder files
+that were rewritten or may have been moved, the refresh of an External
+folder's assets whose originals were rewritten, a Library's purge until the
+last asset handed over for purging is dealt with, and a backup of the server.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 
 **Location**:

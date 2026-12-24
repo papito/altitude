@@ -61,6 +61,23 @@ trait SearchPlans { self: IntegrationTestCore =>
     finally if (isPostgres) testApp.txManager.withTransaction(update("ANALYZE"))
 
   /**
+   * Runs `read` on SQLite with statistics as they are gathered while the table has one row, in a transaction that is rolled back.
+   * The connection keeps those statistics in memory past a rollback, so it reads the stored ones again.
+   */
+  protected def withStatisticsOfOneRow[T](table: String)(read: => T): T =
+    testApp.txManager.withTransaction {
+      update("ANALYZE")
+      update("UPDATE sqlite_stat1 SET stat = '1 1' WHERE tbl = ?", table)
+      // Has the connection read them
+      update("ANALYZE sqlite_schema")
+      try read
+      finally {
+        RequestContext.getConn.rollback()
+        update("ANALYZE sqlite_schema")
+      }
+    }
+
+  /**
    * Adds `copies` copies of the asset, spread over `folders` new folders under the repository's root, each created a minute
    * before the last. Each copy has its own `id`, `checksum`, `folder_id` and `created_at`. `prefix`, with no dash, leads the
    * copies' and folders' IDs, so the seeds of two Libraries take IDs of their own.

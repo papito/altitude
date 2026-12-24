@@ -1,5 +1,10 @@
 package altitude.test
 
+import com.typesafe.config.Config
+
+import scala.concurrent.Await
+import scala.concurrent.duration.DurationInt
+
 import altitude.core.Altitude
 import altitude.core.service.filestore.ObjectStore
 
@@ -14,8 +19,12 @@ object TestAltitudeApp {
    * off by [[fileStoresOf]].
    */
   def build(dbEngine: String, objectStores: ObjectStore*): Altitude =
+    build(Altitude.testConfig(Some(dbEngine)), objectStores*)
+
+  /** The same on the config, which may name a Data directory and a database of its own */
+  def build(config: Config, objectStores: ObjectStore*): Altitude =
     new Altitude(
-      dbEngineOverride = Some(dbEngine),
+      config,
       newSceneEmbedder = SwitchableSceneEmbedder(_),
       newDescribeEmbedder = SwitchableDescribeEmbedder(_),
       objectStoresOf = _ => objectStores.map(store => store.name -> store).toMap,
@@ -28,6 +37,13 @@ object TestAltitudeApp {
       objectStoresOf = _ => Map(TestObjectStore.NAME -> TestObjectStore.closed),
       newFileStores = SwitchableFileStores(_)
     )
+
+  /** Shuts down an instance that a test built for itself, and waits for its end */
+  def shutDown(instance: Altitude): Unit = {
+    instance.cleanup()
+    instance.actorSystem.terminate()
+    Await.ready(instance.actorSystem.whenTerminated, 10.seconds): Unit
+  }
 
   def fileStoresOf(testApp: Altitude): SwitchableFileStores = testApp.service.fileStores match {
     case switchable: SwitchableFileStores => switchable

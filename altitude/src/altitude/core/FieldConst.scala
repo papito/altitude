@@ -13,6 +13,23 @@ object FieldConst:
     val VERSION = "version"
     val IS_INITIALIZED = "is_initialized"
     val SIGNING_KEY = "signing_key"
+    val SERVER_ID = "server_id"
+
+  object Backup:
+    val DESTINATION = "destination"
+    val MARKER_ID = "marker_id"
+    val FORMAT = "format"
+    val SCHEDULE_KIND = "schedule_kind"
+    val SCHEDULE_WEEKDAY = "schedule_weekday"
+    val SCHEDULE_MINUTE = "schedule_minute"
+    val KEEP_COUNT = "keep_count"
+    val SCHEDULE_SAVED_AT = "schedule_saved_at"
+    val IS_RESTORED = "is_restored"
+    val LAST_STARTED_AT = "last_started_at"
+    val LAST_ENDED_AT = "last_ended_at"
+    val LAST_OUTCOME = "last_outcome"
+    val LAST_ERROR = "last_error"
+    val LAST_MISSING_FILES = "last_missing_files"
 
   object Setting:
     val NAME = "name"

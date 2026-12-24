@@ -7,8 +7,8 @@ import java.time.LocalDateTime
  * A directory on the server (`path`, absolute) scanned for one Library, importing the files that arrive. Files are sorted into
  * `destFolderId` with the directory's tree mirrored under it, or into Triage when none. `deletesImported` also deletes a file
  * found to be a duplicate. `accountId`, the Admin who added or last edited it, owns the assets it imports. `isPaused` is an
- * Admin's pause, or a forced one when the owner was deactivated or is no Admin any more, which `statusReason` then says;
- * otherwise `statusReason` is why the last scan found the directory unavailable.
+ * Admin's pause, or a forced one, which `statusReason` then says: the owner was deactivated or is no Admin any more, or the
+ * server was restored from a Backup. Otherwise `statusReason` is why the last scan found the directory unavailable.
  */
 case class WatchFolder(
     id: Option[String] = None,

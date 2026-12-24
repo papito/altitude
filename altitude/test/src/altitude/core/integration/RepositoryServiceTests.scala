@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.core
+import java.nio.file.Path
 import java.sql.SQLException
 import java.util.Locale
 import org.scalatest.DoNotDiscover
@@ -158,10 +159,13 @@ import altitude.core.util.Util
      *
      * Adding a Library under the same name in other capitals, and under it with doubled spaces and a decomposed "é", each fails
      * with a `DuplicateException` saying a library of that name, as normalized, already exists. The instance keeps one Library of
-     * that name.
+     * that name, and the Data directory has no directory of the others.
      */
     val suffix = Util.randomStr()
     val original = addLibrary(s"Caf\u00E9 Smith $suffix")
+    def directories = Path.of(testApp.dataPath, C.DataStore.REPOSITORIES).toFile.list.toSet
+    val before = directories
+    before should contain(original.persistedId)
 
     val attempts = List(
       (s"CAF\u00C9 SMITH ${suffix.toUpperCase}", s"CAF\u00C9 SMITH ${suffix.toUpperCase}"),
@@ -174,6 +178,7 @@ import altitude.core.util.Util
         ex.message shouldBe Some(s"A library named \u201C$normalized\u201D already exists")
       }
     }
+    directories shouldBe before
 
     librariesKeyed(original.nameKey).map(_.persistedId) shouldBe List(original.persistedId)
   }
