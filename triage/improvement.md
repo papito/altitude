@@ -112,11 +112,11 @@ A recycle, a restore or a move of everything a search matches runs inside its re
 
 Source: When checking the todo plans against the Background tasks work
 
-## The encryption of an existing Library should report as a Background task
+## A backup and the encryption of an existing Library should report as Background tasks
 
 `MINOR` · fix `LOW` · progress reporting · 2026-12-23 04:38 EST
 
-It is not built: `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`), as a backup does.
+Neither is built: `docs/READINESS.md` lists the backup as missing, and `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
 
 Source: When checking the todo plans against the Background tasks work
 
@@ -257,6 +257,13 @@ An Import reports only when a file settles, so it shows "No recent updates" afte
 Possible fix: a message to `ProgressWsActor` that a task is still alive, sent as each part of an upload is stored. It restarts the task's silence timers and changes no counts. Repeating the Import's last report would not do: the actor drops a report that does not raise `seq`.
 
 Source: When comparing `plans/todo/object-store.md` with the progress feed (pull request #101)
+## The health check always answers "ok"
+
+`MEDIUM` · fix `MEDIUM` · operations · 2026-12-24 05:25 EST
+
+`HealthController` returns `{"status":"ok"}` without checking anything, and the Docker image's `HEALTHCHECK` relies on it. Docker therefore reports a server as healthy when its database is unreachable, its disk is full, or its import stream has failed and refuses every upload. Add a readiness check that covers the database, the queues and free disk space, and keep a separate check that only says the server is running. `docs/READINESS.md` lists the same gap under "Running and upgrading".
+
+Source: When comparing Altitude's deployment and maintenance with Immich's
 
 ## Call a web address after each backup
 
