@@ -30,10 +30,10 @@
 
 @* The build of the menu shows it on the Settings entry too (js/common/context-menu-markup.js) *@
 @backupMark = {@for(attention <- App.altitude.service.backup.status.attention) {@attentionIcon(attention, attention match {
-    case Attention.Stalled => "The backup is not responding"
-    case Attention.Restored => "Backups have been off since the Server restore"
+    case Attention.Stalled => "Backup stalled"
+    case Attention.Restored => "Backup settings need to be saved"
     case Attention.Failed => "The last backup failed"
-    case Attention.MissedOriginals => "The last backup missed originals"
+    case Attention.MissedOriginals => "Last backup found missing originals"
 })}}
 @attentionIcon(attention: Attention, reason: String) = {<i class="fas fa-exclamation-triangle attention" role="img" aria-label="@reason" title="@reason" data-app-attention="@attention"></i>}
 

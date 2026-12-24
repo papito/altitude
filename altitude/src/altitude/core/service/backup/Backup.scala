@@ -209,9 +209,9 @@ object Backup:
   private[backup] def requireSpace(needed: Long, directory: Path, place: String, work: String = "The backup"): Unit =
     if !hasSpace(needed, directory) then
       throw BackupException(
-        s"$work needs ${Util.humanReadableByteCount(needed + RESERVE_BYTES)} of free space in $place, which has " +
-          s"${Util.humanReadableByteCount(freeSpace(directory))}. It always leaves " +
-          s"${Util.humanReadableByteCount(RESERVE_BYTES)} free.")
+        s"Available space in $place is ${Util.humanReadableByteCount(freeSpace(directory))}. " +
+          s"$work needs ${Util.humanReadableByteCount(needed + RESERVE_BYTES)} of free space, " +
+          s"including a ${Util.humanReadableByteCount(RESERVE_BYTES)} reserve.")
 
   private def freeSpace(directory: Path): Long = Files.getFileStore(directory).getUsableSpace
 

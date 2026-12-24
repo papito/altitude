@@ -263,7 +263,7 @@ import altitude.core.util.Sha256
           val isInPart = expected.contains(listed.path)
           val message = refusal(server, backup, skipDamaged = !isInPart)
           expected.filterNot(message.contains(_)) shouldBe empty
-          message.contains(s"${ServerRestore.SKIP_DAMAGED} added") shouldBe isInPart
+          message.contains(s"with ${ServerRestore.SKIP_DAMAGED}") shouldBe isInPart
           if (isInPart) (message should not).include(earlier)
         }
 

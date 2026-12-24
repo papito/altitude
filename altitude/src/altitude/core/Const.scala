@@ -447,14 +447,14 @@ object Const:
       // Follows what such a path overlaps when that is of another Library
       val SERVER_PATH_OTHER_LIBRARY = " of the Library \"%s\""
       val WATCH_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot delete imported files"
-      val BACKUP_PATH_UNWRITABLE = "The server cannot write to this directory, so it cannot store Backups there"
+      val BACKUP_PATH_UNWRITABLE = "Choose a directory the server can write to"
       // A drive that hangs, as a network share whose server is gone
       val BACKUP_PATH_NO_ANSWER =
-        "This directory did not respond in time. Check that its drive is connected, then try again."
-      val BACKUPS_UNREADABLE = "The Backups could not be read. Check that their drive is connected, then reload the page."
+        "Backup directory access timed out. Check the drive and try again."
+      val BACKUPS_UNREADABLE = "Couldn’t list Backups. Check the drive and reload the page."
       // Why Back up now starts none
       val BACKUP_UNDER_WAY = "A backup is already under way."
-      val BACKUP_NOT_SAVED = "Choose a directory for the Backups and save this page first."
+      val BACKUP_NOT_SAVED = "Choose and save a backup destination first."
       val BACKUP_RESTORED = "This server was restored from a Backup. Save this page before you start a backup."
       val BACKUP_STOPPING = "The server is stopping. No backup can start."
       // Such a path against a Watch folder's: the Watch folder's name and path, then its Library when it is another one's

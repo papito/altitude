@@ -2149,59 +2149,55 @@ An Admin's page, opened from the nav's Settings menu.
 
 **The mark** on the nav's Settings entry and on the menu's Backup, a warning icon, says why on hover and to a screen reader:
 
-- The backup is not responding *(it has read and written nothing for an hour)*
-- Backups have been off since the Server restore *(until the page is saved)*
+- Backup stalled *(it has read and written nothing for an hour)*
+- Backup settings need to be saved *(after a Server restore)*
 - The last backup failed
-- The last backup missed originals
+- Last backup found missing originals
 
-**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "The command could not be copied. It is selected, so
-you can copy it yourself.", a warning
+**Snackbar:** "Settings saved" · "Backup started" · "Command copied" · "Copy failed. Copy the selected command manually." (warning)
 
 **Status**, before the page is saved for the first time, a notice:
 
-> Nothing is backed up yet. Choose a directory below, ideally on another disk, then save the page.
+> Choose a backup destination below and select Save.
 
 After a Server restore, until the page is saved, a warning notice:
 
-> This server was restored from a Backup. No backup starts until you save this page. If the original server is still in use,
-> choose another directory first.
+> Save these settings to allow backups. If the original server is still in use, choose a different directory first.
 
 Else:
 
 | Where | Text |
 |---|---|
-| Under way, while a backup runs | "Copying the database", then "{x} of {y} files" |
-| Under way, a warning notice once it has read and written nothing for an hour | "This backup has made no progress for an hour. Check that its drive is connected. No other backup can start until this one ends or the server restarts." |
+| In progress, while a backup runs | "Copying the database", then "{x} of {y} files" |
+| In progress, a warning notice once it has read and written nothing for an hour | "This backup has made no progress for an hour. Check that its drive is connected. No other backup can start until this one ends or the server restarts." |
 | Last backup | "None yet" · "{date and time} Succeeded" · "{date and time} Failed", then the reason (below) |
-| Last backup, a success that missed originals | "{n} originals were missing or damaged in the Data directory. The server’s log names some of them." For one: "1 original was missing …" |
+| Last backup, a success that missed originals | "{n} original files were missing or damaged. See the server log for details." For one, use "1 original file was missing …" |
 | Next backup | "{date and time}" · "Within a minute" · "Not scheduled" |
 
 **Why Back up now starts no backup**, in the snackbar, a warning:
 
 - A backup is already under way.
-- Choose a directory for the Backups and save this page first.
+- Choose and save a backup destination first.
 - This server was restored from a Backup. Save this page before you start a backup.
 - The server is stopping. No backup can start.
 
 **The form:**
 
-- Under Directory: "The full path of an existing directory on the server, best on another disk. Under Docker, its path in the
-  container."
-- A warning notice there: "Anyone who can read this directory can read every photo, the password hashes of all accounts, and
-  the key that signs links."
-- Under it: "A Backup does not include the config file or the originals in External folders. Copy those yourself."
-- Incremental: "Copies only what is new or has changed, so it is quick and takes little space."
-- Archive: "Copies everything each time, into one file that you can carry away."
-- Under Backups to keep: "After each successful backup, the oldest Backups beyond this number are deleted."
-- Under Time: "In the server’s time zone, {time zone}."
+- Under Directory: "Use the full path to an existing directory, ideally on a separate disk. In Docker, use the container path."
+- A warning notice there: "Backups contain media, account password hashes, and the link-signing key. Limit who can read this directory."
+- Under it: "Back up your config file and External folder originals separately."
+- Incremental: "Shares unchanged files to save time and space."
+- Archive: "Creates a single, self-contained archive."
+- Under Backups to keep: "Keep this many recent Backups, plus one older Backup if it’s missing fewer originals."
+- Under Time: "Server time ({time zone})"
 
 **Errors**, after Save:
 
 - Directory: the **Path errors**, and
-  - The server cannot write to this directory, so it cannot store Backups there
-  - This directory did not respond in time. Check that its drive is connected, then try again.
-  - {path} holds the Backups of another Altitude server, which may be the one that this server was restored from. Choose
-    another directory. If that server is no longer in use, delete altitude-backups.json there and save the Backup page again.
+  - Choose a directory the server can write to
+  - Backup directory access timed out. Check the drive and try again.
+  - Another Altitude server owns {path}. Choose a different directory. If that server has been retired, you can delete
+    altitude-backups.json and save again.
   - altitude-backups.json in {path} could not be read. If the file is damaged and no other server uses the directory, delete it
     and save the Backup page again.
   - altitude-backups.json could not be written to {path}{: reason}.
@@ -2212,35 +2208,49 @@ Else:
 **The Backups:**
 
 - While they are read: "Reading the directory…"
-- None: "There are no Backups here."
-- A warning notice: "This directory is on the same disk as the Data directory. If that disk fails, you lose both the photos and
-  the Backups. Choose a directory on another disk."
-- Over the list: "You can restore a Backup only into an empty server, one that has never been started. Run the command there
-  before the first start. If the jar file has another name there, use that name in the Native command. Under Docker,
-  mount this directory at the same path first."
-- After a Backup’s size: "Lacks 1 original" or "Lacks {n} originals", and in place of the size and the commands "Damaged or
-  unreadable"
-- In place of the list, an error notice: "The Backups could not be read. Check that their drive is connected, then reload the
-  page." or the Directory error of a drive that did not respond
+- None: "No Backups found."
+- A warning notice: "The backup destination shares a disk with the Data directory. Choose a separate disk."
+- Over the list: "Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount
+  the directory at the command’s container path in Docker."
+- After a Backup’s size: "1 missing original" or "{n} missing originals". Open the commands with "Restore commands". In place
+  of the size and the commands, "Damaged or unreadable".
+- In place of the list, an error notice: "Couldn’t list Backups. Check the drive and reload the page." or the Directory error
+  of a drive that did not respond.
 
 **Why the last backup failed:**
 
 - altitude-backups.json is not in {path}. The backup drive may not be connected. If this is the right directory, save the
   Backup page again.
 - The marker’s two refusals under **Errors** above, where the file names another server or cannot be read
-- The Data directory has no "repositories" folder, where the files of the Libraries are kept. Its disk may not be connected.
-- None of the Libraries' original files was found intact in the Data directory. Their disk may not be connected.
+- The Data directory is missing its repositories folder. Check the Data disk.
+- No intact original files were found in the Data directory. Check the Data disk.
 - A folder in the Data directory could not be read. See the server's log for its path.
 - The database could not be copied.
-- The backup's temporary files could not be written to the Data directory, or read there{: reason}.
+- Couldn’t access temporary backup files in the Data directory{: reason}.
 - The backup could not be written to {path}{: reason}.
-- The backup needs {size} of free space in {path}, which has {size}. It always leaves 1.0 GB free. (`{path}` is "the Data
-  directory" where the disk of that is too full.)
+- Available space in {path} is {available}. The backup needs {required} of free space, including a {reserve} reserve.
+  (`{path}` is "the Data directory" when that disk is too full.)
 - The server stopped before the backup was complete.
 - The backup failed for an unexpected reason. See the server's log.
 
 `{: reason}` is ": access is denied", ": a file or folder is gone, or its drive is no longer connected" or what the system says,
 and is left out where it says nothing.
+
+#### Server restore command
+
+- Invalid arguments ({args}). Start with no arguments, or use `--restore <path> [--skip-damaged]` on an empty server.
+  `--skip-damaged` skips and lists damaged files.
+- When the Data directory already contains files, the error adds "If these files are from an interrupted restore, move the
+  folder out of the Data directory and retry."
+- Choose one Backup from {path}. Options include {list}.
+- This Backup requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {engine} and retry.
+- When the restore can skip damaged files, the error adds "Rerun with `--skip-damaged` to restore the remaining files and list
+  what was skipped."
+- {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
+  For one, use "1 original was missing …".
+- In `server-restore-left-out.txt`: "Before starting Altitude, copy any unchanged originals to their listed paths under the
+  Data directory to retain their albums, edits and people." · "Altitude rebuilds edited images on startup. Missing Previews
+  and face images stay missing."
 
 ### User Preferences
 

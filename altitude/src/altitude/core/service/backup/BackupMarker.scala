@@ -48,8 +48,8 @@ object BackupMarker:
     val found = serverIn(destination)
     if found.exists(_ != serverId) then
       throw BackupException(
-        s"$destination holds the Backups of another Altitude server, which may be the one that this server was restored from. " +
-          s"Choose another directory. If that server is no longer in use, delete $FILE there and save the Backup page again.")
+        s"Another Altitude server owns $destination. Choose a different directory. " +
+          s"If that server has been retired, you can delete $FILE and save again.")
     found.isDefined
 
   /** The ID in the marker; None if there is no marker */

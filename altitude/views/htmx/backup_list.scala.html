@@ -6,24 +6,24 @@
 @import java.net.URLEncoder
 @import java.nio.charset.StandardCharsets.UTF_8
 
-@* The Backups of the saved directory, the latest first, or why they cannot be listed. An open "Restore" stays open when the
+@* The Backups of the saved directory, the latest first, or why they cannot be listed. Restore commands stay open when the
    list is read again (`hx-preserve`), unless it is of another path, which the commands have. *@
 @(listed: Either[String, Listing])
 
 @formatOf(backup: Backup) = {@if(backup.format == BackupFormat.Archive) {Archive} else {Incremental}}
 
 @if(listed.exists(_.isOnDataDevice)) {
-<p class="notice warning">This directory is on the same disk as the Data directory. If that disk fails, you lose both the photos and the Backups. Choose a directory on another disk.</p>
+<p class="notice warning">The backup destination shares a disk with the Data directory. Choose a separate disk.</p>
 }
 @listed match {
 case Left(error) => {
 <p class="notice error">@error</p>
 }
 case Right(Listing(Nil, _)) => {
-<p class="empty">There are no Backups here.</p>
+<p class="empty">No Backups found.</p>
 }
 case Right(Listing(backups, _)) => {
-<p class="help">You can restore a Backup only into an empty server, one that has never been started. Run the command there before the first start. If the jar file has another name there, use that name in the Native command. Under Docker, mount this directory at the same path first.</p>
+<p class="help">Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount the directory at the command’s container path in Docker.</p>
 <ol>
     @for(entry <- backups) {
     <li>
@@ -32,9 +32,9 @@ case Right(Listing(backups, _)) => {
         <span>@includes.html.local_time(manifest.createdAt, withTime = true)</span>
         <span>@formatOf(entry.backup)</span>
         <span>@Util.humanReadableByteCount(manifest.bytes)</span>
-        <span>@if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">Lacks @Util.counted(manifest.lackedOriginals, "original")</span>}</span>
+        <span>@if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">@Util.counted(manifest.lackedOriginals, "missing original")</span>}</span>
         <details id="restore-@{URLEncoder.encode(entry.backup.path.toString, UTF_8)}" hx-preserve>
-            <summary>Restore</summary>
+            <summary>Restore commands</summary>
             <div class="commands">
                 @for((label, command) <- restoreCommands(entry.backup)) {
                 <div class="command">

@@ -23,7 +23,7 @@ object StagedFile:
     try work
     catch
       case e: IOException =>
-        throw Backup.failure("The backup's temporary files could not be written to the Data directory, or read there", e)
+        throw Backup.failure("Couldn’t access temporary backup files in the Data directory", e)
 
 /**
  * A temporary file of a backup, in staging. A failure of its streams is a `BackupException` that names the Data directory, so

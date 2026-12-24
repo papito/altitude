@@ -41,6 +41,7 @@ import altitude.core.transactions.TransactionManager
 import altitude.core.transactions.TransactionManager.rowsOf
 import altitude.core.util.RelPath
 import altitude.core.util.Sha256
+import altitude.core.util.Util
 
 object ServerRestore:
   /** The arguments of the command: the path of the Backup follows the first, and the second is `skipDamaged` */
@@ -151,8 +152,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
               "an Admin saves the Backup page")
           if manifest.lackedOriginals > 0 then
             logger.warn(
-              s"Original files that the Backup lacks: ${manifest.lackedOriginals}. They were missing or damaged on the original " +
-                "server when the Backup was made. Their assets are in the Libraries, but cannot be opened")
+              s"${Util.counted(manifest.lackedOriginals, "original was", "originals were")} missing or damaged on the source server. " +
+                "Their Library entries were restored without the files.")
           if leftOut > 0 then
             logger.warn(s"Photos and videos left out because they are missing or damaged in the Backup: $originals. Their assets are in the " +
               s"Libraries, but cannot be opened. Other files left out, such as Previews, edited images and face images: $others. " +
@@ -177,8 +178,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     if Files.exists(store) && (!Files.isDirectory(store) || Backup.namesIn(store).nonEmpty) then
       throw notEmpty(
         s"there are files in $store",
-        " If an earlier Server restore was cut off as it ended, they may be its copies. In that case move the folder out of the " +
-          "Data directory, and run the command again."
+        " If these files are from an interrupted restore, move the folder out of the Data directory and retry."
       )
   }
 
@@ -230,7 +230,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
           refuse("is unfinished: the backup was cut off before it was complete")
         case Nil => refuse(s"is no Backup, or is damaged: it has no ${Backup.MANIFEST} that can be read")
         case backups =>
-          throw BackupException(s"$backup is a directory of Backups. Give the path of one of them: ${named(backups)}")
+          throw BackupException(s"Choose one Backup from $backup. Options include ${named(backups)}.")
 
   private def backupsIn(directory: Path): List[Backup] =
     if Files.isDirectory(directory) then Try(Backup.allIn(directory)).getOrElse(Nil) else Nil
@@ -270,8 +270,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
           "command again.")
     if manifest.engine != engine then
       throw BackupException(
-        s"The Backup $backup is of a server whose database is ${manifest.engine}, and this server's is $engine. Set " +
-          s"ALTITUDE_DB_ENGINE, or ${Const.Conf.DB_ENGINE} in the config file, to ${manifest.engine}, and run the command again.")
+        s"This Backup requires ${manifest.engine}. " +
+          s"Set ALTITUDE_DB_ENGINE or ${Const.Conf.DB_ENGINE} to ${manifest.engine} and retry.")
 
     for (file, sha256) <- List(contents.database -> manifest.databaseSha256, contents.fileList -> manifest.fileListSha256) do
       def unusable(e: IOException) = damaged(s"${file.getFileName} is missing or cannot be read", cause = Some(e))
@@ -465,8 +465,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         firstOf(files.map(_.path), DAMAGED_NAMED),
       files,
       advice =
-        s"To restore everything else, run the same command again with $SKIP_DAMAGED added at its end. The copy then starts " +
-          "over, and you get a list of the files that are left out."
+        s"Rerun with $SKIP_DAMAGED to restore the remaining files and list what was skipped."
     )
 
   /** Writes [[LEFT_OUT]], which has each original by the names that a person knows, and answers how many originals there are */
@@ -490,8 +489,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     val lines = List(
       s"Files that the Server restore left out because they are missing or damaged in the Backup $backup",
       "",
-      "If you still have one of the photos or videos, copy the unchanged file to the path given for it below, which starts in this " +
-        "folder. Do this before you start Altitude, and it keeps its albums, edits and people.",
+      "Before starting Altitude, copy any unchanged originals to their listed paths under the Data directory to retain their " +
+        "albums, edits and people.",
       "Do not import it instead: it would be refused as a duplicate, and a Watch folder that deletes imported files would delete it.",
       "",
       s"Photos and videos: ${originals.size}",
@@ -499,7 +498,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     ) ++ originals ++ List(
       "",
       s"Other files, such as Previews, edited images and face images: ${others.size}",
-      "Altitude makes an edited image again from its original when it starts. A Preview or a face image shows as missing."
+      "Altitude rebuilds edited images on startup. Missing Previews and face images stay missing."
     ) ++ others
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size

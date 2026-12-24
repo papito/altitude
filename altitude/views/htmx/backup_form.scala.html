@@ -56,16 +56,16 @@
     @row(F.DESTINATION, "Directory") {
         <input type="text" id="field-@F.DESTINATION" name="@F.DESTINATION" value="@entered.destination" autocomplete="off" spellcheck="false"@refused(F.DESTINATION)>
     } {
-        <div class="help">The full path of an existing directory on the server, best on another disk. Under Docker, its path in the container.</div>
-        <p class="notice warning">Anyone who can read this directory can read every photo, the password hashes of all accounts, and the key that signs links.</p>
-        <div class="help">A Backup does not include the config file or the originals in External folders. Copy those yourself.</div>
+        <div class="help">Use the full path to an existing directory, ideally on a separate disk. In Docker, use the container path.</div>
+        <p class="notice warning">Backups contain media, account password hashes, and the link-signing key. Limit who can read this directory.</p>
+        <div class="help">Back up your config file and External folder originals separately.</div>
     }
 
     <div class="setting" role="radiogroup" aria-labelledby="backupFormatLabel">
         <span id="backupFormatLabel" class="form-label">Format</span>
         <div class="control formats">
-            @choice(BackupFormat.Incremental, "Incremental", "Copies only what is new or has changed, so it is quick and takes little space.")
-            @choice(BackupFormat.Archive, "Archive", "Copies everything each time, into one file that you can carry away.")
+            @choice(BackupFormat.Incremental, "Incremental", "Shares unchanged files to save time and space.")
+            @choice(BackupFormat.Archive, "Archive", "Creates a single, self-contained archive.")
             @error(F.FORMAT)
         </div>
     </div>
@@ -73,7 +73,7 @@
     @row(F.KEEP_COUNT, "Backups to keep", "number") {
         <input type="text" inputmode="numeric" id="field-@F.KEEP_COUNT" name="@F.KEEP_COUNT" value="@entered.keepCount" autocomplete="off"@refused(F.KEEP_COUNT)>
     } {
-        <div class="help">After each successful backup, the oldest Backups beyond this number are deleted.</div>
+        <div class="help">Keep this many recent Backups, plus one older Backup if it’s missing fewer originals.</div>
     }
   </section>
 
@@ -99,7 +99,7 @@
     @row(F.SCHEDULE_MINUTE, "Time", "number time") {
         <input type="time" id="field-@F.SCHEDULE_MINUTE" name="@F.SCHEDULE_MINUTE" value="@entered.time"@refused(F.SCHEDULE_MINUTE)>
     } {
-        <div class="help">In the server’s time zone, @serverZone.</div>
+        <div class="help">Server time (@serverZone)</div>
     }
   </section>
 

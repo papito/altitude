@@ -34,8 +34,6 @@ async function copyCommand(command) {
         showSuccessSnackBar("Command copied")
     } catch (error) {
         console.error("The command could not be copied", error)
-        showWarningSnackBar(
-            "The command could not be copied. It is selected, so you can copy it yourself.",
-        )
+        showWarningSnackBar("Copy failed. Copy the selected command manually.")
     }
 }

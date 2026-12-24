@@ -99,8 +99,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
     try
       if !Files.isDirectory(store) then
         throw BackupException(
-          s"The Data directory has no \"${Const.DataStore.REPOSITORIES}\" folder, where the files of the Libraries are kept. Its " +
-            "disk may not be connected.")
+          s"The Data directory is missing its ${Const.DataStore.REPOSITORIES} folder. Check the Data disk.")
       removeLeftovers()
       val createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
       val name = freshName(createdAt)
@@ -184,7 +183,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
             if expected > 0 && countOf(originals) == expected then
               throw BackupException(
-                "None of the Libraries' original files was found intact in the Data directory. Their disk may not be connected.")
+                "No intact original files were found in the Data directory. Check the Data disk.")
 
             for
               (libraryId, missing) <- originals

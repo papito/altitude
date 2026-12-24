@@ -155,9 +155,10 @@ object App extends cask.Main:
       case (Nil, Nil) => serveOrExit()
       case (List(ServerRestore.RESTORE, path), Nil | List(_)) if path.nonEmpty => restore(path, skipDamaged.nonEmpty)
       case _ =>
-        logger.error(s"Unknown arguments: ${args.mkString(" ")}. To start the server, pass none. To restore a Backup into this server, which " +
-          s"must be empty, pass ${ServerRestore.RESTORE} <path> [${ServerRestore.SKIP_DAMAGED}]. The option leaves out the files " +
-          "that are damaged in the Backup, and lists them.")
+        logger.error(
+          s"Invalid arguments (${args.mkString(" ")}). Start with no arguments, or use " +
+            s"${ServerRestore.RESTORE} <path> [${ServerRestore.SKIP_DAMAGED}] on an empty server. " +
+            s"${ServerRestore.SKIP_DAMAGED} skips and lists damaged files.")
         System.exit(1)
 
   /** Restores the Backup at `path`, a relative one taken from the working directory, and ends the process */
