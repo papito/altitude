@@ -9,7 +9,7 @@ import { showErrorSnackBar, showWarningSnackBar } from "./snackbar.js"
 
 export const NO_RESPONSE_MESSAGE =
     "The server did not respond. Please try again."
-const FAILED_MESSAGE =
+export const FAILED_MESSAGE =
     "The server could not complete the request. Please try again."
 
 export function reportRequestFailure(event) {

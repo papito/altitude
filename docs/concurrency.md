@@ -230,7 +230,7 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 
 | Work | Binds |
 |---|---|
-| A pipeline stage, a purge's flows, an Edit render | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
+| A pipeline stage, a purge's flows, an Edit render, and an Export's archive, which is written on the request's thread once the request's context is cleared | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
 | A startup or scheduled task (the prune of the Import history, the rounds of scans) | each Library in turn, through `LibraryService.forEachRepository` |
 | The writers of Face images on an Object store (`ObjectStoreService.storeFaceImages`) | the Library alone. The caller waits for them all, also after one has failed |

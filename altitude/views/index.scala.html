@@ -121,10 +121,10 @@
     </main>
 
     @* The Background tasks and the second copy of the Batch ops. htmx requests every Batch op's confirmation dialog from
-       here, over the results on show and on picked assets alike, whatever started the op (`requestConfirmation` of
-       js/assets/batch-op.js): the footer stays while the results and their controls come and go. The body is JSON, and a
-       request made while one is out takes its place. It holds no named field, which htmx would send along with every such
-       request *@
+       here, over the results on show and on picked assets alike, whatever started the op, and a folder's Export dialog
+       (js/assets/batch-op-dialog.js): the footer stays while the results and their controls come and go. The body is JSON,
+       and a request made while one is out takes its place. It holds no named field, which htmx would send along with every
+       such request *@
     <footer id="batchOpRequests" x-data hx-json-enc hx-sync="replace">
       @if(RequestContext.isMember) {
       @includes.html.background_tasks()

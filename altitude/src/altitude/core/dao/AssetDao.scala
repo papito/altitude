@@ -3,6 +3,7 @@ package altitude.core.dao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
+import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
 import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
@@ -19,6 +20,16 @@ object AssetDao:
 
   /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
+
+  /** What an Export reads of an asset, and nothing else of it, as it may take a whole Library */
+  case class Exportable(
+      assetId: String,
+      fileName: String,
+      folderId: Option[String],
+      externalFolderId: Option[String],
+      assetType: AssetType,
+      sizeBytes: Long,
+      isEdited: Boolean)
 
   /** Where an asset stands now, as the External folder history reads what became of the file of one ([[AssetDao.standingOf]]) */
   enum Standing:
@@ -151,6 +162,9 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The size in bytes of each of the assets' contents, and nothing else of them, as they may be all that a Library has */
   def getSizes(assetIds: Set[String]): Map[String, Long]
+
+  /** The live assets among the IDs, the triaged ones only `withTriaged`, by file name in the natural order and then by ID */
+  def getExportable(assetIds: Set[String], withTriaged: Boolean): List[AssetDao.Exportable]
 
   /** The live assets that hold these contents, one each, those still being imported included */
   def getContentHolders(checksums: Set[String]): List[AssetDao.ContentHolder]

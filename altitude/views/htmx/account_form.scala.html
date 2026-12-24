@@ -77,12 +77,12 @@
             <section class="access">
                 <fieldset class="account-types">
                     <legend>Account type</legend>
-                    <div class="type-cards">
+                    <div class="choice-cards">
                     @for(accountType <- ceiling.types) {
-                        <label class="type-card">
+                        <label class="choice-card">
                             <input type="radio" name="@Api.Field.User.ACCOUNT_TYPE" value="@accountType" x-model="type"@if(form.accountType.contains(accountType)){ checked}>
-                            <span class="type-name">@accountType</span>
-                            <span class="type-description">@accountType.description</span>
+                            <span class="name">@accountType</span>
+                            <span class="description">@accountType.description</span>
                         </label>
                     }
                     </div>

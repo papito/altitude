@@ -326,18 +326,23 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     asset.isExternal && !app.service.externalFolder.hasOriginal(asset.persistedId)
 
   /**
-   * What `read` makes of the asset's original. With none ([[openOriginal]]) it is `ORIGINAL_MISSING`, or for an External asset,
-   * whose may be back later, `ORIGINAL_UNAVAILABLE`. One that is there and cannot be read is a `StorageException`.
+   * [[openOriginal]], where having none is an `IllegalOperationException`: `ORIGINAL_MISSING`, or for an External asset, whose
+   * may be back later, `ORIGINAL_UNAVAILABLE`
+   */
+  def requireOriginal(asset: Asset): OpenOriginal =
+    try openOriginal(asset)
+    catch
+      case _: NotFoundException =>
+        throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
+
+  /**
+   * What `read` makes of the asset's original ([[requireOriginal]]). One that is there and cannot be read is a
+   * `StorageException`.
    */
   @throws[IllegalOperationException]
   @throws[StorageException]
   def readOriginal[A](asset: Asset)(read: InputStream => A): A =
-    val original =
-      try openOriginal(asset)
-      catch
-        case _: NotFoundException =>
-          throw IllegalOperationException(if asset.isExternal then C.Msg.Err.ORIGINAL_UNAVAILABLE else C.Msg.Err.ORIGINAL_MISSING)
-    Using.resource(original)(open => Using.resource(open.stream(0, open.size))(read))
+    Using.resource(requireOriginal(asset))(open => Using.resource(open.stream(0, open.size))(read))
 
   /**
    * Whether the asset's original has the content that the asset was made from, as far as it is known. The store's never changes.
@@ -346,6 +351,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    */
   def isOfItsOriginal(asset: Asset): Boolean =
     !asset.isExternal || app.service.externalFolder.contentOf(asset.persistedId).contains(asset.checksum)
+
+  /** The bytes of the original, read by [[readOriginal]], or none where they may not be what the asset was made from */
+  def bytesOfItsOriginal(asset: Asset): Option[Array[Byte]] =
+    val original = readOriginal(asset)(_.readAllBytes())
+    // Asked once it has been read, so that a file which changed under the read is not taken for the asset's
+    Option.when(isOfItsOriginal(asset))(original)
 
   /** The asset's unedited Preview as it is now, of a Recoverable asset too */
   def getPreview(assetId: String): MimedPreviewData = getKeyedPreview(assetId)._1

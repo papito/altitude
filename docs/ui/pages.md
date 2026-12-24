@@ -26,22 +26,22 @@ Paths such as `js/context.js` are under `altitude/static/`, and templates such a
   without Trash, which is disabled while the folder is not empty, as the count changes under a menu that stays.
 - **A menu left with no action is `buildNoMenuCell()`** (`js/common/context-menu-markup.js`), so that the row keeps its
   grid columns.
-- **Change `RequestContext.selectsAllIn` with the Batch ops bar.** Select all shows only where the bar has an op for
-  everything it selects. A new Batch op, or a change to who a button of the bar is for, changes both;
-  `SearchResultsControllerTests` fails when they differ for any one Permission. Curate Selected does not count, as it
-  takes picked assets alone.
+- **Change `RequestContext.selectsAllIn` with the Trash's Batch ops.** Select all shows only where the bar has an op for
+  everything it selects. Outside the Trash that is every account's Export. In the Trash, a new Batch op, or a change to
+  who a button of the bar is for, changes both; `SearchResultsControllerTests` fails when they differ for any one
+  Permission.
 
 What each account sees. The check itself is in the template or the script that makes the control:
 
 | The account | Sees |
 |---|---|
-| Any account | The nav's Settings menu, with User Preferences |
+| Any account | The nav's Settings menu, with User Preferences; outside the Trash, Select all and the Batch ops bar's Tools menu, with Export |
 | Is a member (no Guest) | The nav's Triage and Trash, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
 | Holds Import | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |
-| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, and the Tools menu of the Batch ops bar |
+| Holds Edit metadata | A Person's rename, the corrections of the Detail panel's People section, and Shift Created Date in the Tools menu |
 | Holds Edit images | The Edit toggle, the Edit panel and its stage tools. Show original and the "Edited" badge are every viewer's |
 | Holds Purge | Purge and Empty Trash |
 | Holds Create Users or Create Guests in any Library | The nav's Users and that page, with Add User (`createsAccounts`) |
@@ -52,8 +52,8 @@ Four of these are easy to get wrong:
 
 - Restore shows to the holder of either Permission, as the Trash mixes assets recycled from Browse and from Triage. The
   server checks each asset by where it was.
-- A folder's "Search here" is every account's. For a Guest it is the menu's only option, disabled on an empty folder, so
-  that every folder's row looks the same.
+- A folder's "Search here" and "Export" are every account's, and a Guest's menu has nothing else. They are disabled on an
+  empty folder, so that every folder's row looks the same. Of the two, the root folder has only "Export".
 - The Change combobox of the Detail panel merges into a named Person only for Organize. Without it the same choice moves
   the one Face, which Edit metadata allows, and the option says so.
 - Inside Curation every control is offered, since a set holds only the frames the account may curate

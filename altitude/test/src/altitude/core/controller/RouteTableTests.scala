@@ -28,6 +28,7 @@ import altitude.core.models.Person
 import altitude.core.models.Repository
 import altitude.core.models.User
 import altitude.core.models.WatchFolder
+import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.decorators.requireAccountCreator
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLibraryCreator
@@ -36,6 +37,7 @@ import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.util.BatchOp
+import altitude.core.util.ExportLayout
 import altitude.core.util.Sha256
 
 /**
@@ -94,7 +96,7 @@ import altitude.core.util.Sha256
 
   /**
    * A request to a route with IDs of the other repository, and the status it expects. `path` fills the path parameters other than
-   * `:repoId`. A status other than 404 says why in `why`.
+   * `:repoId`. A status other than 404 says why in `why`. The body goes as JSON, or as what `sentAs` makes of it.
    */
   private case class Probe(
       status: Int,
@@ -102,23 +104,27 @@ import altitude.core.util.Sha256
       query: Map[String, String] = Map.empty,
       body: Option[ujson.Value] = None,
       json: Boolean = false,
-      why: String = "") {
+      why: String = "",
+      sentAs: ujson.Value => requests.RequestBlob = body => body) {
     def sent: String = (path.values ++ query.values ++ body.map(ujson.write(_))).mkString(" ")
   }
 
   /**
    * A route: its method, path, IDs and who may call it. `ignored` names the ID fields its code names through `Api.Field` but does
-   * not act on, each with why.
+   * not act on, each with why. `onlyReads` says why a route whose method is another than GET changes nothing.
    */
   private case class Row(
       method: String,
       path: String,
       ids: Ids,
       access: Access = Access.Login,
-      ignored: Map[String, String] = Map.empty) {
+      ignored: Map[String, String] = Map.empty,
+      onlyReads: Option[String] = None) {
     def key: (String, String) = (method, path)
 
     def ignoring(fields: (String, String)*): Row = copy(ignored = ignored ++ fields)
+
+    def onlyReading(why: String): Row = copy(onlyReads = Some(why))
 
     /** The route needs any one of the Permissions in the Library */
     def needs(anyOf: Permission*): Row = copy(access = Access.Holder(anyOf.toSet))
@@ -314,6 +320,18 @@ import altitude.core.util.Sha256
       400,
       body = text(Map(Api.Field.ASSET_IDS -> fx.recycled, Api.Field.TARGET_ID -> fx.folder)),
       why = "a target belongs to an op on a search, so beside picked assets it is refused before any asset is read"
+    )
+
+  /** The probes of a route that reads what to export, `nothing` being its status where that holds no asset */
+  private def exportProbes(fx: Fixtures, nothing: Int): List[Probe] =
+    wholeSearchProbes(fx, ofBrowse).map(probe => if (probe.status == 200) probe.copy(status = nothing) else probe) ++ List(
+      Probe(
+        nothing,
+        body = text(Map(Api.Field.ASSET_IDS -> s"${fx.asset},${fx.recycled}")),
+        why = "picked assets that are not the repository's are left out of an export, as when they are gone"
+      ),
+      targetBesidePickedProbe(fx),
+      Probe(404, body = text(ofBrowse ++ Map(FOLDER -> fx.folder, Api.Field.Export.FROM_FOLDER -> "true")))
     )
 
   private val SCRUBBED_CATEGORY = "the Location dialogs' shared scrubber trims it, and the route reads no category"
@@ -915,6 +933,25 @@ import altitude.core.util.Sha256
     probed(POST, "/htmx/batch/r/:repoId/remove-from-location") {
       fx => wholeSearchProbes(fx, ofBrowse + locationOf(fx), target = Some(LOCATION))
     }.needs(Permission.Organize),
+    // Export, which needs no Permission: a Guest exports what Browse shows it (`ExportControllerTests`)
+    probed(POST, "/htmx/export/r/:repoId/dialog")(fx => exportProbes(fx, nothing = 200))
+      .onlyReading("a dialog, whose Exclusions or picked assets may be too many for a URL"),
+    // Nothing to export is a 409, whatever the IDs
+    probed(POST, "/htmx/export/r/:repoId/check") {
+      fx => exportProbes(fx, nothing = 409).map(_.copy(sentAs = scope => ujson.Obj(Api.Field.Export.SCOPE -> ujson.write(scope))))
+    }.onlyReading("a check, whose Exclusions or picked assets may be too many for a URL"),
+    probed(POST, "/export/r/:repoId/archive") {
+      fx =>
+        exportProbes(fx, nothing = 409).map(
+          _.copy(sentAs = scope =>
+            Map(
+              Api.Field.Export.SCOPE -> ujson.write(scope),
+              Api.Field.Export.LAYOUT -> ExportLayout.Files.apiValue,
+              Api.Field.Export.FORMAT -> ArchiveFormat.Zip.apiValue)))
+    }.onlyReading("a download, whose Exclusions or picked assets may be too many for a URL"),
+    probed(GET, "/export/r/:repoId/file/:assetId") {
+      fx => List(fx.asset, fx.recycled).map(assetId => Probe(404, path = Map("assetId" -> assetId)))
+    },
     none(GET, "/htmx/nav/r/:repoId"),
     none(DELETE, "/htmx/trash/r/:repoId/purge").needs(Permission.Purge),
     none(GET, "/htmx/view-settings/r/:repoId/dialogs/view-settings"),
@@ -1156,7 +1193,6 @@ import altitude.core.util.Sha256
       cookies: Map[String, java.net.HttpCookie]): requests.Response = {
     // Identity, because the client cannot read a compressed empty body (a 204)
     val headers = Map("Accept-Encoding" -> "identity") ++
-      (if probe.body.isDefined then Map("Content-Type" -> "application/json") else Map.empty) ++
       (if probe.json then Map("Accept" -> "application/json") else Map.empty)
     val requester = requests.send(row.method)
     val target = url(host, row.path, repoId, probe.path)
@@ -1166,7 +1202,7 @@ import altitude.core.util.Sha256
           target,
           params = probe.query,
           headers = headers,
-          data = ujson.write(body),
+          data = probe.sentAs(body),
           cookies = cookies,
           check = false,
           maxRedirects = 0)
@@ -1328,7 +1364,7 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * The access of every row is what its route's decorators declare. A route that changes something in a Library (any method but
-     * GET under `/r/:repoId`) declares a gate past the login.
+     * GET under `/r/:repoId`, unless its row says why it only reads) declares a gate past the login.
      *
      * Edge cases:
      *
@@ -1339,7 +1375,7 @@ import altitude.core.util.Sha256
     for (route <- endpoints; row <- rows.get(route.key)) withClue(s"[${route.method} ${route.path}]: ") {
       route.declared shouldBe row.access.declared
       // A gate past the login: neither nothing nor `requireLogin` alone
-      if (route.changesLibrary) withClue("a route changing a Library declares a gate: ") {
+      if (route.changesLibrary && row.onlyReads.isEmpty) withClue("a route changing a Library declares a gate: ") {
         route.declared.exists(_ != Access.Login) shouldBe true
       }
     }
@@ -1392,18 +1428,23 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * The routes of `App.allRoutes`, with the decorators cask builds from their annotations, and the Batch ops on a whole search,
-     * the sort and the two adds included.
+     * the sort, the two adds and the export included.
      *
      * Assertions:
      *
      * Each op's submit path belongs to a route, a PUT for the adds and a POST for the rest, whose gate lets through a holder of
      * any one of the op's Permissions and no one else. So the dialog, which checks the op's Permissions, and its submit never
      * disagree on who may run the op.
+     *
+     * Edge cases:
+     *
+     * An op with no Permission submits to a route that any account with access to the Library may call.
      */
     val routes = endpoints.map(route => route.key -> route).toMap
 
     for (op <- BatchOp.values) withClue(s"$op: ") {
-      routes.get((submitMethodOf(op), op.submitUrl.path)).flatMap(_.declared) shouldBe Some(Access.Holder(op.anyOf.toSet))
+      val access = if (op.anyOf.isEmpty) Access.Login else Access.Holder(op.anyOf.toSet)
+      routes.get((submitMethodOf(op), op.submitUrl.path)).flatMap(_.declared) shouldBe Some(access)
     }
   }
 

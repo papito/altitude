@@ -26,6 +26,7 @@ import altitude.core.routes.api.LocationController
 import altitude.core.routes.api.MapController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
+import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.ImportController
 import altitude.core.routes.web.IndexController
 import altitude.core.routes.web.ProgressController
@@ -260,6 +261,7 @@ object App extends cask.Main:
     new SettingsController,
     new UsersController,
     new ContentViewController,
+    new ExportController,
 
     // partials
     new SetupFormController,

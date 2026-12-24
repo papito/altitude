@@ -630,8 +630,7 @@ class LibraryService(val app: Altitude):
    */
   private[service] def onMatching[T](name: String, query: SearchQuery, description: Option[String])(
       operation: Set[String] => T): T =
-    if description.isDefined || query.described.isDefined then
-      throw IllegalOperationException(altitude.core.Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
+    requireUndescribed(query, description)
 
     txManager.withTransaction {
       // Before the search is resolved and read (**Lock order**): a restore, a move or a folder delete under way is seen done, so
@@ -641,6 +640,11 @@ class LibraryService(val app: Altitude):
       logger.info(s"$name over a whole search: ${matching.size} assets match, ${query.exceptIds.size} excluded")
       operation(matching)
     }
+
+  /** Refuses a Describe search where a whole search is asked for, as [[onMatching]] says */
+  private[service] def requireUndescribed(query: SearchQuery, description: Option[String]): Unit =
+    if description.isDefined || query.described.isDefined then
+      throw IllegalOperationException(altitude.core.Const.Msg.Err.WHOLE_SEARCH_DESCRIBED)
 
   /**
    * Sorts every asset a search of the Triage view matches as the sort runs ([[onMatching]]), as [[sortAssets]] sorts a selection,

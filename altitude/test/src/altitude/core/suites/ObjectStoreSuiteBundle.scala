@@ -7,6 +7,7 @@ import org.scalatest.Suites
 
 import altitude.core.Altitude
 import altitude.core.Const as C
+import altitude.core.integration.ObjectStoreExportTests
 import altitude.core.integration.ObjectStoreLibraryTests
 import altitude.core.integration.ObjectStoreScanTests
 import altitude.core.integration.ObjectStoreServiceTests
@@ -20,6 +21,7 @@ class ObjectStoreSuiteBundle
   extends Suites(
     new ObjectStoreServiceTests(ObjectStoreSuiteBundle.testApp),
     new ObjectStoreLibraryTests(ObjectStoreSuiteBundle.testApp),
+    new ObjectStoreExportTests(ObjectStoreSuiteBundle.testApp),
     new ObjectStoreScanTests(ObjectStoreSuiteBundle.testApp),
     new ObjectStoreStateTests(ObjectStoreSuiteBundle.testApp)
   )

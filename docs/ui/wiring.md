@@ -28,7 +28,8 @@ Requests and events:
 - **Follow HTMX 4 conventions on every element that issues a request.** Some htmx 2 markup still parses, and part of it
   is silently ignored.
 - **Send a request by htmx, or through the axios client where the caller must see the answer first**
-  (**Requests and a refused session**). Never call `fetch()` on a route, which would miss the login redirect. Originals requested as media are the exception.
+  (**Requests and a refused session**). Never call `fetch()` on a route, which would miss the login redirect. The
+  exceptions are originals requested as media, and the downloads of an Export (`js/fragments/export.js`).
 - **Announce what happened by an event named in `Const.events`**, dispatched on `document.body`, and handle it in its
   domain's module of `js/listeners/`. Nothing is keyed on a request's URL. A template writes the event's string, so
   renaming one changes both.
@@ -265,8 +266,9 @@ Attributes:
 
 - **A POST or a PUT names a `source`.** Without one htmx takes the target for it, and sends every named field inside the
   target beside the `values`. A dialog host keeps its last fragment, so the fields of the dialog last opened there would
-  go along. The source has `hx-json-enc` for a JSON body, and holds no named field. The one such call is the Batch op
-  confirmation's, from the main page's footer (**Batch op confirmation**, `docs/ui/batch-ops.md`).
+  go along. The source has `hx-json-enc` for a JSON body, and holds no named field. The one such call is for the dialog
+  of a Batch op, a folder's Export included, and names the main page's footer (**Batch op confirmation**,
+  `docs/ui/batch-ops.md`).
 - Each of `values` arrives as text.
 
 Lifecycle events:

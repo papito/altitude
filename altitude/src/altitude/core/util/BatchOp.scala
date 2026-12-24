@@ -14,11 +14,12 @@ import altitude.core.models.Permission
  * A purge and a restore, the Trash's own ops, are confirmed on picked assets as well: their dialog and their submits take the IDs
  * in place of a search. The dialog and submit of a date shift do too, since its amount is always chosen there, and so does a
  * move's submit, for the dialog its folder is chosen in, of picked assets and of a search alike (`htmx/move_to_folder_dialog`). A
- * drop on a folder moves picked assets with no dialog, and a search's after the confirmation.
+ * drop on a folder moves picked assets with no dialog, and a search's after the confirmation. An export takes picked assets or a
+ * search too.
  *
  * The Permissions are those the op's route for picked assets takes (`AssetController`, `AlbumController`, `LocationController`):
  * the op is the same one, on more assets. Holding one of them opens the route; a recycle and a restore are judged per asset as
- * well (`AssetRules`).
+ * well (`AssetRules`). An export changes nothing, so it needs no Permission.
  */
 enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Permission*):
   case Move extends BatchOp("move", Urls.Batch.move, Permission.Organize)
@@ -42,15 +43,18 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 
   case ShiftDate extends BatchOp("shiftDate", Urls.Batch.shiftDate, Permission.EditMetadata)
 
+  case Export extends BatchOp("export", Urls.Export.archive)
+
   /**
    * Whether the op is one of a view's results. A restore and a purge take assets of the Trash alone, and a recycle and the album
    * and Location ops none of them, since an asset in the Trash is in no album and no Location: they leave every other asset as it
    * is, so over another view a count of the search would promise what the op does not do. A move could take an asset out of the
-   * Trash, but is not offered there, where a restore does. Nor is a date shift, since assets in the Trash are not edited.
+   * Trash, but is not offered there, where a restore does. Nor is a date shift, since assets in the Trash are not edited, or an
+   * export.
    */
   def actsIn(view: String): Boolean = this match
     case Restore | Purge => view == Const.Search.View.TRASHBIN
-    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation | ShiftDate =>
+    case Move | Recycle | RemoveFromAlbum | RemoveFromLocation | AddToAlbum | AddToLocation | ShiftDate | Export =>
       view != Const.Search.View.TRASHBIN
     case Sort => view == Const.Search.View.TRIAGE
 
@@ -60,15 +64,15 @@ enum BatchOp(val apiValue: String, val submitUrl: Urls.InLibrary, val anyOf: Per
 object BatchOp:
 
   /**
-   * An op the shared confirmation dialog words (`htmx/batch_confirm_dialog`): any but the two adds and the date shift, whose own
-   * dialogs, where the target or the date is picked, confirm them. It is a type so that the dialog cannot be asked for one of
-   * these, and needs no words for it. A move is one of them once its folder is named, as a drop names it; until then the dialog
-   * its folder is chosen in confirms it (`htmx/move_to_folder_dialog`).
+   * An op the shared confirmation dialog words (`htmx/batch_confirm_dialog`): any but the two adds, the date shift and the
+   * export, which have dialogs of their own. It is a type so that the dialog cannot be asked for one of these, and needs no words
+   * for it. A move is one of them once its folder is named, as a drop names it; until then the dialog its folder is chosen in
+   * confirms it (`htmx/move_to_folder_dialog`).
    */
   type Confirmed = Move.type | Recycle.type | Restore.type | Purge.type | RemoveFromAlbum.type | RemoveFromLocation.type |
     Sort.type
 
-  /** An op whose dialog needs only the number of assets a search matches: a date shift's also needs their dates */
+  /** An op whose dialog needs only the number of assets a search matches: a date shift's and an export's need more */
   type Counted = Confirmed | AddToAlbum.type | AddToLocation.type
 
   /** What an op acts with, as its dialog names it: a move's folder, a removal's album or Location */

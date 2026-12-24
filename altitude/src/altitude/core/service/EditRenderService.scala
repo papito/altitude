@@ -376,10 +376,7 @@ class EditRenderService(app: Altitude):
    * original that the Library keeps is thrown on, for the render to be tried again: it says nothing of the original.
    */
   private def originalFor(asset: Asset): Either[Made, Array[Byte]] =
-    try
-      val original = app.service.asset.readOriginal(asset)(_.readAllBytes())
-      // Asked once it has been read, so that a file which changed under the read is not taken for the asset's
-      Either.cond(app.service.asset.isOfItsOriginal(asset), original, Made.AwaitsOriginal)
+    try app.service.asset.bytesOfItsOriginal(asset).toRight(Made.AwaitsOriginal)
     catch
       // The file, the drive that has it, or the leave to read it may be back
       case _: IllegalOperationException | _: StorageException if asset.isExternal => Left(Made.AwaitsOriginal)

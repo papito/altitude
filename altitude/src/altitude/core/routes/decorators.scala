@@ -41,8 +41,9 @@ object decorators:
 
   /**
    * cask's gzip decorator, except for a response that offers byte ranges (a range names raw bytes, which a compressed body would
-   * not match) and for an image (deflated already: gzip costs CPU, saves nothing and drops Content-Length). A response that may
-   * be gzipped says so in `Vary`, so a cache keeps a copy per coding; a 304 varies as its 200 does.
+   * not match) and for an image or an attachment, such as an Export (compressed already: gzip costs CPU, saves nothing and drops
+   * Content-Length). A response that may be gzipped says so in `Vary`, so a cache keeps a copy per coding; a 304 varies as its
+   * 200 does.
    */
   class compress extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =
@@ -54,7 +55,7 @@ object decorators:
         .exists(_.equalsIgnoreCase("gzip"))
 
       delegate(req, Map()).transform {
-        case v: Raw if !v.headers.contains(RangeStreaming.ACCEPT_RANGES) && !isImage(v) =>
+        case v: Raw if !v.headers.contains(RangeStreaming.ACCEPT_RANGES) && !isImage(v) && !isAttachment(v) =>
           val varied = v.copy(headers = v.headers :+ ("Vary" -> "Accept-Encoding"))
           if acceptsGzip && v.statusCode != 304 then gzip(varied) else varied
         case v: Raw => v
@@ -72,8 +73,12 @@ object decorators:
       }
       Response(gzipped, v.statusCode, v.headers :+ ("Content-Encoding" -> "gzip"), v.cookies)
 
-    private def isImage(response: Raw): Boolean =
-      response.headers.exists((name, value) => name.equalsIgnoreCase("Content-Type") && value.startsWith("image/"))
+    private def isImage(response: Raw): Boolean = hasHeader(response, "Content-Type", "image/")
+
+    private def isAttachment(response: Raw): Boolean = hasHeader(response, "Content-Disposition", "attachment")
+
+    private def hasHeader(response: Raw, name: String, prefix: String): Boolean =
+      response.headers.exists((header, value) => header.equalsIgnoreCase(name) && value.startsWith(prefix))
 
   /**
    * The most bytes of a body that a route anyone can call reads whole into memory: the login's form and the Setup submission.

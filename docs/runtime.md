@@ -163,8 +163,11 @@ check looks for it, and nothing but a check changes the state.
   a Library's files: its purges (`LibraryService.requeuePurgePending`), its Edits that are not rendered
   (`EditRenderService.requeuePendingRenders`) and its scans (`scanLibrary`). It never uses the files itself. The
   progress feed tells the open pages (**The progress actor**, `docs/progress.md`).
-- **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload and Scan now
-  do. A Library that is not checked yet passes.
+- **Refuse work that somebody asks for with `FileStores.refuseUnreachable`** before it begins, as an upload, an Export
+  and Scan now do. A Library that is not checked yet passes.
+- **Before work passes over a file that it cannot read, call `FileStores.requireStillReachable`**, as an Export's archive
+  does. It waits for the check that the failed read has started, and throws unless the Library is Reachable. Without it
+  an outage looks like one faulty file after another.
 - **Run a write that somebody waits for through `FileStores.retrying`**, which tries it again for a minute and holds no
   thread meanwhile (**An Object store that is out**, `docs/import.md`).
 - **A bucket that is swapped while the server runs is noticed only at the next failure or start.** A missing object

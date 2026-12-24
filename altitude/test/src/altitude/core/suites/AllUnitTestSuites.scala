@@ -20,6 +20,8 @@ import altitude.core.unit.DynamicFilterTests
 import altitude.core.unit.EditRecipeTests
 import altitude.core.unit.EditRendererTests
 import altitude.core.unit.EnvironmentTests
+import altitude.core.unit.ExifCopyTests
+import altitude.core.unit.ExportNamesTests
 import altitude.core.unit.ExternalFolderDialogTests
 import altitude.core.unit.ExternalWatchersTests
 import altitude.core.unit.FaceClusteringTests
@@ -111,6 +113,8 @@ abstract class AllUnitTestSuites
     new UtilTests,
     new NaturalOrderTests,
     new NameKeyTests,
+    new ExportNamesTests,
+    new ExifCopyTests,
     new PermissionsTests,
     new PipelineUtilsTests,
     new DropCauseTests,

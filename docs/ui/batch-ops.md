@@ -17,7 +17,7 @@ Selection are **Selection** (`docs/ui/wiring.md`), and the wording is in [user-f
   there are no IDs to send (`toArray()` is empty), and it asks for the op's dialog instead. A drop passes its asset as
   `droppedId`, and one that is not in the Selection goes alone. Only the sort and Curate Selected decide for themselves.
 - **Never act on everything the results hold without a dialog that says how many assets the op takes and names its
-  target.** A purge, a restore and a date shift ask on picked assets too.
+  target.** A purge, a restore, a date shift and an Export ask on picked assets too.
 - **Let no press but one on the action confirm.** A dialog that only confirms names no autofocus selector, so it opens
   with the focus on the dialog itself (**Where the focus opens**, `docs/ui/dialogs.md`). In the Move to folder dialog
   Enter in a text field does nothing, Enter on a folder that is not the choice only chooses it, and a held key does
@@ -66,6 +66,7 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 | Move to Trash (the Trash button, a drop on the Trash), the two removals | Runs at once | **Batch op confirmation** |
 | Purge, Restore, in the Trash | **Batch op confirmation** | **Batch op confirmation** |
 | Shift Created Date, by the Tools menu | **Date shift dialog** | The same dialog over the search |
+| Export, by the Tools menu | **Export dialog** | The same dialog over the search |
 | Sort (Triage's own button, not in the bar) | Runs at once | **Batch op confirmation**, with nothing selected too (**Sort dialog**) |
 | Curate Selected, in Triage, for two assets or more | Opens Curation (**Curation modal**, `docs/ui/curation.md`) | Not offered: Curation takes IDs |
 
@@ -82,18 +83,20 @@ to stay inside the window. What a press or a drop leads to depends on the Select
 1. Its API value in `Const.batchOps` (`js/constants.js`), and its place in `LEAVES_EXTERNAL` of `batch-op.js` if it
    leaves External assets. No test compares either with `BatchOp`.
 2. Its message in `batchOpReports` (`js/assets/asset-actions.js`), in the same words for picked assets and for a whole
-   search. `scripts/test-js/batch-op-dialog.test.mjs` fails on an op it does not know.
-3. A button under its Permission, and that Permission in `RequestContext.selectsAllIn` for the views that offer the op:
-   an account that holds no other op there would get no Select all.
+   search. `scripts/test-js/batch-op-dialog.test.mjs` fails on an op it does not know. An Export has none, as it changes
+   nothing.
+3. A button under its Permission. For an op of the Trash, that Permission goes in `RequestContext.selectsAllIn` too: an
+   account that holds no other op there would get no Select all.
 
 ## Batch op confirmation
 
 `htmx/batch_confirm_dialog` (`#batchConfirm`) confirms every op except the adds, a move whose folder is still to be
-chosen, and a date shift. Each of those is confirmed by the dialog where its target or amount is chosen.
-`POST /htmx/batch/r/:repoId/dialogs/confirm` answers whichever of the five dialogs confirms the op it is asked for.
-`batch-op.js` sends it from the footer, since a button can leave with its results and a drop has none. The footer
-declares `hx-sync="replace"`, so of two requests the last one's dialog opens, where htmx would queue the second and open
-it over the first.
+chosen, a date shift and an Export. Each of those is confirmed by the dialog where its target, amount or format is
+chosen. `POST /htmx/batch/r/:repoId/dialogs/confirm` answers whichever of the five dialogs confirms the op it is asked
+for. An Export's dialog comes from `POST /htmx/export/r/:repoId/dialog`, which a Guest may ask too. `batch-op-dialog.js`
+sends either request from the footer, since a button can leave with its results and a drop has none. The footer declares
+`hx-sync="replace"`, so of two requests the last one's dialog opens, where htmx would queue the second and open it over
+the first.
 
 Its frame, its band of Cancel and the action, and the action's color are the base of every dialog (**The dialog base**,
 `docs/ui/dialogs.md`). Its own look is what it says of the assets, a larger sentence with the numbers and names set off
@@ -243,6 +246,26 @@ that amount, and enables OK once it is not zero.
 - Assets with no date are left as they are, and the dialog says how many. With no dated asset the dialog has no field.
   Closing it runs the search again only if no asset was found at all.
 - What the server does with a shifted date is `LibraryService.shiftDates`.
+
+## Export dialog
+
+`htmx/export_dialog` (`#exportAssets`, `js/fragments/export.js`) is where the layout and the format are chosen, for the
+Selection or for a folder. What an Export takes is **An export only reads** (`docs/library-operations.md`).
+
+- **A folder's ⋯ menu opens the same dialog** (`js/common/folder-tree.js`), by the same `postForBatchOpDialog`. It sends
+  the folder, the page's view and triage filter, and `fromFolder`. It does not go through `openWhileOnShow`: a folder's
+  Export does not depend on the results, so the dialog stays open when they change.
+- **Download submits the form to a check first**, `POST /htmx/export/r/:repoId/check`, since the page cannot read why a
+  download is refused. The check refuses what the download would, in the snackbar, with the dialog still open. The
+  download starts once it passes, unless the dialog was closed meanwhile.
+- **An archive's form is then posted into a hidden frame**, so that a late refusal does not replace the page. So the app
+  must be allowed to frame itself: a header that forbids it stops the download in Safari.
+- **Separate files are requested one after another**, each by its own URL. The dialog lists the URLs
+  (`data-app-export-files`), since after Select all the page knows no IDs. Only the dialog holds them to
+  `Const.Export.MAX_SEPARATE_FILES`.
+- **Nothing follows an Export.** It declares no success event and says no message, and the Selection stays as it was.
+- With nothing to export, the close runs the search again only for a Selection whose assets are all gone. Assets that
+  cannot be read are still in the results, and a folder's Export was not made over them.
 
 ## What follows
 

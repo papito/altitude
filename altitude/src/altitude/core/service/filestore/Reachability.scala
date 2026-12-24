@@ -117,10 +117,23 @@ class Reachability(
     if library.state == NotChecked && waiters.tryAcquire() then
       try library.synchronized(waitWhile(library, library.added + CHECK_LIMIT)(library.state == NotChecked))
       finally waiters.release()
+    refuseUnlessReachable(library)
+
+  /**
+   * Tells an outage from one faulty file, after a read that has failed: waits for the check that the failure started, if any, and
+   * throws an `ObjectStoreException` unless the Library is Reachable then
+   */
+  def requireStillReachable(libraryId: String): Unit =
+    val library = libraryOf(libraryId)
+    val end = now() + CHECK_LIMIT
+    library.synchronized(waitWhile(library, end)(library.check != Check.Idle))
+    refuseUnlessReachable(library)
+
+  private def refuseUnlessReachable(library: Library): Unit =
     library.state match
       case Reachable => ()
-      case Unreachable(why, _) => throw refusal(libraryId, why)
-      case NotChecked => throw refusal(libraryId, Reason.Unreachable)
+      case Unreachable(why, _) => throw refusal(library.id, why)
+      case NotChecked => throw refusal(library.id, Reason.Unreachable)
 
   override def requestFailed(libraryId: String, reason: Reason): Unit =
     val saysNothing = reason == Reason.Throttled || reason == Reason.Other

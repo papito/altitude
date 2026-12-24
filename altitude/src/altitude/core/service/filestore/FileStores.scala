@@ -86,6 +86,10 @@ class FileStores(app: Altitude) extends AutoCloseable:
       why => throw ObjectStoreException(why, s"Library [${library.persistedId}] is Unreachable: ${why.cause}")
     }
 
+  /** [[Reachability.requireStillReachable]], for work that goes on past a file that cannot be read */
+  def requireStillReachable(library: Repository): Unit =
+    objectStoreOf(library).foreach(_.reachability.requireStillReachable(library.persistedId))
+
   /**
    * Runs work that stores files of the Library, and runs it again from its start where the Object store fails it, for as long as
    * [[Reachability.awaitReachable]] has it, up to [[Reachability.WRITE_PATIENCE]] from the first failure on. The work's own

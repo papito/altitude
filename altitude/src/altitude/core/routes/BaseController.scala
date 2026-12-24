@@ -74,13 +74,15 @@ abstract class BaseController extends cask.Routes:
     if mediaType.exists(_ != "application/json") then throw ValidationException(C.Msg.Err.INVALID_CONTENT_TYPE)
 
     val text = request.text()
-    if text.isEmpty then return Some(ujson.Obj())
+    Some(if text.isEmpty then ujson.Obj() else jsonObject(text))
 
+  /** The text as a JSON object; any other text is a `ValidationException` */
+  def jsonObject(text: String): ujson.Obj =
     val parsed =
       try ujson.read(text)
       catch case _: ujson.ParsingFailedException => throw ValidationException(C.Msg.Err.MALFORMED_JSON)
     parsed match
-      case obj: ujson.Obj => Some(obj)
+      case obj: ujson.Obj => obj
       case _ => throw ValidationException(C.Msg.Err.MALFORMED_JSON)
 
   /** A body field's text: empty where the field is missing or is no string */
@@ -217,14 +219,21 @@ abstract class BaseController extends cask.Routes:
    */
   def answering(f: => Response[String]): Response[String] =
     try f
-    catch
-      case ex: ValidationException => textError(whyInvalid(ex), 400)
-      case ex: ForbiddenException => forbidden(ex.getMessage, json = false)
-      case ex: NotFoundException => textError(ex.userMessage, 404)
-      case ex: IllegalOperationException => textError(ex.getMessage, 409)
-      case ex: LibraryBusyException => textError(ex.getMessage, 409)
-      case ex: ObjectStoreException => textError(whyUnreachable(ex), 503)
-      case _: QueryTimeoutException => timedOut()
+    catch refusals
+
+  /** [[answering]] for a route that answers with a file */
+  def answeringFile(f: => Response.Raw): Response.Raw =
+    try f
+    catch refusals.andThen(refusal => refusal)
+
+  private val refusals: PartialFunction[Throwable, Response[String]] =
+    case ex: ValidationException => textError(whyInvalid(ex), 400)
+    case ex: ForbiddenException => forbidden(ex.getMessage, json = false)
+    case ex: NotFoundException => textError(ex.userMessage, 404)
+    case ex: IllegalOperationException => textError(ex.getMessage, 409)
+    case ex: LibraryBusyException => textError(ex.getMessage, 409)
+    case ex: ObjectStoreException => textError(whyUnreachable(ex), 503)
+    case _: QueryTimeoutException => timedOut()
 
   /**
    * [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409, and that a read past the time

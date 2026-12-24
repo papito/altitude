@@ -119,6 +119,16 @@ object Urls:
     val removeFromAlbum: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-album")
     val removeFromLocation: InLibrary = InLibrary("/htmx/batch/r/:repoId/remove-from-location")
 
+  object Export:
+    val dialog: InLibrary = InLibrary("/htmx/export/r/:repoId/dialog")
+
+    /** Whether an export can be made, asked right before its download */
+    val check: InLibrary = InLibrary("/htmx/export/r/:repoId/check")
+    val archive: InLibrary = InLibrary("/export/r/:repoId/archive")
+
+    /** One asset's file: the edited photo of an edited asset, any other's original */
+    val file: OfItem = OfItem("/export/r/:repoId/file/:assetId")
+
   /** Every one an Admin's */
   object ExternalFolder:
     val addDialog: InLibrary = InLibrary("/htmx/external-folders/r/:repoId/dialogs/add")

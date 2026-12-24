@@ -279,9 +279,10 @@ Set these up at the service:
 
 ### When an Object store cannot be reached
 
-The Library shows a notice, and grey tiles in place of photos that do not load, and takes no uploads. Its folders, names
-and searches still work, nothing already imported is lost, and an upload that was cut off is listed as failed in the
-Import history, so you can upload it again.
+The Library shows a notice, and grey tiles in place of photos that do not load, and takes no uploads and no exports. Its
+folders, names and searches still work, nothing already imported is lost, and an upload that was cut off is listed as
+failed in the Import history, so you can upload it again. If an export was cut off, the browser shows a failed
+download. Start the export again once the notice is gone.
 
 An Admin sees the reason in the notice. The log has it too, with the details, in a line with `is Unreachable`. The
 Library comes back by itself within about half a minute after the Object store is back, or after you correct the bucket
@@ -545,13 +546,15 @@ So that only the proxy reaches port 8080, publish it on the machine's loopback a
 ALTITUDE_PUBLISH_PORT=127.0.0.1:8080
 ```
 
-Any other proxy must do three things, which Caddy does unasked:
+Any other proxy must do four things, which Caddy does unasked:
 
 - Pass the `Host` header on as the browser sent it. Otherwise the Import page's live status is refused.
 - Let WebSocket connections through, which carry that live status.
 - Take a request body of any size: an upload is one request per file, however large the file.
+- Talk HTTP/1.1 to Altitude. Over HTTP/1.0 an export that fails midway looks like a finished download, as that protocol
+  cannot tell the two apart.
 
-Traefik does the first two unasked and limits no body's size, but its entry point's read timeout
-(`respondingTimeouts.readTimeout`) must allow the longest upload. nginx needs all three set: `proxy_set_header Host
-$http_host`, the `Upgrade` and `Connection` headers of its WebSocket proxying, and `client_max_body_size 0` (it
-refuses a body over 1 MB otherwise).
+Traefik does all four unasked, but its entry point's read timeout (`respondingTimeouts.readTimeout`) must allow the
+longest upload. nginx needs all four set: `proxy_set_header Host $http_host`, the `Upgrade` and `Connection` headers of
+its WebSocket proxying, `client_max_body_size 0` (it refuses a body over 1 MB otherwise), and `proxy_http_version 1.1`,
+which is its default only since version 1.29.7.

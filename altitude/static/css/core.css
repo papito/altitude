@@ -384,7 +384,7 @@ kbd {
     display: contents;
 }
 
-.action-button, .toggle-group button, .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
+.action-button, .toggle-group :is(button, label), .filter-chip, .menu-trigger, .background-tasks > button, .context-menu .actions :is(button, a), .switch, .switch::before {
     transition-property: background, border-color, color, box-shadow, translate, scale;
     transition-duration: 160ms;
     transition-timing-function: ease-out;
@@ -867,6 +867,14 @@ footer {
     font-size: var(--font-size-small);
 }
 
+/* A group of a dialog's fields has no box of its own, unless the dialog draws one */
+:where(#popoverContent, #modalContent) fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
 /* Only a label apart from its input names a field */
 :is(#popoverContent, #modalContent, #loginForm) :is(label:where(:not(:has(input))), legend) {
     font-size: var(--font-size-xs);
@@ -1005,7 +1013,7 @@ footer {
     background: hsl(from var(--theme-secondary) h s l / 0.5);
 }
 
-.toggle-group button {
+.toggle-group :is(button, label) {
     padding: var(--space-3) var(--space-5);
     border: none;
     border-radius: calc(var(--radius-large) - var(--space-1));
@@ -1014,14 +1022,37 @@ footer {
     cursor: pointer;
 }
 
-.toggle-group button:hover {
+.toggle-group :is(button, label):hover {
     background: hsl(from currentColor h s l / 0.06);
 }
 
-.toggle-group button[aria-pressed="true"] {
+.toggle-group :is(button[aria-pressed="true"], label:has(:checked)) {
     color: var(--theme-neutral-4);
     background-color: var(--theme-neutral-2);
     box-shadow: var(--soft-shadow);
+}
+
+/* A segment of a form is the label of its radio. The radio is not drawn, but covers the label, so that the focus ring goes
+   around the segment */
+.toggle-group label {
+    position: relative;
+    text-align: center;
+}
+
+.toggle-group [type="radio"] {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border-radius: inherit;
+    cursor: inherit;
+}
+
+.toggle-group label:has(:disabled) {
+    opacity: 0.5;
+    pointer-events: none;
 }
 
 /* What moves, which reduced motion leaves out. The colors and the shadows above change either way */
@@ -1030,10 +1061,47 @@ footer {
         translate: 0 -1px;
     }
 
-    .action-button:active:not(:disabled), .toggle-group button:active, .filter-chip:active {
+    .action-button:active:not(:disabled), .toggle-group :is(button, label):active, .filter-chip:active {
         translate: none;
         scale: 0.97;
     }
+}
+
+/*              */
+/* CHOICE CARDS */
+/*              */
+
+/* A form's choice of one of a few, each a card with a line that explains it: a label around its radio */
+.choice-cards {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: var(--space-5);
+}
+
+.choice-card {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-5);
+    border: var(--border-hairline) var(--panel-border-color);
+    border-radius: var(--radius);
+    cursor: pointer;
+
+    &:has(:checked) {
+        border-color: var(--theme-accent);
+        background-color: hsl(from var(--theme-accent) h s l / 0.12);
+    }
+}
+
+.choice-card .name {
+    font-weight: var(--font-weight-semibold);
+}
+
+.choice-card .description {
+    grid-column: 2;
+    font-size: var(--font-size-small);
+    color: var(--theme-neutral-3);
 }
 
 /*       */

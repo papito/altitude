@@ -1,7 +1,7 @@
 # Altitude: First Time Guide (draft)
 
 > Draft. Written for the person who sets Altitude up: an Admin, who can do everything described here. Someone invited
-> later sees only what their permissions allow, and a Guest can only look.
+> later sees only what their permissions allow, and a Guest can only look and download copies.
 
 Altitude keeps your photos and videos in one place and helps you find them again. This guide walks through a first
 session: get your photos in, sort them, then find them. "Photos" below means videos too, unless a section says
@@ -221,6 +221,27 @@ Good to know:
 - A photo in the Trash is out of its albums and Locations. Restoring it, or moving it out of the Trash to a folder,
   puts it back in those that still exist.
 
+## 11. Download copies of your photos
+
+An Export gives you copies of your photos to keep or to share. Nothing in your Library changes.
+
+1. Select some photos and choose **Export** in the **Tools** menu. For a whole folder, with every folder inside it, open
+   its **⋯** menu and choose **Export**.
+2. Choose **Export files** to get all the files together, or **Export tree** to keep them in their folders.
+3. Under **Download as**, choose **Separate files** for up to 25 photos, or **Zip** or **Tar** to get one file that
+   holds them all. Export tree needs one of these two.
+4. Press **Download**.
+
+Good to know:
+
+- An edited photo comes with its edits, at full size. A JPEG usually stays a JPEG, and any other format comes as a PNG.
+  Every other photo is an exact copy of the original.
+- In an Export tree, photos that are in the top folder itself are in a folder named "root".
+- If something went wrong with a photo, the zip or tar has a file named `NOT EXPORTED.txt` that says which one and why.
+- A zip or tar is made while it downloads, so your browser cannot say how much is left. If the download breaks off,
+  start it again from the beginning.
+- In Browse, a folder's Export takes photos that are still in Triage only while **Show triaged items** is on.
+
 ## Selecting photos
 
 Several sections above start with "select some photos". There are three ways:
@@ -242,7 +263,7 @@ opens a menu of the places they can go:
 
 If a camera's clock was wrong, select its photos and choose **Shift Created Date** in the **Tools** menu. Set the right
 date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. The original
-files do not change.
+files do not change. **Export**, in the same menu, downloads copies (section 11).
 
 You can also drag one of the selected photos onto a folder, an album or a Location, and the whole selection goes with
 it.

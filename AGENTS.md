@@ -2,7 +2,7 @@
 
 This file only routes. Each guide in the two tables opens with a binding **Do** section. Guidance goes in the guide that owns the area, never here; a new guide gets a row.
 
-**Always read [altitude/AGENTS.md](altitude/AGENTS.md)**: the rules for every change, the architecture, the build and test commands. For anything in Twirl templates, `altitude/static/js/` or CSS, also [altitude/views/AGENTS.md](altitude/views/AGENTS.md). Then read every guide whose row matches what you are about to do. Where a row only touches your task, read that guide's **Do** and the sections it cites.
+**Always read [altitude/AGENTS.md](altitude/AGENTS.md)**: the rules for every change, the architecture, the build and test commands. For anything in Twirl templates, `altitude/static/js/` or CSS, also [altitude/views/AGENTS.md](altitude/views/AGENTS.md). Then read every guide whose row matches what you will do. Where a row only touches your task, read that guide's **Do** and the sections it cites.
 
 Guides and code comments cite a section by its name in bold, such as **Lock order**. A cited name belongs to one section: search the guides and `docs/` for it, and keep the name when you edit or move the section.
 
@@ -18,7 +18,7 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Watch folders, or anything that scans or deletes files of a directory on the server | [docs/watch-folders.md](docs/watch-folders.md) |
 | External folders, or anything given an asset's original file | [docs/external-folders.md](docs/external-folders.md) |
 | Recoverable assets, their return, the Recovery window, Purge now, Restore, the External folder history | [docs/external-recovery.md](docs/external-recovery.md) |
-| Moving, recycling, restoring, sorting or purging assets, Library stats, an operation on a whole search | [docs/library-operations.md](docs/library-operations.md) |
+| Moving, recycling, restoring, sorting, purging or exporting assets, Library stats, an operation on a whole search | [docs/library-operations.md](docs/library-operations.md) |
 | Background tasks: the feed, the footer | [docs/progress.md](docs/progress.md) |
 | Folders, albums, Locations, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |

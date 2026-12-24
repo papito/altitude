@@ -90,13 +90,11 @@ object RequestContext:
   def restores: Boolean = holds(Permission.Recycle, Permission.CurateOwn, Permission.CurateAll)
 
   /**
-   * Whether the account holds a Batch op a view offers on everything its results hold, the rule Select all follows: one of those
-   * its Batch ops bar shows (`includes/batch_ops`), but Curate Selected, which takes picked assets alone. The Trash offers Purge
-   * and Restore, the other views Recycle, the date shift and Organize's.
+   * Whether the account has a Batch op on everything a view's results hold, the rule Select all follows: one of those its Batch
+   * ops bar shows (`includes/batch_ops`). The Trash offers Purge and Restore, and every other view Export, which needs no
+   * Permission.
    */
-  def selectsAllIn(view: String): Boolean = view match
-    case Const.Search.View.TRASHBIN => holds(Permission.Purge) || restores
-    case _ => holds(Permission.Organize, Permission.EditMetadata) || recyclesIn(view)
+  def selectsAllIn(view: String): Boolean = view != Const.Search.View.TRASHBIN || holds(Permission.Purge) || restores
 
   /** A Guest sees Browse alone; a request with no account (a signed URL) is not a Guest */
   def isGuest: Boolean = account.value.exists(_.accountType == AccountType.Guest)

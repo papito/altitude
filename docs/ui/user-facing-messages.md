@@ -64,7 +64,7 @@ Dialogs below name these sets in bold.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
-- **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now too: "This Library’s files can’t be reached right now."
+- **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
 
 ## 1. Batch ops and the dialogs that choose a target
 
@@ -326,6 +326,84 @@ With no asset left at all:
 
 - A date and time, "Created date" for one asset and "Earliest created date" for several
 - "Shift": "Enter a date and time", "No change", or the change such as "+1 day, 4 hours" or "−2 hours, 30 minutes"
+
+### Export
+
+Opens from Tools › Export in the toolbar of the selection, and from Export in a folder's ⋯ menu.
+
+**Title:** Export
+
+**Buttons:** Cancel · Download
+
+#### 1 asset
+
+> **1 asset**, {size}
+
+#### Several assets, some edited, some that cannot be read (the fullest case)
+
+The count and the size leave out the assets that cannot be read.
+
+> **{n} assets**, {size}
+
+> {x} edited photos will include their edits.
+
+> {y} assets can’t be read right now and will be left out.
+
+For one, "1 edited photo will include its edits." and "1 asset can’t be read right now and will be left out."
+
+#### Nothing to export
+
+> There is nothing to export.
+
+Where no original can be read, for one asset and for several:
+
+> This asset can’t be read right now.
+
+> None of these assets can be read right now.
+
+**Fields:**
+
+- "What to export": "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
+- "Download as": Separate files · Zip · Tar
+- Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate files are limited to 25 assets." with Export files chosen
+- For an archive: Saves as {archive name}. That is "{folder}.zip" for a folder, and "{library} {year-month-day}.zip" for a selection or the root folder, or the same with ".tar". A character that Windows does not allow in a file name becomes "_".
+
+**Refused, in the snackbar**, or else the **Request failures**:
+
+- When the dialog is asked for, after Select all on a Describe search: "Select individual Describe search results.", a warning.
+- When the dialog is asked for or Download is pressed while the Library’s files cannot be reached: "This Library’s files can’t be reached right now.", an error.
+- When Download is pressed and nothing can be exported any more: the sentences of "Nothing to export", as a warning.
+- When the archive itself is refused after that check has passed, whatever the reason: "The server could not complete the request. Please try again.", an error.
+
+### Export: `NOT EXPORTED.txt`
+
+The last file of an archive, at its top level, only where an asset was left out, is incomplete or lost its Edit. After the first line come the parts that apply, in this order, with one line per file.
+
+> Exported from the Library "{library}" on {year-month-day}.
+
+> NOT EXPORTED
+> These files are not in this export:
+>
+> {folder path}/{name}: {reason}
+
+The reasons:
+
+- The original is missing or could not be read.
+- For an asset in an External folder: The original could not be read. Its drive may have been disconnected.
+- An error occurred while reading the original.
+- The asset was removed from the Library during the export.
+
+> INCOMPLETE
+> These files are incomplete because their originals could not be read to the end. They may not open:
+>
+> {folder path}/{name}
+
+> EXPORTED WITHOUT EDITS
+> The Edits of these photos could not be applied, so their originals were exported instead:
+>
+> {folder path}/{name}
+
+In the last two parts, ` (in this export: {path})` follows a file whose path in the export differs from its path in the Library.
 
 ### Move to folder (the Move to menu)
 

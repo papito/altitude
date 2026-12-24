@@ -686,11 +686,14 @@ class ExternalFolderService(val app: Altitude):
    * and none where no asset is an External one. Whether one can be read at this moment is asked of the disk ([[hasOriginal]]).
    */
   def unreadable(assets: Iterable[Asset]): UnreadableOriginals =
-    val external = assets.filter(_.isExternal).map(_.persistedId).toSet
-    if external.isEmpty then UnreadableOriginals()
+    unreadableOf(assets.filter(_.isExternal).map(_.persistedId).toSet)
+
+  /** [[unreadable]] of External assets given by their IDs */
+  def unreadableOf(externalAssetIds: Set[String]): UnreadableOriginals =
+    if externalAssetIds.isEmpty then UnreadableOriginals()
     else
       txManager.asReadOnly {
-        fileDao.unreadableOf(external)
+        fileDao.unreadableOf(externalAssetIds)
       }
 
   /**

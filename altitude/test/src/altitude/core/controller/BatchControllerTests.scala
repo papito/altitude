@@ -57,6 +57,9 @@ import altitude.core.util.TriageSubset
 
   private val confirmed: List[BatchOp.Confirmed] = BatchOp.values.toList.collect { case op: BatchOp.Confirmed => op }
 
+  /** The ops the shared dialog route serves: an export has routes of its own */
+  private val served: List[BatchOp] = BatchOp.values.toList.filterNot(_ == BatchOp.Export)
+
   /** The ops confirmed in the dialog where their target is picked */
   private val adds: List[BatchOp] = List(BatchOp.AddToAlbum, BatchOp.AddToLocation)
 
@@ -860,7 +863,7 @@ import altitude.core.util.TriageSubset
       BatchOp.AddToLocation -> (added + (Api.Field.TARGET_ID -> fixture.lisbon.persistedId), fixture.browsed),
       BatchOp.ShiftDate -> (added ++ shifting("2024-07-04T08:09", "2024-07-04T09:09"), fixture.browsed)
     )
-    searches.map(_._1).toSet shouldBe BatchOp.values.toSet
+    searches.map(_._1).toSet shouldBe served.toSet
 
     withServer(App) {
       host =>
@@ -889,12 +892,12 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Each of these is refused in plain text and renders no dialog. A 400: a missing or unknown op, or one in another letter
-     * case; a search the results refuse, one with no view, and an Exclusion that is not an ID; a move to an empty or malformed
-     * folder ID, and an add to a malformed ID; a removal whose search names no album or Location, several Locations, or a
-     * malformed ID. A 404: an unknown folder, album or Location, or one of the second repository, in a move, an add or a removal.
-     * A 409: a description, also for a move that names no folder, and an External folder, each with its submit's reason; a folder
-     * in the Trash; a Category in place of a Location.
+     * Each of these is refused in plain text and renders no dialog. A 400: a missing or unknown op, one in another letter case,
+     * or an export, whose dialog has a route of its own; a search the results refuse, one with no view, and an Exclusion that is
+     * not an ID; a move to an empty or malformed folder ID, and an add to a malformed ID; a removal whose search names no album
+     * or Location, several Locations, or a malformed ID. A 404: an unknown folder, album or Location, or one of the second
+     * repository, in a move, an add or a removal. A 409: a description, also for a move that names no folder, and an External
+     * folder, each with its submit's reason; a folder in the Trash; a Category in place of a Location.
      *
      * Edge cases:
      *
@@ -931,6 +934,7 @@ import altitude.core.util.TriageSubset
       "an op with no name" -> ("" -> inTrips) -> 400,
       "an op there is none of" -> ("curate" -> inTrips) -> 400,
       "an op in another case" -> ("Recycle" -> inTrips) -> 400,
+      "an export" -> (Export.apiValue -> inTrips) -> 400,
       "no view" -> (Recycle.apiValue -> Map(fixture.inTrips)) -> 400,
       "an unknown subset" -> (Recycle.apiValue -> (inTrips + (fields.SUBSET -> "everything"))) -> 400,
       "an Exclusion that is no ID" -> (Recycle.apiValue -> (inTrips + (Api.Field.EXCEPT_IDS -> "not-an-id"))) -> 400,
@@ -1207,7 +1211,7 @@ import altitude.core.util.TriageSubset
      */
     testContext.persistRepository()
     val fixture = new Trips
-    val requested = BatchOp.values.toList.map {
+    val requested = served.map {
       case op: BatchOp.Confirmed => op -> fixture.searches(op)._1
       case other => other -> ofBrowse
     } :+ (BatchOp.Move -> (ofBrowse + fixture.inTrips))
@@ -2119,7 +2123,7 @@ import altitude.core.util.TriageSubset
           whys.distinct should have size 1
           op.anyOf.foreach(permission => whys.head should include(permission.label))
         }
-        for (op <- BatchOp.values) withClue(s"$op: ") {
+        for (op <- served) withClue(s"$op: ") {
           val responses = Option.when(!dialogTakesPicked.contains(op))(dialogOf(host, op.apiValue, picking(picked))) ++
             Option.when(!submitTakesPicked.contains(op))(submitOfPicked(host, op, picked))
           responses.foreach(refused(_, 400) should startWith(s"${Api.Field.ASSET_IDS} and a search"))

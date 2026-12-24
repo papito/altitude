@@ -312,15 +312,18 @@ const dialogs = {
         kind: "shift-date",
         success: events.batchOpDone,
     },
+    // It changes nothing, so it announces nothing
+    export: { kind: "export" },
 }
 
-/** The dialog that answers a request to confirm `op`: an add, a move with no folder and a date shift have their own */
+/** The dialog that answers a request to confirm `op`: an add, a move with no folder, a date shift and an Export have their own */
 function dialogOf({ op, targetId }) {
     const ownDialogs = {
         ...(targetId ? {} : { move: "move-to-folder" }),
         addToAlbum: "add-to-album",
         addToLocation: "add-to-location",
         shiftDate: "shift-date",
+        export: "export",
     }
     return ownDialogs[op] ?? "confirm"
 }
@@ -610,6 +613,7 @@ const asks = [
     { op: batchOps.addToLocation, event: events.batchAddToLocationRequested },
     { op: batchOps.sort, event: events.sortOutOfTriageRequested },
     { op: batchOps.shiftDate, event: events.batchShiftDateRequested },
+    { op: batchOps.export, event: events.batchExportRequested },
 ]
 
 /** The dialog of `op`, open over everything the results hold but the Exclusions there are, with summer chosen where it has a tree */
@@ -850,6 +854,7 @@ const pickedRequests = [
     events.batchAssetsPurged,
     events.batchAssetsRestored,
     events.batchShiftDateRequested,
+    events.batchExportRequested,
 ]
 
 for (const event of pickedRequests) {
@@ -1071,11 +1076,17 @@ const confirmations = reports.flatMap((report) =>
 )
 
 test("One listener reports every operation confirmed by the shared dialog", () => {
-    const { addToAlbum, addToLocation, ...confirmed } = batchOps
+    // Nor does it report an Export, which changes nothing and has no success event
+    const {
+        addToAlbum,
+        addToLocation,
+        export: exporting,
+        ...confirmed
+    } = batchOps
     const ops = new Set(Object.values(confirmed))
     assert.deepEqual(new Set(reports.map(({ op }) => op)), ops)
     assert.deepEqual(new Set(confirmations.map(({ op }) => op)), ops)
-    assert.ok(addToAlbum && addToLocation)
+    assert.ok(addToAlbum && addToLocation && exporting)
 })
 
 for (const { op, ask, name, left } of confirmations) {
@@ -1213,9 +1224,7 @@ test("A late operation response preserves the newer grid and selection and reloa
         assert.equal(selection().label, label)
         assert.deepEqual(searches(), [])
         assert.deepEqual(rowsRead(), EVERY_ROW)
-        assert.deepEqual(said, [
-            ["success", "1234 assets moved to Trash"],
-        ])
+        assert.deepEqual(said, [["success", "1234 assets moved to Trash"]])
     }
 })
 
@@ -2199,12 +2208,40 @@ test("A date shift of picked assets reports the shift, clears the picked assets 
     await answer(submit(), { header: { taken: 2, duplicates: 0 } })
 
     assert.equal(isOpen(), false)
-    assert.deepEqual(said, [
-        ["success", "2 assets shifted by +1 day, 4 hours"],
-    ])
+    assert.deepEqual(said, [["success", "2 assets shifted by +1 day, 4 hours"]])
     assert.equal(selection().isEmpty, true)
     assert.deepEqual(searches(), [query])
     assert.deepEqual(rowsRead(), [])
+})
+
+test("An Export is asked for by the picked IDs alone or by the displayed search, and keeps the Selection", async () => {
+    at("view=triage&folderId=trips&sort=filename0")
+    const ask = async () => {
+        app.dispatch(events.batchExportRequested)
+        assert.equal(out[0].url, "/htmx/export/r/library/dialog")
+        await answer()
+        closeModal()
+        await turn()
+        return opened.at(-1).asked
+    }
+
+    selection().select("A")
+    selection().select("B")
+    assert.deepEqual(await ask(), { op: "export", assetIds: "A,B" })
+    assert.deepEqual(selection().toArray(), ["A", "B"])
+
+    selection().selectAll()
+    selection().toggleExclusion("X")
+    assert.deepEqual(await ask(), {
+        op: "export",
+        view: "triage",
+        folderId: "trips",
+        sort: "filename0",
+        exceptIds: "X",
+    })
+    assert.equal(selection().isAll, true)
+    assert.deepEqual(selection().excludedIds(), ["X"])
+    assert.deepEqual([out, said, done], [[], [], []])
 })
 
 test("The search refresh is skipped after a newer search starts or lands, and when the purge dialog has eligible assets", async () => {

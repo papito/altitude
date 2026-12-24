@@ -28,7 +28,7 @@ import altitude.core.util.BatchOp
 /**
  * The Batch ops on everything a search matches but its Exclusions (`BatchOp`): the dialog that confirms one, and the route each
  * submits to. The submits here are those of every op but the sort, which is Triage's (`TriageController.sort`), and the two adds,
- * which submit to the routes their own dialogs use for picked assets.
+ * which submit to the routes their own dialogs use for picked assets. The dialog and the submit of an export are not here.
  *
  * A purge, a restore and a date shift are confirmed on picked assets too, each by the dialog and submit it uses for a search,
  * which take their IDs (`Api.Field.ASSET_IDS`) in place of a search. The submit of a move takes them as well, from the dialog
@@ -38,6 +38,9 @@ import altitude.core.util.BatchOp
  */
 class BatchController extends BaseController:
   private val prefix = "htmx/batch"
+
+  /** An op [[confirmDialog]] serves: any but an export, which a Guest may run, while this route refuses Guests */
+  private type Confirmable = BatchOp.Counted | BatchOp.ShiftDate.type
 
   /**
    * The confirmation of an op over a whole search: how many assets it takes now, exactly and without the Exclusions, and what its
@@ -68,7 +71,9 @@ class BatchController extends BaseController:
     answering {
       val form = unscrubbedJson.get
       val named = form.value.get(Api.Field.OP).flatMap(_.strOpt).flatMap(BatchOp.fromApiValue)
-      val op = named.getOrElse(throw ValidationException(s"${Api.Field.OP} names no Batch op"))
+      val op: Confirmable = named match
+        case Some(op: Confirmable) => op
+        case _ => throw ValidationException(s"${Api.Field.OP} names no Batch op confirmed here")
       requireAnyOf(request, op.apiValue)(op.anyOf*)
 
       htmlResponse(op match
