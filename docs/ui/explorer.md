@@ -161,7 +161,7 @@ was purged while the dialog was open. [External recovery](../external-recovery.m
   chips from `ExternalHistoryGroup` and disable the last selected chip because a read needs at least one
   kind. The date range applies on `date-range-set`. On failure, restore the controls from the visible
   `data-app-history-state` with `date-range-put` for Dates, which restores without starting another read.
-- **Use axios for reads inside a dialog.** An htmx success inside the dialog is treated as a submission.
+- **Use the HTTP client (`js/http/client.js`) for reads inside a dialog.** An htmx success inside the dialog is treated as a submission.
   Abort an overtaken filter read. A successful filter change replaces the list, resets its scroll and
   announces how many entries are shown. Pagination and file expansion append content so open entries stay open.
 - **Carry the displayed filter into confirmations.** Restore and Purge now replace History and send back its

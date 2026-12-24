@@ -27,7 +27,7 @@ Requests and events:
 
 - **Follow HTMX 4 conventions on every element that issues a request.** Some htmx 2 markup still parses, and part of it
   is silently ignored.
-- **Send a request by htmx, or through the axios client where the caller must see the answer first**
+- **Send a request by htmx, or through the HTTP client (`js/http/client.js`) where the caller must see the answer first**
   (**Requests and a refused session**). Never call `fetch()` on a route, which would miss the login redirect. The
   exceptions are originals requested as media, and the downloads of an Export (`js/fragments/export.js`).
 - **Announce what happened by an event named in `Const.events`**, dispatched on `document.body`, and handle it in its
@@ -203,7 +203,7 @@ The comments of `Const.events` say what each event means and carries. These have
 ### From a gesture to the grid
 
 1. A drop, a button or a menu item dispatches its event, with IDs alone.
-2. The domain's listener acts through `app.assetActions`, whose requests go by axios, or asks for a dialog with
+2. The domain's listener acts through `app.assetActions`, whose requests go through the HTTP client, or asks for a dialog with
    `htmx.ajax`. A drop is always of one thumbnail, which it passes to `startBatchOp` as `droppedId`: if the store
    `contains` the asset, the whole Selection goes. An asset that is excluded, or not selected, goes alone, with no
    dialog.
@@ -218,14 +218,14 @@ dialog's success event.
 ## Requests and a refused session
 
 A 401 redirects to login with a return to the current page. The shared htmx listeners handle it even for
-silent polls and dialog submissions. The axios interceptor does the same for interactive requests.
+silent polls and dialog submissions. The HTTP client does the same for interactive requests.
 [Request Lifecycle](../requests-and-access.md#request-lifecycle).
 
-Pass `isUnasked` in axios for background reads such as folder-tree polling. The caller stops polling on
+Pass `isUnasked` to the HTTP client for background reads such as folder-tree polling. The caller stops polling on
 401 and leaves the Selection, scroll position and form inputs in place.
 [External folders in the explorer](explorer.md#external-folders-in-the-explorer).
 
-**Use axios for a JSON route**, as the actions on assets do, and for a partial only where:
+**Use the HTTP client for a JSON route**, as the actions on assets do, and for a partial only where:
 
 - Only the latest answer may show, as with a combobox's options or the Detail panel.
 - The answer goes to several places, as the TODO rows do to every cell of each asset.

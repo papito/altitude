@@ -4,11 +4,13 @@
  * `*.test.mjs` alone.
  */
 import assert from "node:assert/strict"
+// The one module of the page imported here: neither it nor what it imports touches the browser as it loads
+import { http as httpClient } from "../../altitude/static/js/http/client.js"
 
 /**
  * Puts them in place. Called before the first `import()` of a module of the page, whose static imports would
  * otherwise load first. `page` is what the suite's modules find in the document, over a document and a body
- * that hold nothing and take and dispatch events; `http` is what the server answers the axios client, by
+ * that hold nothing and take and dispatch events; `http` is what the server answers the HTTP client, by
  * method
  */
 export function standInForBrowser({ page = {}, http = {} } = {}) {
@@ -28,13 +30,7 @@ export function standInForBrowser({ page = {}, http = {} } = {}) {
     for (const storage of ["localStorage", "sessionStorage"]) {
         globalThis[storage] = { getItem: () => null, setItem() {} }
     }
-    globalThis.axios = {
-        create: () => ({
-            defaults: {},
-            interceptors: { response: { use() {} } },
-            ...http,
-        }),
-    }
+    Object.assign(httpClient, http)
     globalThis.document = Object.assign(new EventTarget(), {
         body: Object.assign(new EventTarget(), { dataset: {} }),
         createElement: () => ({}),
@@ -162,6 +158,41 @@ export class StandInElement extends EventTarget {
 
 const dataName = (key) =>
     `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+
+/**
+ * A stand-in for `XMLHttpRequest`, for a suite that runs the HTTP client itself. The suite's subclass provides `send`,
+ * and calls `answer` with what the server answers
+ */
+export class StandInRequest {
+    headers = {}
+    upload = {}
+
+    open(method, url) {
+        Object.assign(this, { method, url })
+    }
+
+    setRequestHeader(name, value) {
+        this.headers[name] = value
+    }
+
+    getAllResponseHeaders() {
+        return this.answerHeaders
+    }
+
+    abort() {
+        this.onabort()
+        this.onloadend()
+    }
+
+    answer(status, responseText = "", headers = {}) {
+        this.answerHeaders = Object.entries(headers)
+            .map(([name, value]) => `${name}: ${value}\r\n`)
+            .join("")
+        Object.assign(this, { status, responseText })
+        this.onload()
+        this.onloadend()
+    }
+}
 
 /** The counts that the after-change module asks for where it asks for every count, in its order */
 export const EVERY_COUNT = [
