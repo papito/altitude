@@ -91,9 +91,9 @@ an email address may hold any index's name.
 ### Repository scoping
 
 Every DAO is scoped to the context repository by default (`BaseDao.repositoryScoped`), so to its generic reads and
-writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Six opt
-out: `RepositoryDao`, `UserDao`, `SettingDao` and `SystemMetadataDao`, whose tables have no `repository_id`, and
-`RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
+writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Seven opt
+out: `RepositoryDao`, `UserDao`, `SettingDao`, `SystemMetadataDao` and `BackupDao`, whose tables have no
+`repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
 
 Exactly eight statements reach a Library's table without its Library, and no other may:
 
@@ -134,6 +134,8 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
   a route answers with a 503 that says so. `BaseController.answering` does that. A route outside it, or under
   `answeringJson`, that runs a search or a count catches it itself, as `MapController` does. A cancelled write stays an
   `SQLException`.
+- A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
+  `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it.
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which
@@ -185,6 +187,9 @@ them writes the others in the same statement:
 - `external_folder`: `removed_at` is there exactly while `is_removed`, and `is_purged` only with it, so a Restore clears
   them in its one write and cannot bring back one that was purged now.
 - `recoverable_membership` names an album or a Location, never both.
+- `backup`: the destination, its marker's ID and the time of the save are there together or not at all; a schedule that
+  is on has them and is not `is_restored`; a run that ended has an outcome, with an error exactly when it failed and a
+  count of missing originals exactly when it succeeded.
 
 What no `CHECK` can hold, as it spans two tables, code and a test do. A Recoverable asset has its `recoverable_asset`
 row and no other asset has one: every writer writes both in one transaction, and the External folder suites check both

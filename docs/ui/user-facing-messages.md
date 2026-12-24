@@ -1792,7 +1792,7 @@ all results (in new tab)" in Triage.
 
 | Where | Text |
 |---|---|
-| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}" or "Purging assets" |
+| Task, by phase | "Importing {name}", "Scanning {name}", "Checking {name}", "Refreshing {name}", "Purging assets" or "Backing up the server" |
 | Upload with no name | "Importing files" |
 | Progress in the footer | "{n}%" with a total, "{n} found" for a scan or "{n} processed" for another task without a total |
 | Progress in the panel | "{n} of {total}" with a total. The footer's wording applies without a total. |

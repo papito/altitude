@@ -2658,7 +2658,7 @@ import altitude.core.util.SearchQuery
     testApp.service.library.deleteFolderById(folder.persistedId)
     testApp.service.library.purgeRecycleBin()
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(100, Millis))) {
-      testApp.service.asset.getPurgePending.size shouldBe 0
+      testApp.service.asset.getPurgePending().size shouldBe 0
     }
   }
 

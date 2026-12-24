@@ -29,6 +29,7 @@ import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ContentSigner
 import altitude.core.service.MigrationService
+import altitude.core.service.backup.BackupService
 import altitude.core.service.scan.ScanResult
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
@@ -85,7 +86,7 @@ import altitude.core.util.Sha256
     an[IllegalStateException] should be thrownBy other.describeEmbedder.embed("a cactus")
   }
 
-  test("An instance that has shut down starts no Watch or External folder scans") {
+  test("An instance that has shut down starts no Watch or External folder scans and no backup") {
 
     /**
      * Setup:
@@ -94,7 +95,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * A scan of either kind is not started, though its database is closed: no scan feeds an import queue that is closed.
+     * A scan of either kind is not started, though its database is closed: no scan feeds an import queue that is closed. Nor is a
+     * backup, which answers that the server is stopping.
      */
     var cleanedUp: Option[Altitude] = None
     withFreshInstance(other => cleanedUp = Some(other))
@@ -103,6 +105,7 @@ import altitude.core.util.Sha256
     val other = cleanedUp.value.service
     Await.result(other.watchFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
     Await.result(other.externalFolder.scan(id), 10.seconds) shouldBe ScanResult.NotStarted
+    other.backup.start() shouldBe BackupService.Start.Stopping
   }
 
   test("Starting with a migrated database preserves the schema version and loads Settings") {

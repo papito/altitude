@@ -41,7 +41,8 @@ What could go wrong, and what happens then:
 |---|---|
 | the backup drive is unplugged | the backup fails and a mark shows in the nav, and nothing is written to the wrong disk |
 | the server stops during a backup | that backup does not count, and the older ones are still there |
-| a photo's file is already lost | the rest is backed up, and you are told how many files are missing |
+| a photo's file is already lost or damaged | the rest is backed up, you are told how many files are missing, and a backup that still has the photo is kept |
+| the disk with the photos is not connected | the backup fails, and no old one is deleted |
 | you restore onto a server in use | it refuses |
 | you try a restore on a second computer | it leaves your real Watch folders and backups alone until you turn them on |
 
@@ -70,12 +71,12 @@ The terms Backup, Incremental backup, Archive backup and Server restore are in [
 | Missed runs | One backup soon after the start, however many were missed. |
 | Overlap | One backup at a time. A scheduled one that falls due during another is skipped and logged. |
 | Failure | Not retried before the next scheduled time. |
-| Retention | The latest N, 7 by default, of either format and however started. Old ones go only after a new one succeeds. |
+| Retention | The latest N, 7 by default, of either format and however started. Old ones go only after a new one succeeds. If that one lacks originals, the newest of those that lack the fewest stays too. |
 | How a failure shows | On the Backup page, and as a mark on the nav's Settings entry and its Backup item, for Admins, until a backup succeeds. |
-| Missing originals | The backup finishes, says how many files it could not find, and the mark shows. |
+| Missing originals | The backup finishes, says how many files it could not find whole, and the mark shows. An Incremental backup keeps those that the latest one has. If none is found, the backup fails. |
 | Restore | `--restore <path>` on the command line, into an empty server alone. The process ends when it is done. |
 | Compatibility | A Backup restores to the same database engine, and to the same or a newer schema version. |
-| After a Server restore | Watch folders are paused, the schedule is off, the mark shows until an Admin saves the schedule, and every Edit is rendered again. |
+| After a Server restore | Watch folders are paused, the schedule is off, no backup starts and the mark shows until an Admin saves the schedule, and every Edit is rendered again. That save makes the server a new one to the marker, so it cannot take the original server's directory. |
 | Access | Admins alone, the Background task included. |
 | Dependencies | None added: the JDK's zip and gzip, and the PostgreSQL driver's `CopyManager`. |
 
@@ -85,12 +86,14 @@ The terms Backup, Incremental backup, Archive backup and Server restore are in [
 
 A backup runs on a thread of its own, in this order:
 
-1. **Hold the purge queue.** While the hold is on, `PurgePipelineService.enqueue` queues nothing. Its assets are marked
-   for purging already, so they are gone from every view, and only their files stay.
+1. **Hold the purge queue** (`PurgePipelineService.holding`). While the hold is on, the assets handed to the queue wait.
+   They are marked for purging already, so they are gone from every view, and only their files stay. The files of a Face
+   that a correction, a merge or a refresh deletes wait too.
 2. **Read which originals must exist**: those of completed, managed assets that are not marked for purging.
 3. **Copy the database** from one snapshot. Writers go on.
 4. **Walk `repositories/` and copy the files**, with no lock and no transaction open.
-5. **Release the hold**, whatever the outcome, and call `LibraryService.requeuePurgePending`, as a start does.
+5. **Release the hold**, whatever the outcome. The assets that waited are queued, and the Face files that waited are
+   deleted. If the server stops first, its next start queues the assets, as they are marked.
 
 This gives a Backup whose files match its database:
 
@@ -107,8 +110,10 @@ This gives a Backup whose files match its database:
 Both engines use a connection of their own outside the pools, so a long copy takes no connection from the
 requests, logs no leak warning and is not cut off by the read time limit.
 
-- **SQLite**: `VACUUM INTO` a file in staging, which every start empties. SQLite needs a local disk, and the
-  destination may be a network share.
+Either copy goes to a file in staging first, which every start empties, so a slow destination never holds the snapshot
+open.
+
+- **SQLite**: `VACUUM INTO`. SQLite needs a local disk, and the destination may be a network share.
 - **PostgreSQL**: `COPY … TO STDOUT` for each table in one `REPEATABLE READ, READ ONLY` transaction, with the columns
   named and generated ones left out. The value of the sequence `person_label` goes with it. It needs no `pg_dump`,
   which the image does not have.
@@ -134,9 +139,9 @@ create the old schema, load it, and let `MigrationService` bring it forward.
 - An Archive backup is written as `….zip.partial` and renamed at its end. Its files are not compressed again.
 - `backup.json` holds the format version, the engine, the schema version, the time, the counts, and the SHA-256 of
   `database.zip` and `files.gz`.
-- A backup that would not fit on the disk fails before it copies a file, and names the space needed.
-- What a failed run left (`.partial`, a directory without `backup.json`) goes at the start of the next. The shared files
-  it had copied stay, so the next run need not write them again.
+- A backup that would not fit on the disk, with 1 GB to spare, fails before it copies a file, and names the space needed.
+- What a failed run wrote (`.partial`, a directory without `backup.json`) goes at once, or after a stop at the start of the
+  next. The shared files it had copied stay, so the next run need not write them again.
 - Retention deletes only names of this form, then the shared files that no remaining Backup lists.
 - A directory whose marker names another server is refused as a destination, since each server's retention would delete
   the other's files.
@@ -149,6 +154,10 @@ number of missing files, with whether the server was restored since the schedule
 Defaults page would list them, and a path and a time are no `SettingType`.
 
 A run that has a start and no end when the server starts was cut off, and is marked failed.
+
+While the server is restored and the schedule not saved since, no backup starts, by the schedule or by hand. The save then
+stores a new marker ID, so the marker of the original server refuses its directory. The restored row keeps the old ID until
+then, and nothing uses it.
 
 The next run is the first scheduled moment after the latest of three: the schedule's save, the last start, the last end.
 This one rule covers missed runs, skipped ones and failures.
@@ -164,7 +173,8 @@ an `Altitude` is built:
 4. Load the database: SQLite's into a temporary file beside its place, PostgreSQL's in one transaction that runs
    `schema.sql`, empties the seeded tables, drops the foreign keys, loads each table, restores the keys and sets the
    sequence.
-5. Pause the Watch folders, turn the schedule off, and clear `rendered_version`, before that database is in place.
+5. Pause the Watch folders, turn the schedule off and mark the server restored in one statement, with the last run cleared,
+   and clear `rendered_version`, before that database is in place. The marker's ID stays, as the save replaces it.
 6. Rename `repositories.restoring`, then put the database in place (the rename, or the commit).
 
 A failure up to step 5 leaves the server empty, and the same command can be run again. An Archive backup is read through
@@ -205,8 +215,9 @@ Each group can be reviewed and merged on its own. The server tasks are test-driv
     and External folder; the marker; the number to keep, at least 1.
 13. **Add the destination to `OwnDirectories.of`**, so that no Watch folder or External folder is added over it later.
 14. **Add the page and its routes**, each `@requireAdmin`: the page, its form's save, **Back up now**, and the status,
-    which is read again while a backup runs. It lists the Backups by their names, with the restore command of each for
-    the native jar and for Docker. It asks the directory through `DirectoryCalls`, so a drive that hangs does not hang
+    which is read again while a backup runs. It lists the Backups by their names, with the time that each was made at
+    (`createdAt` of its manifest, as a name gives the order alone) and its restore command for the native jar and for
+    Docker. It asks the directory through `DirectoryCalls`, so a drive that hangs does not hang
     the page. It also says that a Backup holds password hashes and the signing key, and does not hold the config file or
     the originals of External folders.
 15. **Add Backup to the Settings menu, and the mark**, from a state that `BackupService` keeps in memory, so that the nav
@@ -237,6 +248,7 @@ and the Background task entry in `CONTEXT.md`.
 4. The oldest Backups past the limit go, with the shared files that no other lists. A failed run deletes nothing, and
    other files in the directory stay.
 5. A missing marker, a missing original and a stop each leave the right outcome. An unfinished Backup is not listed.
+   A photo that is lost or damaged on the disk stays in a Backup that has it.
 
 `ServerRestoreTests`, both engines:
 

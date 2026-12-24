@@ -11,6 +11,7 @@ import altitude.core.Api
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
+import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.dao.FaceDao
@@ -180,7 +181,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     val (merged, lost) = txManager.withTransaction {
       mergeLocked(dest, source, takeSourceName)
     }
-    purgeFaceFiles(lost)
+    purgeLostFaceFiles(lost)
     merged
 
   /**
@@ -406,6 +407,15 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
         logger.trace(s"Removing the files of face [${face.persistedId}]")
         app.service.fileStore.purgeFaceById(face.persistedId)
     }
+
+  /**
+   * As [[purgeFaceFiles]], for Faces that an asset has lost while it stays, once that has committed. A backup's copy of the
+   * database may still have them, so their files wait for the end of its hold (`PurgePipelineService.holding`).
+   */
+  def purgeLostFaceFiles(faces: List[Face]): Unit =
+    if faces.nonEmpty then
+      val repository = RequestContext.getRepository
+      app.service.purgePipeline.onceReleased(RequestContext.repository.withValue(Some(repository))(purgeFaceFiles(faces)))
 
   /**
    * Moves every cover off the Faces of assets about to go (a purge, a discarded import); run before their rows go. Each cover
@@ -647,7 +657,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       FaceRemoval(face, person, deleted)
     }
 
-    purgeFaceFiles(List(removal.face))
+    purgeLostFaceFiles(List(removal.face))
     removal
 
   /**
@@ -709,7 +719,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
     }
 
     // The deleted Face's files, once committed: the target's lost Face (its cover now the moved Face) or the moved Face itself
-    purgeFaceFiles(loser.toList)
+    purgeLostFaceFiles(loser.toList)
     move
 
   /**
@@ -743,7 +753,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
       val (merged, lost) = mergeLocked(dest, source)
       (FacePersonChange(face, source, merged), lost)
     }
-    purgeFaceFiles(lost)
+    purgeLostFaceFiles(lost)
     change
 
   /**

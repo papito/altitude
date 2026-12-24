@@ -14,6 +14,7 @@ import javax.imageio.ImageIO
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.collection.mutable
 import scala.util.Try
 import scala.util.Using
 import scala.util.control.NonFatal
@@ -491,7 +492,13 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getIdsInFolders(folderIds)
     }
 
-  def getPurgePending: List[Asset] =
+  /** The sizes of the originals that the file store must have ([[AssetDao.getOriginalSizes]]) */
+  def getOriginalSizes: mutable.Map[String, Long] =
     txManager.asReadOnly {
-      dao.getPurgePending
+      dao.getOriginalSizes
+    }
+
+  def getPurgePending(among: Option[Set[String]] = None): List[Asset] =
+    txManager.asReadOnly {
+      dao.getPurgePending(among)
     }

@@ -537,6 +537,75 @@ import altitude.core.util.Query
     }
   }
 
+  test("Files deleted while the purge queue is held stay until the hold ends") {
+
+    /**
+     * Setup:
+     *
+     * Two assets in the Trash, the second with a Face, a third asset outside it with a Face too, and a listener that collects the
+     * reports of the Library's purging tasks. The first asset is purged. Then the purge queue is held, the second asset is purged
+     * with another, whose row is then deleted, and the third one's Face removed meanwhile, and the work under the hold fails.
+     *
+     * Assertions:
+     *
+     * The second asset is out of the Trash at once, while its row, its original file and the images of its Face stay for as long
+     * as the queue is held. So do the images of the Face removed, whose row is gone at once. All of them are gone after the hold,
+     * though the work under it failed.
+     *
+     * Edge cases:
+     *
+     * The first asset, queued before the hold, is purged during it. The Background tasks count each asset once, but not the one
+     * whose row is gone, and all of them end, with none started for the second asset while it is held back.
+     */
+    val library = testApp.service.library
+    val queued = testContext.persistAsset()
+    val held = testContext.persistAsset()
+    val gone = testContext.insertAsset()
+    val face =
+      testContext.addTestFace(testApp.service.person.addPerson(Person()), held, TestContext.unitVector(1), withFiles = true)
+    val removed = testContext.addTestFace(
+      testApp.service.person.addPerson(Person()),
+      testContext.insertAsset(),
+      TestContext.unitVector(2),
+      withFiles = true)
+    library.recycleAssets(Set(queued.persistedId, held.persistedId, gone.persistedId))
+    val reports = reportsOf(TaskPhase.Purging)
+    def latest = reports().groupBy(_.id).values.map(_.last).toList
+
+    library.purgeSelectedAssets(Set(queued.persistedId))
+    intercept[IllegalStateException] {
+      testApp.service.purgePipeline.holding {
+        library.purgeSelectedAssets(Set(held.persistedId, gone.persistedId)) shouldBe 2
+        testApp.txManager.withTransaction(update("DELETE FROM asset WHERE id = ?", gone.persistedId))
+        testApp.service.person.removeFace(removed.persistedId)
+
+        library.idsInTrash(Set(held.persistedId)) shouldBe empty
+        eventually {
+          intercept[NotFoundException](testApp.service.asset.getById(queued.persistedId))
+        }
+        // Nothing signals that a purge does not happen; an unheld one is over well within this
+        Thread.sleep(500)
+        testApp.service.asset.getById(held.persistedId)
+        testApp.service.fileStore.getAssetById(held.persistedId)
+        hasFaceFiles(face) shouldBe true
+        intercept[NotFoundException](testApp.service.person.getFaceById(removed.persistedId))
+        hasFaceFiles(removed) shouldBe true
+        latest.map(report => (report.state, report.total)) shouldBe List((TaskState.Finished, Some(1)))
+
+        throw new IllegalStateException("The work under the hold failed")
+      }
+    }
+
+    eventually {
+      intercept[NotFoundException](testApp.service.asset.getById(held.persistedId))
+      latest.map(_.state).distinct shouldBe List(TaskState.Finished)
+    }
+    intercept[NotFoundException](testApp.service.fileStore.getAssetById(held.persistedId))
+    hasFaceFiles(face) shouldBe false
+    hasFaceFiles(removed) shouldBe false
+    latest.flatMap(_.total).sum shouldBe 2
+  }
+
   test("A Trash larger than the purge queue buffers is emptied completely", Slow) {
 
     /**

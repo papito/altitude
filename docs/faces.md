@@ -30,8 +30,9 @@ or any path that stores, moves or deletes a Face or its asset. The terms are the
 - **Recognize one asset of a Library at a time, in upload order** (`RecognizeFacesFlow`), so a face can join the Person
   that an earlier photo of the same upload started.
 - **Write a Face's files through `FaceRecognitionService`'s `withFaceFiles`**, which deletes them if the transaction
-  rolls back, however late. Delete those of a deleted Face after the commit (`purgeFaceFiles`). So a stored Face always
-  has its files.
+  rolls back, however late. Delete those of a deleted Face after the commit: through `purgeLostFaceFiles` if its asset
+  stays, so that they wait while the purge queue is held (**The hold**, `docs/library-operations.md`), else through
+  `purgeFaceFiles`. So a stored Face always has its files.
 - **Give a new crop a new Face ID.** A Face's image is served as immutable, so its URL must never name another image.
 - **Give a Person a new name only through `PersonService.validName`, under the name's lock** (`PersonDao.lockName`),
   taken before the people's locks (**The name of a Person**).

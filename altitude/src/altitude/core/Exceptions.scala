@@ -153,6 +153,12 @@ case class SceneEmbedderClosedException() extends Exception("The Scene embedder 
 case class ModelFilesException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 
 /**
+ * A backup that failed or was stopped, so it left no new Backup. The message is for an Admin; the cause, for the log, may name a
+ * path.
+ */
+case class BackupException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
+
+/**
  * A write bounded in time (`TransactionManager.withTransactionWithin`) ran out of its limit, waiting for a connection, on a lock
  * or before its commit, and gave up, rolled back: nothing of it was saved. A 409, to be tried again (`BaseController.answering`,
  * `answeringJson`); not the 503 of a stop, nor `BusyException`'s.

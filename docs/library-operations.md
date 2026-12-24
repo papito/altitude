@@ -97,6 +97,23 @@ The queue (`PurgePipelineService`) then goes in this order:
 An asset whose covers cannot be moved stops there, and one whose row cannot be deleted stays too: logged at ERROR, still
 purge-pending, and queued again by the next start, with whatever a stop cut off (`requeuePurgePending`).
 
+**The hold.** `PurgePipelineService.holding` runs a piece of work while the queue takes nothing new. An asset purged
+meanwhile is purge-pending at once, and its files and row stay until the work ends, when it is queued. The files of a
+Face that a correction, a merge or a refresh deletes meanwhile wait too. So the files of every asset that a database
+snapshot taken within the hold shows as complete and not purge-pending, and those of its Faces, are there until then.
+This rests on three rules:
+
+- `enqueue` is the one way into the queue, and is called only once the marking has committed.
+- The purge queue alone deletes the files of an asset whose import has completed. The edited images that a revert
+  deletes are the exception, and the hold does not cover them, since they can be rendered again.
+- What else deletes the files of a completed asset's Face does so through `PersonService.purgeLostFaceFiles`, once the
+  Face's delete has committed.
+
+What waits is kept in memory, an asset by its ID alone. The end of the hold reads those assets again, a chunk at a time
+as the queue takes them, and passes over one whose row is gone. If a read fails, the rest wait for the next start. After
+a stop during the hold, the next start queues the assets, but the images of the Faces stay on the disk with no row to
+them.
+
 A Library's assets in the queue show as one Background task, which counts those that have left the queue, purged or not
 (**A purge**, `docs/progress.md`).
 

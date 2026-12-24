@@ -49,6 +49,9 @@ class MigrationService(app: Altitude, txManager: TransactionManager, currentVers
     try source.mkString
     finally source.close()
 
+  /** The script that creates the whole schema of this build */
+  def schema: String = script(s"$migrationsDir/all.sql", fromVersion = 0)
+
   /** The first column of each row `sql` answers, a NULL as None */
   private def firstColumn(sql: String): List[Option[String]] =
     val statement = RequestContext.getConn.createStatement()
@@ -131,7 +134,6 @@ class MigrationService(app: Altitude, txManager: TransactionManager, currentVers
 
     if oldVersion == 0 then
       logger.info("Creating the schema of a fresh database")
-      val schema = script(s"$migrationsDir/all.sql", oldVersion)
       txManager.withTransaction {
         requireEmpty()
         executeCommand(schema)

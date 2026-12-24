@@ -924,7 +924,7 @@ import altitude.core.util.Sha256
         keptOf(id) shouldBe kept
         externalFolders.endRecoveryWindows()
       } else {
-        (keptOf(id), assets.getPurgePending.map(_.persistedId)) shouldBe (Kept(isRecoverable = false, None, Set()), List(id))
+        (keptOf(id), assets.getPurgePending().map(_.persistedId)) shouldBe (Kept(isRecoverable = false, None, Set()), List(id))
         library.requeuePurgePending()
       }
       purged(gone)

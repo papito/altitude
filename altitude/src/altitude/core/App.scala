@@ -106,6 +106,7 @@ object App extends cask.Main:
 
     instance.setIsInitializedState()
 
+    instance.service.backup.startup()
     instance.service.imports.startup()
     instance.service.library.pruneDanglingAssets()
     // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps

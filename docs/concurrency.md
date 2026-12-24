@@ -228,7 +228,7 @@ grants read directly are none, so a rule that reads them (`AssetRules`) refuses.
 |---|---|
 | A pipeline stage, a purge's flows, an Edit render | the `PipelineContext` it carries, through `PipelineUtils.withContext`: Library, account, Permissions and the grants these make |
 | A scan of a Watch folder or an External folder | the same way: the Library alone up to the end of its walk, then its owner too (`ScanRun.asOwner`) |
-| A startup or scheduled task (the prune of the Import history, the rounds of scans) | each Library in turn, through `LibraryService.forEachRepository` |
+| A startup or scheduled task (the prune of the Import history, the rounds of scans), a backup's read of the originals | each Library in turn, through `LibraryService.forEachRepository` |
 | The import status and progress actors, the WebSocket handlers | nothing, and they read none. The thread that sends an actor a message puts all it needs into it: a listener puts in the committed Import or its `Report`, a task's handle its `Report` (from the work's thread or, when its timer fires, one of the actor system's), and a handshake the socket's account and what it may see |
 
 The database connection is a `ThreadVariable` too (`RequestContext.conn`), bound by `TransactionManager` alone, for as

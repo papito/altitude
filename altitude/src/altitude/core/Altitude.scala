@@ -68,6 +68,7 @@ import altitude.core.service.UserMetadataService
 import altitude.core.service.UserService
 import altitude.core.service.VideoService
 import altitude.core.service.WatchFolderService
+import altitude.core.service.backup.BackupService
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
 import altitude.core.service.scan.RealPaths
@@ -176,6 +177,12 @@ class Altitude(
     val systemMetadata: SystemMetadataDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.SystemMetadataDao(app.config) with dao.postgres.PostgresOverrides
       case Const.DbEngineName.SQLITE => new dao.jdbc.SystemMetadataDao(app.config) with dao.sqlite.SqliteOverrides
+      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
+    }
+
+    val backup: dao.BackupDao = dataSourceType match {
+      case Const.DbEngineName.POSTGRES => new dao.jdbc.BackupDao(app.config) with dao.postgres.PostgresOverrides
+      case Const.DbEngineName.SQLITE => new dao.jdbc.BackupDao(app.config) with dao.sqlite.SqliteOverrides
       case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
     }
 
@@ -438,6 +445,7 @@ class Altitude(
     val importPipeline: ImportPipelineService = ImportPipelineService(app)
     val refreshPipeline: RefreshPipelineService = RefreshPipelineService(app)
     val purgePipeline: PurgePipelineService = PurgePipelineService(app)
+    val backup: BackupService = BackupService(app)
     val urlService: UrlService = UrlService()
     val geocoder: GeocoderService = GeocoderService(() => settings.server)
     val video: VideoService = VideoService(() => settings.library)
@@ -478,6 +486,8 @@ class Altitude(
 
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
+    // First, as it holds the purge queue
+    service.backup.stop()
     service.externalFolder.stop()
     service.watchFolder.stop()
     val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())

@@ -7,6 +7,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.sql.Connection
+import java.sql.DriverManager
 import java.sql.SQLException
 import java.sql.SQLTimeoutException
 import java.sql.SQLTransientConnectionException
@@ -19,9 +20,11 @@ import org.sqlite.SQLiteConfig
 import org.sqlite.SQLiteConnection
 import org.sqlite.SQLiteDataSource
 
+import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.duration.Deadline
 import scala.concurrent.duration.DurationLong
+import scala.util.Using
 import scala.util.control.NonFatal
 
 import altitude.core.Const
@@ -204,6 +207,9 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
   // The actions that `afterCommit` and `afterRollback` registered in the thread's outermost transaction
   private val afterwards = new ThreadVariable[Option[TransactionManager.Afterwards]](None)
 
+  // The connections that `withSnapshot` has lent, for `endSnapshots`
+  private val snapshots = mutable.Set[Connection]()
+
   // Whether the pools were opened, so that a manager that never ran a transaction has nothing to close
   @volatile private var isOpen = false
 
@@ -260,7 +266,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     try
       // On SQLite this begins the transaction, IMMEDIATE on the write connection
       conn.setAutoCommit(false)
-      if readOnly && engine == Const.DbEngineName.POSTGRES then beginPostgresRead(conn)
+      if readOnly && engine == Const.DbEngineName.POSTGRES then
+        beginPostgresRead(conn, settings().map(_.dbPostgresReadStatementTimeout))
       if engine == Const.DbEngineName.SQLITE then registerVectorColumns(conn.unwrap(classOf[SQLiteConnection]))
       val bounded = deadline.fold(conn)(DeadlineConnection(conn, _, isPostgres = engine == Const.DbEngineName.POSTGRES))
       explainer.fold(bounded)(ExplainingConnection(bounded, _))
@@ -271,9 +278,12 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
         pool.evict(conn)
         throw ex
 
-  /** The transaction's own settings, before its first statement; `SET LOCAL` ends with the transaction */
-  private def beginPostgresRead(conn: Connection): Unit =
-    val timeLimit = settings().map(s => s"; SET LOCAL statement_timeout = ${s.dbPostgresReadStatementTimeout * 1000L}")
+  /**
+   * The transaction's own settings, before its first statement; `SET LOCAL` ends with the transaction. A limit of 0 is none,
+   * whatever `db.postgres.options` or the server's own default says.
+   */
+  private def beginPostgresRead(conn: Connection, timeLimitSeconds: Option[Int]): Unit =
+    val timeLimit = timeLimitSeconds.map(seconds => s"; SET LOCAL statement_timeout = ${seconds * 1000L}")
     val statement = conn.createStatement()
     try statement.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY" + timeLimit.getOrElse(""))
     finally statement.close()
@@ -476,6 +486,55 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       finally writePool.giveBack(conn)
       logger.trace("SQLite statistics optimized")
     catch case NonFatal(ex) => logger.warn(s"Could not optimize SQLite statistics: ${ex.getMessage}")
+
+  /**
+   * Lends `f` a read-only connection opened outside the pools and closed after it, for a copy of the whole database: however long
+   * that takes, no transaction waits for the connection and no leak is reported. It is not the thread's transaction, so a DAO
+   * cannot run on it.
+   *
+   * On PostgreSQL a `REPEATABLE READ, READ ONLY` transaction with no statement timeout has begun, so every statement sees the
+   * database as of the first. On SQLite the connection is in autocommit, since `VACUUM INTO`, a snapshot in itself, cannot run in
+   * a transaction, and it has no vector extension, which `VACUUM INTO` does not need.
+   */
+  def withSnapshot[A](f: Connection => A): A =
+    Using.resource(openSnapshot()) {
+      conn =>
+        if engine == Const.DbEngineName.POSTGRES then
+          conn.setAutoCommit(false)
+          beginPostgresRead(conn, timeLimitSeconds = Some(0))
+        snapshots.synchronized(snapshots += conn)
+        try f(conn)
+        finally snapshots.synchronized(snapshots -= conn): Unit
+    }
+
+  /**
+   * Ends every open snapshot from another thread, for a stop: the statement under way fails, and so does any later one. A
+   * snapshot opened afterwards is not ended, so its caller checks for a stop once it has the connection. The lock keeps
+   * [[withSnapshot]] from closing a connection meanwhile: SQLite may crash when one is interrupted as it closes.
+   */
+  def endSnapshots(): Unit = snapshots.synchronized {
+    snapshots.filterNot(_.isClosed).foreach {
+      conn =>
+        // SQLite's `close` waits for the statement under way, PostgreSQL's cuts it off. JDBC's `abort` does nothing on SQLite,
+        // and on PostgreSQL throws under a JDK without a security manager.
+        if engine == Const.DbEngineName.SQLITE then conn.unwrap(classOf[SQLiteConnection]).getDatabase.interrupt()
+        conn.close()
+    }
+  }
+
+  private def openSnapshot(): Connection = engine match
+    case Const.DbEngineName.POSTGRES =>
+      val properties = java.util.Properties()
+      properties.setProperty("user", config.getString(Const.Conf.POSTGRES_USER))
+      properties.setProperty("password", config.getString(Const.Conf.POSTGRES_PASSWORD))
+      properties.setProperty("options", config.getString(Const.Conf.POSTGRES_OPTIONS))
+      DriverManager.getConnection(config.getString(Const.Conf.POSTGRES_URL), properties)
+    case _ =>
+      val sqliteConfig = SQLiteConfig()
+      // Not `query_only`, which would refuse to write the copy too
+      sqliteConfig.setReadOnly(true)
+      sqliteConfig.setBusyTimeout(TransactionManager.SQLITE_BUSY_TIMEOUT_MS)
+      sqliteConfig.createConnection(config.getString(Const.Conf.SQLITE_URL))
 
   def shutdown(): Unit =
     if !isOpen then return

@@ -251,7 +251,7 @@ class LibraryService(val app: Altitude):
       dataAsset.detectedFaces.foreach {
         detected =>
           val former = app.service.faceRecognition.replaceFaces(refreshed, detected)
-          txManager.afterCommit(app.service.person.purgeFaceFiles(former))
+          txManager.afterCommit(app.service.person.purgeLostFaceFiles(former))
       }
       app.service.assetEdit.originalReplaced(assetId, upright)
       app.service.externalFolder.setRefreshed(file, fresh)
@@ -1024,7 +1024,7 @@ class LibraryService(val app: Altitude):
   def requeuePurgePending(): Unit =
     forEachRepository {
       repository =>
-        val pending = app.service.asset.getPurgePending
+        val pending = app.service.asset.getPurgePending()
 
         if pending.nonEmpty then
           logger.info(s"Queueing ${pending.size} assets marked for purging again. Repo: ${repository.name}")
