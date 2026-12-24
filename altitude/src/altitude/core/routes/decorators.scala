@@ -220,8 +220,8 @@ object decorators:
   def renewedCookies(login: Login): Seq[Cookie] =
     login.renewedToken.toSeq.map(token => SessionController.authCookie(token, login.claims.expiresAt))
 
-  // An API request (one that accepts JSON, or an /api/ path) is answered in JSON
-  private def isApiRequest(req: cask.Request): Boolean =
+  /** An API request (one that accepts JSON, or an /api/ path) is answered in JSON */
+  def isApiRequest(req: cask.Request): Boolean =
     Option(req.exchange.getRequestHeaders.getFirst("Accept")).getOrElse("").contains("application/json") ||
       req.exchange.getRequestPath.startsWith("/api/")
 

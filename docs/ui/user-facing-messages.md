@@ -2198,6 +2198,18 @@ right now."
 
 **Under the form, on a refused login:** "Wrong email, username or password"
 
+### Database upgrade
+
+Shown on every page while the server’s database is behind.
+
+**Title:** "Altitude needs to upgrade its database"
+
+**In the form, on a refused start:**
+- The login is not an active Admin’s, or the password is wrong: "The upgrade did not start. Check your email or username
+  and your password. Only an Admin can start it."
+- On PostgreSQL, "I have a backup of the database" is not checked: "The upgrade did not start. Confirm that you have a
+  backup of the database."
+
 ### Setup
 
 **Above the form, when a submission fails:**

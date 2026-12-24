@@ -383,6 +383,13 @@ object Const:
       val WRONG_PASSWORD = "The current password is incorrect"
       // Any refused login: it never says whether the login is unknown, the password wrong or the account deactivated
       val LOGIN_FAILED = "Wrong email, username or password"
+      // Every request for the app while its database is migrated
+      val UPGRADING = "Altitude is unavailable until its database is upgraded."
+      // Any refused login on the Start form: like `LOGIN_FAILED`, it never says why
+      val UPGRADE_REFUSED =
+        "The upgrade did not start. Check your email or username and your password. Only an Admin can start it."
+      // A Start on PostgreSQL, where a Migration makes no copy of the database, without the backup confirmed
+      val BACKUP_NOT_CONFIRMED = "The upgrade did not start. Confirm that you have a backup of the database."
       // An Admin's edit of an account changed since the form was opened, by another Admin or a new Library's grant
       val ACCOUNT_CHANGED = "Account updated. Reopen the form."
       // A file whose importing account is gone or deactivated by the time the import inserts it

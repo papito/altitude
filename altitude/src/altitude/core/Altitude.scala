@@ -87,16 +87,21 @@ import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
 /**
- * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, Object stores that no
- * config file has, and file stores that they can cut off from those. A test config accepts only `ALTITUDE_MODELS_DIR` and
- * `CONFIG_FORCE_` from the environment.
+ * The factories build the real parts by default. Tests pass embedders that they can switch off, file stores that they can cut off
+ * from the Object stores, and schema versions of their own.
+ *
+ * @param config
+ *   as [[Altitude.prepareConfig]] answers it
+ * @param objectStores
+ *   by name, as that config no longer has them
  */
 class Altitude(
-    loadedConfig: Config = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig(),
+    final val config: Config,
+    final val objectStores: Map[String, ObjectStore],
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
     newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
-    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf,
-    newFileStores: Altitude => FileStores = FileStores(_)):
+    newFileStores: Altitude => FileStores = FileStores(_),
+    newMigrationService: (Config, TransactionManager) => MigrationService = MigrationService(_, _)):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   logger.debug(s"Environment is: ${Environment.CURRENT}")
 
@@ -105,7 +110,6 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
-  final val objectStores: Map[String, ObjectStore] = objectStoresOf(loadedConfig)
   objectStores.values.foreach {
     store =>
       val service = store.endpoint.getOrElse("AWS")
@@ -113,8 +117,6 @@ class Altitude(
   }
 
   final def dataPath: String = Altitude.dataPathOf(app.config)
-
-  final val config: Config = Altitude.prepareConfig(loadedConfig)
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -126,9 +128,6 @@ class Altitude(
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
   logger.debug(s"Datasource type: $dataSourceType")
-
-  final val serverHost: String = Altitude.serverHostOf(config)
-  final val serverPort: Int = Altitude.serverPortOf(config)
 
   /** Whether the session cookie is `Secure` (`server.secure_cookies`); off only for plain HTTP on a LAN or VPN address */
   final val secureCookies: Boolean = config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
@@ -301,7 +300,7 @@ class Altitude(
     }
   }
 
-  final val migrationService: MigrationService = MigrationService(app.config, app.txManager)
+  final val migrationService: MigrationService = newMigrationService(app.config, app.txManager)
 
   migrationService.ensureSchema()
 
@@ -327,8 +326,7 @@ class Altitude(
   final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
   val actorSystem: ActorSystem[AltitudeActorSystem.Command] =
-    // Overlay the shutdown phase timeouts here because the order of Altitude's and Pekko's `reference.conf` files is undefined.
-    val overlay = ConfigFactory.parseString(s"""
+    val dispatchers = ConfigFactory.parseString(s"""
       altitude.import-dispatcher {
         type = Dispatcher
         executor = "thread-pool-executor"
@@ -339,12 +337,11 @@ class Altitude(
         executor = "thread-pool-executor"
         thread-pool-executor.fixed-pool-size = $editRenderParallelism
       }
-      pekko.coordinated-shutdown.phases {
-        service-requests-done.timeout = ${ServerShutdown.REQUESTS_PHASE_TIMEOUT.toSeconds} s
-        service-stop.timeout = ${ServerShutdown.STOP_PHASE_TIMEOUT.toSeconds} s
-      }
     """)
-    ActorSystem[AltitudeActorSystem.Command](AltitudeActorSystem(), "altitude-actor-system", overlay.withFallback(config))
+    ActorSystem[AltitudeActorSystem.Command](
+      AltitudeActorSystem(),
+      "altitude-actor-system",
+      dispatchers.withFallback(ServerShutdown.withPhaseTimeouts(config)))
 
   /** Runs the import's stage work, so the stream actors on the shared default dispatcher only route */
   final val importDispatcher: ExecutionContextExecutor =
@@ -613,6 +610,8 @@ object Altitude:
     requirePostgresPassword(config)
     serverHostOf(config)
     serverPortOf(config)
+    config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
+    ImportParallelism.requireValidCap(config)
     if config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE then ensureSqliteDir(sqliteFileOf(config).getParent)
     config
 
@@ -683,6 +682,7 @@ object Altitude:
         "named volume, or use PostgreSQL."
     }
 
+  /** Takes only `ALTITUDE_MODELS_DIR` and the `CONFIG_FORCE_` variables from the environment */
   def testConfig(dbEngineOverride: Option[String] = None): Config =
     val relativeTestDir = ConfigFactory.defaultReference().getString(Const.Conf.TEST_DIR)
     val fsDataDirName = ConfigFactory.defaultReference().getString(Const.Conf.FS_DATA_DIR)

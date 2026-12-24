@@ -3,6 +3,7 @@ package altitude.core
 import java.io.IOException
 
 import scala.collection.mutable
+import scala.util.control.ControlThrowable
 
 import altitude.core.models.Asset
 import altitude.core.models.EditState
@@ -200,6 +201,12 @@ case class BackupException(msg: String, cause: Option[Throwable] = None) extends
 
 /** The database could not be copied before a Migration, which therefore changed nothing */
 case class SnapshotException(msg: String, cause: Throwable) extends Exception(msg, cause)
+
+/** The Migration that a start ran has failed, and `MigrationService.migrate` has logged the cause */
+case class MigrationException(msg: String) extends Exception(msg)
+
+/** The server's stop has ended the Migration under way. A `ControlThrowable`, so that `NonFatal` does not take it for a failure. */
+case object MigrationStopped extends ControlThrowable("The server's stop ended the Migration of the database")
 
 /**
  * A write bounded in time (`TransactionManager.withTransactionWithin`) ran out of its limit, waiting for a connection, on a lock

@@ -20,7 +20,8 @@ docker compose ps
 ```
 
 `docker compose ps` shows the container as `starting` until the server answers, then `healthy`. A download that takes
-more than about 15 minutes shows it as `unhealthy` and goes on all the same.
+more than about 15 minutes shows it as `unhealthy` and goes on all the same. A container is also `healthy` while it
+waits for an Admin to start a database upgrade, and during the upgrade.
 
 Then open http://localhost:8080 and run Setup **at once**. Altitude is published on port 8080 of every network
 interface of the machine, and until Setup is done, whoever reaches that address first creates the Admin account. The

@@ -34,9 +34,11 @@ object DatabaseSnapshot:
 
   /**
    * Copies the database of `config`, which is at schema version `version`. The copy gets its name only once it is whole and on
-   * the disk. A failure is a [[SnapshotException]] and leaves no part of the copy.
+   * the disk. A failure is a [[SnapshotException]] and leaves no part of the copy. `carryOn` is called just before the copy
+   * begins, and throws to prevent it, as it does once the server is stopping. A copy that has begun is cut off by
+   * `TransactionManager.endSnapshots`.
    */
-  def take(config: Config, txManager: TransactionManager, version: Int): Unit =
+  def take(config: Config, txManager: TransactionManager, version: Int, carryOn: () => Unit): Unit =
     val database = Altitude.sqliteFileOf(config)
     val snapshot = database.resolveSibling(nameAt(version, Instant.now))
     val partial = database.resolveSibling(s"${database.getFileName}${Backup.PARTIAL}")
@@ -44,7 +46,11 @@ object DatabaseSnapshot:
     try
       // A crash may have left a part, and SQLite refuses to copy into a file that has content
       Files.deleteIfExists(partial)
-      txManager.withSnapshot(DatabaseCopy.writeSqlite(_, partial, "The copy of the database"))
+      txManager.withSnapshot {
+        conn =>
+          carryOn()
+          DatabaseCopy.writeSqlite(conn, partial, "The copy of the database")
+      }
       // SQLite does not flush the copy itself
       Using.resource(FileChannel.open(partial, StandardOpenOption.WRITE))(_.force(true))
       val size = Files.size(partial)

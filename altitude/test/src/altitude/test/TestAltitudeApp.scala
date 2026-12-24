@@ -27,19 +27,16 @@ object TestAltitudeApp {
   /** The same on the config, which may name a Data directory and a database of its own */
   def build(config: Config, objectStores: ObjectStore*): Altitude =
     new Altitude(
-      config,
+      Altitude.prepareConfig(config),
+      objectStores.map(store => store.name -> store).toMap,
       newSceneEmbedder = SwitchableSceneEmbedder(_),
       newDescribeEmbedder = SwitchableDescribeEmbedder(_),
-      objectStoresOf = _ => objectStores.map(store => store.name -> store).toMap,
       newFileStores = SwitchableFileStores(_)
     )
 
   /** The instance that `App` serves in the controller tests: the server's own, but with an Object store where nothing listens */
-  def buildServed(): Altitude =
-    new Altitude(
-      objectStoresOf = _ => Map(TestObjectStore.NAME -> TestObjectStore.closed),
-      newFileStores = SwitchableFileStores(_)
-    )
+  def buildServed(config: Config): Altitude =
+    new Altitude(config, Map(TestObjectStore.NAME -> TestObjectStore.closed), newFileStores = SwitchableFileStores(_))
 
   /** Shuts down an instance that a test built for itself, and waits for its end */
   def shutDown(instance: Altitude): Unit = {

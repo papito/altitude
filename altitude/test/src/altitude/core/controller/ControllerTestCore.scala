@@ -62,7 +62,7 @@ import altitude.core.util.Util
 
 class ControllerTestCore extends funsuite.AnyFunSuite with BeforeAndAfterAll with BeforeAndAfterEach with TestFocus {
 
-  App.newInstance = () => TestAltitudeApp.buildServed()
+  App.newInstance = (config, _) => TestAltitudeApp.buildServed(config)
 
   val testApp: Altitude = SqliteSuiteBundle.testApp
 

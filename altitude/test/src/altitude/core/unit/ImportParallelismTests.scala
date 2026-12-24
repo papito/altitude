@@ -231,12 +231,12 @@ import altitude.core.util.ImportParallelism.Resolution
       Resolution(2, s"$AUTO_REASON, with a minimum of 2")
   }
 
-  test("A nonzero cap below the minimum reports its key and value for automatic and explicit settings") {
+  test("A nonzero cap below the minimum is refused with its key and value") {
 
     /**
      * Setup:
      *
-     * Caps of 1, -1 and -8, each with an automatic, a 1 and a 5 Setting.
+     * Configs with a cap of 1, -1 and -8.
      *
      * Assertions:
      *
@@ -244,12 +244,10 @@ import altitude.core.util.ImportParallelism.Resolution
      */
     Seq(1, -1, -8).foreach {
       cap =>
-        Seq(AUTOMATIC, 1, 5).foreach {
-          setting =>
-            val error = intercept[IllegalStateException](ImportParallelism.resolve(setting, 24, 31 * GB, cap))
-            error.getMessage should include(CAP_KEY)
-            error.getMessage should include(cap.toString)
-        }
+        val config = ConfigFactory.parseString(s"$CAP_KEY=$cap")
+        val error = intercept[IllegalStateException](ImportParallelism.requireValidCap(config))
+        error.getMessage should include(CAP_KEY)
+        error.getMessage should include(cap.toString)
     }
   }
 

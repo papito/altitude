@@ -4,19 +4,25 @@ import com.typesafe.config.Config
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.SQLException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.annotation.tailrec
+import scala.concurrent.duration.FiniteDuration
 import scala.io.Source
+import scala.util.Using
 import scala.util.control.NonFatal
 
 import altitude.core.Const
+import altitude.core.MigrationStopped
 import altitude.core.RequestContext
 import altitude.core.dao.MigrationStepDao
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.models.StepProgress
 import altitude.core.models.SystemMetadata
+import altitude.core.service.UserService
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.transactions.TransactionManager
 
@@ -38,6 +44,11 @@ class MigrationService(
   private val scriptsDir = s"$migrationsDir/$engine"
   private val systemMetadataDao: SystemMetadataDao = SystemMetadataDao(config)
   private val migrationStepDao: MigrationStepDao = MigrationStepDao(config)
+
+  @volatile private var isStopped = false
+
+  // Held by the Migration under way. A stop takes it and keeps it, so that no other Migration begins.
+  private val turn = ReentrantLock()
 
   private def executeCommand(command: String): Unit =
     val stmt = RequestContext.getConn.createStatement()
@@ -143,9 +154,10 @@ class MigrationService(
    * Brings a database that is behind to this build's version, or goes on with a Migration that was cut off. Every script is read
    * before anything is written, and a SQLite database is copied before the first step. A failure is logged here, once, and keeps
    * what was done, so the Migration can be run again. If the copy failed, the failure is an [[altitude.core.SnapshotException]]
-   * and nothing was changed.
+   * and nothing was changed. A [[stop]] ends it with [[altitude.core.MigrationStopped]].
    */
   def migrate(objectStores: Map[String, ObjectStore]): Unit =
+    turn.lock()
     try
       state match
         case DatabaseState.Behind(system, isUnderWay) =>
@@ -154,15 +166,58 @@ class MigrationService(
           logger.info(
             s"${if isUnderWay then "Resuming" else "Starting"} the Migration of the database from schema version " +
               s"${system.version} to $currentVersion")
-          if engine == Const.DbEngineName.SQLITE && !isUnderWay then DatabaseSnapshot.take(config, txManager, system.version)
+          if engine == Const.DbEngineName.SQLITE && !isUnderWay then
+            DatabaseSnapshot.take(config, txManager, system.version, carryOn = () => endIfStopped())
           // Also on a resume: an older build may have begun the Migration, and stamping its version would then end it too early
           txManager.withTransaction(systemMetadataDao.setUpgradingTo(currentVersion))
           run(ahead, scripts, StepContext(config, objectStores))
         case DatabaseState.Empty | DatabaseState.Current => logger.info("The database needs no Migration")
     catch
+      // What the stop cut off, or a failure that the next start will meet again
+      case NonFatal(ex) if isStopped =>
+        logger.info(s"The server's stop ended the Migration of the database. ${ex.getMessage}")
+        throw MigrationStopped
       case NonFatal(ex) =>
         logger.error(s"The Migration of the database stopped. ${ex.getMessage}", ex)
         throw ex
+    finally turn.unlock()
+
+  /**
+   * Ends the Migration under way from another thread, for the server's stop. The copy of the database is cut off. A batch or a
+   * script gets `limit` to be saved, and no other begins, nor does another Migration.
+   */
+  def stop(limit: FiniteDuration): Unit =
+    isStopped = true
+    txManager.endSnapshots()
+    if !turn.tryLock() then
+      logger.info(s"The Migration under way gets $limit to finish its batch or script")
+      if !turn.tryLock(limit.toMillis, TimeUnit.MILLISECONDS) then
+        logger.warn(s"The Migration's batch or script did not finish within $limit. It is cut off, and none of its work is saved")
+
+  private def endIfStopped(): Unit = if isStopped then throw MigrationStopped
+
+  /**
+   * The ID of the active Admin that logs in with `login` and `password`. The database may be at any older schema version, so the
+   * statement names only columns that every version keeps.
+   */
+  def adminOf(login: String, password: String): Option[String] =
+    val (admin, passwordMatches) = txManager.asReadOnly {
+      UserService.checkLogin(login, password) {
+        (key, byEmail) =>
+          val sql = s"""
+            SELECT id, password_hash
+              FROM account
+             WHERE ${if byEmail then "email_key" else "username_key"} = ? AND account_type = 'Admin' AND is_active
+          """
+          Using.resource(RequestContext.getConn.prepareStatement(sql)) {
+            statement =>
+              statement.setString(1, key)
+              val rows = statement.executeQuery()
+              Option.when(rows.next())((rows.getString(1), rows.getString(2)))
+          }
+      }
+    }
+    admin.filter(_ => passwordMatches).map(_._1)
 
   /** The copy of a SQLite database that was made before the Migration under way, if there is one beside the database */
   def snapshot: Option[Path] = state match
@@ -185,6 +240,7 @@ class MigrationService(
       logger.info(s"Migrating to schema version $number: ${left.size} of ${steps.size} steps left")
       left.foreach {
         step =>
+          endIfStopped()
           try
             step match
               case ScriptStep(key, _) => runScript(number, key, scripts(number -> key))
@@ -214,6 +270,7 @@ class MigrationService(
 
     @tailrec
     def goOn(from: StepProgress): Unit =
+      endIfStopped()
       val saved = txManager.withTransaction {
         step.work.nextBatch(context, from.position) match
           case Some(Batch(position, done)) =>

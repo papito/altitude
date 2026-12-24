@@ -26,6 +26,8 @@ import altitude.core.controller.LocationControllerTests
 import altitude.core.controller.LogContextControllerTests
 import altitude.core.controller.LoginControllerTests
 import altitude.core.controller.MapControllerTests
+import altitude.core.controller.MigrationControllerTests
+import altitude.core.controller.MigrationServerTests
 import altitude.core.controller.PeopleActionControllerTests
 import altitude.core.controller.PermissionControllerTests
 import altitude.core.controller.ProgressControllerTests
@@ -78,5 +80,7 @@ abstract class AllControllerTestSuites
     new UsersControllerTests(),
     new WatchFolderControllerTests(),
     new ExternalFolderControllerTests(),
-    new RouteTableTests()
+    new RouteTableTests(),
+    new MigrationControllerTests(),
+    new MigrationServerTests()
   )

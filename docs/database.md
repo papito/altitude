@@ -166,10 +166,10 @@ is a 503, never a short result. `withFaceVector` and `withFaceVectorReadOnly` ke
 `Altitude`'s constructor never migrates. Once the DAOs are built and before the Settings load, it gives an empty database
 the whole of `all.sql` in one transaction with its version stamp, and refuses one at another schema version or with an
 unfinished Migration (`MigrationService.ensureSchema`). `MigrationService` takes only a config
-(`Altitude.prepareConfig`) and a transaction manager, so it can also run before there is an `Altitude`. A start never
-empties a database, and refuses one that holds tables but no Altitude schema (`requireEmpty`). Whoever means to recreate
-the dev database runs `make clear-db`, which deletes the stored files with it; a test uses `TestDatabase.reset`. What
-has to come before anyone has real data is in [READINESS.md](READINESS.md).
+(`Altitude.prepareConfig`) and a transaction manager, so `App` runs it before there is an `Altitude` (**Startup**,
+[runtime.md](runtime.md)). A start never empties a database, and refuses one that holds tables but no Altitude schema
+(`requireEmpty`). Whoever means to recreate the dev database runs `make clear-db`, which deletes the stored files with
+it; a test uses `TestDatabase.reset`. What has to come before anyone has real data is in [READINESS.md](READINESS.md).
 
 A changed schema is written as if it had always been so, never as an `ALTER` of an earlier definition. PostgreSQL's few
 `ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer to each other, added once both exist.

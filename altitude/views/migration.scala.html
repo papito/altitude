@@ -1,0 +1,40 @@
+@import altitude.core.Urls
+
+@* The migration page, which `MigrationApp` answers while the database is behind: neither it nor what it includes may ask for
+   `App.altitude`. A refused start comes back with its error, which for the login is the same whatever refused it, and with the
+   form as filled in, but for the password. *@
+@(asksForBackup: Boolean, login: String = "", hasBackup: Boolean = false, error: Option[String] = None)
+
+<html lang="en">
+  <head>
+    <title>Upgrade needed · Altitude</title>
+
+    @includes.html.header_common()
+  </head>
+
+  <body class="migration">
+    <main>
+      <h1>Altitude needs to upgrade its database</h1>
+
+      <form action="@Urls.Migration.start()" method="post">
+        @if(asksForBackup) {
+        <div>
+          <label><input type="checkbox" name="hasBackup" value="true" required@if(hasBackup){ checked}> I have a backup of the database</label>
+        </div>
+        }
+        @for(message <- error) {
+        <div class="error" role="alert">@message</div>
+        }
+        <div>
+          <label for="login">Email or username</label>
+          <input type="text" id="login" name="login" value="@login" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="action-button primary">Start upgrade</button>
+      </form>
+    </main>
+  </body>
+</html>

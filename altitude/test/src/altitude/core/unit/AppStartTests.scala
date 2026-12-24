@@ -17,8 +17,6 @@ import org.scalatest.matchers.should.Matchers.*
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 
-import scala.concurrent.Await
-import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
@@ -35,17 +33,6 @@ import altitude.core.service.backup.BackupWriter
  */
 @DoNotDiscover class AppStartTests extends AnyFunSuite with TestFocus {
 
-  // The prod logging configuration, in place of the test run's, which silences the application
-  private val prodLogging = "-Dlogback.configurationFile=logback.xml"
-
-  private def prodOver(data: Path, variables: (String, String)*)(environment: java.util.Map[String, String]): Unit = {
-    environment.put(Environment.Variable.ENV, Environment.Name.PROD)
-    environment.put("ALTITUDE_DATA_DIR", data.toString)
-    // A port nothing listens on, so a start that wrongly succeeds never takes the default port
-    environment.put("ALTITUDE_PORT", Using.resource(new ServerSocket(0))(_.getLocalPort).toString)
-    variables.foreach((name, value) => environment.put(name, value))
-  }
-
   /** The exit code and output of `App`, started with `variables` over a scratch Data directory that `f` then inspects */
   private def startOf[T](variables: (String, String)*)(f: (Int, String, Path) => T): T =
     startWith(Seq.empty, Seq.empty, variables*)(f)
@@ -58,8 +45,8 @@ import altitude.core.service.backup.BackupWriter
       val (exitCode, output) = ChildJvm.run(
         "altitude.core.App",
         arguments,
-        prodOver(data, variables*),
-        jvmOptions = prodLogging +: jvmOptions
+        ChildJvm.prodOver(data, variables*),
+        jvmOptions = ChildJvm.PROD_LOGGING +: jvmOptions
       )
       withClue(output) {
         f(exitCode, output, data)
@@ -118,29 +105,36 @@ import altitude.core.service.backup.BackupWriter
     }
   }
 
-  test("An invalid port number stops startup before the database or models open") {
+  test("An invalid value in the config stops startup before the database or models open") {
 
     /**
      * Setup:
      *
      * A second JVM started as the server with `ALTITUDE_PORT` set to a word, then to an empty value, then to a number out of
-     * range, each over an empty scratch Data directory.
+     * range, then with a cap on the import threads below the minimum, and then with a word for the Secure cookies flag. Each is
+     * over an empty scratch Data directory.
      *
      * Assertions:
      *
-     * Each process ends with status 1 and an ERROR line that says Altitude could not start, names the variable and quotes the
-     * value. The Data directory is still empty: the port is checked as the instance is built, before a database is made, a model
-     * is opened or the actor system exists.
+     * Each process ends with status 1 and an ERROR line that says Altitude could not start and names what is wrong: the variable
+     * and its value for the port, else the key. The Data directory is still empty: the whole config is checked before a database
+     * is made or migrated, a model is opened or the actor system exists.
      */
-    Seq("eighty-eighty", "", "70000").foreach {
-      port =>
-        withClue(s"[$port]: ") {
-          startOf("ALTITUDE_PORT" -> port) {
+    val refused = Seq(
+      ("ALTITUDE_PORT", "eighty-eighty", Seq("ALTITUDE_PORT", "\"eighty-eighty\"")),
+      ("ALTITUDE_PORT", "", Seq("ALTITUDE_PORT", "\"\"")),
+      ("ALTITUDE_PORT", "70000", Seq("ALTITUDE_PORT", "\"70000\"")),
+      ("ALTITUDE_IMPORT_PARALLELISM_MAX", "1", Seq(Const.Conf.IMPORT_PARALLELISM_MAX)),
+      ("ALTITUDE_SECURE_COOKIES", "maybe", Seq(Const.Conf.SERVER_SECURE_COOKIES))
+    )
+    refused.foreach {
+      (variable, value, named) =>
+        withClue(s"$variable [$value]: ") {
+          startOf(variable -> value) {
             (exitCode, output, data) =>
               exitCode shouldBe 1
               output should include("Altitude could not start: ")
-              output should include("ALTITUDE_PORT")
-              output should include(s"\"$port\"")
+              named.foreach(output should include(_))
               filesIn(data) shouldBe empty
           }
         }
@@ -325,15 +319,16 @@ import altitude.core.service.backup.BackupWriter
       val (exitCode, output) = ChildJvm.run(
         "altitude.core.App",
         Seq("--restore", backup.name),
-        prodOver(data),
+        ChildJvm.prodOver(data),
         directory = Some(destination),
-        jvmOptions = Seq(prodLogging))
+        jvmOptions = Seq(ChildJvm.PROD_LOGGING))
       withClue(output) {
         exitCode shouldBe 0
         (output should not).include("Altitude is listening")
       }
 
-      Using.resource(ChildJvm.start("altitude.core.App", Seq.empty, prodOver(data), jvmOptions = Seq(prodLogging))) {
+      Using.resource(
+        ChildJvm.start("altitude.core.App", Seq.empty, ChildJvm.prodOver(data), jvmOptions = Seq(ChildJvm.PROD_LOGGING))) {
         server =>
           eventually(timeout(Span(60, Seconds)), interval(Span(1, Seconds))) {
             server.output should include("Altitude is listening")

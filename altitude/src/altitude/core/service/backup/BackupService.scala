@@ -169,7 +169,7 @@ class BackupService(
     isRestored = state.isRestored
 
   /**
-   * Checks the schedule once a minute from here on, until [[stop]]. For once the server listens: the first check, which starts a
+   * Checks the schedule once a minute from here on, until [[stop]]. For once the app is served: the first check, which starts a
    * backup that was missed, comes a minute later.
    */
   def startSchedule(): Unit = synchronized {
