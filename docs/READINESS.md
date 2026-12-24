@@ -459,7 +459,6 @@ Decoder limits and timeouts are under [Malicious files](#malicious-files).
 - ✅ Every install embeds with the same Scene models: each export is an asset of a release of [altitude-models], downloaded and checked against the size and SHA-256 pinned in [ModelFiles] `ModelFile`, so every install embeds with the files the Sequence thresholds were calibrated on. A new set of files is a new release tag and new pins.
 - ✅ The Scene models' licences allow commercial use: DINOv2 ViT-B/14 (`facebook/dinov2-base`) and SigLIP 2 ViT-B/16 (`google/siglip2-base-patch16-256`: the image tower, and the text tower with its tokenizer) are both Apache 2.0, as the [altitude-models] README records beside each file.
 - [ ] Dependencies, as known at grading and not checked against release feeds or advisories (unconfirmed):
-  - `commons-fileupload:1.5` ([build.mill]) is declared, unused, and in the range of CVE-2025-48976, a DoS fixed in 1.6.0.
   - `tika-core:3.0.0` is in the range of the 2025 Tika XXE advisories. Real exposure is low without the PDF module, but scanners will flag it.
   - `jbcrypt:0.4` and `jpaseto:0.7.0` are unmaintained.
   - OpenCV 4.9.0, FFmpeg 6.1.1 and javacv/javacpp 1.5.10 date from early 2024; metadata-extractor 2.19.0 is about 3 years old.
@@ -467,7 +466,7 @@ Decoder limits and timeouts are under [Malicious files](#malicious-files).
   - Scala 3.6.3 is neither the LTS nor current.
   - ONNX Runtime 1.31.1 (the Scene models and SigLIP 2's text tower) and the vendored sqlite-vector builds also run in process. An ONNX Runtime upgrade is more than a version bump: [SceneEmbedder] `OnnxEnvironment` reaches its private members by reflection, to keep its environment alive while a stop drains, and fails the start naming the version when they are gone (`make smoke-docker` is the check).
 
-  Fix: drop `commons-fileupload`; bump Tika and the bytedeco natives (javacpp-presets 1.5.11 or later: FFmpeg 7.x or 8.x, OpenCV 4.10+); let Renovate and OSV-Scanner keep them current.
+  Fix: bump Tika and the bytedeco natives (javacpp-presets 1.5.11 or later: FFmpeg 7.x or 8.x, OpenCV 4.10+); let Renovate and OSV-Scanner keep them current.
 
 ---
 
@@ -519,7 +518,7 @@ Entries leave this list when their items close.
 - An error handler that logs and answers a generic page or JSON ([Running and upgrading](#running-and-upgrading)).
 - One security-headers decorator and a `Sec-Fetch-Site` check on writes ([Web security](#web-security)).
 - Undertow size caps and a max-pixels Setting ([Malicious files](#malicious-files)).
-- SECURITY.md, a LICENSE file, Renovate, OSV-Scanner; drop `commons-fileupload` ([Operations and hygiene](#operations-and-hygiene)).
+- SECURITY.md, a LICENSE file, Renovate, OSV-Scanner ([Operations and hygiene](#operations-and-hygiene)).
 
 **Before real data:**
 
