@@ -217,6 +217,17 @@ folder's assets whose originals were rewritten, a Library's purge until the
 last asset handed over for purging is dealt with, and a backup of the server.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 
+**Migration**:
+What brings a server's database and stored files, made by an older version of
+Altitude, to what the installed version needs. Altitude is closed until it is
+done, and an Admin starts it. To the user it is a database upgrade.
+_Avoid_: Update, Conversion, Background task (nothing else runs beside it).
+
+**Migration step**:
+One named part of a Migration, done in a fixed order. A finished step is never
+done again, and one that was cut off goes on from the work it had saved.
+_Avoid_: Task, Phase, Stage, Job.
+
 **Location**:
 A user-defined place: a name and a pin (a WGS84 point placed on a map, never
 typed), holding pointers to any number of assets, optionally under a Category.

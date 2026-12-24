@@ -112,11 +112,11 @@ A recycle, a restore or a move of everything a search matches runs inside its re
 
 Source: When checking the todo plans against the Background tasks work
 
-## The encryption of an existing Library should report as a Background task
+## A backup and the encryption of an existing Library should report as Background tasks
 
 `MINOR` · fix `LOW` · progress reporting · 2026-12-23 04:38 EST
 
-It is not built: `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`), as a backup does.
+Neither is built: `docs/READINESS.md` lists the backup as missing, and `../plans/todo/encrypted-libraries.md` leaves out the encryption of an existing Library and a change of its secret, each a rewrite of every file. Whoever builds one should report it through `ProgressService.track` (**A handle**, `docs/progress.md`). A backup would be the first task of the server's scope (`TaskScope.Server`), which only the unit tests reach today.
 
 Source: When checking the todo plans against the Background tasks work
 
@@ -247,6 +247,14 @@ Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
 No suite loads `alpine/components/merge-suggestions.js` or `frontend-app.js`. If the key were misspelled where the `people` reload announces `peopleChanged`, or if the merge suggestions ignored it, the page would fetch the merge suggestions again after every change to assets, and no test would fail. The Triage listener's handling of the key is tested.
 
 Source: When reviewing `plans/todo/after-a-change.md` (pull request #106)
+
+## The health check always answers "ok"
+
+`MEDIUM` · fix `MEDIUM` · operations · 2026-12-24 05:25 EST
+
+`HealthController` returns `{"status":"ok"}` without checking anything, and the Docker image's `HEALTHCHECK` relies on it. Docker therefore reports a server as healthy when its database is unreachable, its disk is full, or its import stream has failed and refuses every upload. Add a readiness check that covers the database, the queues and free disk space, and keep a separate check that only says the server is running. `docs/READINESS.md` lists the same gap under "Running and upgrading".
+
+Source: When comparing Altitude's deployment and maintenance with Immich's
 
 ## Call a web address after each backup
 
