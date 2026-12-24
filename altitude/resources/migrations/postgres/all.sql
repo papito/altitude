@@ -46,13 +46,38 @@ CREATE TABLE system (
   signing_key CHAR(44),
   -- Which server this is, for the markers of Libraries on Object stores. NULL until first needed, and again after a Server restore
   server_id CHAR(36),
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL
+  -- The schema version that a Migration under way leads to; NULL when there is none
+  upgrading_to INT,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+  -- Stamping the target version must clear upgrading_to in the same write
+  CHECK (upgrading_to > version)
 );
 
 CREATE TRIGGER system_updated_at BEFORE UPDATE ON system FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- Version 0 until the migration stamps the current one (Altitude.schemaVersion) in the script's transaction
+-- Version 0 until the current one (Altitude.schemaVersion) is stamped in the script's transaction
 INSERT INTO system (version, is_initialized) VALUES (0, False);
+
+-- The Migration steps that have begun. Finished ones are kept, so that a Migration that was cut off resumes where it stopped
+CREATE TABLE migration_step (
+  -- The schema version that the step belongs to
+  version INT NOT NULL,
+  key TEXT COLLATE "C" NOT NULL,
+  -- A data step's own marker of the last item done, usually its ID; NULL until the first batch is saved
+  position TEXT,
+  done INT NOT NULL DEFAULT 0 CHECK (done >= 0),
+  -- How many items a data step has; NULL for a script
+  total INT CHECK (total >= 0),
+  started_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  ended_at TIMESTAMP WITH TIME ZONE,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+  PRIMARY KEY (version, key),
+  -- A script has no position, and a step with items done always has one to resume from
+  CHECK (position IS NULL OR total IS NOT NULL),
+  CHECK (done = 0 OR position IS NOT NULL)
+);
+
+CREATE TRIGGER migration_step_updated_at BEFORE UPDATE ON migration_step FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- What an Admin saved on the Backup page, and the last backup run
 CREATE TABLE backup (

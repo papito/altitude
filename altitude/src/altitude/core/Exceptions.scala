@@ -198,6 +198,9 @@ case class ModelFilesException(msg: String, cause: Option[Throwable] = None) ext
  */
 case class BackupException(msg: String, cause: Option[Throwable] = None) extends Exception(msg, cause.orNull)
 
+/** The database could not be copied before a Migration, which therefore changed nothing */
+case class SnapshotException(msg: String, cause: Throwable) extends Exception(msg, cause)
+
 /**
  * A write bounded in time (`TransactionManager.withTransactionWithin`) ran out of its limit, waiting for a connection, on a lock
  * or before its commit, and gave up, rolled back: nothing of it was saved. A 409, to be tried again (`BaseController.answering`,

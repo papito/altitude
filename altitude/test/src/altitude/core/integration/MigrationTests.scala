@@ -1,0 +1,251 @@
+package altitude.core.integration
+
+import altitude.test.LoggedLine
+import altitude.test.TestFocus
+import altitude.test.TestMigrations
+import ch.qos.logback.classic.Level
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Altitude
+import altitude.core.Const
+import altitude.core.SnapshotException
+import altitude.core.service.migration.Batch
+import altitude.core.service.migration.DatabaseSnapshot
+import altitude.core.service.migration.MigrationService
+import altitude.core.service.migration.MigrationService.DatabaseState
+import altitude.core.service.migration.MigrationVersion
+import altitude.core.suites.TestDatabase
+import altitude.core.transactions.TransactionManager
+
+/** The Migration of a database that is behind, by the versions of [[TestMigrations]] */
+@DoNotDiscover class MigrationTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
+
+  // The file exists only on SQLite
+  private val database = Altitude.sqliteFileOf(testApp.config)
+
+  private def filesBesideDatabase: Set[String] = Option(database.getParent.toFile.list).fold(Set.empty)(_.toSet)
+
+  // Each test leaves the database at another schema version, and on SQLite a snapshot of it
+  override def afterEach(): Unit = {
+    TestDatabase.reset(testApp)
+    filesBesideDatabase.filter(_.startsWith("altitude-v")).foreach(name => Files.delete(database.resolveSibling(name)))
+    super.afterEach()
+  }
+
+  private def buildWith(versions: List[MigrationVersion]): MigrationService =
+    MigrationService(testApp.config, testApp.txManager, versions, TestMigrations.SCRIPTS_DIR)
+
+  /** The schema version, and the one that a Migration under way leads to */
+  private def storedVersions: (Int, Option[Int]) = {
+    val system = testApp.service.system.readMetadata
+    (system.version, system.upgradingTo)
+  }
+
+  /** What ran, in order: the step, the last item of its batch (0 for a script), and the stored versions that it found */
+  private def stepLog: List[(Any, Any, Any, Any)] =
+    testApp.txManager.asReadOnly(query("SELECT * FROM step_log ORDER BY id")).map {
+      row => (row("step"), row("item"), row("found_version"), row("upgrading_to"))
+    }
+
+  /** The log of a Migration to version 4 in which everything ran once */
+  private val WHOLE_LOG = List(
+    ("add-log", 0, 2, 4),
+    ("log-items", 2, 2, 4),
+    ("log-items", 4, 2, 4),
+    ("log-items", 5, 2, 4),
+    ("write-files", 2, 3, 4),
+    ("write-files", 4, 3, 4),
+    ("write-files", 5, 3, 4),
+    ("finish-log", 0, 3, 4)
+  )
+
+  test("A database two versions behind gets every step in order, and each version is stamped after its last step") {
+
+    /**
+     * Setup:
+     *
+     * The test database at the app's schema version, and a build with two versions after it: the first with a script and a data
+     * step, the second with a data step that writes files and a script. Each script and each batch logs the versions that it
+     * finds. The first script also adds a column to the `system` table. The last one adds a constraint to the log, for which
+     * SQLite needs a new table, and a note refers to a row of the log (`ON DELETE CASCADE`).
+     *
+     * Assertions:
+     *
+     * Every step ran in the registry's order, a data step batch by batch, and the files are there. All steps of a version found
+     * the version before it, and a Migration to the last one under way. The database ends at the last version, with no Migration
+     * under way. The note is still there.
+     */
+    buildWith(TestMigrations.versions()).migrate(Map.empty)
+
+    stepLog shouldBe WHOLE_LOG
+    val filesDir = Path.of(testApp.dataPath, Const.DataStore.REPOSITORIES)
+    for (item <- 1 to 5) Files.exists(TestMigrations.fileOf(filesDir, item)) shouldBe true
+    storedVersions shouldBe (4, None)
+    testApp.txManager.asReadOnly(query("SELECT log_id FROM step_note")) should have size 1
+  }
+
+  test("A later build resumes a Migration after its last saved batch and repeats no finished step") {
+
+    /**
+     * Setup:
+     *
+     * A build with one version after the app's, stopped during the second batch of its data step. Then a build with one version
+     * more.
+     *
+     * Assertions:
+     *
+     * The stop leaves the script and the first batch done, the version unstamped and the Migration under way. The later build
+     * goes on from the second batch, without the script, and then does its own version.
+     *
+     * Edge cases:
+     *
+     * The Migration leads to the later build's version from then on, so the stamp of the first version does not end it.
+     */
+    val stopped = TestMigrations.versions(beforeSave = {
+      case ("log-items", Batch("4", _)) => throw new RuntimeException("The server stops")
+      case (_, batch) => batch
+    })
+    intercept[IllegalStateException](buildWith(stopped.take(1)).migrate(Map.empty))
+
+    val beforeStop = List(("add-log", 0, 2, 3), ("log-items", 2, 2, 3))
+    stepLog shouldBe beforeStop
+    storedVersions shouldBe (2, Some(3))
+
+    buildWith(TestMigrations.versions()).migrate(Map.empty)
+
+    stepLog shouldBe beforeStop ++ WHOLE_LOG.drop(2)
+    storedVersions shouldBe (4, None)
+  }
+
+  test("A failed step keeps the finished work, leaves the version unstamped and completes on a second try") {
+
+    /**
+     * Setup:
+     *
+     * A Migration of two versions that fails once, in the second batch of the second version's data step: the step throws,
+     * another server saves a batch of the step first, or the batch ends at the position where it began. Then it is run again.
+     *
+     * Assertions:
+     *
+     * Each failure reaches the caller and is logged once, as an error that names the version and the step. The first version and
+     * the first batch are kept, the second batch is not, and the Migration is still under way. The second try does what is left.
+     */
+    val failures = List[(String, Batch => Batch)](
+      "The step throws" -> (_ => throw new RuntimeException("No space left")),
+      "Another server is first" -> {
+        batch =>
+          update("UPDATE migration_step SET position = '5' WHERE key = 'write-files'")
+          batch
+      },
+      "The batch ends where it began" -> (_.copy(position = "2"))
+    )
+
+    for ((failure, fail) <- failures) withClue(s"$failure: ") {
+      TestDatabase.reset(testApp)
+      var hasFailed = false
+      val build = buildWith(TestMigrations.versions(beforeSave = {
+        case ("write-files", batch @ Batch("4", _)) if !hasFailed =>
+          hasFailed = true
+          fail(batch)
+        case (_, batch) => batch
+      }))
+
+      val errors = LoggedLine.during(intercept[IllegalStateException](build.migrate(Map.empty))).filter(_.level == Level.ERROR)
+      errors should have size 1
+      errors.head.message should (include("version 4").and(include("write-files")))
+      stepLog shouldBe WHOLE_LOG.take(5)
+      storedVersions shouldBe (3, Some(4))
+
+      build.migrate(Map.empty)
+
+      stepLog shouldBe WHOLE_LOG
+      storedVersions shouldBe (4, None)
+    }
+  }
+
+  test("A database that is newer, or half migrated by a newer version, is refused and left unchanged") {
+
+    /**
+     * Setup:
+     *
+     * A build at version 4, and a database at version 3 or 4 with a Migration to version 5 under way, then one at version 5. Each
+     * time the check that a start runs, and a Migration.
+     *
+     * Assertions:
+     *
+     * Both refuse the database, naming version 5 and the build's, and the stored versions stay as they are.
+     */
+    val build = buildWith(TestMigrations.versions())
+
+    for ((version, upgradingTo) <- List(3 -> Some(5), 4 -> Some(5), 5 -> None)) withClue(s"$version, $upgradingTo: ") {
+      testApp.txManager.withTransaction {
+        testApp.DAO.systemMetadata.updateVersion(version)
+        upgradingTo.foreach(testApp.DAO.systemMetadata.setUpgradingTo)
+      }
+
+      for (attempt <- List(() => build.ensureSchema(), () => build.migrate(Map.empty))) {
+        val refusal = intercept[IllegalStateException](attempt()).getMessage
+        raw"\d+".r.findAllIn(refusal).toSet shouldBe Set("5", "4")
+      }
+      storedVersions shouldBe (version, upgradingTo)
+    }
+  }
+
+  test("On SQLite a Migration first copies the database, and changes nothing if it cannot") {
+
+    /**
+     * Setup:
+     *
+     * On SQLite alone. First a Migration that cannot give its copy of the database a name, as a directory already has it. Then
+     * one that can, although a crash left an unfinished copy. It stops during the second batch of its first data step, and is
+     * resumed.
+     *
+     * Assertions:
+     *
+     * The first Migration fails with an error that tells a failed copy from a failed step. It changes nothing and leaves no
+     * unfinished copy. The second one's copy is the only file added beside the database. Its name has the old version, it holds
+     * the rows of the database, and a build of the old version can use it as it is.
+     *
+     * Edge cases:
+     *
+     * The resumed Migration makes no new copy, which would hold the steps done before the stop.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.SQLITE)
+    val before = filesBesideDatabase
+    val build = buildWith(TestMigrations.versions())
+
+    // Two names, as the next minute may begin before the copy is made
+    val now = Instant.now
+    val inTheWay = List(now, now.plusSeconds(60)).map(time => database.resolveSibling(DatabaseSnapshot.nameAt(2, time)))
+    inTheWay.foreach(Files.createDirectory(_))
+    try {
+      intercept[SnapshotException](build.migrate(Map.empty))
+      filesBesideDatabase shouldBe before ++ inTheWay.map(_.getFileName.toString)
+      storedVersions shouldBe (2, None)
+    } finally inTheWay.foreach(Files.delete)
+
+    Files.writeString(database.resolveSibling(s"${database.getFileName}.partial"), "Half a database")
+    val stopped = TestMigrations.versions(beforeSave = {
+      case ("log-items", Batch("4", _)) => throw new RuntimeException("The server stops")
+      case (_, batch) => batch
+    })
+    intercept[IllegalStateException](buildWith(stopped).migrate(Map.empty))
+    val snapshot = build.snapshot.get
+    build.migrate(Map.empty)
+
+    snapshot.getFileName.toString should fullyMatch.regex("""altitude-v2-\d{4}-\d{2}-\d{2}-\d{4}\.db""")
+    filesBesideDatabase shouldBe before + snapshot.getFileName.toString
+    val manager = new TransactionManager(Altitude.withSqliteFile(testApp.config, snapshot), None, () => None)
+    try {
+      MigrationService(testApp.config, manager).state shouldBe DatabaseState.Current
+      manager.asReadOnly {
+        query("SELECT id FROM account").map(_("id")) should contain(testContext.user.persistedId)
+        query("SELECT name FROM sqlite_master WHERE name = 'step_log'") shouldBe empty
+      }
+    } finally manager.shutdown()
+  }
+}

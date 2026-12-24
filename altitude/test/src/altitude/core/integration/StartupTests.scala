@@ -25,11 +25,14 @@ import altitude.core.Const
 import altitude.core.QueryTimeoutException
 import altitude.core.models.SceneModel
 import altitude.core.models.Settings
+import altitude.core.models.StepMessage
 import altitude.core.models.WatchFileState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.ContentSigner
-import altitude.core.service.MigrationService
 import altitude.core.service.backup.BackupService
+import altitude.core.service.migration.MigrationService
+import altitude.core.service.migration.MigrationVersion
+import altitude.core.service.migration.ScriptStep
 import altitude.core.service.scan.ScanResult
 import altitude.core.suites.TestDatabase
 import altitude.core.transactions.TransactionManager
@@ -37,8 +40,8 @@ import altitude.core.util.Sha256
 
 /**
  * Startup against the test database: a fresh database gets the schema with its version in one transaction, one holding tables but
- * no Altitude schema is refused, an existing one is migrated only when behind, the Settings load, and the import dispatcher is
- * sized from `import.parallelism` as saved, so a change applies on restart.
+ * no Altitude schema is refused, and so is one at another schema version, the Settings load, and the import dispatcher is sized
+ * from `import.parallelism` as saved, so a change applies on restart.
  */
 @DoNotDiscover class StartupTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
@@ -173,7 +176,7 @@ import altitude.core.util.Sha256
   }
 
   /**
-   * The tables and views of the schema the migration creates into, by name, read through other catalogs than the migration's own
+   * The tables and views of the schema that a start creates into, by name, read through other catalogs than the start's own
    * check: none on a database wiped empty
    */
   private def tablesInSchema: List[String] = testApp.txManager.asReadOnly {
@@ -209,13 +212,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * The test database emptied of every table, then given a table of another application's, with one row, and no `system` table:
-     * a database URL that names another application's database. Then the migration a start runs. The database is reset afterwards
-     * for the rest of the suite.
+     * a database URL that names another application's database. Then the check a start runs. The database is reset afterwards for
+     * the rest of the suite.
      *
      * Assertions:
      *
-     * The migration refuses the database, naming its table and saying it holds no Altitude schema. The table and its row are
-     * still there, and nothing of Altitude's schema was created beside them.
+     * The start refuses the database, naming its table and saying it holds no Altitude schema. The table and its row are still
+     * there, and nothing of Altitude's schema was created beside them.
      */
     TestDatabase.wipe(testApp)
 
@@ -225,7 +228,7 @@ import altitude.core.util.Sha256
         update("INSERT INTO invoice (id, total) VALUES (1, 4200)")
       }
 
-      val refusal = intercept[IllegalStateException](testApp.migrationService.migrate())
+      val refusal = intercept[IllegalStateException](testApp.migrationService.ensureSchema())
       refusal.getMessage should include("invoice")
       refusal.getMessage should include("no Altitude schema")
 
@@ -242,22 +245,21 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * The test database emptied of every table, then migrated with a schema script whose `system` table has no version column:
-     * the script runs, and stamping the version fails. On SQLite the script also creates an FTS5 table and a trigger, on
-     * PostgreSQL the vector extension and a column of its type. The database is reset afterwards for the rest of the suite.
+     * The test database emptied of every table, then the check that a start runs, with a schema script whose `system` table has
+     * no version column: the script runs, and stamping the version fails. On SQLite the script also creates an FTS5 table and a
+     * trigger, on PostgreSQL the vector extension and a column of its type. The database is reset afterwards for the rest of the
+     * suite.
      *
      * Assertions:
      *
-     * The migration fails with the stamp's error, and the database holds none of the script's tables: the script and the stamp
-     * are one transaction, so the next start finds a fresh database again rather than a schema with no version.
+     * The start fails with the stamp's error, and the database holds none of the script's tables: the script and the stamp are
+     * one transaction, so the next start finds a fresh database again rather than a schema with no version.
      */
-    val version = testApp.service.system.readMetadata.version
     TestDatabase.wipe(testApp)
 
     try {
-      val unstamped =
-        MigrationService(testApp, testApp.txManager, version, s"/schema-scripts/unstamped/${testApp.dataSourceType}")
-      intercept[SQLException](unstamped.migrate())
+      val unstamped = MigrationService(testApp.config, testApp.txManager, migrationsDir = "/schema-scripts/unstamped")
+      intercept[SQLException](unstamped.ensureSchema())
 
       tablesInSchema shouldBe List()
     } finally {
@@ -270,13 +272,13 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A SQLite database of its own, in a new file with a transaction manager of its own, migrated with a schema script whose
-     * `system` table holds no row, so the version stamp writes none.
+     * A SQLite database of its own, in a new file with a transaction manager of its own, then the check that a start runs, with a
+     * schema script whose `system` table holds no row, so the version stamp writes none.
      *
      * Assertions:
      *
-     * The migration fails, and the database holds none of the script's tables: a schema stamped with no version would be taken
-     * for a fresh database at the next start, and the schema script run over it.
+     * The start fails, and the database holds none of the script's tables: a schema stamped with no version would be taken for a
+     * fresh database at the next start, and the schema script run over it.
      *
      * Edge cases:
      *
@@ -292,8 +294,8 @@ import altitude.core.util.Sha256
       () => None)
 
     try {
-      val unrowed = MigrationService(testApp, manager, 1, "/schema-scripts/unrowed/sqlite")
-      intercept[IllegalStateException](unrowed.migrate())
+      val unrowed = MigrationService(testApp.config, manager, migrationsDir = "/schema-scripts/unrowed")
+      intercept[IllegalStateException](unrowed.ensureSchema())
 
       manager.asReadOnly {
         query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('system', 'note')")
@@ -304,31 +306,63 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A missing migration script stops the upgrade before any script runs") {
+  test("Startup refuses a database at an older schema version and leaves it unchanged") {
 
     /**
      * Setup:
      *
-     * The test database at the current schema version, and a migration two versions ahead from schema scripts that hold the
-     * script of the first of them, which creates a table, and none for the second.
+     * The test database stamped with the version before this build's, as an older Altitude or a Server restore of its Backup
+     * leaves it. Then the check that a start runs. This build's version is stamped again afterwards for the rest of the suite.
      *
      * Assertions:
      *
-     * The migration fails naming the missing second script and the version the database is at, the database keeps its version,
-     * and the first script's table was never created.
+     * The start is refused with a message that names the database's version and this build's, and the database keeps its version.
      */
-    val version = testApp.service.system.readMetadata.version
-    // The resource holds 3.sql, the script after the current version
+    val current = testApp.schemaVersion
+    val older = current - 1
+    def stamp(version: Int): Unit = testApp.txManager.withTransaction(testApp.DAO.systemMetadata.updateVersion(version))
+
+    try {
+      stamp(older)
+      val refusal = intercept[IllegalStateException](testApp.migrationService.ensureSchema()).getMessage
+      raw"\d+".r.findAllIn(refusal).toSet shouldBe Set(older, current).map(_.toString)
+      testApp.service.system.readMetadata.version shouldBe older
+    } finally stamp(current)
+  }
+
+  test("A missing script or version stops a Migration before any step runs") {
+
+    /**
+     * Setup:
+     *
+     * The test database at the current schema version, and two registries whose first version is the next one, with a script that
+     * creates a table. In one the version after it has a step with no script. The other goes on two versions later.
+     *
+     * Assertions:
+     *
+     * Both Migrations fail with a message that names the version that the database is at and the one that the registry leads to,
+     * the first also with the path of the missing script. The database keeps its version, with no Migration under way, and the
+     * first version's table was never created.
+     */
+    val before = testApp.service.system.readMetadata
+    // The resources hold the script of version 3, the one after the current version
     testApp.schemaVersion shouldBe 2
-    val twoAhead =
-      MigrationService(testApp, testApp.txManager, version + 2, s"/schema-scripts/one-ahead/${testApp.dataSourceType}")
+    val next = MigrationVersion(3, List(ScriptStep("add-table", StepMessage("Add a table"))))
+    val scripts = "/schema-scripts/one-ahead"
 
-    val failure = intercept[IllegalStateException](twoAhead.migrate())
-    failure.getMessage should include(s"/schema-scripts/one-ahead/${testApp.dataSourceType}/${version + 2}.sql")
-    failure.getMessage should include(s"version $version")
+    val incomplete = List(
+      MigrationVersion(4, List(ScriptStep("add-index", StepMessage("Add an index")))) ->
+        List("version 2", "at 4", s"$scripts/${testApp.dataSourceType}/4/add-index.sql"),
+      MigrationVersion(5, List()) -> List("version 2", "needs 5")
+    )
+    for ((last, named) <- incomplete) withClue(s"Up to version ${last.number}: ") {
+      val service = MigrationService(testApp.config, testApp.txManager, List(next, last), scripts)
+      val failure = intercept[IllegalStateException](service.migrate(Map.empty)).getMessage
+      named.foreach(failure should include(_))
 
-    testApp.service.system.readMetadata.version shouldBe version
-    tablesInSchema should not contain "migrated_ahead"
+      testApp.service.system.readMetadata shouldBe before
+      tablesInSchema should not contain "migrated_ahead"
+    }
   }
 
   test("A fresh PostgreSQL database can get the Altitude schema alongside extension views") {
@@ -337,12 +371,12 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL alone: the test database emptied of every table, then given `pg_stat_statements`, an extension whose views it
-     * keeps in `public`, as a database whose administrator installed one before the first start. Then the migration a start runs.
-     * The database is reset afterwards for the rest of the suite, which drops the extension with `public`.
+     * keeps in `public`, as a database whose administrator installed one before the first start. Then the check a start runs. The
+     * database is reset afterwards for the rest of the suite, which drops the extension with `public`.
      *
      * Assertions:
      *
-     * The migration creates the schema at the current version: an extension's own relations do not count as another application's
+     * The start creates the schema at the current version: an extension's own relations do not count as another application's
      * tables.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
@@ -352,7 +386,7 @@ import altitude.core.util.Sha256
     try {
       testApp.txManager.withTransaction(update("CREATE EXTENSION pg_stat_statements"))
 
-      testApp.migrationService.migrate()
+      testApp.migrationService.ensureSchema()
 
       testApp.service.system.readMetadata.version shouldBe version
     } finally {
@@ -365,20 +399,19 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * On PostgreSQL alone: the test database as the suite left it, and the migration a start runs over connections whose search
+     * On PostgreSQL alone: the test database as the suite left it, and the check that a start runs over connections whose search
      * path names only a schema that does not exist, so they see no `system` table and have no schema to create one in.
      *
      * Assertions:
      *
-     * The migration refuses, saying no schema of the search path exists, and the database keeps its schema and version.
+     * The start is refused, saying no schema of the search path exists, and the database keeps its schema and version.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
     val version = testApp.service.system.readMetadata.version
 
     withSearchPath("altitude_nowhere") {
       manager =>
-        val refusal =
-          intercept[IllegalStateException](MigrationService(testApp, manager, version, "/migrations/postgres").migrate())
+        val refusal = intercept[IllegalStateException](MigrationService(testApp.config, manager).ensureSchema())
         refusal.getMessage should include("search path")
     }
 
@@ -391,23 +424,21 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * On PostgreSQL alone: the test database as the suite left it, with Altitude's schema in `public`, and an empty schema of
-     * another name. Then the migration a start runs over connections whose search path names only the empty schema, as a role
+     * another name. Then the check that a start runs over connections whose search path names only the empty schema, as a role
      * whose search path was changed after the first start.
      *
      * Assertions:
      *
-     * The migration refuses, naming `public` as the schema that holds Altitude's `system` table, and creates nothing in the empty
+     * The start is refused, naming `public` as the schema that holds Altitude's `system` table, and creates nothing in the empty
      * schema.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    val version = testApp.service.system.readMetadata.version
     testApp.txManager.withTransaction(update("CREATE SCHEMA altitude_elsewhere"))
 
     try {
       withSearchPath("altitude_elsewhere") {
         manager =>
-          val refusal =
-            intercept[IllegalStateException](MigrationService(testApp, manager, version, "/migrations/postgres").migrate())
+          val refusal = intercept[IllegalStateException](MigrationService(testApp.config, manager).ensureSchema())
           refusal.getMessage should include("public")
       }
 
@@ -448,7 +479,7 @@ import altitude.core.util.Sha256
     }
   }
 
-  test("A schema version read failure stops migration unless the schema table is missing") {
+  test("A schema version read failure stops startup unless the schema table is missing") {
 
     /**
      * Setup:
@@ -458,8 +489,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The migration's read of the schema version is cancelled at the time limit, and the migration fails with that query timeout
-     * rather than taking the database for a fresh one and running the whole schema script over it.
+     * The start's read of the schema version is cancelled at the time limit, and the start fails with that query timeout rather
+     * than taking the database for a fresh one and running the whole schema script over it.
      */
     // Only PostgreSQL cancels a read at its time limit; SQLite has no comparable failure to stage
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
@@ -473,8 +504,8 @@ import altitude.core.util.Sha256
             try stmt.execute("LOCK TABLE system IN ACCESS EXCLUSIVE MODE")
             finally stmt.close()
 
-            // Taken for a fresh database, the migration would run all.sql over the existing schema
-            intercept[QueryTimeoutException](testApp.migrationService.migrate())
+            // Taken for a fresh database, the existing one would have all.sql run over it
+            intercept[QueryTimeoutException](testApp.migrationService.ensureSchema())
           } finally locking.rollback()
       }
     }

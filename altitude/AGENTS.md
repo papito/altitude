@@ -105,7 +105,7 @@ versions.
 - `App.scala` is the one entry point. It registers every route (`allRoutes`), builds `new Altitude()`, and runs the
   startup tasks before the server listens (**Startup**, `docs/runtime.md`).
 - `Altitude.scala` is the dependency-injection root: the config, the Settings, the transaction manager, the DAOs, the
-  migration, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
+  schema, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
 - `Altitude.scala` selects each DAO implementation in `object DAO` according to the database engine. Services use the
   shared DAO interfaces.
 - The frontend is server-rendered HTML with htmx and Alpine. It starts from `static/js/frontend-app.js`, a thin

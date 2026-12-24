@@ -196,8 +196,8 @@ object TransactionManager:
  * transaction would otherwise be discarded by its closing rollback. Only the write connection refreshes the statistics.
  *
  * Read transactions end with a rollback. An `explainer` (development only) wraps each connection in an [[ExplainingConnection]].
- * `settings` is read as each transaction begins; it is None before the first load, when a fresh database's migration runs without
- * a time limit.
+ * `settings` is read as each transaction begins; it is None before the first load, when a fresh database's schema is created
+ * without a time limit.
  */
 class TransactionManager(val config: Config, explainer: Option[SqlExplainer], settings: () => Option[ServerSettings]):
 
@@ -224,8 +224,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       java.util.Collections.newSetFromMap(java.util.WeakHashMap[Connection, java.lang.Boolean]()))
 
   /**
-   * The read pool and the write pool, the same one on PostgreSQL. Opened on first use: the folder of a SQLite database is created
-   * at startup, after this manager.
+   * The read pool and the write pool, the same one on PostgreSQL. Opened on first use, as a manager that only lends connections
+   * outside the pools needs neither.
    */
   private lazy val pools: (TransactionManager.Pool, TransactionManager.Pool) =
     val opened = engine match
@@ -329,6 +329,46 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
           run(attempt + 1)
 
     if isInTransaction then f else run(attempt = 1)
+
+  /**
+   * [[withTransaction]] for a script that may rebuild a table, SQLite's way to change a constraint: the rows are copied to a new
+   * table, the old one is dropped, and the new one gets its name. With foreign keys on, the drop would delete every row that
+   * refers to the old table (`ON DELETE CASCADE`). On SQLite they are therefore off for this transaction, and a broken reference
+   * fails it before its commit.
+   */
+  def withTableRebuilds[A](f: => A): A = engine match
+    case Const.DbEngineName.SQLITE =>
+      require(!isInTransaction, "Foreign keys cannot be turned off inside a transaction")
+      transaction(readOnly = false) {
+        turnOffForeignKeys()
+        val result = f
+        requireReferences()
+        result
+      }
+    case _ => withTransaction(f)
+
+  /**
+   * Turns foreign keys off for the thread's SQLite write transaction, before it does anything. The pool then replaces the
+   * connection rather than lend it again, so no other transaction runs without them.
+   */
+  private def turnOffForeignKeys(): Unit =
+    pools._2.source.getHikariPoolMXBean.softEvictConnections()
+
+    // SQLite ignores the setting inside a transaction, so this one ends and another begins
+    val conn = RequestContext.getConn
+    conn.setAutoCommit(true)
+    Using.resource(conn.createStatement())(_.execute("PRAGMA foreign_keys = OFF"))
+    conn.setAutoCommit(false)
+
+  /** Fails, naming a few of the tables, if a row of the SQLite database refers to one that is not there */
+  private def requireReferences(): Unit =
+    val broken = TransactionManager.rowsOf(
+      RequestContext.getConn,
+      """SELECT DISTINCT "table", parent FROM pragma_foreign_key_check LIMIT 5""") {
+      row => s"${row.getString(1)} to ${row.getString(2)}"
+    }
+    if broken.nonEmpty then
+      throw IllegalStateException(s"The change would leave broken references between tables: ${broken.mkString(", ")}")
 
   /**
    * A write transaction set up to search face vectors ([[vectorSearchSetup]]). On SQLite, whose connections register the vector
@@ -640,17 +680,17 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
 
   /**
    * Registers the vector columns a scan reads (`face.features`, `asset.siglip2_embedding`) with sqlite-vector, which keeps them
-   * per connection, once their tables exist. A connection opened before them (a fresh database's, opened before or while its
-   * schema is created) registers them at its first transaction that finds them, so none is left that cannot scan them. A
-   * connection already set up costs a lookup.
+   * per connection, once they exist. A connection opened before them (a fresh database's, opened before or while its schema is
+   * created, or that of an older schema version) registers them at its first transaction that finds them, so none is left that
+   * cannot scan them. A connection already set up costs a lookup.
    */
   private def registerVectorColumns(conn: SQLiteConnection): Unit =
     if vectorReady.contains(conn) then return
 
     val statement = conn.createStatement()
     try
-      val hasFace = hasTable(statement, "face")
-      val hasAsset = hasTable(statement, "asset")
+      val hasFace = hasColumn(statement, "face", "features")
+      val hasAsset = hasColumn(statement, "asset", SceneModel.Siglip2.column)
       if hasFace then statement.execute("SELECT vector_init('face', 'features', 'dimension=512,type=FLOAT32,distance=cosine')")
       if hasAsset then
         statement.execute(
@@ -673,10 +713,10 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     catch case NonFatal(ex) => logger.debug(s"SQLite statistics not refreshed as the write connection opened: ${ex.getMessage}")
     finally statement.execute(s"PRAGMA busy_timeout=${TransactionManager.SQLITE_BUSY_TIMEOUT_MS}")
 
-  private def hasTable(statement: Statement, name: String): Boolean =
-    val tables = statement.executeQuery(s"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '$name'")
-    try tables.next()
-    finally tables.close()
+  private def hasColumn(statement: Statement, table: String, name: String): Boolean =
+    val columns = statement.executeQuery(s"SELECT 1 FROM pragma_table_info('$table') WHERE name = '$name'")
+    try columns.next()
+    finally columns.close()
 
   /** The sqlite-vector build this process loads into each SQLite connection */
   private lazy val vectorExtensionPath: String =

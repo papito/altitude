@@ -72,7 +72,7 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
    the jar are sent to this file.
 2. `Const.Conf`: the constant that the code reads it by.
 3. A check, where a bad or empty value would pass for a good one: a function in the `Altitude` companion beside
-   `serverPortOf`, called in the constructor ahead of `txManager`.
+   `serverPortOf`, called in `prepareConfig`.
 4. A key that gives the server a directory to empty or write into: `OwnDirectories.of`, so that no Watch folder or
    External folder can be that directory. In the image only `/data`, `/models` and `/tmp` can be written.
 
@@ -219,7 +219,7 @@ bound to the thread. Reading one where no Library is bound throws (**Thread hand
 |---|---|
 | A service or a controller | `app.settings.server` or `app.settings.library`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
 | A class built without `app`; a timeout or an interval | a function, called each time: `() => LibrarySettings` (`VideoService`), `() => ServerSettings` (`GeocoderService`), `() => app.settings.server…` (the queues, the rounds of scans) |
-| `TransactionManager` | `() => Option[ServerSettings]` (`settings.serverIfLoaded`), as the migration runs transactions before the Settings are loaded |
+| `TransactionManager` | `() => Option[ServerSettings]` (`settings.serverIfLoaded`), as the schema is created before the Settings are loaded |
 | A DAO | its caller, as an argument (`FaceDao.searchClosestFaceMatches`) |
 | The reader of a Restart setting | `settings.atStartup.server`. `settings.defaults` holds the saved value, which is not running yet |
 
@@ -259,8 +259,8 @@ What decides where a new step goes:
 1. `TempFolder` prepares its folder before any library spools a file. The logging variables are checked next, so that a
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
    Then OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
-2. The constructor checks the config before it opens a database or starts a download.
-3. The Settings load after the migration, so whatever reads one is built after that.
+2. `Altitude.prepareConfig` checks the config before a database is opened or a download starts.
+3. The Settings load once the schema exists at this build's version, so whatever reads one is built after that.
 4. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
 5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
 6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.

@@ -29,6 +29,7 @@ import scalasql.core.SqlStr.SqlStringSyntax
 
 import scala.concurrent.duration.DurationLong
 import scala.io.Source
+import scala.util.Using
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -472,27 +473,26 @@ import altitude.core.transactions.TransactionManager
     testApp.txManager.withTransaction(query("PRAGMA query_only").head("query_only").toString) shouldBe "0"
   }
 
-  test("A SQLite connection opened before the schema existed searches the vectors once the schema is created") {
+  test("A SQLite connection opened before the vector columns existed searches them once a script has created them") {
 
     /**
      * Setup:
      *
-     * A transaction manager of its own over a new, empty database file, its read and write connections opened before any table
-     * exists, as a fresh install's are. The schema is then created on the write connection; the connections stay in their pools.
+     * A transaction manager of its own over a new database file. Its read and write connections are opened while the file has no
+     * tables, as on a fresh install, or has an older version's `face` and `asset`, without the vector columns. The schema is then
+     * created on the write connection; the connections stay in their pools.
      *
      * Assertions:
      *
      * Plain read and write transactions search the face vectors and the SigLIP 2 Scene embeddings: the connections opened before
-     * the `face` and `asset` tables existed register both columns at their first transaction once the tables exist, so no
-     * connection, however it raced the schema's creation, is left unable to scan them.
+     * the two columns existed register them at their first transaction afterwards, so no connection, however it raced the script,
+     * is left unable to scan them.
      */
     assume(isSqlite)
     val dbFile = new File(testApp.config.getString(Const.Conf.TEST_DIR), "fresh.sqlite.db")
     dbFile.getParentFile.mkdirs()
-    List("", "-wal", "-shm").foreach(suffix => new File(dbFile.getPath + suffix).delete())
-    val config =
-      testApp.config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(s"jdbc:sqlite:${dbFile.getPath}"))
-    val manager = new TransactionManager(config, None, () => None)
+    val url = s"jdbc:sqlite:${dbFile.getPath}"
+    val config = testApp.config.withValue(Const.Conf.SQLITE_URL, ConfigValueFactory.fromAnyRef(url))
 
     // Nothing to search yet, but each scan has to find its column registered
     def noVector(dimensions: Int): String = "[" + List.fill(dimensions)("0.0").mkString(",") + "]"
@@ -505,18 +505,78 @@ import altitude.core.transactions.TransactionManager
             .toInt
       }.sum
 
+    def execute(conn: Connection, script: String): Unit =
+      Using.resource(conn.createStatement())(_.executeUpdate(script)): Unit
+
+    for (older <- List("", "CREATE TABLE face (id INT); CREATE TABLE asset (id INT);")) withClue(s"[$older] ") {
+      List("", "-wal", "-shm").foreach(suffix => new File(dbFile.getPath + suffix).delete())
+      Using.resource(DriverManager.getConnection(url))(execute(_, older))
+      val manager = new TransactionManager(config, None, () => None)
+
+      try {
+        manager.asReadOnly(())
+        manager.withTransaction {
+          val schema = Source.fromURL(getClass.getResource("/migrations/sqlite/all.sql")).mkString
+          execute(RequestContext.getConn, "DROP TABLE IF EXISTS face; DROP TABLE IF EXISTS asset;" + schema)
+        }
+
+        manager.asReadOnly(searchCount) shouldBe 0
+        manager.withTransaction(searchCount) shouldBe 0
+      } finally manager.shutdown()
+    }
+  }
+
+  test("A SQLite table rebuild keeps the rows that refer to the table, and is undone if it breaks a reference") {
+
+    /**
+     * Setup:
+     *
+     * A parent table with two rows, and a child table with a row for each (`ON DELETE CASCADE`). The parent is rebuilt and gets a
+     * third row. A second rebuild leaves a row out.
+     *
+     * Assertions:
+     *
+     * The first rebuild is kept, with both children. The second fails with an error that names the child table, and nothing is
+     * kept of it. After each, a write enforces foreign keys again.
+     */
+    assume(isSqlite)
+    val txManager = testApp.txManager
+
+    def rebuild(firstId: Int): Unit = List(
+      "CREATE TABLE new_parent (id INT PRIMARY KEY)",
+      s"INSERT INTO new_parent SELECT id FROM parent WHERE id >= $firstId",
+      "DROP TABLE parent",
+      "ALTER TABLE new_parent RENAME TO parent"
+    ).foreach(update(_))
+
+    def stored: Map[String, Any] = txManager.withTransaction {
+      query("""SELECT (SELECT count(*) FROM parent) AS parents, (SELECT count(*) FROM child) AS children, foreign_keys
+                 FROM pragma_foreign_keys""").head
+    }
+    val rebuilt = Map("parents" -> 3, "children" -> 2, "foreign_keys" -> 1)
+
     try {
-      manager.asReadOnly(())
-      manager.withTransaction {
-        val schema = Source.fromURL(getClass.getResource("/migrations/sqlite/all.sql")).mkString
-        val statement = RequestContext.getConn.createStatement()
-        try statement.executeUpdate(schema)
-        finally statement.close()
+      txManager.withTransaction {
+        update("CREATE TABLE parent (id INT PRIMARY KEY)")
+        update("CREATE TABLE child (parent_id INT REFERENCES parent (id) ON DELETE CASCADE)")
+        update("INSERT INTO parent VALUES (1), (2)")
+        update("INSERT INTO child VALUES (1), (2)")
       }
 
-      manager.asReadOnly(searchCount) shouldBe 0
-      manager.withTransaction(searchCount) shouldBe 0
-    } finally manager.shutdown()
+      txManager.withTableRebuilds {
+        rebuild(firstId = 1)
+        update("INSERT INTO parent VALUES (3)")
+      }
+      stored shouldBe rebuilt
+
+      val broken = intercept[IllegalStateException](txManager.withTableRebuilds(rebuild(firstId = 2)))
+      broken.getMessage should include("child")
+      stored shouldBe rebuilt
+    } finally
+      txManager.withTransaction {
+        update("DROP TABLE IF EXISTS child")
+        update("DROP TABLE IF EXISTS parent")
+      }
   }
 
   test("A SQLite read connection opens while another connection holds the write lock, and writes no statistics") {

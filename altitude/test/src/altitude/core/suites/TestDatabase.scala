@@ -39,10 +39,10 @@ object TestDatabase {
       }
   }
 
-  /** Wipes and migrates the database and reloads the Settings, so what follows sees the current schema and the seeds */
+  /** Wipes the database, creates the schema and reloads the Settings, so what follows sees the current schema and the seeds */
   def reset(testApp: Altitude): Unit = {
     wipe(testApp)
-    testApp.migrationService.migrate()
+    testApp.migrationService.ensureSchema()
     testApp.settings.load()
   }
 }

@@ -131,10 +131,9 @@ zone, which each start logs.
 
 A newer jar is not promised to open an older version's database: see Data safety in
 [docs/READINESS.md](docs/READINESS.md). So [make a Backup](#back-up) before you change the jar, and keep the old jar, so
-that you can go back to it. A database from before the Backup page is one that this version does not open: the start fails
-with `no such table: backup`, on PostgreSQL `relation "backup" does not exist`, or
-`Settings missing from the database: external_folder…` if it is older still. Start anew then: move the `data/` folder away
-(and give PostgreSQL an empty database), run Setup, and import your photos again.
+that you can go back to it. A database from before Altitude had upgrades is one that this version does not open: the
+start fails with `no such column: upgrading_to`, on PostgreSQL `column "upgrading_to" does not exist`. Start anew then:
+move the `data/` folder away (and give PostgreSQL an empty database), run Setup, and import your photos again.
 
 ## Back up
 

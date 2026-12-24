@@ -50,7 +50,6 @@ import altitude.core.service.ImportService
 import altitude.core.service.LibraryService
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
-import altitude.core.service.MigrationService
 import altitude.core.service.PasetoService
 import altitude.core.service.PersonService
 import altitude.core.service.ProgressService
@@ -75,6 +74,8 @@ import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.filestore.StorageState
+import altitude.core.service.migration.Migrations
+import altitude.core.service.migration.MigrationService
 import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
@@ -113,8 +114,7 @@ class Altitude(
 
   final def dataPath: String = Altitude.dataPathOf(app.config)
 
-  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
-  final val config: Config = Altitude.withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
+  final val config: Config = Altitude.prepareConfig(loadedConfig)
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -126,9 +126,6 @@ class Altitude(
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
   logger.debug(s"Datasource type: $dataSourceType")
-
-  // Before anything connects: an empty password is a start that was never given one, not one to try the database with
-  Altitude.requirePostgresPassword(config)
 
   final val serverHost: String = Altitude.serverHostOf(config)
   final val serverPort: Int = Altitude.serverPortOf(config)
@@ -147,8 +144,7 @@ class Altitude(
   final val isPipelineRestartEnabled: Boolean = Environment.devSwitch(config, Const.Conf.DEV_RESTART_PIPELINE)
   if isPipelineRestartEnabled then logger.info("A pipeline queue whose stream fails restarts it after a backoff")
 
-  // The transaction manager needs the Settings service before the database is migrated. It applies no Settings until the service
-  // loads them after migration.
+  // The transaction manager needs the Settings service before the schema exists, and applies no Settings until they are loaded
   final val settings: SettingsService = SettingsService(app)
 
   final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
@@ -157,23 +153,8 @@ class Altitude(
     Altitude.sqliteFileOf(config).getParent
   }
 
-  // Ensured before the first transaction, which the migration below opens
-  sqliteDir.foreach {
-    dir =>
-      logger.debug(s"Ensuring the SQLite database folder: $dir")
-      FileUtils.forceMkdir(dir.toFile)
-
-      // The check only warns, so a file system that will not tell its type does not fail the start
-      try Altitude.sqliteDiskWarning(dir, Files.getFileStore(dir).`type`()).foreach(logger.warn(_))
-      catch case NonFatal(e) => logger.debug(s"The file system of the SQLite database folder $dir is unknown", e)
-  }
-
   object DAO {
-    val systemMetadata: SystemMetadataDao = dataSourceType match {
-      case Const.DbEngineName.POSTGRES => new dao.jdbc.SystemMetadataDao(app.config) with dao.postgres.PostgresOverrides
-      case Const.DbEngineName.SQLITE => new dao.jdbc.SystemMetadataDao(app.config) with dao.sqlite.SqliteOverrides
-      case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-    }
+    val systemMetadata: SystemMetadataDao = dao.SystemMetadataDao(app.config)
 
     val backup: dao.BackupDao = dataSourceType match {
       case Const.DbEngineName.POSTGRES => new dao.jdbc.BackupDao(app.config) with dao.postgres.PostgresOverrides
@@ -320,10 +301,9 @@ class Altitude(
     }
   }
 
-  final val migrationService: MigrationService =
-    MigrationService(app, app.txManager, currentVersion = schemaVersion, migrationsDir = s"/migrations/$dataSourceType")
+  final val migrationService: MigrationService = MigrationService(app.config, app.txManager)
 
-  migrationService.migrate()
+  migrationService.ensureSchema()
 
   settings.load()
 
@@ -537,7 +517,7 @@ object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /** The version of the schema that `all.sql` creates */
-  val SCHEMA_VERSION = 2
+  val SCHEMA_VERSION: Int = Migrations.latestOf(Migrations.VERSIONS)
 
   private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
 
@@ -622,6 +602,27 @@ object Altitude:
         s"${Const.Conf.FS_DATA_DIR} is empty: set the ALTITUDE_DATA_DIR environment variable, or ${Const.Conf.FS_DATA_DIR} in " +
           "the config file, to the folder that holds the data, or leave it unset for the default")
     FilenameUtils.concat(rootPath, dir)
+
+  /**
+   * The config that a server runs with: the loaded one plus the URL of the SQLite file, less the Object stores, whose keys the
+   * actor system would log under `pekko.log-config-on-start`. Refuses a config that no server can start with. On SQLite it also
+   * creates the database's folder.
+   */
+  def prepareConfig(loadedConfig: Config): Config =
+    val config = withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
+    requirePostgresPassword(config)
+    serverHostOf(config)
+    serverPortOf(config)
+    if config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE then ensureSqliteDir(sqliteFileOf(config).getParent)
+    config
+
+  private def ensureSqliteDir(dir: Path): Unit =
+    logger.debug(s"Ensuring the SQLite database folder: $dir")
+    FileUtils.forceMkdir(dir.toFile)
+
+    // The check only warns, so a file system that will not tell its type does not fail the start
+    try sqliteDiskWarning(dir, Files.getFileStore(dir).`type`()).foreach(logger.warn(_))
+    catch case NonFatal(e) => logger.debug(s"The file system of the SQLite database folder $dir is unknown", e)
 
   /** The config with the URL of the SQLite file, which is under the test directory in tests, else under the Data directory */
   def withSqliteUrl(config: Config): Config =

@@ -43,10 +43,10 @@ them all, under one `services:` key.
 Altitude is a technology preview. After a `git pull`, `docker compose up -d --build` builds the image again, but a
 newer version is not promised to open an older version's database: see Data safety in
 [docs/READINESS.md](docs/READINESS.md). So before you update, [make a Backup](#back-up) and note your version, which
-`git rev-parse HEAD` prints. With both, you can [go back](#on-the-same-computer). A database from before the Backup page
-is one that this version does not open: the log says `no such table: backup`, under PostgreSQL
-`relation "backup" does not exist`, or `Settings missing from the database: external_folder…` if it is older still. Start
-anew then, which deletes your Libraries, so have your photos elsewhere first. With the Data directory in its volume:
+`git rev-parse HEAD` prints. With both, you can [go back](#on-the-same-computer). A database from before Altitude had
+upgrades is one that this version does not open: the log says `no such column: upgrading_to`, under PostgreSQL
+`column "upgrading_to" does not exist`. Start anew then, which deletes your Libraries, so have your photos elsewhere
+first. With the Data directory in its volume:
 
 ```sh
 docker compose down -v
