@@ -264,19 +264,29 @@ What decides where a new step goes:
    bad one fails the start before anything is unpacked, and then `NativeLibraries` unpacks before any library loads.
 2. `ObjectStore.allOf` and `Altitude.prepareConfig` check the whole config before a database is opened or a download
    starts. A check that came later would report a mistake only after the Migration, which can take hours.
-3. `App.prepareDatabase` brings the database to this build's schema version, on connections and an actor system that it
-   closes before the instance opens its own. Before that, it closes the sockets of the migration feed
-   (`MigrationFeed.close`). `MigrationApp` still answers afterwards, but may not use those connections or that actor
-   system. A database that is behind is migrated once an Admin starts the Migration. It is migrated at once if a
-   Migration was cut off, or if the database is not set up yet, as there is no Admin then. After a failure
-   `MigrationApp.run` waits for an Admin to try again. With no Admin, the start fails. A newer database is refused. An
-   empty or missing one is left to the instance, so a start that fails earlier creates no database. What only the
-   instance needs comes after this step.
+3. `App.prepareDatabase` brings the database to this build's schema version (see the table below). It has connections
+   and an actor system of its own. When the Migration is done, it closes the sockets of the migration feed
+   (`MigrationFeed.close`), then the connections and the actor system, before the instance opens its own. What only
+   the instance needs comes after this step.
 4. OpenCV and all of FFmpeg load, so a missing system library fails the start and not the first Video.
 5. The Settings load once the schema exists at this build's version, so whatever reads one is built after that.
 6. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
 7. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
 8. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
+
+What step 3 does depends on the state of the database (`MigrationService.state`). How the Migration itself runs is in
+[migrations.md](migrations.md).
+
+| The database | The start |
+|---|---|
+| Missing or empty | Leaves it to the instance, which creates the schema. So a start that fails earlier creates no database |
+| At this build's schema version | Goes on |
+| Behind | Serves the migration page and waits for an Admin to start the Migration |
+| Behind, with a Migration that was cut off | Serves the page and resumes the Migration at once |
+| Behind and not set up yet | Migrates at once without the page, as there is no Admin. If the Migration fails, so does the start |
+| Newer, or partly upgraded by a newer build | Fails, and changes nothing |
+
+If a Migration fails while the page is served, `MigrationApp.run` waits for an Admin to try again.
 
 Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
 uses the files of one waits for its check (**Object stores**).
@@ -332,8 +342,15 @@ during the startup tasks therefore runs only the last, which also stops the serv
 
 What a limit cuts off is put right by the next start's tasks, or by its first scan.
 
+- **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
+- **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
+  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. A
+  Migration gets what the three drains get by default. The places are `MIGRATION_GRACE`, the Setting's help,
+  `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in `README-NATIVE.md`,
+  and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
+
 **A stop during a Migration** is a coordinated shutdown too, but of the Migration's own actor system. Its one task runs
-`MigrationService.stop`, closes the connections and stops the HTTP server. The migration page is served until then.
+`MigrationService.stop`, closes the connections and stops the HTTP server, which serves the migration page until then.
 
 - The batch or script under way gets 90 seconds (`ServerShutdown.MIGRATION_GRACE`), and no other begins. The next start
   goes on from there without an Admin. A batch or script that takes longer is cut off as the process ends, and none of
@@ -344,13 +361,6 @@ What a limit cuts off is put right by the next start's tasks, or by its first sc
   finish, so the process ends at once.
 - **End that actor system with `ServerShutdown.endWithoutStop`**, never with `terminate`, which would run the stop's task
   and close the port. It fails once a stop has begun, so the start goes no further.
-
-- **A new queue, thread or timer is stopped in `cleanup`**, after what feeds it and before what it uses.
-- **The time a stop may take is written in several places, which change together.** Each of the three drains gets the
-  Pipeline shutdown timeout Setting, and all the rest 30 seconds, the backup's 7 among them: 120 seconds by default. A
-  Migration gets what the three drains get by default. The places are `MIGRATION_GRACE`, the Setting's help,
-  `stop_grace_period` in `compose.yaml`, **Stopping** in `README-DOCKER.md`, **Stopping the jar** in `README-NATIVE.md`,
-  and `STOP_GRACE` and `STOP_TIMEOUT` in the smoke scripts. One more drain changes the factor.
 
 After a change to the stop, run `make smoke-docker` or `make smoke-jar`: the one stops the image in the middle of an
 import, the other a platform jar through its launcher.

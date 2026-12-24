@@ -5,8 +5,8 @@ keeps them, the progress feed, and what the main page's footer shows of it. The 
 files can be reached. Read it before you report the progress of a new process, add a class or a phase, or change the
 actor, its times, the feed's message or the footer's line and panel.
 The import status feed, which swaps HTML into the Import page, is another feed (**Import history and the status feed**,
-`docs/import.md`). The words used here (Background task, Import, Library, Permission) are in
-[CONTEXT.md](../CONTEXT.md).
+`docs/import.md`), and so is the migration page's (**The migration feed**, `docs/migrations.md`). The words used here
+(Background task, Import, Library, Permission) are in [CONTEXT.md](../CONTEXT.md).
 
 ## Do
 
@@ -233,15 +233,7 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
 A Migration runs before there is an `Altitude`, on an actor system of its own (**Startup**, [runtime.md](runtime.md)). Each
 of its steps is a task of the server, of class `migration` and phase `migrating`, with no label. It never reaches the
 progress actor or the progress feed, so the main page needs no icon and no words for it. Its reports only bring its
-counts to `MigrationWsActor`, the actor of the migration feed (`/migration/feed`), which sends the migration page the
-whole `MigrationStatus`: every step, including those not begun.
-
-- **`MigrationService` knows no actor.** It runs each step through a `StepReporter`, which tells the actor as the step
-  starts and finishes, and gives the step its handle (`MigrationFeed`). A Migration without a page has
-  `StepReporter.none`. `MigrationApp` tells the actor the state of the Migration: once that has failed, so has the step
-  under way.
-- **An item counts once its batch is saved.** A step that goes on after a stop or a failure first counts the items saved
-  before, then its total, as `MigrationFeed` passes on no report without a total.
+counts to the feed of the migration page (**The migration feed**, [migrations.md](migrations.md)).
 
 ## The progress actor
 

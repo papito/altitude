@@ -302,7 +302,7 @@ Swaps:
 |---|---|---|
 | Import | The import status feed (**Import page**, `docs/ui/pages.md`) | `js/import-status.js` |
 | Main, but not for a Guest | The progress feed (**The progress feed**, `docs/progress.md`) | `js/listeners/background-tasks.js` |
-| Migration | The migration feed (**A Migration step**, `docs/progress.md`) | `js/migration-page.js` |
+| Migration | The migration feed (**The migration feed**, `docs/migrations.md`) | `js/migration-page.js` |
 
 - The element with `hx-ws:connect` has no `hx-target`. Each message is JSON. An Import status names the element it
   replaces (`target`, `swap`, `content`). A message with no `content`, as all of the other two feeds', swaps nothing.

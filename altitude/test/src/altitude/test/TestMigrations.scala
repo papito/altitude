@@ -44,19 +44,21 @@ object TestMigrations {
       MigrationVersion(
         3,
         List(
-          ScriptStep("add-log", StepMessage("Add a log")),
-          dataStep("log-items", StepMessage("Log every item", Some("This step takes the longest.")))((_, _) => ()))
+          ScriptStep("add-log", StepMessage("Add a change log")),
+          dataStep("log-items", StepMessage("Add every photo to the change log", Some("This step reads every photo.")))(
+            (_, _) => ())
+        )
       ),
       MigrationVersion(
         4,
         List(
-          dataStep("write-files", StepMessage("Write a file for every item")) {
+          dataStep("write-files", StepMessage("Write a details file for every photo")) {
             (context, item) =>
               val file = fileOf(context.filesDir, item)
               Files.createDirectories(file.getParent)
               Files.writeString(file, s"Item $item"): Unit
           },
-          ScriptStep("finish-log", StepMessage("Finish the log"))
+          ScriptStep("finish-log", StepMessage("Finish the change log"))
         )
       )
     )

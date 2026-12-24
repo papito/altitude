@@ -152,8 +152,8 @@ The log's formats are **Logging** (`docs/runtime.md`), and the content route's c
 | `routes/api/` | The JSON API, under `/api/` |
 
 **From the Migration of the database until the app is served**, `MigrationApp` answers in place of `App`. Its routes are the
-health check, `/static/`, `/assets/`, the submit of the Start form and the migration feed (**A Migration step**,
-[progress.md](progress.md)). Any other path or method is a 503: JSON for an API request, else the migration page. No code
+health check, `/static/`, `/assets/`, the submit of the Start form and the migration feed (**The migration feed**,
+[migrations.md](migrations.md)). Any other path or method is a 503: JSON for an API request, else the migration page. No code
 or template that it uses may ask for `App.altitude`: the request would wait for the start, which waits for the
 Migration. Nor may it use the database once the Migration is done, as its connections are closed then. The health check
 answers 200 throughout. Its status is `migrating` from the wait for an Admin until the Migration is done, and then

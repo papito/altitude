@@ -146,8 +146,7 @@ The comment on `TransactionManager` describes the pools and the isolation of eac
 - A copy of the whole database runs in `withSnapshot`, on a connection outside the pools with no time limit, and
   `endSnapshots` cuts it off for a stop. It is no transaction of the thread, so no DAO is called in it. A Server restore
   loads one in `withLoading`, which is alike but writes, and commits at its end.
-- A Migration's script runs in `withTableRebuilds`. SQLite's foreign keys are off in it, so a script can rebuild a table
-  without setting off its cascades, and every reference is checked before the commit.
+- A Migration's script runs in `withTableRebuilds`, with SQLite's foreign keys off (**Do**, [migrations.md](migrations.md)).
 
 **Vector search wrappers.** A statement that searches a vector column runs under the wrapper that sets its transaction
 up: `withFaceVector` for the few Faces nearest one, `withFaceVectorReadOnly` for the same where nothing is stored, which
@@ -163,16 +162,21 @@ is a 503, never a short result. `withFaceVector` and `withFaceVectorReadOnly` ke
 
 ## Schema migrations
 
-`Altitude`'s constructor never migrates. Once the DAOs are built and before the Settings load, it gives an empty database
-the whole of `all.sql` in one transaction with its version stamp, and refuses one at another schema version or with an
-unfinished Migration (`MigrationService.ensureSchema`). `MigrationService` takes only a config
-(`Altitude.prepareConfig`) and a transaction manager, so `App` runs it before there is an `Altitude` (**Startup**,
-[runtime.md](runtime.md)). A start never empties a database, and refuses one that holds tables but no Altitude schema
-(`requireEmpty`). Whoever means to recreate the dev database runs `make clear-db`, which deletes the stored files with
-it; a test uses `TestDatabase.reset`. What has to come before anyone has real data is in [READINESS.md](READINESS.md).
+Until the schema freezes, a changed schema is written as if it had always been so, in both `all.sql` files, and never as
+an `ALTER` of an earlier definition. PostgreSQL's few `ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer
+to each other, added once both exist. A database made before the change has to be recreated. `make clear-db` does so for
+the dev database and deletes the stored files with it, and `TestDatabase.reset` for a test. What has to come before
+anyone has real data is in [READINESS.md](READINESS.md).
 
-A changed schema is written as if it had always been so, never as an `ALTER` of an earlier definition. PostgreSQL's few
-`ALTER TABLE … ADD CONSTRAINT` are keys between tables that refer to each other, added once both exist.
+What brings an older database to a later schema version, and the rules for a version after the freeze, are in
+[migrations.md](migrations.md).
+
+`Altitude`'s constructor never migrates: `App` has already done that (**Startup**, [runtime.md](runtime.md)). Once the DAOs
+are built and before the Settings load, it calls `MigrationService.ensureSchema`:
+
+- An empty database gets the whole of `all.sql` in one transaction with its version stamp.
+- A database at another schema version, or with an unfinished Migration, is refused.
+- A database that holds tables but no Altitude schema is refused too (`requireEmpty`). No start ever empties a database.
 
 ### Schema guards
 

@@ -130,10 +130,11 @@ show a photo with such a name, and the start logs a warning. Date Imported's day
 zone, which each start logs.
 
 A newer jar is not promised to open an older version's database: see Data safety in
-[docs/READINESS.md](docs/READINESS.md). So [make a Backup](#back-up) before you change the jar, and keep the old jar, so
-that you can go back to it. A database from before Altitude had upgrades is one that this version does not open: the
-start fails with `no such column: upgrading_to`, on PostgreSQL `column "upgrading_to" does not exist`. Start anew then:
-move the `data/` folder away (and give PostgreSQL an empty database), run Setup, and import your photos again.
+[docs/READINESS.md](docs/READINESS.md). So before you change the jar, read
+[Upgrade to a newer version](#upgrade-to-a-newer-version). This version does not open a database from before Altitude had
+upgrades: the start fails with `no such column: upgrading_to`, or on PostgreSQL with
+`column "upgrading_to" does not exist`. Start anew then: move the `data/` folder away (and give PostgreSQL an empty
+database), run Setup, and import your photos again.
 
 ## Back up
 
@@ -204,6 +205,72 @@ The restore checks every file. If some are damaged, it stops, says how many, and
 everything else from this one, add `--skip-damaged` to the end of the same command. What it left out is listed in
 `server-restore-left-out.txt` in the Data directory. If you still have one of those photos, copy the unchanged file to the path
 that the list gives, **before you start Altitude**, and it keeps its albums, people and edits.
+
+## Upgrade to a newer version
+
+[Upgrade to a newer version](README-DOCKER.md#upgrade-to-a-newer-version) in the Docker guide says what an upgrade does, and
+[If the upgrade stops](README-DOCKER.md#if-the-upgrade-stops) says what to do then. Both hold for the jar too. **Upgrades
+begin with the first release**, which is not out yet: until then, a newer jar may not open an older version's database at
+all.
+
+1. With the jar you have, make a [Backup](#back-up) with **Back up now**, and make sure that you know an Admin's password.
+2. [Stop Altitude](#stopping-the-jar). Put the new jar in the same folder and keep the old one, so that you can go back to it.
+3. Start the new jar, and open Altitude as usual. If you see the login page, there is nothing to upgrade, and you are done.
+4. On SQLite, skip this step, as the upgrade begins with a copy of its own. On PostgreSQL, copy the database now, while nobody
+   can change it. Run this in the jar's folder, with the address, user and database of your `application.conf` and a `pg_dump`
+   that is no older than the PostgreSQL server:
+
+   ```sh
+   pg_dump -h localhost -U altitude --format=custom --file=altitude.dump altitude
+   ```
+
+   Then check **I have a backup of the database** on the page. Keep the file `altitude.dump` where only you can read it.
+5. Enter an Admin's username or email and password, and press **Start upgrade**. You can close the page meanwhile, but not
+   the terminal. When the upgrade is done, the login page opens.
+
+On SQLite, the copy is `altitude-v<version>-<time>.db`, beside the database in `data/db`. It takes as much space as the
+database, and the upgrade does not begin unless another 1 GB stays free. Altitude never deletes these copies. Delete the
+copy yourself once you are sure that you will not go back.
+
+### Go back to the previous version
+
+Read [Go back to the previous version](README-DOCKER.md#go-back-to-the-previous-version) in the Docker guide first. It says
+when nothing has to be put back, what you lose, and when to take the other way, [restoring the Backup](#on-the-same-computer).
+These steps put back the copy of the database alone, without photos or other files.
+
+On SQLite:
+
+1. Stop Altitude, and find the copy in `data/db`, the latest if there are several. The time in its name is in UTC. The number
+   after `v` is the version of the database, not of Altitude.
+2. Put the copy in place of the database, and delete the two files that belong to the newer database. Run this in the jar's
+   folder, with the name of your copy in the first command. If your config names another Data directory, use its path in place
+   of `data`:
+
+   ```sh
+   cp data/db/altitude-v2-2026-12-24-1402.db data/db/altitude.db
+   rm -f data/db/altitude.db-wal data/db/altitude.db-shm
+   ```
+
+   On Windows, do the same in File Explorer. **Always delete the two files if they are there**: they hold the last changes of
+   the newer database, and SQLite would add these to the copy, which can damage it or bring the upgrade back.
+3. Start the old jar.
+
+On PostgreSQL:
+
+1. Stop Altitude.
+2. Delete the newer database, create an empty one, and load the copy. Run this in the jar's folder, with your own
+   address and database, and your user after `--owner=`. It needs a superuser of PostgreSQL, here `postgres`, as no one else
+   may install the `vector` extension:
+
+   ```sh
+   dropdb -h localhost -U postgres altitude
+   createdb -h localhost -U postgres --owner=altitude altitude
+   pg_restore -h localhost -U postgres --exit-on-error --dbname=altitude altitude.dump
+   ```
+
+   If the last command fails with `could not resize shared memory segment`, as it can where PostgreSQL runs in a container,
+   set the environment variable `PGOPTIONS` to `-c max_parallel_maintenance_workers=0` and repeat all three commands.
+3. Start the old jar.
 
 ## Object stores
 

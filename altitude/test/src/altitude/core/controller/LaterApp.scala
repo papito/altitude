@@ -8,6 +8,7 @@ import scala.collection.mutable
 
 import altitude.core.App
 import altitude.core.service.migration.MigrationService
+import altitude.core.service.migration.MigrationVersion
 
 /**
  * `App` as a later build would have it, with the two schema versions of [[TestMigrations]]. Each argument names a data step by
@@ -22,13 +23,15 @@ object LaterApp:
     val failing = mutable.Set(arguments*)
     val holds = mutable.Map.from(arguments.collect { case s"$key=$file" => key -> Path.of(file) })
 
-    val versions = TestMigrations.versions(beforeSave = (key, batch) =>
+    run(TestMigrations.versions(beforeSave = (key, batch) =>
       if failing.remove(key) then throw RuntimeException("The step was made to fail")
       holds.remove(key).foreach {
         file =>
           println(HOLDING)
           while Files.exists(file) do Thread.sleep(20)
       }
-      batch)
+      batch))
+
+  def run(versions: List[MigrationVersion]): Unit =
     App.newMigrationService = MigrationService(_, _, versions, TestMigrations.SCRIPTS_DIR)
     App.main(Array.empty)

@@ -149,6 +149,7 @@ make test-focused         # tests tagged `Focused`, every bundle; also test-focu
 make test-flaky           # tests tagged `Flaky`, which every other target skips: they do not pass every time or on every system
 make clear-db             # drops the dev database and the files stored on this machine, not those on an Object store
 make sample-images        # photos to fill a Library for a browser check, downloaded once; prints their folder
+make migration-demo       # the upgrade page and a slow Migration, on a scratch database (FAIL=1 fails a step once, PORT=<port>)
 make guide-figures        # the user guide's animated SVGs → static/images/guide/, made from the platform jar (SCENE=<name>, FRESH=1)
 ```
 
