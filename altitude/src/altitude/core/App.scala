@@ -133,6 +133,7 @@ object App extends cask.Main:
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.library.reconcileStats()
+    instance.service.faceScan.startAll()
     instance.service.watchFolder.start()
     // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have
     // ended, in the background, it ends the Recovery windows that ended meanwhile

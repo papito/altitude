@@ -431,6 +431,8 @@ CREATE INDEX asset_geo ON asset (repository_id, is_recycled, is_pipeline_process
 -- repointing when Sequences merge, and the pages grouped by Sequence. Led by the Library, so none of these reads another
 -- Library's Sequences.
 CREATE INDEX asset_sequence ON asset (repository_id, sequence_id) WHERE sequence_id IS NOT NULL;
+-- The assets in which nobody has looked for faces, oldest first (FaceScanService)
+CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 -- An account's assets in every Library, for the account key's check on delete
 CREATE INDEX asset_owner ON asset (owner_user_id);
 -- The assets an account imported, in every Library, by importer record ID: rewriting the records when the account changes

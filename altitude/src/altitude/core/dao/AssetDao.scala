@@ -314,6 +314,18 @@ trait AssetDao extends BaseDao[Asset]:
   def markAsCompleted(asset: Asset): Int
 
   /**
+   * The live assets in which nobody has looked for faces since their files are as they are now, in Date Imported order, so that
+   * the first photos of a person come first, as in an import
+   */
+  def getNotFaceScanned: List[String]
+
+  /**
+   * Records that faces were looked for in the asset's file, with the Image quality that the asset is given, which depends on
+   * them, unless that is recorded already; how many rows changed
+   */
+  def setFaceScanned(asset: Asset): Int
+
+  /**
    * Writes everything of the asset that an import reads off its file: the checksum, size and type, the dimensions and duration,
    * the extracted metadata with the capture time and the coordinates resolved from it, and the measurements and embeddings, as
    * [[markAsCompleted]] does. Nothing that a user has set is among them, except a shifted capture date, which the caller passes

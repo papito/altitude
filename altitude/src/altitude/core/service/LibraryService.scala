@@ -48,7 +48,7 @@ object LibraryService:
 
   // How many times a completion runs in all while PostgreSQL ends it as a deadlock's victim: a failed completion discards the
   // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
-  private val COMPLETION_ATTEMPTS = 3
+  private[service] val COMPLETION_ATTEMPTS = 3
 
   /** The names that folders have for directories of these names */
   private def mirroredNames(directories: Seq[String]): List[String] =
@@ -175,6 +175,7 @@ class LibraryService(val app: Altitude):
       external.foreach(app.service.externalFolder.linkOriginal(_, placed))
       origin.foreach(o => app.service.imports.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
+      txManager.afterCommit(app.service.faceScan.startFor(asset))
       placed
     }
 
@@ -265,6 +266,7 @@ class LibraryService(val app: Altitude):
       faces.foreach(app.service.faceRecognition.replaceFaces(refreshed, _))
       app.service.assetEdit.originalReplaced(assetId, upright)
       app.service.externalFolder.setRefreshed(file, fresh)
+      txManager.afterCommit(app.service.faceScan.startFor(fresh))
       if stored.contentKey != refreshed.contentKey then
         txManager.afterCommit(app.service.asset.deleteImages(assetId, List(AssetImage.Preview(stored.contentKey))))
       refreshed

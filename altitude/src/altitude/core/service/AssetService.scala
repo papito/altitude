@@ -131,6 +131,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       asset.copy(isPipelineProcessed = true)
     }
 
+  def getNotFaceScanned: List[String] = txManager.asReadOnly(dao.getNotFaceScanned)
+
   /**
    * Writes what is read off the file of an asset that the Library has, as the file is now (`AssetDao.setOfFile`), and answers the
    * asset. A content that another live asset has is a `DuplicateException`.
@@ -189,6 +191,22 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       case NonFatal(e) =>
         logger.warn(s"Could not measure ${asset.fileName}, importing it unmeasured", e)
         dataAsset
+
+  /**
+   * Gives the detected faces of a still image their sharpness, and the asset the Image quality that it has with them, as
+   * [[measureImage]] would have, where it measured the image before anyone looked for faces
+   */
+  def measureFaces(dataAsset: AssetWithData): AssetWithData =
+    val detected = dataAsset.detectedFaces.toList.flatMap(_.faces)
+    if detected.isEmpty || !dataAsset.asset.isStillImage then dataAsset
+    else
+      val image = ImageUtil.matFromBytes(dataAsset.bytes)
+      val measured =
+        try ImageMeasurement.measure(image, detected.map(_._1))
+        finally image.release()
+      dataAsset.copy(
+        asset = dataAsset.asset.copy(imageQuality = Some(measured.quality)),
+        detectedFaces = Some(DetectedFaces(measured.faces.zip(detected.map(_._2)))))
 
   /**
    * Whether the file has the picture that the asset was made from, whatever else of it is new: its metadata, or how it is

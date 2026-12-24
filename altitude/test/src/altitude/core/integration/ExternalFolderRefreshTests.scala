@@ -387,11 +387,11 @@ import altitude.core.util.Sha256
       refreshed(dir, archive)
       eventually(now(changed).checksum shouldBe Sha256.hex(portrait("woman-in-park", scale = 0.5)))
       eventually(now(tagged).checksum shouldBe Sha256.hex(retagged(smilingMan, "after")))
-    }
 
-    List(changed, tagged).map(faceOf(_).persistedId) shouldBe before
-    testContext.isFaceScanned(changed.persistedId) shouldBe false
-    testContext.isFaceScanned(tagged.persistedId) shouldBe true
+      List(changed, tagged).map(faceOf(_).persistedId) shouldBe before
+      testContext.isFaceScanned(changed.persistedId) shouldBe false
+      testContext.isFaceScanned(tagged.persistedId) shouldBe true
+    }
   }
 
   test("A Person still present in a changed picture keeps their identity after Face detection") {

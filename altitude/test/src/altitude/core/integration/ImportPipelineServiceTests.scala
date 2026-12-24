@@ -774,33 +774,33 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * A photo of a person and a random image with nobody in it, imported with People off, and another photo of the person
-     * imported with it on again.
+     * A photo of a person and a random image with nobody in it, imported with People on, then another photo of the person and
+     * another random image with it off.
      *
      * Assertions:
      *
-     * The two imported with People off are in the Library with no Face and no mark that faces were looked for, and there is no
-     * Person. The one imported afterwards has its Face, its Person and the mark.
+     * The first photo has its Face, its Person and the mark that faces were looked for. The two imported with People off are in
+     * the Library with no Face and no mark, and there is no other Person.
      *
      * Edge cases:
      *
      * An image with nobody in it has the mark too once faces are looked for in it.
      */
     val library = testApp.service.library
-    val (photo, landscape) = withoutFeature(Feature.People) {
-      (library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg")), testContext.persistAsset())
-    }
-    for (asset <- Seq(photo, landscape)) {
-      testApp.service.person.getAllAssetFaces(asset.persistedId) shouldBe empty
-      testContext.isFaceScanned(asset.persistedId) shouldBe false
-    }
-    testApp.service.person.getAll shouldBe empty
-
-    val later = library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu2.jpg"))
-    testApp.service.person.getAllAssetFaces(later.persistedId) should have size 1
-    testApp.service.person.getAll should have size 1
-    testContext.isFaceScanned(later.persistedId) shouldBe true
+    val before = library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
+    testApp.service.person.getAllAssetFaces(before.persistedId) should have size 1
+    testContext.isFaceScanned(before.persistedId) shouldBe true
     testContext.isFaceScanned(testContext.persistAsset().persistedId) shouldBe true
+
+    withoutFeature(Feature.People) {
+      val missed =
+        List(library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu2.jpg")), testContext.persistAsset())
+      for (asset <- missed) {
+        testApp.service.person.getAllAssetFaces(asset.persistedId) shouldBe empty
+        testContext.isFaceScanned(asset.persistedId) shouldBe false
+      }
+      testApp.service.person.getAll should have size 1
+    }
   }
 
   test("The pipeline stores a photo's coordinates") {
