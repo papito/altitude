@@ -6,6 +6,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.service.filestore.ObjectStore
 
 trait TestAltitudeApp {
@@ -18,8 +19,10 @@ object TestAltitudeApp {
    * A test instance on the engine, its Scene and Describe models off until a suite turns them on. A test cuts its Object stores
    * off by [[fileStoresOf]].
    */
-  def build(dbEngine: String, objectStores: ObjectStore*): Altitude =
-    build(Altitude.testConfig(Some(dbEngine)), objectStores*)
+  def build(dbEngine: String, objectStores: ObjectStore*): Altitude = {
+    val config = Altitude.testConfig(Some(dbEngine))
+    build(if (dbEngine == Const.DbEngineName.POSTGRES) TestPostgres.configured(config) else config, objectStores*)
+  }
 
   /** The same on the config, which may name a Data directory and a database of its own */
   def build(config: Config, objectStores: ObjectStore*): Altitude =

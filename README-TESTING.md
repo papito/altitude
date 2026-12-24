@@ -7,7 +7,8 @@ How the tests are organized, how to run them, and what to know before writing on
 
 * The Postgres integration tests need the Postgres test database (`altitude-core-postgres-test`, on port 5433), and
   so Docker. Every make target that runs them starts it when it is down and waits until it accepts connections
-  (`make test-db`); `make db` starts it together with the dev one.
+  (`make test-db`); `make db` starts it together with the dev one. Each checkout has a database of its own there, so
+  worktrees can run the tests at the same time ([Integration tests](#integration-tests)).
 * The Object store tests need Docker too, for Garage, an S3-compatible server (`altitude-core-garage-test`, on port
   13900). `make test-db` and `make db` start it too, and `make test-garage` starts it alone.
 * The first test run downloads the model files (about 1.6 GB) into the Models directory, the same one the dev server
@@ -70,7 +71,21 @@ test("A selection larger than a statement's parameter limit is added to an album
 }
 ```
 
-Every target skips them but `make test-with-slow` and the focused ones, so to run a `Slow` test, focus it.
+The make targets run them. Only the jars workflow skips them.
+
+### Flaky tests
+
+A test that does not pass every time or on every system, and is not fixed yet, is tagged `Flaky` (`TestFocus`), with a
+comment that says why:
+
+```scala
+// On Windows the lock file cannot be read while it is locked
+test("A Server restore that is refused leaves the server as it was", Flaky) {
+}
+```
+
+Every target skips it but `make test-flaky`, which runs all of them in every bundle, and the focused ones. The jars
+workflow skips it too. To run one flaky test, focus it.
 
 ## How the tests work
 
@@ -103,6 +118,13 @@ database before its suites run: every table dropped, the schema created again an
 
 SQLite has one write connection, which serializes the writers, so a concurrency bug can pass there. A test of
 concurrent writes has to fail on Postgres first (`make test-focused-psql`).
+
+On Postgres each run creates its checkout's database anew: `altitude-test-<folder>-<hash of the path>`. It is left for a
+look after the run, and stays when a worktree is deleted. Two runs in one checkout still break each other. To list the
+databases, and to drop one:
+
+    docker exec altitude-core-postgres-test psql -U altitude-test -l
+    docker exec altitude-core-postgres-test dropdb -U altitude-test <name>
 
 ### Controller tests
 

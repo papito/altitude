@@ -1,5 +1,6 @@
 package altitude.core.unit
 
+import altitude.test.TestFocus
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -9,7 +10,6 @@ import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.duration.*
 
@@ -25,7 +25,7 @@ import altitude.core.service.scan.RealPaths
  * decides what the one in use answers, so that a directory with two real paths, a mount that hangs and one that is gone can be
  * tested without root.
  */
-@DoNotDiscover class PathRulesTests extends AnyFunSuite {
+@DoNotDiscover class PathRulesTests extends AnyFunSuite with TestFocus {
 
   /** The path of the directory in use, which no test has on the disk */
   private val shown: Path = Path.of("/").toAbsolutePath.resolve("shown-under-another-path")
@@ -77,8 +77,8 @@ import altitude.core.service.scan.RealPaths
     place.copy(real = shown)
   }
 
-  // Slow keeps it out of CI, where it is flaky: an answer later than the 100 ms limit is taken as the path as written
-  test("File system identity detects alternate paths to a directory and paths above or below it", Slow) {
+  // An answer later than the 100 ms limit is taken as the path as written
+  test("File system identity detects alternate paths to a directory and paths above or below it", Flaky) {
 
     /**
      * Setup:
@@ -109,8 +109,8 @@ import altitude.core.service.scan.RealPaths
     }
   }
 
-  // Slow keeps it out of CI, where it is flaky: an answer later than the 100 ms limit is taken as the path as written
-  test("An unavailable directory is compared by its path alone", Slow) {
+  // An answer later than the 100 ms limit is taken as the path as written
+  test("An unavailable directory is compared by its path alone", Flaky) {
 
     /**
      * Setup:

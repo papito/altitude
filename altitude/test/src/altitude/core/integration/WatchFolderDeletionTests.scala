@@ -16,7 +16,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -280,8 +279,8 @@ import altitude.core.util.Sha256
     memory(watchFolder).values.toSet shouldBe Set((State.Final, 0))
   }
 
-  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("Imported files stay while an External folder cannot be listed and are checked again once it is available", Slow) {
+  // A failed listing is reused for five times as long as it took
+  test("Imported files stay while an External folder cannot be listed and are checked again once it is available", Flaky) {
 
     /**
      * Setup:
@@ -412,8 +411,8 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("An empty External folder subdirectory can indicate a missing volume and delay deletion", Slow) {
+  // A failed listing is reused for five times as long as it took
+  test("An empty External folder subdirectory can indicate a missing volume and delay deletion", Flaky) {
 
     /**
      * Setup:
@@ -634,8 +633,8 @@ import altitude.core.util.Sha256
     }
   }
 
-  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("An unlistable deleted External folder delays deletions until its records are gone", Slow) {
+  // A failed listing is reused for five times as long as it took
+  test("An unlistable deleted External folder delays deletions until its records are gone", Flaky) {
 
     /**
      * Setup:
@@ -761,8 +760,8 @@ import altitude.core.util.Sha256
     isKeeping(watchFolder) shouldBe false
   }
 
-  // Slow keeps it out of CI, where it is flaky: a failed listing is reused for five times as long as it took
-  test("A replacement volume at an External folder's path cannot authorize deletion of files from its original volume", Slow) {
+  // A failed listing is reused for five times as long as it took
+  test("A replacement volume at an External folder's path cannot authorize deletion of files from its original volume", Flaky) {
 
     /**
      * Setup:

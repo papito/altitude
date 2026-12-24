@@ -1,7 +1,9 @@
 package altitude.core.unit
 
 import altitude.test.ChildJvm
+import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
+import com.typesafe.config.ConfigValueFactory
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
@@ -9,17 +11,23 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
+import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
 import altitude.core.TempFolder
+import altitude.core.models.BackupFormat
+import altitude.core.service.backup.BackupWriter
 
 /**
  * A start that fails, and a Server restore, as a process: `altitude.core.App` run in a second JVM as prod, on SQLite in a scratch
@@ -283,6 +291,56 @@ import altitude.core.TempFolder
         output should include(Environment.ACCEPTED.mkString(", "))
         filesIn(data) shouldBe empty
     }
+  }
+
+  // On Windows a process still has the second JVM's log open when it is deleted
+  test("The restore command loads a Backup and ends, and the server then starts", Flaky) {
+
+    /**
+     * Setup:
+     *
+     * A Backup of an instance on SQLite that is set up. `App` in a second JVM with `--restore` and the Backup's path, relative to
+     * the directory that it runs in, over a Data directory that does not exist. Then `App` with no arguments over the same one.
+     *
+     * Assertions:
+     *
+     * The first process ends by itself with status 0 and never listens. The second listens, and is set up, as the original is.
+     */
+    val scratch = Files.createTempDirectory("app-restore")
+    try {
+      val destination = Files.createDirectory(scratch.resolve("backups"))
+      val config = Altitude
+        .testConfig(Some(Const.DbEngineName.SQLITE))
+        .withValue(Const.Conf.TEST_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original").toString))
+        .withValue(Const.Conf.FS_DATA_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original/data").toString))
+      val original = TestAltitudeApp.build(config)
+      val backup =
+        try {
+          original.txManager.withTransaction(original.DAO.systemMetadata.setInitialized())
+          Files.createDirectories(Path.of(original.dataPath, Const.DataStore.REPOSITORIES))
+          new BackupWriter(original, destination).write(BackupFormat.Incremental, Map.empty, (_, _) => ()).backup
+        } finally TestAltitudeApp.shutDown(original)
+
+      val data = scratch.resolve("restored")
+      val (exitCode, output) = ChildJvm.run(
+        "altitude.core.App",
+        Seq("--restore", backup.name),
+        prodOver(data),
+        directory = Some(destination),
+        jvmOptions = Seq(prodLogging))
+      withClue(output) {
+        exitCode shouldBe 0
+        (output should not).include("Altitude is listening")
+      }
+
+      Using.resource(ChildJvm.start("altitude.core.App", Seq.empty, prodOver(data), jvmOptions = Seq(prodLogging))) {
+        server =>
+          eventually(timeout(Span(60, Seconds)), interval(Span(1, Seconds))) {
+            server.output should include("Altitude is listening")
+          }
+          (server.output should not).include("Altitude is not set up yet")
+      }
+    } finally FileUtils.deleteDirectory(scratch.toFile)
   }
 
   test("Arguments that are not understood, and a restore that is refused, end with status 1") {

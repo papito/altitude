@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -15,6 +16,7 @@ import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 
 import altitude.core.Altitude
+import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.models.BackupFormat
@@ -162,6 +164,33 @@ import altitude.core.service.scan.RealPaths
 
     backups.backupsIn(Path.of(testApp.dataPath)).map(_.isOnDataDevice) shouldBe Right(true)
     backups.backupsIn(volume.resolve("missing")) shouldBe a[Left[?, ?]]
+  }
+
+  // On Linux `FileUtils.deleteDirectory` opens the pipe as it deletes the suite's temporary directory, and hangs
+  test("A destination that does not answer is refused with an error of its own", Flaky) {
+
+    /**
+     * Setup:
+     *
+     * A directory whose marker is a named pipe, as to read one waits for a writer that never comes. The system has POSIX
+     * permissions, and so named pipes.
+     *
+     * Assertions:
+     *
+     * The save is refused once the time limit is over, on the destination's field, with the error of a directory that does not
+     * answer. It stores nothing.
+     */
+    assume(posixPermissions)
+    val hanging = directory("hanging")
+    val pipe = hanging.resolve(BackupMarker.FILE)
+    new ProcessBuilder("mkfifo", pipe.toString).start().waitFor() shouldBe 0
+    val before = state
+    try
+      refusal(new BackupService(testApp, destinationLimit = 500.millis).save(entered(hanging))) shouldBe
+        Map(F.DESTINATION -> Const.Msg.Err.BACKUP_PATH_NO_ANSWER)
+    // Opened both ways it waits for nobody, and ends the read
+    finally new RandomAccessFile(pipe.toFile, "rw").close()
+    state shouldBe before
   }
 
   private def state: BackupState = testApp.txManager.asReadOnly(testApp.DAO.backup.get)

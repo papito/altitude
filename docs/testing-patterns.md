@@ -16,7 +16,7 @@ reach for.
 - **Make an integration test pass on both engines as it is.** It runs on SQLite and on PostgreSQL. Where they differ it
   asks which one it is on (**Code that differs between the databases**).
 - **Write a unit or SQLite test for Linux, macOS and Windows** (**Tests on every system**). Only the Native jars
-  workflow tests all three platforms, during manual runs and releases.
+  workflow tests all three platforms, on pull requests, manual runs and releases.
 - **Share the bundle's database.** It keeps the rows of every test before yours. Make your own Library and accounts,
   give a Library that you name a random suffix, and never assert on a count over the whole instance.
 - **Put back what outlives the test, in a `finally`**: a Setting, a trigger, the file store, the JVM's time zone or
@@ -29,9 +29,8 @@ reach for.
 - **Tag `Slow` a test that seeds a library's worth of rows, runs a model many times over, binds tens of thousands of
   IDs or waits out a long time limit.** The tag is `org.scalatest.tagobjects.Slow`; `org.scalatest.tags.Slow` is an
   annotation for a whole suite.
-- **Run `make test-with-slow` only when the user asks for it.** To check a `Slow` test that you changed, tag it
-  `Focused` too and run `make test-focused-sqlite` or `make test-focused-psql`. Take `Focused` off again when you are
-  done.
+- **Run a `Slow` test yourself after a change that it covers.** The make targets run them, but the Native jars workflow
+  skips them.
 - **Use `insertAsset` for a fixture**, and `persistAsset` only where the test reads a file, a Preview or a measurement
   that it does not set itself (**Creating assets**).
 - **Leave the Scene models off** unless the embeddings are the test's subject (**Scene models in tests**).
@@ -272,11 +271,6 @@ seeds. A Library override outlives the test too. Revert it with `saveOverrides(M
 A unit test builds the Settings that it hands the code with `TestSettings(Map(name -> value))`: its `.server` for code
 that takes the Server settings, `TestSettings.library(...)` for code that takes a Library's values. A new Setting joins
 `TestSettings.seeds`, which `SettingsServiceTests` compares with the seeded rows.
-
-A new Setting, or a new table that the Settings load reads, stops the PostgreSQL bundle as it starts: its database
-keeps the schema and the rows of the run before, and the instance loads the Settings before `TestDatabase.reset`
-rebuilds it. Add the row (`INSERT INTO setting … ON CONFLICT DO NOTHING`) or the table to that database once (port
-5433), or empty it (`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`); the bundle then rebuilds it.
 
 ## Time zone and locale
 
