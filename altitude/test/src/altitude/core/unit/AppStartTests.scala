@@ -293,6 +293,24 @@ import altitude.core.service.backup.BackupWriter
     }
   }
 
+  test("An unknown database engine stops startup and is named in the log") {
+
+    /**
+     * Setup:
+     *
+     * A second JVM started as the server with `ALTITUDE_DB_ENGINE` set to an engine that Altitude does not support.
+     *
+     * Assertions:
+     *
+     * The process ends with status 1 and an ERROR line that says Altitude could not start and names the engine.
+     */
+    startOf("ALTITUDE_DB_ENGINE" -> "oracle") {
+      (exitCode, output, _) =>
+        exitCode shouldBe 1
+        output should include("Altitude could not start: Unknown datasource [oracle]")
+    }
+  }
+
   // On Windows a process still has the second JVM's log open when it is deleted
   test("The restore command loads a Backup and ends, and the server then starts", Flaky) {
 

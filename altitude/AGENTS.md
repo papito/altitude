@@ -106,8 +106,8 @@ versions.
   startup tasks before the server listens (**Startup**, `docs/runtime.md`).
 - `Altitude.scala` is the dependency-injection root: the config, the Settings, the transaction manager, the DAOs, the
   migration, the models and then the services, in a fixed order that its comments explain. A new component keeps to it.
-- `Altitude.scala` selects each DAO implementation in `object DAO` according to the database engine. Services use the
-  shared DAO interfaces.
+- `app.DAO` is the engine's set of DAOs: `PostgresDaos` or `SqliteDaos`, chosen once in `Altitude.scala`. Services use the
+  shared DAO interfaces. A new DAO gets a line in the `Daos` trait and in each of the two.
 - The frontend is server-rendered HTML with htmx and Alpine. It starts from `static/js/frontend-app.js`, a thin
   composition root; feature logic lives in the module folders beside it (`docs/ui/wiring.md`).
 - In the code a Library is a `Repository` and an account a `User`.
