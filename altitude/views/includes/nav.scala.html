@@ -19,10 +19,10 @@
 @checkedAttr(entry: String) = {@if(entry == current){ aria-checked="true"}}
 
 @* An entry shows only where the account may open what it leads to in this Library: Triage and Trash for a member (a
-   Guest sees Browse alone), Import for the holder of Import, Users for the holder of Create Users or Create Guests in any
-   Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries flag. Settings is every
-   account's, as User Preferences is; its menu lists Library statistics for a member, and the other settings pages for an
-   Admin alone. *@
+   Guest sees Browse alone), Import for the holder of Import on a server with Import on, Users for the holder of Create
+   Users or Create Guests in any Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries
+   flag. Settings is every account's, as User Preferences is; its menu lists Library statistics for a member, and the other
+   settings pages for an Admin alone. *@
 @isAdmin = @{ RequestContext.getAccount.accountType == AccountType.Admin }
 
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }
@@ -91,7 +91,7 @@
 }
 }
 
-@if(RequestContext.holds(Permission.Import)) {
+@if(RequestContext.holds(Permission.Import) && App.altitude.isImportEnabled) {
 <div class="menu import"@currentAttr(Const.NavEntry.IMPORT)>
     <a href="@Urls.Page.imports()" title="Import"><i class="fas fa-plus-square"></i><span class="label">Import</span></a>
 </div>

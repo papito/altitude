@@ -19,6 +19,14 @@ import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.web.partial.WatchFolderController
 
+/** What is left of the Import page's routes on a server with Import off: an old link to the page leads to Browse */
+class ImportOffController extends BaseController:
+  @requireLogin()
+  @cask.get(Urls.Page.imports.path)
+  def pipeline(repoId: String): cask.Response[String] = cask.Response("", 302, Seq("Location" -> Urls.Page.library()))
+
+  initialize()
+
 class ImportController(using caskLogger: cask.Logger, context: castor.Context) extends BaseController:
   private def imports = App.altitude.service.imports
 

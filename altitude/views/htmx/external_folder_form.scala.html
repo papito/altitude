@@ -1,4 +1,5 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.routes.web.partial.ExternalFolderController.Form
@@ -48,7 +49,7 @@
             @if(editing) {
             If you moved the directory, enter its new path. Asset metadata will be preserved.
             } else {
-            Indexes files in place at startup and every @Util.minutesText(scanInterval).
+            @if(App.altitude.isImportEnabled) {Indexes files in place at startup and every @Util.minutesText(scanInterval).} else {Import is turned off on this server, so this folder won’t be scanned.}
             }
         </p>
 

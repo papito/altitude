@@ -5,8 +5,8 @@ enum ScanResult:
   case Scanned(offered: Int)
 
   /**
-   * A scan was already running, the server is stopping, or the configuration changed since the scan read it, and the next scan
-   * reads it again
+   * A scan was already running, the server is stopping or has Import off, or the configuration changed since the scan read it,
+   * and the next scan reads it again
    */
   case NotStarted
 

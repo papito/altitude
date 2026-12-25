@@ -4,6 +4,7 @@ import altitude.test.IntegrationTestUtil
 import altitude.test.LoggedLine
 import java.net.HttpCookie
 import java.net.http.HttpResponse
+import java.nio.file.Files
 import java.util.regex.Pattern
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -14,8 +15,10 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
 import altitude.core.RequestContext
+import altitude.core.Urls
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.models.AccountType
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Feature
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
@@ -1257,4 +1260,64 @@ object ImportControllerTests {
         outside.messages.asScala.toList shouldBe empty
     }
   }
+
+  test("With Import off no page leads to Import, its routes are gone and an External folder shows as paused") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Library with an External folder, on a server with Import on, and then off.
+     *
+     * Assertions:
+     *
+     * With Import off Browse has no entry for the Import page, and the page's address leads to Browse. Opening an upload, the
+     * Import history and the Watch folder cards each answer 404. The dialog of the External folder shows it as paused. It can be
+     * paused, as it is not itself, but not scanned: its button is disabled and its route a 409.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val shown = Files.createTempDirectory("altitude-shown").toRealPath()
+    val archive = testApp.service.externalFolder.add(ExternalFolderSpec("Archive", shown.toString))
+    val inBody = ujson.Obj(Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID -> archive.persistedId)
+
+    withServer(App)(host => browseOf(host, repoId) should include(IMPORT_ENTRY))
+
+    App.altitude.isImportEnabled = false
+    try
+      withServer(App) {
+        host =>
+          def get(path: String): requests.Response =
+            requests.get(s"$host$path", cookies = testContext.cookies, check = false, maxRedirects = 0)
+
+          (browseOf(host, repoId) should not).include(IMPORT_ENTRY)
+          val old = get(Urls.Page.imports(repoId))
+          (old.statusCode, old.headers.get("location")) shouldBe (302, Some(Seq(Urls.Page.library(repoId))))
+          openImport(host, repoId).statusCode shouldBe 404
+          get(s"/htmx/import/r/$repoId/history").statusCode shouldBe 404
+          get(s"/htmx/watch-folders/r/$repoId/list").statusCode shouldBe 404
+
+          val id = s"${Api.Field.ExternalFolder.EXTERNAL_FOLDER_ID}=${archive.persistedId}"
+          val dialog = get(s"/htmx/external-folders/r/$repoId/dialogs/external-folder?$id").text()
+          dialog should include("""<span class="status-chip paused">Paused</span>""")
+          (dialog should include).regex("/scan\"[^>]* disabled>")
+          dialog should include("/pause\"")
+          (dialog should not).include("/resume\"")
+          requests
+            .put(
+              s"$host/htmx/external-folders/r/$repoId/scan",
+              cookies = testContext.cookies,
+              headers = JSON,
+              data = ujson.write(inBody),
+              check = false)
+            .statusCode shouldBe 409
+      }
+    finally {
+      App.altitude.isImportEnabled = true
+      Files.delete(shown)
+    }
+  }
+
+  private val IMPORT_ENTRY = "<div class=\"menu import\""
+
+  private def browseOf(host: String, repoId: String): String =
+    requests.get(s"$host${Urls.Page.library(repoId)}", cookies = testContext.cookies).text()
 }

@@ -39,7 +39,7 @@ What each account sees. The check itself is in the template or the script that m
 |---|---|
 | Any account | The nav's Settings menu, with User Preferences; outside the Trash, Select all and the Batch ops bar's Tools menu, with Export |
 | Is a member (no Guest) | The nav's Triage and Trash, Library: Statistics in the Settings menu, the panel's "Search in", "Show triaged items". The scripts send the triage filter for a member alone (`context.seesTriaged()`), since a Guest is refused it |
-| Holds Import | The nav's Import |
+| Holds Import, on a server with Import on | The nav's Import |
 | Holds Organize | The Move to menu and the two removals of the Batch ops bar; Triage's button that moves assets out of it; the explorer's Add buttons and the ⋯ actions of folders, albums and Locations; drags of folders and People, and drops on a folder, an album, a Location or a Person; a Person's cover, Hide, Show, Discard and "Merge into …"; where an upload lands |
 | Holds Trash | The Batch ops' Trash and the drop on the Trash in Browse; Restore; Delete of a folder that is not empty, beside Organize |
 | Holds Curate own or Curate all | Every way into Curation, `?curate=` in the address too, and the queue's count; the Batch ops' Trash and the drop on the Trash in Triage; Restore |

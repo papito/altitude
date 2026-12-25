@@ -37,6 +37,11 @@ trait SceneEmbedder extends AutoCloseable:
    */
   def embed(image: Mat, name: String): SceneEmbeddings
 
+/** The embedder of a server with Import off, which loads no model: nothing hands it an image, and one that did would be dropped */
+object NoSceneEmbedder extends SceneEmbedder:
+  override def embed(image: Mat, name: String): SceneEmbeddings = throw SceneEmbedderClosedException()
+  override def close(): Unit = ()
+
 /**
  * The process's one ONNX Runtime environment, which every session and tensor of the embedders is made in.
  *

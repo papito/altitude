@@ -306,7 +306,8 @@ its former Faces, hidden, even where its picture is another one.
 `FaceScanService` finds those faces later, one scan of a Library at a time. It starts as People is turned on, at the
 start, daily, as the Library's files can be reached again, and as an import completes that began while People was off. It
 detects on the import's threads and puts each asset's Faces in place with `replaceFaces`, in the transaction that sets
-the mark. The Image quality is measured again with them, so it is what an import with People on would have given.
+the mark. The Image quality is measured again with them, so it is what an import with People on would have given. A
+server with Import off looks for none (**Import off**, `docs/runtime.md`).
 
 - **The mark is the only memory of a scan.** One that stops, as People is turned off again, leaves the rest to the next.
 - An original that cannot be read stays unmarked for the next scan, as does an External one that reads as other bytes than

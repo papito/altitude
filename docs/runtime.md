@@ -66,6 +66,23 @@ start, which ignores `application-dev.conf` and keeps its data under `out/`, bes
 | `ALTITUDE_PUBLISH_PORT` | `compose.yaml` | The host's port, which the container never sees |
 | `ORT_DISABLE_TELEMETRY` | ONNX Runtime's library as it loads | Set by `forkEnv`, the `Dockerfile` and the launcher, as the JVM cannot (**Scene embedding**, `docs/sequences.md`) |
 
+### Import off
+
+`import.enabled=false` is for a server that only shows what it has. It holds for every Library, and is read once, at the
+start (`Altitude.isImportEnabled`).
+
+- **Routes.** `App.importRoutes` leaves out those of the Import page and of Watch folders, so each answers 404, and leads
+  the page's old address to Browse. Put any new route that brings assets in there.
+- **Scans.** The rounds of Watch folders and External folders are stopped before they start (`ScanRounds.stop`). So there
+  is no round and no watch, and a Restore or an edit starts no scan. Every External folder shows as paused.
+- **Models.** `NoSceneEmbedder` stands in for the Scene models. Missed faces are not looked for, as that would load the
+  face models. The Describe model opens at the first description, as ever.
+- **No scan and no Recovery window takes an asset away.** The window of an asset of a live External folder ends only once
+  this server has walked the directory (`ExternalPurges`), which it never does. Those of a deleted External folder end by
+  the clock, in the daily job alone.
+- **What waits for a scan goes on waiting**, as with a paused External folder: an Edit of an asset whose original could not
+  be read is rendered after a restart, or once Import is on.
+
 ### Adding a config key
 
 1. `altitude/resources/reference.conf`: the default, and a comment with its meaning and its variable. People who install

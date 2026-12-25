@@ -30,6 +30,7 @@ import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.ExportController
 import altitude.core.routes.web.ImportController
+import altitude.core.routes.web.ImportOffController
 import altitude.core.routes.web.IndexController
 import altitude.core.routes.web.ProgressController
 import altitude.core.routes.web.SessionController
@@ -284,7 +285,12 @@ object App extends cask.Main:
       Seq(new StyleGuideController)
     else Seq.empty
 
-  private def appRoutes: Seq[cask.Routes] = Seq(
+  /** With Import off a page left open since before the restart gets a 404 of each */
+  private def importRoutes: Seq[cask.Routes] =
+    if altitude.isImportEnabled then Seq(new ImportController, new ImportHistoryController, new WatchFolderController)
+    else Seq(new ImportOffController)
+
+  private def appRoutes: Seq[cask.Routes] = importRoutes ++ Seq(
     new HealthController,
     new AlbumController,
     new LocationController,
@@ -298,7 +304,6 @@ object App extends cask.Main:
     new StaticController,
     new SessionController,
     new SetupController,
-    new ImportController,
     new ProgressController,
     new SettingsController,
     new UsersController,
@@ -328,7 +333,5 @@ object App extends cask.Main:
     new SearchPanelController,
     new TrashActionController,
     new TriageController,
-    new ImportHistoryController,
-    new WatchFolderController,
     new ViewSettingsActionController
   )
