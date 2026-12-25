@@ -208,13 +208,13 @@ jobs:
           # Already compressed
           compression-level: 0
 
-      # The per-worker logs and the merged report of the suites, for a look at a failure
+      # The log of each bundle and the merged report of the suites, for a look at a failure
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: test-reports-${{ matrix.platform }}
           path: |
-            out/altitude/test/testOnly.dest/*.log
+            out/altitude/test/testOnly.dest/*/worker-*.log
             out/altitude/test/testOnly.dest/test-report.xml
           if-no-files-found: ignore
