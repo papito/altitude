@@ -498,9 +498,8 @@ class SearchResultsController extends BaseController:
     personId.map(App.altitude.service.person.getById).orNull
 
   /**
-   * The 404 of a search in a folder, an album or a Location that is not in the Library, in words, with its parameter named
-   * (`Api.Field.NOT_FOUND_HEADER`): the page then says so and searches again without it, as a link, a stale row of the explorer
-   * or the results on show can name one deleted since
+   * The 404 of a search in a folder, an album or a Location that is not in the Library: a link, a stale row of the explorer or
+   * the results on show can name one deleted since. The page shows `message` and searches again without `param`.
    */
   private def scopeGone(param: String, message: String): Response[String] =
     cask.Response(message, 404, Seq("Content-Type" -> "text/plain", Api.Field.NOT_FOUND_HEADER -> param))

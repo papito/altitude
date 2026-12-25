@@ -1408,7 +1408,7 @@ import altitude.core.service.FaceDetectionService
     val recycled = curation.recycle(Set(third))
     recycled.recycled shouldBe Set(third)
     testApp.service.album.getAssetIds(other) shouldBe empty
-    testApp.service.album.deleteById(other)
+    testApp.service.album.delete(other)
 
     curation.reopen(recycled.undo).restored shouldBe Set(third)
     testApp.service.album.getAssetIds(album) shouldBe Set(second, third)

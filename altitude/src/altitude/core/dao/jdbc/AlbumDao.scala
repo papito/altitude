@@ -37,11 +37,19 @@ abstract class AlbumDao(override val config: Config) extends MembershipDao[Album
 
     val sql = s"""
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Album.NAME}, ${FieldConst.Album.NAME_KEY},
-                                ${FieldConst.Album.NAME_SORT})
-             VALUES (?, ?, ?, ?, ?)
+                                ${FieldConst.Album.NAME_SORT}, ${FieldConst.CREATED_AT})
+             VALUES (?, ?, ?, ?, ?, $createdAtOrNow)
     """
 
-    addRecord(sql, List(id, RequestContext.getRepository.persistedId, album.name, album.nameKey, SortKey.of(album.name).bytes))
+    addRecord(
+      sql,
+      List(
+        id,
+        RequestContext.getRepository.persistedId,
+        album.name,
+        album.nameKey,
+        SortKey.of(album.name).bytes,
+        createdAtOf(album)))
     album.copy(id = Some(id))
 
   override def getAll: List[Album] =

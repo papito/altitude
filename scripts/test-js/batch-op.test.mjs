@@ -805,7 +805,7 @@ test("Picked-asset actions report the outcome with the server's count", async ()
     assert.match(movedWithDuplicates, /\b2\b/)
 })
 
-test("The message of a change to picked assets has the Undo of its answer, or none", async () => {
+test("The message of a change to picked assets offers the Undo from the server's answer, if any", async () => {
     const move = (assetIds) =>
         actions.moveAssets({ folderId: "Summer", assetIds })
     const recycle = (assetIds) => actions.recycleAssets({ assetIds })

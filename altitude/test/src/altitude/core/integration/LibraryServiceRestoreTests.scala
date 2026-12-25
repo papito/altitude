@@ -232,8 +232,8 @@ import altitude.core.util.SearchQuery
         (Set(asset.persistedId), ours.map(_ -> (Set(keeper.persistedId), 1)).toMap)
 
       albums.rename(renamed, s"$way album renamed")
-      albums.deleteById(deletedAlbum)
-      locations.deleteById(deletedLocation)
+      albums.delete(deletedAlbum)
+      locations.delete(deletedLocation)
       outOfTrash(asset, folder)
       val back = Map(renamed -> (both, 2), left -> (both, 2))
       (inTheTrash(Set(asset.persistedId)), listedAndCounted) shouldBe (Set.empty, back)

@@ -271,8 +271,9 @@ opens a menu of the places they can go:
   choose where it should go, press **New folder**, type its name and press **Move**.
 - **Location** and **Album** add the photos to a Location or an album, and the photos stay in their folder.
 
-Moved photos to the wrong folder or to the Trash, added them to the wrong album or Location, or removed them from one by
-mistake? Press **Undo** on the message at the bottom of the page, or Ctrl+Z (Cmd+Z on a Mac), before the message goes away.
+Moved photos to the wrong place, added them to the wrong album or Location, or removed them from one by mistake? Press
+**Undo** on the message at the bottom of the page, or Ctrl+Z (Cmd+Z on a Mac), before the message goes away. Undo also
+brings back an album, a Location or a category that you just deleted.
 
 If a camera's clock was wrong, select its photos and choose **Shift Created Date** in the **Tools** menu. Set the right
 date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. The original

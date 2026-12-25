@@ -66,23 +66,20 @@ class UndoService(libraryService: LibraryService, albumService: AlbumService, lo
    */
   def undo(id: String): Undone =
     val change = requireAvailable(remembered.getAndUpdate(_.filterNot(isAvailable(id))).find(isAvailable(id)))
-    // How many assets the change was of, how many of them are back, and whether anything else of it was undone
-    val (assets, back, isOtherUndone) = change match
-      case LibraryChange.Recycle(assetIds, recycledAt) =>
-        (assetIds.size, libraryService.undoRecycle(assetIds, recycledAt).restored.size, false)
-      case move: LibraryChange.Move =>
-        val (backIds, isFolderGone) = libraryService.undoMove(move)
-        (move.from.values.map(_.size).sum, backIds.size, isFolderGone)
-      case add: LibraryChange.AddToAlbum =>
-        val (backIds, isAlbumGone) = albumService.undoAdd(add)
-        (add.assetIds.size, backIds.size, isAlbumGone)
-      case LibraryChange.RemoveFromAlbum(album, assetIds) =>
-        (assetIds.size, albumService.undoRemoval(album, assetIds).size, false)
-      case add: LibraryChange.AddToLocation => (add.assetIds.size, locationService.undoAdd(add).size, false)
-      case LibraryChange.RemoveFromLocation(location, assetIds) =>
-        (assetIds.size, locationService.undoRemoval(location, assetIds).size, false)
+    // The assets that are back, and whether anything else of the change was undone
+    val (back, isOtherUndone) = change match
+      case LibraryChange.Recycle(assetIds, recycledAt) => (libraryService.undoRecycle(assetIds, recycledAt).restored, false)
+      case move: LibraryChange.Move => libraryService.undoMove(move)
+      case LibraryChange.AddToAlbum(album, assetIds, isNew) => albumService.undoAdd(album, assetIds, isNew)
+      case LibraryChange.AddToLocation(location, assetIds) => locationService.undoAdd(location, assetIds)
+      case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)
+      case LibraryChange.RemoveFromLocation(location, assetIds) => (locationService.undoRemoval(location, assetIds), false)
+      case LibraryChange.DeleteAlbum(album, assetIds) => albumService.undoDelete(album, assetIds)
+      case LibraryChange.DeleteLocation(location, assetIds) => locationService.undoDelete(location, assetIds)
+      case deletion: LibraryChange.DeleteCategory => (Set.empty, locationService.undoCategoryDelete(deletion))
 
-    val undone = Undone(change.kind, isUndone = back > 0 || isOtherUndone, back, left = assets - back)
+    val undone =
+      Undone(change.kind, isUndone = back.nonEmpty || isOtherUndone, back.size, left = change.numOfAssets - back.size)
     logger.info(
       s"${if undone.isUndone then "Undid" else "Undid nothing of"} a change (${undone.kind}): " +
         s"${undone.back} assets are back, ${undone.left} left as they are now")

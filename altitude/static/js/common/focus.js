@@ -42,17 +42,23 @@ export function focusBack(el, byPointer, options = {}) {
 
 /**
  * Called before `container` is built again: the function it returns focuses the control of the same ID as the one
- * focused now, with the ring only where that one had it.
+ * focused now, with the ring only where that one had it. `addHosts` hold the add controls of a list and show in turn:
+ * the focus is kept in them too, and goes to the add control on show where the control of that ID is gone or hidden.
  */
-export function keepFocusWithin(container) {
+export function keepFocusWithin(container, addHosts = []) {
     const activeEl = document.activeElement
-    if (!container.contains(activeEl) || !activeEl.id) {
+    if (![container, ...addHosts].some((el) => el.contains(activeEl))) {
         return () => {}
     }
     const { id } = activeEl
     const focusVisible = activeEl.matches(":focus-visible")
 
-    return () => focusWithRing(document.getElementById(id), focusVisible)
+    return () => {
+        const sameEl = document.getElementById(id)
+        const addEl = addHosts.find((el) => !el.hidden)?.querySelector("button")
+
+        focusWithRing(sameEl?.checkVisibility() ? sameEl : addEl, focusVisible)
+    }
 }
 
 function focusWithRing(el, focusVisible, options = {}) {

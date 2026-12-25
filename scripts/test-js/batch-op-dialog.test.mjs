@@ -264,17 +264,15 @@ const { afterChange, afterResultsReplaced } = createAfterChange({
     removeFromGrid: removeAssetsFromGrid,
     reloads: notingReloads((...asked) => done.push(asked)),
 })
+const undoAction = createUndoAction({ context, afterChange })
 const app = {
     context,
     dispatch: (name, detail = {}) =>
         document.body.dispatchEvent(new CustomEvent(name, { detail })),
     afterChange,
     afterResultsReplaced,
-    assetActions: createAssetActions({
-        context,
-        afterChange,
-        undoAction: createUndoAction({ context, afterChange }),
-    }),
+    undoAction,
+    assetActions: createAssetActions({ context, afterChange, undoAction }),
 }
 
 Alpine.store(Const.state.modal, createModalStore())
@@ -1886,7 +1884,7 @@ test("Move dialogs record Recent destinations by Library, newest first, includin
     ])
 })
 
-test("The message of a change confirmed in a dialog has the Undo of its answer, or none", async () => {
+test("The message of a change confirmed in a dialog offers the Undo from the server's answer, if any", async () => {
     const openNewFolder = async () => {
         await openMoveOfPicked()
         newFolderIn("root", "trips").type("Lisbon")

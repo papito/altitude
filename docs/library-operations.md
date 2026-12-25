@@ -312,8 +312,8 @@ Add to album for a new album, and a missing one must never be read so.
 made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and good for a day, even after a restart
 (**The Undo of an outcome**, `docs/sequences.md`). An Undo goes through these steps:
 
-1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it. That
-   of an add to an album or a Location, or of a removal, is the change itself.
+1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it. The
+   adds to and removals from albums and Locations, and the deletes of these and of Categories, answer the change itself.
 2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
@@ -339,8 +339,10 @@ What holds for all of them:
 |---|---|---|
 | `Recycle` | An asset in the Trash with the stamp of that recycle. A later recycle gave it another | `LibraryService.undoRecycle`, a restore of these assets. A reopen in Curation runs it too |
 | `Move` | An asset live in the destination. One that was there before the move is not part of the change | `LibraryService.undoMove`, to the folder it was in, to none, or to the Trash |
-| `AddToAlbum`, `AddToLocation` | An asset live in the album or the Location. One that was in it before the add is not part of the change | `undoAdd` of `AlbumService` and `LocationService`, which takes it out |
+| `AddToAlbum`, `AddToLocation` | An asset live in the album or the Location. One that was in it before the add is not part of the change | `MembershipService.undoAdd`, which takes it out |
 | `RemoveFromAlbum`, `RemoveFromLocation` | An asset live and not in the album or the Location. One added again since stays in it | `MembershipService.undoRemoval`, which adds it back |
+| `DeleteAlbum`, `DeleteLocation` | An asset that is live, in the Trash or a Recoverable asset, whatever it was at the delete | `MembershipService.undoDelete`, which brings the album or the Location back with it |
+| `DeleteCategory` | A Location at the top level. The change has no assets | `LocationService.undoCategoryDelete`, which brings the Category back with it |
 
 **The Undo of a move** has rules of its own:
 
@@ -353,13 +355,25 @@ What holds for all of them:
 
 **The Undo of an add or a removal**, of an album or a Location:
 
-- One that was deleted since the removal comes back for an asset, but not for none (`MembershipService.broughtBack`). It
-  is as the removal found it, a Location with its pin and its Category, if that is still there. It has the assets of this
-  removal alone, not those that it held as it was deleted.
-- It comes back with its ID, so that the Undos of several changes to it all find the same one. Where its name has been
-  taken, it is "Best (2)", numbered as a folder is (`NumberedNames`).
-- The album that an add made is deleted if it still has the name that the add gave it and holds no asset. One that would
-  come back to it from the Trash counts as held.
+- One deleted since the removal comes back (`MembershipService.broughtBack`), but only if an asset goes back into it. It is
+  as the removal found it: a Location has its pin, and its Category if that is still there. It has only the assets of this
+  removal, not those that it held when it was deleted.
+- It comes back with its creation date and its ID, so that the Undos of several changes to it all find the same one. Where
+  its name has been taken, it is "Best (2)", numbered as a folder is (`NumberedNames`).
+- The album that an add made is deleted if it still has the name that the add gave it and holds no asset. An asset that
+  would come back to it from the Trash counts as held.
+
+**The Undo of a delete**, of an album, a Location or a Category:
+
+- It comes back as in the Undo of a removal: with its ID and its creation date, numbered where its name is taken, and a
+  Location at the top level where its Category is gone. Unlike there, it comes back even if no asset does.
+- An asset that is in the Trash by now, or a Recoverable asset, has its membership kept aside, as in a recycle, and joins
+  the album or the Location when it comes back itself. It counts as `back` already.
+- Where the Undo of another change has brought it back already, it only gets the assets that it lacks.
+- Of a Category's Locations, one that was deleted or moved into another Category since stays as it is.
+- It comes back triaged if it was, but never against **The invariant** (`docs/organizing.md`): a Location enters Browse
+  for a sorted asset, in the Trash too, and a Category for a Location of Browse. With Triage off by then, neither is
+  triaged.
 
 **An operation that gets an Undo** takes:
 

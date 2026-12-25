@@ -30,7 +30,8 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       categoryId = row.categoryId,
       latitude = row.latitude,
       longitude = row.longitude,
-      isTriaged = row.isTriaged
+      isTriaged = row.isTriaged,
+      createdAt = row.createdAt.map(toLocalDateTime)
     )
 
   override protected def makeModel(rec: Map[String, AnyRef]): Location =
@@ -43,7 +44,8 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       longitude = getDoubleField(rec(FieldConst.Location.LONGITUDE)),
       isTriaged = getBooleanField(rec(FieldConst.Location.IS_TRIAGED)),
       numOfAssets = rec.get(FieldConst.Location.NUM_OF_ASSETS).map(getIntField).getOrElse(0),
-      categoryName = rec.get(FieldConst.Location.CATEGORY_NAME).flatMap(Option(_)).map(_.asInstanceOf[String])
+      categoryName = rec.get(FieldConst.Location.CATEGORY_NAME).flatMap(Option(_)).map(_.asInstanceOf[String]),
+      createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
   private def kindOf(dbValue: String): LocationKind =
@@ -56,8 +58,8 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
         INSERT INTO $tableName (${FieldConst.ID}, ${FieldConst.REPO_ID}, ${FieldConst.Location.CATEGORY_ID},
                                 ${FieldConst.Location.KIND}, ${FieldConst.Location.NAME}, ${FieldConst.Location.NAME_KEY},
                                 ${FieldConst.Location.NAME_SORT}, ${FieldConst.Location.LATITUDE}, ${FieldConst.Location.LONGITUDE},
-                                ${FieldConst.Location.IS_TRIAGED})
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ${FieldConst.Location.IS_TRIAGED}, ${FieldConst.CREATED_AT})
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, $createdAtOrNow)
     """
 
     val values: List[Any] = List(
@@ -70,7 +72,8 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
       SortKey.of(location.name).bytes,
       location.latitude.orNull,
       location.longitude.orNull,
-      nativeBool(location.isTriaged)
+      nativeBool(location.isTriaged),
+      createdAtOf(location)
     )
 
     addRecord(sql, values)
@@ -193,7 +196,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
 
     updateByBySql(sql, List(nativeBool(false), RequestContext.getRepository.persistedId) ::: values ::: List(kind.dbValue))
 
-  override def moveChildrenToRoot(categoryId: String): Int =
+  override def moveChildrenToRoot(categoryId: String): Set[String] =
     // Locked in ID order by the subquery, as `clearTriaged` locks the Locations it writes: the update's own scan would lock
     // them in its scan's order, and a delete of the Category would then deadlock with an entry of two of them into Browse
     val sql = s"""
@@ -206,7 +209,22 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
                 WHERE ${FieldConst.REPO_ID} = ?
                   AND ${FieldConst.Location.CATEGORY_ID} = ?
                 ORDER BY ${FieldConst.ID} $forNoKeyUpdate)
+      RETURNING ${FieldConst.ID}
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    updateByBySql(sql, List(repositoryId, repositoryId, categoryId))
+    manyBySqlQuery(sql, List(repositoryId, repositoryId, categoryId)).map(_(FieldConst.ID).toString).toSet
+
+  override def lockAtTopLevel(locationIds: Set[String]): List[Location] =
+    if locationIds.isEmpty then return Nil
+
+    val sql = s"""
+      SELECT *
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.ID} $inIdSet
+         AND ${FieldConst.Location.CATEGORY_ID} IS NULL
+    ORDER BY ${FieldConst.ID}
+         $forNoKeyUpdate
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(locationIds))).map(makeModel)

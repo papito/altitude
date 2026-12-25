@@ -309,7 +309,7 @@ import altitude.core.util.SortDirection
      *
      * An External folder with three assets, two of them in an album and a Location of their own each, with an Edit and the Faces
      * of a named and an unnamed Person. The file of one of those two is deleted and two scans remove its asset, which is a
-     * Recoverable asset. Then the album of the Recoverable asset is deleted.
+     * Recoverable asset. Then the album of the Recoverable asset is deleted, and the delete is undone.
      *
      * Assertions:
      *
@@ -320,7 +320,7 @@ import altitude.core.util.SortDirection
      *
      * Edge cases:
      *
-     * Once its album is deleted, the Recoverable asset counts in no album.
+     * Once its album is deleted, the Recoverable asset counts in no album, and once the delete is undone it counts in it again.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 3))
@@ -341,8 +341,10 @@ import altitude.core.util.SortDirection
     workOfAssets(gone.persistedId, kept.persistedId, plain.persistedId) shouldBe
       AssetWork(assets = 3, inAlbums = 2, atLocations = 2, edited = 2, people = 2)
 
-    testApp.service.album.deleteById(goneAlbum): Unit
+    val deletion = testApp.service.album.delete(goneAlbum)
     workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 0, atLocations = 1, edited = 1, people = 1)
+    testApp.service.album.undoDelete(deletion.album, deletion.assetIds) shouldBe (Set(gone.persistedId), true)
+    workOfAssets(gone.persistedId) shouldBe AssetWork(assets = 1, inAlbums = 1, atLocations = 1, edited = 1, people = 1)
   }
 
   test("Startup requeues pending purges and skips Recoverable assets") {

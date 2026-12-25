@@ -630,7 +630,7 @@ import altitude.core.util.*
     }
     cursorInRome.key shouldBe Some(pathKeyOf("Italy", "Rome"))
 
-    testApp.service.location.deleteById(rome.persistedId)
+    testApp.service.location.delete(rome.persistedId)
     val afterRome = expectedLocationOrder(List(inNone ++ assets.slice(0, 3)), sort)
     var cursor = Option(cursorInRome)
     var remaining = List.empty[String]

@@ -235,7 +235,13 @@ trait AssetDao extends BaseDao[Asset]:
   def shareLockLive(assetIds: Set[String]): Unit
 
   /**
-   * Whether any of the assets is out of the trash and sorted, read with no lock: an add to a Location reads it once it holds the
+   * As [[shareLockLive]], but also those in the Trash and Recoverable assets, so that none is restored, returned or purged before
+   * the transaction ends. Leaves out only assets waiting to be purged.
+   */
+  def shareLockRemaining(assetIds: Set[String]): Unit
+
+  /**
+   * Whether any of the assets is sorted, in the Trash or not, read with no lock: an add to a Location reads it once it holds the
    * assets' rows ([[shareLockLive]]), so a sort of one of them has committed by then or waits for the add
    */
   def anySorted(assetIds: Set[String]): Boolean

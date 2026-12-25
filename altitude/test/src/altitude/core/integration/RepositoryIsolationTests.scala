@@ -502,31 +502,34 @@ import altitude.core.util.Util
      *
      * Assertions:
      *
-     * From the first repository, `updateById`, `deleteById` and `increment` of the asset, album, Location and Person services,
-     * and `updateById` of the folder service, given the second repository's IDs, fail with `NotFoundException`, as they do given
-     * an ID that no row has. Every row of the second repository is as it was.
+     * From the first repository, `updateById`, `deleteById` and `increment` of the asset and Person services, `updateById`,
+     * `delete` and `increment` of the album and Location services, and `updateById` of the folder service, given the second
+     * repository's IDs, fail with `NotFoundException`, as they do given an ID that no row has. Every row of the second repository
+     * is as it was.
      */
     val repos = twoRepositories()
     val before = testContext.rowsOf(repos.second)
     val idOf: Map[String, String] = repos.rows.flatMap(row => row.id.map(row.table -> _)).toMap
 
-    val services: List[(String, BaseService[?], (String, Any), Option[String])] = List(
-      ("asset", testApp.service.asset, FieldConst.Asset.FILENAME -> "changed", Some(FieldConst.Asset.SIZE_BYTES)),
-      ("folder", testApp.service.folder, FieldConst.Folder.NAME -> "changed", None),
-      ("album", testApp.service.album, FieldConst.Album.NAME -> "changed", None),
-      ("location", testApp.service.location, FieldConst.Location.NAME -> "changed", Some(FieldConst.Location.LATITUDE)),
-      ("person", testApp.service.person, FieldConst.Person.IS_HIDDEN -> true, Some(FieldConst.Person.NUM_OF_FACES))
+    val (assets, albums, locations, people) =
+      (testApp.service.asset, testApp.service.album, testApp.service.location, testApp.service.person)
+    // A folder is never deleted by ID: the library service recycles it
+    val services: List[(String, BaseService[?], (String, Any), Option[String], Option[String => Any])] = List(
+      ("asset", assets, FieldConst.Asset.FILENAME -> "changed", Some(FieldConst.Asset.SIZE_BYTES), Some(assets.deleteById)),
+      ("folder", testApp.service.folder, FieldConst.Folder.NAME -> "changed", None, None),
+      ("album", albums, FieldConst.Album.NAME -> "changed", None, Some(albums.delete)),
+      ("location", locations, FieldConst.Location.NAME -> "changed", Some(FieldConst.Location.LATITUDE), Some(locations.delete)),
+      ("person", people, FieldConst.Person.IS_HIDDEN -> true, Some(FieldConst.Person.NUM_OF_FACES), Some(people.deleteById))
     )
 
     services.foreach {
-      case (table, service, update, counter) =>
+      case (table, service, update, counter, delete) =>
         List(idOf(table), "unknown").foreach {
           id =>
             withClue(s"$table [$id]: ") {
               intercept[NotFoundException](service.updateById(id, Map(update)))
               counter.foreach(field => intercept[NotFoundException](service.increment(id, field)))
-              // A folder is never deleted by ID: the library service recycles it
-              if (table != "folder") intercept[NotFoundException](service.deleteById(id))
+              delete.foreach(delete => intercept[NotFoundException](delete(id)))
             }
         }
     }
@@ -642,7 +645,7 @@ import altitude.core.util.Util
 
     testApp.txManager.withTransaction(testApp.DAO.album.removeAssets(albumId, Set(assetId))) shouldBe empty
     intercept[NotFoundException](testApp.service.album.removeAssets(albumId, Set(assetId)))
-    intercept[NotFoundException](testApp.service.album.deleteById(albumId))
+    intercept[NotFoundException](testApp.service.album.delete(albumId))
     testApp.service.album.getAssetIds(albumId) shouldBe empty
 
     testContext.rowsOf(repos.second) shouldEqual before

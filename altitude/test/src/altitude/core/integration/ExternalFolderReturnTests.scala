@@ -733,7 +733,7 @@ import altitude.core.util.Sha256
         keptOf(id).memberships shouldBe Set(left, deleted)
         written(dir, "1.png", png)
         scanAndSettle(archive) shouldBe ScanResult.Scanned(0)
-        def delete(): Unit = if (kind == "album") albums.deleteById(deleted): Unit else locations.deleteById(deleted): Unit
+        def delete(): Unit = if (kind == "album") albums.delete(deleted): Unit else locations.delete(deleted): Unit
 
         val lines = LoggedLine.during {
           val held =

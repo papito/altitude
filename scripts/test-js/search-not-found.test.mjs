@@ -86,7 +86,7 @@ for (const [param, list] of [
     ["albumId", "/api/album/r/library/list"],
     ["locationId", "/api/location/r/library/list"],
 ]) {
-    test(`A search whose ${param} is gone gives a notice, reads the list again and runs without it`, async () => {
+    test(`A search whose ${param} names nothing gives a notice, reads the list again and runs without it`, async () => {
         const query = `view=repository&${param}=gone&triaged=true`
         searchParams().seedFromLocation(`?${query}`)
 

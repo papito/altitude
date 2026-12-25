@@ -512,7 +512,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.shareLockLive(assetIds)
     }
 
-  /** Whether any of the assets is out of the trash and sorted (`AssetDao.anySorted`) */
+  def shareLockRemaining(assetIds: Set[String]): Unit =
+    txManager.withTransaction {
+      dao.shareLockRemaining(assetIds)
+    }
+
+  /** Whether any of the assets is sorted (`AssetDao.anySorted`) */
   def anySorted(assetIds: Set[String]): Boolean =
     txManager.asReadOnly {
       dao.anySorted(assetIds)

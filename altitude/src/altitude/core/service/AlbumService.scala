@@ -46,19 +46,19 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       renamed
     }
 
-  /** Adds the live assets among the IDs, and those that the Stack of one hides, to the album; the change has those that were new */
+  /** Deletes the album, and leaves its assets as they are */
+  def delete(albumId: String): LibraryChange.DeleteAlbum =
+    txManager.withTransaction {
+      val (album, assetIds) = deleted(albumId)
+      LibraryChange.DeleteAlbum(album, assetIds)
+    }
+
+  /** Adds the live assets among the IDs, with those that their Stacks hide, to the album. The change holds only the new ones. */
   def addAssets(albumId: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
     txManager.withTransaction {
       // Scopes the album to the repository
       val album: Album = getById(albumId)
-
-      // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the asset
-      // is then left out
-      val taken = app.service.asset.withStacks(assetIds)
-      app.service.asset.shareLockLive(taken)
-      val added = addMembers(album, taken)
-      logger.debug(s"Added ${added.size} of ${taken.size} asset(s) to album [$albumId]")
-      LibraryChange.AddToAlbum(album, added)
+      LibraryChange.AddToAlbum(album, added(album, assetIds))
     }
 
   /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
@@ -78,38 +78,14 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     app.service.librarySearch.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
 
   /**
-   * Undoes an add: takes the assets that it put into the album, where they are still in it, out again. The album that the add
-   * made goes too, unless it was renamed since or an asset is in it, or would come back to it from the Trash. Answers which
-   * assets it took out, and whether the album is gone.
+   * Takes the assets of the IDs, with those that their Stacks hide, out of the album. The change holds only those that were in
+   * it.
    */
-  def undoAdd(change: LibraryChange.AddToAlbum): (Set[String], Boolean) =
-    txManager.withTransaction {
-      val albumId = change.album.persistedId
-      app.service.asset.shareLockLive(change.assetIds)
-      // Before its memberships, as a delete of the album takes them
-      val isAsAdded = change.isNew && dao.lockById(albumId).exists(_.name == change.album.name)
-      val removed = dao.removeAssets(albumId, change.assetIds)
-
-      val isGone = isAsAdded && dao.isEmpty(albumId)
-      if isGone then
-        dao.deleteById(albumId): Unit
-        logger.info(s"Album [$albumId] is deleted: the add that made it was undone")
-      (removed, isGone)
-    }
-
-  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the album; the change has those that were in it */
   def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
     txManager.withTransaction {
       // Scopes the album to the repository
       val album: Album = getById(albumId)
-
-      // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
-      // removal at the assets, or is waited for there, so neither holds a membership the other wants
-      val taken = app.service.asset.withStacks(assetIds)
-      app.service.asset.shareLockLive(taken)
-      val removed = dao.removeAssets(albumId, taken)
-      logger.debug(s"Removed ${removed.size} asset(s) from album [$albumId]")
-      LibraryChange.RemoveFromAlbum(album, removed)
+      LibraryChange.RemoveFromAlbum(album, removed(album, assetIds))
     }
 
   /** [[removeAssets]] of every asset a search matches as the removal runs (`LibrarySearchService.onMatching`) */

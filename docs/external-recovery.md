@@ -48,7 +48,7 @@ Beside the row, in other tables:
 | Table | Holds | Goes |
 |---|---|---|
 | `recoverable_asset` | Where its file was: its External folder, path, size and volume, as the memory had them | With the flag, both ways; with the asset |
-| `recoverable_membership` | The albums and Locations that its removal took it out of, and those of each asset in the Trash (`docs/library-operations.md`) | With the asset, or with the album or Location, so a return or a restore puts back those still there |
+| `recoverable_membership` | The albums and Locations that its removal took it out of, and those of each asset in the Trash (`docs/library-operations.md`) | With the asset, or with the album or Location, so a return or a restore puts back those still there. The Undo of an album's or a Location's delete adds the row again (`MembershipDao.keepAssets`) |
 | `recoverable_cover` | Each cover moved off one of its Faces: the Person, the Face, and the cover they were given or none; and those of each asset in the Trash (`docs/faces.md`) | When it comes back or leaves the Trash; with the Person or either Face |
 
 Its Faces are recycled with it and stay, with their people, and so do its Edit, metadata values and Search document,

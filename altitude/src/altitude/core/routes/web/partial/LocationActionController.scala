@@ -273,8 +273,7 @@ class LocationActionController extends BaseController:
   @cask.delete(Urls.Location.delete.path)
   def delete(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      App.altitude.service.location.deleteById(locationOf(id).persistedId)
-      empty
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.location.delete(locationOf(id).persistedId)))
     }
 
   /**

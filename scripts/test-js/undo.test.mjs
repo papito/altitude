@@ -1,8 +1,9 @@
 /**
  * The Undo on the message of a change to the Library (`altitude/static/js/assets/undo.js`): the request it sends, what the user is
- * told, and what the page updates after it; and the shortcut that presses it (`altitude/static/js/global.js`). The snackbar, the
- * stores, the search and the album list are the page's, on stand-ins for the results pane, for htmx, which notes each search, and
- * for the server. Run by `make test-js`.
+ * told, and what the page updates after it; that the messages of the deletes offer it (`altitude/static/js/listeners/albums.js`,
+ * `locations.js`); and the shortcut that presses it (`altitude/static/js/global.js`). The snackbar, the stores, the search and the
+ * album list are the page's, on stand-ins for the results pane, for htmx, which notes each search, and for the server. Run by
+ * `make test-js`.
  */
 import { afterEach, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
@@ -62,6 +63,10 @@ const { createSelectedAssetsStore } = await import(
     `${js}search-results/selection.js`
 )
 const { createSearchParamsStore } = await import(`${js}stores/search-params.js`)
+const { registerAlbumListeners } = await import(`${js}listeners/albums.js`)
+const { registerLocationListeners } = await import(
+    `${js}listeners/locations.js`
+)
 await import(`${js}global.js`)
 
 globalThis.ctx = context
@@ -69,19 +74,21 @@ Alpine.store(Const.context.repoId, "library")
 Alpine.store(Const.state.searchParams, createSearchParamsStore())
 Alpine.store(Const.state.selectedAssets, createSelectedAssetsStore())
 
-const undoAction = createUndoAction({
-    context,
-    ...createAfterChange({
-        removeFromGrid() {},
-        reloads: {
-            ...notingReloads((...asked) => done.push(asked)),
-            albums: () => {
-                done.push(["albums"])
-                refreshAlbumCounts("library")
-            },
+const { afterChange } = createAfterChange({
+    removeFromGrid() {},
+    reloads: {
+        ...notingReloads((...asked) => done.push(asked)),
+        albums: () => {
+            done.push(["albums"])
+            refreshAlbumCounts("library")
         },
-    }),
+    },
 })
+const undoAction = createUndoAction({ context, afterChange })
+
+const app = { context, afterChange, undoAction }
+registerAlbumListeners(app)
+registerLocationListeners(app)
 
 const snackbar = () => Alpine.store(Const.state.snackbar)
 const messages = () =>
@@ -207,8 +214,10 @@ test("An Undo that took an album away takes its row off the explorer", async () 
     })
     elements = {
         albumList: listEl,
-        albumActions: { childElementCount: 1 },
-        noAlbums: {},
+        albumActions: Object.assign(new StandInElement(), {
+            childElementCount: 1,
+        }),
+        noAlbums: new StandInElement(),
         "album-count-trips": new StandInElement(),
     }
     const trips = { id: "trips", name: "Trips", numOfAssets: 2 }
@@ -225,6 +234,22 @@ test("An Undo that took an album away takes its row off the explorer", async () 
         ["album-trips"],
     )
 })
+
+for (const [what, event] of [
+    ["an album", Const.events.albumDeleted],
+    ["a Location or a Category", Const.events.locationDeleted],
+]) {
+    test(`The message that ${what} was deleted offers the Undo from the server's answer`, async () => {
+        const detail = { id: "trips", undo: "change-1" }
+        document.body.dispatchEvent(new CustomEvent(event, { detail }))
+        await turn()
+
+        snackbar().act(snackbar().shown[0].id)
+        await answer({ isUndone: true, back: 0, left: 0 })
+
+        assert.deepEqual(undosSent(), ["change-1"])
+    })
+}
 
 test("The shortcut presses the Undo on show, which alone names its keys, once however long it is held", (t) => {
     // No Undo is answered here, and each would say later that it is under way

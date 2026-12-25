@@ -11,8 +11,7 @@ import {
     buildModalTriggerCtrl,
     buildNoMenuCell,
 } from "./context-menu-markup.js"
-import { focusBack, keepFocusWithin } from "./focus.js"
-import { isDialogOpenedByPointer } from "./modal.js"
+import { keepFocusWithin } from "./focus.js"
 import { showErrorSnackBar } from "./snackbar.js"
 import { bindSearchTriggers } from "../search-results/search-triggers.js"
 
@@ -83,25 +82,6 @@ export function setViewedAlbum(albumId) {
     _applyViewedAlbum()
 }
 
-/**
- * For a rebuild a dialog triggered: adding the first album hides the empty-state button that opened
- * the dialog, and deleting the last hides the top button its dialog returns focus to.
- */
-export function focusAddAlbumControlIfFocusLost() {
-    // A control hidden after it took focus can keep it for a while; that counts as lost too
-    const active = document.activeElement
-    if (active && active !== document.body && !active.closest("[hidden]")) {
-        return
-    }
-
-    focusBack(
-        document.querySelector(
-            "#albumActions:not([hidden]) button, #noAlbums:not([hidden]) button",
-        ),
-        isDialogOpenedByPointer(),
-    )
-}
-
 // ─── rendering ──────────────────────────────────────────────────────────────
 
 // What the rendered list was rendered from, counts aside (`shapeOf`)
@@ -114,8 +94,11 @@ function _render(albums, repoId) {
     _renderedShape = shapeOf(albums)
 
     // Snapshot focus only now, immediately before the DOM is replaced: a dialog may have returned
-    // it to a menu control while the fetch was in flight
-    const refocus = keepFocusWithin(container)
+    // it to a menu or an add control while the fetch was in flight
+    const refocus = keepFocusWithin(container, [
+        document.getElementById("albumActions"),
+        document.getElementById("noAlbums"),
+    ])
 
     container.replaceChildren(
         ...albums.map((album) => _buildAlbumRow(album, repoId)),

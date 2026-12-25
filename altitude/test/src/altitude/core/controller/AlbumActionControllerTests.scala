@@ -137,7 +137,7 @@ import altitude.core.models.Folder
      * Assertions:
      *
      * A rename persists the new name, a blank name answers with the rename form carrying the error, and a delete removes the
-     * album.
+     * album and names an Undo in its success detail.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -174,6 +174,7 @@ import altitude.core.models.Folder
           cookies = testContext.cookies,
           check = false)
         deleted.statusCode shouldBe 200
+        ujson.read(deleted.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head).obj.keySet shouldBe Set("undo")
         testApp.service.album.getAll shouldEqual List()
     }
   }

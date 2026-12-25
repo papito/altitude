@@ -23,14 +23,16 @@ object LibraryChange:
  *   The Permissions any one of which allowed the change, which its Undo takes too
  * @param feature
  *   The Feature that the change belongs to: a Library with it off offers neither the change nor its Undo
+ * @param numOfAssets
+ *   How many assets the change was of
  */
-enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Option[Feature]):
+enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Option[Feature], val numOfAssets: Int):
 
   /** A change made by a Batch op, or by the same operation on picked assets */
-  def this(op: BatchOp) = this(op.apiValue, op.anyOf, op.feature)
+  def this(op: BatchOp, numOfAssets: Int) = this(op.apiValue, op.anyOf, op.feature, numOfAssets)
 
   /** The assets that one recycle put in the Trash, and when it ran, which is their stamp there */
-  case Recycle(assetIds: Set[String], recycledAt: Option[LocalDateTime]) extends LibraryChange(BatchOp.Recycle)
+  case Recycle(assetIds: Set[String], recycledAt: Option[LocalDateTime]) extends LibraryChange(BatchOp.Recycle, assetIds.size)
 
   /**
    * The assets that one move put into the folder `destinationId`, by where they were, without those that were in it already. For
@@ -40,27 +42,45 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       destinationId: String,
       from: Map[LibraryChange.Origin, Set[String]],
       primaryOf: Map[String, String],
-      added: Option[LibraryChange.AddedFolder] = None) extends LibraryChange(BatchOp.Move)
+      added: Option[LibraryChange.AddedFolder] = None) extends LibraryChange(BatchOp.Move, from.values.map(_.size).sum)
 
   /** The assets that one add put into the album, without those that were in it already. `isNew` where the add made the album. */
-  case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false) extends LibraryChange(BatchOp.AddToAlbum)
+  case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false)
+    extends LibraryChange(BatchOp.AddToAlbum, assetIds.size)
 
   /** The assets that one removal took out of the album, and the album as it was, in case it is deleted before the Undo */
-  case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum)
+  case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum, assetIds.size)
 
   /** The assets that one add put into the Location, without those that were in it already */
-  case AddToLocation(locationId: String, assetIds: Set[String]) extends LibraryChange(BatchOp.AddToLocation)
+  case AddToLocation(location: Location, assetIds: Set[String]) extends LibraryChange(BatchOp.AddToLocation, assetIds.size)
 
   /** As [[RemoveFromAlbum]], of a Location */
-  case RemoveFromLocation(location: Location, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromLocation)
+  case RemoveFromLocation(location: Location, assetIds: Set[String])
+    extends LibraryChange(BatchOp.RemoveFromLocation, assetIds.size)
 
-  def isNothing: Boolean = this match
-    case Recycle(assetIds, _) => assetIds.isEmpty
-    case Move(_, from, _, added) => from.isEmpty && added.isEmpty
-    case AddToAlbum(_, assetIds, isNew) => assetIds.isEmpty && !isNew
-    case RemoveFromAlbum(_, assetIds) => assetIds.isEmpty
-    case AddToLocation(_, assetIds) => assetIds.isEmpty
-    case RemoveFromLocation(_, assetIds) => assetIds.isEmpty
+  /**
+   * The delete of an album: the album as it was, and the assets that it held, with those in the Trash and Recoverable ones that
+   * would have come back to it
+   */
+  case DeleteAlbum(album: Album, assetIds: Set[String])
+    extends LibraryChange("deleteAlbum", Seq(Permission.Organize), Some(Feature.Albums), assetIds.size)
+
+  /** As [[DeleteAlbum]], of a Location */
+  case DeleteLocation(location: Location, assetIds: Set[String])
+    extends LibraryChange("deleteLocation", Seq(Permission.Organize), Some(Feature.Locations), assetIds.size)
+
+  /** The delete of a Category: the Category as it was, and the Locations that the delete moved to the top level */
+  case DeleteCategory(category: Location, locationIds: Set[String])
+    extends LibraryChange("deleteCategory", Seq(Permission.Organize), Some(Feature.Locations), numOfAssets = 0)
+
+  def isNothing: Boolean = numOfAssets == 0 && !changesMore
+
+  /** Whether the change did something with or without assets */
+  private def changesMore: Boolean = this match
+    case move: Move => move.added.isDefined
+    case add: AddToAlbum => add.isNew
+    case _: (DeleteAlbum | DeleteLocation | DeleteCategory) => true
+    case _ => false
 
 /**
  * What the Undo of a change did: the [[LibraryChange.kind]] of the change, whether anything of it was undone, how many of its

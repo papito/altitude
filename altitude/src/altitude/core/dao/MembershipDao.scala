@@ -14,6 +14,19 @@ trait MembershipDao[Model <: BaseModel] extends BaseDao[Model]:
   /** Returns the assets that were members. The caller share-locks them first, as for an add. */
   def removeAssets(groupId: String, assetIds: Set[String]): Set[String]
 
+  /**
+   * Keeps a membership aside for each asset that is in the Trash or Recoverable, as if it had been a member when it left
+   * (`AssetDao.keepMemberships`), so that it joins the row when it comes back. Returns the assets that had none. The caller
+   * share-locks the assets first (`AssetDao.shareLockRemaining`), so none has come back meanwhile.
+   */
+  def keepAssets(groupId: String, assetIds: Set[String]): Set[String]
+
+  /**
+   * Takes every asset out of the row, those kept aside for it too, and returns them. The caller locks the row first
+   * ([[lockById]]).
+   */
+  def removeAllAssets(groupId: String): Set[String]
+
   /** The row, held so that no delete takes it before the transaction ends; none where it is gone */
   def shareLock(id: String): Option[Model]
 

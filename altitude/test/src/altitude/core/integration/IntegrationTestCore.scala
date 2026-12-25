@@ -336,7 +336,7 @@ abstract class IntegrationTestCore
     val left: Set[String] = (albums ++ locations).toSet - gone
 
     def delete(): Unit =
-      if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+      if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit
 
     /** The albums and Locations that hold the asset now */
     def holding: Set[String] =

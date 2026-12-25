@@ -7,6 +7,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Feature
@@ -39,7 +40,7 @@ import altitude.core.util.BatchOp
 
   private def isRecycled(asset: Asset): Boolean = testApp.service.asset.getById(asset.persistedId).isRecycled
 
-  test("Each change answers the Undo that takes it back, for picked assets and after Select all") {
+  test("Each change names an Undo that takes it back, for picked assets and after Select all") {
 
     /**
      * Setup:
@@ -47,7 +48,7 @@ import altitude.core.util.BatchOp
      * A logged-in User holding every Permission, whose Library has two sorted assets, the empty folder "Trip", and an album and a
      * Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled, added to the empty album
      * and Location and to a new album, and removed from the full ones, as picked assets and as all of Browse, by the JSON API and
-     * by the submits of the dialogs.
+     * by the submits of the dialogs. The full ones are deleted too.
      *
      * Assertions:
      *
@@ -102,7 +103,9 @@ import altitude.core.util.BatchOp
             ("removeFromAlbum", "POST", BatchOp.RemoveFromAlbum.submitUrl(repoId), all(ofAlbum(fullAlbum)), inDetail),
             ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), pickedInForm(ofLocation(lisbon)), inDetail),
             ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), all(to(lisbon)), inDetail),
-            ("removeFromLocation", "POST", BatchOp.RemoveFromLocation.submitUrl(repoId), all(ofLocation(fullLocation)), inDetail)
+            ("removeFromLocation", "POST", BatchOp.RemoveFromLocation.submitUrl(repoId), all(ofLocation(fullLocation)), inDetail),
+            ("deleteAlbum", "DELETE", s"${Urls.Album.delete(repoId)}?id=$fullAlbum", ujson.Obj(), inDetail),
+            ("deleteLocation", "DELETE", s"${Urls.Location.delete(repoId)}?id=$fullLocation", ujson.Obj(), inDetail)
           )
         ) withClue(s"$method $url $body: ") {
           val answer = send(method, host + url, ujson.write(body))

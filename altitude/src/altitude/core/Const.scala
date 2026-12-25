@@ -532,8 +532,8 @@ object Const:
       val MALFORMED_JSON = "The request body is not a JSON object"
       val PIN_REQUIRED = "Place the pin on the map"
       val SEARCH_TIMED_OUT = "The search took too long"
-      // A search in one that is not in the Library, as one deleted for good since the page listed it: the page then searches
-      // without it (`SearchResultsController`)
+      // For a search in one that is no longer in the Library. The page shows this and searches again without it
+      // (`SearchResultsController`)
       val FOLDER_GONE = "This folder is no longer in the Library"
       val ALBUM_GONE = "This album is no longer in the Library"
       val LOCATION_GONE = "This Location is no longer in the Library"

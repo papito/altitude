@@ -42,8 +42,8 @@ const removedFromLocation = (assets, name) =>
     `${assets} removed from Location "${name}"`
 
 /**
- * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move or an add of none
- * can still have an Undo (`action`), for the folder or the album it made
+ * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move or an add that
+ * took no asset can still have an Undo (`action`), for the folder or the album it made
  */
 function reportDone(count, message, action) {
     if (count > 0) {

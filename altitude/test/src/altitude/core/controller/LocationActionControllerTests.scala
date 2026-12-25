@@ -198,7 +198,8 @@ import altitude.core.models.Permissions
      *
      * Names are trimmed and unique regardless of case across categories and Locations. A Location cannot move into a Location,
      * and assets cannot be added to a category. An empty category moves a Location to the top level, and a repeated membership
-     * adds nothing. Deleting a category moves its Location to the top level; deleting a Location keeps its assets.
+     * adds nothing. Deleting a category moves its Location to the top level; deleting a Location keeps its assets. Each delete
+     * names an Undo in its success detail.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -254,9 +255,14 @@ import altitude.core.models.Permissions
           params = Map("id" -> id),
           cookies = testContext.cookies,
           check = false)
-        delete(category.persistedId).statusCode shouldBe 200
+        def deletes(id: String): Unit = {
+          val response = delete(id)
+          response.statusCode shouldBe 200
+          successDetail(response).obj.keySet shouldBe Set("undo")
+        }
+        deletes(category.persistedId)
         testApp.service.location.getById(location.persistedId).categoryId shouldBe None
-        delete(location.persistedId).statusCode shouldBe 200
+        deletes(location.persistedId)
         testApp.service.location.getAll shouldBe Nil
         testApp.service.asset.getById(first.persistedId).persistedId shouldBe first.persistedId
     }

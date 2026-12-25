@@ -105,14 +105,15 @@ What an op left follows after "; ", or stands alone where it did nothing:
 
 **With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, and of the adds (**Add
 to album**, **Add to location**), also where some assets were left, but not where nothing changed. A Move that only added
-its folder has one after "No assets moved to folder "{name}"", and an add that only created its album after "No assets added
-to album "{name}"". Screen readers are told ". Undo is available" after the message.
+its folder has one after "No assets moved to folder "{name}"", and an add that only created its album has one after "No
+assets added to album "{name}"". The messages of **Delete album** and **Delete location and Delete category** always have
+one. Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
 - "Undoing…", as information, once it takes longer than a second
 - "Change undone for {assets}", or "Change undone" where the change involved no assets, such as a Move that only added its
-  folder
+  folder, or the delete of a category
 - "Change undone for {assets}; {x} skipped because of later changes", or "Change undone; {x} skipped because of later
   changes" where no asset went back but something else was undone, a warning
 - "Nothing undone because of later changes", a warning
@@ -698,7 +699,7 @@ Opens from Delete in an album's ⋯ menu.
 
 **Buttons:** Cancel · Delete
 
-**Snackbar:** "Album "{name}" deleted"
+**Snackbar:** "Album "{name}" deleted", with Undo
 
 ### Add location
 
@@ -774,7 +775,7 @@ Opens from Delete in a Location's or a category's ⋯ menu.
 
 > Delete category **"{name}"**? Its Locations will move to the top level, and their assets will not be affected.
 
-**Snackbar** (both): ""{name}" deleted"
+**Snackbar** (both): ""{name}" deleted", with Undo
 
 ### Rename person
 

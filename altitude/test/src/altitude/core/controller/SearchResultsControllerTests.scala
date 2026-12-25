@@ -2705,7 +2705,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("Searching a folder, an album or a Location that has left the Library names it and the parameter to remove") {
+  test("A search in a folder, an album or a Location no longer in the Library says so and names the parameter to drop") {
 
     /**
      * Setup:
@@ -2739,8 +2739,8 @@ import altitude.core.util.Util
         val deleted @ List((_, folderId), (_, albumId), (_, locationId)) = scopes(): @unchecked
         testApp.service.library.deleteFolderById(folderId)
         folders.deleteSpent() shouldBe 1
-        albums.deleteById(albumId)
-        locations.deleteById(locationId)
+        albums.delete(albumId)
+        locations.delete(locationId)
         testApp.service.repository.switchContextToRepository(testContext.persistRepository())
         val foreign = scopes()
         testApp.service.repository.switchContextToRepository(repo)

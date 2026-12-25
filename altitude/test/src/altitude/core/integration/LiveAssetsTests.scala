@@ -233,8 +233,8 @@ import altitude.core.util.Util
         (kept.map(of => (of.isRecoverable, of.place.isDefined)).distinct, unheld) shouldBe
           (List((isRecoverable, isRecoverable)), (Set(), Set()))
 
-        testApp.service.album.deleteById(fixture.albums.head)
-        testApp.service.location.deleteById(fixture.locations.head)
+        testApp.service.album.delete(fixture.albums.head)
+        testApp.service.location.delete(fixture.locations.head)
         val changed = fixture.covered.head.person
         val chosen = testContext.addTestFace(people.getById(changed.persistedId), elsewhere, TestContext.unitVector(5))
         people.setFaceAsCover(changed.persistedId, chosen.persistedId)

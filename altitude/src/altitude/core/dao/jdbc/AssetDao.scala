@@ -982,7 +982,13 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       """
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
 
-  override def shareLockLive(assetIds: Set[String]): Unit =
+  override def shareLockLive(assetIds: Set[String]): Unit = shareLock(assetIds, s"${FieldConst.Asset.IS_RECYCLED} = FALSE")
+
+  override def shareLockRemaining(assetIds: Set[String]): Unit =
+    shareLock(assetIds, s"(${FieldConst.Asset.IS_PURGED} = FALSE OR ${FieldConst.Asset.IS_RECOVERABLE} = TRUE)")
+
+  /** Share-locks those of the assets that pass the test, in ID order */
+  private def shareLock(assetIds: Set[String], test: String): Unit =
     // SQLite has no row locks, and its one write connection already holds off a recycle
     if assetIds.isEmpty || forKeyShare.isEmpty then return
 
@@ -991,7 +997,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.ID} $inIdSet
-         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+         AND $test
     ORDER BY ${FieldConst.ID}
          $forKeyShare
     """
@@ -1005,7 +1011,6 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.ID} $inIdSet
-         AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
          AND ${FieldConst.Asset.IS_TRIAGED} = FALSE
        LIMIT 1
     """

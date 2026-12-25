@@ -130,9 +130,9 @@ import altitude.core.util.TriageSubset
   }
 
   /**
-   * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, which is all it says
-   * for any op but a move, a recycle and a removal, whose `more` it has besides. The op has no External assets, so the detail
-   * says that it left none ([[takenAndLeft]])
+   * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, and nothing else but
+   * the fields in `more`, which a move, a recycle and a removal have. The op has no External assets, so the detail says that it
+   * left none ([[takenAndLeft]])
    */
   private def countsOf(response: requests.Response, more: String*): (Int, Int) = {
     val detail = detailOf(response)

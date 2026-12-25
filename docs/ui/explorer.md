@@ -22,7 +22,8 @@ What the server stores and decides is in [organizing.md](../organizing.md),
   by ID, and a dialog is anchored to its trigger and returns focus to it by ID. A second list of the same folders or
   people has IDs of its own, as the Move to folder dialog and the rename pencils of the two People panes do.
 - **Read expansion and focus just before the rows are replaced, not before the fetch.** A dialog returns focus to a row
-  while the fetch that its operation caused is out.
+  while the fetch that its operation caused is out. An empty album or Location list has its add control in another
+  place: a focus in the list or on an add control goes to the one on show where its own is gone (`keepFocusWithin`).
 - **After building rows, call `htmx.process` and `bindSearchTriggers` on their container, and never `Alpine.initTree`.**
   The rows come after the tab was hydrated, so nothing else binds their triggers. Alpine's mutation observer has them
   already, and a second init duplicates every listener.
@@ -67,7 +68,8 @@ in place, so expansion, focus and an open menu stay. An answer that a later read
 
 What a delete leaves of the search differs by kind. A folder's leaves the results on show, without the highlight. An
 album's, where the search is of it, starts over from the whole Library. A Location's takes its ID out of the search and
-runs it again with the other filters (`replaceId`).
+runs it again with the other filters (`replaceId`). The Undo of an album's or a Location's delete brings the row back, and
+leaves the search as the delete left it.
 
 ### Markers on a row
 

@@ -304,7 +304,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     testApp.service.album.addAssets(other.persistedId, Set(asset.persistedId))
 
-    testApp.service.album.deleteById(album.persistedId)
+    testApp.service.album.delete(album.persistedId)
 
     intercept[NotFoundException] {
       testApp.service.album.getById(album.persistedId)
@@ -602,7 +602,7 @@ import altitude.core.util.SearchQuery
     inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
-  test("An Undo succeeds while the album is deleted or another Undo brings it back") {
+  test("An Undo succeeds while another transaction deletes the album or brings it back") {
 
     /**
      * Setup:
@@ -630,18 +630,18 @@ import altitude.core.util.SearchQuery
     def undo(removal: LibraryChange.RemoveFromAlbum): Unit =
       albums.undoRemoval(removal.album, removal.assetIds) shouldBe removal.assetIds
 
-    contend(first = albums.deleteById(best), second = undo(ofFirst))
+    contend(first = albums.delete(best), second = undo(ofFirst))
     albums.getAssetIds(best) shouldBe Set(first)
 
-    albums.deleteById(best)
+    albums.delete(best)
     contend(first = undo(ofFirst), second = undo(ofSecond))
     albums.getAssetIds(best) shouldBe Set(first, second)
 
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) {
       val add = albums.addAssetsToNewAlbum("New", Set(first))
       whileHolding(query("SELECT id FROM album WHERE id = ? FOR KEY SHARE", add.album.persistedId): Unit)(
-        () => albums.deleteById(add.album.persistedId): Unit,
-        () => albums.undoAdd(add): Unit
+        () => albums.delete(add.album.persistedId): Unit,
+        () => albums.undoAdd(add.album, add.assetIds, add.isNew): Unit
       )
     }
     albums.getAll.map(_.name) shouldBe List("Best")

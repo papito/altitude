@@ -23,8 +23,11 @@ trait LocationDao extends MembershipDao[Location]:
   /** Each asset's Locations in path order, with category names and without asset counts; an asset in none has no entry */
   def getLocationsOfAssets(assetIds: Set[String]): Map[String, List[Location]]
 
-  /** Moves the Category's Locations to the top level, locked in ID order before they are written; how many moved */
-  def moveChildrenToRoot(categoryId: String): Int
+  /** Moves the Category's Locations to the top level, locked in ID order before they are written, and returns their IDs */
+  def moveChildrenToRoot(categoryId: String): Set[String]
+
+  /** The Locations among the IDs that are at the top level, locked in ID order as in [[moveChildrenToRoot]] */
+  def lockAtTopLevel(locationIds: Set[String]): List[Location]
 
   /** Whether any of the rows of the IDs, or the Category of any, still carries the triaged flag; read with no lock */
   def anyTriaged(locationIds: Set[String]): Boolean

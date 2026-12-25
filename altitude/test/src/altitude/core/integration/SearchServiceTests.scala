@@ -2388,11 +2388,11 @@ import altitude.core.util.*
     testApp.service.location.removeAssets(rome.persistedId, Set(asset))
     found("france") shouldBe Set(other)
 
-    testApp.service.location.deleteById(france.persistedId)
+    testApp.service.location.delete(france.persistedId)
     found("france") shouldBe Set()
     found("roma") shouldBe Set(other)
 
-    testApp.service.location.deleteById(rome.persistedId)
+    testApp.service.location.delete(rome.persistedId)
     found("roma") shouldBe Set()
   }
 
@@ -2505,7 +2505,7 @@ import altitude.core.util.*
     testApp.service.album.removeAssets(album.persistedId, Set(asset))
     found("winter") shouldBe Set(other)
 
-    testApp.service.album.deleteById(album.persistedId)
+    testApp.service.album.delete(album.persistedId)
     found("winter") shouldBe Set()
   }
 

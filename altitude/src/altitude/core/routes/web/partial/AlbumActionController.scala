@@ -176,8 +176,7 @@ class AlbumActionController extends BaseController:
   @cask.delete(Urls.Album.delete.path)
   def htmxDeleteAlbum(repoId: String, id: String)(using request: Request): Response[String] =
     answering {
-      App.altitude.service.album.deleteById(id)
-      cask.Response("", 200, Seq(("Content-Type", "text/html")))
+      dialogSuccessResponse(withUndo(ujson.Obj(), App.altitude.service.album.delete(id)))
     }
 
   initialize()

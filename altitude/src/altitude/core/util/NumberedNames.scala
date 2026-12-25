@@ -8,7 +8,7 @@ import scala.util.Try
 /** The names under which a folder, an album or a Location comes back where its own is taken by now */
 object NumberedNames:
 
-  /** "`name` (2)", "`name` (3)" and so on, each as `valid`, the rule of such a name, answers it */
+  /** "`name` (2)", "`name` (3)" and so on, each passed through `valid`, which cleans a name or throws */
   def of(name: String)(valid: String => String): Iterator[String] = Iterator.from(2).map(numbered(name, _)(valid))
 
   /**
@@ -18,7 +18,7 @@ object NumberedNames:
   private def numbered(name: String, n: Int)(valid: String => String): String =
     val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT)
     boundaries.setText(name)
-    // From the whole name down to none of it; the number alone always passes
+    // Always finds one: the number alone passes
     Iterator
       .iterate(boundaries.last())(_ => boundaries.previous())
       .takeWhile(_ != BreakIterator.DONE)

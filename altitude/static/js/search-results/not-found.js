@@ -11,7 +11,7 @@ import {
 import { showWarningSnackBar } from "../common/snackbar.js"
 import { runSearch } from "./search.js"
 
-/** What reads the explorer's list again of the rows that a search parameter names */
+/** By search parameter, what reads its list in the explorer again */
 const REFRESHES = {
     folderId: refreshFolderCounts,
     albumId: refreshAlbumCounts,
@@ -19,11 +19,10 @@ const REFRESHES = {
 }
 
 /**
- * A search that named a folder, an album or a Location which is no longer in the Library: another tab or account deleted it for
- * good, the daily sweep did, or the Undo of the add that made it, while this page listed it, or a link or a reload named it. The
- * server answers a 404 that names the parameter (`App-Not-Found`, `SearchResultsController`) and says why. The page says so,
- * searches on without it, its other filters kept, and reads the explorer's list again, which has it no more. Where a newer search
- * has dropped it already, that one is what the page shows, and nothing is said.
+ * Handles a search that named a folder, an album or a Location no longer in the Library: another tab or account, the daily sweep
+ * or an Undo deleted it while this page listed it, or an old link named it. The server's 404 names the parameter
+ * (`App-Not-Found`, `SearchResultsController`) and says why. The page shows that, searches on without it, keeping its other
+ * filters, and reads the explorer's list again. If a newer search has dropped it already, nothing is said.
  *
  * Answers whether the failed request `event` was such a search, which is then not reported as a failure.
  */

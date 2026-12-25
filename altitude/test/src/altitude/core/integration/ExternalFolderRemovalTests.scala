@@ -372,7 +372,7 @@ import altitude.core.util.Util
       val gone = if (kind == "album") albums.head else locations.head
 
       def delete(): Unit =
-        if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
+        if (kind == "album") testApp.service.album.delete(gone): Unit else testApp.service.location.delete(gone): Unit
       contend(delete(), testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
 
       val kept = keptOf(id)

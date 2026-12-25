@@ -17,6 +17,7 @@ import altitude.core.NotFoundException
 import altitude.core.ValidationException
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.models.Repository
@@ -554,7 +555,7 @@ import altitude.core.util.SearchQuery
     val rome = triagedLocation(higherId, "Rome", italy.id)
 
     whileHolding(lockRow(rome))(
-      () => locations.deleteById(italy.persistedId): Unit,
+      () => locations.delete(italy.persistedId): Unit,
       () => locations.enterBrowse(Set(rome.persistedId)): Unit)
 
     intercept[NotFoundException](locations.getById(italy.persistedId))
@@ -612,7 +613,7 @@ import altitude.core.util.SearchQuery
       () => {
         List("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan").foreach(
           setting => update(s"SET LOCAL $setting = off"))
-        locations.deleteById(category.persistedId): Unit
+        locations.delete(category.persistedId): Unit
       },
       () => locations.enterBrowse(Set(rome.persistedId, bari.persistedId)): Unit
     )
@@ -1005,7 +1006,7 @@ import altitude.core.util.SearchQuery
     val asset: Asset = testContext.persistAsset()
     testApp.service.location.addAssets(paris.persistedId, Set(asset.persistedId))
 
-    testApp.service.location.deleteById(category.persistedId)
+    testApp.service.location.delete(category.persistedId)
 
     intercept[NotFoundException] {
       testApp.service.location.getById(category.persistedId)
@@ -1031,18 +1032,50 @@ import altitude.core.util.SearchQuery
      */
     val locations = testApp.service.location
     val category = locations.addCategory("Portugal")
-    val porto = addLocation("Porto", categoryId = category.id)
+    val porto: Location = locations.getById(addLocation("Porto", categoryId = category.id).persistedId)
     val asset = testContext.insertAsset().persistedId
     locations.addAssets(porto.persistedId, Set(asset))
     val removal = locations.removeAssets(porto.persistedId, Set(asset))
-    locations.deleteById(porto.persistedId)
+    locations.delete(porto.persistedId)
 
     contend(
-      first = locations.deleteById(category.persistedId),
+      first = locations.delete(category.persistedId),
       second = locations.undoRemoval(removal.location, removal.assetIds): Unit)
 
     (locations.getById(porto.persistedId): Location) shouldBe porto.copy(categoryId = None)
     locations.getAssetIds(porto.persistedId) shouldBe Set(asset)
+  }
+
+  test("The Undo of a Category's delete and a rename of its Location to the Category's name do not deadlock") {
+
+    /**
+     * Setup:
+     *
+     * On PostgreSQL, the Category "Portugal" with the Location "Porto" is deleted. A transaction holds Porto's row. Then a rename
+     * of Porto to "Portugal" starts, and then the Undo of the delete, each waiting; then the row is let go (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Neither fails: the Location has the name, and the Category is back as "Portugal (2)" with the Location in it.
+     *
+     * Edge cases:
+     *
+     * An Undo that added the Category before it locked the Location would hold the name that the rename wants next, and wait for
+     * the Location that the rename holds: a deadlock.
+     */
+    assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
+    val locations = testApp.service.location
+    def stored(location: Location): Location = locations.getById(location.persistedId)
+    val portugal = stored(locations.addCategory("Portugal"))
+    val porto = stored(addLocation("Porto", categoryId = portugal.id))
+    val change = locations.delete(portugal.persistedId).asInstanceOf[LibraryChange.DeleteCategory]
+
+    whileHolding(lockRow(porto))(
+      () => locations.rename(porto.persistedId, "Portugal"): Unit,
+      () => locations.undoCategoryDelete(change) shouldBe true: Unit)
+
+    List(portugal, porto).map(stored) shouldBe
+      List(portugal.copy(name = "Portugal (2)"), porto.copy(name = "Portugal"))
   }
 
   test("A selection larger than a statement's parameter limit is added to and removed from a Location", SkipCi) {
@@ -1085,13 +1118,13 @@ import altitude.core.util.SearchQuery
     testApp.service.location.addAssets(location.persistedId, Set(asset.persistedId))
     testApp.service.location.addAssets(other.persistedId, Set(asset.persistedId))
 
-    testApp.service.location.deleteById(location.persistedId)
+    testApp.service.location.delete(location.persistedId)
 
     intercept[NotFoundException] {
       testApp.service.location.getById(location.persistedId)
     }
     intercept[NotFoundException] {
-      testApp.service.location.deleteById(location.persistedId)
+      testApp.service.location.delete(location.persistedId)
     }
 
     val stillThere: Asset = testApp.service.asset.getById(asset.persistedId)
@@ -1562,7 +1595,7 @@ import altitude.core.util.SearchQuery
       addLocation("Under foreign", categoryId = Some(category.persistedId))
     }
     intercept[NotFoundException] {
-      testApp.service.location.deleteById(category.persistedId)
+      testApp.service.location.delete(category.persistedId)
     }
     intercept[NotFoundException] {
       testApp.service.location.addAssets(location.persistedId, Set(testContext.persistAsset(Some(secondRepo)).persistedId))
