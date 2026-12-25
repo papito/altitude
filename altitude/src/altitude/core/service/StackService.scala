@@ -9,6 +9,7 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Stack
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.StackRule
@@ -176,7 +177,10 @@ class StackService(val app: Altitude):
     if live.size > Const.Stack.MAX_ASSETS then
       throw IllegalOperationException(Const.Msg.Err.STACK_TOO_MANY.format(Const.Stack.MAX_ASSETS))
     if live.map(_.isTriaged).distinct.size > 1 then throw IllegalOperationException(Const.Msg.Err.STACK_WITH_TRIAGE)
-    if live.map(_.folderId).distinct.size > 1 then throw IllegalOperationException(Const.Msg.Err.STACK_OF_FOLDERS)
+    if live.map(_.folderId).distinct.size > 1 then
+      val showsFolders = app.settings.library.has(Feature.Folders)
+      throw IllegalOperationException(
+        if showsFolders then Const.Msg.Err.STACK_OF_FOLDERS else Const.Msg.Err.STACK_OF_HIDDEN_FOLDERS)
     AssetRules.requireStack(live)
 
   /** The primary that an asset of the Stack names, none for the primary itself */

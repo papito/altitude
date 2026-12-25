@@ -8,7 +8,12 @@
  */
 import { after, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
-import { StandInElement, standInForBrowser, turn } from "./stand-ins.mjs"
+import {
+    everyFeatureOn,
+    StandInElement,
+    standInForBrowser,
+    turn,
+} from "./stand-ins.mjs"
 
 const listEl = new StandInElement()
 listEl.id = "rootFolderList"
@@ -162,7 +167,7 @@ const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
 beforeEach(() => {
     listEl.children = []
     actionsHostEl.children = []
-    document.body.dataset = {}
+    document.body.dataset = everyFeatureOn()
     document.body.hasAttribute = () => false
     asked = 0
     written.length = 0

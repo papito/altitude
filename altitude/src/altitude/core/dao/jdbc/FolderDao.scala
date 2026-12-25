@@ -171,6 +171,14 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
     val repositoryId = RequestContext.getRepository.persistedId
     updateByBySql(sql, List(repositoryId, idSet(folderIds), repositoryId, nativeBool(false), repositoryId, nativeBool(true)))
 
+  override def clearAllTriaged(): Int =
+    val sql = s"""
+      UPDATE $tableName
+         SET ${FieldConst.Folder.IS_TRIAGED} = ?
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Folder.IS_TRIAGED} = ?
+    """
+    updateByBySql(sql, List(nativeBool(false), RequestContext.getRepository.persistedId, nativeBool(true)))
+
   override def recycleEmptied(externalFolderId: String): Int =
     // The folders with a live asset and every folder above each stay: the climb is a `UNION`, as in `clearTriaged`
     val sql = s"""

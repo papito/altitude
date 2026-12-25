@@ -1,5 +1,7 @@
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
+@import altitude.core.models.Feature
 @import altitude.core.models.Permission
 
 @* The batch ops, shown while assets are selected. Rendered twice on the page, in the search toolbar and in the footer,
@@ -13,6 +15,7 @@
 
 @organizes = @{ RequestContext.holds(Permission.Organize) }
 @curates = @{ view == Const.Search.View.TRIAGE && RequestContext.holds(Permission.CurateOwn, Permission.CurateAll) }
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 <div class="batch-ops" x-show="!$store.selectedAssets.isEmpty">
     @* "12 selected", or after Select all "All 1234 selected" and "All 1234 selected except 3". With Stacks picked it has
        what they hide too, "12 selected, 5 more in stacks" and in short "12 +5" *@
@@ -20,13 +23,19 @@
     <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
-            @if(organizes) {
+            @if(organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has)) {
             @* A pick closes the menu, which puts the focus on its trigger, before it asks for the dialog: closed again, the dialog
                returns the focus to the control that had it then *@
             @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", title = "Move to…", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i><span class="label">Move to…</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+                @if(has(Feature.Folders)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
+                }
+                @if(has(Feature.Locations)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
+                }
+                @if(has(Feature.Albums)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToAlbumRequested)">Album</button>
+                }
             }
             }
             @includes.html.menu_ctrl(s"toolsMenuBtn-$copy", s"toolsMenu-$copy", title = "Tools", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-tools" aria-hidden="true"></i><span class="label">Tools</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
@@ -43,11 +52,13 @@
             @if(RequestContext.recyclesIn(view)) {
             <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRecycled)" title="Trash"><i class="fas fa-trash" aria-hidden="true"></i><span class="label">Trash</span></button>
             }
-            @if(organizes) {
+            @if(organizes && has(Feature.Albums)) {
             @* Takes the Selection out of the viewed album; the assets themselves are untouched *@
             <template x-if="$store.searchParams.shownAlbumId()">
                 <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromAlbum)" title="Remove from album"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from album</span></button>
             </template>
+            }
+            @if(organizes && has(Feature.Locations)) {
             @* Only while one Location is viewed, not an advanced search's several *@
             <template x-if="$store.searchParams.shownLocationId()">
                 <button type="button" class="action-button" @@click="$dispatch(window.Const.events.batchAssetsRemovedFromLocation)" title="Remove from location"><i class="fas fa-minus-circle" aria-hidden="true"></i><span class="label">Remove from location</span></button>

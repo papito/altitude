@@ -197,8 +197,9 @@ as one immutable state, replaced whole by a load or a save.
   Sequences their members.
 - A Setting is stored and shown as the text that was saved. So write a number as a plain decimal everywhere, `0.00009`
   and never `9.0E-5`, and compare two values by `SettingType.same`.
-- The Defaults save takes a Flag that the body leaves out as `false`, since a browser sends nothing for an unchecked
-  box. So a request that saves only some Defaults still sends every Flag.
+- A browser sends nothing for an unchecked box. So a form that shows Flags names those it showed checked in the hidden
+  field `flagsShown` (`includes/shows_flags`), and only those count as `false` where the body leaves them out. A page
+  opened while a Flag was off so never turns it off again.
 - **A rule between two Settings** (`CrossRule`) is judged on every Library's values as they would be saved: the
   Defaults, with its overrides over them. It is reported on its `field`, or on its `other` where only that one's value
   changes and the rule has words for it. The changed ones are those whose value differs, as Defaults sends every field
@@ -209,6 +210,33 @@ as one immutable state, replaced whole by a load or a save.
   (**The Settings**, `docs/external-recovery.md`).
 
 The page is **Settings screen** (`docs/ui/pages.md`).
+
+### Features
+
+A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Triage, Folders, Albums,
+Locations or People. Its switch is a Library setting of the group Features, which the registry makes from the enum. The
+New library dialog asks which Features the Library has (`includes/feature_fields`), and the choices that differ from the
+Defaults are stored as Library overrides with the Library (`SettingsService.chooseFeatures`). Setup does not ask: the
+first Library follows the Defaults.
+
+- **Ask `app.settings.library.has(Feature.X)`** on the server and in a template, and `context.hasFeature` in a script of
+  the main page. The body lists the Features that are on (`data-app-features`).
+- **Refuse, never widen.** A Feature's own routes (`Feature.paths`) answer 409 in words while it is off, and so does a
+  search or a Batch op that names something of it (`SearchRequestParser.featuresOf`, `BatchOp.feature`). A route of a
+  Feature under another path calls `requireFeatures`. The client drops from an old link what is off
+  (`FEATURE_PARAMS`, `js/stores/search-params.js`): add a new parameter there too.
+- **Folders, Albums, Locations and People keep everything while they are off.** The operations on assets go on keeping
+  their folders, memberships, Faces and counts right, so nothing has to be repaired when the Feature is back.
+- **With Folders off, assets still have a folder, but nothing names one or asks for one.** An upload takes no
+  destination. A Watch folder keeps the one it has, also through an edit. The scans of External folders go on, while
+  their routes are refused as the folder tree's are. A page that says where files are asks `ImportService.placeOf`.
+- **Turning Triage off sorts everything in Triage, for good** (**Triage turned off**, `docs/organizing.md`). Turning
+  People on starts a scan for the faces that were missed (**The scan for missed faces**, `docs/faces.md`).
+- **What a change of the switch sets off is a listener of `SettingsService.onFeatures`.** It runs after the commit, on the
+  thread of the save, once for each Library whose Features have changed, by its own save or by one on Defaults.
+
+A new Feature is a case of the enum, its seed in both `all.sql` files and in `TestSettings`, its name in `Const.features`,
+and a row of traces in `FeatureControllerTests`, whose tests then cover its routes, searches and pages.
 
 ### Reading a Setting
 
@@ -281,8 +309,9 @@ The startup tasks, in order:
 4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
    work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
    queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
-   The daily job queues the purges again too, last of its tasks (`Altitude.runDailyTasks`).
-5. `reconcileStats`.
+   The daily job queues the purges again too (`Altitude.runDailyTasks`).
+5. `endTriageWhereOff` sorts what a stop left in the Triage of a Library that has it off, before `reconcileStats`
+   counts. `FaceScanService.startAll` then looks for missed faces in the background. The daily job repeats both.
 6. The scans of the Watch folders, then of the External folders, so that `ImportService.startup` takes no scan's Import
    for an interrupted one.
 7. Once each External folder scan of the start has ended, in the background, the Recoverable assets whose Recovery
@@ -311,7 +340,8 @@ HTTP server stops, whatever the cleanup failed with. `cleanup` goes from what br
 2. The backup schedule, and the backup under way, which holds the purge queue. That backup is waited for 5 seconds,
    then its failure is recorded within 2. No other starts from here on.
 3. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
-4. The import and refresh queues side by side, as they share a dispatcher, then the purge queue, then the Edit renders.
+4. The import and refresh queues and the scans for missed faces side by side, as they share a dispatcher, then the purge
+   queue, then the Edit renders.
 5. The clients of the Object stores and the embedders, which those threads used.
 6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 

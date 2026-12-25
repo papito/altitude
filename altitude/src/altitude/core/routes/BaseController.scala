@@ -10,7 +10,9 @@ import play.twirl.api.Html
 
 import altitude.core.{ Const => C }
 import altitude.core.Api
+import altitude.core.App
 import altitude.core.DuplicateException
+import altitude.core.FeatureOffException
 import altitude.core.ForbiddenException
 import altitude.core.IllegalOperationException
 import altitude.core.LibraryBusyException
@@ -24,15 +26,19 @@ import altitude.core.Validators.ApiRequestValidator
 import altitude.core.actors.FeedSockets
 import altitude.core.models.AccountType
 import altitude.core.models.BatchCounts
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
+import altitude.core.models.SettingDef
 import altitude.core.models.User
 import altitude.core.routes.SearchRequestParser.Params
 import altitude.core.routes.SearchRequestParser.Scope
 import altitude.core.routes.decorators.authenticate
+import altitude.core.routes.decorators.featuresOff
 import altitude.core.routes.decorators.forbidden
 import altitude.core.routes.decorators.isSameOriginOrNone
+import altitude.core.routes.decorators.refusedFeature
 import altitude.core.routes.decorators.refusedView
 import altitude.core.util.Util
 
@@ -88,6 +94,14 @@ abstract class BaseController extends cask.Routes:
   /** A body field's text: empty where the field is missing or is no string */
   def fieldText(json: ujson.Obj, field: String): String = json.obj.get(field).flatMap(_.strOpt).getOrElse("")
 
+  /**
+   * The flags of `shown` that somebody has unchecked in the form, as off: those that it showed checked and that the body lacks.
+   * So neither a request that leaves a flag out nor a page opened while the flag was off ever turns it off.
+   */
+  def uncheckedFlags(json: ujson.Obj, shown: List[SettingDef]): Map[String, String] =
+    val wereChecked = fieldText(json, Api.Field.FLAGS_SHOWN).split(',').toSet
+    shown.map(_.name).filter(name => wereChecked(name) && !json.obj.contains(name)).map(_ -> "false").toMap
+
   def jsonResponse(value: ujson.Value, status: Int = 200): Response[String] =
     cask.Response(value.toString, status, Seq(("Content-Type", "application/json")))
 
@@ -112,9 +126,10 @@ abstract class BaseController extends cask.Routes:
 
   /**
    * The search a GET's query string names, each parameter by its first value, or the refusal to answer with instead: a 400 for a
-   * `triaged` that is neither true nor false, then a Guest's 403 for a view it does not see, then a 400 for a search the parser
-   * refuses. The refusals are JSON for a `json` route. `adjust` changes the request before the view is checked and the search
-   * parsed. `layout` is the layout the search is shown in, which a description can refuse (`SearchRequestParser.parse`).
+   * `triaged` that is neither true nor false, then a Guest's 403 for a view it does not see, then a 409 for something of a
+   * Feature that is off, then a 400 for a search the parser refuses. The refusals are JSON for a `json` route. `adjust` changes
+   * the request before the view is checked and the search parsed. `layout` is the layout the search is shown in, which a
+   * description can refuse (`SearchRequestParser.parse`).
    */
   def searchNamedIn(
       query: cask.QueryParams,
@@ -127,6 +142,7 @@ abstract class BaseController extends cask.Routes:
       named <- SearchRequestParser.paramsNamedBy(name => query.value.get(name).flatMap(_.headOption)).left.map(refusal)
       request = adjust(named)
       _ <- refusedView(request.view, request.triaged, json).toLeft(())
+      _ <- featuresOff(SearchRequestParser.featuresOf(request)).map(refusedFeature(_, json)).toLeft(())
       scope <- SearchRequestParser.parse(request, layout).left.map(refusal)
     yield scope
 
@@ -154,9 +170,10 @@ abstract class BaseController extends cask.Routes:
   /**
    * Whether a dialog that adds a folder or a Location was opened in Triage, by the view the page requested it with
    * (`Api.Field.Search.VIEW`): Triage's name alone. Any other value, and none, is Browse, so a missing or unknown view never
-   * marks what is added as triaged.
+   * marks what is added as triaged, and neither does a page from before the Library had Triage turned off.
    */
-  def openedInTriage(view: Option[String]): Boolean = view.contains(C.Search.View.TRIAGE)
+  def openedInTriage(view: Option[String]): Boolean =
+    view.contains(C.Search.View.TRIAGE) && App.altitude.settings.library.has(Feature.Triage)
 
   /** [[openedInTriage]] of such a dialog's submit, which carries the view back in its hidden field (`includes/view_field`) */
   def submittedInTriage(json: ujson.Obj): Boolean = openedInTriage(json.obj.get(Api.Field.Search.VIEW).flatMap(_.strOpt))
@@ -248,6 +265,7 @@ abstract class BaseController extends cask.Routes:
       case ex: ValidationException => jsonError(whyInvalid(ex), 400)
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
       case ex: NotFoundException => jsonError(ex.userMessage, 404)
+      case ex: FeatureOffException => jsonError(ex.getMessage, 409)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
       case ex: ObjectStoreException => jsonError(whyUnreachable(ex), 503)

@@ -20,7 +20,9 @@ Paths such as `js/context.js` are under `altitude/static/`, and templates such a
   so test the Permission; the account type and `context.isAdmin()` are for what is an Admin's alone.
 - **Put a rule that also depends on the view into a method of `RequestContext`**, beside `recyclesIn`, `restores` and
   `selectsAllIn`, and give a script its answer as an attribute (`data-app-recycles`), not the rule.
-- **On the Import, Users and settings pages `context.holds` is always false**, as is `context.recyclesHere`: only
+- **Do the same for a Feature that is off** (**Features**, `docs/runtime.md`): leave its controls out.
+- **On the Import, Users and settings pages `context.holds` is always false**, as are `context.recyclesHere` and
+  `context.hasFeature`: only
   `index.scala.html` puts `data-app-permissions` and the like on its body. Let the template decide there.
 - **Leave out a control that the account may not use; do not disable it.** The one exception is a folder's Delete
   without Trash, which is disabled while the folder is not empty, as the count changes under a menu that stays.
@@ -227,6 +229,10 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - A new Setting shows with no change here: the form is built from the registry in `models/Settings.scala`. A new
   `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
   input alone, and a numeric type joins the template's `number` class, which sets the field's width.
+- While the Triage switch is unchecked, a notice under it says how many assets the save would sort, as that cannot be undone:
+  the Library's, or on Defaults those of every Library that follows it (`LibraryService.triagedCount`). It comes with the
+  form, and CSS shows it by the box (`.while-unchecked`).
+- A save reads the nav again, as it can take Triage's entry away or bring it back.
 - Save sticks to the bottom of the window, over the fields. Whatever can take the focus has a `scroll-margin-bottom`
   taller than that bar, or Tab would leave the focused field behind it.
 - Defaults sends every field, so a rule between two Settings with words for each is reported under the one whose

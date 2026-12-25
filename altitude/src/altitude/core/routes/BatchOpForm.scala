@@ -11,8 +11,10 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
+import altitude.core.models.Feature
 import altitude.core.models.PurgeBound
 import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.util.BatchOp
 import altitude.core.util.SearchQuery
 
@@ -96,8 +98,11 @@ object BatchOpForm:
    * repository's, a view the op does not act in (`BatchOp.actsIn`), and a `personId` or `locationId` of no ID, which they read as
    * none. Nothing malformed is passed over, since a search read without its view, its filter or its Exclusion is one of more
    * assets, and so is one read in place of the assets picked.
+   *
+   * A search that names something of a Feature that is off is refused too, by `refuseOff`. A unit test passes its own, as
+   * [[decorators.requireFeatures]] asks the running server.
    */
-  def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
+  def wholeSearch(form: ujson.Obj, op: BatchOp, refuseOff: Iterable[Feature] => Unit = requireFeatures): WholeSearch =
     if form.value.contains(Api.Field.ASSET_IDS) then throw pickedBesideASearch
 
     val view = textOf(form, Api.Field.Search.VIEW)
@@ -116,6 +121,8 @@ object BatchOpForm:
       (name, ids) =>
         if ids.isDefined && SearchRequestParser.idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
     }
+
+    refuseOff(SearchRequestParser.featuresOf(params))
 
     WholeSearch(
       exceptIds = textOf(form, Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),

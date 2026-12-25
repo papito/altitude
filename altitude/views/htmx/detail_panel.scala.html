@@ -1,8 +1,10 @@
 @import java.util.Locale
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.Permission
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
@@ -14,16 +16,20 @@
    Permissions, as every way into Curation does. The Stack row's actions are js/search-results/detail-stack.js's. *@
 @(detail: DetailPanelData)
 
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
+
 @row(label: String)(value: Html) = {
 <div class="row"><dt>@label</dt><dd>@value</dd></div>
 }
 
 @defining(detail.asset) { asset =>
 <div id="detailPanelSections" class="detail-panel" data-app-asset-id="@{asset.persistedId}">
+    @if(has(Feature.People)) {
     <section class="detail-section">
         <h3>People</h3>
         @htmx.html.detail_panel_people(asset, detail.faces)
     </section>
+    }
 
     <section class="detail-section">
         <h3>Details</h3>
@@ -41,13 +47,13 @@
                     @for(source <- asset.originalCreatedAtSource) {<span class="source">from @{source.label}</span>}
                 } else {No date}
             }
-            @if(detail.albums.nonEmpty) {
+            @if(detail.albums.nonEmpty && has(Feature.Albums)) {
                 @row("Albums") {<ul class="links">@for(album <- detail.albums) {<li><a href="@{Urls.Page.results(Api.Field.Search.ALBUM_ID -> album.persistedId)}" target="_blank">@{album.name}</a></li>}</ul>}
             }
-            @if(detail.locations.nonEmpty) {
+            @if(detail.locations.nonEmpty && has(Feature.Locations)) {
                 @row("Locations") {<ul class="links">@for(location <- detail.locations) {<li><a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank">@for(category <- location.categoryName) {<span class="category">@category</span> › }@{location.name}</a></li>}</ul>}
             }
-            @if(detail.folderPath.nonEmpty) {
+            @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
                 @row("Folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
             }
             @for(duration <- asset.durationMs) {

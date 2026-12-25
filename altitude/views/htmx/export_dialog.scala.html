@@ -1,7 +1,9 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.ExportedAsset
+@import altitude.core.models.Feature
 @import altitude.core.routes.ArchiveFormat
 @import altitude.core.util.ExportLayout
 @import altitude.core.util.Util
@@ -10,7 +12,8 @@
    there is nothing to export, and is then all it has. `scope` is the text that says what to export, which goes back with the
    form. htmx submits the form to the check. If that passes, js/fragments/export.js starts the download. For an archive it posts
    the form to its `action`, as the browser itself has to receive the file. For separate files it requests each asset's own URL:
-   where there are few enough, `data-app-export-files` lists them, as after Select all the page knows no IDs. *@
+   where there are few enough, `data-app-export-files` lists them, as after Select all the page knows no IDs. With Folders off
+   there is no tree, and the one layout left is chosen out of sight. *@
 @(contents: List[ExportedAsset], refusal: Option[String], archiveName: ArchiveFormat => String, isOfFolder: Boolean, scope: String)
 
 @exported = @{ contents.filterNot(_.isUnreadable) }
@@ -20,6 +23,7 @@
 @offersSeparate = @{ exported.size <= Const.Export.MAX_SEPARATE_FILES }
 @startLayout = @{ if (isOfFolder) ExportLayout.Tree else ExportLayout.Files }
 @startsSeparate = @{ !isOfFolder && exported.size == 1 }
+@offersTree = @{ App.altitude.settings.library.has(Feature.Folders) }
 
 @layoutCard(layout: ExportLayout, title: String, description: String) = {
             <label class="choice-card">
@@ -74,11 +78,13 @@
             }
         </div>
         }
-        <fieldset>
+        <fieldset@if(!offersTree) { hidden}>
             <legend>What to export</legend>
             <div class="choice-cards">
             @layoutCard(ExportLayout.Files, "Export files", "All files together, without folders")
+            @if(offersTree) {
             @layoutCard(ExportLayout.Tree, "Export tree", "Files in their Library folders")
+            }
             </div>
         </fieldset>
         <fieldset aria-describedby="exportNoSeparateFiles">

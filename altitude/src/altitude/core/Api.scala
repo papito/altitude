@@ -94,6 +94,10 @@ object Api:
     object Library:
       val NAME = "name"
 
+    // Of a form with checkboxes: the names of the flags whose box it showed checked, comma-separated. A browser sends nothing for
+    // an unchecked box, so a flag that the body lacks is off only where it is named here
+    val FLAGS_SHOWN = "flagsShown"
+
     // Of the New library dialog and Setup: a `Storage` by its name
     val STORAGE = "storage"
 

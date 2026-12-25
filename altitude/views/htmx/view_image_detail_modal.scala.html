@@ -1,7 +1,9 @@
+@import altitude.core.App
 @import altitude.core.RequestContext
 @import altitude.core.Urls
 @import altitude.core.util.ImageMeasurement
 @import altitude.core.models.Asset
+@import altitude.core.models.Feature
 @import altitude.core.models.Permission
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
@@ -88,7 +90,7 @@
            no fullscreen *@
         <footer class="panel-keys" aria-label="Keys">
             <p><span>@ShortcutHints.html(Shortcuts.Id.PREVIOUS_ASSET) @ShortcutHints.html(Shortcuts.Id.NEXT_ASSET) Previous/Next</span><span data-app-fullscreen-key>@ShortcutHints.html(Shortcuts.Id.FULLSCREEN) Fullscreen</span><span>@ShortcutHints.html(Shortcuts.Id.DETAIL_PANEL) Open/Close this panel</span></p>
-            <p><span>@ShortcutHints.html(Shortcuts.Id.FACE_HIGHLIGHTS) Face highlights</span><span>@ShortcutHints.html(Shortcuts.Id.STACK_MEMBERS) Stack members</span><span>@ShortcutHints.html(Shortcuts.Id.PLAY) Play/Pause</span><span data-app-show-original-key hidden>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span></p>
+            <p>@if(App.altitude.settings.library.has(Feature.People)) {<span>@ShortcutHints.html(Shortcuts.Id.FACE_HIGHLIGHTS) Face highlights</span>}<span>@ShortcutHints.html(Shortcuts.Id.STACK_MEMBERS) Stack members</span><span>@ShortcutHints.html(Shortcuts.Id.PLAY) Play/Pause</span><span data-app-show-original-key hidden>@ShortcutHints.html(Shortcuts.Id.SHOW_ORIGINAL) Original (hold)</span></p>
         </footer>
     </aside>
 </div>

@@ -81,6 +81,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
    * lock, so of two adds of one name at once the index `location_01` still refuses the second.
    */
   private def addOrAdopt(wanted: Location): Added[Location] =
+    if wanted.isTriaged then app.service.library.endTriageIfOffAfterCommit()
     holderOf(wanted.nameKey) match
       case Some(holder) if holder.isTriaged && !wanted.isTriaged && holder.kind == wanted.kind =>
         logger.info(s"Adopting Triaged Location [${holder.persistedId}] \"${holder.name}\": its name was added in Browse")
@@ -126,6 +127,12 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
           dao.clearTriaged(locationIds, LocationKind.Location) + dao.clearTriaged(locationIds, LocationKind.Category)
         if entered > 0 then logger.info(s"$entered Triaged Location(s) and Categories entered Browse")
         entered
+    }
+
+  /** [[enterBrowse]] for every Triaged Location and Category of the Library */
+  def allEnterBrowse(): Unit =
+    txManager.withTransaction {
+      enterBrowse(getAll.filter(_.isTriaged).map(_.persistedId).toSet): Unit
     }
 
   /** Takes the Category into Browse when it is triaged, as it comes to hold a Location of Browse ([[enterBrowse]]) */

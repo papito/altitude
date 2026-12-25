@@ -225,6 +225,10 @@ the People buckets it asks for. The **Main pane**, **Split view** and the **Dupl
 
 ## Explorer dock
 
+**A view with no tab has no explorer.** Each tab is of a Feature (**Features**, `docs/runtime.md`), and Triage has no
+Albums tab. Where none is left, `index.scala.html` renders neither the explorer nor its divider, and the results fill
+the page as in the Trash. So a script of the main page must do without `#explorer` and everything in it.
+
 The main page is a grid of the explorer, the divider and the results, shaped by the **Dock side** (the glossary's):
 `data-dock-side` on `<html>`, with the explorer's share of the axis as `--explorer-share`. `js/common/explorer-dock.js`
 owns both. Its mechanics are `createDock` (`js/common/dock.js`), whose header documents every option and which also

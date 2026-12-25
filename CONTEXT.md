@@ -12,6 +12,15 @@ Admin, or an account allowed to create Libraries, creates it, and its name is
 unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
+**Feature**:
+One of Triage, Folders, Albums, Locations and People, which a Library can be
+without.
+The New library dialog asks which ones the Library has; the first Library, made
+in Setup, follows the Defaults. An Admin turns one off or on later, for one
+Library or by the Default. One that is off is nowhere in the app and keeps what
+it holds, but for Triage: turning it off sorts everything in it.
+_Avoid_: Module, Option, Capability, Permission (what an account may do).
+
 **Storage**:
 Where a Library keeps its originals, Previews, edited images and face images:
 This server, or an Object store. It is chosen when the Library is created and
@@ -105,7 +114,8 @@ of chosen files or of a whole folder tree, one scan of a Watch folder that
 found files, or one scan of an External folder that found new ones. Its files
 land in Triage, or skip it: sorted into one chosen folder, or, when the Import
 keeps their folder structure, into folders that mirror it, as an External
-folder's always are.
+folder's always are. In a Library with Triage off, those with no folder
+chosen land in the root folder.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 
@@ -219,14 +229,15 @@ entries, each the record of one change).
 **Background task**:
 One piece of long-running work on the server whose progress the app counts, in
 files or in assets: how many are done and, once that is known, of how many. It
-has a class (uploads, Watch folders, External folders, purges or backups), and
-belongs to one Library or to the server itself. An account sees its Library's
-tasks of the classes that its Permissions cover. Only an Admin sees the
-server's. The Background tasks are an Import while it is in progress, the walk
+has a class (uploads, Watch folders, External folders, purges, backups or
+People), and belongs to one Library or to the server itself. An account sees
+its Library's tasks of the classes that its Permissions cover. Only an Admin
+sees the server's. The Background tasks are an Import while it is in progress, the walk
 of a scan that somebody asked for, any scan's reading of External folder files
 that were rewritten or may have been moved, the refresh of an External
 folder's assets whose originals were rewritten, a Library's purge until the
-last asset handed over for purging is dealt with, and a backup of the server.
+last asset handed over for purging is dealt with, the search for the faces
+that were missed while People was off, and a backup of the server.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 
 **Migration**:
@@ -745,7 +756,8 @@ the results hold but the Exclusions. The explorer there manages folders,
 Locations and People, the Triaged folders and Triaged Locations among them,
 and searches each among the triaged assets alone; one with none in Triage
 shows the Empty state. The quick search typed there, and an Advanced search
-opened there, search the triaged assets alone.
+opened there, search the triaged assets alone. It is a Feature: a Library
+with Triage off has nothing in it.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Sort**:

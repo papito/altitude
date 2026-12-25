@@ -1,6 +1,7 @@
 package altitude.core.integration
 
 import altitude.test.IntegrationTestUtil
+import altitude.test.TestContext
 import altitude.test.TestVideos
 import java.time.Instant
 import java.time.LocalDateTime
@@ -21,6 +22,7 @@ import altitude.core.models.Asset
 import altitude.core.models.BundleKind
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
+import altitude.core.models.Feature
 import altitude.core.models.Person
 import altitude.core.models.Restoration
 import altitude.core.models.RestoreResult
@@ -535,6 +537,39 @@ import altitude.core.service.FaceDetectionService
     val expected = List(before.head - hidden.persistedId, before.last - badMatch.persistedId)
     peopleOnFrames(curation.sequenceSet(sequenceOf(frames))) shouldBe expected
     peopleOnFrames(curation.selectionSet(ids(frames))) shouldBe expected
+  }
+
+  test("A Curation set shows nothing of a Feature that is off") {
+
+    /**
+     * Setup:
+     *
+     * A Curation set of two frames, each with a Face of one person, one frame in an album and the other in a Location.
+     *
+     * Assertions:
+     *
+     * With People off the frames have no Faces, and have them again once it is on. With Albums or Locations off, the frame that
+     * is in one of these alone is said to be in none.
+     */
+    val person = testApp.service.person.addPerson(Person())
+    val frames = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    frames.foreach(testContext.addTestFace(person, _, TestContext.unitVector(1)))
+    val List(inAlbum, inLocation) = frames.map(_.persistedId): @unchecked
+    testApp.service.album.addAssets(testApp.service.album.add("Best").persistedId, Set(inAlbum))
+    testApp.service.location.addAssets(testApp.service.location.addLocation("Harbor", 1, 2).persistedId, Set(inLocation))
+
+    def shown(): Map[String, (Int, Boolean)] =
+      testApp.service.curation
+        .selectionSet(Set(inAlbum, inLocation))
+        .value
+        .frames
+        .map(frame => frame.asset.persistedId -> (frame.faces.size, frame.inAlbumOrLocation))
+        .toMap
+
+    shown() shouldBe Map(inAlbum -> (1, true), inLocation -> (1, true))
+    withoutFeature(Feature.People)(shown() shouldBe Map(inAlbum -> (0, true), inLocation -> (0, true)))
+    withoutFeature(Feature.Albums)(shown() shouldBe Map(inAlbum -> (1, false), inLocation -> (1, true)))
+    withoutFeature(Feature.Locations)(shown() shouldBe Map(inAlbum -> (1, true), inLocation -> (1, false)))
   }
 
   test("A frame says whether it is in any album or Location") {

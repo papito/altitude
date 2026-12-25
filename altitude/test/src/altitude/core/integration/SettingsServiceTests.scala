@@ -703,7 +703,7 @@ import altitude.core.models.SettingType
     }
     SettingGroup.Search.label shouldBe "Search"
     SettingGroup.values.toList.map(_.label) shouldBe
-      List("Face detection", "Face recognition and quality", "Video", "Triage", "Search", "Map", "Operations")
+      List("Features", "Face detection", "Face recognition and quality", "Video", "Triage", "Search", "Map", "Operations")
     Settings.all.filter(_.group == SettingGroup.Search).map(_.name) shouldBe List(threshold, limit, ratio)
     testApp.settings.applicable.map(_.name) should contain allElementsOf List(threshold, limit, ratio)
 

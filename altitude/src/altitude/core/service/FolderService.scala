@@ -144,6 +144,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
   private def carriedOut(addings: List[Adding], parent: Folder, fromTriage: Boolean): List[Added[Folder]] =
     // Whatever an add in Browse does with a name puts a folder of Browse there
     if !fromTriage && addings.nonEmpty then inBrowse(parent): Unit
+    if fromTriage then app.service.library.endTriageIfOffAfterCommit()
 
     addings.map {
       case Adding.New(wanted, aside) =>
@@ -178,6 +179,13 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
       val entered = dao.clearTriaged(folderIds)
       if entered > 0 then logger.info(s"$entered Triaged folder(s) entered Browse")
       entered
+    }
+
+  /** [[enterBrowse]] for every Triaged folder of the Library, those in the Trash too, under the tree's turn as well */
+  def allEnterBrowse(): Unit =
+    txManager.withTransaction {
+      val entered = dao.clearAllTriaged()
+      if entered > 0 then logger.info(s"All $entered Triaged folder(s) entered Browse")
     }
 
   /**

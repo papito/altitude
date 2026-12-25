@@ -1,4 +1,6 @@
+@import altitude.core.App
 @import altitude.core.RequestContext
+@import altitude.core.models.Feature
 @import altitude.core.models.Permission
 @import altitude.core.ShortcutHints
 @import altitude.core.models.Shortcuts
@@ -145,12 +147,14 @@
                     aria-label="Detail panel"
                     title="Detail panel (@ShortcutHints.text(Shortcuts.Id.DETAIL_PANEL))"
                     data-app-detail-panel-toggle><i class="fas fa-info-circle" aria-hidden="true"></i></button>
+            @if(App.altitude.settings.library.has(Feature.People)) {
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"
                     aria-label="Face highlights"
                     title="Face highlights (@ShortcutHints.text(Shortcuts.Id.FACE_HIGHLIGHTS))"
                     data-app-face-highlights-toggle><i class="fas fa-user-tag" aria-hidden="true"></i></button>
+            }
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"

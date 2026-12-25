@@ -163,6 +163,10 @@ live and names none itself. Browse, Triage and a folder leave such an asset out 
 | A way back | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise |
 | A purge | Marking an asset takes it out of its Stack. Its delete takes the pointer off the assets that still name it |
 
+**With a Feature off** (**Features**, `docs/runtime.md`) this still holds. Triage turned off sorts every Stack whole, with
+what it has in the Trash. With Folders off an asset still has a folder, so assets of different folders are refused, in
+words that ask for no move.
+
 A Stack's order is the primary, then by Date Taken with undated assets last, then by ID. Never choose a primary by Image
 quality, whose scores do not compare (**Do**, `docs/sequences.md`).
 

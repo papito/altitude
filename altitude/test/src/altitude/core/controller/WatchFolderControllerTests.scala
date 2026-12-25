@@ -18,8 +18,10 @@ import scala.concurrent.duration.DurationInt
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -768,6 +770,63 @@ import altitude.core.util.Util
         (ofYear should not).include("The Watch folders")
 
         (confirmation(other) should not).include("notice warning")
+    }
+  }
+
+  test("With Folders off, a Watch folder keeps the destination it has, and no other is asked for") {
+
+    /**
+     * Setup:
+     *
+     * An Admin, a Watch folder into the folder Scans and one with no destination, and Folders then turned off.
+     *
+     * Assertions:
+     *
+     * Neither the cards nor the dialogs name a folder or have a field for one: the first Watch folder's files go into Browse and
+     * the other's into Triage. An edit of the first by that dialog keeps its destination.
+     *
+     * Edge cases:
+     *
+     * An add or an edit by a dialog from before Folders was turned off, which has the field, answers 409 and changes nothing.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val scans = testApp.service.folder.add("Scans")
+    val sorted = watch("Sorted", destination = Some(scans))
+    val plain = watch("Plain")
+
+    withServer(App) {
+      host =>
+        def at(path: String): String = s"$host/htmx/watch-folders/r/$repoId/$path"
+        def editing(watchFolder: WatchFolder): String =
+          get(at(s"dialogs/edit?${F.WATCH_FOLDER_ID}=${watchFolder.persistedId}")).text()
+        App.altitude.settings.load()
+        RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Folders.setting -> Some("false")))
+        }
+
+        val cards = get(at("list")).text()
+        (cards should not).include("Scans")
+        cardOf(cards, sorted) should include("into Browse")
+        cardOf(cards, plain) should include("into Triage")
+
+        for (
+          (dialog, place) <-
+            List(editing(sorted) -> "Browse", editing(plain) -> "Triage", get(at("dialogs/add")).text() -> "Triage")
+        ) {
+          dialog should include(s"Imported assets will appear in $place.")
+          for (absent <- List(F.KEEPS_STRUCTURE, F.DEST_FOLDER_ID, "Scans")) (dialog should not).include(absent)
+        }
+
+        val asSent = form("Renamed", sorted.path)
+        List(F.KEEPS_STRUCTURE, F.DEST_FOLDER_ID).foreach(asSent.value.remove)
+        send("PUT", at("edit"), ujson.Obj.from(asSent.value ++ named(sorted.persistedId).value)).statusCode shouldBe 200
+        val edited = watchFolders.getById(sorted.persistedId)
+        (edited.name, edited.destFolderId) shouldBe ("Renamed", scans.id)
+
+        val fromBefore = form("From before", sorted.path, keepsStructure = true, destFolderId = scans.persistedId)
+        send("POST", at("add"), fromBefore).statusCode shouldBe 409
+        send("PUT", at("edit"), ujson.Obj.from(fromBefore.value ++ named(plain.persistedId).value)).statusCode shouldBe 409
+        watchFolders.cards().map(_.watchFolder.name).toSet shouldBe Set("Renamed", "Plain")
     }
   }
 }

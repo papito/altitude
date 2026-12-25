@@ -12,6 +12,7 @@ import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.NamedPath
 import altitude.core.models.Permission
 import altitude.core.models.WatchFolder
@@ -19,6 +20,7 @@ import altitude.core.models.WatchFolderSpec
 import altitude.core.routes.BaseController
 import altitude.core.routes.BaseController.uuid
 import altitude.core.routes.decorators.requireAdmin
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 
@@ -107,22 +109,29 @@ class WatchFolderController extends BaseController:
   @cask.post(Urls.WatchFolder.add.path)
   def htmxAdd(repoId: String)(using request: Request): Response[String] =
     answering {
-      val form = Form.ofWatchFolderBody(unscrubbedJson.get)
+      val form = submittedForm
       saving(form) {
         val added = watchFolders.add(form.spec)
         dialogSuccessResponse(ujson.Obj("message" -> s"Watch folder ${added.name} added"))
       }
     }
 
-  /** The editing Admin owns the Watch folder from here on */
+  /**
+   * The editing Admin owns the Watch folder from here on. With Folders off it keeps its destination, of which the form says
+   * nothing.
+   */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.WatchFolder.edit.path)
   def htmxEdit(repoId: String)(using request: Request): Response[String] =
     answering {
-      val form = Form.ofWatchFolderBody(unscrubbedJson.get)
-      val id = uuid(form.watchFolderId.getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED)))
-      saving(form.copy(storedName = Some(watchFolders.getById(id).name))) {
+      val submitted = submittedForm
+      val id = uuid(submitted.watchFolderId.getOrElse(throw ValidationException(C.Msg.Err.VALUE_REQUIRED)))
+      val stored = watchFolders.getById(id)
+      val form =
+        if App.altitude.settings.library.has(Feature.Folders) then submitted
+        else submitted.copy(keepsStructure = stored.destFolderId.isDefined, destFolderId = stored.destFolderId)
+      saving(form.copy(storedName = Some(stored.name))) {
         val edited = watchFolders.update(id, form.spec)
         dialogSuccessResponse(ujson.Obj("message" -> s"Watch folder ${edited.name} saved"))
       }
@@ -198,6 +207,12 @@ class WatchFolderController extends BaseController:
       watchFolders.remove(watchFolder.persistedId)
       dialogSuccessResponse(ujson.Obj("message" -> s"Watch folder ${watchFolder.name} removed"))
     }
+
+  /** With Folders off the dialog has no field for a destination, so a form with one is of a page from before */
+  private def submittedForm(using request: Request): Form =
+    val json = unscrubbedJson.get
+    requireFeatures(Option.when(json.obj.contains(Api.Field.WatchFolder.KEEPS_STRUCTURE))(Feature.Folders))
+    Form.ofWatchFolderBody(json)
 
   private def watchFolderIdOf(json: ujson.Obj): String =
     uuid(

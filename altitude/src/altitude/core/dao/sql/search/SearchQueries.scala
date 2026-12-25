@@ -836,7 +836,8 @@ object SearchQueries:
   /**
    * Every point the map plots for a search: a matching asset with a point of its own is plotted there only; one without is
    * plotted at the pin of each Location it is in, so an asset in two Locations is two points. Both branches carry every filter of
-   * the search, so the points can never disagree with the grid. [[bboxFilter]] writes the same rule on its own: change both.
+   * the search, so the points can never disagree with the grid. With Locations off (`SearchQuery.plotsLocations`) only the points
+   * of the assets' own are left. [[bboxFilter]] writes the same rule on its own: change both.
    */
   private def plottedPoints(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     import engine.dialect.*
@@ -848,14 +849,16 @@ object SearchQueries:
       .filterIf(bbox.isDefined)(asset => inBox(engine, bbox.get, asset.latitude, asset.longitude))
       .map(asset => (asset.id, asset.latitude, asset.longitude, asset.originalCreatedAt))
 
-    val pinned = base
+    lazy val pinned = base
       .filter(asset => asset.latitude.isEmpty)
       .join(LocationAssetRow)((asset, link) => asset.id `=` link.assetId)
       .join(LocationRow)((row, location) => row._2.locationId `=` location.id)
       .filterIf(bbox.isDefined)((_, _, location) => inBox(engine, bbox.get, location.latitude, location.longitude))
       .map((asset, _, location) => (asset.id, location.latitude, location.longitude, asset.originalCreatedAt))
 
-    sql"${Db.render(own, engine.dialect).withCompleteQuery(false)} UNION ALL ${Db.render(pinned, engine.dialect).withCompleteQuery(false)}"
+    val ownPoints = Db.render(own, engine.dialect).withCompleteQuery(false)
+    if query.plotsLocations then sql"$ownPoints UNION ALL ${Db.render(pinned, engine.dialect).withCompleteQuery(false)}"
+    else ownPoints
 
   private def pointsCte(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: Option[BoundingBox]): SqlStr =
     sql"points (asset_id, latitude, longitude, taken) AS (${plottedPoints(engine, query, repositoryId, bbox)})"
@@ -1679,14 +1682,17 @@ object SearchQueries:
       .filter(own => inBox(engine, bbox, own.latitude, own.longitude))
       .map(_.id)
 
-    val pinned = membersOfLocationsIn(engine, bbox, repositoryId)
+    lazy val pinned = membersOfLocationsIn(engine, bbox, repositoryId)
       .join(AssetRow)((memberId, member) => memberId `=` member.id)
       .filter((_, member) => member.latitude.isEmpty)
       .map((memberId, _) => memberId)
 
     Expr[Boolean] {
       implicit ctx =>
-        sql"(${asset.id} IN (${Db.render(located, engine.dialect).withCompleteQuery(false)} UNION ALL ${Db.render(pinned, engine.dialect).withCompleteQuery(false)}))"
+        val own = Db.render(located, engine.dialect).withCompleteQuery(false)
+        val inBox =
+          if query.plotsLocations then sql"$own UNION ALL ${Db.render(pinned, engine.dialect).withCompleteQuery(false)}" else own
+        sql"(${asset.id} IN ($inBox))"
     }
 
   /**

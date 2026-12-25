@@ -90,6 +90,9 @@ case class SearchQuery(
     textProbeLimit: Int = Const.Search.TEXT_PROBE_LIMIT,
     // How many matching assets a Describe search ranks one by one on PostgreSQL; past it, it ranks through the vector index
     describeExactLimit: Int = Const.Search.DESCRIBE_EXACT_LIMIT,
+    // Whether an asset with no position of its own is on the map at the pins of its Locations, as while the Library has Locations
+    // turned on (`SearchService.withResolvedScope`)
+    plotsLocations: Boolean = true,
     // Set by `SearchService` for a sorted or grouped Describe search
     described: Option[Described] = None)
   extends Query(params):
@@ -203,6 +206,7 @@ object SearchQuery:
    *   - `rpp` and `cursor`: a continuation may change its page size, and the cursor is the position itself.
    *   - `exceptIds`: no paged search carries Exclusions, as an excluded asset stays in the results' grid.
    *   - `resolvedText`: what `text` resolved to, while the fingerprint takes the text as typed.
+   *   - `plotsLocations`: the Library's, not asked for.
    *   - `described`: `SearchCursor.describeFingerprint` takes the description and the part instead.
    *   - `totalCap`, `countsTotal`, `textProbeLimit` and `describeExactLimit`: none changes the matches or their order.
    */
@@ -211,6 +215,7 @@ object SearchQuery:
     "cursor",
     "exceptIds",
     "resolvedText",
+    "plotsLocations",
     "described",
     "totalCap",
     "countsTotal",

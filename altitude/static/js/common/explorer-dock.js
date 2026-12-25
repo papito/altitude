@@ -42,9 +42,9 @@ const dock = createDock({
         ),
 })
 
-/** The trash bin shows no explorer */
+/** The trash bin shows no explorer, and a view with no tab for it has none */
 export function initExplorerDock(view) {
-    if (view === Const.views.trashbin) {
+    if (view === Const.views.trashbin || !document.getElementById("explorer")) {
         return
     }
 

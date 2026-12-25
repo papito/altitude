@@ -99,6 +99,11 @@ CREATE TRIGGER setting_updated_at AFTER UPDATE ON setting BEGIN
 END;
 
 INSERT INTO setting (name, value, default_value) VALUES
+  ('feature.triage.enabled', 'true', 'true'),
+  ('feature.folders.enabled', 'true', 'true'),
+  ('feature.albums.enabled', 'true', 'true'),
+  ('feature.locations.enabled', 'true', 'true'),
+  ('feature.people.enabled', 'true', 'true'),
   ('face.yunet.confidence_threshold', '0.85', '0.85'),
   ('face.yunet.nms_threshold', '0.3', '0.3'),
   ('face.detection.bounding_box_size', '1280', '1280'),
@@ -315,6 +320,9 @@ CREATE TABLE asset (
   -- aside (recoverable_membership). Where its file was (recoverable_asset) is written and deleted with this flag
   is_recoverable TINYINT NOT NULL DEFAULT 0,
   is_pipeline_processed TINYINT NOT NULL DEFAULT 0,
+  -- Whether faces were looked for in the asset's file as it is now, whatever was found. False for one that was imported, or whose
+  -- file was rewritten, while the Library had People off (FaceScanService)
+  is_face_scanned TINYINT NOT NULL DEFAULT 0,
   -- Camera wall-clock time, with no zone. NULL means unknown and forms the native-position "No date" group.
   original_created_at DATETIME,
   -- CaptureDateSource.dbValue: which metadata rung won; NULL when no capture time was resolved.
@@ -450,6 +458,8 @@ CREATE INDEX asset_sequence ON asset (repository_id, sequence_id) WHERE sequence
 -- of the Stacks on a page, the members an operation locks with their primary, the hidden assets under a whole search, those an
 -- album's or a Location's count leaves out, and the key's check as a primary is purged
 CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled, id) WHERE stack_primary_id IS NOT NULL;
+-- The assets in which nobody has looked for faces, oldest first (FaceScanService)
+CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 -- An account's assets in every Library, for the account key's check on delete
 CREATE INDEX asset_owner ON asset (owner_user_id);
 -- The assets an account imported, in every Library, by importer record ID: rewriting the records when the account changes

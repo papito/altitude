@@ -446,6 +446,8 @@ object Const:
       val STACK_TOO_FEW = "Select at least two assets to stack."
       val STACK_TOO_MANY = "A stack holds up to %s assets."
       val STACK_OF_FOLDERS = "Assets in different folders can’t be stacked. Move them to one folder first."
+      // With Folders off, where nobody can move them
+      val STACK_OF_HIDDEN_FOLDERS = "Assets in different folders can’t be stacked, and this Library has Folders turned off."
       val STACK_WITH_TRIAGE = "Assets in Triage can’t be stacked with assets outside it."
       // Another change took the asset out of its Stack since it was shown
       val NOT_IN_STACK = "This asset is no longer in a stack."
@@ -542,6 +544,8 @@ object Const:
       val NO_LIBRARY = "No Libraries available to your account."
       // One text for a Library that does not exist and one the account cannot see
       val LIBRARY_NOT_FOUND = "Library not found"
+      // With the label of the Feature, "Albums"
+      val FEATURE_OFF = "This Library has %s turned off."
       // What a 404 says where its raiser wrote nothing for people (`NotFoundException.userMessage`)
       val NOT_FOUND = "Not found."
       // Why a route refused an account with 403. FORBIDDEN_PERMISSION names the Permissions any one of which would do.

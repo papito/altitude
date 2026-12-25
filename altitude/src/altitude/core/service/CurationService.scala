@@ -15,6 +15,7 @@ import altitude.core.models.Asset
 import altitude.core.models.CurationFrame
 import altitude.core.models.CurationOutcome
 import altitude.core.models.CurationSet
+import altitude.core.models.Feature
 import altitude.core.models.QueuedSequence
 import altitude.core.models.RecycleResult
 import altitude.core.models.Restoration
@@ -305,8 +306,13 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   private def assess(assets: List[Asset]): Option[CurationSet] =
     Option.when(assets.size >= C.Curation.MIN_FRAMES) {
       val assetIds = assets.map(_.persistedId).toSet
-      val faces = app.service.person.getFacesOfAssets(assetIds).groupBy(_.assetId)
-      val heldElsewhere = app.service.album.getAssetsInAnyAlbum(assetIds) ++ app.service.location.getAssetsInAnyLocation(assetIds)
+      val library = app.settings.library
+      val faces =
+        if library.has(Feature.People) then app.service.person.getFacesOfAssets(assetIds).groupBy(_.assetId) else Map.empty
+      val inAlbums = if library.has(Feature.Albums) then app.service.album.getAssetsInAnyAlbum(assetIds) else Set.empty
+      val inLocations =
+        if library.has(Feature.Locations) then app.service.location.getAssetsInAnyLocation(assetIds) else Set.empty
+      val heldElsewhere = inAlbums ++ inLocations
       val histograms = dao.getHistograms(assetIds)
       val frames = assets.map {
         asset =>
@@ -316,7 +322,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
             heldElsewhere.contains(asset.persistedId),
             histograms.get(asset.persistedId))
       }
-      val set = CurationRule.assess(frames, app.settings.library)
+      val set = CurationRule.assess(frames, library)
       logger.debug(s"Read a Curation set of ${frames.size} frames: ${set.bundles.map(_.kind)}, ${set.contenders.size} Contenders")
       set
     }

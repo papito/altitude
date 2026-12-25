@@ -13,11 +13,13 @@ import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Person
 import altitude.core.models.Stack
 import altitude.core.routes.BaseController
 import altitude.core.routes.api.EditController
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.decorators.visibleOnly
@@ -118,6 +120,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person")
   def changeFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       val personId = json.obj.get(Api.Field.PERSON_ID).flatMap(_.strOpt).filter(_.nonEmpty)
       val name = json.obj.get(Api.Field.Person.NAME).flatMap(_.strOpt).filter(_.nonEmpty)
@@ -151,6 +154,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/name")
   def nameFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       ApiRequestValidator(
         required = List(Api.Field.PERSON_ID, Api.Field.Person.NAME),
@@ -183,6 +187,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/merge")
   def mergeFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = unscrubbedJson.get
       val ids = List(Api.Field.PERSON_ID, Api.Field.Person.DEST_PERSON_ID)
       ApiRequestValidator(required = ids, uuid = ids).validate(json)
@@ -206,6 +211,7 @@ class AssetActionController extends BaseController:
   @cask.delete(f"/$prefix/r/:repoId/face/:faceId")
   def removeFace(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val removal = App.altitude.service.person.removeFace(faceId)
       logger.info(
         s"Removed face [$faceId] of person [${removal.person.persistedId}] from asset [${removal.face.assetId.get}]" +
