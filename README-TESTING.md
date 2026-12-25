@@ -61,13 +61,13 @@ For integration tests, **this runs the test twice, once for each database**. To 
 
 A name filter (`-z`) does not reach the tests inside a bundle, so `Focused` is the way to pick one test.
 
-### Slow tests
+### Tests that CI skips
 
 A test that seeds a library's worth of rows, runs a model many times over, or binds tens of thousands of IDs is tagged
-`Slow` (`org.scalatest.tagobjects.Slow`):
+`SkipCi` (`TestFocus`):
 
 ```scala
-test("A selection larger than a statement's parameter limit is added to an album", Slow) {
+test("A selection larger than a statement's parameter limit is added to an album", SkipCi) {
 }
 ```
 

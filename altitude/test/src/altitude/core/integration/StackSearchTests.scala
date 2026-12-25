@@ -7,7 +7,6 @@ import java.time.OffsetDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.OptionValues.*
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.annotation.tailrec
 
@@ -237,7 +236,7 @@ import altitude.core.util.TriageSubset
     testApp.service.triage.triageTodos(ids(hidden)).keySet shouldBe ids(hidden)
   }
 
-  test("A page, a count and the folder counts leave hidden assets out by the index they read alone", Slow) {
+  test("A page, a count and the folder counts leave hidden assets out by the index they read alone", SkipCi) {
 
     /**
      * Setup:

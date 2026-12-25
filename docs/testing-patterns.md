@@ -26,10 +26,9 @@ reach for.
 - **Wait with `Eventually`, never with `Thread.sleep`, and give every wait an end** (`joined`, `holdUntil`). The test
   database has no `lock_timeout`, so a thread stuck on a lock would hang the bundle. Only a check that a thing does not
   happen sleeps, since nothing signals that: long enough for it to have happened, with a comment that says why.
-- **Tag `Slow` a test that seeds a library's worth of rows, runs a model many times over, binds tens of thousands of
-  IDs or waits out a long time limit.** The tag is `org.scalatest.tagobjects.Slow`; `org.scalatest.tags.Slow` is an
-  annotation for a whole suite.
-- **Run a `Slow` test yourself after a change that it covers.** The make targets run them, but the Native jars workflow
+- **Tag `SkipCi` a test that seeds a library's worth of rows, runs a model many times over, binds tens of thousands of
+  IDs or waits out a long time limit.**
+- **Run a `SkipCi` test yourself after a change that it covers.** The make targets run them, but the Native jars workflow
   skips them.
 - **Use `insertAsset` for a fixture**, and `persistAsset` only where the test reads a file, a Preview or a measurement
   that it does not set itself (**Creating assets**).
@@ -118,7 +117,7 @@ testApp.txManager.withTransaction {
 
 | To show | Use |
 |---|---|
-| Which index a statement reads | `planOf(statement)` or `lookupPlanOf(sql, values)` of `SearchPlans`, run in `atScale(seed)(read)`: over a test's handful of rows every index costs the same, so the planner's choice means nothing. Such a test is tagged `Slow` |
+| Which index a statement reads | `planOf(statement)` or `lookupPlanOf(sql, values)` of `SearchPlans`, run in `atScale(seed)(read)`: over a test's handful of rows every index costs the same, so the planner's choice means nothing. Such a test is tagged `SkipCi` |
 | That an operation's statements do not grow with its assets, or that it reads no table | `StatementCall.during(f)`, inside the transaction that `f` runs in. `RequestContext.readQueryCount` counts the reads alone |
 
 ### Code that differs between the databases

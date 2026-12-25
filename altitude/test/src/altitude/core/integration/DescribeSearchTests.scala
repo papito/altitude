@@ -9,7 +9,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.util.Random
 
@@ -1455,7 +1454,7 @@ object DescribeSearchTests {
     }
   }
 
-  test("PostgreSQL Describe search fills its result limit for a small Library in a large instance", Slow) {
+  test("PostgreSQL Describe search fills its result limit for a small Library in a large instance", SkipCi) {
 
     /**
      * Setup:

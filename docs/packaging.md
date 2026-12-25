@@ -140,7 +140,7 @@ calls `jars.yml` with the tagged version and drafts a GitHub release for manual 
 - Run the Docker build and smoke test locally, along with the PostgreSQL, Controller and Object store suites. No
   workflow runs them, and none starts on a push to `trunk` or to a branch without a pull request.
 - `jars.yml` repeats the commands of `make test-unit`, `test-sqlite`, `test-js` and `smoke-jar`, since Windows has no
-  `make`. Keep the workflow steps in sync with the Make targets. The workflow alone skips the tests tagged `Slow`.
+  `make`. Keep the workflow steps in sync with the Make targets. The workflow alone skips the tests tagged `SkipCi`.
 - The workflow builds its model cache key from the pins in `ModelFiles.scala`. Changes to the file layout can break
   pin extraction.
 

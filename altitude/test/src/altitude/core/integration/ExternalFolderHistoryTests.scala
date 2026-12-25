@@ -11,7 +11,6 @@ import java.nio.file.StandardCopyOption
 import java.sql.SQLException
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -662,7 +661,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("An entry that exceeds the SQL parameter limit stores all its files in batches", Slow) {
+  test("An entry that exceeds the SQL parameter limit stores all its files in batches", SkipCi) {
 
     /**
      * Setup:

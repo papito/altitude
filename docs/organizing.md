@@ -100,7 +100,7 @@ test an asset with the subset's one `subsetFilter`, in the scope of the Triage v
   left out of one of these matches is a warning of the compiler, not an error, and fails as it is rendered or searched
 - its API value in `Const.search.subsets` (`static/js/constants.js`)
 - the columns of `asset` its filter reads, in the index `asset_triage_date_taken` on both engines. The summary counts
-  all of Triage from that index alone, which a `Slow` plan test in `SearchServiceTests` checks
+  all of Triage from that index alone, which a `SkipCi` plan test in `SearchServiceTests` checks
 - its name in the glossary.
 
 `SearchResultsController` decides what stands above Triage's results or in their place: whether they are narrowed, and

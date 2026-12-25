@@ -10,7 +10,6 @@ import org.opencv.core.Mat
 import org.opencv.core.Point
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.jdk.CollectionConverters.*
 
@@ -210,7 +209,7 @@ import altitude.core.util.ImageUtil.matFromBytes
     testApp.service.faceDetection.extractFaces(bytes) shouldBe empty
   }
 
-  test("Embeddings computed concurrently match the ones computed one at a time", Slow) {
+  test("Embeddings computed concurrently match the ones computed one at a time", SkipCi) {
 
     /**
      * Setup:

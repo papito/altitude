@@ -13,7 +13,6 @@ import org.scalatest.concurrent.Signaler
 import org.scalatest.concurrent.TimeLimits.failAfter
 import org.scalatest.matchers.must.Matchers.contain
 import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe, shouldEqual, shouldNot }
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
@@ -1471,7 +1470,7 @@ import altitude.core.util.SearchQuery
     counts(rootFolderId) shouldEqual 0
   }
 
-  test("Folder counts use only the capture-day index", Slow) {
+  test("Folder counts use only the capture-day index", SkipCi) {
 
     /**
      * Setup:

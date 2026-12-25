@@ -14,7 +14,6 @@ import org.apache.commons.io.FileUtils
 import org.apache.pekko.actor.Cancellable
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
@@ -2949,7 +2948,7 @@ import altitude.core.util.Sha256
     memory(watchFolder).keySet shouldBe Set("present.png", "newer.png")
   }
 
-  test("Watch folder lookups support more destination IDs than the statement parameter limit", Slow) {
+  test("Watch folder lookups support more destination IDs than the statement parameter limit", SkipCi) {
 
     /**
      * Setup:

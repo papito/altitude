@@ -33,7 +33,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
@@ -942,7 +941,7 @@ import altitude.core.util.Query
     testContext.faceFiles should contain theSameElementsAs filesOfOriginal
   }
 
-  test("Concurrently importing more photos of one Person than there are import threads still creates only one Person", Slow) {
+  test("Concurrently importing more photos of one Person than there are import threads still creates only one Person", SkipCi) {
 
     /**
      * Setup:

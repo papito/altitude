@@ -16,4 +16,7 @@ trait TestFocus {
    * or `make test-focused` if it is tagged [[Focused]] too.
    */
   object Flaky extends Tag("flaky")
+
+  /** Tags a test that takes too long for the jars workflow, which skips it. The make targets run it. */
+  object SkipCi extends Tag("skipci")
 }

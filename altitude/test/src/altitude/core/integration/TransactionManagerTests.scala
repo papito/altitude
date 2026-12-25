@@ -20,7 +20,6 @@ import org.postgresql.PGConnection
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.{ a, be, empty, have, include, not, should, shouldBe }
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
 import org.sqlite.ProgressHandler
@@ -284,7 +283,7 @@ import altitude.core.transactions.TransactionManager
     (result, waited)
   }
 
-  test("A SQLite writer can wait longer than HikariCP's 30-second timeout for the write connection", Slow) {
+  test("A SQLite writer can wait longer than HikariCP's 30-second timeout for the write connection", SkipCi) {
 
     /**
      * Setup:

@@ -9,7 +9,6 @@ import org.scalatest.matchers.must.Matchers.be
 import org.scalatest.matchers.must.Matchers.empty
 import org.scalatest.matchers.must.Matchers.not
 import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe }
-import org.scalatest.tagobjects.Slow
 import scalasql.core.SqlStr.SqlStringSyntax
 
 import scala.util.Random
@@ -1530,7 +1529,7 @@ import altitude.core.util.Util
     listedCounts(showTriaged = true) shouldBe Map(dest.persistedId -> 1)
   }
 
-  test("The triaged assets per person are counted from a partial index over the triaged assets", Slow) {
+  test("The triaged assets per person are counted from a partial index over the triaged assets", SkipCi) {
 
     /**
      * Setup:

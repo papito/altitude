@@ -10,7 +10,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -721,7 +720,7 @@ import altitude.core.util.Util
     withClue(throughEntry)(throughEntry should include(downToEntry))
   }
 
-  test("History paginates an entry with 100,000 files using the same number of statements per page", Slow) {
+  test("History paginates an entry with 100,000 files using the same number of statements per page", SkipCi) {
 
     /**
      * Setup:

@@ -5,7 +5,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.shouldBe
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Minutes
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
@@ -413,7 +412,7 @@ import altitude.core.util.Util
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
-  test("A selection larger than a statement's parameter limit is recycled, restored and moved back", Slow) {
+  test("A selection larger than a statement's parameter limit is recycled, restored and moved back", SkipCi) {
 
     /**
      * Setup:
@@ -467,7 +466,7 @@ import altitude.core.util.Util
     }
   }
 
-  test("A folder can be deleted even if its asset count exceeds the statement parameter limit", Slow) {
+  test("A folder can be deleted even if its asset count exceeds the statement parameter limit", SkipCi) {
 
     /**
      * Setup:
@@ -503,7 +502,7 @@ import altitude.core.util.Util
 
   // On PostgreSQL the purge of 66,000 assets takes longer than the 10 minutes it is given when the machine is busy.
   // https://trello.com/c/pmb6RnVd
-  ignore("The Trash can be emptied even if its asset count exceeds the statement parameter limit", Slow) {
+  ignore("The Trash can be emptied even if its asset count exceeds the statement parameter limit", SkipCi) {
 
     /**
      * Setup:

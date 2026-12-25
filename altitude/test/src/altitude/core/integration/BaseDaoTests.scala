@@ -7,7 +7,6 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 
@@ -75,7 +74,7 @@ import altitude.core.util.Util
     none.scanned shouldBe 5
   }
 
-  test("A read with more IDs than the statement's parameter limit returns the matching assets", Slow) {
+  test("A read with more IDs than the statement's parameter limit returns the matching assets", SkipCi) {
 
     /**
      * Setup:
@@ -97,7 +96,7 @@ import altitude.core.util.Util
     testApp.service.asset.queryAll(byQuery).records.map(_.persistedId) shouldBe List(asset.persistedId)
   }
 
-  test("A write with more IDs than the statement's parameter limit updates the matching rows", Slow) {
+  test("A write with more IDs than the statement's parameter limit updates the matching rows", SkipCi) {
 
     /**
      * Setup:

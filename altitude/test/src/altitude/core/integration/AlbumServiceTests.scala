@@ -5,7 +5,6 @@ import java.sql.SQLException
 import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ shouldBe, shouldEqual }
-import org.scalatest.tagobjects.Slow
 
 import scala.util.Random
 
@@ -600,7 +599,7 @@ import altitude.core.util.SearchQuery
     inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
-  test("A selection larger than a statement's parameter limit is added to and removed from an album", Slow) {
+  test("A selection larger than a statement's parameter limit is added to and removed from an album", SkipCi) {
 
     /**
      * Setup:

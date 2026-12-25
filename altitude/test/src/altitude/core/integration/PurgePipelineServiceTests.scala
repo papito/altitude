@@ -9,7 +9,6 @@ import org.apache.pekko.stream.scaladsl.Source
 import org.scalatest.DoNotDiscover
 import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 import org.scalatest.time.Millis
 import org.scalatest.time.Seconds
 import org.scalatest.time.Span
@@ -585,7 +584,7 @@ import altitude.core.util.Query
     reports().last.total shouldBe Some(1)
   }
 
-  test("A Trash larger than the purge queue buffers is emptied completely", Slow) {
+  test("A Trash larger than the purge queue buffers is emptied completely", SkipCi) {
 
     /**
      * Setup:

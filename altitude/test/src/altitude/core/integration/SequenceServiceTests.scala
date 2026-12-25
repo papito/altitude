@@ -8,7 +8,6 @@ import java.time.ZoneOffset
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import altitude.core.Altitude
 import altitude.core.ConstraintException
@@ -279,7 +278,7 @@ import altitude.core.util.SequenceRule
     testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS) shouldBe triaged + 1
   }
 
-  test("The candidates are read through the triage capture-day index", Slow) {
+  test("The candidates are read through the triage capture-day index", SkipCi) {
 
     /**
      * Setup:
@@ -315,7 +314,7 @@ import altitude.core.util.SequenceRule
     withClue(plan)(plan should include("asset_triage_date_taken"))
   }
 
-  test("Undated candidates are read backward through the undated Triage index", Slow) {
+  test("Undated candidates are read backward through the undated Triage index", SkipCi) {
 
     /**
      * Setup:

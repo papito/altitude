@@ -156,11 +156,11 @@ jobs:
       - name: Build the jar
         run: ${{ matrix.mill }} altitude.platformJar
 
-      # make test-unit and make test-sqlite, at once, without the tests tagged Slow, which run on a developer's machine alone
+      # make test-unit and make test-sqlite, at once, without the tests tagged SkipCi, which run on a developer's machine alone
       - name: Unit and SQLite suites
         env:
           ALTITUDE_ENV: test
-        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' -- -l org.scalatest.tags.Slow -l flaky
+        run: ${{ matrix.mill }} -j2 altitude.test.testOnly '*UnitSuiteBundle' '*SqliteSuiteBundle' -- -l skipci -l flaky
 
       # make test-js
       - name: JS tests

@@ -15,7 +15,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.be
 import org.scalatest.matchers.must.Matchers.empty
 import org.scalatest.matchers.should.Matchers.{ include, should, shouldBe, shouldNot }
-import org.scalatest.tagobjects.Slow
 import org.slf4j.LoggerFactory
 import scalasql.core.SqlStr
 import scalasql.core.SqlStr.SqlStringSyntax
@@ -899,7 +898,7 @@ import altitude.core.util.*
     matching(leavingOut(matchingNothing + inLisbon)) shouldBe Set(inTrips, alsoInTrips)
   }
 
-  test("A search leaves out a set of assets of any size", Slow) {
+  test("A search leaves out a set of assets of any size", SkipCi) {
 
     /**
      * Setup:
@@ -1425,7 +1424,7 @@ import altitude.core.util.*
     documentBody(asset) shouldBe Some("lake jpg")
   }
 
-  test("Folder browsing reads the folder index", Slow) {
+  test("Folder browsing reads the folder index", SkipCi) {
 
     /**
      * Setup:
@@ -1446,7 +1445,7 @@ import altitude.core.util.*
     withClue(plan)(plan should include("asset_folder"))
   }
 
-  test("A Date Imported page reads the import-time index alone", Slow) {
+  test("A Date Imported page reads the import-time index alone", SkipCi) {
 
     /**
      * Setup:
@@ -1481,7 +1480,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A Date Taken page reads the capture-day index in order", Slow) {
+  test("A Date Taken page reads the capture-day index in order", SkipCi) {
 
     /**
      * Setup:
@@ -1507,7 +1506,7 @@ import altitude.core.util.*
     }
   }
 
-  test("Date Taken counts use the capture-day index and Date Imported counts use the import-time index", Slow) {
+  test("Date Taken counts use the capture-day index and Date Imported counts use the import-time index", SkipCi) {
 
     /**
      * Setup:
@@ -1551,7 +1550,7 @@ import altitude.core.util.*
     }
   }
 
-  test("A page within a Date Taken range, sorted by Date Imported, reads the import-time index alone", Slow) {
+  test("A page within a Date Taken range, sorted by Date Imported, reads the import-time index alone", SkipCi) {
 
     /**
      * Setup:
@@ -1588,7 +1587,7 @@ import altitude.core.util.*
     plans.foreach(plan => withClue(plan)(orderedRead.r.findFirstIn(plan).isDefined shouldBe true))
   }
 
-  test("A page within a Date Imported range, sorted by Date Taken, reads the capture-day index alone", Slow) {
+  test("A page within a Date Imported range, sorted by Date Taken, reads the capture-day index alone", SkipCi) {
 
     /**
      * Setup:
@@ -1626,7 +1625,7 @@ import altitude.core.util.*
     plans.foreach(plan => withClue(plan)(orderedRead.r.findFirstIn(plan).isDefined shouldBe true))
   }
 
-  test("A search matching all selected people uses the index on person and asset", Slow) {
+  test("A search matching all selected people uses the index on person and asset", SkipCi) {
 
     /**
      * Setup:
@@ -1679,7 +1678,7 @@ import altitude.core.util.*
     }
   }
 
-  test("The triage view reads the indexes of the triaged assets alone", Slow) {
+  test("The triage view reads the indexes of the triaged assets alone", SkipCi) {
 
     /**
      * Setup:
@@ -1715,7 +1714,7 @@ import altitude.core.util.*
     withClue(groupedPlan)(groupedPlan should include("asset_triage_date_taken"))
   }
 
-  test("The Triage summary uses only the index of triaged assets by capture day", Slow) {
+  test("The Triage summary uses only the index of triaged assets by capture day", SkipCi) {
 
     /**
      * Setup:
@@ -1742,7 +1741,7 @@ import altitude.core.util.*
     withClue(plan)(plan should include(indexAlone))
   }
 
-  test("TODO rows look up requested assets by ID and their Faces by asset", Slow) {
+  test("TODO rows look up requested assets by ID and their Faces by asset", SkipCi) {
 
     /**
      * Setup:
@@ -1774,7 +1773,7 @@ import altitude.core.util.*
     facesReadByAsset(plan)
   }
 
-  test("The Triage summary and Unknown people subset limit face lookups to each asset's own Faces", Slow) {
+  test("The Triage summary and Unknown people subset limit face lookups to each asset's own Faces", SkipCi) {
 
     /**
      * Setup:
@@ -1802,7 +1801,7 @@ import altitude.core.util.*
     facesReadByAsset(subsetPlan)
   }
 
-  test("For a large Triage, the summary and Unknown people subset read only people in the current Library", Slow) {
+  test("For a large Triage, the summary and Unknown people subset read only people in the current Library", SkipCi) {
 
     /**
      * Setup:
@@ -1882,7 +1881,7 @@ import altitude.core.util.*
     withClue(plan)("person_0[13]".r.findFirstIn(plan).isDefined shouldBe true)
   }
 
-  test("The live-asset index locates live copies of the same content", Slow) {
+  test("The live-asset index locates live copies of the same content", SkipCi) {
 
     /**
      * Setup:
@@ -1954,7 +1953,7 @@ import altitude.core.util.*
     found("-zzz") shouldBe Set(beach)
   }
 
-  test("A selective search reads the assets by their primary key", Slow) {
+  test("A selective search reads the assets by their primary key", SkipCi) {
 
     /**
      * Setup:
@@ -1979,7 +1978,7 @@ import altitude.core.util.*
       (plan should include).regex(if (isPostgres) "asset_pkey|asset_id_repository_id_key" else "sqlite_autoindex_asset_[12]"))
   }
 
-  test("Search text reads name sources only through their indexes", Slow) {
+  test("Search text reads name sources only through their indexes", SkipCi) {
 
     /**
      * Setup:

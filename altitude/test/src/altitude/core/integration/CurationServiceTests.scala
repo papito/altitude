@@ -9,7 +9,6 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
-import org.scalatest.tagobjects.Slow
 
 import altitude.core.Altitude
 import altitude.core.Const
@@ -678,7 +677,7 @@ import altitude.core.service.FaceDetectionService
     }
   }
 
-  test("The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index", Slow) {
+  test("The Curation queue, Sequence window, their counts and the Resolve locking read use the Sequence index", SkipCi) {
 
     /**
      * Setup:

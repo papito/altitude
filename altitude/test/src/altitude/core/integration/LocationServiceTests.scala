@@ -5,7 +5,6 @@ import altitude.test.TestContext
 import java.util.Locale
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ shouldBe, shouldEqual }
-import org.scalatest.tagobjects.Slow
 
 import scala.util.Random
 
@@ -1018,7 +1017,7 @@ import altitude.core.util.SearchQuery
     testApp.service.location.getAssetIds(paris.persistedId) shouldEqual Set(asset.persistedId)
   }
 
-  test("A selection larger than a statement's parameter limit is added to and removed from a Location", Slow) {
+  test("A selection larger than a statement's parameter limit is added to and removed from a Location", SkipCi) {
 
     /**
      * Setup:
