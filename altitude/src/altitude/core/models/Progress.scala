@@ -14,6 +14,7 @@ enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case Purge extends TaskClass("purge", Some(Permission.Purge))
   case Preview extends TaskClass("preview", None)
   case Backup extends TaskClass("backup", None)
+  case People extends TaskClass("people", None)
   case Migration extends TaskClass("migration", None)
 
 object TaskClass:
@@ -31,6 +32,7 @@ enum TaskPhase(val apiValue: String):
   case Purging extends TaskPhase("purging")
   case RestoringPreviews extends TaskPhase("restoring_previews")
   case BackingUp extends TaskPhase("backing_up")
+  case FindingFaces extends TaskPhase("finding_faces")
   case Migrating extends TaskPhase("migrating")
 
 enum TaskState:

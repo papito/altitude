@@ -1,7 +1,10 @@
+@import altitude.core.App
+@import altitude.core.models.Feature
 @import altitude.core.Api
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.models.WatchFolderCard
+@import altitude.core.service.ImportService
 @import altitude.core.util.Util
 
 @(cards: List[WatchFolderCard], isAdmin: Boolean)
@@ -26,8 +29,8 @@
 @scanButton(card: WatchFolderCard) = @{ Html("class=\"action-button small\"" + (if (card.watchFolder.isPaused) " disabled" else "")) }
 
 @destination(card: WatchFolderCard) = {@card.destination match {
-    case Some(path) => {<i class="fas fa-folder" aria-hidden="true"></i> @path}
-    case None => {Triage}
+    case Some(path) if App.altitude.settings.library.has(Feature.Folders) => {<i class="fas fa-folder" aria-hidden="true"></i> @path}
+    case destination => {@ImportService.placeOf(destination, App.altitude.settings.library)}
 }}
 
 @lastScan(card: WatchFolderCard) = {@card.lastScanAt match {

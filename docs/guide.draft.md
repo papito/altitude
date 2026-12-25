@@ -21,6 +21,10 @@ Good to know:
 
 - You can add more Libraries later: open the Library menu (the Library's name at the top, beside Browse) and choose
   **New library…**.
+- Triage, Folders, Albums, Locations and People are Features that a Library can do without. All are on in your first
+  Library. You choose them for each new one, and an Admin can change them later in **Settings**.
+- A Feature that you turn off is nowhere in the Library, and comes back with everything in it when you turn it on again.
+  Triage is the exception: turning it off moves everything in it into your Library for good.
 - You work in one Library at a time and switch between them from the same menu.
 - Set up backups before you rely on Altitude: open **Settings**, choose **Backup**, and enter a directory on another disk.
   The [Docker](../README-DOCKER.md#back-up) and [native jar](../README-NATIVE.md#back-up) guides show how, and how to
@@ -38,7 +42,8 @@ Everything starts on the **Import** page, in the bar at the top.
 Good to know:
 
 - New photos land in Triage unless you say otherwise. To skip it, switch **To Triage** to **Skip Triage** (files) or
-  **Keep folder structure** (folders) and choose the folder they go into.
+  **Keep folder structure** (folders) and choose the folder they go into. With Triage off they go straight into the
+  Library. With Folders off there is nothing to choose.
 - A file you already have is not added twice. The history marks it as already in the Library.
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
 
@@ -172,6 +177,8 @@ keep the good ones and move the rest to Trash.
 Good to know:
 
 - Want them all? Press **A** for **Keep all**. Changed your mind? Press **Z** to undo.
+- Want them all, but only one in your way? Focus the best shot and press **S** for **Stack**. Your Library then shows that
+  shot alone, with the number of shots behind it. Open it and press **S** to step through the others.
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
 - You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.

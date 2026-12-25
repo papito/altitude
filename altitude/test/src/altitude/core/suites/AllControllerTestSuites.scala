@@ -15,6 +15,7 @@ import altitude.core.controller.EditControllerTests
 import altitude.core.controller.ErrorAnswerControllerTests
 import altitude.core.controller.ExportControllerTests
 import altitude.core.controller.ExternalFolderControllerTests
+import altitude.core.controller.FeatureControllerTests
 import altitude.core.controller.FolderActionControllerTests
 import altitude.core.controller.FolderControllerTests
 import altitude.core.controller.HealthControllerTests
@@ -37,6 +38,7 @@ import altitude.core.controller.SearchResultsControllerTests
 import altitude.core.controller.SettingsControllerTests
 import altitude.core.controller.SetupFormControllerTests
 import altitude.core.controller.ShortcutControllerTests
+import altitude.core.controller.StackControllerTests
 import altitude.core.controller.StaticControllerTests
 import altitude.core.controller.TriageControllerTests
 import altitude.core.controller.UsersControllerTests
@@ -45,11 +47,13 @@ import altitude.core.controller.WatchFolderControllerTests
 abstract class AllControllerTestSuites
   extends Suites(
     new HealthControllerTests(),
+    new FeatureControllerTests(),
     new ErrorAnswerControllerTests(),
     new IndexControllerTests(),
     new LibraryActionControllerTests(),
     new AssetControllerTests(),
     new AssetActionControllerTests(),
+    new StackControllerTests(),
     new EditControllerTests(),
     new LoginControllerTests(),
     new LogContextControllerTests(),

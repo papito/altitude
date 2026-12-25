@@ -78,21 +78,24 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
   override def getAll: List[Location] =
     // Path order: Locations sort under their category's name, after the category itself; name order alone would put "Alba"
     // before "Italy"
+    val stacks = hiddenMembers("s", membershipTable, FieldConst.Location.LOCATION_ID, FieldConst.Location.ASSET_ID)
     val sql = s"""
       SELECT l.*, p.${FieldConst.Location.NAME} AS ${FieldConst.Location.CATEGORY_NAME}, (
         SELECT COUNT(*)
           FROM $membershipTable la
          WHERE la.${FieldConst.Location.LOCATION_ID} = l.${FieldConst.ID}
-      ) AS ${FieldConst.Location.NUM_OF_ASSETS}
+      ) - COALESCE(s.hidden, 0) AS ${FieldConst.Location.NUM_OF_ASSETS}
         FROM $tableName l
              LEFT JOIN $tableName p ON p.${FieldConst.ID} = l.${FieldConst.Location.CATEGORY_ID}
+             LEFT JOIN $stacks ON s.${FieldConst.Location.LOCATION_ID} = l.${FieldConst.ID}
        WHERE l.${FieldConst.REPO_ID} = ?
        ORDER BY COALESCE(p.${FieldConst.Location.NAME_SORT}, l.${FieldConst.Location.NAME_SORT}),
                 CASE WHEN l.${FieldConst.Location.CATEGORY_ID} IS NULL THEN 0 ELSE 1 END,
                 l.${FieldConst.Location.NAME_SORT}, l.${FieldConst.ID}
     """
 
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(makeModel)
+    val repositoryId = RequestContext.getRepository.persistedId
+    manyBySqlQuery(sql, List(repositoryId, repositoryId)).map(makeModel)
 
   override def addAssets(locationId: String, assetIds: Set[String]): Int =
     // Selected from `asset` to drop unknown, foreign and recycled IDs. A member is skipped by the unique index rather than by a

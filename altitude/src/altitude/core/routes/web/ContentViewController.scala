@@ -15,7 +15,9 @@ import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.Validators
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.routes.RangeStreaming
+import altitude.core.routes.decorators.featuresOff
 import altitude.core.routes.decorators.requireLoginOrSignature
 import altitude.core.routes.decorators.visibleOnly
 import altitude.core.service.AssetEditService
@@ -94,6 +96,9 @@ class ContentViewController extends cask.Routes:
         val original = App.altitude.service.asset.openOriginal(asset)
         if asset.isExternal then externalOriginal(asset, original)
         else withContentHeaders(RangeStreaming.respond(original, asset.assetType.mime, asset.fileName, header("Range")))
+
+      case C.DataStore.FACE if featuresOff(List(Feature.People)).isDefined =>
+        plainText(C.Msg.Err.FEATURE_OFF.format(Feature.People.label), 409)
 
       case C.DataStore.FACE =>
         // Its image may outlast it, where it could not be deleted

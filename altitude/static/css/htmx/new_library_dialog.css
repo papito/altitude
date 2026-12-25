@@ -3,7 +3,7 @@
     row-gap: var(--control-vertical-space);
 }
 
-#newLibrary :is(input, select) {
+#newLibrary :is(input:not([type="checkbox"]), select) {
     width: 100%;
     box-sizing: border-box;
 }

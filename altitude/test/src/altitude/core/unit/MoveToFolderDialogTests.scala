@@ -72,7 +72,7 @@ import altitude.core.util.BatchOp
       exceptIds: Set[String] = Set.empty,
       submitted: Map[String, String] = Map.empty,
       errors: Map[String, String] = Map.empty): String = {
-    val search = BatchOpForm.wholeSearch(formOf(filters.toMap), BatchOp.Move).copy(exceptIds = exceptIds)
+    val search = BatchOpForm.wholeSearch(formOf(filters.toMap), BatchOp.Move, refuseOff = _ => ()).copy(exceptIds = exceptIds)
     RequestContext.repository.withValue(Some(library)) {
       htmx.html.move_to_folder_dialog(tree, errors, formOf(submitted), over = Some(CountedSearch(search, count, external))).body
     }

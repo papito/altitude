@@ -74,7 +74,9 @@ function onDragStart(event) {
     // The stand-in lives on <body>, outside `#assets`, where the cell badges lose their pill styling
     // and would render as stray text
     clone
-        .querySelectorAll(".triage-marker, .no-date-marker, .external-badge")
+        .querySelectorAll(
+            ".triage-marker, .no-date-marker, .external-badge, .stack-badge",
+        )
         .forEach((markerEl) => markerEl.remove())
     clone.style.position = "fixed"
     clone.style.pointerEvents = "none"
@@ -115,7 +117,7 @@ function onDragStart(event) {
         countBadge.style.width = `${imgRect.width}px`
         countBadge.style.height = `${imgRect.height}px`
         countBadge.className = "drag-count-badge"
-        countBadge.textContent = selectedAssetsStore.countLabel
+        countBadge.textContent = selectedAssetsStore.shortLabel
 
         selectedAssetsStore.setDragging(true)
 

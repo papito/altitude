@@ -11,8 +11,10 @@ import altitude.core.Const
 import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.ValidationException
+import altitude.core.models.Feature
 import altitude.core.models.PurgeBound
 import altitude.core.routes.SearchRequestParser.Scope
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.util.BatchOp
 import altitude.core.util.SearchQuery
 
@@ -61,17 +63,26 @@ object BatchOpForm:
       val library = App.altitude.service.library
       if op.leavesExternal then
         val counts = library.countManaged(query)
-        CountedSearch(this, counts.taken, counts.external)
-      else CountedSearch(this, library.count(query))
+        CountedSearch(this, counts.taken, counts.external, counts.hidden)
+      else
+        val counts = library.countTaken(
+          query,
+          among = op match
+            case BatchOp.RemoveFromAlbum => Some(new SearchQuery(albumIds = query.albumIds))
+            case BatchOp.RemoveFromLocation => Some(new SearchQuery(locationIds = query.locationIds))
+            case _ => None
+        )
+        CountedSearch(this, counts.taken, hidden = counts.hidden)
 
     /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
     def reachesTriaged: Boolean = !scope.query.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
 
   /**
    * A whole search and how many assets an operation takes of what it matches without its Exclusions, which the operation's dialog
-   * states, with how many `external` ones the operation leaves where they are, as a move and a recycle do
+   * states, with how many `external` ones the operation leaves where they are, as a move and a recycle do, and how many of the
+   * `count` are `hidden` by a Stack whose primary the search matches
    */
-  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0)
+  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0, hidden: Int = 0)
 
   /** The views a whole search may name: every view the results have */
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)
@@ -87,8 +98,11 @@ object BatchOpForm:
    * repository's, a view the op does not act in (`BatchOp.actsIn`), and a `personId` or `locationId` of no ID, which they read as
    * none. Nothing malformed is passed over, since a search read without its view, its filter or its Exclusion is one of more
    * assets, and so is one read in place of the assets picked.
+   *
+   * A search that names something of a Feature that is off is refused too, by `refuseOff`. A unit test passes its own, as
+   * [[decorators.requireFeatures]] asks the running server.
    */
-  def wholeSearch(form: ujson.Obj, op: BatchOp): WholeSearch =
+  def wholeSearch(form: ujson.Obj, op: BatchOp, refuseOff: Iterable[Feature] => Unit = requireFeatures): WholeSearch =
     if form.value.contains(Api.Field.ASSET_IDS) then throw pickedBesideASearch
 
     val view = textOf(form, Api.Field.Search.VIEW)
@@ -107,6 +121,8 @@ object BatchOpForm:
       (name, ids) =>
         if ids.isDefined && SearchRequestParser.idsOf(ids).isEmpty then throw ValidationException(s"$name must name an ID")
     }
+
+    refuseOff(SearchRequestParser.featuresOf(params))
 
     WholeSearch(
       exceptIds = textOf(form, Api.Field.EXCEPT_IDS).map(BaseController.uuidsIn(_, Api.Field.EXCEPT_IDS)).getOrElse(Set.empty),

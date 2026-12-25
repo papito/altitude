@@ -239,6 +239,12 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
   cannot tell a slow copy from a drive that does not answer, and "no recent updates" is true of both. The next file makes
   it show again. What tells Admins of a run that has read and written nothing for an hour is `BackupService.status`.
 
+### A scan for missed faces
+
+A run of `FaceScanService` (**The scan for missed faces**, `docs/faces.md`) is one task of the Library, of class `people`
+and phase `finding_faces`, with no label. Its total is the assets that it found unmarked as it began. An asset that it
+leaves for a later scan is not counted as done, so a task can end as finished below its total.
+
 ### A Migration step
 
 A Migration runs before there is an `Altitude`, on an actor system of its own (**Startup**, [runtime.md](runtime.md)). Each
@@ -338,6 +344,7 @@ and the actor filters each message by it:
 | `purge` | A holder of Purge |
 | `preview` | Every account on the feed, as the grid shows every account which Previews are missing |
 | `backup` | An Admin, as its tasks are the server's |
+| `people` | Every account on the feed, as the People tab is |
 
 - A socket is sent the tasks of its own Library and, if the account is an Admin, the server's. A change to a task of the
   server is pushed to the Admins' sockets of every Library.

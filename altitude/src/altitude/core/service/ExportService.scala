@@ -90,7 +90,8 @@ class ExportService(val app: Altitude):
             sizeBytes = asset.sizeBytes,
             isEdited = asset.isEdited,
             isExternal = asset.externalFolderId.isDefined,
-            isUnreadable = unreadable.has(asset.assetId, asset.externalFolderId)
+            isUnreadable = unreadable.has(asset.assetId, asset.externalFolderId),
+            isHidden = !assetIds.contains(asset.assetId)
           )
       }
       .sortBy(asset => placeOf.getOrElse(asset.folderPath, -1))

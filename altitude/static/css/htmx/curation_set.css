@@ -479,3 +479,8 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+/* The Stack button's, which names a frame too, leaves the keys more of the row */
+#curationCompare .actions .kept {
+  max-width: 13rem;
+}

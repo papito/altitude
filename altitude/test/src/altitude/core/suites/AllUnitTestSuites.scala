@@ -77,6 +77,7 @@ import altitude.core.unit.Siglip2TokenizerTests
 import altitude.core.unit.SqlDialectTests
 import altitude.core.unit.SqlExplainerTests
 import altitude.core.unit.SqliteOverridesTests
+import altitude.core.unit.StackRuleTests
 import altitude.core.unit.StartupConfigTests
 import altitude.core.unit.SystemLibrariesTests
 import altitude.core.unit.TempFolderTests
@@ -162,6 +163,7 @@ abstract class AllUnitTestSuites
     new Siglip2TokenizerTests,
     new DescribeEmbedderTests,
     new SequenceRuleTests,
+    new StackRuleTests,
     new CurationRuleTests,
     new ReadingFormatTests,
     new RangeStreamingTests,

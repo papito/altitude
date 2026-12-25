@@ -32,7 +32,7 @@ On SQLite the one write connection serializes the writers, and the locking helpe
 |---|---|---|---|
 | 1 | Turns (`BaseDao.advisoryLock`) | `WatchFolderDao.lockPaths`, `AssetDao.lockSequences`, `FolderService.lockTree`, then a name's: `FolderDao.lockName`, `PersonDao.lockName` (`docs/faces.md`) | as listed |
 | 2 | Accounts | an account write: `UserDao.lockActiveAdmins`, then `lockById` (its target) or `lockGrantees`. A write that refers to one: `UserDao.shareLock`, through `UserService.lockImporter`, `shareLock` or `lockActor` (`OwnerRules.lockEditor`) | ID |
-| 3 | Assets | `AssetDao.lockAssets` and `lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockSequenceFrames`), `lockLiveFrames`, `shareLockLive`, `lockRecoverableAmong`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished`, `lockRecoverable` | ID, in one pass |
+| 3 | Assets | `AssetDao.lockWhere` (behind `getAssetsTo*`, `lockCompleted`, `lockWithPrimaries`, `lockLiveStacks`, `lockSequenceFrames`), `lockStacks`, `lockLiveFrames`, `shareLockLive`, `lockRecoverableAmong`; one asset: `lockUnpurged`, `lockPurged`, `lockUnfinished`, `lockRecoverable` | ID, in one pass, a primary with the assets it hides |
 | 3b | Stat rows | `StatsService.transition` | dimension name |
 | 4 | People, then their Faces (`docs/faces.md`) | `PersonService.lockLive`, `lockAssetPeople` | ID |
 | 5 | Rows that hang off those | the next table | the next table |
@@ -61,18 +61,21 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Writer | Takes |
 |---|---|
 | Import: the insert (`LibraryService.persistAndIndex`) | share of the importer, the new asset |
-| Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
+| Import: the completion (`completeImport`) | share of the asset's owner, its own asset, then `lockSequences` (for Triage) or `lockTree` and folder names (for a folder, the root folder with Triage off), its burst's frames, stats, its External file, its Import file, the Import. See **The one exception** |
 | Import: the discard (`discardImport`) | the unfinished asset, people; once committed and its files are gone, as a purge's delete |
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
+| Scan for missed faces (`FaceScanService.store`) | the asset, people |
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
 | Move, restore | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
-| Sort | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
+| Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
+| A Stack: made, changed, ended (`StackService`) | `lockTree`, its assets, in the Trash and Recoverable ones too (`lockStacks`) |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
-| Curation resolve | `lockSequences`, the set with its Picks' Sequences, stats, people, share of the albums and Locations of the frames it recycles, memberships |
-| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores, then as a restore |
-| A purge's delete (`deletePurgedAsset`) | the marked asset, people, the pairs of those it deletes |
+| Curation resolve | `lockSequences`, `lockTree`, the set with its Picks' Sequences and the assets it hides, stats, people, share of the albums and Locations of the frames it recycles, memberships |
+| Curation recycle | `lockTree`, then as a recycle |
+| Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores and their primaries, then as a restore |
+| A purge's delete (`deletePurgedAsset`) | the marked asset with those that still name it as their primary, people, the pairs of those it deletes |
 | Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
 | Edit: a save; a render's write | share of the saver (a save alone), the asset, the Edit |
 | Edit: the revision that a render takes (`AssetEditDao.takeRev`) | the Edit alone |
@@ -81,7 +84,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
 | Login; logout | its account, then its sessions; a logout its session alone |
 | Account write | active Admins, its target, its sessions where it ends them, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
-| New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
+| New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all. The rows of the new Library are nobody else's yet |
 | The Backup page's save (`BackupService.save`) | `lockPaths`, the row of `backup` |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |
 | External folder: add, edit | `lockPaths`, `lockTree`, the name, share of the editor, its row, its top folder, its files |
@@ -108,8 +111,9 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   of the path, or the External folder's removal, is done or has not begun. The end of the Recovery windows takes none:
   its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
-- A recycle, a purge and an album or Location add or removal take no turn for assets given by ID, but have the tree's on
-  a whole search, as every operation on one does.
+- A recycle but for Curation's, a purge and an album or Location add or removal take no turn for assets given by ID, but
+  have the tree's on a whole search, as every operation on one does. What a recycle must then look for again is under
+  **Stacks** (`docs/library-operations.md`).
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in
   any order, and after asset rows too, as a restore, a completion, and a move and a return of External assets do.
 - A write that share-locks an account first waits for a write of that account or is waited for, never both.
@@ -177,8 +181,9 @@ this transaction's, and the two deadlock.
 
 - Put all that changes of a row in one statement, as these do: a scan its directory's row, locked first and written last
   (`ScannedDirectoryDao.scanned`), and each file it remembers (`ScannedFileDao.changed`, `ExternalFileDao.foundAgain`);
-  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`); a file failed before the pipeline
-  (`ImportDao.addSettled`, not `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
+  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`); a set stacked in Curation the primary
+  and the Sequence (`AssetDao.setStackPrimaries`); a file failed before the pipeline (`ImportDao.addSettled`, not
+  `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
 - What does not fit one statement may go in a transaction of its own, as a memory of a time to come does where the clock
   was set back (`ExternalMemory.remember`).
 - Where a row must be written twice, share-lock first, in the order, every row its keys name that the transaction does

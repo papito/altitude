@@ -41,6 +41,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       renamed
     }
 
+  /** Adds the live assets among the IDs, and those that the Stack of one hides, to the album; how many were new */
   def addAssets(albumId: String, assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -50,9 +51,10 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
 
       // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the asset
       // is then left out
-      app.service.asset.shareLockLive(assetIds)
-      val added = dao.addAssets(albumId, assetIds)
-      logger.debug(s"Added $added of ${assetIds.size} asset(s) to album [$albumId]")
+      val taken = app.service.asset.withStacks(assetIds)
+      app.service.asset.shareLockLive(taken)
+      val added = dao.addAssets(albumId, taken)
+      logger.debug(s"Added $added of ${taken.size} asset(s) to album [$albumId]")
       added
     }
 
@@ -73,6 +75,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
   def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): (Album, Int) =
     app.service.library.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
 
+  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the album; how many were in it */
   def removeAssets(albumId: String, assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
@@ -82,8 +85,9 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
 
       // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
       // removal at the assets, or is waited for there, so neither holds a membership the other wants
-      app.service.asset.shareLockLive(assetIds)
-      val removed = dao.removeAssets(albumId, assetIds)
+      val taken = app.service.asset.withStacks(assetIds)
+      app.service.asset.shareLockLive(taken)
+      val removed = dao.removeAssets(albumId, taken)
       logger.debug(s"Removed $removed asset(s) from album [$albumId]")
       removed
     }

@@ -94,6 +94,10 @@ object Api:
     object Library:
       val NAME = "name"
 
+    // Of a form with checkboxes: the names of the flags whose box it showed checked, comma-separated. A browser sends nothing for
+    // an unchecked box, so a flag that the body lacks is off only where it is named here
+    val FLAGS_SHOWN = "flagsShown"
+
     // Of the New library dialog and Setup: a `Storage` by its name
     val STORAGE = "storage"
 
@@ -143,6 +147,14 @@ object Api:
       val CONTENT_KEY = "contentKey"
       // In the asset detail of an External asset whose original cannot be read now, and of no other
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
+
+    // A Stack in an answer: its primary's ID, and those of all its assets, the primary's first
+    object Stack:
+      val STACK = "stack"
+      val PRIMARY_ID = "primaryId"
+      val IDS = "ids"
+      // How many assets no Stack hides any more
+      val SHOWN = "shown"
 
     // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
     // in place.

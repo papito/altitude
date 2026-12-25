@@ -1097,13 +1097,13 @@ import altitude.core.util.Util
      * A hand-written update of a row of the first repository that points one of its references at the second repository's row is
      * refused by a foreign key violation, one per reference: a Face's asset and Person, an album membership's album and asset, a
      * Location membership's Location and asset, a metadata value's asset and field, a Search document's asset, a Location's
-     * category, a folder's parent and External folder, an asset's folder and External folder, an Import file's Import, an
-     * Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch folder's
-     * destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its step's
-     * asset, and what a Recoverable asset keeps: where its file was by its asset and its External folder, a membership's asset,
-     * album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A `person_distinct`
-     * pair across repositories is refused on insert, as is a file of the External folder history, whose rows are written once,
-     * into the second repository's entry. Every row of both repositories is as it was.
+     * category, a folder's parent and External folder, an asset's folder, External folder and Stack's primary, an Import file's
+     * Import, an Import's destination folder, a remembered file's Watch folder, or its External folder and asset, a Watch
+     * folder's destination folder, an External folder's top folder (at the commit, as that key is deferred), an Edit's and its
+     * step's asset, and what a Recoverable asset keeps: where its file was by its asset and its External folder, a membership's
+     * asset, album and Location, and a moved cover's Person, the Face it was on and the Face given in its place. A
+     * `person_distinct` pair across repositories is refused on insert, as is a file of the External folder history, whose rows
+     * are written once, into the second repository's entry. Every row of both repositories is as it was.
      */
     val repos = twoRepositories()
     val mine = rowsInFirst(repos)
@@ -1141,6 +1141,7 @@ import altitude.core.util.Util
     foreignKey("UPDATE external_folder SET folder_id = ? WHERE id = ?", idOf(repos, "folder"), mine("external_folder"))
     foreignKey("UPDATE folder SET external_folder_id = ? WHERE id = ?", idOf(repos, "external_folder"), mine("folder"))
     foreignKey("UPDATE asset SET external_folder_id = ? WHERE id = ?", idOf(repos, "external_folder"), mine("asset"))
+    foreignKey("UPDATE asset SET stack_primary_id = ? WHERE id = ?", theirAsset, mine("asset"))
     foreignKey(
       "UPDATE external_file SET external_folder_id = ? WHERE id = ?",
       idOf(repos, "external_folder"),

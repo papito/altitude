@@ -17,6 +17,8 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 - **Take a view's flags from `SearchQuery.repositoryView`, `TRIAGE_VIEW` and `viewOf`**, which the panel's options and
   the folder counts share with the search. A flag written anywhere else makes a count disagree with what a click finds.
 - **Write a filter as a semi-join on `asset.id`**, never as a join, which would list and count an asset twice.
+- **Add a field to `SearchQuery.ALIKE_FOR_A_STACK` only if it finds all of a Stack's assets or none.** For any other,
+  the search would lose an asset that a Stack hides (**Stacks in the results**).
 - **Take a new parameter through every place that has to know it** (**A new search parameter**). Two fail in silence
   when missed: the Results title's lists and the browser's store.
 - **Give a page one total order, the same in its slice, its cursor comparison and its last `ORDER BY`**: the group, the
@@ -47,10 +49,36 @@ Triage summary and the TODO rows read the same searches and are in `docs/organiz
 one snapshot. The root folder is no folder filter, since a triaged asset may be in no folder; any other folder is itself
 and every folder below it. A query whose Search text was not resolved is refused, not searched by its documents alone.
 
-Choose a count by what it is for. `LibraryService.count` is exact, for a number an operation is confirmed with.
-`cappedCount` stops one past `SearchQuery.totalCap`, for a number that is only shown. `SearchService.matchingIds` reads
-the IDs that `count` counts, however many, for an operation on a whole search. None of them knows of a description,
-which is not part of the query.
+Choose a count by what it is for. `LibraryService.count` is exact, for a number an operation is confirmed with, and
+counts the assets that Stacks hide too. `cappedCount` stops one past `SearchQuery.totalCap`, for a number that is only
+shown. `SearchService.matchingIds` reads the ID of every result, however many, for an operation on a whole search. None
+of them knows of a description, which is not part of the query.
+
+### Stacks in the results
+
+A search finds a Stack as its primary alone. `SearchQueries.matching` leaves the hidden assets out, so every page,
+total, group count, map point and folder count has the same rule:
+
+| Search | Leaves out | Costs |
+|---|---|---|
+| A view, or a folder of it | An asset that names a primary | A test on the index that the search reads anyway |
+| With any other filter (`SearchQuery.canSplitStacks`) | An asset whose primary the search finds too | The primary, by its key, for each hidden match |
+| The Trash | Nothing: a purge must not take an asset that nobody saw | |
+
+- An asset that a search finds without its primary, such as the one frame with a Person's Face, stands for itself. No
+  search may lose it.
+- The first form rests on **Stacks** (`docs/library-operations.md`): a hidden asset is always in the folder and the
+  Triage state of its primary. That is also why the count of a folder is the sum of the counts below it.
+- The primary is looked for without the Exclusions, the map area, the Triage subset and the description
+  (`SearchQuery.ofPrimaries` says why). So a pin does not count a hidden asset whose primary has no position, a to-do of
+  a hidden asset is not counted, and a description ranks the primary for its Stack. A grid grouped by Location does not
+  list a hidden asset at a Location that its primary is not at. A search of that Location shows it.
+- **An operation takes the hidden assets with their primary**, so its number is `LibraryService.countTaken`: the
+  matches, and those they hide (`SearchQueries.countHidden`). Read these from the assets that name a primary. Looking a
+  hidden asset up for each match took 1.4 s instead of 45 ms in a Library of 500,000.
+- PostgreSQL plans the test of the primary as an anti-join (`SearchDialect.standsForItself`), by the primary's key for a
+  page and by a hash where it counts every match. Written with an `OR` it ran the whole search a second time for each page.
+- A count that is about what assets hold, and not about results, sets `showsHidden`, as a Person's number of Faces does.
 
 ### Pages and totals
 
@@ -128,6 +156,8 @@ for in six Search sources (`SearchSource`). Five are names, resolved to IDs in m
 
 - **A name and a document match by one rule, spelled three times**: `SearchTerm.isIn` for a name, and `textMatch` in
   each `SearchDialect` for a document. Change them together.
+- **A source of a Feature that is off is not read** (`SearchSource.feature`), so no name of a folder, an album, a Location or
+  a Person gives away what the page hides.
 - **A source is true or false for an asset, never NULL.** The text negates its sources, and a negated NULL would drop
   the asset from an exclusion. `inFolders` guards the folder, which a triaged asset may not have.
 - **A metadata filter reads `metadata_parameter`, where only `KEYWORD`, `NUMBER` and `BOOL` fields have rows.** A `TEXT`
@@ -318,10 +348,10 @@ results do (`searchNamedIn`). The panel itself is **Advanced search panel** (`do
 The indexes a search reads are in both `all.sql`, each with a comment that names its reads. Read them before you add a
 filter or a sort, and change both files together.
 
-- **The two search indexes answer a page and its count without the table.** Each carries the ID, the triage flag and the
-  other index's date, so that a page sorted by one date within a range of the other tests the range on the index.
-  `asset_search_date_taken` carries the folder as well. A filter on any other column reads the table for every match it
-  tests: carry the column too, or give the filter an index of its own.
+- **The two search indexes answer a page and its count without the table.** Each carries the ID, the triage flag, the
+  Stack's primary and the other index's date, so that a page sorted by one date within a range of the other tests the
+  range on the index. `asset_search_date_taken` carries the folder as well. A filter on any other column reads the table
+  for every match it tests: carry the column too, or give the filter an index of its own.
 - **The triage indexes are partial** (`WHERE is_triaged`), so that Triage costs what triage holds. SQLite uses one only
   where the flag is bound as a number, as a typed query and `nativeBool` do (**DAO / Service Layer**,
   `docs/database.md`).

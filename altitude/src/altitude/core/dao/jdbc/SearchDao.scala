@@ -161,6 +161,15 @@ abstract class SearchDao(override val config: Config) extends AssetDao(config) w
     logger.trace(s"Counted $count External assets among the matches")
     count
 
+  override def countHidden(query: SearchQuery, among: Option[SearchQuery], externalOnly: Boolean): Int =
+    import dialect.*
+
+    if !query.foldsStacks || matchesNothing(query) then return 0
+    val statement = SearchQueries.countHidden(searchDialect, query, RequestContext.getRepository.persistedId, among, externalOnly)
+    val count = Db.read(dialect)(_.runSql[Int](statement)).head
+    logger.trace(s"Counted $count assets that the matches hide")
+    count
+
   override def countByFolder(counted: CountedAssets): Map[String, Int] =
 
     val counts =

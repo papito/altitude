@@ -28,6 +28,7 @@ import scala.util.control.NonFatal
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.actors.ProgressWsActor
 import altitude.core.dao.Daos
+import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
 import altitude.core.service.AccountChanges
@@ -42,6 +43,7 @@ import altitude.core.service.ExportService
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
+import altitude.core.service.FaceScanService
 import altitude.core.service.FolderService
 import altitude.core.service.GeocoderService
 import altitude.core.service.ImportPipelineService
@@ -59,6 +61,7 @@ import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
 import altitude.core.service.ShortcutService
+import altitude.core.service.StackService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
@@ -252,11 +255,13 @@ class Altitude(
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)
     val sequence: SequenceService = SequenceService(app, Const.Sequence.UNDATED_CANDIDATES)
+    val stack: StackService = StackService(app)
     val curation: CurationService = CurationService(app)
     val person: PersonService = PersonService(app)
     val faceDetection: FaceDetectionService = FaceDetectionService(app)
     val faceRecognition: FaceRecognitionService = FaceRecognitionService(app)
     val progress: ProgressService = ProgressService(actorSystem)
+    val faceScan: FaceScanService = FaceScanService(app)
     val imports: ImportService = ImportService(app)
     val watchFolder: WatchFolderService = WatchFolderService(app)
     val externalFolder: ExternalFolderService = ExternalFolderService(app)
@@ -303,11 +308,19 @@ class Altitude(
     service.library.requeuePurgePending(_),
     service.editRender.requeuePendingRenders(_),
     service.watchFolder.scanLibrary(_),
-    service.externalFolder.scanLibrary(_)
+    service.externalFolder.scanLibrary(_),
+    service.faceScan.start(_)
   ).foreach {
     resume => service.fileStores.onChange((libraryId, state) => if state == StorageState.Reachable then resume(libraryId))
   }
   service.fileStores.onChange((libraryId, state) => actorSystem ! ProgressWsActor.FilesChanged(libraryId, state))
+
+  settings.onFeatures((libraryId, changed) => if changed.contains(Feature.People) then service.faceScan.start(libraryId))
+  // On the thread of the save, so that its answer comes once Triage is empty
+  settings.onFeatures {
+    (libraryId, changed) =>
+      if changed.contains(Feature.Triage) then service.library.inRepository(libraryId)(_ => service.library.endTriage(): Unit)
+  }
 
   service.staging.clear()
 
@@ -324,6 +337,8 @@ class Altitude(
     service.library.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
     service.library.requeuePurgePending()
+    service.library.endTriageWhereOff()
+    service.faceScan.startAll()
 
   def cleanup(): Unit =
     logger.info("Cleaning up: draining the queues, then closing the embedders and the database")
@@ -333,9 +348,10 @@ class Altitude(
     service.backup.stop()
     service.externalFolder.stop()
     service.watchFolder.stop()
-    val refreshing = Thread.ofVirtual().start(() => service.refreshPipeline.shutdown())
+    val others = List(() => service.refreshPipeline.shutdown(), () => service.faceScan.shutdown())
+      .map(shutdown => Thread.ofVirtual().start(() => shutdown()))
     service.importPipeline.shutdown()
-    refreshing.join()
+    others.foreach(_.join())
     service.purgePipeline.shutdown()
     // What is cut off, or not yet queued, is queued again at the next startup. Side by side, as they share a dispatcher
     val makingPreviews = Thread.ofVirtual().start(() => service.preview.shutdown())

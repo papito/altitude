@@ -41,8 +41,9 @@ html[data-dock-side="bottom"] main {
   grid-template-areas: "content" "gutter" "explorer";
 }
 
-/* The trash bin has no explorer: the results fill the page whatever the Dock side */
-:where(body.index) main:has(> #content.trashbin) {
+/* The trash bin shows no explorer, and a view with no tab for it has none: the results fill the page whatever the Dock
+   side */
+:where(body.index) main:is(:has(> #content.trashbin), :not(:has(> #explorer))) {
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   grid-template-areas: "content";

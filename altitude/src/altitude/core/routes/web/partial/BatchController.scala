@@ -19,6 +19,7 @@ import altitude.core.routes.BatchOpForm
 import altitude.core.routes.BatchOpForm.CountedSearch
 import altitude.core.routes.BatchOpForm.WholeSearch
 import altitude.core.routes.decorators.requireAnyOf
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requireMember
 import altitude.core.routes.decorators.requirePermission
@@ -75,6 +76,7 @@ class BatchController extends BaseController:
         case Some(op: Confirmable) => op
         case _ => throw ValidationException(s"${Api.Field.OP} names no Batch op confirmed here")
       requireAnyOf(request, op.apiValue)(op.anyOf*)
+      requireFeatures(op.feature)
 
       htmlResponse(op match
         // The dialogs of these three take picked assets; a search is read for any other op, which refuses them
@@ -104,6 +106,7 @@ class BatchController extends BaseController:
   @cask.post(Urls.Batch.move.path)
   def move(repoId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(BatchOp.Move.feature)
       val form = FolderForm.scrubbed(unscrubbedJson.get)
       pickedIn(form, BatchOp.Move) match
         case Some(assetIds) => movePicked(form, assetIds)
@@ -188,6 +191,7 @@ class BatchController extends BaseController:
    */
   private def submitted(op: BatchOp.Confirmed)(run: WholeSearch => BatchCounts)(using request: Request): Response[String] =
     answering {
+      requireFeatures(op.feature)
       batchOpResponse(run(BatchOpForm.wholeSearch(unscrubbedJson.get, op)))
     }
 
@@ -297,11 +301,20 @@ class BatchController extends BaseController:
     val target = targetOf(op, form, search)
 
     val over = search.counted(op)
-    logger.debug(s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.external} External ones left")
+    logger.debug(
+      s"Dialog of ${op.apiValue} over a whole search: ${over.count} assets, ${over.hidden} of them hidden in Stacks, " +
+        s"${over.external} External ones left")
     op match
       case BatchOp.Move if target.isEmpty => moveForm(over)
       case op: BatchOp.Confirmed =>
-        htmx.html.batch_confirm_dialog(op, over.count, search.filters, search.exceptIds, target, external = over.external)
+        htmx.html.batch_confirm_dialog(
+          op,
+          over.count,
+          search.filters,
+          search.exceptIds,
+          target,
+          external = over.external,
+          hidden = over.hidden)
       // An add's form offers every target and shows the one the request names as chosen
       case BatchOp.AddToAlbum => WholeSearchAdds.addToAlbumForm(over, form)
       case BatchOp.AddToLocation => WholeSearchAdds.addToLocationForm(over, form)

@@ -25,6 +25,7 @@ import altitude.core.routes.api.FolderController
 import altitude.core.routes.api.HealthController
 import altitude.core.routes.api.LocationController
 import altitude.core.routes.api.MapController
+import altitude.core.routes.api.StackController
 import altitude.core.routes.decorators
 import altitude.core.routes.web.ContentViewController
 import altitude.core.routes.web.ExportController
@@ -148,7 +149,9 @@ object App extends ServerApp:
     instance.service.library.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
     instance.service.preview.queueMissing()
+    instance.service.library.endTriageWhereOff()
     instance.service.library.reconcileStats()
+    instance.service.faceScan.startAll()
     instance.service.watchFolder.start()
     // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have
     // ended, in the background, it ends the Recovery windows that ended meanwhile
@@ -329,6 +332,7 @@ object App extends ServerApp:
     new LocationController,
     new MapController,
     new AssetController,
+    new StackController,
     new CurationController,
     new EditController,
     new FolderController,

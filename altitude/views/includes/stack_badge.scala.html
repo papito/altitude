@@ -1,0 +1,4 @@
+@* How many assets the Stack has whose primary the cell shows. A cell with no Stack has the badge too, empty and `hidden`, so
+   js/search-results/stack-badges.js only fills it. *@
+@(size: Option[Int])
+<div class="stack-badge"@if(size.isEmpty) { hidden}><i class="fas fa-layer-group" aria-hidden="true"></i><span class="visually-hidden">Stack of </span><span class="size">@size</span><span class="visually-hidden"> assets</span></div>

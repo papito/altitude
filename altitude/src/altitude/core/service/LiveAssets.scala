@@ -13,6 +13,8 @@ import altitude.core.dao.AssetDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.Asset
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.StackRule
+import altitude.core.util.StackRule.Place
 import altitude.core.util.Util
 
 object LiveAssets:
@@ -64,7 +66,10 @@ object LiveAssets:
  *   1. The rows, by the statement of the way. On the way back the write is guarded: an import is the one writer of a content that
  *      takes no turn, so on PostgreSQL an insert of its that had not committed when the contents were read makes the write wait
  *      at `asset_01` and fail once it commits. The whole call is then refused, as one to try again
- *      (`ContentImportedMeanwhileException`).
+ *      (`ContentImportedMeanwhileException`). On the way back, an asset whose Stack's primary is not beside it then leaves the
+ *      Stack in that write (`StackRule`).
+ *   1. On the way out, where a primary leaves without the assets that it hides, those name the next of them, or a page would show
+ *      none of them.
  *   1. The stats (`StatsService.transition`), from the rows as locked and as written. A Recoverable asset counts in none.
  *   1. The people: the assets' Faces leave their counts, which are of live assets alone, or join them again. On the way back the
  *      cover moves kept for the assets are then taken (`PersonService.takeMovedCovers`) under the people's locks: one left there
@@ -89,9 +94,11 @@ class LiveAssets(app: Altitude):
 
   /**
    * Takes live assets, whose rows the caller's transaction has locked, out of the live ones by the way given: External assets as
-   * Recoverable assets, any other asset into the Trash
+   * Recoverable assets, any other asset into the Trash. `staying` are the live assets that one of these hides and that do not
+   * leave with it, their rows locked too. Those of them among `leavingSequence` leave their Sequence in the one write of their
+   * rows.
    */
-  def leave(assets: List[Asset], how: Leaving): Unit =
+  def leave(assets: List[Asset], how: Leaving, staying: List[Asset] = Nil, leavingSequence: Set[String] = Set.empty): Unit =
     txManager.withTransaction {
       require(assets.forall(!_.isRecycled), "Only a live asset leaves the live ones")
       require(
@@ -99,7 +106,10 @@ class LiveAssets(app: Altitude):
         s"An External asset leaves as a Recoverable asset, and any other asset into the Trash: $how")
       if assets.nonEmpty then
         val assetIds = assets.map(_.persistedId).toSet
-        app.service.stats.transition(before = assets, after = writtenOut(assets, how))
+        val written = writtenOut(assets, how)
+        val pointers = StackRule.settle(assets, staying, _ => None).pointers
+        app.DAO.asset.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence).map(_ -> None).toMap): Unit
+        app.service.stats.transition(before = assets, after = written)
         app.service.person.recycleFacesForAssets(assetIds)
         val kept = app.DAO.asset.keepMemberships(assetIds)
         app.service.album.removeAssetsFromAllAlbums(assetIds)
@@ -175,25 +185,41 @@ class LiveAssets(app: Altitude):
         app.DAO.asset.setRemoved(assetIds, at): Unit
         Nil
 
+  // Those of the assets that come back out of their Stacks. What they name is read once their caller has its locks, so no recycle
+  // can take a primary away before the caller commits (`AssetDao.getAssetsToRestore`)
+  private def leavingStacks(assets: List[Asset], how: Rejoining): Set[String] =
+    val primaries = app.DAO.asset.getByIds(assets.flatMap(_.stackPrimaryId).toSet).filterNot(_.isRecycled)
+    StackRule.returning(
+      assets,
+      primaries,
+      asset =>
+        how match
+          case Rejoining.OutOfTrash | Rejoining.WithItsExternalFolder => Place.of(asset)
+          case Rejoining.OutOfTrashInto(folderId) => Place(folderId, asset.isTriaged)
+          case Rejoining.WithItsFile(folderId, _) => Place(folderId, asset.isTriaged)
+    )
+
   // Writes the rows back by the way's statement, and answers them as they are then. A statement for Recoverable assets writes no
   // other row, so one that wrote fewer rows than it was given was given an asset that is none any more
   private def writtenBack(assets: List[Asset], how: Rejoining): List[Asset] =
     val assetIds = assets.map(_.persistedId).toSet
+    val leaving = leavingStacks(assets, how)
     def requireAll(written: Int): Unit =
       require(written == assets.size, s"Only Recoverable assets come back $how: $written of ${assets.size} rows were written")
-    how match
+    val back = how match
       case Rejoining.OutOfTrash =>
-        app.DAO.asset.setRecycled(assetIds, None): Unit
+        app.DAO.asset.setRecycled(assetIds, None, leaving): Unit
         assets.map(_.copy(isRecycled = false))
       case Rejoining.OutOfTrashInto(folderId) =>
-        app.DAO.asset.moveTo(assetIds, folderId): Unit
+        app.DAO.asset.moveTo(assetIds, folderId, leaving): Unit
         assets.map(_.copy(isRecycled = false, folderId = folderId))
       case Rejoining.WithItsFile(folderId, fileName) =>
-        requireAll(assets.map(asset => app.DAO.asset.setReturned(asset.persistedId, folderId, fileName)).sum)
+        requireAll(assets.map(asset => app.DAO.asset.setReturned(asset.persistedId, folderId, fileName, leaving)).sum)
         assets.map(_.copy(isRecycled = false, folderId = folderId, fileName = fileName))
       case Rejoining.WithItsExternalFolder =>
-        requireAll(app.DAO.asset.setRestored(assetIds))
+        requireAll(app.DAO.asset.setRestored(assetIds, leaving))
         assets.map(_.copy(isRecycled = false))
+    back.map(asset => if leaving.contains(asset.persistedId) then asset.copy(stackPrimaryId = None) else asset)
 
   // The assets whose content no live asset has, in their order, and for each of the others the live asset that has it:
   // one that was live already, or one that comes back before it

@@ -1,8 +1,11 @@
 package altitude.core.service
 
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+
+import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.RequestContext
@@ -12,6 +15,7 @@ import altitude.core.dao.SettingDao
 import altitude.core.dao.SettingOverrideDao
 import altitude.core.models.Bound
 import altitude.core.models.CrossRule
+import altitude.core.models.Feature
 import altitude.core.models.LibrarySettings
 import altitude.core.models.ServerSettings
 import altitude.core.models.SettingDef
@@ -48,6 +52,8 @@ class SettingsService(app: Altitude):
 
   private val rules = Settings.crossRules.filter(rule => applicable.exists(_.name == rule.field))
 
+  private val listeners = CopyOnWriteArrayList[(String, Set[Feature]) => Unit]()
+
   private val state = new AtomicReference[Option[State]](None)
   private val startup = new AtomicReference[Option[Settings]](None)
 
@@ -65,6 +71,32 @@ class SettingsService(app: Altitude):
 
   /** The context Library's overrides, by name */
   def overrides: Map[String, String] = loaded.overridesOf(RequestContext.getRepository.persistedId)
+
+  /**
+   * Has `listener` told, from now on, which Features each Library was given or has lost by a save, its own or one of the
+   * Defaults. It is told once the save has committed and readers see it, on the thread of the save, which answers when it is
+   * done. If it throws, that is logged and the others are still told.
+   */
+  def onFeatures(listener: (String, Set[Feature]) => Unit): Unit = listeners.add(listener): Unit
+
+  // Outside the turn that saves take, as a listener may work for long
+  private def tellingFeatures(save: => Unit): Unit =
+    val (before, after) = synchronized {
+      val before = loaded
+      save
+      (before, loaded)
+    }
+    if before ne after then
+      for
+        library <- app.service.repository.getAll.map(_.persistedId)
+        changed = Feature.values.filter(f => before.library(library).has(f) != after.library(library).has(f)).toSet
+        if changed.nonEmpty
+      do
+        listeners.forEach {
+          listener =>
+            try listener(library, changed)
+            catch case NonFatal(e) => logger.error(s"A listener failed on the changed Features of Library [$library]", e)
+        }
 
   /**
    * Reads the registry's Settings and every Library's overrides from the database into a new state; the first load is the one the
@@ -116,7 +148,7 @@ class SettingsService(app: Altitude):
    * Defaults would break included, nothing is written, and the [[ValidationException]] names every one. A value that spells the
    * current one differently ("0.850" for "0.85") is no change.
    */
-  def save(values: Map[String, String]): Unit = synchronized {
+  def save(values: Map[String, String]): Unit = tellingFeatures {
     val before = loaded
     val submitted = trimmed(values)
     val merged = this.merged(before.defaults, submitted)
@@ -136,7 +168,7 @@ class SettingsService(app: Altitude):
    * deletes the override, and so does the Default's value: the Library follows the Default, whatever it is at the save and after.
    * On any failing field nothing is written, and the [[ValidationException]] names every one.
    */
-  def saveOverrides(edited: Map[String, Option[String]]): Unit = synchronized {
+  def saveOverrides(edited: Map[String, Option[String]]): Unit = tellingFeatures {
     val repositoryId = RequestContext.getRepository.persistedId
     val before = loaded
     val own = before.overridesOf(repositoryId)
@@ -169,6 +201,22 @@ class SettingsService(app: Altitude):
       val overrides = if after.isEmpty then before.overrides - repositoryId else before.overrides + (repositoryId -> after)
       state.set(Some(before.copy(overrides = overrides)))
   }
+
+  /**
+   * Stores the Features chosen for the context Library in the transaction that adds it: an override for each that the Defaults
+   * have otherwise. Readers see them once it has committed, so from the Library's first request on.
+   */
+  def chooseFeatures(chosen: Map[Feature, Boolean]): Unit =
+    val repositoryId = RequestContext.getRepository.persistedId
+    val own = chosen.collect { case (feature, isOn) if library.has(feature) != isOn => feature.setting -> isOn.toString }
+    if own.nonEmpty then
+      txManager.withTransaction {
+        settingOverrideDao.setValues(own)
+        txManager.afterCommit {
+          synchronized(state.set(Some(loaded.copy(overrides = loaded.overrides + (repositoryId -> own)))))
+          logger.info(s"Library [$repositoryId] was added with Features of its own: $own")
+        }
+      }
 
   /** The Restart settings whose saved value differs from the running one, loaded at startup */
   def pendingRestart: List[PendingRestart] =

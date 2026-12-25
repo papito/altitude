@@ -17,9 +17,10 @@
    image has the key of its content, by which js/edit/render-status.js names its unedited Preview. Its thumbnail has the badge of
    one and its path row the icon of one, slashed as `unreadable` has it, which is none of an asset of the Library's own. Where
    the asset's own file is gone the cell says so (`data-is-original-gone`): the badge then stays slashed when the script finds the
-   directory available again. An asset whose Preview is still to be made has an hourglass, which the stylesheet shows only beside
-   an image that failed, as the Preview may be made before the image is requested. *@
-@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals())
+   directory available again. `stackSize` is how many assets the Stack has that the asset is the primary of. An asset whose
+   Preview is still to be made has an hourglass, which the stylesheet shows only beside an image that failed, as the Preview may
+   be made before the image is requested. *@
+@(asset: Asset, isContinuousScroll: Boolean, nextCursor: Option[String] = None, showNoDate: Boolean = false, cellId: String = null, todos: Seq[TriageSubset] = Nil, folderPath: Option[NamedPath] = None, locations: Seq[Location] = Nil, unreadable: UnreadableOriginals = UnreadableOriginals(), stackSize: Option[Int] = None)
 
 @defining(Urls.Content.preview(asset)) { imgUrl =>
 <div id="@{Option(cellId).getOrElse(s"asset-${asset.persistedId}")}"
@@ -35,7 +36,7 @@
     @* The drag handle and the box-selection hit target, where js/search-results/selection.js paints `selected`, `excluded`
        and `masked`. A click on the checkmark or a Shift-click on the image toggles the asset; a Shift-click with Ctrl or
        Cmd, anywhere on it, excludes the asset after Select all. The checkmark is also the minus of an excluded cell *@
-    <div class="drag-drop" data-asset-id="@{asset.persistedId}">
+    <div class="drag-drop" data-asset-id="@{asset.persistedId}"@for(size <- stackSize) { data-stack-size="@size"}>
 
         <div class="checkmark"></div>
 
@@ -51,6 +52,7 @@
         @if(asset.isExternal) {
           @includes.html.external_badge(isUnavailable = unreadable.has(asset))
         }
+        @includes.html.stack_badge(stackSize)
 
         <img data-asset-id="@{asset.persistedId}"
              @for(key <- asset.contentKey) {data-content-key="@key"}

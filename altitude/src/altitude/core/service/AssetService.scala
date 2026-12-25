@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.sql.SQLException
 import javax.imageio.ImageIO
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.util.Try
 import scala.util.Using
@@ -42,6 +43,7 @@ import altitude.core.util.ImageUtil
 import altitude.core.util.ImageUtil.makeImageThumbnail
 import altitude.core.util.Query
 import altitude.core.util.QueryResult
+import altitude.core.util.Util
 
 class AssetService(val app: Altitude) extends BaseService[Asset]:
   override protected val dao: AssetDao = app.DAO.asset
@@ -57,9 +59,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
     }
 
   /** Into the folder and out of the trash, without a recycle stamp (`AssetDao.moveTo`); how many rows changed */
-  def moveTo(assetIds: Set[String], folderId: String): Int =
+  def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String]): Int =
     txManager.withTransaction {
-      dao.moveTo(assetIds, folderId)
+      dao.moveTo(assetIds, folderId, leavingStack)
     }
 
   /** Which of these contents a live asset holds (`asset_01` allows one each), read in one statement whatever their number */
@@ -81,15 +83,24 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   /**
    * The asset under the name, as [[rename]] gives it one, and as the file of an External asset has it once it is renamed, then in
-   * the folder `folderId` if one is given, as where that file was moved to: the row is written once, with both
+   * the folder `folderId` if one is given, as where that file was moved to, and out of its Stack if it leaves that: the row is
+   * written once, with all of it
    */
-  private[service] def renamed(assetId: String, newFilename: String, folderId: Option[String] = None): Asset =
+  private[service] def renamed(
+      assetId: String,
+      newFilename: String,
+      folderId: Option[String] = None,
+      leavesStack: Boolean = false): Asset =
     txManager.withTransaction {
       val asset: Asset = getById(assetId)
       logger.debug(s"Renaming asset [$assetId] from [${asset.fileName}] to [$newFilename]")
 
       // The DAO writes the name's sort key with it
-      updateById(assetId, Map(FieldConst.Asset.FILENAME -> newFilename) ++ folderId.map(FieldConst.Asset.FOLDER_ID -> _))
+      updateById(
+        assetId,
+        Map(FieldConst.Asset.FILENAME -> newFilename) ++ folderId.map(FieldConst.Asset.FOLDER_ID -> _) ++
+          Option.when(leavesStack)(FieldConst.Asset.STACK_PRIMARY_ID -> None)
+      )
       val renamed = asset.copy(fileName = newFilename, folderId = folderId.getOrElse(asset.folderId))
 
       // The Search document holds the words of the file name
@@ -130,6 +141,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       BaseService.requireFound(dao.tableName, asset.persistedId, dao.markAsCompleted(asset)): Unit
       asset.copy(isPipelineProcessed = true)
     }
+
+  def getNotFaceScanned: List[String] = txManager.asReadOnly(dao.getNotFaceScanned)
 
   /**
    * Writes what is read off the file of an asset that the Library has, as the file is now (`AssetDao.setOfFile`), and answers the
@@ -189,6 +202,22 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       case NonFatal(e) =>
         logger.warn(s"Could not measure ${asset.fileName}, importing it unmeasured", e)
         dataAsset
+
+  /**
+   * Gives the detected faces of a still image their sharpness, and the asset the Image quality that it has with them, as
+   * [[measureImage]] would have, where it measured the image before anyone looked for faces
+   */
+  def measureFaces(dataAsset: AssetWithData): AssetWithData =
+    val detected = dataAsset.detectedFaces.toList.flatMap(_.faces)
+    if detected.isEmpty || !dataAsset.asset.isStillImage then dataAsset
+    else
+      val image = ImageUtil.matFromBytes(dataAsset.bytes)
+      val measured =
+        try ImageMeasurement.measure(image, detected.map(_._1))
+        finally image.release()
+      dataAsset.copy(
+        asset = dataAsset.asset.copy(imageQuality = Some(measured.quality)),
+        detectedFaces = Some(DetectedFaces(measured.faces.zip(detected.map(_._2)))))
 
   /**
    * Whether the file has the picture that the asset was made from, whatever else of it is new: its metadata, or how it is
@@ -445,7 +474,8 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         folderPath = folderPath,
         albums = app.service.album.getAlbumsOfAsset(assetId),
         locations = app.service.location.getLocationsOfAsset(assetId),
-        curationSetSize = app.service.curation.setSizeOf(asset)
+        curationSetSize = app.service.curation.setSizeOf(asset),
+        stack = app.service.stack.stackOf(asset)
       )
     }
 
@@ -490,12 +520,41 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getAssetsToRecycle(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToRecycle(assetIds)
+      withAllHidden(dao.getAssetsToRecycle(assetIds))
     }
 
   def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToMove(assetIds, isRecycled)
+      withAllHidden(dao.getAssetsToMove(assetIds, isRecycled))
+    }
+
+  /** The live assets among the IDs with those they hide, External ones too, locked in one pass */
+  def lockLiveStacks(assetIds: Set[String]): List[Asset] =
+    txManager.withTransaction {
+      withAllHidden(dao.lockLiveStacks(assetIds))
+    }
+
+  /**
+   * The assets that `lock` locks, the ones they hide among them, whatever came to be hidden while it waited for the locks. A
+   * recycle takes no turn, so another writer can stack an asset under one of these meanwhile, or hand their Stack on, and a lock
+   * finds no row that was no match as its statement began. The locks are then given back and taken again over the Stacks as they
+   * are, in ID order. Whoever would hide another asset under one of these afterwards waits for its row.
+   */
+  @tailrec
+  private def withAllHidden(lock: => List[Asset]): List[Asset] =
+    val (held, missed) = txManager.undoingIf {
+      val held = lock
+      (held, dao.getHiddenMeanwhile(held.filterNot(_.isRecycled).map(_.persistedId).toSet))
+    }(_._2.nonEmpty)
+    if missed.isEmpty then held
+    else
+      logger.debug(s"Assets were stacked while their Stacks were locked (${Util.inBrief(missed)}); locking again")
+      withAllHidden(lock)
+
+  /** The assets among the IDs with the live ones they hide: what an operation on them takes. No row is locked. */
+  def withStacks(assetIds: Set[String]): Set[String] =
+    txManager.asReadOnly {
+      dao.getIdsWithStacks(assetIds)
     }
 
   /** The External assets among these, which a move or a recycle leaves as they are */
@@ -506,7 +565,12 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
 
   def getAssetsToSort(assetIds: Set[String]): List[Asset] =
     txManager.withTransaction {
-      dao.getAssetsToSort(assetIds)
+      withAllHidden(dao.getAssetsToSort(assetIds))
+    }
+
+  def getTriaged(): List[Asset] =
+    txManager.withTransaction {
+      dao.getTriaged()
     }
 
   def getAssetsToRestore(assetIds: Set[String]): List[Asset] =

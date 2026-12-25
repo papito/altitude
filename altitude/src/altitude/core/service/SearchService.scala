@@ -15,6 +15,7 @@ import altitude.core.SearchCursorException
 import altitude.core.dao.SearchDao
 import altitude.core.models.Asset
 import altitude.core.models.CountedAssets
+import altitude.core.models.Feature
 import altitude.core.models.ListedPerson
 import altitude.core.models.MapBounds
 import altitude.core.models.MapCells
@@ -96,7 +97,9 @@ class SearchService(val app: Altitude):
   def resolveText(expression: SearchExpression, probeLimit: Int = Const.Search.TEXT_PROBE_LIMIT): ResolvedSearchText =
     txManager.asReadOnly {
       val started = System.currentTimeMillis
-      val names = searchDao.searchNames(SearchSource.names)
+      val library = app.settings.library
+      val sources = SearchSource.names.filter(_.feature.forall(library.has))
+      val names = searchDao.searchNames(sources).withDefaultValue(Nil)
       // The readings of each name once, however many terms there are
       val variants = names.view.mapValues(_.map(name => name.id -> SearchWords.variants(name.name))).toMap
       val locationsByCategory = names(SearchSource.Location).groupMap(_.parentId)(_.id)
@@ -108,7 +111,10 @@ class SearchService(val app: Altitude):
         if children.isEmpty then found else withDescendants(found ++ children, children)
 
       def resolve(term: SearchTerm): ResolvedSearchTerm =
-        val hits = variants.view.mapValues(_.collect { case (id, nameVariants) if term.isIn(nameVariants) => id }.toSet).toMap
+        val hits = variants.view
+          .mapValues(_.collect { case (id, nameVariants) if term.isIn(nameVariants) => id }.toSet)
+          .toMap
+          .withDefaultValue(Set.empty)
         val ids = hits
           .updated(SearchSource.Category, hits(SearchSource.Category).flatMap(id => locationsByCategory.getOrElse(Some(id), Nil)))
           .updated(SearchSource.Folder, withDescendants(hits(SearchSource.Folder), hits(SearchSource.Folder)))
@@ -140,7 +146,7 @@ class SearchService(val app: Altitude):
    */
   def withResolvedScope(query: SearchQuery): SearchQuery =
     txManager.asReadOnly {
-      withResolvedText(withResolvedFolderScope(query))
+      withResolvedText(withResolvedFolderScope(query)).copy(plotsLocations = app.settings.library.has(Feature.Locations))
     }
 
   private def withResolvedText(query: SearchQuery): SearchQuery =
@@ -605,18 +611,30 @@ class SearchService(val app: Altitude):
       searchDao.countExternal(query)
     }
 
-  /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
+  /** How many live assets the search's matches hide in their Stacks, or how many External ones, or that `among` finds, exactly */
+  def countHidden(query: SearchQuery, among: Option[SearchQuery] = None, externalOnly: Boolean = false): Int =
+    txManager.asReadOnly {
+      searchDao.countHidden(query, among, externalOnly)
+    }
+
+  // Those that a Library can do something about
+  private def inForce(subset: TriageSubset): Boolean = subset.feature.forall(app.settings.library.has)
+
+  /**
+   * The search's exact count and that of each of its Triage subsets in force, in one read: what a count of the search under each
+   * subset gives
+   */
   def triageSummary(query: SearchQuery): TriageSummary =
     val started = System.currentTimeMillis
     val summary = txManager.asReadOnly {
       searchDao.triageSummary(query)
     }
     logger.trace(s"Counted the Triage subsets of ${summary.total} matching assets in ${System.currentTimeMillis - started}ms")
-    summary
+    summary.copy(counts = summary.counts.filter((subset, _) => inForce(subset)))
 
   /**
-   * The Triage to-dos of each of the given assets the search matches, in one read: the Triage subsets of the search each of them
-   * is in ([[SearchDao.triageTodos]])
+   * The Triage to-dos in force of each of the given assets the search matches, in one read: the Triage subsets of the search each
+   * of them is in ([[SearchDao.triageTodos]])
    */
   def triageTodos(query: SearchQuery, assetIds: Set[String]): Map[String, List[TriageSubset]] =
     val started = System.currentTimeMillis
@@ -625,7 +643,7 @@ class SearchService(val app: Altitude):
     }
     logger.trace(
       s"Read the Triage to-dos of ${todos.size} of ${assetIds.size} matching assets in ${System.currentTimeMillis - started}ms")
-    todos
+    todos.view.mapValues(_.filter(inForce)).toMap
 
   def countByFolder(counted: CountedAssets): Map[String, Int] =
     txManager.asReadOnly {
@@ -659,7 +677,7 @@ class SearchService(val app: Altitude):
     val result = txManager.asReadOnly {
       MapCells(
         cells = searchDao.mapCells(query, bbox, SearchService.cellDegrees(zoom)),
-        locations = searchDao.mapLocations(query, bbox))
+        locations = if query.plotsLocations then searchDao.mapLocations(query, bbox) else Nil)
     }
     logger.trace(
       s"Map at zoom $zoom in $bbox: ${result.cells.length} cells, ${result.locations.length} Locations, " +

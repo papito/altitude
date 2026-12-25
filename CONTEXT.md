@@ -12,6 +12,15 @@ Admin, or an account allowed to create Libraries, creates it, and its name is
 unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
+**Feature**:
+One of Triage, Folders, Albums, Locations and People, which a Library can be
+without.
+The New library dialog asks which ones the Library has; the first Library, made
+in Setup, follows the Defaults. An Admin turns one off or on later, for one
+Library or by the Default. One that is off is nowhere in the app and keeps what
+it holds, but for Triage: turning it off sorts everything in it.
+_Avoid_: Module, Option, Capability, Permission (what an account may do).
+
 **Storage**:
 Where a Library keeps its originals, Previews, edited images and face images:
 This server, or an Object store. It is chosen when the Library is created and
@@ -117,7 +126,8 @@ of chosen files or of a whole folder tree, one scan of a Watch folder that
 found files, or one scan of an External folder that found new ones. Its files
 land in Triage, or skip it: sorted into one chosen folder, or, when the Import
 keeps their folder structure, into folders that mirror it, as an External
-folder's always are.
+folder's always are. In a Library with Triage off, those with no folder
+chosen land in the root folder.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 
@@ -231,16 +241,16 @@ entries, each the record of one change).
 **Background task**:
 One piece of long-running work on the server whose progress the app counts, in
 files or in assets: how many are done and, once that is known, of how many. It
-has a class (uploads, Watch folders, External folders, purges, Previews or
-backups), and belongs to one Library or to the server itself. An account sees
-its Library's tasks of the classes that its Permissions cover. Only an Admin
-sees the server's. The Background tasks are an Import while it is in progress,
-the walk of a scan that somebody asked for, any scan's reading of External
-folder files that were rewritten or may have been moved, the refresh of an
-External folder's assets whose originals were rewritten, a Library's purge
+has a class (uploads, Watch folders, External folders, purges, Previews,
+backups or People), and belongs to one Library or to the server itself. An
+account sees its Library's tasks of the classes that its Permissions cover. Only
+an Admin sees the server's. The Background tasks are an Import while it is in
+progress, the walk of a scan that somebody asked for, any scan's reading of
+External folder files that were rewritten or may have been moved, the refresh of
+an External folder's assets whose originals were rewritten, a Library's purge
 until the last asset handed over for purging is dealt with, the making of a
-Library's Previews that a Server restore did not have, and a backup of the
-server.
+Library's Previews that a Server restore did not have, the search for the faces
+that were missed while People was off, and a backup of the server.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 
 **Migration**:
@@ -406,7 +416,8 @@ _Avoid_: Header, Banner, Scope bar.
 **Selection**:
 The assets a Batch op acts on, in one of two forms: the assets picked in the
 grid, or, after Select all, everything the results hold, shown in the grid or
-not, but its Exclusions. A new search clears it.
+not, but its Exclusions. A new search clears it. A Batch op on a Stack's primary
+takes the assets that it hides too.
 _Avoid_: Batch as a noun for the assets (the op is a Batch op), Result set,
 Marked, Checked.
 
@@ -431,7 +442,8 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
 Add to location, Remove from location, Date shift and Export; in Triage, Sort and
-Curate Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
+Curate Selected too; in the Trash, Purge and Restore. Stack and Unstack are Batch
+ops of picked assets alone. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
 own, are confirmed, though another may open a dialog to choose its target,
@@ -757,7 +769,8 @@ the results hold but the Exclusions. The explorer there manages folders,
 Locations and People, the Triaged folders and Triaged Locations among them,
 and searches each among the triaged assets alone; one with none in Triage
 shows the Empty state. The quick search typed there, and an Advanced search
-opened there, search the triaged assets alone.
+opened there, search the triaged assets alone. It is a Feature: a Library
+with Triage off has nothing in it.
 _Avoid_: Triage mode, Inbox, Unsorted.
 
 **Sort**:
@@ -851,7 +864,23 @@ An image is in at most one Sequence, and a Sequence ends when its last image
 leaves triage or is purged. A kept frame leaves its Sequence when the
 Curation set resolved holds all of that Sequence's frames still out of the
 trash, and a Sequence also ends when its last frame leaves that way.
-_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack, Group, Series.
+_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack (which a person makes), Group, Series.
+
+**Stack**:
+Assets that a person put together so that the results show one of them, the
+**Primary**, for all. They are in one folder, and all in Triage or all out of it.
+An asset is in at most one Stack. A Batch op on the primary takes every asset of
+the Stack. The Trash shows each asset by itself, and a restore puts the Stack
+back together.
+_Avoid_: Set (a Curation set is the frames being compared), Group, Burst,
+Collection.
+
+**Primary**:
+The asset that stands for its Stack in the results. The others are **hidden** by
+it, but where a search finds one of them and not the primary: that one is then
+shown itself. All of them, the Primary too, are the Stack's **members**.
+_Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
+asset.
 
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its

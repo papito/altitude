@@ -13,10 +13,13 @@ import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Permission
 import altitude.core.models.Person
+import altitude.core.models.Stack
 import altitude.core.routes.BaseController
 import altitude.core.routes.api.EditController
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.decorators.visibleOnly
@@ -35,8 +38,9 @@ class AssetActionController extends BaseController:
   /**
    * The asset's detail modal, or its JSON when asked for. Both carry the asset's Edit when it has one, whether the account may
    * edit it, and, for a holder of Edit images, why an asset no Edit may change is refused. Both say so of an External asset whose
-   * original cannot be read now, which the page then does not ask for. The disk is asked each time, so once a drive is back the
-   * next detail has the original. Everybody is told that much, and nobody here which directory it is or why.
+   * original cannot be read now, which the page then does not ask for, and which Stack the asset is in. The disk is asked each
+   * time, so once a drive is back the next detail has the original. Everybody is told that much, and nobody here which directory
+   * it is or why.
    */
   @requireLogin()
   @cask.get(Urls.AssetDetail.modal.path)
@@ -56,6 +60,7 @@ class AssetActionController extends BaseController:
         detail.refusal.foreach(why => json(Api.Field.Edit.REFUSAL) = why)
         asset.contentKey.foreach(key => json(Api.Field.Asset.CONTENT_KEY) = key)
         if detail.isOriginalUnavailable then json(Api.Field.Asset.ORIGINAL_UNAVAILABLE) = true
+        detail.stack.foreach(stack => json(Api.Field.Stack.STACK) = stack.toJson)
         jsonResponse(json)
       }
     else
@@ -67,7 +72,8 @@ class AssetActionController extends BaseController:
             detail.edit.map(ujson.write(_)),
             detail.isEditable,
             detail.refusal,
-            detail.isOriginalUnavailable))
+            detail.isOriginalUnavailable,
+            detail.stack))
       }
 
   /** An asset as its detail shows it. `refusal` is why no Edit may change it, told a holder of Edit images alone */
@@ -76,7 +82,8 @@ class AssetActionController extends BaseController:
       edit: Option[ujson.Obj],
       isEditable: Boolean,
       refusal: Option[String],
-      isOriginalUnavailable: Boolean)
+      isOriginalUnavailable: Boolean,
+      stack: Option[Stack])
 
   private def detailOf(assetId: String): ShownAsset =
     val asset = visibleOnly(App.altitude.service.asset.getById(assetId))
@@ -90,7 +97,8 @@ class AssetActionController extends BaseController:
       edit = App.altitude.service.assetEdit.editOf(asset, isUnavailable).map(EditController.stateJson),
       isEditable = holdsEdit && whyNot.isEmpty,
       refusal = whyNot.filter(_ => holdsEdit),
-      isOriginalUnavailable = isUnavailable
+      isOriginalUnavailable = isUnavailable,
+      stack = App.altitude.service.stack.stackOf(asset)
     )
 
   /** The Detail panel's People and Details sections, read in one snapshot; for an asset in the trash, People is read-only */
@@ -112,6 +120,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person")
   def changeFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       val personId = json.obj.get(Api.Field.PERSON_ID).flatMap(_.strOpt).filter(_.nonEmpty)
       val name = json.obj.get(Api.Field.Person.NAME).flatMap(_.strOpt).filter(_.nonEmpty)
@@ -145,6 +154,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/name")
   def nameFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = nameScrubber.scrub(unscrubbedJson.get)
       ApiRequestValidator(
         required = List(Api.Field.PERSON_ID, Api.Field.Person.NAME),
@@ -177,6 +187,7 @@ class AssetActionController extends BaseController:
   @cask.put(f"/$prefix/r/:repoId/face/:faceId/person/merge")
   def mergeFacePerson(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val json: ujson.Obj = unscrubbedJson.get
       val ids = List(Api.Field.PERSON_ID, Api.Field.Person.DEST_PERSON_ID)
       ApiRequestValidator(required = ids, uuid = ids).validate(json)
@@ -200,6 +211,7 @@ class AssetActionController extends BaseController:
   @cask.delete(f"/$prefix/r/:repoId/face/:faceId")
   def removeFace(repoId: String, faceId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(List(Feature.People))
       val removal = App.altitude.service.person.removeFace(faceId)
       logger.info(
         s"Removed face [$faceId] of person [${removal.person.persistedId}] from asset [${removal.face.assetId.get}]" +

@@ -35,6 +35,8 @@ import altitude.core.util.SearchCursor
 import altitude.core.util.SearchQuery
 import altitude.core.util.SearchResult
 import altitude.core.util.Sha256
+import altitude.core.util.StackRule
+import altitude.core.util.StackRule.Place
 import altitude.core.util.TriageSubset
 import altitude.core.util.Util
 
@@ -48,7 +50,7 @@ object LibraryService:
 
   // How many times a completion runs in all while PostgreSQL ends it as a deadlock's victim: a failed completion discards the
   // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
-  private val COMPLETION_ATTEMPTS = 3
+  private[service] val COMPLETION_ATTEMPTS = 3
 
   /** The names that folders have for directories of these names */
   private def mirroredNames(directories: Seq[String]): List[String] =
@@ -136,10 +138,11 @@ class LibraryService(val app: Altitude):
   /**
    * The completion stage, in one transaction: marks the asset complete (with its Image quality and perceptual hash), places it,
    * counts it and settles its Import file as imported, so the record says imported exactly when the asset is complete. Without a
-   * destination the asset stays in Triage, in its burst's Sequence if any; with one it is sorted on arrival ([[sortInto]]). A
-   * lost destination or an uncreatable folder fails it with `ImportDestinationException`, a drop that creates nothing and is
-   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted. A completion PostgreSQL
-   * ends as a deadlock's victim runs again in a transaction of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
+   * destination the asset stays in Triage, in its burst's Sequence if any, or is sorted into the root folder where the Library
+   * has Triage off; with one it is sorted on arrival ([[sortInto]]). A lost destination or an uncreatable folder fails it with
+   * `ImportDestinationException`, a drop that creates nothing and is never a duplicate. An asset that never gets here is
+   * discarded at startup, so it is never counted. A completion PostgreSQL ends as a deadlock's victim runs again in a transaction
+   * of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
    *
    * A file of an External folder is sorted into the folder that mirrors its directory, which its asset and the folder then say
    * they are in, and is remembered as the asset's original. It fails when it changed while it was read (`FileChangedException`),
@@ -170,11 +173,17 @@ class LibraryService(val app: Altitude):
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath, external.map(_.externalFolderId))
+        case None if completed.isTriaged && !hasTriage =>
+          app.service.folder.lockTree()
+          val rootFolder: Folder = app.service.folder.getById(RequestContext.getRepository.rootFolderId)
+          sortInto(completed, rootFolder, folderPath = Nil, externalFolderId = None)
         case None => app.service.sequence.assign(completed)
       app.service.stats.addAsset(placed)
       external.foreach(app.service.externalFolder.linkOriginal(_, placed))
       origin.foreach(o => app.service.imports.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
+      txManager.afterCommit(app.service.faceScan.startFor(asset))
+      if placed.isTriaged then endTriageIfOffAfterCommit()
       placed
     }
 
@@ -265,6 +274,7 @@ class LibraryService(val app: Altitude):
       faces.foreach(app.service.faceRecognition.replaceFaces(refreshed, _))
       app.service.assetEdit.originalReplaced(assetId, upright)
       app.service.externalFolder.setRefreshed(file, fresh)
+      txManager.afterCommit(app.service.faceScan.startFor(fresh))
       if stored.contentKey != refreshed.contentKey then
         txManager.afterCommit(app.service.asset.deleteImages(assetId, List(AssetImage.Preview(stored.contentKey))))
       refreshed
@@ -333,10 +343,18 @@ class LibraryService(val app: Altitude):
   def search(query: SearchQuery): SearchResult =
     continued(query)(app.service.search.search)
 
-  /** The exact number of assets a search matches, scoped like `search` */
-  def count(query: SearchQuery): Int =
+  /** The exact number of assets that an operation on everything a search matches takes now, scoped like `search` */
+  def count(query: SearchQuery): Int = countTaken(query).taken
+
+  /**
+   * What [[count]] counts, and how many of it the matches hide in their Stacks, both read from one snapshot. With `among` only
+   * the hidden assets that it finds are taken, as a removal takes those of its album or Location.
+   */
+  def countTaken(query: SearchQuery, among: Option[SearchQuery] = None): BatchCounts =
     txManager.asReadOnly {
-      app.service.search.count(app.service.search.withResolvedScope(query))
+      val scoped = app.service.search.withResolvedScope(query)
+      val hidden = app.service.search.countHidden(scoped, among)
+      BatchCounts(taken = app.service.search.count(scoped) + hidden, hidden = hidden)
     }
 
   /**
@@ -345,14 +363,16 @@ class LibraryService(val app: Altitude):
    */
   def countManaged(query: SearchQuery): BatchCounts =
     txManager.asReadOnly {
-      val scoped = app.service.search.withResolvedScope(query)
-      val external = app.service.search.countExternal(scoped)
-      BatchCounts(taken = app.service.search.count(scoped) - external, external = external)
+      val search = app.service.search
+      val scoped = search.withResolvedScope(query)
+      val (external, hiddenExternal) = (search.countExternal(scoped), search.countHidden(scoped, externalOnly = true))
+      val hidden = search.countHidden(scoped) - hiddenExternal
+      BatchCounts(taken = search.count(scoped) - external + hidden, external = external + hiddenExternal, hidden = hidden)
     }
 
   /**
    * The exact counts of the Triage view and each of its Triage subsets, scoped like `count` and read in one statement, so each is
-   * what `count` gives for the Triage view under that subset
+   * how many results the Triage view has under that subset
    */
   def triageSummary(): TriageSummary =
     txManager.asReadOnly {
@@ -519,7 +539,10 @@ class LibraryService(val app: Altitude):
       AssetRules.requireRestore(recycled)
 
       // Each row is written once: a live one here, which stays in its stat, and one in the Trash by `rejoin`
-      if live.nonEmpty then app.service.asset.moveTo(live.map(_.persistedId).toSet, destFolderId): Unit
+      if live.nonEmpty then
+        // A primary took the assets it hides along, so none stays behind
+        val leavingStack = StackRule.settle(live, Nil, asset => Some(Place(destFolderId, asset.isTriaged))).leaving
+        app.service.asset.moveTo(live.map(_.persistedId).toSet, destFolderId, leavingStack): Unit
       val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrashInto(destFolderId))
       val moved = live ++ back
       logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId], of those asked: ${Util.inBrief(assetIds)}")
@@ -674,22 +697,86 @@ class LibraryService(val app: Altitude):
     logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
 
     if assetsToSort.nonEmpty then
-      val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
-      // Each row is written once: an asset in no folder takes the root folder in the update that sorts it
-      val (folderless, inFolders) = assetsToSort.partition(_.folderId.isEmpty)
-      if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
-      if folderless.nonEmpty then
-        val rootFolderId = RequestContext.getRepository.rootFolderId
-        app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
-
+      takeOutOfTriage(assetsToSort)
       app.service.stats.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
 
       // The root folder, which the assets in no folder took, is never triaged
-      app.service.folder.enterBrowse(inFolders.map(_.folderId).toSet): Unit
+      app.service.folder.enterBrowse(assetsToSort.map(_.folderId).filter(_.nonEmpty).toSet): Unit
       val sortedIds = assetsToSort.map(_.persistedId).toSet
       app.service.location.enterBrowse(app.service.location.getMemberships(sortedIds).keySet): Unit
 
     assetsToSort.length
+
+  /**
+   * Writes each of the locked rows once: an asset in no folder takes the root folder in the update that sorts it, and one that
+   * leaves its Stack is out of it by that update too
+   */
+  private def takeOutOfTriage(assets: List[Asset]): Unit =
+    val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
+    val rootFolderId = RequestContext.getRepository.rootFolderId
+    def placeOf(asset: Asset): Option[Place] =
+      Option.unless(asset.isRecycled)(Place(if asset.folderId.isEmpty then rootFolderId else asset.folderId, isTriaged = false))
+    // A primary is sorted with the assets it hides, so one that leaves its Stack is sorted alone
+    val leavingStack = StackRule.settle(assets, Nil, placeOf).leaving
+    assets.groupBy(asset => (asset.folderId.isEmpty, leavingStack.contains(asset.persistedId))).foreach {
+      case ((isFolderless, leavesStack), written) =>
+        val changes = sorted ++ Option.when(isFolderless)(FieldConst.Asset.FOLDER_ID -> rootFolderId) ++
+          Option.when(leavesStack)(FieldConst.Asset.STACK_PRIMARY_ID -> None)
+        app.service.asset.updateByQuery(withIds(written), changes): Unit
+    }
+
+  private def hasTriage: Boolean = app.settings.library.has(Feature.Triage)
+
+  /** How many assets are in Triage, which is how many [[endTriage]] would sort */
+  def triagedCount(): Int = count(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
+
+  /** [[triagedCount]] over the Libraries that follow the Default */
+  def triagedCountByDefault(): Int =
+    app.service.repository.getAll.map {
+      repository =>
+        RequestContext.repository.withValue(Some(repository)) {
+          if app.settings.overrides.contains(Feature.Triage.setting) then 0 else triagedCount()
+        }
+    }.sum
+
+  /**
+   * Leaves nothing triaged in a Library that has Triage off, in one transaction, and answers how many assets it sorted: all of
+   * Triage, as [[sortAssets]] sorts a selection. The assets in the Trash stay there, and are taken out of Triage and their
+   * Sequences too, so that they come back as sorted ones, those in no folder in the root folder. Every Triaged folder, Location
+   * and Category enters Browse, the empty ones as well.
+   *
+   * It runs as the switch is saved. The settings the readers see have changed by then, so whatever is written into Triage after
+   * its reads finds the switch off, or had read it as on and looks again once it has committed ([[endTriageIfOffAfterCommit]]).
+   * What a stopped server or a failure left is sorted by the next save, by the daily tasks and at the next start
+   * ([[endTriageWhereOff]]).
+   */
+  def endTriage(): Int =
+    txManager.withTransactionRetryingDeadlocks("The sort of all of Triage", LibraryService.COMPLETION_ATTEMPTS) {
+      // Before the reads and row locks (**Lock order**)
+      app.service.folder.lockTree()
+      if hasTriage then 0
+      else
+        val (inTrash, live) = app.service.asset.getTriaged().partition(_.isRecycled)
+        takeOutOfTriage(live ++ inTrash)
+        app.service.stats.transition(before = live, after = live.map(_.copy(isTriaged = false)))
+        app.service.folder.allEnterBrowse()
+        app.service.location.allEnterBrowse()
+        if live.nonEmpty || inTrash.nonEmpty then
+          logger.info(
+            s"Triage is off: sorted all ${live.size} assets in it, and took ${inTrash.size} in the Trash out of it. " +
+              s"Repo: ${RequestContext.getRepository.name}")
+        live.size
+    }
+
+  /** For a transaction that has written something triaged: [[endTriage]] once it commits, where Triage is off by then */
+  def endTriageIfOffAfterCommit(): Unit = txManager.afterCommit(if !hasTriage then endTriage(): Unit)
+
+  /**
+   * [[endTriage]] in every Library with Triage off, for startup, the daily schedule and a save of the Settings; a failure is
+   * logged
+   */
+  def endTriageWhereOff(): Unit =
+    forEachRepositoryOrLog("Sorting what is left in Triage")(_ => if !hasTriage then endTriage(): Unit)
 
   private def withIds(assets: List[Asset]): Query =
     new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))
@@ -731,10 +818,23 @@ class LibraryService(val app: Altitude):
    * (`AssetRules.requireRecycle`) recycles nothing. An External asset is left out too, and named as left: it goes when its file
    * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. All else that leaving the live
    * assets takes, the move of their covers included, is in [[LiveAssets.leave]].
+   *
+   * * A primary takes the assets that its Stack hides along.
    */
-  def recycleAssets(assetIds: Set[String]): RecycleResult =
+  def recycleAssets(assetIds: Set[String]): RecycleResult = recycled(assetIds, withStacks = true)
+
+  /**
+   * [[recycleAssets]] of the assets named alone, for Curation, where each was on show: the next asset of a Stack that loses its
+   * primary is the primary then. Those of the assets that stay behind and are among `leavingSequence` leave their Sequence too,
+   * in the same write of their rows. The caller has the tree's turn, as this writes assets that it does not take.
+   */
+  private[service] def recycleFrames(assetIds: Set[String], leavingSequence: Set[String] = Set.empty): RecycleResult =
+    recycled(assetIds, withStacks = false, leavingSequence)
+
+  private def recycled(assetIds: Set[String], withStacks: Boolean, leavingSequence: Set[String] = Set.empty): RecycleResult =
     txManager.withTransaction {
-      val assetsToRecycle = app.service.asset.getAssetsToRecycle(assetIds)
+      val (assetsToRecycle, staying) =
+        app.service.asset.getAssetsToRecycle(assetIds).partition(asset => withStacks || assetIds.contains(asset.persistedId))
       AssetRules.requireRecycle(assetsToRecycle)
       val external = app.service.asset.getExternalIds(assetIds)
       logger.debug(s"Recycling assets: ${Util.inBrief(assetIds)}, ${assetsToRecycle.size} recyclable, ${external.size} External")
@@ -743,7 +843,7 @@ class LibraryService(val app: Altitude):
       else
         // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
         val recycledAt = Util.utcNow
-        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt))
+        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt), staying, leavingSequence)
         RecycleResult(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt.toLocalDateTime), external)
     }
 
@@ -831,7 +931,9 @@ class LibraryService(val app: Altitude):
    */
   private def markForPurging(assets: List[Asset]): List[Asset] =
     if assets.nonEmpty then
-      app.service.asset.updateByQuery(withIds(assets), Map(FieldConst.Asset.IS_PURGED -> true))
+      // Out of their Stacks too, so that no change of one writes an asset that the purge queue is about to delete
+      val marked = Map(FieldConst.Asset.IS_PURGED -> true, FieldConst.Asset.STACK_PRIMARY_ID -> None)
+      app.service.asset.updateByQuery(withIds(assets), marked)
 
       app.service.stats.transition(before = assets, after = Nil)
     assets
@@ -867,9 +969,10 @@ class LibraryService(val app: Altitude):
       after: Set[String] => Unit): Int =
     txManager.withTransaction {
       app.service.folder.lockTree()
-      val assets = app.DAO.asset.lockCompleted(choose)
+      val chosen = choose
+      val (assets, staying) = app.service.asset.lockLiveStacks(chosen).partition(asset => chosen.contains(asset.persistedId))
       // Before `after`: it keeps where the files were, and a scan's removal then forgets the files
-      liveAssets.leave(assets, Leaving.AsRecoverable(at))
+      liveAssets.leave(assets, Leaving.AsRecoverable(at), staying)
       app.service.folder.recycleEmptied(externalFolderId)
       after(assets.map(_.persistedId).toSet)
       assets.size
@@ -889,7 +992,9 @@ class LibraryService(val app: Altitude):
   def placeExternalAssets(externalFolder: ExternalFolder, relPaths: Map[String, String], mirrored: Set[List[String]]): Unit =
     txManager.withTransaction {
       app.service.folder.lockTree()
-      val placed = app.DAO.asset.lockCompleted(relPaths.keySet).map {
+      val (moving, staying) =
+        app.service.asset.lockLiveStacks(relPaths.keySet).partition(asset => relPaths.contains(asset.persistedId))
+      val placed = moving.map {
         asset =>
           val names = relPaths(asset.persistedId).split(RelPath.SEPARATOR).toList
           (asset, LibraryService.mirroredNames(names.init), names.last)
@@ -904,20 +1009,25 @@ class LibraryService(val app: Altitude):
             inFolder.map((asset, _, _) => asset.persistedId -> folder.persistedId)
         }
         .toMap
+      val stacks = StackRule.settle(moving, staying, asset => Some(Place(folderOf(asset.persistedId), asset.isTriaged)))
+      def leavesStack(asset: Asset): Boolean = stacks.leaving.contains(asset.persistedId)
 
       // Each row is written once, the folder and the name together, as a second write of it would share-lock its owner, whom an
       // account write holds (**Lock order**): those moved alone a folder at a time
       val (renamed, kept) = placed.partition((asset, _, fileName) => asset.fileName != fileName)
-      val moved = kept.map(_._1).filter(asset => asset.folderId != folderOf(asset.persistedId))
-      moved.groupBy(asset => folderOf(asset.persistedId)).foreach {
-        (folderId, inFolder) =>
-          app.service.asset.updateByQuery(withIds(inFolder), Map(FieldConst.Asset.FOLDER_ID -> folderId)): Unit
+      val moved = kept.map(_._1).filter(asset => asset.folderId != folderOf(asset.persistedId) || leavesStack(asset))
+      moved.groupBy(asset => (folderOf(asset.persistedId), leavesStack(asset))).foreach {
+        case ((folderId, leaves), assets) =>
+          val changes = Map[String, Any](FieldConst.Asset.FOLDER_ID -> folderId) ++
+            Option.when(leaves)(FieldConst.Asset.STACK_PRIMARY_ID -> None)
+          app.service.asset.updateByQuery(withIds(assets), changes): Unit
       }
       renamed.foreach {
         (asset, _, fileName) =>
           val folderId = Some(folderOf(asset.persistedId)).filter(_ != asset.folderId)
-          app.service.asset.renamed(asset.persistedId, fileName, folderId): Unit
+          app.service.asset.renamed(asset.persistedId, fileName, folderId, leavesStack(asset)): Unit
       }
+      app.DAO.asset.setStackPrimaries(stacks.pointers): Unit
       app.service.folder.recycleEmptied(externalFolder.persistedId)
     }
 
@@ -1032,6 +1142,7 @@ class LibraryService(val app: Altitude):
       if !app.service.asset.lockPurged(assetId) then
         throw NotFoundException(s"Asset [$assetId] is no asset to purge: gone, not marked for purging, or a Recoverable asset")
       val people = app.service.person.lockAssetPeople(Set(assetId))
+      app.DAO.asset.leaveStackOf(assetId): Unit
       app.service.asset.deleteById(assetId): Unit
       val deleted = app.service.person.deleteUnnamedPeopleWithoutFaces(people)
       logger.debug(s"Deleted purged asset [$assetId] and ${deleted.size} unnamed people it left with no face")

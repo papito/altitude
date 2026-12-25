@@ -5,9 +5,10 @@ import { showWarningSnackBar } from "../common/snackbar.js"
 import { Const } from "../constants.js"
 import { context } from "../context.js"
 import { removeAssetsFromGrid } from "../search-results/cell-removal.js"
-import { assetIdOf, cellsOf } from "../search-results/cells.js"
+import { assetIdOf, cellsOf, thumbnailOf } from "../search-results/cells.js"
 import { removeCurateButtons } from "../search-results/date-groups.js"
 import { searchAgain } from "../search-results/search.js"
+import { hiddenBy } from "../search-results/stack-badges.js"
 
 const CURATE_PARAM = "curate"
 
@@ -119,6 +120,12 @@ function loadCurationShell(app) {
     })
 }
 
+/** Whether the grid would be wrong with no more than the recycled asset's cells gone: it has none, or another asset takes its place */
+function leavesCellsUntold(assetId) {
+    const [cellEl] = cellsOf(assetId)
+    return !cellEl || hiddenBy(thumbnailOf(cellEl)) > 0
+}
+
 /**
  * The Detail panel's Curation link opens Curation in place on a plain click, keeping Asset detail's
  * place; Asset detail comes back there when Curation closes (`resumeAssetDetail`). A modified or middle
@@ -203,7 +210,7 @@ export function registerCurationListeners(app) {
      * `infinite-scroll.js`). The grid searches again instead when
      * it cannot tell the counts from its cells: the map has none, a recycled frame with no cell (on a
      * page not loaded, as a walk of the queue leaves most) leaves the total and its group's count where
-     * they were, and with Curate own alone a Curate button counts the account's frames, which a header's
+     * they were, a recycled primary leaves its place to an asset that its Stack hid, and with Curate own alone a Curate button counts the account's frames, which a header's
      * count does not; and when a write was out as Curation closed, or gave up, whose outcome is unknown,
      * when the counts are read again too, since no `curationChanged` told them of it.
      */
@@ -221,7 +228,7 @@ export function registerCurationListeners(app) {
         } else if (recycledIds.length > 0 || clearedSequenceIds.length > 0) {
             const cellsCannotTell =
                 Alpine.store(Const.state.searchParams).showsMap() ||
-                recycledIds.some((assetId) => cellsOf(assetId).length === 0) ||
+                recycledIds.some(leavesCellsUntold) ||
                 !context.holds(Const.permission.curateAll)
             if (cellsCannotTell) {
                 searching = searchAgain()

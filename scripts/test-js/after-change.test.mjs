@@ -98,7 +98,7 @@ const EVERY_ROW = [
 
 /**
  * Each change with what follows it: what it `leaves` of the Selection, the `rows` read again, the `counts` asked for,
- * and whether it `removes` the cells of A and B. `searches` names the Selections under which the displayed search runs
+ * and which cells of A and B it `removes`. `searches` names the Selections under which the displayed search runs
  * again: the Selection is then cleared, and no row is read. `isOut` says that a search is out when `afterChange` is told
  * of the change.
  */
@@ -114,7 +114,14 @@ const CHANGES = [
         change: { assetIds: AB, left: true },
         leaves: UNPICKED,
         rows: [["todoRows", AB]],
-        removes: true,
+        removes: AB,
+    },
+    {
+        says: "assetIds, left, keptIds",
+        change: { assetIds: AB, left: true, keptIds: ["A"] },
+        leaves: UNPICKED,
+        rows: [["todoRows", AB]],
+        removes: ["B"],
     },
     {
         says: "assetIds, left, stayed",
@@ -181,7 +188,7 @@ const CHANGES = [
         change: { assetIds: AB, left: true, only: ALBUMS },
         leaves: UNPICKED,
         counts: ["albums"],
-        removes: true,
+        removes: AB,
     },
     {
         says: "search, only ALBUMS",
@@ -235,7 +242,7 @@ for (const {
     leaves = KEPT,
     rows = [],
     counts = EVERY_COUNT,
-    removes = false,
+    removes,
     searches: searching = [],
 } of CHANGES) {
     test(`A change that says ${says} updates the Selection, the grid, the search, the rows and the counts`, () => {
@@ -261,7 +268,7 @@ for (const {
             if (!searchesAgain) {
                 assert.equal(answer, null, name)
             }
-            assert.deepEqual(removed, removes ? [AB] : [], name)
+            assert.deepEqual(removed, removes ? [removes] : [], name)
             assert.deepEqual(
                 done,
                 [

@@ -48,7 +48,8 @@
           one = html"$skipped",
           many = html"Shifts all <strong>${dates.dated} assets</strong> by the same amount. $skipped",
           assets,
-          exceptIds)
+          exceptIds,
+          hidden = dates.hidden)
         }
         @if(dates.earliest.isEmpty) {
         <p>@{ dates.undated match {

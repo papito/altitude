@@ -30,10 +30,10 @@ One bundle at a time:
     make test-object-store
     make test-js
 
-`make test` runs the bundles in parallel, each in its own JVM and sandbox
-(`out/altitude/test/testOnly.dest/worker-N/sandbox`). Each worker's output is in `worker-N.log` and the merged report
-in `test-report.xml`, both in `out/altitude/test/testOnly.dest/`. The run takes as long as the slowest bundle, a few
-minutes.
+`make test` runs the bundles in parallel, each in its own JVM and its own folder,
+`out/altitude/test/testOnly.dest/<bundle class>/`. The bundle's output is in `worker-0.log` there, and its sandbox is
+`worker-0/sandbox`. The merged report is `out/altitude/test/testOnly.dest/test-report.xml`. The run takes as long as
+the slowest bundle, a few minutes.
 
 The tests log nothing of the application's: `altitude/test/resources/logback-test.xml` silences it. To see a logger's
 lines, raise its level there for the run.

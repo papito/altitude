@@ -13,6 +13,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
 import altitude.core.SearchCursorException
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Location
 import altitude.core.models.NamedPath
@@ -150,7 +151,8 @@ class SearchResultsController extends BaseController:
     def foundWithTriagedWhenEmpty(total: Int): Boolean =
       val offers = view match
         case Const.Search.View.TRIAGE => isNarrowed
-        case Const.Search.View.DEFAULT => !triaged.contains(true) && maySeeView(view, triaged = Some(true))
+        case Const.Search.View.DEFAULT =>
+          !triaged.contains(true) && App.altitude.settings.library.has(Feature.Triage) && maySeeView(view, triaged = Some(true))
         case _ => false
       offers && total == 0 && foundWithTriaged(scope)
 
@@ -228,7 +230,7 @@ class SearchResultsController extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val (todos, folderPaths, locations, unreadable) =
+      val (todos, folderPaths, locations, unreadable, stackSizes) =
         try cellReadsOf(view, results.assets)
         catch case _: QueryTimeoutException => return timedOut()
 
@@ -250,7 +252,9 @@ class SearchResultsController extends BaseController:
             todos = todos,
             folderPaths = folderPaths,
             locations = locations,
-            unreadable = unreadable))
+            unreadable = unreadable,
+            stackSizes = stackSizes
+          ))
 
       return htmlResponse(
         includes.html.search_results(
@@ -264,7 +268,8 @@ class SearchResultsController extends BaseController:
             todos = todos,
             folderPaths = folderPaths,
             locations = locations,
-            unreadable = unreadable),
+            unreadable = unreadable,
+            stackSizes = stackSizes),
           person = person,
           folderPath = folderPath,
           folderStatus = folderStatus,
@@ -298,7 +303,7 @@ class SearchResultsController extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val (todos, folderPaths, locations, unreadable) =
+    val (todos, folderPaths, locations, unreadable, stackSizes) =
       try cellReadsOf(view, results.records)
       catch case _: QueryTimeoutException => return timedOut()
 
@@ -313,7 +318,8 @@ class SearchResultsController extends BaseController:
           todos = todos,
           folderPaths = folderPaths,
           locations = locations,
-          unreadable = unreadable))
+          unreadable = unreadable,
+          stackSizes = stackSizes))
 
     htmlResponse(
       includes.html.search_results(
@@ -328,7 +334,8 @@ class SearchResultsController extends BaseController:
           todos = todos,
           folderPaths = folderPaths,
           locations = locations,
-          unreadable = unreadable),
+          unreadable = unreadable,
+          stackSizes = stackSizes),
         person = person,
         folderPath = folderPath,
         folderStatus = folderStatus,
@@ -352,7 +359,7 @@ class SearchResultsController extends BaseController:
   /**
    * `groupDirection` applies to date grouping alone. Only a frame in triage carries a Sequence, so `sequence` outside the Triage
    * view is no grouping rather than a 400: the client keeps asking for it across a change of view, so a return to Triage groups
-   * by Sequence again.
+   * by Sequence again. Nor does `location` group in a Library with Locations off.
    */
   private def parseGrouping(
       view: String,
@@ -373,7 +380,9 @@ class SearchResultsController extends BaseController:
         return Left(s"${Api.Field.Search.GROUP_DIRECTION} does not apply to ${by.apiValue}: the order is fixed")
       case Some(Some(direction)) => direction
 
-    Right(Option.unless(by == GroupBy.Sequence && view != Const.Search.View.TRIAGE)(SearchGrouping(by, direction)))
+    val groupsNothing = (by == GroupBy.Sequence && view != Const.Search.View.TRIAGE) ||
+      (by == GroupBy.Location && !App.altitude.settings.library.has(Feature.Locations))
+    Right(Option.unless(groupsNothing)(SearchGrouping(by, direction)))
 
   /** `after` is valid only with `isContinuousScroll`; without it the request is for a first page */
   private def parseCursor(after: Option[String], isContinuousScroll: Boolean): Either[String, Option[SearchCursor]] =
@@ -400,7 +409,7 @@ class SearchResultsController extends BaseController:
       .map(direction => SearchSort(field = field, direction = direction))
 
   private def cellReadsOf(view: String, assets: List[Asset]) =
-    (todosOf(view, assets), folderPathsOf(assets), locationsOf(assets), unreadableOf(assets))
+    (todosOf(view, assets), folderPathsOf(assets), locationsOf(assets), unreadableOf(assets), stackSizesOf(view, assets))
 
   /**
    * The Triage to-dos of a page's assets by asset, for its cells' TODO rows: in one read in Triage, and none elsewhere or for a
@@ -412,18 +421,27 @@ class SearchResultsController extends BaseController:
 
   /**
    * The paths of the folders a page's assets are in by folder, for its cells' folder path rows: in one read whatever their
-   * number, and none for a page whose assets are all at the top level or in no folder. They are read in every view, and whether
-   * or not the browser shows the field, which the server does not know.
+   * number, and none for a page whose assets are all at the top level or in no folder, or with Folders off. They are read in
+   * every view, and whether or not the browser shows the field, which the server does not know.
    */
   private def folderPathsOf(assets: List[Asset]): Map[String, NamedPath] =
     val folders = App.altitude.service.folder
     val folderIds = assets.map(_.folderId).toSet.filterNot(id => id.isEmpty || folders.isRootFolder(id))
-    if folderIds.isEmpty then Map.empty
+    if folderIds.isEmpty || !App.altitude.settings.library.has(Feature.Folders) then Map.empty
     else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
 
   /** The Locations of a page's assets, read whether or not the browser shows the field, which the server does not know */
   private def locationsOf(assets: List[Asset]): Map[String, List[Location]] =
-    App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
+    if !App.altitude.settings.library.has(Feature.Locations) then Map.empty
+    else App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
+
+  /**
+   * The size of the Stack that each of a page's assets is the primary of, for its cells' badge: in one read, and none for the
+   * Trash, where no asset hides another. An asset that is shown although a Stack hides it elsewhere has none.
+   */
+  private def stackSizesOf(view: String, assets: List[Asset]): Map[String, Int] =
+    if view == Const.Search.View.TRASHBIN then Map.empty
+    else App.altitude.service.stack.sizesOf(assets.filter(_.stackPrimaryId.isEmpty).map(_.persistedId).toSet)
 
   /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
   private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)

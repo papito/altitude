@@ -303,6 +303,8 @@
           </div>
           <div class="actions">
             <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.html(Shortcuts.Id.KEEP_ALL)</button>
+            @* Its label names the focused frame, which becomes the primary, and is cut short as Resolve's is *@
+            <button type="button" class="action-button" :title="stackLabel" data-app-click-once x-on:click="stackSet()"><span class="kept" x-text="stackLabel"></span> @ShortcutHints.html(Shortcuts.Id.STACK_SET)</button>
             @* Each moves to the nearest open row of the Sequence rail on its side *@
             <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous @ShortcutHints.html(Shortcuts.Id.PREVIOUS_SEQUENCE)</button>
             <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next @ShortcutHints.html(Shortcuts.Id.NEXT_SEQUENCE)</button>

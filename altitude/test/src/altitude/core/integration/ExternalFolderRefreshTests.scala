@@ -47,6 +47,7 @@ import altitude.core.models.ExternalFile
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.Face
+import altitude.core.models.Feature
 import altitude.core.models.ImportOrigin
 import altitude.core.models.Permissions
 import altitude.core.models.Person
@@ -358,6 +359,37 @@ import altitude.core.util.Sha256
       val bobNow = people.getById(bob.persistedId)
       (bobNow.name, bobNow.numOfFaces, bobNow.coverFaceId) shouldBe (Some("Bob"), 0, None)
       now(nameless).assetType.mediaSubtype shouldBe "jpeg"
+    }
+  }
+
+  test("With People off, a refresh keeps the former Faces and remembers whether the file as it is now was looked at") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with two photos of a person, each with its Face. With People off, one is rewritten with another picture
+     * and the other with new tags alone.
+     *
+     * Assertions:
+     *
+     * Both keep their Faces. The one with another picture has lost the mark that faces were looked for, and the one with the same
+     * picture has it still.
+     */
+    val (dir, archive) = archiveOf("a.png" -> womanOnGrass, "b.png" -> retagged(smilingMan, "before"))
+    val List(changed, tagged) = List("a.png", "b.png").map(assetAt(archive, _)): @unchecked
+    val before = List(changed, tagged).map(faceOf(_).persistedId)
+    List(changed, tagged).foreach(asset => testContext.isFaceScanned(asset.persistedId) shouldBe true)
+
+    withoutFeature(Feature.People) {
+      written(dir, "a.png", portrait("woman-in-park", scale = 0.5))
+      written(dir, "b.png", retagged(smilingMan, "after"))
+      refreshed(dir, archive)
+      eventually(now(changed).checksum shouldBe Sha256.hex(portrait("woman-in-park", scale = 0.5)))
+      eventually(now(tagged).checksum shouldBe Sha256.hex(retagged(smilingMan, "after")))
+
+      List(changed, tagged).map(faceOf(_).persistedId) shouldBe before
+      testContext.isFaceScanned(changed.persistedId) shouldBe false
+      testContext.isFaceScanned(tagged.persistedId) shouldBe true
     }
   }
 

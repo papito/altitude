@@ -52,10 +52,11 @@ object MigrationDemo:
       app.txManager.withTransaction {
         Using.resource(RequestContext.getConn.createStatement())(_.executeUpdate(s"""
           INSERT INTO asset (id, repository_id, owner_user_id, checksum, media_type, media_subtype, mime_type, area_size,
-                             filename, size_bytes, is_triaged, is_pipeline_processed, original_owner, filename_sort)
+                             filename, size_bytes, is_triaged, is_pipeline_processed, is_face_scanned, original_owner,
+                             filename_sort)
             WITH RECURSIVE number (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < $ASSETS)
           SELECT printf('%036d', n), repository.id, account.id, printf('%064d', n), 'image', 'jpeg', 'image/jpeg', 1,
-                 'IMG_' || n || '.jpg', 1, TRUE, TRUE,
+                 'IMG_' || n || '.jpg', 1, TRUE, TRUE, TRUE,
                  json_object('id', account.id, 'name', account.name, 'username', username, 'email', email), n
             FROM number, repository, account
         """))

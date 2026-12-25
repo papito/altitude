@@ -22,9 +22,14 @@ object AssetRules:
   /** Curating is resolving or reopening in Curation */
   def requireCurate(assets: Iterable[Asset]): Unit = require(assets, "curate %s")(_.mayCurate(_, _))
 
+  def requireStack(assets: Iterable[Asset]): Unit = require(assets, "stack %s")(_.mayStack(_, _))
+
   def requireRecycle(assets: Iterable[Asset]): Unit = require(assets, "move %s to Trash")(_.mayRecycle(_, _))
 
   def requireRestore(assets: Iterable[Asset]): Unit = require(assets, "restore %s")(_.mayRecycle(_, _))
+
+  /** Whether the account is offered to change the asset's Stack, which [[requireStack]] then checks for every asset of it */
+  def mayStack(asset: Asset): Boolean = RequestContext.permissions.value.mayStack(asset, accountId)
 
   /**
    * Whose frames Curation shows the account: everyone's (None) with Curate all, else its own, so a set holds no frame it may not

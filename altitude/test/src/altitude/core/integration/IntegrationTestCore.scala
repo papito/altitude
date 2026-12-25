@@ -630,6 +630,13 @@ abstract class IntegrationTestCore
     finally testApp.settings.save(Map(name -> testApp.settings.defaults.default(name)))
   }
 
+  /** Runs the block with the Feature turned off in the context Library alone */
+  def withoutFeature[T](feature: Feature)(f: => T): T = {
+    testApp.settings.saveOverrides(Map(feature.setting -> Some("false")))
+    try f
+    finally testApp.settings.saveOverrides(Map(feature.setting -> None))
+  }
+
   /** Deletes the overrides of the test's Libraries from the database, then reloads the Settings from it */
   def deleteOverrides(): Unit = {
     testApp.txManager.withTransaction {

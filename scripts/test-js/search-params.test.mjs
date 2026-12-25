@@ -31,6 +31,44 @@ beforeEach(() => {
 /** The parameters a query string holds, by name */
 const sent = (query) => Object.fromEntries(new URLSearchParams(query))
 
+test("a link that names something of a Feature that is off opens without it, and with the rest", () => {
+    const { triage, folders, albums, locations, people } = Const.features
+    const NAMED = [
+        [triage, "subset=noFolder"],
+        [folders, "folderId=trips"],
+        [folders, "subset=noFolder"],
+        [albums, "albumId=best"],
+        [locations, "locationId=lisbon"],
+        [locations, "subset=noLocation"],
+        [people, "personId=ann"],
+        [people, "subset=unknownPeople"],
+    ]
+
+    for (const [off, named] of NAMED) {
+        const seeded = (hasFeature) =>
+            serializeSearchParams(
+                seedSearchParams(`?${named}&sort=filename0`, { hasFeature }),
+            )
+
+        assert.equal(
+            seeded(() => true),
+            `view=repository&${named}&sort=filename0`,
+        )
+        assert.equal(
+            seeded((feature) => feature !== off),
+            "view=repository&sort=filename0",
+            named,
+        )
+    }
+
+    assert.equal(
+        seedSearchParams("?view=triage", {
+            hasFeature: (feature) => feature !== triage,
+        }).view,
+        Const.views.repository,
+    )
+})
+
 test("Reloading keeps the description and its filters", () => {
     const url =
         "view=repository&folderId=trips&personId=ann%2Cbob&locationId=lisbon&peopleMatch=any" +

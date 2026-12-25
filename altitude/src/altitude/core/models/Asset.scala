@@ -74,8 +74,14 @@ case class Asset(
     sceneEmbeddings: SceneEmbeddings = SceneEmbeddings(),
     // Measured with the Image quality; None as for it. Bulky, so only Curation's read of a set's frames carries it
     histogram: Option[Histogram] = None,
+    // Whether the pipeline looked for faces in the file, which its write of what it read records; None where the write leaves the
+    // stored value as it is. No read of an asset carries it
+    isFaceScanned: Option[Boolean] = None,
     // The Sequence the image is in while in triage; None otherwise
     sequenceId: Option[String] = None,
+    // The primary of the Stack that hides the asset; None for a primary and for an asset in no Stack. An asset in the Trash keeps
+    // the one it had
+    stackPrimaryId: Option[String] = None,
     // The revision of the asset's edited images (the edited Preview and Display image), their URLs' cache key; 0 when it has
     // none, so the original's are shown
     editRev: Int = 0,

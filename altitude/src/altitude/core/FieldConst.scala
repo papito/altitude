@@ -144,6 +144,7 @@ object FieldConst:
     val IS_PURGED = "is_purged"
     val IS_RECOVERABLE = "is_recoverable"
     val IS_PIPELINE_PROCESSED = "is_pipeline_processed"
+    val IS_FACE_SCANNED = "is_face_scanned"
     val ORIGINAL_CREATED_AT = "original_created_at"
     val ORIGINAL_CREATED_AT_SOURCE = "original_created_at_source"
     val LATITUDE = "latitude"
@@ -160,6 +161,7 @@ object FieldConst:
     val DINOV2_EMBEDDING = "dinov2_embedding"
     val SIGLIP2_EMBEDDING = "siglip2_embedding"
     val SEQUENCE_ID = "sequence_id"
+    val STACK_PRIMARY_ID = "stack_primary_id"
     val EDIT_REV = "edit_rev"
     val NEEDS_PREVIEW = "needs_preview"
 

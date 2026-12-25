@@ -14,6 +14,7 @@ import altitude.core.App
 import altitude.core.Const
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
@@ -569,6 +570,40 @@ import altitude.core.util.TriageSubset
         subsetLink(page, TriageSubset.NoLocation) shouldBe Some("4" -> "Show the 4 items in triage with no Location")
         subsetLink(page, TriageSubset.UnknownPeople) shouldBe Some("2" -> "Show the 2 items in triage with unknown people")
         subsetLink(page, TriageSubset.NoDateTaken) shouldBe Some("3" -> "Show the 3 items in triage with no Date Taken")
+    }
+  }
+
+  test("The Triage summary and the TODO rows leave out the to-do of a Feature that is off") {
+
+    /**
+     * Setup:
+     *
+     * One triaged asset with every Triage to-do: in no folder and no Location, with a Face of an unnamed person and no Date
+     * Taken.
+     *
+     * Assertions:
+     *
+     * With the Feature of a to-do off, neither the summary nor the asset's TODO row names it, and both still name the others.
+     */
+    testContext.persistRepository()
+    login()
+    withServer(App) {
+      host =>
+        val asset = triagedWithFaceOf(testApp.service.person.addPerson(Person()))
+        def named(): Seq[TriageSubset] = {
+          val page = summary(host).text()
+          val linked = TriageSubset.values.toSeq.filter(subsetLink(page, _).isDefined)
+          val row = rowsOf(s"$host/htmx/triage/r/$repoId/todos", Seq(asset.persistedId))
+          todoRowOf(rowEntriesOf(row).head._2) shouldBe rowOf(linked*)
+          linked
+        }
+
+        named() shouldBe TriageSubset.values.toSeq
+        for (feature <- Feature.values; todos = TriageSubset.values.toSeq.filter(_.feature.contains(feature)) if todos.nonEmpty) {
+          App.altitude.settings.saveOverrides(Map(feature.setting -> Some("false")))
+          named() shouldBe TriageSubset.values.toSeq.diff(todos)
+          App.altitude.settings.saveOverrides(Map(feature.setting -> None))
+        }
     }
   }
 

@@ -57,6 +57,7 @@ export function hydrateImageDetailFragment({
         contentKey: fragmentEl.dataset.appImageDetailContentKey ?? null,
         isOriginalAway:
             fragmentEl.dataset.appImageDetailOriginalUnavailable === "true",
+        stack: JSON.parse(fragmentEl.dataset.appImageDetailStack ?? "null"),
         cellEl: getModalOpenSource()?.closest?.(".cell") ?? null,
     })
 }

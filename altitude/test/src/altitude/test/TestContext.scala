@@ -432,6 +432,14 @@ class TestContext(val testApp: Altitude) {
     }
   }
 
+  /** Whether faces were looked for in the asset's file as it is now, whatever was found */
+  def isFaceScanned(assetId: String): Boolean =
+    testApp.txManager.asReadOnly {
+      testApp.DAO.asset
+        .manyBySqlQuery("SELECT id FROM asset WHERE id = ? AND is_face_scanned = TRUE", List(assetId))
+        .nonEmpty
+    }
+
   /**
    * Rewrites when an asset was last updated, in each engine's storage form. The table's trigger leaves the value, since it stamps
    * only a write of the columns it names.

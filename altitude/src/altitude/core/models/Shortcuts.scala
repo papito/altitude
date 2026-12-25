@@ -63,6 +63,7 @@ object Shortcuts:
     val PLAY = "play"
     val DETAIL_PANEL = "detail-panel"
     val FACE_HIGHLIGHTS = "face-highlights"
+    val STACK_MEMBERS = "stack-members"
     val FULLSCREEN = "fullscreen"
     val SHOW_ORIGINAL = "show-original"
     val EDIT_PANEL = "edit-panel"
@@ -78,6 +79,7 @@ object Shortcuts:
     val PIN = "pin"
     val RESOLVE = "resolve"
     val KEEP_ALL = "keep-all"
+    val STACK_SET = "stack-set"
     val RECYCLE_BUNDLE = "recycle-bundle"
     val HISTOGRAM = "histogram"
     val LOUPE = "loupe"
@@ -116,6 +118,7 @@ object Shortcuts:
     Shortcut(Id.PLAY, AssetDetail, "Plays or pauses a video", "space"),
     Shortcut(Id.DETAIL_PANEL, AssetDetail, "Opens or closes the Detail panel", "m"),
     Shortcut(Id.FACE_HIGHLIGHTS, AssetDetail, "Shows or hides the Face highlights", "p"),
+    Shortcut(Id.STACK_MEMBERS, AssetDetail, "Shows or hides the members of a stack", "s"),
     Shortcut(Id.FULLSCREEN, AssetDetail, "Enters or leaves fullscreen", "f"),
     Shortcut(Id.SHOW_ORIGINAL, AssetDetail, "Hold to show the original", "\\", suffix = " (hold)"),
     Shortcut(Id.EDIT_PANEL, AssetDetail, "Toggles the Edit panel. Requires Edit images.", "e"),
@@ -146,6 +149,7 @@ object Shortcuts:
     Shortcut(Id.PIN, Curation, "Pins the focused frame and moves to the next", "space"),
     Shortcut(Id.RESOLVE, Curation, "Keeps selected frames and recycles the rest", "enter"),
     Shortcut(Id.KEEP_ALL, Curation, "Keep all", "a"),
+    Shortcut(Id.STACK_SET, Curation, "Stacks all frames under the focused one", "s"),
     Shortcut(Id.RECYCLE_BUNDLE, Curation, "Recycles the focused Bundle and preserves marked frames", "r"),
     Shortcut(Id.HISTOGRAM, Curation, "Shows or hides the Histogram", "h"),
     Shortcut(Id.LOUPE, Curation, "Shows or hides the Loupe", "l"),

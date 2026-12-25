@@ -592,6 +592,29 @@ body[data-toolbar-shrunk~="lines"] #searchControl .triage-actions + .batch-ops::
   box-shadow: var(--drop-shadow);
 }
 
+/* The badge of a Stack's primary, on the same ground, beside the eye of an External asset where the cell has both */
+#assets .cell .stack-badge:not([hidden]) {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--marker-size);
+  padding: 0 var(--space-3);
+  border-radius: calc(var(--marker-size) / 2);
+  background-color: var(--theme-neutral-2);
+  color: var(--info-color);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  box-shadow: var(--drop-shadow);
+  pointer-events: none;
+}
+
+#assets .cell .external-badge ~ .stack-badge {
+  left: calc(var(--space-4) + var(--marker-size) + var(--space-2));
+}
+
 /* Over the grey tile of a Preview that is still to be made, in place of the play badge. It is not scoped to `#assets`, as the
    stand-in of a dragged thumbnail is outside it. It takes no pointer: a click there is one on the image */
 .preview-pending {
@@ -649,6 +672,7 @@ img[data-app-image-failed] + .preview-pending {
 #assets .cell.move-pending .drag-drop .triage-marker,
 #assets .cell .drag-drop.dragging .external-badge,
 #assets .cell .drag-drop.dragging .preview-pending,
+#assets .cell .drag-drop.dragging .stack-badge,
 #assets .cell .drag-drop.dragging .no-date-marker,
 #assets .cell.move-pending .drag-drop .no-date-marker {
   display: none;
