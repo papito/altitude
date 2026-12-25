@@ -70,6 +70,13 @@ object Const:
     // request.
     val WRITE_LIMIT: java.time.Duration = java.time.Duration.ofSeconds(45)
 
+  object Undo:
+    // Of an account in a Library. As many as the snackbar keeps messages: keep in sync with `MAX_KEPT` in
+    // `static/js/common/snackbar.js`
+    val MAX_CHANGES = 3
+    // The server never learns that a message has gone, so without a limit it would keep the last changes until a restart
+    val LIFETIME: java.time.Duration = java.time.Duration.ofHours(1)
+
   object Edit:
     // The Display image's longest edge, at most; a smaller edited image keeps its own size
     val DISPLAY_LONG_EDGE = 3840
@@ -423,6 +430,8 @@ object Const:
       val CONTENT_IMPORTED_MEANWHILE =
         "An identical asset was imported during the operation. Nothing was restored. Please try again."
       val DESTINATION_IN_TRASH = "The destination folder is in the Trash"
+      // The same for every reason, so that it never reveals an Undo of another account or Library
+      val UNDO_GONE = "Undo is no longer available."
       // Any write to a folder of an External folder, or of something into one, but for an edit of the External folder itself
       val EXTERNAL_FOLDER_READ_ONLY = "This External folder is read-only and can’t be changed or moved."
       // A move of External assets alone to a folder that was to be made for it

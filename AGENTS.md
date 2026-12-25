@@ -11,15 +11,15 @@ Guides and code comments cite a section by its name in bold, such as **Lock orde
 | Before you change | Read |
 |---|---|
 | A table, a column, a DAO, hand-written SQL, a transaction | [docs/database.md](docs/database.md) |
-| A schema version, a Migration step, the upgrade of a database | [docs/migrations.md](docs/migrations.md) |
+| A schema version, a Migration step, a database upgrade | [docs/migrations.md](docs/migrations.md) |
 | A lock, a write of several rows or kinds of row, work on another thread | [docs/concurrency.md](docs/concurrency.md) |
-| A route, a gate, a Permission, accounts, Libraries, the login, what is logged of a request | [docs/requests-and-access.md](docs/requests-and-access.md) |
-| A config key, an environment variable, a Setting, Object stores, logging, model files, the start or the stop | [docs/runtime.md](docs/runtime.md) |
-| An import stage, uploads, the file names that uploads and scans pass over, Import records, videos, how content is served | [docs/import.md](docs/import.md) |
+| A route, a gate, a Permission, accounts, Libraries, the login, request logging | [docs/requests-and-access.md](docs/requests-and-access.md) |
+| A config key, an environment variable, a Setting, Object stores, logging, model files, startup, shutdown | [docs/runtime.md](docs/runtime.md) |
+| An import stage, uploads, skipped file names, Import records, videos, how content is served | [docs/import.md](docs/import.md) |
 | Watch folders, or anything that scans or deletes files in a server directory | [docs/watch-folders.md](docs/watch-folders.md) |
 | External folders, or anything given an asset's original file | [docs/external-folders.md](docs/external-folders.md) |
 | Recoverable assets, their return, the Recovery window, Purge now, Restore, the External folder history | [docs/external-recovery.md](docs/external-recovery.md) |
-| Moving, recycling, restoring, sorting, purging or exporting assets, Library stats, an operation on a whole search | [docs/library-operations.md](docs/library-operations.md) |
+| Moving, recycling, restoring, sorting, purging or exporting assets, Undo, Library stats, whole-search operations | [docs/library-operations.md](docs/library-operations.md) |
 | Background tasks: the feed, the footer | [docs/progress.md](docs/progress.md) |
 | Folders, albums, Locations, the map, Triage, names and their order | [docs/organizing.md](docs/organizing.md) |
 | Search: parameters, pages, sorts, groupings, text and Describe search | [docs/search.md](docs/search.md) |

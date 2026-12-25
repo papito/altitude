@@ -1,5 +1,6 @@
 package altitude.core.service
 
+import java.time.LocalDateTime
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -9,6 +10,8 @@ import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.dao.AssetDao
 import altitude.core.models._
+import altitude.core.models.LibraryChange.AddedFolder
+import altitude.core.models.LibraryChange.Origin
 import altitude.core.service.LiveAssets.Leaving
 import altitude.core.service.LiveAssets.Rejoined
 import altitude.core.service.LiveAssets.Rejoining
@@ -72,15 +75,32 @@ class LibraryService(
       folderService.lockTree()
       val recycled = assetService.getAssetsToRestore(assetIds)
       requireAssets(assetIds -- recycled.map(_.persistedId))
-      AssetRules.requireRestore(recycled)
-
-      val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrash)
-      restoreFoldersOf(back)
-      RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet)
+      restored(recycled)
     }
 
     logger.debug(s"Restored ${result.restored.size} assets; ${result.duplicates.size} left in the trash as duplicates")
     result
+
+  /**
+   * Restores, as [[restoreRecycledAssets]] does, the assets that one recycle put in the Trash and that have been there ever
+   * since: those that still carry its stamp (`recycled_at`), or carry it again as a move out of the Trash was undone
+   * ([[undoMove]]). One that was restored and recycled again, by anyone, carries a later stamp and stays. An ID with no asset in
+   * the Trash is left out, not refused, as the asset may have been purged since.
+   */
+  def undoRecycle(assetIds: Set[String], recycledAt: Option[LocalDateTime]): RestoreResult =
+    txManager.withTransaction {
+      folderService.lockTree()
+      val inTrash = assetService.getAssetsToRestore(assetIds)
+      val stamps = assetDao.getRecycledAt(inTrash.map(_.persistedId).toSet)
+      restored(inTrash.filter(asset => stamps.get(asset.persistedId) == recycledAt))
+    }
+
+  /** Brings assets in the Trash, their rows locked under the tree's turn, back among the live ones, and then their folders */
+  private def restored(recycled: List[Asset]): RestoreResult =
+    AssetRules.requireRestore(recycled)
+    val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrash)
+    restoreFoldersOf(back)
+    RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet)
 
   /** [[restoreRecycledAssets]] of every asset a search matches as the restore runs (`LibrarySearchService.onMatching`) */
   def restoreMatching(query: SearchQuery, description: Option[String]): BatchCounts =
@@ -124,7 +144,7 @@ class LibraryService(
    * `FolderService.requireDestination`). It takes the tree's turn first, as a restore and a folder delete do, so of two restores
    * or moves of copies of one content the second sees the first's, and a delete of the destination at the same time is seen done.
    * Answers the destination, read whether or not there is anything to move, the assets it moved, of the recycled ones which it
-   * restored and which stayed, and the External ones it left.
+   * restored and which stayed, the External ones it left, and the change for [[undoMove]].
    *
    * `isRecycled` keeps the move to the assets in the Trash, or to those out of it, as their locked rows have them; any other is
    * left out, as an ID of no asset of the Library is. Picked assets dropped on a folder are moved from either. Those whose folder
@@ -140,12 +160,12 @@ class LibraryService(
       val destination = folderService.requireDestination(destFolderId)
       val (recycled, live) = assetService.getAssetsToMove(assetIds, isRecycled).partition(_.isRecycled)
       AssetRules.requireRestore(recycled)
+      val recycledAt = assetDao.getRecycledAt(recycled.map(_.persistedId).toSet)
 
-      // Each row is written once: a live one here, which stays in its stat, and one in the Trash by `rejoin`
-      if live.nonEmpty then
-        // A primary took the assets it hides along, so none stays behind
-        val leavingStack = StackRule.settle(live, Nil, asset => Some(Place(destFolderId, asset.isTriaged))).leaving
-        assetService.moveTo(live.map(_.persistedId).toSet, destFolderId, leavingStack): Unit
+      // Each row is written once: a live one here, which stays in its stat, and one in the Trash by `rejoin`. A primary took the
+      // assets it hides along, so none stays behind
+      val leavingStack = StackRule.settle(live, Nil, asset => Some(Place(destFolderId, asset.isTriaged))).leaving
+      assetService.moveTo(live.map(_.persistedId).toSet, destFolderId, leavingStack): Unit
       val Rejoined(back, stayed) = liveAssets.rejoin(recycled, Rejoining.OutOfTrashInto(destFolderId))
       val moved = live ++ back
       logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId], of those asked: ${Util.inBrief(assetIds)}")
@@ -153,11 +173,14 @@ class LibraryService(
       // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
       if destination.isTriaged && moved.exists(!_.isTriaged) then folderService.enterBrowse(Set(destFolderId)): Unit
 
+      val outOfStack = leavingStack ++ back.filter(_.stackPrimaryId.isEmpty).map(_.persistedId)
+      val before = live ++ recycled.filterNot(asset => stayed.contains(asset.persistedId))
       MoveResult(
         destination = destination,
         moved = moved.map(_.persistedId).toSet,
         fromTrash = RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet),
-        external = assetService.getExternalIds(assetIds)
+        external = assetService.getExternalIds(assetIds),
+        change = changeOf(destFolderId, before, recycledAt, outOfStack)
       )
     }
 
@@ -165,6 +188,68 @@ class LibraryService(
     if duplicates.nonEmpty then logger.debug(s"Moving assets left ${duplicates.size} in the trash as duplicates")
     if result.external.nonEmpty then logger.debug(s"Moving assets left ${result.external.size} External ones in their folders")
     result
+
+  /** A move as its Undo needs it, from the rows of the assets as they were `before` it */
+  private def changeOf(
+      destFolderId: String,
+      before: List[Asset],
+      recycledAt: Map[String, LocalDateTime],
+      outOfStack: Set[String]): LibraryChange.Move =
+    val from = before
+      .filter(asset => asset.isRecycled || asset.folderId != destFolderId)
+      .groupMap(asset => Origin(asset.folderId, asset.isRecycled, recycledAt.get(asset.persistedId)))(_.persistedId)
+    val primaryOf =
+      for asset <- before if outOfStack.contains(asset.persistedId); primaryId <- asset.stackPrimaryId
+      yield asset.persistedId -> primaryId
+    LibraryChange.Move(destFolderId, from.map((origin, assetIds) => origin -> assetIds.toSet), primaryOf.toMap)
+
+  /**
+   * Undoes a move, in one transaction: each of its assets that is still where the move left it, live and in the destination, goes
+   * back to the folder it was in, or to none. One that was in the Trash goes back there, which takes what recycling it would,
+   * with the stamp it had, by which the Undo of its recycle still finds it ([[undoRecycle]]). Answers which are back. Assets
+   * whose folder has been deleted for good are left too, and so are those from no folder that were sorted since, as a sorted
+   * asset is always in one.
+   *
+   * A folder that is in the Trash by now comes back for a live asset, as in [[restoreRecycledAssets]], and a Triaged folder that
+   * is given a sorted asset enters Browse. An asset that the move took out of its Stack is hidden again if its primary is still
+   * beside it (`StackRule.returning`). An asset that the move did not take, but that one of its assets hides by now, stays: the
+   * next of these becomes the primary. The folder that the move added goes, if it can (`FolderService.undoAdd`).
+   */
+  def undoMove(move: LibraryChange.Move): Set[String] =
+    txManager.withTransaction {
+      folderService.lockTree()
+      val originOf = move.from.flatMap((origin, assetIds) => assetIds.map(_ -> origin))
+      val existingFolders = folderService.getPaths(move.from.keySet.map(_.folderId).filter(_.nonEmpty)).keySet
+      // The primaries are locked too, so that no recycle takes one away before it hides its assets again
+      val locked = assetService.getAssetsToMove(originOf.keySet ++ move.primaryOf.values, isRecycled = None)
+      val lockedIds = locked.map(_.persistedId).toSet
+
+      def canGoBack(asset: Asset): Boolean =
+        !asset.isRecycled && asset.folderId == move.destinationId && originOf.get(asset.persistedId).exists {
+          origin => if origin.folderId.isEmpty then asset.isTriaged else existingFolders.contains(origin.folderId)
+        }
+      def asItWas(asset: Asset): Asset =
+        val origin = originOf(asset.persistedId)
+        val primaryId = move.primaryOf.get(asset.persistedId).filter(lockedIds.contains).orElse(asset.stackPrimaryId)
+        asset.copy(folderId = origin.folderId, isRecycled = origin.isRecycled, stackPrimaryId = primaryId)
+
+      val (goingBack, others) = locked.partition(canGoBack)
+      val (toTrash, toFolders) = goingBack.partition(asset => originOf(asset.persistedId).isRecycled)
+      AssetRules.requireRecycle(toTrash)
+
+      // Each row is written once: `leave` writes those that stay behind and are hidden by an asset of `toTrash`
+      val staying = others.filterNot(_.isRecycled)
+      val back = toFolders.map(asItWas)
+      assetDao.putBack(StackRule.unstacked(back, StackRule.returning(back, staying, Place.of))): Unit
+      assetDao.setStackPrimaries(StackRule.settle(back, staying, asset => Some(Place.of(asset))).pointers): Unit
+      val recycledAt = originOf.collect { case (assetId, Origin(_, _, Some(at))) => assetId -> at }
+      liveAssets.leave(toTrash, Leaving.BackToTrash(toTrash.map(asItWas), recycledAt), staying)
+
+      restoreFoldersOf(back)
+      folderService.enterBrowse(goingBack.filterNot(_.isTriaged).map(asItWas).map(_.folderId).toSet): Unit
+      move.added.foreach(folderService.undoAdd)
+      goingBack.map(_.persistedId).toSet
+    }
 
   /**
    * [[moveAssetsToFolder]] of every asset a search matches as the move runs (`LibrarySearchService.onMatching`), in the Trash or
@@ -200,7 +285,10 @@ class LibraryService(
         throw IllegalOperationException(Const.Msg.Err.NOTHING_TO_MOVE_BUT_EXTERNAL)
       // Worded for a folder adopted or restored too, which `FolderService` logs as such
       logger.info(s"Moved ${result.moved.size} asset(s) to folder [${added.row.name}], added with the move")
-      (added, result)
+      val folder = Option.unless(added.adopted) {
+        AddedFolder(added.row.persistedId, added.row.parentId, added.row.name, added.inTrash.map(_.name))
+      }
+      (added, result.copy(change = result.change.copy(added = folder)))
     }
 
   /**
@@ -276,15 +364,12 @@ class LibraryService(
 
       if assetsToRecycle.isEmpty then RecycleResult(Set.empty, None, external)
       else
-        // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
+        // One stamp for the whole recycle, by which its Undo finds the assets (`undoRecycle`), in the update of the rows
         val recycledAt = Util.utcNow
         liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt), staying, leavingSequence)
         RecycleResult(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt.toLocalDateTime), external)
     }
 
-  /**
-   * [[recycleAssets]] of every asset a search matches as the recycle runs (`LibrarySearchService.onMatching`); answers how many
-   * it recycled and how many it left
-   */
-  def recycleMatching(query: SearchQuery, description: Option[String]): BatchCounts =
-    librarySearch.onMatching("Recycle", query, description)(recycleAssets).counts
+  /** [[recycleAssets]] of every asset a search matches as the recycle runs (`LibrarySearchService.onMatching`) */
+  def recycleMatching(query: SearchQuery, description: Option[String]): RecycleResult =
+    librarySearch.onMatching("Recycle", query, description)(recycleAssets)

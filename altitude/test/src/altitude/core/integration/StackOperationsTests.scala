@@ -89,7 +89,11 @@ import altitude.core.util.SearchQuery
         library.shiftDates(_, 30 * 24 * 60),
         library.shiftDatesMatching(_, None, 30 * 24 * 60),
         now(_).originalCreatedAt.exists(_.isAfter(taken))),
-      Operation("recycle", library.recycleAssets(_).counts.taken, library.recycleMatching(_, None).taken, now(_).isRecycled),
+      Operation(
+        "recycle",
+        library.recycleAssets(_).counts.taken,
+        library.recycleMatching(_, None).counts.taken,
+        now(_).isRecycled),
       Operation(
         "sort",
         testApp.service.triage.sortAssets,
@@ -275,6 +279,90 @@ import altitude.core.util.SearchQuery
     stackWith(another(1)) shouldBe another.tail.map(_.persistedId)
   }
 
+  test("The Undo of a move puts Stacks back together, as far as their primaries are beside them") {
+
+    /**
+     * Setup:
+     *
+     * A hidden asset is moved out of its Stack of three to another folder, or out of the Trash to it. Before the Undo its primary
+     * is left as it was, moved away, put in the Trash or purged. A whole Stack is moved too, and stacked with two assets that
+     * were in the other folder already, under its own primary and under one of theirs. An asset moved out of the Trash is made
+     * the primary of these two as well.
+     *
+     * Assertions:
+     *
+     * The hidden asset is in its Stack again where the primary is still in the folder, and on its own otherwise. One that goes
+     * back to the Trash names that primary again, so a restore finds its Stack. The whole Stack comes back as it was. The other
+     * assets stay where they are: where they lose their primary, the next of them becomes it.
+     *
+     * Edge cases:
+     *
+     * An asset that was made a primary meanwhile goes back into its former Stack, and the one that it hid, moved with it, is on
+     * its own.
+     */
+    val folder = testApp.service.folder.add("Elsewhere").persistedId
+    val further = testApp.service.folder.add("Further").persistedId
+    val undos = testApp.service.undo
+    def move(assets: Asset*): String = undos.remember(library.moveAssetsToFolder(ids(assets*), folder).change).get
+    def stackOf(n: Int): List[Asset] = { val assets = dated(insert(n)); stacked(assets*); assets }
+    def recycle(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
+
+    for (
+      (what, since, isInStack) <- List[(String, Asset => Unit, Boolean)](
+        ("left", _ => (), true),
+        ("moved", asset => library.moveAssetsToFolder(ids(asset), further): Unit, false),
+        ("in the Trash", recycle, false),
+        ("purged", asset => { recycle(asset); testApp.service.purge.purgeSelectedAssets(ids(asset)): Unit }, false)
+      );
+      wasInTrash <- List(false, true)
+    ) withClue(s"its primary is $what, was in the Trash: $wasInTrash: ") {
+      val List(primary, _, hidden) = stackOf(3): @unchecked
+      if (wasInTrash) recycle(hidden)
+      val undo = move(hidden)
+      primaryOf(hidden) shouldBe None
+      since(primary)
+
+      undos.undo(undo).back shouldBe 1
+      now(hidden).isRecycled shouldBe wasInTrash
+      if (wasInTrash) library.restoreRecycledAssets(ids(hidden)).restored shouldBe ids(hidden)
+      primaryOf(hidden) shouldBe Option.when(isInStack)(primary.persistedId)
+      now(hidden).folderId shouldBe hidden.folderId
+      requireStacksHold()
+    }
+
+    val stack = stackOf(3)
+    val residents = dated(insert(2))
+    library.moveAssetsToFolder(ids(residents*), folder)
+    val ofStack = move(stack.head)
+    stacked(stack.head :: residents*)
+    undos.undo(ofStack).back shouldBe 3
+    stackWith(stack.head) shouldBe stack.map(_.persistedId)
+    stackWith(residents.head) shouldBe residents.map(_.persistedId)
+
+    val trashed = insert(1).head
+    recycle(trashed)
+    val outOfTrash = move(trashed)
+    testApp.service.stack.unstack(ids(residents.head))
+    stacked(trashed :: residents*)
+    undos.undo(outOfTrash).back shouldBe 1
+    now(trashed).isRecycled shouldBe true
+    stackWith(residents.head) shouldBe residents.map(_.persistedId)
+
+    val joining = move(stack.head)
+    testApp.service.stack.unstack(ids(stack.head))
+    stacked(residents.head :: stack*)
+    undos.undo(joining).back shouldBe 3
+    stack.map(primaryOf) shouldBe List(None, None, None)
+    stackWith(residents.head) shouldBe residents.map(_.persistedId)
+
+    val (former, single) = (stackOf(2), insert(1).head)
+    val both = move(former.last, single)
+    stacked(former.last, single)
+    undos.undo(both).back shouldBe 2
+    stackWith(former.head) shouldBe former.map(_.persistedId)
+    primaryOf(single) shouldBe None
+  }
+
   test("Stacking assets waits for a recycle of one of them, and a recycle for the Stack it is joining") {
 
     /**
@@ -282,13 +370,15 @@ import altitude.core.util.SearchQuery
      *
      * On PostgreSQL, writers in pairs: a recycle of an asset, and a stacking of others under it. In the first pair the recycle is
      * first, in the second the stacking. In a third pair a restore of a hidden asset is under way as its primary is recycled. In
-     * a fourth Curation recycles a primary alone, while an asset that it hides is stacked under another.
+     * a fourth Curation recycles a primary alone, while an asset that it hides is stacked under another. In a fifth and a sixth
+     * the Undo of a move puts an asset back under its primary, before the primary is recycled and after it.
      *
      * Assertions:
      *
      * Neither fails. Stacked after the recycle, the others have too few assets left, and nothing is hidden. Recycled after the
      * stacking, the asset takes along those that were stacked under it while its recycle waited, and the restored asset too. No
-     * asset is left hidden by one that is hidden itself.
+     * asset is left hidden by one that is hidden itself. The asset of the Undo goes to the Trash with its primary, or is on its
+     * own.
      */
     assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
     val List(a, b) = insert(2)
@@ -311,5 +401,19 @@ import altitude.core.util.SearchQuery
     val List(gone, next, _) = { val stack = insert(3, isTriaged = true); stacked(stack*); stack }: @unchecked
     val other = insert(1, isTriaged = true).head
     contend(first = testApp.service.curation.recycle(ids(gone)).recycled shouldBe ids(gone), second = stacked(other, next))
+
+    val undos = testApp.service.undo
+    val folder = testApp.service.folder.add("Elsewhere").persistedId
+    def takenOut(): (Asset, Asset, String) = {
+      val List(primary, hidden) = insert(2): @unchecked
+      stacked(primary, hidden)
+      (primary, hidden, undos.remember(library.moveAssetsToFolder(ids(hidden), folder).change).get)
+    }
+    val (kept, back, undo) = takenOut()
+    contend(first = undos.undo(undo).back shouldBe 1, second = library.recycleAssets(ids(kept)).recycled shouldBe ids(kept, back))
+
+    val (recycled, alone, later) = takenOut()
+    contend(first = library.recycleAssets(ids(recycled)): Unit, second = undos.undo(later).back shouldBe 1)
+    (now(alone).folderId, primaryOf(alone)) shouldBe (alone.folderId, None)
   }
 }

@@ -131,23 +131,26 @@ import altitude.core.util.TriageSubset
 
   /**
    * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, which is all it says
-   * for any op but a move
+   * for any op but a move and a recycle, whose `more` it has besides. The op has no External assets, so the detail says that it
+   * left none ([[takenAndLeft]])
    */
-  private def countsOf(response: requests.Response): (Int, Int) = {
-    val (taken, duplicates, folder) = movedOf(response)
-    folder shouldBe None
-    (taken, duplicates)
+  private def countsOf(response: requests.Response, more: String*): (Int, Int) = {
+    val detail = detailOf(response)
+    detail.keySet shouldBe Set("taken", "duplicates", "external") ++ more
+    detail("external").num shouldBe 0
+    (detail("taken").num.toInt, detail("duplicates").num.toInt)
   }
 
   /**
-   * The numbers of [[countsOf]] and the folder's name in a move's success detail, if any. The op has no External assets, so the
-   * detail says that it left none ([[takenAndLeft]])
+   * The numbers of [[countsOf]] and the folder's name in a move's success detail, if any. The detail names an Undo if the move
+   * took anything, and none otherwise.
    */
   private def movedOf(response: requests.Response): (Int, Int, Option[String]) = {
     val detail = detailOf(response)
-    detail.keySet - "name" shouldBe Set("taken", "duplicates", "external")
-    detail("external").num shouldBe 0
-    (detail("taken").num.toInt, detail("duplicates").num.toInt, detail.get("name").map(_.str))
+    val name = detail.get("name").map(_.str)
+    val undo = Option.when(detail("taken").num > 0)("undo")
+    val (taken, duplicates) = countsOf(response, (name.map(_ => "name") ++ undo).toSeq*)
+    (taken, duplicates, name)
   }
 
   /** How many assets a submit's success detail says it took, and how many External ones it left where they are */
@@ -180,9 +183,10 @@ import altitude.core.util.TriageSubset
   private def toNew(name: String, parentId: String): Map[String, String] =
     Map(Api.Field.TARGET_ID -> parentId, Api.Field.Folder.NAME -> name)
 
+  /** What the success detail of a move to a new folder says, which names an Undo even if the folder is all there is to undo */
   private def movedToNew(response: requests.Response): (Int, String, String, List[String]) = {
     val detail = detailOf(response)
-    detail.keySet shouldBe Set("taken", "duplicates", "external", "name", "newFolder")
+    detail.keySet shouldBe Set("taken", "duplicates", "external", "name", "newFolder", "undo")
     (detail("duplicates").num, detail("external").num) shouldBe (0, 0)
     val newFolder = detail("newFolder").obj
     newFolder.keySet shouldBe Set("id", "adoptedNames")
@@ -631,7 +635,7 @@ import altitude.core.util.TriageSubset
         val handedOn = hiddenFieldsOf(dialog.text()).toMap
         handedOn shouldBe search
 
-        countsOf(submit(host, BatchOp.Recycle, handedOn)) shouldBe (1, 0)
+        countsOf(submit(host, BatchOp.Recycle, handedOn), "undo") shouldBe (1, 0)
         stored(matched).isRecycled shouldBe true
         others.map(stored(_).isRecycled) shouldBe List(false, false)
     }
@@ -734,7 +738,7 @@ import altitude.core.util.TriageSubset
           val handedOn = hiddenFieldsOf(dialog.text()).toMap
           handedOn shouldBe ofBrowse ++ filters
 
-          countsOf(submit(host, BatchOp.Recycle, handedOn)) shouldBe (1, 0)
+          countsOf(submit(host, BatchOp.Recycle, handedOn), "undo") shouldBe (1, 0)
           assets.filterNot(stored(_).isRecycled) shouldBe assets.drop(index + 1)
         }
     }
@@ -1789,7 +1793,7 @@ import altitude.core.util.TriageSubset
           "Delete 1 asset permanently?")
         stored(inTrash(1)).isRecycled shouldBe true
 
-        countsOf(submit(host, BatchOp.Recycle, excluding(BatchOp.Recycle, browsed.head, inTrash(2)))) shouldBe (2, 0)
+        countsOf(submit(host, BatchOp.Recycle, excluding(BatchOp.Recycle, browsed.head, inTrash(2))), "undo") shouldBe (2, 0)
         browsed.map(stored(_).isRecycled) shouldBe List(false, true, true)
         triaged.map(stored(_).isRecycled) shouldBe List(false, false, false)
     }

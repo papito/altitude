@@ -267,6 +267,33 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
         nativeBool(true),
         externalFolderId))
 
+  /** Whether a Watch folder or an Import in progress sorts into the folder `f` */
+  private val isDestination: String = s"""(
+             EXISTS (
+                  SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
+             OR EXISTS (
+                  SELECT 1 FROM import i
+                   WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}
+                     AND i.${FieldConst.Import.CLOSED_AT} IS NULL))"""
+
+  override def isUnused(folderId: String): Boolean =
+    val sql = s"""
+      SELECT 1 AS found
+        FROM $tableName f
+       WHERE f.${FieldConst.REPO_ID} = ?
+         AND f.${FieldConst.ID} = ?
+         AND NOT EXISTS (
+               SELECT 1 FROM asset a
+                WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID} AND a.${FieldConst.Asset.IS_RECYCLED} = FALSE)
+         AND NOT EXISTS (
+               SELECT 1 FROM $tableName below
+                WHERE below.${FieldConst.REPO_ID} = f.${FieldConst.REPO_ID}
+                  AND below.${FieldConst.Folder.PARENT_ID} = f.${FieldConst.ID}
+                  AND below.${FieldConst.Folder.IS_RECYCLED} = FALSE)
+         AND NOT $isDestination
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, folderId)).nonEmpty
+
   override def getSpent(): Set[String] =
     // The folders needed, and every folder above each: the rest are spent. The climb is a `UNION`, as in `clearTriaged`, so it
     // ends at the root and in a cycle. Each reference is a foreign key over the repository and the ID, so a folder's ID alone
@@ -279,13 +306,8 @@ abstract class FolderDao(override val config: Config) extends BaseDao[Folder] wi
            AND (f.${FieldConst.Folder.IS_RECYCLED} = ?
              OR EXISTS (SELECT 1 FROM asset a WHERE a.${FieldConst.Asset.FOLDER_ID} = f.${FieldConst.ID})
              OR EXISTS (
-                  SELECT 1 FROM import_watch_folder w WHERE w.${FieldConst.WatchFolder.DEST_FOLDER_ID} = f.${FieldConst.ID})
-             OR EXISTS (
                   SELECT 1 FROM external_folder e WHERE e.${FieldConst.ExternalFolder.FOLDER_ID} = f.${FieldConst.ID})
-             OR EXISTS (
-                  SELECT 1 FROM import i
-                   WHERE i.${FieldConst.Import.DEST_FOLDER_ID} = f.${FieldConst.ID}
-                     AND i.${FieldConst.Import.CLOSED_AT} IS NULL))
+             OR $isDestination)
 
         UNION
 

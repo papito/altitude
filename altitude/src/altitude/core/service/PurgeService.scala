@@ -96,7 +96,7 @@ class PurgeService(
    * nothing. Where the rest are not the very assets counted, the purge is refused (`IllegalOperationException`): one counted has
    * left the Trash or was recycled again, or one not counted has come to match. That one was in the Trash all along (its folder
    * moved, its Person was merged), or its stamp does not tell that it came later: its recycle had not committed when the Trash
-   * was counted, or the clock was set back.
+   * was counted, the clock was set back, or the Undo of its move out of the Trash gave it its former stamp.
    */
   def purgeMatching(query: SearchQuery, description: Option[String], confirmed: PurgeBound): Int =
     purgeMarked(librarySearch.onMatching("Purge", query, description) {

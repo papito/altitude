@@ -21,6 +21,7 @@ import altitude.core.dao.FolderDao
 import altitude.core.models.CountedAssets
 import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
+import altitude.core.models.LibraryChange.AddedFolder
 import altitude.core.util.NameKey
 import altitude.core.util.Query
 import altitude.core.util.SortKey
@@ -160,11 +161,29 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
         logger.info(
           s"Restoring recycled folder [${recycled.persistedId}] \"${recycled.name}\", which a folder of its name replaces")
         val restored = restore(recycled, name)
-        Added(if fromTriage then restored else inBrowse(restored))
+        Added(if fromTriage then restored else inBrowse(restored), inTrash = Some(recycled))
       case Adding.Adopt(triaged) =>
         logger.info(
           s"Adopting Triaged folder [${triaged.persistedId}] \"${triaged.name}\": a folder of its name was added in Browse")
         Added(inBrowse(triaged), adopted = true)
+    }
+
+  /**
+   * For the Undo of a change that added a folder ([[addOrAdopt]]): puts the folder in the Trash as a delete does, under its
+   * former name there if the add brought it back. It stays if it was renamed or moved since, or if anything uses it
+   * (`FolderDao.isUnused`). The caller holds the tree's turn ([[lockTree]]) and has put back what the change moved into the
+   * folder.
+   */
+  def undoAdd(added: AddedFolder): Unit =
+    txManager.withTransaction {
+      val isAsAdded = dao.getByIds(Set(added.id)).exists {
+        folder => !folder.isRecycled && folder.parentId == added.parentId && folder.name == added.name
+      }
+      if isAsAdded && dao.isUnused(added.id) then
+        val name = added.nameInTrash.getOrElse(added.name)
+        updateById(added.id, Map(FieldConst.Folder.IS_RECYCLED -> true, FieldConst.Folder.NAME -> name)): Unit
+        logger.info(s"Folder [${added.id}] \"${added.name}\" is in the Trash: the change that added it was undone")
+      else logger.debug(s"Folder [${added.id}] \"${added.name}\" stays, though the change that added it was undone")
     }
 
   /**
@@ -173,10 +192,10 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * Triaged folder.
    *
    * It is called wherever a Triaged folder would otherwise come to hold a sorted asset or a folder of Browse: a sort and a move
-   * of a sorted asset (`TriageService.sortAssets`, `sortMatching`, `LibraryService.moveAssetsToFolder`), an import sorted on
-   * arrival ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]), as every
-   * writer of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes and locks
-   * no row when no folder among them or above them is triaged.
+   * of a sorted asset (`TriageService.sortAssets`, `sortMatching`, `LibraryService.moveAssetsToFolder`, `undoMove`), an import
+   * sorted on arrival ([[ensurePath]]), [[move]], [[addOrAdopt]] and [[addAll]]. The caller holds the tree's turn ([[lockTree]]),
+   * as every writer of a folder does, so the folders are written by one transaction at a time. It is one statement, which writes
+   * and locks no row when no folder among them or above them is triaged.
    */
   def enterBrowse(folderIds: Set[String]): Int =
     if folderIds.isEmpty then return 0

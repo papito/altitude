@@ -27,6 +27,7 @@ import altitude.core.actors.FeedSockets
 import altitude.core.models.AccountType
 import altitude.core.models.BatchCounts
 import altitude.core.models.Feature
+import altitude.core.models.LibraryChange
 import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.RestoreResult
@@ -146,13 +147,21 @@ abstract class BaseController extends cask.Routes:
       scope <- SearchRequestParser.parse(request, layout).left.map(refusal)
     yield scope
 
+  /**
+   * Adds the ID of the change's Undo (`UndoService.remember`) to the answer, unless the change changed nothing. Only for a change
+   * that has committed.
+   */
+  def withUndo(answer: ujson.Obj, change: LibraryChange): ujson.Obj =
+    App.altitude.service.undo.remember(change).foreach(id => answer(Api.Field.Undo.UNDO) = id)
+    answer
+
   /** The shape the client reads to report duplicates, wherever assets leave the trash, with what a move has to add (`more`) */
-  def restoreResponse(result: RestoreResult, more: (String, ujson.Value)*): Response[String] =
+  def restoreResponse(result: RestoreResult, more: ujson.Obj = ujson.Obj()): Response[String] =
     val answer = ujson.Obj(
       Api.Field.Asset.RESTORED -> result.restored.toSeq,
       Api.Field.Asset.DUPLICATES -> result.duplicates.toSeq
     )
-    answer.value ++= more
+    answer.value ++= more.value
     jsonResponse(answer)
 
   /**
@@ -406,10 +415,10 @@ abstract class BaseController extends cask.Routes:
    * The answer of a confirmed Batch op's submit: all three numbers for every op, so the page reads every answer one way, and what
    * only its op has to say (`more`), as a move does of its folder
    */
-  def batchOpResponse(counts: BatchCounts, more: (String, ujson.Value)*): Response[String] =
+  def batchOpResponse(counts: BatchCounts, more: ujson.Obj = ujson.Obj()): Response[String] =
     val detail = ujson.Obj(
       Api.Field.Batch.TAKEN -> counts.taken,
       Api.Field.Batch.DUPLICATES -> counts.duplicates,
       Api.Field.Batch.EXTERNAL -> counts.external)
-    detail.value ++= more
+    detail.value ++= more.value
     dialogSuccessResponse(detail)

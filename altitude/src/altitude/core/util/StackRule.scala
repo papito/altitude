@@ -53,6 +53,10 @@ object StackRule:
     }
     Change(leaving = leaving.map(_.persistedId).toSet, pointers = pointers.flatten.toMap)
 
+  /** The assets, of which those that are `leaving` their Stacks name no primary any more */
+  def unstacked(assets: List[Asset], leaving: Set[String]): List[Asset] =
+    assets.map(asset => if leaving.contains(asset.persistedId) then asset.copy(stackPrimaryId = None) else asset)
+
   /** What the assets of a Stack that lost its primary name: the first of them is the primary now */
   def handedOver(left: List[Asset]): Map[String, Option[String]] =
     val primary = left.min(using order)

@@ -383,6 +383,9 @@ abstract class BaseDao[Model <: BaseModel]:
   /** The column of a row of [[jsonRows]] named `alias` */
   protected def jsonRowColumn(alias: String, column: String): String
 
+  /** [[jsonRowColumn]] for an instant, which the row holds as the text of its [[nativeUtcTimestamp]] */
+  protected def jsonRowInstant(alias: String, column: String): String
+
   /** The one bind value of [[jsonRows]] */
   final protected def jsonRowsBind(rows: Iterable[ujson.Obj]): String = ujson.write(ujson.Arr.from(rows))
 

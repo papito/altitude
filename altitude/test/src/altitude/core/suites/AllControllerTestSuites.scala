@@ -41,6 +41,7 @@ import altitude.core.controller.ShortcutControllerTests
 import altitude.core.controller.StackControllerTests
 import altitude.core.controller.StaticControllerTests
 import altitude.core.controller.TriageControllerTests
+import altitude.core.controller.UndoControllerTests
 import altitude.core.controller.UsersControllerTests
 import altitude.core.controller.WatchFolderControllerTests
 
@@ -54,6 +55,7 @@ abstract class AllControllerTestSuites
     new AssetControllerTests(),
     new AssetActionControllerTests(),
     new StackControllerTests(),
+    new UndoControllerTests(),
     new EditControllerTests(),
     new LoginControllerTests(),
     new LogContextControllerTests(),

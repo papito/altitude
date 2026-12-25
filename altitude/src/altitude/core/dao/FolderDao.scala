@@ -49,6 +49,12 @@ trait FolderDao extends BaseDao[Folder]:
   def restoreExternal(externalFolderId: String): Int
 
   /**
+   * Whether the folder is there and nothing uses it: no live asset and no live folder is in it, and no Watch folder and no Import
+   * in progress sorts into it
+   */
+  def isUnused(folderId: String): Boolean
+
+  /**
    * The IDs of the context repository's spent folders: the recycled ones that no asset (one marked for purging included), Watch
    * folder, Import in progress or External folder (of which it is the top folder) refers to, and no folder below them that is not
    * spent itself; never the root. So they can be deleted at once, a tree whole. Each foreign key to a folder is asked here, so

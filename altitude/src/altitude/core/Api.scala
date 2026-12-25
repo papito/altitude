@@ -176,9 +176,16 @@ object Api:
       // The Sequence a set was read as; a selection's resolve has none
       val SEQUENCE_ID = "sequenceId"
       val RECYCLED = "recycled"
-      // An outcome's Undo, sealed: what a reopen puts back
-      val UNDO = "undo"
       val COUNT = "count"
+
+    object Undo:
+      // What a change answers and its Undo sends back: an ID (`UndoService`), or for a Curation outcome its sealed content
+      // (`UndoSigner`)
+      val UNDO = "undo"
+      // What an Undo did (`Undone`)
+      val KIND = "kind"
+      val BACK = "back"
+      val LEFT = "left"
 
     object Edit:
       // The edit version a save was built on

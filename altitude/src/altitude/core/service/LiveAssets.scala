@@ -1,6 +1,7 @@
 package altitude.core.service
 
 import java.sql.SQLException
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -23,6 +24,12 @@ object LiveAssets:
   enum Leaving:
     /** Into the Trash, stamped with when the recycle ran (`AssetDao.setRecycled`) */
     case ToTrash(at: OffsetDateTime)
+
+    /**
+     * Back into the Trash, by the Undo of a move out of it: each where its model has it, with its stamp in `recycledAt` if any
+     * (`AssetDao.putBack`)
+     */
+    case BackToTrash(former: List[Asset], recycledAt: Map[String, LocalDateTime])
 
     /** Out of sight as Recoverable assets, stamped with when they were removed (`AssetDao.setRemoved`): External assets alone */
     case AsRecoverable(at: OffsetDateTime)
@@ -112,7 +119,8 @@ class LiveAssets(
       require(assets.forall(!_.isRecycled), "Only a live asset leaves the live ones")
       require(
         assets.forall(_.isExternal == isOfRecoverable(how)),
-        s"An External asset leaves as a Recoverable asset, and any other asset into the Trash: $how")
+        s"An External asset leaves as a Recoverable asset, and any other asset into the Trash: ${how.productPrefix}"
+      )
       if assets.nonEmpty then
         val assetIds = assets.map(_.persistedId).toSet
         val written = writtenOut(assets, how)
@@ -125,8 +133,8 @@ class LiveAssets(
         locationService.removeAssetsFromAllLocations(assetIds)
         val places = if isOfRecoverable(how) then externalFileDao.keepPlaces(assetIds) else 0
         logger.debug(
-          s"${assets.size} assets left the live ones, $how: kept $kept album and Location memberships, and where $places " +
-            "files were")
+          s"${assets.size} assets left the live ones, ${how.productPrefix}: kept $kept album and Location memberships, and " +
+            s"where $places files were")
 
         onceCommitted("move the covers off the Faces of assets that left the live ones, which are out all the same", assetIds) {
           if isOfRecoverable(how) then personService.moveCoversOffRecoverable(assetIds): Unit
@@ -181,7 +189,7 @@ class LiveAssets(
   // Whether the way is a Recoverable asset's, and not one of the Trash
   private def isOfRecoverable(how: Leaving | Rejoining): Boolean = how match
     case Leaving.AsRecoverable(_) | Rejoining.WithItsFile(_, _) | Rejoining.WithItsExternalFolder => true
-    case Leaving.ToTrash(_) | Rejoining.OutOfTrash | Rejoining.OutOfTrashInto(_) => false
+    case Leaving.ToTrash(_) | Leaving.BackToTrash(_, _) | Rejoining.OutOfTrash | Rejoining.OutOfTrashInto(_) => false
 
   // Writes the rows out by the way's statement, and answers them as the stats count them then: a Recoverable asset in none
   private def writtenOut(assets: List[Asset], how: Leaving): List[Asset] =
@@ -190,6 +198,9 @@ class LiveAssets(
       case Leaving.ToTrash(at) =>
         assetDao.setRecycled(assetIds, Some(at)): Unit
         assets.map(_.copy(isRecycled = true))
+      case Leaving.BackToTrash(former, recycledAt) =>
+        assetDao.putBack(former, recycledAt): Unit
+        former
       case Leaving.AsRecoverable(at) =>
         assetDao.setRemoved(assetIds, at): Unit
         Nil
@@ -228,7 +239,7 @@ class LiveAssets(
       case Rejoining.WithItsExternalFolder =>
         requireAll(assetDao.setRestored(assetIds, leaving))
         assets.map(_.copy(isRecycled = false))
-    back.map(asset => if leaving.contains(asset.persistedId) then asset.copy(stackPrimaryId = None) else asset)
+    StackRule.unstacked(back, leaving)
 
   // The assets whose content no live asset has, in their order, and for each of the others the live asset that has it:
   // one that was live already, or one that comes back before it

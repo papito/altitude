@@ -250,6 +250,6 @@ access**, `docs/requests-and-access.md`).
 - One recycle stamps all it takes with one moment, `asset.recycled_at`, and a reopen restores only the frames that still
   carry it. So an Undo replayed after its frames were recycled again, by anyone, undoes nothing of the later recycle.
   For that, whatever puts an asset in the trash or takes it out writes the stamp with `is_recycled` in one statement
-  (`setRecycled`, `setRemoved`, `moveTo`).
+  (`setRecycled`, `setRemoved`, `moveTo`, `putBack`).
 - A reopen restores as any restore does, so its frames go back in the albums and Locations they left, those still there,
   and take back the covers that their recycle moved off their Faces.

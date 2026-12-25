@@ -270,12 +270,14 @@ import altitude.core.models.Asset
      * Assertions:
      *
      * For all three, the move answers one moved, none restored and no duplicates, and the recycle one recycled. Each names the
-     * two External assets it skipped, so that the page keeps them picked. The asset is in the folder and then in the Trash. For
-     * the External ones alone, each answers none, names the two and changes no row. The External assets are unchanged.
+     * two External assets it skipped, so that the page keeps them picked, and an Undo. The asset is in the folder and then in the
+     * Trash. For the External ones alone, each answers none, names the two and no Undo, and changes no row. The External assets
+     * are unchanged.
      *
      * Edge cases:
      *
-     * For the Library's own asset alone, each names none.
+     * For the Library's own asset alone, each names none. As it is in the folder or in the Trash already, there is no Undo
+     * either.
      */
     val repo = testContext.persistRepository()
     login()
@@ -288,8 +290,8 @@ import altitude.core.models.Asset
         def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
         val before = external.map(stored)
 
-        /** The answer and, separately, the External assets it names, in any order */
-        def send(method: String, assets: List[Asset], more: (String, ujson.Value)*): (ujson.Value, Set[String]) = {
+        /** The answer and, separately, the External assets it names, in any order, and whether it names an Undo */
+        def send(method: String, assets: List[Asset], more: (String, ujson.Value)*): (ujson.Value, Set[String], Boolean) = {
           val body = ujson.Obj(Api.Field.ASSET_IDS -> assets.map(_.persistedId))
           body.value ++= more
           val response = requests.send(method)(
@@ -302,7 +304,8 @@ import altitude.core.models.Asset
           response.statusCode shouldBe 200
           val answer = ujson.read(response.text()).obj
           val left = answer.remove("external").get.arr
-          (ujson.Obj.from(answer), left.map(_.str).toSet)
+          val undo = answer.remove("undo")
+          (ujson.Obj.from(answer), left.map(_.str).toSet, undo.isDefined)
         }
         def move(assets: List[Asset]) = send("PUT", assets, Api.Field.FOLDER_ID -> folder.persistedId)
         def recycle(assets: List[Asset]) = send("DELETE", assets)
@@ -311,16 +314,16 @@ import altitude.core.models.Asset
         val left = external.map(_.persistedId).toSet
 
         val rows = testContext.rowsOf(repo)
-        move(external) shouldBe (moved(0), left)
-        recycle(external) shouldBe (recycled(0), left)
+        move(external) shouldBe (moved(0), left, false)
+        recycle(external) shouldBe (recycled(0), left, false)
         testContext.rowsOf(repo) shouldBe rows
 
-        move(own :: external) shouldBe (moved(1), left)
+        move(own :: external) shouldBe (moved(1), left, true)
         stored(own).folderId shouldBe folder.persistedId
-        move(List(own)) shouldBe (moved(1), Set.empty)
-        recycle(own :: external) shouldBe (recycled(1), left)
+        move(List(own)) shouldBe (moved(1), Set.empty, false)
+        recycle(own :: external) shouldBe (recycled(1), left, true)
         stored(own).isRecycled shouldBe true
-        recycle(List(own)) shouldBe (recycled(0), Set.empty)
+        recycle(List(own)) shouldBe (recycled(0), Set.empty, false)
         external.map(stored) shouldBe before
     }
   }

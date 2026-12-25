@@ -118,6 +118,8 @@ trait SqliteOverrides:
 
   override protected def jsonRowColumn(alias: String, column: String): String = s"json_extract($alias.value, '$$.$column')"
 
+  override protected def jsonRowInstant(alias: String, column: String): String = jsonRowColumn(alias, column)
+
   // 128 random bits, spelled as a UUID is
   override protected def newId: String =
     List(4, 2, 2, 2, 6).map(bytes => s"hex(randomblob($bytes))").mkString("lower(", " || '-' || ", ")")

@@ -202,15 +202,15 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
 
   /**
    * Undoes a [[resolve]], a [[stack]] or a [[recycle]] in one transaction, by the Undo it answered: restores the frames it
-   * recycled that still carry its recycle's stamp (`recycled_at`; a frame recycled again since, by anyone, is left in the trash),
-   * as a restore does, and puts each Pick back in the Sequence it left ([[stampsOf]]). The Undo is sealed (`UndoSigner`), so a
-   * reopen puts back only what the outcome did, and one sealed for another Library or account, or expired, is refused. Every
-   * triaged Pick, in the trash or not, takes a Curate Permission, since it may be written.
+   * recycled that have been in the trash ever since (`LibraryService.undoRecycle`), and puts each Pick back in the Sequence it
+   * left ([[stampsOf]]). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome did, and one sealed for
+   * another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a Curate Permission, since
+   * it may be written.
    */
   def reopen(undo: String): RestoreResult =
     val restoration = app.service.undoSigner
       .open(undo, RequestContext.getRepository.persistedId, accountId, Instant.now)
-      .getOrElse(throw IllegalOperationException("Undo is no longer available."))
+      .getOrElse(throw IllegalOperationException(C.Msg.Err.UNDO_GONE))
     val pickIds = restoration.sequenceOf.keySet
     val setIds = pickIds ++ restoration.assetIds
 
@@ -225,11 +225,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       dao.lockWithPrimaries(setIds ++ stacked): Unit
       val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
       AssetRules.requireCurate(picks.filter(_.isTriaged))
-      // Only the frames still in the trash from this outcome's recycle: one restored since and recycled again, by anyone, carries
-      // a later stamp, and a replayed Undo must not take back that recycle
-      val stamped = dao.getRecycledAt(restoration.assetIds)
-      val ofThisRecycle = restoration.assetIds.filter(id => restoration.recycledAt.exists(stamped.get(id).contains))
-      val result = app.service.library.restoreRecycledAssets(ofThisRecycle)
+      val result = app.service.library.undoRecycle(restoration.assetIds, restoration.recycledAt)
       val stamps = stampsOf(restoration.sequenceOf, picks)
       val written = restoration.stacking.fold(Set.empty[String]) {
         stacking => app.service.stack.putBack(stacking.primaryId, stacking.before, stamps)

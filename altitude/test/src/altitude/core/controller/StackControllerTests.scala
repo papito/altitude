@@ -159,7 +159,7 @@ import altitude.core.util.BatchOp
         (status, outcome(curation.RECYCLED).arr.size, outcome(curation.SEQUENCE_OF).obj.size) shouldBe (200, 0, 0)
         stackOf(a) shouldBe Some(List(b, a).map(_.persistedId))
 
-        curate("reopen", curation.UNDO -> outcome(curation.UNDO))._1 shouldBe 200
+        curate("reopen", Api.Field.Undo.UNDO -> outcome(Api.Field.Undo.UNDO))._1 shouldBe 200
         stackOf(a) shouldBe None
     }
   }

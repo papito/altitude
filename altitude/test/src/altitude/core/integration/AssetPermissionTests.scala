@@ -103,7 +103,8 @@ import altitude.core.util.SearchQuery
      * Edge cases:
      *
      * A refused asset fails the whole restore: the assets sent with it stay in the trash. Moving an asset out of the trash into a
-     * folder restores it, and holding Organize alone is refused it.
+     * folder restores it, and holding Organize alone is refused it. So is the Undo of that move, which puts the asset back in the
+     * trash.
      */
     val sorted = mine(isTriaged = false)
     val triaged = mine(isTriaged = true)
@@ -123,6 +124,13 @@ import altitude.core.util.SearchQuery
     as(Permission.CurateAll)(testApp.service.library.restoreRecycledAssets(ids(othersTriaged))).restored shouldBe
       ids(othersTriaged)
     recycledIds shouldBe empty
+
+    testApp.service.library.recycleAssets(ids(sorted))
+    val move = testApp.service.library.moveAssetsToFolder(ids(sorted), testApp.service.folder.add("Trip").persistedId).change
+    an[ForbiddenException] should be thrownBy as(Permission.Organize)(testApp.service.library.undoMove(move))
+    recycledIds shouldBe empty
+    as(Permission.Organize, Permission.Recycle)(testApp.service.library.undoMove(move)) shouldBe ids(sorted)
+    recycledIds shouldBe ids(sorted)
   }
 
   test("A forbidden asset blocks recycling or restoring a whole search and leaves all assets unchanged") {
@@ -158,7 +166,7 @@ import altitude.core.util.SearchQuery
     }
 
     refused(library.recycleMatching(browse(), None))
-    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)) shouldBe BatchCounts(taken = 1)
+    as(Permission.Recycle)(library.recycleMatching(browse(ids(triaged)), None)).counts shouldBe BatchCounts(taken = 1)
     library.recycleAssets(ids(triaged))
 
     refused(library.restoreMatching(trash(), None))

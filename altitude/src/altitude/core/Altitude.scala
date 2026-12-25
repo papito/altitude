@@ -72,6 +72,7 @@ import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
 import altitude.core.service.TriageService
+import altitude.core.service.UndoService
 import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
 import altitude.core.service.UserMetadataService
@@ -301,6 +302,7 @@ class Altitude(
       LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
     val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
     val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
+    val undo: UndoService = UndoService(library)
     val triage: TriageService =
       TriageService(txManager, settings, search, librarySearch, asset, folder, location, stats, repository)
     val purge: PurgeService = PurgeService(

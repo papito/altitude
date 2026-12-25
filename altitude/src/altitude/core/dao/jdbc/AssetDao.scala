@@ -41,6 +41,13 @@ import altitude.core.util.SequenceRule
 import altitude.core.util.SortKey
 import altitude.core.util.Util
 
+object AssetDao:
+  /**
+   * How many assets one statement of [[AssetDao.putBack]] writes. They are bound as one JSON value, and PostgreSQL refuses one
+   * over 256 MB, which a million assets would come near.
+   */
+  private val PUT_BACK_PER_STATEMENT = 50_000
+
 abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude.core.dao.AssetDao:
   final override val tableName = "asset"
 
@@ -471,6 +478,33 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
     updateByBySql(sql, (folderId :: leaving) ::: List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+
+  override def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime]): Int =
+    assets.grouped(AssetDao.PUT_BACK_PER_STATEMENT).map(putBackGroup(_, recycledAt)).sum
+
+  private def putBackGroup(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime]): Int =
+    val A = FieldConst.Asset
+    val columns = List(FieldConst.ID, A.FOLDER_ID, A.STACK_PRIMARY_ID, A.IS_RECYCLED, A.RECYCLED_AT)
+    val sql = s"""
+      UPDATE asset
+         SET ${A.FOLDER_ID} = ${jsonRowId("former", A.FOLDER_ID)},
+             ${A.STACK_PRIMARY_ID} = ${jsonRowId("former", A.STACK_PRIMARY_ID)},
+             ${A.IS_RECYCLED} = CAST(${jsonRowColumn("former", A.IS_RECYCLED)} AS BOOLEAN),
+             ${A.RECYCLED_AT} = ${jsonRowInstant("former", A.RECYCLED_AT)}
+        FROM ${jsonRows("former", columns, json = Set.empty)}
+       WHERE asset.${FieldConst.ID} = ${jsonRowId("former", FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
+    """
+    val rows = assets.map {
+      asset =>
+        val row = ujson.Obj(FieldConst.ID -> asset.persistedId, A.IS_RECYCLED -> asset.isRecycled)
+        if asset.folderId.nonEmpty then row(A.FOLDER_ID) = asset.folderId
+        asset.stackPrimaryId.foreach(row(A.STACK_PRIMARY_ID) = _)
+        recycledAt.get(asset.persistedId).foreach {
+          at => row(A.RECYCLED_AT) = nativeUtcTimestamp(at.atOffset(java.time.ZoneOffset.UTC)).toString
+        }
+        row
+    }
+    updateByBySql(sql, List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
 
   override def getOwner(assetId: String): Option[String] =
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
@@ -1368,24 +1402,26 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     collectBySqlQuery(sql, RequestContext.getRepository.persistedId :: values)(rec => Some(makeModel(rec))).kept
 
-  // The IDs are cast to the column's type, or PostgreSQL would compare them as text and not read the assets by their key
+  /** An ID in a row of [[jsonRows]]. Without the cast PostgreSQL would compare it as text, not by the assets' key. */
+  private def jsonRowId(alias: String, column: String): String = s"CAST(${jsonRowColumn(alias, column)} AS CHAR(36))"
+
   override def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]]): Int =
     require(sequenceOf.keySet.subsetOf(primaryOf.keySet), "A Sequence is written with the primary alone")
     if primaryOf.isEmpty then return 0
 
     val sequence = FieldConst.Asset.SEQUENCE_ID
     val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID, sequence)
-    def id(column: String): String = s"CAST(${jsonRowColumn("named", column)} AS CHAR(36))"
     val (sequences, inSequences) =
       if sequenceOf.isEmpty then ("", Nil)
       else
-        val set = s", $sequence = CASE WHEN asset.${FieldConst.ID} $inIdSet THEN ${id(sequence)} ELSE asset.$sequence END"
+        val named = jsonRowId("named", sequence)
+        val set = s", $sequence = CASE WHEN asset.${FieldConst.ID} $inIdSet THEN $named ELSE asset.$sequence END"
         (set, List(idSet(sequenceOf.keySet)))
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${id(FieldConst.Asset.STACK_PRIMARY_ID)}$sequences
+         SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${jsonRowId("named", FieldConst.Asset.STACK_PRIMARY_ID)}$sequences
         FROM ${jsonRows("named", columns, json = Set.empty)}
-       WHERE asset.${FieldConst.ID} = ${id(FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
+       WHERE asset.${FieldConst.ID} = ${jsonRowId("named", FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
     """
     val rows = primaryOf.map {
       (assetId, primaryId) =>

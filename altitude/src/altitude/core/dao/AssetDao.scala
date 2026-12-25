@@ -327,6 +327,13 @@ trait AssetDao extends BaseDao[Asset]:
    */
   def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String] = Set.empty): Int
 
+  /**
+   * Puts each asset back where its model has it, for an Undo: in its folder or in none, under its Stack's primary or none, and
+   * out of the trash or in it, with its stamp in `recycledAt` if any. The caller has locked the rows and writes them nowhere
+   * else. Answers how many rows changed.
+   */
+  def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime] = Map.empty): Int
+
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]
 

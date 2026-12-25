@@ -456,8 +456,8 @@ import altitude.core.util.Util
     val search = new NarrowedSearch()
     val destination: Folder = testApp.service.folder.add("destination")
 
-    search.run(testApp.service.library.moveMatching(_, _, destination.persistedId)) shouldBe
-      MoveResult(destination, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(search.run(testApp.service.library.moveMatching(_, _, destination.persistedId))) shouldBe
+      (destination, search.matches, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
 
     testApp.service.asset.getIdsInFolders(Set(destination.persistedId)) shouldBe search.matches
   }
@@ -496,8 +496,8 @@ import altitude.core.util.Util
   }
 
   /** What a move of these assets into the folder answers when each of them moves and none was in the Trash */
-  private def movedInto(destination: Folder, assets: Asset*): MoveResult =
-    MoveResult(destination, moved = assets.map(_.persistedId).toSet, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+  private def movedInto(destination: Folder, assets: Asset*): (Folder, Set[String], RestoreResult, Set[String]) =
+    (destination, assets.map(_.persistedId).toSet, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
 
   private def assetsIn(folder: Folder): Set[String] = testApp.service.asset.getIdsInFolders(Set(folder.persistedId))
 
@@ -548,7 +548,7 @@ import altitude.core.util.Util
     added.adopted shouldBe false
     val beach = folders.getById(added.row.persistedId)
     (beach.name, beach.parentId, beach.isTriaged) shouldBe ("Beach", trips.persistedId, false)
-    moved shouldBe movedInto(beach, first, second)
+    toldOf(moved) shouldBe movedInto(beach, first, second)
     assetsIn(beach) shouldBe Set(first.persistedId, second.persistedId)
     assetsIn(work) shouldBe Set(left.persistedId)
 
@@ -723,14 +723,14 @@ import altitude.core.util.Util
 
     (intoBeach.adopted, intoBeach.row.persistedId, intoBeach.row.name) shouldBe (true, beach.persistedId, "Beach")
     (intoBeach.row.isTriaged, movedToBeach.destination.isTriaged) shouldBe (false, false)
-    movedToBeach shouldBe movedInto(beach, asset)
+    toldOf(movedToBeach) shouldBe movedInto(beach, asset)
     assetsIn(beach) shouldBe Set(held.persistedId, asset.persistedId)
     triagedFolders shouldBe Set("Notes", "Italy", "Rome")
 
     val (intoRome, movedToRome) = moveMatching("ROME", italy.persistedId)
 
     (intoRome.adopted, intoRome.row.persistedId, intoRome.row.name) shouldBe (true, rome.persistedId, "Rome")
-    movedToRome shouldBe movedInto(rome, held, asset)
+    toldOf(movedToRome) shouldBe movedInto(rome, held, asset)
     assetsIn(rome) shouldBe Set(held.persistedId, asset.persistedId)
     triagedFolders shouldBe Set("Notes")
 
@@ -776,7 +776,7 @@ import altitude.core.util.Util
       (added.adopted, added.row.persistedId) shouldBe (false, folder.persistedId)
       val restored = folders.getById(folder.persistedId)
       (restored.name, restored.isRecycled) shouldBe (folder.name.toUpperCase, false)
-      moved shouldBe movedInto(restored, asset)
+      toldOf(moved) shouldBe movedInto(restored, asset)
       assetsIn(restored) shouldBe Set(inFolder.persistedId, asset.persistedId)
       inTheTrash(assetsIn(restored)) shouldBe Set(inFolder.persistedId)
     }
@@ -808,9 +808,9 @@ import altitude.core.util.Util
     val (both, movedOfBoth) = move("both", recycled, live)
     val (none, movedOfNone) = move("none", recycled)
 
-    movedOfBoth shouldBe movedInto(both.row, live)
+    toldOf(movedOfBoth) shouldBe movedInto(both.row, live)
     assetsIn(both.row) shouldBe Set(live.persistedId)
-    movedOfNone shouldBe movedInto(none.row)
+    toldOf(movedOfNone) shouldBe movedInto(none.row)
     folders.getTree().children.map(folder => folder.name -> folder.numOfAssets) shouldBe List("both" -> 1, "none" -> 0)
     val inTrash = testApp.service.asset.getById(recycled.persistedId)
     (inTrash.isRecycled, inTrash.folderId) shouldBe (true, recycled.folderId)
@@ -844,15 +844,14 @@ import altitude.core.util.Util
     val (added, moved) = search.run(library.moveMatchingToNewFolder(_, _, "new", root))
 
     added.adopted shouldBe false
-    moved shouldBe
-      MoveResult(added.row, moved = search.matches, fromTrash = RestoreResult(Set.empty, duplicates = Set.empty))
+    toldOf(moved) shouldBe (added.row, search.matches, RestoreResult(Set.empty, duplicates = Set.empty), Set.empty)
     assetsIn(added.row) shouldBe search.matches
     testApp.service.stats.getStats.getStatValue(Stats.SORTED_ASSETS) shouldBe search.matches.size + search.left.size
 
     testApp.service.librarySearch.count(search.query) shouldBe 0
     val (empty, movedOfNone) = library.moveMatchingToNewFolder(search.query, None, "empty", root)
 
-    movedOfNone shouldBe movedInto(empty.row)
+    toldOf(movedOfNone) shouldBe movedInto(empty.row)
     val counts = folders.getTree().children.map(folder => folder.name -> folder.numOfAssets).toMap
     (counts("new"), counts("empty")) shouldBe (search.matches.size, 0)
   }
@@ -978,7 +977,7 @@ import altitude.core.util.Util
       testApp.service.triage.sortMatching(excluding(SearchQuery.TRIAGE_VIEW, excluded, picked), None) shouldBe 2
       library.moveMatching(excluding(BROWSE), None, folder.persistedId).counts shouldBe BatchCounts(taken = 2, duplicates = 0)
       library.moveMatchingToNewFolder(excluding(BROWSE), None, "Beach", folder.persistedId)._2.moved.size shouldBe 2
-      library.recycleMatching(excluding(BROWSE), None).taken shouldBe 2
+      library.recycleMatching(excluding(BROWSE), None).recycled.size shouldBe 2
       val trash = excluding(TRASH, sorted)
       testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound) shouldBe 1
 

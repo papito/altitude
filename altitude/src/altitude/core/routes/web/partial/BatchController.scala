@@ -117,7 +117,11 @@ class BatchController extends BaseController:
   @requirePermission(BatchOp.Recycle.anyOf*)
   @cask.post(Urls.Batch.recycle.path)
   def recycle(repoId: String)(using request: Request): Response[String] =
-    submitted(BatchOp.Recycle)(search => App.altitude.service.library.recycleMatching(search.query, search.scope.description))
+    submitted(BatchOp.Recycle) {
+      search =>
+        val result = App.altitude.service.library.recycleMatching(search.query, search.scope.description)
+        batchOpResponse(result.counts, withUndo(ujson.Obj(), result.change))
+    }
 
   @requireLogin()
   @requirePermission(BatchOp.Restore.anyOf*)
@@ -171,7 +175,8 @@ class BatchController extends BaseController:
       search =>
         // Read here too: the removal reads it only once its search has matched something
         val albumId = albumOf(search).persistedId
-        BatchCounts(App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description))
+        val removed = App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description)
+        batchOpResponse(BatchCounts(removed))
     }
 
   @requireLogin()
@@ -181,7 +186,8 @@ class BatchController extends BaseController:
     submitted(BatchOp.RemoveFromLocation) {
       search =>
         val locationId = locationOf(search).persistedId
-        BatchCounts(App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description))
+        val removed = App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description)
+        batchOpResponse(BatchCounts(removed))
     }
 
   /**
@@ -189,10 +195,10 @@ class BatchController extends BaseController:
    * so the numbers answered may be more or fewer than the dialog stated. A refusal is plain text, and the op has then changed
    * nothing.
    */
-  private def submitted(op: BatchOp.Confirmed)(run: WholeSearch => BatchCounts)(using request: Request): Response[String] =
+  private def submitted(op: BatchOp.Confirmed)(run: WholeSearch => Response[String])(using request: Request): Response[String] =
     answering {
       requireFeatures(op.feature)
-      batchOpResponse(run(BatchOpForm.wholeSearch(unscrubbedJson.get, op)))
+      run(BatchOpForm.wholeSearch(unscrubbedJson.get, op))
     }
 
   /**
@@ -240,7 +246,7 @@ class BatchController extends BaseController:
         logger.debug(s"Not moving to a new folder: ${errors.mkString(", ")}")
         dialogFormValidationResponse(again(errors))
 
-  /** What a move answers: what its folder is called, but for the root folder, and that folder where the move `added` it */
+  /** What a move answers: what its folder is called, but for the root folder, that folder if the move `added` it, and its Undo */
   private def movedResponse(moved: MoveResult, added: Option[Added[Folder]] = None): Response[String] =
     val folder = moved.destination
     val isRoot = App.altitude.service.folder.isRootFolder(folder.persistedId)
@@ -248,7 +254,7 @@ class BatchController extends BaseController:
     val newFolder = added.map {
       made => Api.Field.Batch.NEW_FOLDER -> ujson.Obj(Api.Field.ID -> made.row.persistedId, FolderForm.adoptedNames(List(made)))
     }
-    batchOpResponse(moved.counts, (name ++ newFolder).toSeq*)
+    batchOpResponse(moved.counts, withUndo(ujson.Obj.from(name ++ newFolder), moved.change))
 
   /**
    * The dialog of a purge or a restore of picked assets. It is of those in the Trash now: it states how many they are and hands

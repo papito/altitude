@@ -200,7 +200,7 @@ triaged ones included. Two Faces on one image count once, so test `FaceDao.hasFa
 |---|---|
 | Their first Face on an asset is stored, or given to them | up by one |
 | Their last Face on an asset is removed, or given away | down by one |
-| Assets are recycled, or leave the Trash by a restore or a move | down or up by the assets that really changed sides |
+| Assets are recycled, or leave the Trash by a restore or a move, or a recycle or a move is undone | down or up by the assets that really changed sides |
 | An External asset is removed as a Recoverable asset, or comes back, by its file or with its External folder's Restore | down or up, as a recycle and a restore |
 | An import is discarded, or a refresh replaces the Faces | down by one, before the refresh stores the new ones |
 | People are merged | the destination's is counted anew by a search |
@@ -221,14 +221,14 @@ A cover is one of the Person's own Faces, never on an asset in the Trash, so the
 there. None is picked there, by hand or for them. When it goes, they take the best of the rest
 (`FaceDao.getBestCoverCandidate`; `PersonDao.coverMoves` where assets go, for all of their people at once), or none.
 
-- The covers move off an asset's Faces once its recycle, or a Recoverable asset's removal, has committed, in a
-  transaction of its own, as the recycle or removal wrote these people's counts (**A transaction writes a row once**,
-  `docs/concurrency.md`). Each move is kept in `recoverable_cover`. They come back once the asset's way out of the
-  Trash, return or Restore has committed, again in a transaction of its own, where the Person still has the cover they
-  were given, or none (`LiveAssets.rejoin`, **The covers** in `docs/external-recovery.md`). Then each
-  Person with a Face on those assets and no cover takes their best Face, as one whose Faces were all in the Trash has
-  none (`PersonService.restoreCovers`). A failure or a crash between leaves the covers where they were, and the purge
-  queue moves any that it finds.
+- The covers move off an asset's Faces once its recycle, its removal as a Recoverable asset, or the Undo that puts it back
+  into the Trash has committed, in a transaction of its own, as each of these wrote these people's counts (**A transaction
+  writes a row once**, `docs/concurrency.md`). Each move is kept in `recoverable_cover`. They come back once the asset's
+  way out of the Trash, return or Restore has committed, again in a transaction of its own, where the Person still has the
+  cover they were given, or none (`LiveAssets.rejoin`, **The covers** in `docs/external-recovery.md`). Then each Person
+  with a Face on those assets and no cover takes their best Face, as one whose Faces were all in the Trash has none
+  (`PersonService.restoreCovers`). A failure or a crash between leaves the covers where they were, and the purge queue
+  moves any that it finds.
 
 - Read the Person before you delete a Face: the delete sets their cover to NULL, and nothing tells any more that it was
   this one (`removeFace`).

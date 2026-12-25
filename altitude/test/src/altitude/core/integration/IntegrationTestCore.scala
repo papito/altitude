@@ -188,6 +188,10 @@ abstract class IntegrationTestCore
     java.nio.file.Files
       .delete(java.nio.file.Paths.get(testApp.dataPath, Const.DataStore.REPOSITORIES, repository.persistedId, directory))
 
+  /** What a move did, but for the change that its Undo takes back, which is `UndoServiceTests`' */
+  protected def toldOf(move: MoveResult): (Folder, Set[String], RestoreResult, Set[String]) =
+    (move.destination, move.moved, move.fromTrash, move.external)
+
   def switchContextUser(user: User): Unit = {
     testApp.service.user.switchContextToUser(user)
   }

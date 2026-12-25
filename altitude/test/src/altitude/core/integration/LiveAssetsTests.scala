@@ -48,9 +48,13 @@ import altitude.core.util.Util
 
   private val (toTrash, asRecoverable) = (Leaving.ToTrash(Util.utcNow), Leaving.AsRecoverable(Util.utcNow))
 
+  /** Names no asset yet: [[leave]] fills in those that it hands over */
+  private val backToTrash = Leaving.BackToTrash(Nil, Map.empty)
+
   /** Each way back, by the name of its case, with the way out that it brings assets back from */
   private val waysBack = List[(String, Leaving)](
     "OutOfTrash" -> toTrash,
+    "OutOfTrash" -> backToTrash,
     "OutOfTrashInto" -> toTrash,
     "WithItsFile" -> asRecoverable,
     "WithItsExternalFolder" -> asRecoverable)
@@ -68,7 +72,7 @@ import altitude.core.util.Util
    */
   private def fixtureOf(how: Leaving, count: Int): Fixture = {
     val (assets, control) = how match {
-      case _: Leaving.ToTrash => (stored(isTriaged = true) :: List.fill(count - 1)(stored()), stored())
+      case _: Leaving.ToTrash | _: Leaving.BackToTrash => (stored(isTriaged = true) :: List.fill(count - 1)(stored()), stored())
       case _: Leaving.AsRecoverable =>
         val paths = numbered(1 to count + 1)
         val archive = withImages(directory(), paths)
@@ -96,13 +100,17 @@ import altitude.core.util.Util
    * the test has one; how many statements the module ran
    */
   private def leave(fixture: Fixture): Int = testApp.txManager.withTransaction {
-    val locked = fixture.how match {
-      case _: Leaving.ToTrash => assets.getAssetsToRecycle(fixture.ids)
+    val (locked, how) = fixture.how match {
+      case _: Leaving.ToTrash => (assets.getAssetsToRecycle(fixture.ids), fixture.how)
+      case _: Leaving.BackToTrash =>
+        testApp.service.folder.lockTree()
+        val live = assets.getAssetsToMove(fixture.ids, isRecycled = None)
+        (live, Leaving.BackToTrash(live.map(_.copy(isRecycled = true)), fixture.ids.map(_ -> Util.utcNow.toLocalDateTime).toMap))
       case _: Leaving.AsRecoverable =>
         testApp.service.folder.lockTree()
-        testApp.DAO.asset.lockCompleted(fixture.ids)
+        (testApp.DAO.asset.lockCompleted(fixture.ids), fixture.how)
     }
-    StatementCall.during(module.leave(locked, fixture.how)).count(_.isRun)
+    StatementCall.during(module.leave(locked, how)).count(_.isRun)
   }
 
   /**
@@ -179,12 +187,12 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * For each way back, with the way out that it follows (into the Trash, then out of it where the assets were or into a folder;
-     * as Recoverable assets, then back with their files or with their External folder): two assets and then six, those for the
-     * Trash with one triaged among sorted ones, and a control that stays live. All are in two albums and at two Locations. Each
-     * asset that leaves has the covers of two people, who each have another Face on the control. The rows are locked as the
-     * operation of that way locks them, and handed to the module in one transaction. While the assets are out, an album and a
-     * Location are deleted, and one Person is given a cover on a third asset.
+     * For each way back, with the way out that it follows (into the Trash, or back into it as an Undo puts assets, then out of it
+     * where the assets were or into a folder; as Recoverable assets, then back with their files or with their External folder):
+     * two assets and then six, those for the Trash with one triaged among sorted ones, and a control that stays live. All are in
+     * two albums and at two Locations. Each asset that leaves has the covers of two people, who each have another Face on the
+     * control. The rows are locked as the operation of that way locks them, and handed to the module in one transaction. While
+     * the assets are out, an album and a Location are deleted, and one Person is given a cover on a third asset.
      *
      * Assertions:
      *
@@ -203,7 +211,7 @@ import altitude.core.util.Util
      * Two assets and six take the same number of statements inside the transaction, out and back, where a file brings back one
      * asset a call. The moves of the covers once it has committed are not counted.
      */
-    for ((way, how) <- waysBack) withClue(s"$way: ") {
+    for ((way, how) <- waysBack) withClue(s"${how.productPrefix}, $way: ") {
       val statements = for (count <- List(2, 6)) yield withClue(s"$count assets: ") {
         val fixture = fixtureOf(how, count)
         val everyId = fixture.ids + fixture.control.persistedId
@@ -268,7 +276,7 @@ import altitude.core.util.Util
      * Once the imported copy has left, the third comes back into its albums and Locations, and the second still stays, as the
      * first has its content.
      */
-    for ((way, how) <- waysBack) withClue(s"$way: ") {
+    for ((way, how) <- waysBack) withClue(s"${how.productPrefix}, $way: ") {
       val fixture = fixtureOf(how, 3)
       leave(fixture)
       val List(first, copy, taken) = fixture.assets.sortBy(_.persistedId): @unchecked
@@ -359,7 +367,7 @@ import altitude.core.util.Util
      * Where it cannot, the asset is out, or back, all the same, in the stats and in the people's counts, while the covers stay
      * where they were. That is logged at ERROR once.
      */
-    for (how <- List(toTrash, asRecoverable); isRefused <- List(false, true))
+    for (how <- List(toTrash, backToTrash, asRecoverable); isRefused <- List(false, true))
       withClue(s"${how.productPrefix}, refused: $isRefused: ") {
         val fixture = fixtureOf(how, 1)
         val before = fixture.covered.map(_.cover.id)
@@ -383,7 +391,7 @@ import altitude.core.util.Util
         testApp.service.stats.reconcile() shouldBe empty
       }
 
-    for ((way, how) <- waysBack; isRefused <- List(false, true)) withClue(s"$way, refused: $isRefused: ") {
+    for ((way, how) <- waysBack; isRefused <- List(false, true)) withClue(s"${how.productPrefix}, $way, refused: $isRefused: ") {
       val fixture = fixtureOf(how, 1)
       leave(fixture)
       val out = fixture.covered.map(_.onControl.id)
@@ -423,7 +431,7 @@ import altitude.core.util.Util
      * Neither asset is live, each keeps what was kept of it, and the stats are what a count of the assets gives.
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    for ((way, how) <- waysBack) withClue(s"$way: ") {
+    for ((way, how) <- waysBack) withClue(s"${how.productPrefix}, $way: ") {
       val fixture = fixtureOf(how, 2)
       leave(fixture)
       val kept = fixture.ids.map(keptOf)

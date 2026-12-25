@@ -157,7 +157,8 @@ the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.
   asked ones is in Triage any longer.
 - **What an answer names as left stays in the grid and picked**, to be dealt with next, and the snackbar says so as a
   warning after what was done. A move answers `{moved, restored, duplicates, external}` and a recycle
-  `{recycled, external}`. `duplicates` are in the Trash still, as an asset with the same content exists.
+  `{recycled, external}`, each with `undo`, the ID of its Undo, if it changed anything. `duplicates` are in the Trash
+  still, as an asset with the same content exists.
 
 **External assets.** A move and a recycle leave them (**What a user does with its assets**, `docs/external-folders.md`).
 The page learns which they are in two ways:

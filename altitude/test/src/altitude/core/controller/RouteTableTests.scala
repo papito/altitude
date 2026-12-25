@@ -550,6 +550,9 @@ import altitude.core.util.Sha256
             body = json(Api.Field.ASSET_IDS -> ids(fx.recycled)),
             why = "purging leaves out assets that are not the repository's"))
     }.needs(Permission.Purge),
+    // Only the account that made a change can undo it, and only in its Library (`UndoServiceTests`). The Permissions depend on
+    // the change that the body names, so the route checks them itself (`UndoControllerTests`)
+    none(POST, "/api/undo/r/:repoId").forMembers,
     probed(GET, "/htmx/asset/r/:repoId/modals/asset-detail/:assetId") {
       fx => List(Probe(404, path = Map("assetId" -> fx.asset)), Probe(404, path = Map("assetId" -> fx.asset), json = true))
     },

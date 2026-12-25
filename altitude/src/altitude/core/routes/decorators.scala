@@ -395,8 +395,9 @@ object decorators:
       throw ForbiddenException(why)
 
   /**
-   * For a view a Guest does not see that needs no Permission (the Triage summary): a Guest sees Browse alone. A view that does
-   * need one is `requirePermission`'s, which refuses a Guest too.
+   * For a view a Guest does not see that needs no Permission (the Triage summary), as a Guest sees Browse alone, and for a route
+   * whose Permissions depend on its request ([[requireAnyOf]]). A route that always needs the same Permission takes
+   * `requirePermission`, which refuses a Guest too.
    */
   class requireMember extends cask.RawDecorator:
     override def wrapFunction(req: cask.Request, delegate: Delegate): Result[Raw] =

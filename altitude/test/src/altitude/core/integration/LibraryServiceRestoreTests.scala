@@ -572,6 +572,10 @@ import altitude.core.util.SearchQuery
      *
      * Both restores run the same number of statements, so the number grows with the folders and not with the assets. Every asset
      * is live in its folder, every folder is out of the Trash, and the stats count every asset sorted.
+     *
+     * Edge cases:
+     *
+     * The Undo of a move of each tree's assets to another folder also runs the same number of statements for both.
      */
     val library = testApp.service.library
 
@@ -606,6 +610,13 @@ import altitude.core.util.SearchQuery
       List(1, 1, 1, 4, 4, 4)
     val stats = testApp.service.stats.getStats
     (stats.getStatValue(Stats.RECYCLED_ASSETS), stats.getStatValue(Stats.SORTED_ASSETS)) shouldBe (0, 15)
+
+    val elsewhere = testApp.service.folder.add("elsewhere").persistedId
+    def statementsOfUndoing(assetIds: Set[String]): Int = {
+      val move = library.moveAssetsToFolder(assetIds, elsewhere).change
+      testApp.txManager.withTransaction(StatementCall.during(library.undoMove(move) shouldBe assetIds).count(_.isRun))
+    }
+    statementsOfUndoing(many) shouldBe statementsOfUndoing(few)
   }
 
 }

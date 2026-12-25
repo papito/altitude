@@ -1,9 +1,9 @@
 # Library operations: stats, the Trash and whole searches
 
 The Library stats and the operations that change them: what moving, recycling, restoring, sorting and purging assets
-must keep to, how any of them runs on everything a search matches, as a Batch op after Select all does, and how deleted
-folders go for good. Read it before you change or add an operation on assets, a stat, a step of the purge, or a dialog
-or route of a Batch op.
+must keep to, how any of them runs on everything a search matches, as a Batch op after Select all does, how a change is
+undone, and how deleted folders go for good. Read it before you change or add an operation on assets, a stat, a step of
+the purge, an Undo, or a dialog or route of a Batch op.
 
 The operations are in [LibraryService.scala](../altitude/src/altitude/core/service/LibraryService.scala), but for the
 sort ([TriageService.scala](../altitude/src/altitude/core/service/TriageService.scala)), the purge
@@ -89,9 +89,9 @@ duplicates that a restore or a move does. What each operation does to a Sequence
 A recycle takes the assets out of their albums and Locations but keeps the memberships aside (`recoverable_membership`),
 and once it has committed moves the covers off their Faces, each move kept (`recoverable_cover`, **Covers and people with
 no Face**, `docs/faces.md`). Every way out of the Trash puts the memberships back in those still there, and the covers
-where nobody changed them: a restore, a move out of the Trash, and Curation's Undo through the restore it runs
-(**Outcomes**, `docs/sequences.md`). A duplicate held back in the Trash keeps both until it leaves. A purge's delete of
-the asset takes them, as an album's or a Location's delete takes its own.
+where nobody changed them: a restore, a move out of the Trash, and the Undo of a recycle, Curation's too (**Undo**). A
+duplicate held back in the Trash keeps both until it leaves. A purge's delete of the asset takes them, as an album's or
+a Location's delete takes its own.
 
 **Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
 Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.
@@ -166,7 +166,7 @@ live and names none itself. Browse, Triage and a folder leave such an asset out 
 | It names a hidden asset, which a search can show by itself | That asset alone. A move elsewhere or a sort takes it out of the Stack |
 | A primary goes without the others: Curation's recycles, the files of an External folder | The next asset in the Stack's order is the primary (`StackRule.settle`) |
 | A recycle, a Recoverable asset | The asset keeps the primary it names. The Trash folds nothing, so a restore and a purge take the assets named alone |
-| A way back | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise |
+| A way back, the Undo of a move | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise. The Undo of a move takes the primary that the asset had before the move, and leaves behind what else the asset hides by then |
 | A purge | Marking an asset takes it out of its Stack. Its delete takes the pointer off the assets that still name it |
 
 **With a Feature off** (**Features**, `docs/runtime.md`) this still holds. Triage turned off sorts every Stack whole, with
@@ -214,7 +214,7 @@ that rolls back whole. What follows from it:
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
 | The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
 | The submit | Those fields | The op's twin, which resolves the search again |
-| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export | What was done, which can differ from the dialog's number |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move and a recycle that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
 
 - A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
@@ -267,8 +267,8 @@ read from one snapshot (`PurgeBound`): a digest of the IDs counted, and when the
   run and confirmed again.
 
 The time alone would not do: an asset that was in the Trash all along can come to match, as its folder is moved or its
-Person merged, and a recycle can commit after the count with an earlier stamp. Emptying the whole Trash has no bound,
-and neither has a purge of picked assets, which are named.
+Person merged, a recycle can commit after the count with an earlier stamp, and the Undo of a move puts an asset back
+with the stamp it had. Emptying the whole Trash has no bound, and neither has a purge of picked assets, which are named.
 
 ### Picked assets or a whole search
 
@@ -306,12 +306,62 @@ own routes (`WholeSearchAdds`). An error of a field answers the form again, with
 next submit adds. A malformed search, or one with no `targetId` at all, is a plain-text 400: an empty `targetId` asks
 Add to album for a new album, and a missing one must never be read so.
 
+## Undo
+
+[UndoService.scala](../altitude/src/altitude/core/service/UndoService.scala) takes back a change that an account has just
+made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and good for a day, even after a restart
+(**The Undo of an outcome**, `docs/sequences.md`). An Undo goes through these steps:
+
+1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it.
+2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
+   to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
+3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
+   Permissions and the Feature that it names, as the operation's route does. Only then does it call `undo`, which uses the
+   ID up, and answers the kind of change and how many assets are `back` and `left`.
+
+What holds for all of them:
+
+- **The changes are in memory alone**, the last three of an account in a Library, for an hour at most (`Const.Undo`).
+  Altitude is one process, and a table would get a row for every asset of a large move, useless seconds later. A restart
+  forgets them.
+- **Only what is still as the change left it goes back**, by the rows as the Undo has locked them. The rest stays and is
+  counted as `left`, for whatever reason: changed again, purged, a duplicate of a live asset, or its folder gone for good.
+  So changes can be undone in any order, and an asset that is gone is never a 404.
+- **An Undo is an operation too.** It keeps to every rule of this guide, with `AssetRules`, `LiveAssets` and `StackRule`.
+- **A refusal always has the same words**, whether the Undo is used, pushed out, expired, unknown, or of another account or
+  Library. It takes nothing from the account that has the Undo.
+
+| Change | Is still as it was left | Goes back by |
+|---|---|---|
+| `Recycle` | An asset in the Trash with the stamp of that recycle. A later recycle gave it another | `LibraryService.undoRecycle`, a restore of these assets. A reopen in Curation runs it too |
+| `Move` | An asset live in the destination. One that was there before the move is not part of the change | `LibraryService.undoMove`, to the folder it was in, to none, or to the Trash |
+
+**The Undo of a move** has rules of its own:
+
+- An asset goes back to the Trash with the stamp it had there, not a new one. By that stamp the Undo of its recycle still
+  finds it, and a purge confirmed meanwhile is refused (**A purge is held to its count**). Its folder stays in the Trash.
+- A folder that was deleted since comes back for a live asset, as in a restore. Where the sweep has deleted it for good,
+  the asset is left. So is one that was in no folder and has been sorted since.
+- The folder that the move added, or brought back from the Trash, goes to the Trash if it is as the move left it and
+  nothing uses it (`FolderService.undoAdd`). A move that only added its folder has an Undo for that.
+
+**An operation that gets an Undo** takes:
+
+1. A case of `LibraryChange`, which holds IDs and no rows, as a change can be of every asset of a Library. Its Permissions
+   and its Feature are those of the operation's `BatchOp`, where it is one. `isNothing` says when there is no Undo.
+2. A `change` of the operation's result, gathered in the operation's own transaction from the rows that it locked.
+3. The way back, beside the operation in its service, as one transaction: an Undo that fails is used up, so it must leave
+   nothing half done. `UndoService.undo` calls it.
+4. `withUndo` in each of its routes, around the JSON it answers or the success detail.
+5. A row in the table above, one in **What each writer takes** (`docs/concurrency.md`), and one in the table of operations
+   of `UndoServiceTests`, with what may become of an asset since.
+
 ## Spent folders
 
-A folder's delete only marks it recycled, so that restoring one of its assets brings it back. A spent folder (the code's
-word: no page shows one) is a recycled folder that nothing needs any more: no asset is in it, a purge-pending one
-included, no Watch folder, Import in progress or External folder refers to it, and every folder below it is spent too.
-`FolderService.deleteSpent` deletes them for good, at startup and once a day.
+A folder's delete, and the Undo of a change that added the folder, only mark it recycled, so that restoring one of its
+assets brings it back. A spent folder (the code's word: no page shows one) is a recycled folder that nothing needs any
+more: no asset is in it, a purge-pending one included, no Watch folder, Import in progress or External folder refers to
+it, and every folder below it is spent too. `FolderService.deleteSpent` deletes them for good, at startup and once a day.
 
 - Keep it a sweep, not the last step of a purge. Each purged asset would need a second transaction, under the tree's
   turn, and a folder that was empty when it was deleted, or that a Watch folder let go of later, would still be missed.

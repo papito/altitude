@@ -202,6 +202,7 @@ needs it:
 |---|---|---|
 | A sort | The folders the assets were in, and the Locations that hold them | Always |
 | A move of assets into a folder | That folder | One of the assets is sorted, one taken out of the Trash included |
+| The Undo of a move of assets | The folders they go back to | One of the assets is sorted, one that goes back to the Trash included |
 | An import sorted on arrival, an External asset put where its file is (`ensurePath`) | The folder the file is in | Always, whatever the asset is |
 | Assets added to a Location | The Location | One of them is sorted |
 | A folder moved | The destination | The folder is one of Browse |
@@ -212,9 +213,9 @@ Triaged assets, a Triaged folder and a Triaged Location leave what they are put 
 
 These need no call:
 
-- What brings an asset back from the Trash to where it was: a restore and Curation's Undo, to its folder and Locations,
-  and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or Locations in
-  the Trash, so what it goes back to was in Browse already if the asset is sorted.
+- What brings an asset back from the Trash to where it was: a restore and the Undo of a recycle, to its folder and
+  Locations, and a move out of the Trash, to its Locations. Nothing changes a recycled asset's triage flag, folder or
+  Locations in the Trash, so what it goes back to was in Browse already if the asset is sorted.
 - A recycle, a delete and a rename, which put nothing anywhere. A Category's delete moves its Locations to the top
   level.
 - A new asset, which is triaged and in no folder.

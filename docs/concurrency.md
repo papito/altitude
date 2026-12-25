@@ -66,7 +66,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Refresh (`completeRefresh`) | `lockTree`, the asset, stats, people, the Edit, the External file |
 | Scan for missed faces (`FaceScanService.store`) | the asset, people |
 | Recycle, purge | assets, stats; a recycle then people, share of their albums and Locations, memberships; once committed, in a transaction of its own, those still in the Trash that have a cover (`getAssetsToRestore`), then the people whose covers move off their Faces (`moveCoversOffInTrash`) |
-| Move, restore | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
+| Move, restore, the Undo of a recycle (`undoRecycle`) | `lockTree`, assets, stats, people, the covers moved off the Faces of those out of the Trash, share of their albums and Locations, memberships, the folder names of a restore; once committed, in a transaction of its own, the people whose covers it gives back. A move to a new folder takes its name before the assets |
+| The Undo of a move (`undoMove`) | `lockTree`, its assets, those they hide, and the primaries of those that the move took out of a Stack; then, for the assets that go back to the Trash, what a recycle takes; then folder names and folders |
 | Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | A Stack: made, changed, ended (`StackService`) | `lockTree`, its assets, in the Trash and Recoverable ones too (`lockStacks`) |
 | Folder delete | `lockTree`, then as a recycle |
@@ -181,7 +182,8 @@ this transaction's, and the two deadlock.
 
 - Put all that changes of a row in one statement, as these do: a scan its directory's row, locked first and written last
   (`ScannedDirectoryDao.scanned`), and each file it remembers (`ScannedFileDao.changed`, `ExternalFileDao.foundAgain`);
-  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`); a set stacked in Curation the primary
+  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`), and its Undo all that the move changed of
+  the row (`AssetDao.putBack`); a set stacked in Curation the primary
   and the Sequence (`AssetDao.setStackPrimaries`); a file failed before the pipeline (`ImportDao.addSettled`, not
   `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
 - What does not fit one statement may go in a transaction of its own, as a memory of a time to come does where the clock
