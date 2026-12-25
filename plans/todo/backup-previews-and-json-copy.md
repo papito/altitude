@@ -54,11 +54,11 @@ already has the new ones.
 | Which Previews | Only those whose original is intact in the same Backup | The restored server is sure to have only those originals. An External asset's may be away, and a lost one is gone |
 | When they are made again | In the background, after the first start | The server is usable at once. 214 photos took 5 s on 4 threads of a Mac, so 100,000 would take about 40 minutes |
 | What the JSON copy is for | Moving to the other database engine, and reading by people and scripts | A restore into the same engine always uses the Database copy |
-| Which schema a JSON copy is loaded into | The one it carries, from the build that made it | Nothing is guessed. The first start migrates an older one, as it does today |
+| Which schema a JSON copy is loaded into | The one it carries, from the build that made it | Nothing is guessed. An older one is then migrated as any other database is |
 | Defaults | Both options are off | A Backup stays complete unless an Admin says otherwise |
 
 Not part of this: choosing any other kind of file to leave out, restoring a JSON copy that was edited (the checksum refuses
-it), and loading one into the tables of a newer build.
+it), loading one into the tables of a newer build, and reading Backups made before this change, as there are none to keep.
 
 **The schema changes in place**, so every dev database has to be recreated (`make clear-db`).
 
@@ -115,11 +115,8 @@ A Preview that has been made shows once the page is loaded again, as with any im
    `STORE_DIRECTORIES` becomes a rule, and gets a comment. Edited Previews are left out too, as the start renders every Edit
    again. *Why this test and not the kind of asset: it covers External, Recoverable, lost and damaged originals with one
    rule.*
-5. **Record it in `backup.json`**: `leftOutPreviews`, the number of Previews left out, read as 0 where the field is missing.
-   Raise `Backup.FORMAT_VERSION` to 2. *Why: an older build would restore such a Backup without a word, and never make the
-   Previews.* The Backup page's list shows its chip on such a Backup.
-   - The page's list and the retention still read the Backups made before this change, hence the 0. The restore refuses them,
-     and says to use the build that made them: their database lacks the new columns, so this build could not open it.
+5. **Record it in `backup.json`**: `leftOutPreviews`, the number of Previews left out. The Backup page's list shows its chip
+   where there are any.
 6. **Mark the assets in `ServerRestore`.** A column `asset.needs_preview`, with a partial index, in both `all.sql` files. It
    stays off the list of the `asset_updated_at` trigger, as it is bookkeeping. Before the files are put in place, the restore
    sets it on each complete, unpurged asset that has its original among the restored files and no unedited Preview. *Why go
@@ -191,7 +188,15 @@ A Preview that has been made shows once the page is loaded again, as with any im
     `docs/ui/user-facing-messages.md`, `docs/READINESS.md`, and in both READMEs a section on moving to the other engine. The
     warning that a Backup holds password hashes and the link-signing key covers the JSON copy too.
 
-The groups can be merged one at a time, in any order.
+### Order
+
+The groups can be merged one at a time. Two things outside this plan decide when:
+
+- **All of them before the first release**, which freezes the schema. After it, the new columns would need a Migration, and so
+  would deleting the face images that group 1 leaves unused.
+- **Group 3 after the first part of the migration work** (branch `migration-system`). That moves `MigrationService`, gives it
+  the folder with both engines' scripts, and reworks `DatabaseCopy.write` with its check of the free space. Group 1 shares
+  nothing with it, and group 2 only the `all.sql` files, `App.start` and the footer's tasks.
 
 ## Tests
 
@@ -215,10 +220,7 @@ Written first, as integration tests, in a red-green-refactor cycle.
 
 **Changed**
 
-5. `ServerRestoreTests`:
-   - The test of `--skip-damaged` also checks that the start makes the damaged Preview again.
-   - *A Server restore that is refused leaves the server as it was* gets a row for a Backup of the format version before this
-     change: refused, and told to use the build that made it. The test is tagged `Flaky`, so run it with `make test-flaky`.
+5. `ServerRestoreTests`: the test of `--skip-damaged` also checks that the start makes the damaged Preview again.
 6. `BackupSettingsTests`: both options are stored, and a backup under way keeps the options it started with.
 7. `FaceRecognitionServiceTests`: a Face's checksum is that of the crop cut from the original by its box, as the crop itself is
    no longer stored. `FileStoreServiceTests`, `PurgePipelineServiceTests`, `FaceCorrectionTests` and
