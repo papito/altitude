@@ -275,6 +275,18 @@ A named container for Locations, one level deep, with no pin and no assets of
 its own. Locations and Categories share one name pool per Library.
 _Avoid_: Parent, Folder, Group.
 
+**Custom field**:
+A named property that a Library defines for its assets, of one type: keyword,
+text, date, number (whole or with a fraction), boolean or URL. An asset has one
+value in it or several, as the field says, and the field can have a color that
+sets it apart from the others.
+_Avoid_: Metadata field (a row under a grid cell), Attribute, Property, Tag.
+
+**Preset**:
+One of the values that a Custom field offers. A Custom field with Presets takes
+no other value, so a new value becomes a Preset first.
+_Avoid_: Option, Choice, Suggestion, Default, Predefined value.
+
 **Name key**:
 The folded form of a name under which two names are the same name: names that
 differ only in letter case, in any script ("Weiß" and "WEISS"), or in how their
@@ -620,9 +632,9 @@ _Avoid_: Client, Viewer, Read-only user.
 
 **Permission**:
 One thing a User may do in one Library, granted per account and per Library:
-Import, Curate own, Curate all, Organize, Edit metadata, Create Users, Create
-Guests, Trash, Purge, Edit images. Looking and exporting need none. Creating Libraries is
-allowed per account, not per Library.
+Import, Curate own, Curate all, Organize, Edit metadata, Manage metadata, Create
+Users, Create Guests, Trash, Purge, Edit images. Looking and exporting need none.
+Creating Libraries is allowed per account, not per Library.
 _Avoid_: Role, Right, Privilege, Policy.
 
 **Organize**:
@@ -631,6 +643,11 @@ stays in Triage), sort any account's triaged assets, manage folders, albums,
 Locations and Categories, and merge or hide People. An upload that skips
 Triage needs it as well as Import.
 _Avoid_: Add to Catalog, Add to Library, Manage.
+
+**Manage metadata**:
+The Permission to define a Library's Custom fields and their Presets. Its holder
+can also add a Preset while giving an asset a value.
+_Avoid_: Edit metadata (the Permission to change what an asset has).
 
 **Setting**:
 A tunable value with a default, changed by an Admin on the Defaults page. It is
