@@ -342,7 +342,7 @@ import altitude.core.models.Storage
         get(s"htmx/nav/r/$repoId") should include(searchForm)
 
         def placeholder(page: String): String =
-          """<input type="search" name="q"[^>]*\bplaceholder="([^"]*)"""".r.findFirstMatchIn(page).get.group(1)
+          """<input type="search"[^>]* name="q"[^>]*\bplaceholder="([^"]*)"""".r.findFirstMatchIn(page).get.group(1)
 
         val elsewhere = placeholder(get(s"r/$repoId"))
         placeholder(get(s"r/$repoId?view=trashbin")) shouldBe elsewhere
@@ -585,7 +585,7 @@ import altitude.core.models.Storage
 
         for (page <- List(mainPage, get(s"pipeline/r/$repoId"), get(s"settings/defaults/r/$repoId"))) {
           val browseLink =
-            s"""<div class="menu repository"[^>]*>\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>""".r
+            s"""<div class="menu repository"[^>]*>\\s*<a [^>]*href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>""".r
           browseLink.findFirstIn(page).isDefined shouldBe true
           val menu = browseMenu(page)
           menu should include("data-choice-menu-choice-only")
@@ -652,7 +652,7 @@ import altitude.core.models.Storage
         response.statusCode shouldBe 200
         val nav = response.text()
         val emptyHost =
-          s"""<div class="menu repository">\\s*<a href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
+          s"""<div class="menu repository">\\s*<a [^>]*href="/r/$repoId"><i class="fas fa-database"></i><span>[^<]*</span></a>\\s*<div id="libraryMenuHost" hx-preserve></div>\\s*</div>""".r
         emptyHost.findFirstIn(nav).isDefined shouldBe true
         nav.contains("""data-choice-menu="Library"""") shouldBe false
         nav should include("""<div id="settingsMenuHost" data-choice-menu="Settings"""")
