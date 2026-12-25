@@ -9,7 +9,7 @@ import altitude.core.models.Feature
  */
 enum TriageSubset(val apiValue: String, val label: String, val feature: Option[Feature] = None):
   /** In no folder or in the root folder, which counts as none */
-  case NoFolder extends TriageSubset("noFolder", "No folder")
+  case NoFolder extends TriageSubset("noFolder", "No folder", Some(Feature.Folders))
 
   /** No Location points at it; a GPS position of its own does not count */
   case NoLocation extends TriageSubset("noLocation", "No Location", Some(Feature.Locations))

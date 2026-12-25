@@ -102,6 +102,8 @@ const PARAM_NAMES = Object.keys(DEFAULTS)
 const FEATURE_PARAMS = [
     [Const.features.triage, "view", Const.views.triage],
     [Const.features.triage, "subset"],
+    [Const.features.folders, "folderId"],
+    [Const.features.folders, "subset", Const.search.subsets.noFolder],
     [Const.features.albums, "albumId"],
     [Const.features.locations, "locationId"],
     [Const.features.locations, "subset", Const.search.subsets.noLocation],

@@ -106,6 +106,7 @@ class BatchController extends BaseController:
   @cask.post(Urls.Batch.move.path)
   def move(repoId: String)(using request: Request): Response[String] =
     answering {
+      requireFeatures(BatchOp.Move.feature)
       val form = FolderForm.scrubbed(unscrubbedJson.get)
       pickedIn(form, BatchOp.Move) match
         case Some(assetIds) => movePicked(form, assetIds)

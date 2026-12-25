@@ -100,6 +100,7 @@ END;
 
 INSERT INTO setting (name, value, default_value) VALUES
   ('feature.triage.enabled', 'true', 'true'),
+  ('feature.folders.enabled', 'true', 'true'),
   ('feature.albums.enabled', 'true', 'true'),
   ('feature.locations.enabled', 'true', 'true'),
   ('feature.people.enabled', 'true', 'true'),

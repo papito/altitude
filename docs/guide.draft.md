@@ -14,14 +14,15 @@ crosses from one Library to another, so family photos and client work can live a
 
 1. Open Altitude for the first time. It shows the setup screen.
 2. Give the Library a name. "Personal" is filled in for you.
-3. Choose its Features: Triage, Albums, Locations and People. All are on, and you can change them later in Settings.
-4. Enter your name, username and email address, then enter and confirm your password. This creates the Admin account.
-5. Press **Take Off**.
+3. Enter your name, username and email address, then enter and confirm your password. This creates the Admin account.
+4. Press **Take Off**.
 
 Good to know:
 
 - You can add more Libraries later: open the Library menu (the Library's name at the top, beside Browse) and choose
   **New library…**.
+- Triage, Folders, Albums, Locations and People are Features that a Library can do without. All are on in your first
+  Library. You choose them for each new one, and an Admin can change them later in **Settings**.
 - A Feature that you turn off is nowhere in the Library, and comes back with everything in it when you turn it on again.
   Triage is the exception: turning it off moves everything in it into your Library for good.
 - You work in one Library at a time and switch between them from the same menu.
@@ -42,7 +43,7 @@ Good to know:
 
 - New photos land in Triage unless you say otherwise. To skip it, switch **To Triage** to **Skip Triage** (files) or
   **Keep folder structure** (folders) and choose the folder they go into. With Triage off they go straight into the
-  Library.
+  Library. With Folders off there is nothing to choose.
 - A file you already have is not added twice. The history marks it as already in the Library.
 - An Admin can also set up a **Watch folder** on the server, which Altitude checks for new files by itself.
 

@@ -416,13 +416,13 @@ class SearchResultsController extends BaseController:
 
   /**
    * The paths of the folders a page's assets are in by folder, for its cells' folder path rows: in one read whatever their
-   * number, and none for a page whose assets are all at the top level or in no folder. They are read in every view, and whether
-   * or not the browser shows the field, which the server does not know.
+   * number, and none for a page whose assets are all at the top level or in no folder, or with Folders off. They are read in
+   * every view, and whether or not the browser shows the field, which the server does not know.
    */
   private def folderPathsOf(assets: List[Asset]): Map[String, NamedPath] =
     val folders = App.altitude.service.folder
     val folderIds = assets.map(_.folderId).toSet.filterNot(id => id.isEmpty || folders.isRootFolder(id))
-    if folderIds.isEmpty then Map.empty
+    if folderIds.isEmpty || !App.altitude.settings.library.has(Feature.Folders) then Map.empty
     else folders.getPaths(folderIds).map((id, path) => id -> NamedPath(id, path.map(_.name)))
 
   /** The Locations of a page's assets, read whether or not the browser shows the field, which the server does not know */

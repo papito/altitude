@@ -16,6 +16,16 @@ enum Feature(val apiValue: String, val label: String, val about: String, whenOff
       whenOff = "Turning this off sorts everything in Triage, and new photos go straight into the Library.",
       paths = Set("triage", "curation")
     )
+  case Folders
+    extends Feature(
+      "folders",
+      "Folders",
+      about = "A tree of folders for your photos, including External folders.",
+      whenOff =
+        "Turning this off hides the folders and keeps what is in them. Watch folders and External folders still import new " +
+          "photos, but you cannot manage External folders until this is on again.",
+      paths = Set("folder", "external-folders")
+    )
   case Albums
     extends Feature(
       "albums",

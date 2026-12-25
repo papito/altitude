@@ -62,7 +62,7 @@ Dialogs below name these sets in bold.
   - Forbidden: the account is deactivated
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
-- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Albums / Locations / People} turned off."
+- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Folders / Albums / Locations / People} turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
@@ -364,7 +364,7 @@ Where no original can be read, for one asset and for several:
 
 **Fields:**
 
-- "What to export": "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
+- "What to export", but with Folders off: "Export files", with "All files together, without folders" · "Export tree", with "Files in their Library folders"
 - "Download as": Separate files · Zip · Tar
 - Under them, where separate files are not offered: "Export tree needs zip or tar." with Export tree chosen · "Separate files are limited to 25 assets." with Export files chosen
 - For an archive: Saves as {archive name}. That is "{folder}.zip" for a folder, and "{library} {year-month-day}.zip" for a selection or the root folder, or the same with ".tar". A character that Windows does not allow in a file name becomes "_".
@@ -1080,7 +1080,7 @@ Opens from "New library…", the last entry of the nav's Library menu.
 
 - Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
-- Features: a checkbox for each of Triage, Albums, Locations and People, with what it is under it, from
+- Features: a checkbox for each of Triage, Folders, Albums, Locations and People, with what it is under it, from
   [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later in
   Library overrides."
 
@@ -1121,6 +1121,9 @@ An Admin opens it from Add Watch folder on the Import page.
 > Imported assets will appear in Triage.
 
 In a Library with Triage off: "Imported assets will appear in the root folder."
+
+With Folders off there is no switch, and the text reads "Imported assets will appear in Triage." It ends in "Browse."
+with Triage off too, and for a Watch folder that has a destination from before.
 
 **After import**
 
@@ -2120,7 +2123,8 @@ the **Results**.
 
 **An Import:**
 - "{who} · {time} · into {destination}", `{who}` being "Watch folder", the account's name or "Deleted account", and
-  `{destination}` a folder's path or "Triage", or with Triage off "Top level". " · interrupted by a restart" follows where a restart cut it short.
+  `{destination}` a folder's path or "Triage", or with Triage off "Top level". With Folders off
+  it is "Triage" or "Browse". " · interrupted by a restart" follows where a restart cut it short.
 - An upload of files with no name of its own is titled "1 file" or "{n} files".
 - Its counts, each where it is not 0: "{n} imported" · "{n} already in the Library" · "{n} unsupported" · "{n} failed",
   and "{n} remaining" while it runs.
@@ -2166,7 +2170,7 @@ The Watch folder cards of the Import page.
 Admin, "No Watch folders. An Admin can add one." to others.
 
 **A card:**
-- "into {path}" or "into Triage", then "scanning now", "scanned {time}" or "not scanned yet".
+- "into {path}" or "into Triage", or with Folders off "into Browse" for one that has a destination, then "scanning now", "scanned {time}" or "not scanned yet".
 - "{n} imported", then ", {n} failed" where files failed.
 - " · deletes imported files" where it does, and " · keeps files that an External folder may still need" while
   it keeps them.

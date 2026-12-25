@@ -49,7 +49,7 @@
             @if(detail.locations.nonEmpty && has(Feature.Locations)) {
                 @row("Locations") {<ul class="links">@for(location <- detail.locations) {<li><a href="@{Urls.Page.results(Api.Field.Search.LOCATION_ID -> location.persistedId)}" target="_blank">@for(category <- location.categoryName) {<span class="category">@category</span> › }@{location.name}</a></li>}</ul>}
             }
-            @if(detail.folderPath.nonEmpty) {
+            @if(detail.folderPath.nonEmpty && has(Feature.Folders)) {
                 @row("Folder") {<span class="crumbs">@for((folder, index) <- detail.folderPath.zipWithIndex) {@if(index > 0) {<i class="fas fa-chevron-right sep" aria-hidden="true"></i>}<a class="crumb" href="@{Urls.Page.results(Api.Field.Search.FOLDER_ID -> folder.persistedId)}" target="_blank">@{folder.name}</a>}</span>}
             }
             @for(duration <- asset.durationMs) {

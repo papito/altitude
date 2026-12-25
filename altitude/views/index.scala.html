@@ -13,6 +13,12 @@
 
 @features = @{ App.altitude.settings.library.features }
 
+@* The Features with a tab in this view's explorer. Triage has no Albums tab *@
+@tabs = @{
+  val ofView = Set(Feature.Folders, Feature.Albums, Feature.People, Feature.Locations)
+  features & (if (current == Const.NavEntry.TRIAGE) ofView - Feature.Albums else ofView)
+}
+
 @* An option of the Dock side menu: its glyph and its label, not a search trigger *@
 @dockOption(side: String, label: String) = {
   <button type="button" data-app-dock-side="@side"><svg class="glyph" width="16" height="16" aria-hidden="true"><use href="#dockGlyph-@side"/></svg><span>@label</span></button>
@@ -51,12 +57,15 @@
       @includes.html.html_common()
       @includes.html.dock_glyphs()
 
+      @* With no tab there is no explorer, and the results fill the page (css/pages/index.css) *@
+      @if(tabs.nonEmpty) {
       <div id="explorer">
         <div id="explorerViews">
           @* Each tab is the link itself; a successful load marks its tab selected, and the initial tab is loaded the same way
              below *@
           <div id="explorerHeader">
             <div role="tablist">
+              @if(tabs.contains(Feature.Folders)) {
               <a id="foldersTab"
                  role="tab"
                  aria-selected="false"
@@ -67,9 +76,9 @@
                  hx-get="@Urls.Folder.tab()">
                 <i class="fas fa-folder"></i> Folders
               </a>
+              }
 
-              @* Triage has no Albums tab *@
-              @if(current != Const.NavEntry.TRIAGE && features.contains(Feature.Albums)) {
+              @if(tabs.contains(Feature.Albums)) {
               <a id="albumsTab"
                  role="tab"
                  aria-selected="false"
@@ -82,7 +91,7 @@
               </a>
               }
 
-              @if(features.contains(Feature.People)) {
+              @if(tabs.contains(Feature.People)) {
               <a id="peopleTab"
                  role="tab"
                  aria-selected="false"
@@ -95,7 +104,7 @@
               </a>
               }
 
-              @if(features.contains(Feature.Locations)) {
+              @if(tabs.contains(Feature.Locations)) {
               <a id="locationsTab"
                  role="tab"
                  aria-selected="false"
@@ -124,6 +133,7 @@
 
       @* The divider between the explorer and the results, in the grid's gutter area *@
       <div id="explorerDivider" class="divider" role="separator" aria-controls="explorer" aria-label="Explorer size" tabindex="0"></div>
+      }
 
       <div id="content"></div>
     </main>
@@ -179,20 +189,21 @@
 
           window.ctx.loadMetadataFieldViewSettingsFromStore()
 
-          // The trash bin shows no explorer, so nothing is bound there
           initExplorerDock(view)
 
           // The URL fragment names the explorer tab to open; one naming no tab of this view
-          // (#albums in triage) opens folders. Issued from the tab, as a click is, so it is marked
+          // (#albums in triage) opens the first. Issued from the tab, as a click is, so it is marked
           // selected on success
-          const fragment = window.location.hash || "#folders"
-          const tabEl = document.querySelector(`[role="tab"][href="${fragment}"]`) ?? document.querySelector('[role="tab"]')
+          const tabEls = [...document.querySelectorAll('#explorer [role="tab"]')]
+          const tabEl = tabEls.find((el) => el.getAttribute("href") === window.location.hash) ?? tabEls[0]
 
-          htmx.ajax("GET", tabEl.getAttribute("hx-get"), {
-              source: tabEl,
-              target: "#explorerPanelContent",
-              swap: "innerHTML",
-          })
+          if (tabEl) {
+              htmx.ajax("GET", tabEl.getAttribute("hx-get"), {
+                  source: tabEl,
+                  target: "#explorerPanelContent",
+                  swap: "innerHTML",
+              })
+          }
 
           runSearch()
 

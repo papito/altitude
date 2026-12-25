@@ -34,12 +34,12 @@ class SearchPanelController extends BaseController:
       view: String = Const.Search.View.DEFAULT,
       triaged: Option[Boolean] = None,
       picksDestination: Boolean = false)(using request: Request): Response[String] =
-    scopeOf(view, triaged) match
-      case Left(refusal) => refusal
-      case Right(counted) =>
+    optionsOf(Feature.Folders, view, triaged) {
+      counted =>
         val search = App.altitude.service.search
         val options = if picksDestination then search.destinationOptions(q) else search.folderOptions(q, counted)
-        htmlResponse(htmx.html.search_options_folders(options))
+        htmx.html.search_options_folders(options)
+    }
 
   /**
    * Each Person counts the assets a search of them would find in the panel's `view` and `triaged` scope, so a Person with nothing

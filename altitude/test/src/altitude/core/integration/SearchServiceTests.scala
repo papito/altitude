@@ -2513,12 +2513,12 @@ import altitude.core.util.*
     /**
      * Setup:
      *
-     * One asset in a folder "Trips", with something of each Feature that has a name: in the album "Best", and in the Location
-     * "Harbor" of the Category "Portugal", with a Face of Alice.
+     * One asset "one.jpg" with something of each Feature that has a name: in the folder "Trips", in the album "Best", and in the
+     * Location "Harbor" of the Category "Portugal", with a Face of Alice.
      *
      * Assertions:
      *
-     * With a Feature off its names find nothing, and find the asset again once it is on. The folder's name finds it throughout.
+     * With a Feature off its names find nothing, and find the asset again once it is on. The file's name finds it throughout.
      */
     val asset = importAsset("one.jpg", Some(testApp.service.folder.add("Trips"))).persistedId
     testApp.service.album.addAssets(testApp.service.album.add("Best").persistedId, Set(asset))
@@ -2529,12 +2529,16 @@ import altitude.core.util.*
     addFace(addPerson("Alice"), testApp.service.asset.getById(asset))
 
     val namesOf: Map[Feature, Seq[String]] =
-      Map(Feature.Albums -> Seq("best"), Feature.Locations -> Seq("harbor", "portugal"), Feature.People -> Seq("alice"))
+      Map(
+        Feature.Folders -> Seq("trips"),
+        Feature.Albums -> Seq("best"),
+        Feature.Locations -> Seq("harbor", "portugal"),
+        Feature.People -> Seq("alice"))
     for ((feature, names) <- namesOf; name <- names) {
       found(name) shouldBe Set(asset)
       withoutFeature(feature) {
         found(name) shouldBe Set()
-        found("trips") shouldBe Set(asset)
+        found("one") shouldBe Set(asset)
       }
       found(name) shouldBe Set(asset)
     }

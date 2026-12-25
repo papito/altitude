@@ -4,14 +4,16 @@
 @import altitude.core.Const
 @import altitude.core.Urls
 @import altitude.core.routes.web.partial.WatchFolderController.Form
+@import altitude.core.service.ImportService
 @import altitude.core.util.Util
 
 @* The destination host takes the advanced search panel's class to reuse its Folder field rules.
-   `scanInterval` is in minutes. *@
+   `scanInterval` is in minutes. With Folders off the form has no field of a destination, and an edit keeps the one there is. *@
 @(form: Form, fileCount: Option[Int], scanInterval: Int, errors: Map[String, String] = Map.empty)
 
 @editing = @{ form.watchFolderId.isDefined }
 @F = @{ Api.Field.WatchFolder }
+@library = @{ App.altitude.settings.library }
 
 @field(id: String, name: String, label: String, value: String, attributes: Html = Html(""), after: Html = Html("")) = {
     <div class="field">
@@ -23,6 +25,8 @@
         @after
     </div>
 }
+
+@destinationError = {@for(message <- errors.get(F.DEST_FOLDER_ID)) {<div class="error" role="alert">@message</div>}}
 
 @firstField = @{ if (errors.contains(F.PATH) && !errors.contains(F.NAME)) "#field-watchFolderPath" else "#field-watchFolderName" }
 
@@ -64,6 +68,7 @@
 
         <fieldset>
             <legend>Destination</legend>
+            @if(library.has(Feature.Folders)) {
             <div class="switch-row">
                 <button type="button" role="switch" class="switch" id="switch-keepsStructure"
                         aria-checked="@form.keepsStructure" x-bind:aria-checked="keepsStructure" x-on:click="toggleKeepsStructure()"></button>
@@ -72,12 +77,14 @@
             </div>
             <div class="search-panel destination" x-show="keepsStructure"@if(!form.keepsStructure){ style="display: none"}>
                 @includes.html.filter_combobox("watchFolderDestination", "Destination folder", F.DEST_FOLDER_ID, Urls.withQuery(Urls.Search.folderOptions(), Api.Field.Search.PICKS_DESTINATION -> "true"), "folder", "Choose a folder", form.destFolderId.filter(_ => form.destination.isDefined).toList)(chosenDestination)
-                @for(message <- errors.get(F.DEST_FOLDER_ID)) {
-                <div class="error" role="alert">@message</div>
-                }
+                @destinationError
                 <div class="help">Altitude will preserve the original subfolder structure in the destination folder.</div>
             </div>
-            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Imported assets will appear in @if(App.altitude.settings.library.has(Feature.Triage)) {Triage} else {the root folder}.</div>
+            <div class="help" x-show="!keepsStructure"@if(form.keepsStructure){ style="display: none"}>Imported assets will appear in @if(library.has(Feature.Triage)) {Triage} else {the root folder}.</div>
+            } else {
+            @destinationError
+            <div class="help">Imported assets will appear in @ImportService.placeOf(form.destination, library).</div>
+            }
         </fieldset>
 
         <fieldset>

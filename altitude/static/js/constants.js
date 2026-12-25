@@ -8,6 +8,7 @@ export const Const = {
     // The Features of a Library (`models/Feature.apiValue`), as the body's `data-app-features` lists those that are on
     features: {
         triage: "triage",
+        folders: "folders",
         albums: "albums",
         locations: "locations",
         people: "people",

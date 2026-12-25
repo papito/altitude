@@ -21,15 +21,35 @@ import altitude.core.util.TriageSubset
 
   /**
    * What there is of a Feature beyond the routes under its own path: the search parameters that name something of it, its Batch
-   * ops, what the pages show of it over a Library that has some, and its routes under other paths
+   * ops, what the pages show of it over a Library that has some, alone (`shown`) or only with another Feature on too
+   * (`shownWith`), and its routes under other paths
    */
   private case class Traces(
       searches: Seq[(String, String)],
       batchOps: Seq[BatchOp],
       shown: Seq[String],
+      shownWith: Seq[(String, Feature)] = Nil,
       otherRoutes: Seq[(String, String)] = Nil)
 
   private def tracesOf(feature: Feature): Traces = feature match {
+    case Feature.Folders =>
+      Traces(
+        searches = Seq(Api.Field.Search.FOLDER_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.NoFolder.apiValue),
+        batchOps = Seq(BatchOp.Move),
+        shown = Seq(
+          """id="foldersTab"""",
+          "batchMoveToFolderRequested",
+          "<dt>Folder</dt>",
+          "Trips",
+          """name="folderId"""",
+          "folderPathSwitch",
+          "Where a file upload lands",
+          "Keep folder structure",
+          """name="destFolderId""""
+        ),
+        otherRoutes =
+          Seq("get" -> Urls.Search.folderOptions.path, "put" -> "/api/asset/r/:repoId/move", "post" -> Urls.Batch.move.path)
+      )
     case Feature.Albums =>
       Traces(
         searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
@@ -77,11 +97,10 @@ import altitude.core.util.TriageSubset
           "Show triaged items",
           "Triage To-dos",
           """aria-label="Search in"""",
-          "To Triage",
-          "Skip Triage",
           "will appear in Triage",
           "<dt>Triage</dt>"
         ),
+        shownWith = Seq("To Triage" -> Feature.Folders, "Skip Triage" -> Feature.Folders),
         otherRoutes = Seq("put" -> "/api/asset/r/:repoId/sort")
       )
   }
@@ -206,13 +225,13 @@ import altitude.core.util.TriageSubset
     /**
      * Setup:
      *
-     * An Admin, and a Library whose one asset is in an album and a Location, with each Feature turned off in turn.
+     * An Admin, and a Library whose one asset is in a folder, an album and a Location, with each Feature turned off in turn.
      *
      * Assertions:
      *
      * With every Feature on, the main page, the results, the panels, the Detail panel, the Import page, a Watch folder's form and
      * the statistics hold each Feature's tab, controls and rows. With one off they hold none of its own, and still those of the
-     * others.
+     * others, but for what needs both.
      *
      * Edge cases:
      *
@@ -221,7 +240,7 @@ import altitude.core.util.TriageSubset
      */
     loginAs(AccountType.Admin, Permissions.all): Unit
     val library = testContext.repository
-    val asset = testContext.insertAsset()
+    val asset = testContext.insertAssetIn(testApp.service.folder.add("Trips"))
     val album = testApp.service.album.add("Best")
     testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId))
     val harbor = testApp.service.location.addLocation("Harbor", 1, 2)
@@ -251,7 +270,7 @@ import altitude.core.util.TriageSubset
 
         val whole = pages()
         featuresIn(whole) shouldBe Feature.values.toList.map(_.apiValue)
-        for (feature <- Feature.values; trace <- tracesOf(feature).shown)
+        for (feature <- Feature.values; trace <- tracesOf(feature).shown ++ tracesOf(feature).shownWith.map(_._1))
           withClue(s"$feature on: ")(whole should include(trace))
 
         for (feature <- Feature.values) {
@@ -260,6 +279,8 @@ import altitude.core.util.TriageSubset
           featuresIn(without) shouldBe Feature.values.toList.diff(List(feature)).map(_.apiValue)
           for (other <- Feature.values; trace <- tracesOf(other).shown)
             withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature))
+          for (other <- Feature.values; (trace, needed) <- tracesOf(other).shownWith)
+            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe !Set(other, needed)(feature))
           val triage = requests.get(
             s"$host${Urls.Page.library(library.persistedId)}?view=triage",
             cookies = testContext.cookies,
@@ -269,6 +290,50 @@ import altitude.core.util.TriageSubset
           if (feature == Feature.Triage) triage.headers("location") shouldBe Seq(Urls.Page.library(library.persistedId))
           turn(feature, library, isOn = true)
         }
+    }
+  }
+
+  test("The main page has no explorer once none of its tabs is left") {
+
+    /**
+     * Setup:
+     *
+     * A Library with Folders, People and Locations off, then Albums too.
+     *
+     * Assertions:
+     *
+     * With Albums alone Browse has the explorer with that tab and its divider. With all four off it has neither, and still has
+     * the results.
+     *
+     * Edge cases:
+     *
+     * Triage has no Albums tab, so it has no explorer while Albums alone is on.
+     */
+    testContext.persistRepository()
+    login()
+    val library = testContext.repository
+
+    withServer(App) {
+      host =>
+        def tabsIn(view: String): Option[List[String]] = {
+          val page =
+            requests.get(s"$host${Urls.Page.library(library.persistedId)}?view=$view", cookies = testContext.cookies).text()
+          page should include("""<div id="content">""")
+          val hasExplorer = page.contains("""<div id="explorer">""")
+          page.contains("""id="explorerDivider"""") shouldBe hasExplorer
+          Option.when(hasExplorer)("""id="([a-z]+)Tab"""".r.findAllMatchIn(page).map(_.group(1)).toList)
+        }
+        val (browse, triage) = (Const.Search.View.DEFAULT, Const.Search.View.TRIAGE)
+
+        tabsIn(browse) shouldBe Some(List("folders", "albums", "people", "locations"))
+        tabsIn(triage) shouldBe Some(List("folders", "people", "locations"))
+
+        List(Feature.Folders, Feature.People, Feature.Locations).foreach(turn(_, library, isOn = false))
+        tabsIn(browse) shouldBe Some(List("albums"))
+        tabsIn(triage) shouldBe None
+
+        turn(Feature.Albums, library, isOn = false)
+        tabsIn(browse) shouldBe None
     }
   }
 }

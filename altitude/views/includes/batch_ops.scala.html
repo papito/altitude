@@ -21,11 +21,13 @@
     <button type="button" class="action-button" title="Deselect all" aria-label="Deselect all" @@click="$store.selectedAssets.reset()"><i class="fas fa-times"></i></button>
     <template x-if="!$store.currentView.isTrashBinView()">
         <div class="actions">
-            @if(organizes) {
+            @if(organizes && List(Feature.Folders, Feature.Locations, Feature.Albums).exists(has)) {
             @* A pick closes the menu, which puts the focus on its trigger, before it asks for the dialog: closed again, the dialog
                returns the focus to the control that had it then *@
             @includes.html.menu_ctrl(s"moveToMenuBtn-$copy", s"moveToMenu-$copy", title = "Move to…", triggerClass = "action-button forward", align = Some("center")) {<i class="fas fa-truck-moving" aria-hidden="true"></i><span class="label">Move to…</span><i class="fas fa-caret-down menu-caret" aria-hidden="true"></i>} {
+                @if(has(Feature.Folders)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchMoveToFolderRequested)">Folder</button>
+                }
                 @if(has(Feature.Locations)) {
                 <button type="button" @@click="handleActionClick($event); $dispatch(window.Const.events.batchAddToLocationRequested)">Location</button>
                 }
