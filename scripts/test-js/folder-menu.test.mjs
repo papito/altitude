@@ -162,7 +162,7 @@ const countOf = (folderId) => elementOf(`folder-count-${folderId}`).textContent
 beforeEach(() => {
     listEl.children = []
     actionsHostEl.children = []
-    document.body.dataset = {}
+    document.body.dataset = { appFeatures: "import triage albums" }
     document.body.hasAttribute = () => false
     asked = 0
     written.length = 0
@@ -550,7 +550,7 @@ test("Export follows the view and the triage filter in force as the menu is used
     })
 })
 
-test("Only Admins see Add External folder beside Add folder", async () => {
+test("Only Admins see Add External folder beside Add folder, and only with Import on", async () => {
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(
         actionsHostEl.children.map((el) => el.id),
@@ -562,13 +562,17 @@ test("Only Admins see Add External folder beside Add folder", async () => {
         "#modalContent",
     )
 
+    const idsOf = () => actionsHostEl.children.map((el) => el.id)
     actionsHostEl.children = []
+    document.body.dataset.appFeatures = "triage albums"
+    await renderForAdmin({ trips: 2 })
+    assert.deepEqual(idsOf(), ["addFolderBtn"])
+
+    actionsHostEl.children = []
+    document.body.dataset.appFeatures = "import"
     document.body.hasAttribute = () => false
     await render({ trips: 2 }, organize, recycle)
-    assert.deepEqual(
-        actionsHostEl.children.map((el) => el.id),
-        ["addFolderBtn"],
-    )
+    assert.deepEqual(idsOf(), ["addFolderBtn"])
 })
 
 test("Scan now requests a scan and informs the page of the response", async () => {

@@ -10,8 +10,8 @@ import scala.concurrent.duration.FiniteDuration
  * it, and [[closeIfIdle]] closes it for the next use to open again. One that fails to open fails that use, and the next tries
  * again. [[close]] is for good: every use after it is refused.
  *
- * A use holds the read lock, and an open and a close the write lock, so nothing is closed under a use. A model that is has its
- * memory freed at once, and the pass that still reads it kills the JVM.
+ * A use holds the read lock, and an open and a close the write lock, so nothing is closed under a use. A model closed so would
+ * have its memory freed at once, and the pass still reading it would kill the JVM.
  */
 class OnDemand[T](open: () => T, release: T => Unit, refusal: () => Throwable, now: () => Long = () => System.nanoTime()):
   private val lifecycle = ReentrantReadWriteLock()

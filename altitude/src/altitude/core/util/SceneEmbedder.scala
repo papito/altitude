@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 
 import scala.collection.mutable
 import scala.concurrent.duration.FiniteDuration
+import scala.util.Try
 import scala.util.control.NonFatal
 
 import altitude.core.ImageException
@@ -85,10 +86,9 @@ private[core] object OnnxEnvironment:
    * The API offers no way to take a reference, nor to drop its hook. So this calls `OrtEnvironment`'s private native
    * `createHandle`, its `CreateEnv`, by reflection, with the API handle in the package-private `OnnxRuntime.ortApiHandle`, and
    * checks that the handle it is answered is the environment's own. An ONNX Runtime upgrade that renames one of those members, or
-   * answers another environment, fails here, naming the version, and so whatever opens the first model: the start (the actor
-   * system exists by then, and `App.main` ends the process), or an import or a description. The other choice is a server that
-   * crashes at its next stop under load. One that stops counting references is caught by no test: the one check left is
-   * `make smoke-docker`, whose stop lands mid-import right after a start.
+   * answers another environment, fails the start here, naming the version (the actor system exists by then, and `App.main` ends
+   * the process): the other choice is a server that crashes at its next stop under load. One that stops counting references is
+   * caught by no test: the one check left is `make smoke-docker`, whose stop lands mid-import right after a start.
    */
   private def retain(environment: OrtEnvironment): Unit =
     def broken(why: String, cause: Throwable | Null): IllegalStateException =
@@ -257,8 +257,7 @@ object OnnxSceneEmbedder:
 
 /**
  * One `OrtSession` per Scene model, shared by every thread and opened together. Where one does not open, no image is embedded: a
- * library imported without embeddings would fall back to the hash silently. Building the class loads nothing, ONNX Runtime's
- * library included.
+ * library imported without embeddings would fall back to the hash silently. Building the class opens no model.
  *
  * Each model fits the image its own way (`SceneModel.fit`). DINOv2's center square (the short side to 224, then a center crop) is
  * this project's transform, not the checkpoint's (short side to 256 bicubic, crop 224). SigLIP 2 squashes the whole image to 256
@@ -272,17 +271,28 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private lazy val environment: OrtEnvironment = OnnxEnvironment.get
+  // Made at the start though no model may be needed, for 16 MB: an ONNX Runtime that cannot be held fails the start, and the
+  // first photo may come as the server stops, when it cannot be made any more (its shutdown hook is refused)
+  private val environment: OrtEnvironment = OnnxEnvironment.get
 
   private val inputs: Map[SceneModel, ModelInput] = SceneModel.values.map(model => model -> ModelInput(model)).toMap
 
   // An image's passes are one use, so it is embedded by both models or by neither
   private val sessions = OnDemand[Map[SceneModel, OrtSession]](
     open = () => openSessions(),
-    release = _.values.foreach(_.close()),
+    release = open => closeAll(open.values),
     refusal = () => SceneEmbedderClosedException())
 
-  /** When a later session fails to open, the ones open already are closed first */
+  /** Every one, and then throws what the first that failed to close failed with, if any */
+  private def closeAll(open: Iterable[OrtSession]): Unit =
+    val failures = open.flatMap(session => Try(session.close()).failed.toOption).toList
+    failures.headOption.foreach {
+      first =>
+        failures.tail.foreach(first.addSuppressed)
+        throw first
+    }
+
+  /** When a later session fails to open, the ones open already are closed first, and their memory is given back for the next try */
   private def openSessions(): Map[SceneModel, OrtSession] =
     val opened = mutable.LinkedHashMap.empty[SceneModel, OrtSession]
     try
@@ -290,12 +300,8 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
       opened.toMap
     catch
       case e: Throwable =>
-        opened.values.foreach {
-          session =>
-            try session.close()
-            catch case NonFatal(suppressed) => e.addSuppressed(suppressed)
-        }
-        // A `LinkageError` too, as where ONNX Runtime's own library does not load
+        Try(closeAll(opened.values)).failed.foreach(e.addSuppressed)
+        NativeMemory.trim(): Unit
         throw SceneModelsException(e)
 
   private def openSession(model: SceneModel): OrtSession =

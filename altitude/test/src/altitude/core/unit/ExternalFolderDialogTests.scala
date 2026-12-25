@@ -372,14 +372,17 @@ import altitude.core.util.Util
       val inAll = HistoryState(Some(archiveFolder), ExternalHistoryFilter.all(None))
       read(htmx.html.external_history_dialog(ExternalHistoryPage(Nil, next = None), inAll, restored = Some(restored)).body)
     }
-    val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true)
+    val none = Restored("Archive", ExternalRestore(Set.empty, Map.empty), isPaused = true, isImportOff = false)
     outcomeOf(none) should include("Archive has been restored. Scanning remains paused. Resume scanning to check for changes.")
     none.message shouldBe "Archive restored, with no assets"
+    outcomeOf(none.copy(isPaused = false, isImportOff = true)) should include(
+      "Archive has been restored. Import is turned off in this Library, so this folder isn’t scanned.")
 
     val some = Restored(
       "Archive",
       ExternalRestore(Set("a"), Map("c" -> "holder", "b" -> "holder"), Map("c" -> "x/c.png", "b" -> "b.png")),
-      isPaused = false)
+      isPaused = false,
+      isImportOff = false)
     val words = outcomeOf(some)
     words should include(
       "Archive and its 1 asset have been restored. A scan will check for changes made to the directory since it was deleted.")

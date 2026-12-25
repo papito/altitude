@@ -33,6 +33,7 @@ import altitude.core.models.RemovalHold
 import altitude.core.models.RemovedGone
 import altitude.core.routes.BaseController
 import altitude.core.routes.BaseController.uuid
+import altitude.core.routes.decorators.featuresOff
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
@@ -134,8 +135,11 @@ object ExternalFolderController:
     def of(folder: Option[HistoryFolder]): HistoryState =
       HistoryState(folder, ExternalHistoryFilter.all(folder.map(_.externalFolderId)))
 
-  /** What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, paused or not */
-  case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
+  /**
+   * What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, and whether it is not
+   * scanned now, as it came back paused or as its Library has Import off
+   */
+  case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean, isImportOff: Boolean):
     /** How many assets came back, as the entry of a Restore counts them */
     def assets: String = if outcome.restored.isEmpty then "no assets" else Util.counted(outcome.restored.size, "asset")
 
@@ -549,7 +553,8 @@ class ExternalFolderController extends BaseController:
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
-        val restored = Restored(nameOf(stored), outcome, stored.isPaused)
+        val isImportOff = featuresOff(List(Feature.Import)).isDefined
+        val restored = Restored(nameOf(stored), outcome, stored.isPaused, isImportOff)
         val again = historyDialog(state, restored = Some(restored), opened = Some(entryId))
         val detail = ujson.Obj("message" -> restored.message, F.ASSETS_LEFT -> false, F.ASSETS_CAME -> outcome.restored.nonEmpty)
         dialogOutcomeResponse(again, detail)

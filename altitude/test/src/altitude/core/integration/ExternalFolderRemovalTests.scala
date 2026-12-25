@@ -37,6 +37,7 @@ import altitude.core.pipeline.PipelineTypes.TDataAssetWithContext
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.scan.DirectoryWalk.Found
+import altitude.core.service.scan.RealPaths
 import altitude.core.service.scan.ScanResult
 import altitude.core.util.Sha256
 import altitude.core.util.Util
@@ -682,7 +683,8 @@ import altitude.core.util.Util
      *
      * External folders with five assets. A first scan has found one file gone. While the next scan hands over a new file, after
      * its walk, the missing one comes back, at its path or at another one; or the directory goes; or the External folder is
-     * paused, or edited to another path.
+     * paused, or edited to another path. Or the Library's Import is turned off later still, as the directory is walked for the
+     * second time.
      *
      * Assertions:
      *
@@ -692,18 +694,30 @@ import altitude.core.util.Util
      *
      * Where nothing happens meanwhile, that same scan removes the asset.
      */
-    for (meanwhile <- List("nothing", "back", "moved", "directory gone", "paused", "edited")) withClue(s"$meanwhile: ") {
+    for (meanwhile <- List("nothing", "back", "moved", "directory gone", "paused", "edited", "off")) withClue(s"$meanwhile: ") {
       val dir = directory()
       val archive = withImages(dir, numbered(1 to 5))
       val asset = assetAt(archive, "1.png")
       val away = directory("away")
       Files.move(dir.resolve("1.png"), away.resolve("1.png"))
       image(dir, "new.png", size = 70)
-      scanAndSettle(archive)
       val repository = testContext.repository
+      @volatile var turnsOff = false
+      // Asked as each walk begins
+      val turningOff = new ExternalFolderService(testApp) {
+        override protected def realPaths: RealPaths = {
+          if (turnsOff) asAdmin(repository)(turnImport(isOn = false))
+          super.realPaths
+        }
+      }
+      // What a service has missed only its own scans go by
+      val service = if (meanwhile == "off") turningOff else externalFolders
+      scan(archive, service = service) shouldBe ScanResult.Scanned(0)
+      testContext.letExternalFilesRest()
 
       withPipeline(pipelineThat(asAdmin(repository) {
         meanwhile match {
+          case "off" => turnsOff = true
           case "back" => Files.move(away.resolve("1.png"), dir.resolve("1.png")): Unit
           case "moved" => Files.move(away.resolve("1.png"), Files.createDirectory(dir.resolve("Trips")).resolve("1.png")): Unit
           case "directory gone" => Files.move(dir, away.resolve("all")): Unit
@@ -711,7 +725,7 @@ import altitude.core.util.Util
           case "edited" => externalFolders.update(archive.persistedId, ExternalFolderSpec(s"Edited $dir", away.toString)): Unit
           case _ => ()
         }
-      }))(scan(archive, _)) shouldBe ScanResult.Scanned(1)
+      }))(scan(archive, _, service)) shouldBe ScanResult.Scanned(1)
       settle(archive)
 
       liveAssets.contains(asset.persistedId) shouldBe (meanwhile != "nothing")

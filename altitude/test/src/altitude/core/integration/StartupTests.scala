@@ -46,6 +46,8 @@ import altitude.core.util.Sha256
 @DoNotDiscover class StartupTests(override val testApp: Altitude) extends IntegrationTestCore with TestFocus {
 
   override def afterEach(): Unit = {
+    // A second instance may have saved Settings, which this one has to know of to put them back
+    testApp.settings.load()
     testApp.settings.save(Map(Settings.IMPORT_PARALLELISM -> "0", Feature.Import.setting -> "true"))
     super.afterEach()
   }

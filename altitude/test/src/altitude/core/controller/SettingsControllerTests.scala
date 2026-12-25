@@ -1,6 +1,6 @@
 package altitude.core.controller
 
-import altitude.test.{ IntegrationTestUtil, TestContext, TestObjectStore }
+import altitude.test.{ IntegrationTestUtil, LoggedLine, TestContext, TestObjectStore }
 import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain }
 import java.nio.file.Files
 import java.nio.file.Path
@@ -11,6 +11,7 @@ import scala.util.matching.Regex
 
 import altitude.core.Api
 import altitude.core.App
+import altitude.core.Const.ScannedDirectory.IMPORT_OFF
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
@@ -420,17 +421,19 @@ import altitude.core.models.WatchFolderSpec
     }
   }
 
-  test("Turning Import on scans the Library's Watch folders and External folders at once") {
+  test("Turning Import off holds back the Library's folders on the server at once, and turning it on scans them") {
 
     /**
      * Setup:
      *
-     * A Library with Import off, with a Watch folder and an External folder on a directory of one image each, on a running server
-     * whose next round of scans is minutes away.
+     * A Library with a Watch folder and an External folder, each on a directory of one image, on a running server whose next
+     * round of scans is minutes away. An Admin turns Import off in Library overrides, and then on.
      *
      * Assertions:
      *
-     * Neither folder remembers its file while Import is off. Both do soon after an Admin turns it on in Library overrides.
+     * Turning it off has a scan of each folder asked for and held back, which is what ends the watch of the External folder's
+     * directory and starts the count of its missing files anew. Neither folder remembers its file. Both do soon after Import is
+     * turned on.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
@@ -443,7 +446,6 @@ import altitude.core.models.WatchFolderSpec
     withServer(App) {
       host =>
         App.altitude.settings.load()
-        saveOverrides(host, repoId, ujson.Obj(Feature.Import.setting -> "false")).statusCode shouldBe 200
         val (watched, archive) = RequestContext.repository.withValue(Some(library)) {
           (
             App.altitude.service.watchFolder.add(WatchFolderSpec("Phone sync", withImage("watched").toString)),
@@ -452,10 +454,13 @@ import altitude.core.models.WatchFolderSpec
         def remembered: (Int, Int) = RequestContext.repository.withValue(Some(library)) {
           (testContext.watchFolderMemory(watched.persistedId).size, testContext.externalMemory(archive).size)
         }
-        App.altitude.service.watchFolder.scanLibrary(repoId)
-        App.altitude.service.externalFolder.scanLibrary(repoId)
-        // Nothing tells that a scan was held back, so this is long enough for one to have remembered the file
-        Thread.sleep(500)
+        LoggedLine.capturing {
+          lines =>
+            saveOverrides(host, repoId, ujson.Obj(Feature.Import.setting -> "false")).statusCode shouldBe 200
+            for (id <- List(watched.persistedId, archive.persistedId)) eventually {
+              lines().map(_.message).filter(line => line.contains(id) && line.endsWith(IMPORT_OFF)) should not be empty
+            }
+        }
         remembered shouldBe (0, 0)
 
         saveOverrides(host, repoId, ujson.Obj(Feature.Import.setting -> "true")).statusCode shouldBe 200

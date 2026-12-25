@@ -19,10 +19,10 @@
 @checkedAttr(entry: String) = {@if(entry == current){ aria-checked="true"}}
 
 @* An entry shows only where the account may open what it leads to in this Library: Triage and Trash for a member (a
-   Guest sees Browse alone), Import for the holder of Import while the Library has it on, Users for the holder of Create Users or Create Guests in any
-   Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries flag. Settings is every
-   account's, as User Preferences is; its menu lists Library statistics for a member, and the other settings pages for an
-   Admin alone. *@
+   Guest sees Browse alone), Import for the holder of Import while the Library has it on, Users for the holder of Create
+   Users or Create Guests in any Library (`RequestContext.createsAccounts`), New library for an Admin or the Create Libraries
+   flag. Settings is every account's, as User Preferences is; its menu lists Library statistics for a member, and the other
+   settings pages for an Admin alone. *@
 @isAdmin = @{ RequestContext.getAccount.accountType == AccountType.Admin }
 
 @hasTriage = @{ App.altitude.settings.library.has(Feature.Triage) }

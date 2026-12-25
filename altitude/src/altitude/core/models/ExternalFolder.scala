@@ -408,7 +408,7 @@ object RecoveryWindow:
  * does, and Purge now purges the asset whatever holds it up.
  */
 enum WindowOpen:
-  /** The External folder is paused, so no scan looks: a resume ends it */
+  /** The External folder is paused, or its Library has Import off, so no scan looks: a resume or Import turned on ends it */
   case Paused
 
   /** The directory is unavailable, as one with no entry at all is while an asset of it is recoverable: its drive may be away */

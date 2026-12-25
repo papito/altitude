@@ -574,8 +574,11 @@ class WatchFolderService(val app: Altitude):
       pipeline: ImportPipelineService = app.service.importPipeline,
       isAskedFor: Boolean = false): Future[ScanResult] =
     val repository = RequestContext.getRepository
+    // With Import off no page shows the cards, and one that was left open would be refused them on every round
+    val hasCards = app.settings.library.has(Feature.Import)
+    def tellCards(): Unit = if hasCards then tell(repository.persistedId)
     val started = rounds.scan(id) {
-      tell(repository.persistedId)
+      tellCards()
       Future(prepare(repository, id, pipeline, isAskedFor)).flatMap {
         case Left(blocked) => Future.successful(blocked)
         case Right(run) => run.scan.offerAll(run.files)(take(run, _))(refused = inFlight.remove(_): Unit)
@@ -586,7 +589,7 @@ class WatchFolderService(val app: Altitude):
       _.andThen {
         case result =>
           result.failed.foreach(e => logger.error(s"The scan of Watch folder [$id] failed", e))
-          tell(repository.persistedId)
+          tellCards()
       }
     }
 

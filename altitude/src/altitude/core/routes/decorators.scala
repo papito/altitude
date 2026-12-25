@@ -21,7 +21,6 @@ import scala.util.control.NonFatal
 
 import altitude.core.App
 import altitude.core.Const
-import altitude.core.FeatureOffException
 import altitude.core.ForbiddenException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -450,7 +449,7 @@ object decorators:
     asked.find(!library.has(_))
 
   /** [[featuresOff]] for a route whose Features depend on its request: throws for `BaseController.answering` to refuse it */
-  def requireFeatures(asked: Iterable[Feature]): Unit = featuresOff(asked).foreach(off => throw FeatureOffException(off))
+  def requireFeatures(asked: Iterable[Feature]): Unit = asked.foreach(App.altitude.settings.requireFeature)
 
   /** A 409, whose words the page shows: a page opened before the Feature was turned off still offers it */
   def refusedFeature(off: Feature, json: Boolean): Response[String] =

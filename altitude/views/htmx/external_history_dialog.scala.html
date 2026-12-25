@@ -37,7 +37,7 @@
 <div id="externalRestored" class="notice" tabindex="-1">
     <p>
         @if(back.outcome.restored.isEmpty) {<strong>@back.name</strong> has been restored.} else {<strong>@back.name</strong> and its <strong>@back.assets</strong> have been restored.}
-        @if(back.isPaused) {Scanning remains paused. Resume scanning to check for changes.} else {A scan will check for changes made to the directory since it was deleted.}
+        @if(back.isImportOff) {Import is turned off in this Library, so this folder isn’t scanned.} else if(back.isPaused) {Scanning remains paused. Resume scanning to check for changes.} else {A scan will check for changes made to the directory since it was deleted.}
     </p>
     @if(taken.nonEmpty) {
     <p>

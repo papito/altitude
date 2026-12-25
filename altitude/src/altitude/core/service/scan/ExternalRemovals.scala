@@ -204,8 +204,9 @@ class ExternalRemovals(
    * Removes the assets of the files that are gone, as Recoverable assets that keep where the files were
    * (`LibraryService.removeExternalAssets`), and forgets the files. A scan may have handed files over for hours since its walk,
    * and a file may have been moved while the walk passed. So the directory is walked again first, and all is judged anew by that
-   * walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names. The
-   * history lists each file, with its asset, and since when the scans have missed it, by which it was taken for gone.
+   * walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names, nor
+   * where the Library's directories are not scanned any more. The history lists each file, with its asset, and since when the
+   * scans have missed it, by which it was taken for gone.
    */
   private def removeLost(run: ExternalRun): Unit =
     val read = run.read
@@ -215,7 +216,8 @@ class ExternalRemovals(
         var lost = List.empty[ExternalFile]
         var removal = Removals()
         val removed = app.service.library.removeExternalAssets(read.id) {
-          val losses = lossesOf(read, again, run.walkStarted).filterNot(_ => rounds.isStopping)
+          val losses = lossesOf(read, again, run.walkStarted)
+            .filterNot(_ => rounds.isStopping || Availability.whyNoneIsScanned(app).isDefined)
           lost = losses.map(_.decision) match
             case Some(Losses.Decision.Remove(files)) => files
             case _ => Nil
