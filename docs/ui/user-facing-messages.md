@@ -882,10 +882,6 @@ Where the creator may give no Library at all, in place of the table:
 
 > You cannot grant access to any Libraries.
 
-Once the account has as many Libraries as it may hold:
-
-> Each account can access up to 35 Libraries.
-
 **Buttons:** Cancel · Add User
 
 **Errors** (under the field they concern):
@@ -896,7 +892,7 @@ Once the account has as many Libraries as it may hold:
 - Password: Use 8 to 50 characters
 - Confirm password: Passwords do not match
 - Account type: Choose an account type
-- Libraries: Choose at least one Library · Each account can access up to 35 Libraries
+- Libraries: Choose at least one Library
 
 **Snackbar:** "{name} added"
 

@@ -172,7 +172,6 @@
                         </tbody>
                     </table>
                     }
-                    <p class="bound" x-show="atBound()" style="display: none">Each account can access up to @altitude.core.service.RepositoryService.MAX_GRANTS_PER_ACCOUNT Libraries.</p>
                     @for(message <- errors.get(Api.Field.User.LIBRARY_IDS)) {
                     <div class="error">@message</div>
                     }

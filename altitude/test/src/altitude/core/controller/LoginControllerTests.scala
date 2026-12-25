@@ -5,14 +5,13 @@ import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.must.Matchers.include
 import org.scalatest.matchers.must.Matchers.not
-import org.scalatest.matchers.should.Matchers.{ be, contain, should, shouldBe }
+import org.scalatest.matchers.should.Matchers.{ contain, should, shouldBe }
 
 import scala.jdk.CollectionConverters.*
 
 import altitude.core.App
 import altitude.core.Const as C
 import altitude.core.models.Permission
-import altitude.core.models.Permissions
 import altitude.core.models.User
 import altitude.core.routes.decorators
 import altitude.core.routes.web.SessionController
@@ -450,21 +449,21 @@ import altitude.core.util.Util
     }
   }
 
-  test("After an account changes, the next request refreshes its session cookie") {
+  test("A change to an account's access holds from its next request on, in the same session") {
 
     /**
      * Setup:
      *
-     * A User logged in while granted access to Library A alone, then granted every Permission in Library B, which raises the
-     * account's version.
+     * A User logged in while granted access to Library A alone, then granted every Permission in Library B, a grant that is then
+     * deleted by hand-written SQL.
      *
      * Assertions:
      *
-     * The session's next request, for B's page, answers 200 and sets a new session cookie, which opens B and sets none.
+     * B's page is a 404 before the grant, a 200 after it and a 404 once it is deleted. No answer sets a session cookie.
      *
      * Edge cases:
      *
-     * Before the grant, B's page is a 404.
+     * The session's token opens B as a Bearer token too, though the grant is newer than the token.
      */
     val user = testContext.persistUser()
     addLibrary("Library A", user)
@@ -473,150 +472,94 @@ import altitude.core.util.Util
     withServer(App) {
       host =>
         val cookies = loginBy(host, user.email)
-        request(host, s"/r/${b.persistedId}", cookies)._1 shouldBe 404
+        val page = s"/r/${b.persistedId}"
+        request(host, page, cookies) shouldBe (404, None)
 
         testContext.grant(user, b)
+        request(host, page, cookies) shouldBe (200, None)
+        val token = cookies(SessionController.AUTH_COOKIE_NAME).getValue
+        request(host, s"/api/folder/r/${b.persistedId}/tree", bearer = Some(token), json = true) shouldBe (200, None)
 
-        val (status, renewed) = request(host, s"/r/${b.persistedId}", cookies)
-        status shouldBe 200
-        renewed should not be None
-        renewed.get.getValue should not be cookies(SessionController.AUTH_COOKIE_NAME).getValue
-        request(host, s"/r/${b.persistedId}", Map(SessionController.AUTH_COOKIE_NAME -> renewed.get)) shouldBe (200, None)
-    }
-  }
-
-  test("The Library gate reads the token, not the database") {
-
-    /**
-     * Setup:
-     *
-     * A User logged in while granted access to a Library; the grant is then deleted by hand-written SQL, which raises no version.
-     *
-     * Assertions:
-     *
-     * The Library's page still answers 200, since the gate reads the grants in the token. Once the account's version is raised,
-     * as every account write does after its commit, the page is a 404.
-     */
-    val user = testContext.persistUser()
-    val library = addLibrary("Library A", user)
-
-    withServer(App) {
-      host =>
-        val cookies = loginBy(host, user.email)
         testApp.txManager.withTransaction {
           testApp.DAO.user.updateByBySql("DELETE FROM repository_grant WHERE account_id = ?", List(user.persistedId))
         }
-
-        request(host, s"/r/${library.persistedId}", cookies)._1 shouldBe 200
-
-        testApp.service.accountVersions.bump(user.persistedId)
-        request(host, s"/r/${library.persistedId}", cookies)._1 shouldBe 404
+        request(host, page, cookies) shouldBe (404, None)
     }
   }
 
-  test("Deactivated accounts and revoked sessions are rejected on the next request") {
+  test("Sessions of a deactivated account and those a password change ended are rejected on the next request") {
 
     /**
      * Setup:
      *
-     * Two logged-in Users holding a grant in a Library: the first is deactivated by hand-written SQL and its version raised, the
-     * second's tokens are revoked, as a password change does.
+     * An Admin, and two logged-in Users holding a grant in a Library: the Admin deactivates the first and sets the second's
+     * password.
      *
      * Assertions:
      *
      * Each session's next page request redirects to the login, and its next API request is a 401.
      */
+    val admin = testContext.persistAdmin()
     val deactivated = testContext.persistUser()
-    val revoked = testContext.persistUser()
+    val reset = testContext.persistUser()
     val library = testContext.persistRepository()
     testContext.grant(deactivated, library)
-    testContext.grant(revoked, library)
+    testContext.grant(reset, library)
 
     withServer(App) {
       host =>
         val deactivatedCookies = loginBy(host, deactivated.email)
-        val revokedCookies = loginBy(host, revoked.email)
+        val resetCookies = loginBy(host, reset.email)
 
-        setActive(deactivated, active = false)
-        testApp.service.accountVersions.bump(deactivated.persistedId)
-        testApp.service.accountVersions.revoke(revoked.persistedId)
+        testApp.service.user.deactivate(admin.persistedId, deactivated.persistedId)
+        testApp.service.user.setPassword(admin.persistedId, reset.persistedId, "password 2")
 
-        for (cookies <- List(deactivatedCookies, revokedCookies)) {
+        for (cookies <- List(deactivatedCookies, resetCookies)) {
           request(host, s"/r/${library.persistedId}", cookies)._1 shouldBe 302
           request(host, s"/api/folder/r/${library.persistedId}/tree", cookies, json = true)._1 shouldBe 401
         }
     }
   }
 
-  test("A current Bearer token opens its Library and a stale token is rejected") {
+  test("Logging out ends the session for every copy of its token") {
 
     /**
      * Setup:
      *
-     * A User logged in with a grant in a Library, its session token sent as a Bearer header; then the User is granted Import in a
-     * second Library, which raises its version.
+     * A User holding a grant in a Library, logged in twice, as in two browsers. It logs out of the first session with the page's
+     * logout, then of a third one with the API's, its token sent as a Bearer header.
      *
      * Assertions:
      *
-     * The folder tree API answers 200 to the current Bearer token and 401 to the stale one, which the server cannot replace.
-     */
-    val user = testContext.persistUser()
-    val library = addLibrary("Library A", user)
-
-    withServer(App) {
-      host =>
-        val token = loginBy(host, user.email)(SessionController.AUTH_COOKIE_NAME).getValue
-        val tree = s"/api/folder/r/${library.persistedId}/tree"
-        request(host, tree, bearer = Some(token), json = true)._1 shouldBe 200
-
-        testContext.grant(user, testContext.persistRepository(), Permissions.of(Permission.Import))
-
-        request(host, tree, bearer = Some(token), json = true)._1 shouldBe 401
-    }
-  }
-
-  test("Rejecting a session cookie clears it in the response") {
-
-    /**
-     * Setup:
-     *
-     * A User holding a grant in a Library, and a session cookie that holds no token the server minted.
-     *
-     * Assertions:
-     *
-     * A page request with the cookie redirects to the login and an API request is a 401, each answer clearing the session cookie
-     * (empty, Max-Age 0).
+     * A copy of the first session's token no longer opens the folder tree, as a cookie or as a Bearer token, and neither does the
+     * third's.
      *
      * Edge cases:
      *
-     * A refused Bearer token and a request with no token at all set no cookie, since there is none to clear.
+     * The second session goes on. A logout with a token that no session has answers as any other.
      */
     val user = testContext.persistUser()
     val library = addLibrary("Library A", user)
-    val forged = Map(SessionController.AUTH_COOKIE_NAME -> HttpCookie(SessionController.AUTH_COOKIE_NAME, "v2.local.forged"))
+    val tree = s"/api/folder/r/${library.persistedId}/tree"
 
     withServer(App) {
       host =>
-        def sessionCookieSet(
-            path: String,
-            cookies: Map[String, HttpCookie],
-            headers: Map[String, String] = Map.empty): (Int, Option[(String, Long)]) = {
-          val response = requests.get(s"$host$path", cookies = cookies, headers = headers, maxRedirects = 0, check = false)
-          val set = response.headers
-            .getOrElse("set-cookie", Nil)
-            .flatMap(header => HttpCookie.parse(header).asScala)
-            .find(_.getName == SessionController.AUTH_COOKIE_NAME)
-          // Undertow writes an empty value quoted
-          (response.statusCode, set.map(cookie => (cookie.getValue.stripPrefix("\"").stripSuffix("\""), cookie.getMaxAge)))
-        }
+        val first = loginBy(host, user.email)
+        val second = loginBy(host, user.email)
+        val firstToken = first(SessionController.AUTH_COOKIE_NAME).getValue
+        request(host, tree, first, json = true)._1 shouldBe 200
 
-        sessionCookieSet(s"/r/${library.persistedId}", forged) shouldBe (302, Some(("", 0L)))
-        sessionCookieSet(s"/api/folder/r/${library.persistedId}/tree", forged) shouldBe (401, Some(("", 0L)))
-        sessionCookieSet(
-          s"/api/folder/r/${library.persistedId}/tree",
-          Map.empty,
-          Map("Authorization" -> "Bearer v2.local.forged")) shouldBe (401, None)
-        sessionCookieSet(s"/r/${library.persistedId}", Map.empty) shouldBe (302, None)
+        requests.post(s"$host/logout", maxRedirects = 0, check = false, cookies = first).statusCode shouldBe 302
+        request(host, tree, first, json = true)._1 shouldBe 401
+        request(host, tree, bearer = Some(firstToken), json = true)._1 shouldBe 401
+        request(host, tree, second, json = true)._1 shouldBe 200
+
+        val thirdToken = loginBy(host, user.email)(SessionController.AUTH_COOKIE_NAME).getValue
+        def apiLogout(token: String) =
+          requests.post(s"$host/api/logout", headers = Map("Authorization" -> s"Bearer $token"), check = false).statusCode
+        apiLogout(thirdToken) shouldBe 200
+        request(host, tree, bearer = Some(thirdToken), json = true)._1 shouldBe 401
+        apiLogout(thirdToken) shouldBe 200
     }
   }
 
@@ -639,7 +582,7 @@ import altitude.core.util.Util
      * Assertions:
      *
      * Each is a 401, not a redirect htmx would follow and swap in, with `HX-Redirect` to the login carrying the page's own path
-     * and query (not the partial's). The forged cookie's answer clears the cookie; the answer with no cookie sets none.
+     * and query (not the partial's). Neither sets a session cookie.
      *
      * Edge cases:
      *
@@ -647,7 +590,7 @@ import altitude.core.util.Util
      */
     val user = testContext.persistUser()
     val library = addLibrary("Library A", user)
-    val forged = Map(SessionController.AUTH_COOKIE_NAME -> HttpCookie(SessionController.AUTH_COOKIE_NAME, "v2.local.forged"))
+    val forged = Map(SessionController.AUTH_COOKIE_NAME -> HttpCookie(SessionController.AUTH_COOKIE_NAME, "forged"))
 
     withServer(App) {
       host =>
@@ -665,7 +608,7 @@ import altitude.core.util.Util
         val refused = htmx(forged, Some(s"$host$page"))
         refused.statusCode shouldBe 401
         refused.headers.get("hx-redirect") shouldBe Some(Seq(toLogin))
-        sessionCookieOf(refused) shouldBe Some(("", 0L))
+        sessionCookieOf(refused) shouldBe None
 
         val anonymous = htmx(Map.empty, Some(s"$host$page"))
         (anonymous.statusCode, anonymous.headers.get("hx-redirect")) shouldBe (401, Some(Seq(toLogin)))
@@ -675,39 +618,33 @@ import altitude.core.util.Util
     }
   }
 
-  test("Rejecting a revoked token preserves the session cookie, while deactivation clears it") {
+  test("A refused session leaves its cookie with the browser") {
 
     /**
      * Setup:
      *
-     * Two logged-in Users holding a grant in a Library, both of whose tokens are revoked, as a password change does; the second
-     * is deactivated as well, by hand-written SQL.
+     * A User holding a grant in a Library, logged in, whose password an Admin then sets.
      *
      * Assertions:
      *
-     * Each session's next page request redirects to the login. The first's answer sets no cookie, so a token its browser got
-     * meanwhile (the new one of a password change) is not cleared. The second's clears the session cookie.
+     * A page request with the ended session's cookie redirects to the login, and an API request is a 401. Neither answer sets a
+     * session cookie, so one that the browser got meanwhile, as from a change of its own password, is not cleared.
      */
-    val revoked = testContext.persistUser()
-    val deactivated = testContext.persistUser()
-    val library = testContext.persistRepository()
-    testContext.grant(revoked, library)
-    testContext.grant(deactivated, library)
+    val admin = testContext.persistAdmin()
+    val user = testContext.persistUser()
+    val library = addLibrary("Library A", user)
 
     withServer(App) {
       host =>
-        val revokedCookies = loginBy(host, revoked.email)
-        val deactivatedCookies = loginBy(host, deactivated.email)
-        testApp.service.accountVersions.revoke(revoked.persistedId)
-        setActive(deactivated, active = false)
-        testApp.service.accountVersions.revoke(deactivated.persistedId)
+        val cookies = loginBy(host, user.email)
+        testApp.service.user.setPassword(admin.persistedId, user.persistedId, "password 2")
 
-        def page(cookies: Map[String, HttpCookie]) =
-          requests.get(s"$host/r/${library.persistedId}", cookies = cookies, maxRedirects = 0, check = false)
-        val keeps = page(revokedCookies)
-        (keeps.statusCode, sessionCookieOf(keeps)) shouldBe (302, None)
-        val clears = page(deactivatedCookies)
-        (clears.statusCode, sessionCookieOf(clears)) shouldBe (302, Some(("", 0L)))
+        def answer(path: String) = {
+          val response = requests.get(s"$host$path", cookies = cookies, maxRedirects = 0, check = false)
+          (response.statusCode, sessionCookieOf(response))
+        }
+        answer(s"/r/${library.persistedId}") shouldBe (302, None)
+        answer(s"/api/folder/r/${library.persistedId}/tree") shouldBe (401, None)
     }
   }
 }

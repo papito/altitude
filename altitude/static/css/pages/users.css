@@ -256,11 +256,6 @@
   display: none;
 }
 
-#accountForm .bound {
-  margin: var(--space-4) 0 0;
-  color: var(--warning-color);
-}
-
 /* The password and its confirmation share one component element; each field stays a row of the identity's grid */
 #accountForm .password-fields {
   display: contents;

@@ -673,7 +673,7 @@ import altitude.core.models.Storage
      *
      * Assertions:
      *
-     * `/` redirects to B, and once C's main page has loaded, to C, though the login's token predates the switch.
+     * `/` redirects to B, and once C's main page has loaded, to C.
      */
     val user = testContext.persistUser()
     addLibrary("Library A", user)

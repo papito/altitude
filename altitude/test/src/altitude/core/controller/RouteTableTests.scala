@@ -1520,6 +1520,8 @@ import altitude.core.util.Sha256
               val cookies = session(accountType, permissions, canCreateLibraries)
               val status = statusOf(host, row, repoId, values, cookies)
               (status == 403) shouldBe !row.access.allows(accountType, permissions, canCreateLibraries)
+              // A logout has ended the session, so the account's next request takes a new one
+              if (row.path.endsWith("/logout")) sessions.remove((accountType, permissions, canCreateLibraries))
             }
         }
     }

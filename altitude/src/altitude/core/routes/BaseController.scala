@@ -58,7 +58,7 @@ object BaseController:
     ids.foreach(id => validator.validate(ujson.Obj(field -> id)))
     ids
 
-  /** A feed's open socket. The account and its Permissions in the Library are those the handshake read from the login token. */
+  /** A feed's open socket. The account and its Permissions in the Library are those the handshake's login gave. */
   final case class OpenedSocket(repositoryId: String, account: User, permissions: Permissions, client: FeedSockets.Client)
 
 abstract class BaseController extends cask.Routes:
@@ -260,11 +260,10 @@ abstract class BaseController extends cask.Routes:
 
   /**
    * Answers the handshake of a feed's WebSocket. A RawDecorator cannot wrap a WebSocket endpoint, whose result is not a response,
-   * so this method makes the checks of `requireLogin` and the gates itself. A stale token's rebuild sets no cookie, as the
-   * upgrade's answer cannot carry one; the next page load does.
+   * so this method makes the checks of `requireLogin` and the gates itself.
    *
    * `feed` names the feed in the log, with its article ("an import status"). The feed must close an account's sockets when the
-   * account's versions change (`FeedSockets.closeAllFor`), or a socket could outlive the access that opened it.
+   * account changes (`FeedSockets.closeAllFor`), or a socket could outlive the access that opened it.
    */
   protected def feedSocket(feed: String, repoId: String, needs: Option[Permission] = None)(
       opened: BaseController.OpenedSocket => Unit,
@@ -278,14 +277,13 @@ abstract class BaseController extends cask.Routes:
       return WebsocketResult.Response(textError("Forbidden: another origin", 403))
 
     authenticate(request) match
-      case Left(noLogin) =>
-        WebsocketResult.Response(textError("Authentication required", 401).copy(cookies = noLogin.cookies))
-      case Right(login) =>
-        val account = login.claims.account
+      case None => WebsocketResult.Response(textError("Authentication required", 401))
+      case Some(login) =>
+        val account = login.account
         val userId = account.persistedId
         // The Library `repoContext` found for the path, and the account's Permissions in it, if it can see it
         val granted = RequestContext.repository.value.flatMap(
-          repository => login.claims.permissionsIn(repository.persistedId).map(repository.persistedId -> _))
+          repository => login.permissionsIn(repository.persistedId).map(repository.persistedId -> _))
 
         granted match
           case None =>

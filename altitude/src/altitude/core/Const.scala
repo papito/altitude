@@ -374,8 +374,6 @@ object Const:
       val ALREADY_INITIALIZED = "Altitude is already set up. Log in instead."
       // `User.validUsername`; the bounds are Api.Constraints.MIN_/MAX_USERNAME_LENGTH
       val USERNAME_RULE = "Use 3 to 32 letters, digits, dots, underscores or hyphens"
-      // More grants than a login token has room for (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`)
-      val TOO_MANY_GRANTS = "Each account can access up to %s Libraries"
       val LIBRARY_REQUIRED = "Choose at least one Library"
       val ACCOUNT_TYPE_REQUIRED = "Choose an account type"
       val EMAIL_TAKEN = "Another account has this email address"

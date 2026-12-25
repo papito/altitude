@@ -184,7 +184,7 @@ import altitude.core.routes.web.SessionController
         anonymous.map((_, lines) => requestIdOf(lines)).distinct should have size anonymous.size
 
         anonymous(1)._2.last.message should startWith("Request END [401]")
-        anonymous(2)._2.map(_.message) should contain("Invalid, expired, revoked or stale token")
+        anonymous(2)._2.map(_.message) should contain("The token is of no session, or of one that has ended")
         anonymous(3)._2.last.message should startWith("Request END [401]")
 
         val refusedLink = linesOf(forgedLink(host, repository))

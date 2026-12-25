@@ -97,9 +97,9 @@ an email address may hold any index's name.
 ### Repository scoping
 
 Every DAO is scoped to the context repository by default (`BaseDao.repositoryScoped`), so to its generic reads and
-writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Seven opt
-out: `RepositoryDao`, `UserDao`, `SettingDao`, `SystemMetadataDao` and `BackupDao`, whose tables have no
-`repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
+writes another repository's row looks exactly like a missing one. With no repository in the context they throw. Eight opt
+out: `RepositoryDao`, `UserDao`, `AccountSessionDao`, `SettingDao`, `SystemMetadataDao` and `BackupDao`, whose tables
+have no `repository_id`, and `RepositoryGrantDao` and `AuditEventDao`, which are used with no Library in the context.
 
 Exactly eight statements reach a Library's table without its Library, and no other may:
 
@@ -211,9 +211,9 @@ Both files change together. A new table needs:
 1. `created_at` and `updated_at`. On PostgreSQL `INHERITS (_core)` gives both; a table without `created_at` declares
    `updated_at` itself. No statement of the app writes `updated_at`.
 2. The trigger `<table>_updated_at`, right after the `CREATE TABLE`, on both engines: PostgreSQL does not inherit one.
-   An append-only table, whose rows are written once and never again (the External folder history's), declares
-   `created_at` alone and has `<table>_append_only` instead, which refuses any update of a row (`refuse_update()` on
-   PostgreSQL). A test writes such a row as of the time it needs, as it cannot age it.
+   An append-only table, whose rows are written once and never again (the External folder history's,
+   `account_session`), declares `created_at` alone and has `<table>_append_only` instead, which refuses any update of a
+   row (`refuse_update()` on PostgreSQL). A test writes such a row as of the time it needs, as it cannot age it.
 3. A row class in `dao/sql/tables/`, in the list that `RowColumnTests` renders. Its fields are named as the columns, and
    are an `Option` where the column is nullable, and for `created_at`.
 4. For a Library's table, the guards above, each new reference in the test of `RepositoryIsolationTests` that has the

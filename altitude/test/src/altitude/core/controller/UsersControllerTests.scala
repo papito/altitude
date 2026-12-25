@@ -530,18 +530,16 @@ import altitude.core.util.Util
     }
   }
 
-  test("Changing a password with a stale session token keeps the session active with the new token") {
+  test("An Admin who changes their own password goes on in a new session") {
 
     /**
      * Setup:
      *
-     * An Admin logged in to a Library, its account version bumped so its token is stale; it changes its own password, then, stale
-     * again, sets it from the Users page.
+     * An Admin logged in to a Library, who changes their own password, then sets it from the Users page.
      *
      * Assertions:
      *
-     * Each answer sets one session cookie, the new token's, which opens the Library; the token rebuilt for the stale one before
-     * the change is not set.
+     * Each answer sets one session cookie, of a new session, which opens the Library. The session that made the change is over.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val admin = testContext.user
@@ -554,7 +552,6 @@ import altitude.core.util.Util
           val cookie = response.cookies(SessionController.AUTH_COOKIE_NAME)
           get(s"$host/r/$repoId", Map(SessionController.AUTH_COOKIE_NAME -> cookie)).statusCode shouldBe 200
 
-        testApp.service.accountVersions.bump(admin.persistedId)
         val changed = send(
           "PUT",
           s"$host/htmx/account/password",
@@ -567,8 +564,8 @@ import altitude.core.util.Util
         changed.statusCode shouldBe 200
         sessionCookies(changed).size shouldBe 1
         opens(changed)
+        get(s"$host/r/$repoId", testContext.cookies).statusCode shouldBe 302
 
-        testApp.service.accountVersions.bump(admin.persistedId)
         val cookies = Map(SessionController.AUTH_COOKIE_NAME -> changed.cookies(SessionController.AUTH_COOKIE_NAME))
         val set = send(
           "PUT",
@@ -631,7 +628,7 @@ import altitude.core.util.Util
 
         val times = users.accountTimes(user.persistedId)
         val expiresAt =
-          App.altitude.service.paseto.readToken(testContext.cookies(SessionController.AUTH_COOKIE_NAME).getValue).get.expiresAt
+          App.altitude.service.user.checkToken(testContext.cookies(SessionController.AUTH_COOKIE_NAME).getValue).get.expiresAt
         dialog should include(s"""<time datetime="${times.createdAt.get}"""")
         dialog should include(s"""<time datetime="${times.lastLoginAt.get}"""")
         dialog should include(s"""<time datetime="$expiresAt"""")

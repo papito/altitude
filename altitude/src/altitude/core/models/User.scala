@@ -19,10 +19,7 @@ object User:
   // username, and never a character whose case or form folds
   private val USERNAME = s"[A-Za-z0-9._-]{${Api.Constraints.MIN_USERNAME_LENGTH},${Api.Constraints.MAX_USERNAME_LENGTH}}".r
 
-  /**
-   * The account with its name normalized, or a `ValidationException` with the error of every field that fails. The longest name
-   * and address these rules allow bound the login token's length (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`).
-   */
+  /** The account with its name normalized, or a `ValidationException` with the error of every field that fails */
   def valid(account: User): User =
     val errors = scala.collection.mutable.LinkedHashMap[String, String]()
     def check[A](rule: => A): Option[A] =
