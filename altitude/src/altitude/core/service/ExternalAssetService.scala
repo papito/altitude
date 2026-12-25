@@ -21,16 +21,12 @@ import altitude.core.util.StackRule.Place
 import altitude.core.util.Util
 
 object ExternalAssetService:
-
-  /** The names that folders have for directories of these names */
-  private[service] def mirroredNames(directories: Seq[String]): List[String] =
-    directories.map(Util.withControlCharactersReplaced).toList
-
   /**
    * The folders that mirror the directories, each by the names on the way to it, with every one above them, which may have no
    * file of its own
    */
-  def mirrored(directories: Set[List[String]]): Set[List[String]] = directories.flatMap(mirroredNames(_).inits)
+  def mirrored(directories: Set[List[String]]): Set[List[String]] =
+    directories.flatMap(FolderService.mirroredNames(_).inits)
 
 /**
  * Has the External assets be what their files are now: removed as the files go, put where they were moved to, back as they come
@@ -112,7 +108,7 @@ class ExternalAssetService(
       val placed = moving.map {
         asset =>
           val names = relPaths(asset.persistedId).split(RelPath.SEPARATOR).toList
-          (asset, ExternalAssetService.mirroredNames(names.init), names.last)
+          (asset, FolderService.mirroredNames(names.init), names.last)
       }
 
       val folderOf = placed
@@ -178,7 +174,7 @@ class ExternalAssetService(
     txManager.withTransaction {
       val assetId = asset.persistedId
       val names = relPath.split(RelPath.SEPARATOR).toList
-      val folder = mirrorOf(externalFolder, ExternalAssetService.mirroredNames(names.init), mirrored)
+      val folder = mirrorOf(externalFolder, FolderService.mirroredNames(names.init), mirrored)
       val returned =
         liveAssets.rejoin(List(asset), Rejoining.WithItsFile(folder.persistedId, names.last)).back.headOption.getOrElse {
           // The caller found the content free under the tree's turn, which every operation that brings an asset back takes first.

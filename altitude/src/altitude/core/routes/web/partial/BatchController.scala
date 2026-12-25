@@ -258,7 +258,7 @@ class BatchController extends BaseController:
    * all.
    */
   private def overPicked(op: BatchOp.Confirmed, assetIds: Set[String]): Html =
-    val inTrash = App.altitude.service.purge.idsInTrash(assetIds)
+    val inTrash = App.altitude.service.asset.getIdsInTrash(assetIds)
     logger.debug(s"Dialog of ${op.apiValue} over ${assetIds.size} picked assets: ${inTrash.size} in the Trash")
     htmx.html.batch_confirm_dialog(
       op,

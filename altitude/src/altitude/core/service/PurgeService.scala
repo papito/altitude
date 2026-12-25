@@ -49,18 +49,11 @@ class PurgeService(
 
   /**
    * Purges the assets in the Trash among the IDs and answers how many it marked for purging. An ID that is not in the Trash, or
-   * is no asset of the Library, is left out, not refused; [[idsInTrash]] says beforehand which it would take.
+   * is no asset of the Library, is left out, not refused; `AssetService.getIdsInTrash` says beforehand which it would take.
    */
   def purgeSelectedAssets(assetIds: Set[String]): Int =
     logger.debug(s"Purging selected assets: ${Util.inBrief(assetIds)}")
     purge(Some(assetIds))
-
-  /**
-   * The assets among the IDs that are in the Trash now, without those marked for purging: what a purge of them would take
-   * ([[purgeSelectedAssets]]) and a restore would read (`LibraryService.restoreRecycledAssets`), which the confirmation of either
-   * is of
-   */
-  def idsInTrash(assetIds: Set[String]): Set[String] = assetService.getIdsInTrash(assetIds)
 
   /**
    * Marks the assets in the Trash, or those of them among the IDs, and hands them to the purge queue once that has committed.
@@ -88,7 +81,7 @@ class PurgeService(
    */
   def countPurge(query: SearchQuery): PurgeCount =
     txManager.asReadOnly {
-      val assetIds = idsInTrash(librarySearch.matchingIds(query))
+      val assetIds = assetService.getIdsInTrash(librarySearch.matchingIds(query))
       // A Trash with no stamped asset is held to a time before any recycle
       val latestRecycle = assetService.getLatestRecycle.getOrElse(LocalDateTime.of(1970, 1, 1, 0, 0))
       PurgeCount(assetIds.size, PurgeBound(Sha256.ofSet(assetIds), latestRecycle))

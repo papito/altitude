@@ -139,7 +139,7 @@ import altitude.core.util.Sha256
         reached.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
         testApp.service.library.recycleAssets(Set(purged))
         testApp.service.purge.purgeSelectedAssets(Set(purged)) shouldBe 1
-        testApp.service.purge.idsInTrash(Set(purged)) shouldBe empty
+        testApp.service.asset.getIdsInTrash(Set(purged)) shouldBe empty
         val arrived = imported().persistedId
         testApp.service.asset.getById(arrived).isPipelineProcessed shouldBe true
         arrived

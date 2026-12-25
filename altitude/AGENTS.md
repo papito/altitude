@@ -52,10 +52,11 @@ This guide applies to every change. The root [AGENTS.md](../AGENTS.md) lists the
   by each engine for SQL that varies between SQLite and PostgreSQL (**DAO / Service Layer**, `docs/database.md`).
 - **Nothing writes to an External folder's directory.** Delete a file from a Watch folder only after it passes every
   required check (`docs/external-folders.md`, `docs/watch-folders.md`).
-- **A new service names what it needs**: each service, each DAO and the `TransactionManager` is a constructor parameter
-  of its own, never `app: Altitude`. `Altitude.scala` alone builds services and DAOs (**Wiring a service**).
-- Existing code that is given `app: Altitude` keeps using `app.service.*` and `app.DAO.*`. Convert a class when you
-  change what it depends on, not in a sweep.
+- **A new service, or a new part of one, names what it needs**: each service, each DAO and the `TransactionManager` is a
+  constructor parameter of its own, never `app: Altitude` (**Wiring a service**).
+- **Never build a service or a DAO yourself**: `Altitude.scala` does. Existing code that is given `app: Altitude`, the
+  pipeline flows and the controllers use `app.service.*` and `app.DAO.*`. Convert a class when you change what it
+  depends on, not in a sweep.
 - Values an Admin can configure are Settings. Read them when needed from `SettingsService.server` or, with a Library
   bound, `SettingsService.library` (`app.settings`). Keep those reads out of constructors (**Settings**,
   `docs/runtime.md`).
@@ -119,11 +120,10 @@ versions.
   Controllers build a `ujson.Obj` when an API requires a different shape.
 
 **Wiring a service.** A service that names what it needs is built in `object service` of `Altitude.scala`, below all that
-it names: a service named above its own line is still null there, and `StartupTests` alone tells. The services that are
-given `app` are built first. They find the others through it as they run, and use none while they are built.
-
-Where two services that name what they need would need each other, move what they share into one of them or into a third.
-If that makes neither simpler, one takes the other by name (`other: => OtherService`) and reads it only as it runs.
+it names. A service named above its own line is still null there, which the compiler does not tell: `StartupTests` finds a
+null that a service holds, but not one that it only uses while it is built. The services that are given `app` are built
+first. They find the others through it as they run, and use none while they are built. Where two services would need each
+other, move what they share into one of them or into a third.
 
 | Under `altitude/` | What it holds |
 |---|---|

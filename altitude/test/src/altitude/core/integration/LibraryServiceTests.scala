@@ -986,7 +986,8 @@ import altitude.core.util.Util
       testApp.service.purge.purgeSelectedAssets(Set(sorted.persistedId))
     }
 
-    lines.filter(line => line.level == Level.INFO && services.exists(_.getName == line.logger)).map(_.message) shouldBe List(
+    val logged = lines.filter(line => line.level.isGreaterOrEqual(Level.INFO) && services.exists(_.getName == line.logger))
+    logged.map(_.message) shouldBe List(
       "Sort over a whole search: 2 assets match, 2 excluded",
       "Move over a whole search: 2 assets match, 0 excluded",
       "Move to new folder over a whole search: 2 assets match, 0 excluded",

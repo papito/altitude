@@ -168,7 +168,7 @@ import altitude.core.util.Util
       topLevel should not contain name
       testApp.service.search.folderOptions("", CountedAssets.Sorted).map(_.name) should not contain name
       liveAssets shouldBe Set(own.persistedId)
-      testApp.service.purge.idsInTrash(all) shouldBe empty
+      testApp.service.asset.getIdsInTrash(all) shouldBe empty
       testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
       testContext.originalChecksum(asset) shouldBe None
       storedStats(Stats.SORTED_ASSETS) + storedStats(Stats.TRIAGE_ASSETS) shouldBe 1

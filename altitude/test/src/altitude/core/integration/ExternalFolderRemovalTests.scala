@@ -136,7 +136,7 @@ import altitude.core.util.Util
     lines.exists(_.message.contains(archive.persistedId)) shouldBe true
 
     liveAssets should not contain tram.persistedId
-    testApp.service.purge.idsInTrash(Set(tram.persistedId)) shouldBe empty
+    testApp.service.asset.getIdsInTrash(Set(tram.persistedId)) shouldBe empty
     testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
     testApp.service.location.getAssetIds(location.persistedId) shouldBe empty
     mirroredFolders(archive) shouldBe empty

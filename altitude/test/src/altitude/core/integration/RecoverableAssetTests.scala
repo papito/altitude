@@ -201,7 +201,7 @@ import altitude.core.util.SortDirection
       Shows("Select all in the Trash", View.Trash)(() => search.matchingIds(trash)),
       Counts("the count of a purge of the Trash's search", View.Trash)(
         () => testApp.service.purge.countPurge(trash).count.toLong),
-      Shows("the picked assets in the Trash", View.Trash)(() => testApp.service.purge.idsInTrash(allIds)),
+      Shows("the picked assets in the Trash", View.Trash)(() => testApp.service.asset.getIdsInTrash(allIds)),
       Shows("what a purge of picked assets takes", View.Trash)(() => idsOf(assets.getAssetsToPurge(Some(allIds)))),
       Shows("what emptying the Trash takes", View.Trash)(() => idsOf(assets.getAssetsToPurge(None))),
       Shows("what a restore takes", View.Trash)(() => idsOf(assets.getAssetsToRestore(allIds)))

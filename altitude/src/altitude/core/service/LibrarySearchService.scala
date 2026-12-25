@@ -50,11 +50,11 @@ class LibrarySearchService(
    */
   def countManaged(query: SearchQuery): BatchCounts =
     txManager.asReadOnly {
-      val search = searchService
-      val scoped = search.withResolvedScope(query)
-      val (external, hiddenExternal) = (search.countExternal(scoped), search.countHidden(scoped, externalOnly = true))
-      val hidden = search.countHidden(scoped) - hiddenExternal
-      BatchCounts(taken = search.count(scoped) - external + hidden, external = external + hiddenExternal, hidden = hidden)
+      val scoped = searchService.withResolvedScope(query)
+      val external = searchService.countExternal(scoped)
+      val hiddenExternal = searchService.countHidden(scoped, externalOnly = true)
+      val hidden = searchService.countHidden(scoped) - hiddenExternal
+      BatchCounts(taken = searchService.count(scoped) - external + hidden, external = external + hiddenExternal, hidden = hidden)
     }
 
   /** How many assets a search matches up to the query's cap, scoped like `search`; one past the cap means more */

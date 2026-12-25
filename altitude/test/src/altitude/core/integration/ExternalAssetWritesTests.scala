@@ -141,7 +141,7 @@ import altitude.core.util.SearchQuery
     (heldOf(worked), heldOf(plain)) shouldBe (heldBefore, before.last)
     albums.getAssetIds(album.persistedId) shouldBe ids(worked)
     counted shouldBe countedBefore
-    testApp.service.purge.idsInTrash(ids(worked, plain, kept, recycled)) shouldBe ids(kept, recycled)
+    testApp.service.asset.getIdsInTrash(ids(worked, plain, kept, recycled)) shouldBe ids(kept, recycled)
 
     val settled = rows
     val nothing = library.recycleAssets(ids(worked, plain))
@@ -428,7 +428,7 @@ import altitude.core.util.SearchQuery
     marked should contain(removed.persistedId)
     keptOf(removed.persistedId).isRecoverable shouldBe true
 
-    testApp.service.purge.idsInTrash(all) shouldBe ids(mine)
+    testApp.service.asset.getIdsInTrash(all) shouldBe ids(mine)
     testApp.service.librarySearch.search(new SearchQuery(params = TRASH, rpp = 10)).records.map(_.persistedId) shouldBe List(
       mine.persistedId)
     storedStats(Stats.RECYCLED_ASSETS) shouldBe 1

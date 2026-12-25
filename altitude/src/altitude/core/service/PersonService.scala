@@ -493,7 +493,7 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
         if moved.isEmpty then Map.empty[String, Face]
         else
           faceDao
-            .query(new Query().add(FieldConst.ID -> Query.IN(moved.map(_.faceId).toSet[Any])))
+            .query(Query.withIds(moved.map(_.faceId).toSet))
             .records
             .map(face => face.persistedId -> face)
             .toMap

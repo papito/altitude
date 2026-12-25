@@ -571,7 +571,7 @@ import altitude.core.util.Query
         testApp.txManager.withTransaction(update("DELETE FROM asset WHERE id = ?", gone.persistedId))
         testApp.service.person.removeFace(removed.persistedId)
 
-        testApp.service.purge.idsInTrash(Set(held.persistedId)) shouldBe empty
+        testApp.service.asset.getIdsInTrash(Set(held.persistedId)) shouldBe empty
         eventually {
           testContext.storedAsset(queued.persistedId) shouldBe None
         }

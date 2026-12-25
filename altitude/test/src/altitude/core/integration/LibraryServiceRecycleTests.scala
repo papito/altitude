@@ -395,13 +395,13 @@ import altitude.core.util.Util
     val leftOut = Set(live, marked, UUID.randomUUID.toString, theirs.persistedId)
 
     val rowsBefore = testContext.rowsOf(first)
-    testApp.service.purge.idsInTrash(inTheTrash ++ leftOut) shouldBe inTheTrash
+    testApp.service.asset.getIdsInTrash(inTheTrash ++ leftOut) shouldBe inTheTrash
     testContext.rowsOf(first) shouldBe rowsBefore
 
     testApp.service.purge.purgeSelectedAssets(inTheTrash ++ leftOut) shouldBe 2
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
     for (assetIds <- inTheTrash :: Set.empty[String] :: leftOut.map(Set(_)).toList) withClue(s"$assetIds: ") {
-      testApp.service.purge.idsInTrash(assetIds) shouldBe Set.empty
+      testApp.service.asset.getIdsInTrash(assetIds) shouldBe Set.empty
       testApp.service.purge.purgeSelectedAssets(assetIds) shouldBe 0
     }
 

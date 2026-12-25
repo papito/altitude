@@ -165,7 +165,7 @@ class IntakeService(
         .externalInTheWay(destination.id, folderPath)
         .foreach(reason => throw ImportDestinationException(Why.ExternalInTheWay, reason))
 
-    val names = ExternalAssetService.mirroredNames(folderPath)
+    val names = FolderService.mirroredNames(folderPath)
     val folder =
       try folderService.ensurePath(destination.persistedId, names, externalFolderId)
       catch

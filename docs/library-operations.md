@@ -280,7 +280,7 @@ holds: an empty or malformed list is refused as a list, never read as a search. 
 - **A form of picked assets always sends `assetIds`, even empty.** A move's has a `view` as well, so without the field
   it would be a move of that whole view.
 - **The page confirms a purge and a restore of picked assets too.** Their dialog counts those in the Trash now
-  (`PurgeService.idsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
+  (`AssetService.getIdsInTrash`) and hands on these IDs alone: one that was left out can be back in the Trash by the
   submit, and would be purged beyond the number confirmed. The asset API's purge and restore ask nothing and are for API
   clients. Never call them from the page.
 

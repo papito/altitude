@@ -66,7 +66,7 @@ class ExportService(val app: Altitude):
     app.service.librarySearch.requireUndescribed(query, description)
 
     txManager.asReadOnly {
-      read(app.service.search.matchingIds(app.service.search.withResolvedScope(query)))
+      read(app.service.librarySearch.matchingIds(query))
     }
 
   private def read(assetIds: Set[String]): List[ExportedAsset] =

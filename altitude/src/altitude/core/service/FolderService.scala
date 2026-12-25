@@ -24,6 +24,12 @@ import altitude.core.models.Folder
 import altitude.core.util.NameKey
 import altitude.core.util.Query
 import altitude.core.util.SortKey
+import altitude.core.util.Util
+
+object FolderService:
+  /** The names that folders have for directories of these names */
+  private[service] def mirroredNames(directories: Seq[String]): List[String] =
+    directories.map(Util.withControlCharactersReplaced).toList
 
 class FolderService(val app: Altitude) extends BaseService[Folder]:
 
@@ -677,7 +683,7 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
     if folderIds.isEmpty then 0
     else
       app.service.imports.releaseDestinations(folderIds)
-      dao.deleteByQuery(new Query().add(FieldConst.ID -> Query.IN(folderIds.toSet[Any])))
+      dao.deleteByQuery(Query.withIds(folderIds))
 
   /**
    * Moves the folder under `destFolderId`, refusing the root, a destination in the Trash, a move into the folder itself or below

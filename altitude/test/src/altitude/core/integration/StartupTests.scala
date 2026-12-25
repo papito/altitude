@@ -64,8 +64,8 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * No service holds a null in a field that it never sets again. One that was built before a service it is given would hold
-     * one, and fail only once it is used.
+     * No service holds a null in a field that it never sets again, and neither does a part of the service package that it is made
+     * of. One that was built before a service it is given would hold one, and fail only once it is used.
      */
     def finalFieldsOf(owner: AnyRef): List[(String, AnyRef)] =
       Iterator
@@ -80,9 +80,20 @@ import altitude.core.util.Sha256
         }
         .toList
 
-    val services = finalFieldsOf(testApp.service).map(_._2)
-    (services should contain).allOf(testApp.service.library, testApp.service.intake)
-    services.flatMap(finalFieldsOf).collect { case (name, null) => name } shouldBe empty
+    val seen = java.util.IdentityHashMap[AnyRef, Unit]()
+    def nullsIn(owner: AnyRef): List[String] =
+      if (seen.containsKey(owner)) Nil
+      else {
+        seen.put(owner, ())
+        finalFieldsOf(owner).flatMap {
+          case (name, null) => List(name)
+          case (_, part) if part.getClass.getName.startsWith("altitude.core.service.") => nullsIn(part)
+          case _ => Nil
+        }
+      }
+
+    nullsIn(testApp.service) shouldBe empty
+    List(testApp.service.liveAssets, testApp.service.intake).forall(seen.containsKey) shouldBe true
   }
 
   test("An instance's cleanup closes its Describe embedder") {

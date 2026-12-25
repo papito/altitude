@@ -7,7 +7,7 @@ object Query:
   case class IN(values: Set[Any]):
     require(values.nonEmpty)
 
-  /** The rows of these IDs, of which there must be one */
+  /** Matches the rows of these IDs, at least one of which must be given */
   def withIds(ids: Set[String]): Query = new Query().add(FieldConst.ID -> IN(ids.toSet[Any]))
 
 enum SortDirection(val id: Int):

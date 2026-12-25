@@ -245,8 +245,8 @@ bound to the thread. Reading one where no Library is bound throws (**Thread hand
 
 | Reader | Takes it from |
 |---|---|
-| A service or a controller | `app.settings.server` or `app.settings.library`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
-| A class built without `app`; a timeout or an interval | a function, called each time: `() => LibrarySettings` (`VideoService`), `() => ServerSettings` (`GeocoderService`), `() => app.settings.server…` (the queues, the rounds of scans) |
+| A service or a controller | `SettingsService` (`app.settings`, or a parameter of a service that names what it needs): `server` or `library`, once as the operation begins: one `extractFaces`, one Video, one Curation set |
+| A class that needs only the values of one scope; a timeout or an interval | a function, called each time: `() => LibrarySettings` (`VideoService`), `() => ServerSettings` (`GeocoderService`), `() => app.settings.server…` (the queues, the rounds of scans) |
 | `TransactionManager` | `() => Option[ServerSettings]` (`settings.serverIfLoaded`), as the migration runs transactions before the Settings are loaded |
 | A DAO | its caller, as an argument (`FaceDao.searchClosestFaceMatches`) |
 | The reader of a Restart setting | `settings.atStartup.server`. `settings.defaults` holds the saved value, which is not running yet |
