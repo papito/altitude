@@ -21,12 +21,10 @@ Good to know:
 
 - You can add more Libraries later: open the Library menu (the Library's name at the top, beside Browse) and choose
   **New library…**.
-- Import, Triage, Folders, Albums, Locations and People are Features that a Library can do without. All are on in your
-  first Library. You choose them for each new one, and an Admin can change them later in **Settings**.
+- Triage, Folders, Albums, Locations and People are Features that a Library can do without. All are on in your first
+  Library. You choose them for each new one, and an Admin can change them later in **Settings**.
 - A Feature that you turn off is nowhere in the Library, and comes back with everything in it when you turn it on again.
   Triage is the exception: turning it off moves everything in it into your Library for good.
-- Turn **Import** off in a Library that is finished. Nothing new comes in then, by upload or from a folder on the server,
-  and everything in it works as before. Once every Library has it off, Altitude uses about 1 GB less memory.
 - You work in one Library at a time and switch between them from the same menu.
 - Set up backups before you rely on Altitude: open **Settings**, choose **Backup**, and enter a directory on another disk.
   The [Docker](../README-DOCKER.md#back-up) and [native jar](../README-NATIVE.md#back-up) guides show how, and how to

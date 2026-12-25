@@ -1,7 +1,5 @@
 package altitude.test
 
-import scala.concurrent.duration.FiniteDuration
-
 import altitude.core.models.SceneEmbedding
 import altitude.core.util.DescribeEmbedder
 import altitude.core.util.ModelFiles
@@ -29,8 +27,6 @@ class SwitchableDescribeEmbedder(models: ModelFiles) extends DescribeEmbedder wi
   override def turnOff(): Unit = switchedOn = false
 
   override def embed(description: String): Option[SceneEmbedding] = if (switchedOn) onnx.embed(description) else None
-
-  override def closeIfIdle(idle: FiniteDuration): Boolean = onnx.closeIfIdle(idle)
 
   /** Closes the real embedder, and its text tower if a description opened it */
   override def close(): Unit = onnx.close()

@@ -11,10 +11,10 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.LinkedHashMap
 import java.util.Map.Entry
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-import scala.concurrent.duration.FiniteDuration
 import scala.util.Using
 
 import altitude.core.models.SceneEmbedding
@@ -31,9 +31,6 @@ trait DescribeEmbedder extends AutoCloseable:
    * case and whitespace are normalized; SigLIP 2 is trained on plain captions, so no prompt wraps it.
    */
   def embed(description: String): Option[SceneEmbedding]
-
-  /** Releases the model if it embedded nothing for this long, for the next description to open again; whether it did */
-  def closeIfIdle(idle: FiniteDuration): Boolean
 
 object OnnxDescribeEmbedder:
 
@@ -150,7 +147,15 @@ class OnnxDescribeEmbedder(models: ModelFiles, cacheSize: Int = OnnxDescribeEmbe
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val tower = OnDemand[TextTower](open = () => openTower(), release = _.close(), refusal = () => closedException)
+  /**
+   * Guards the tower's life: a pass holds the read lock, so passes run together, and opening and closing hold the write lock, so
+   * the tower is opened once and never closed under a pass
+   */
+  private val lifecycle = ReentrantReadWriteLock()
+
+  // Both written under the write lock; read without it only to choose a path that then checks again under a lock
+  @volatile private var tower: Option[TextTower] = None
+  @volatile private var closed = false
 
   /** Loaded by the first description; one that fails to load is tried again by the next */
   private lazy val tokenizer: Siglip2Tokenizer = Siglip2Tokenizer.load(models.path(ModelFile.Siglip2Tokenizer))
@@ -161,18 +166,35 @@ class OnnxDescribeEmbedder(models: ModelFiles, cacheSize: Int = OnnxDescribeEmbe
 
   /** The description's embedding, from the cache or by a pass of the text tower; a closed embedder refuses */
   override def embed(description: String): Option[SceneEmbedding] =
-    if tower.isClosed then throw closedException
+    if closed then throw closedException
     val text = normalized(description)
     val cached = cache.synchronized(Option(cache.get(text)))
     cached.orElse {
       val started = System.nanoTime()
-      val ids = tokenizer.tokenize(text)
-      val embedding = tower.use(_.embed(ids))
+      val embedding = pass(tokenizer.tokenize(text))
       // The description is logged, escaped, by `SearchService.describe`: it is typed text, line breaks and all
       logger.debug(s"Embedded a description by a pass of the text tower in ${(System.nanoTime() - started) / 1000000} ms")
       // Another thread may have embedded the same description meanwhile: the first one kept is everyone's
       Some(cache.synchronized(Option(cache.putIfAbsent(text, embedding)).getOrElse(embedding)))
     }
+
+  /** One pass of the text tower, opening it first if needed */
+  private def pass(ids: IArray[Int]): SceneEmbedding =
+    if tower.isEmpty then open()
+    val reading = lifecycle.readLock()
+    reading.lock()
+    // None here is a close since the check above
+    try tower.getOrElse(throw closedException).embed(ids)
+    finally reading.unlock()
+
+  /** Opens the text tower unless another thread has; a tower that fails to open is tried again by the next description */
+  private def open(): Unit =
+    val writing = lifecycle.writeLock()
+    writing.lock()
+    try
+      if closed then throw closedException
+      if tower.isEmpty then tower = Some(openTower())
+    finally writing.unlock()
 
   /** The text tower over its model files; the tests count its calls */
   protected def openTower(): TextTower =
@@ -187,10 +209,16 @@ class OnnxDescribeEmbedder(models: ModelFiles, cacheSize: Int = OnnxDescribeEmbe
 
   private def closedException = IllegalStateException("The Describe embedder is closed")
 
-  /** The cached embeddings stay, and so does the tokenizer, whose vocabulary is on the heap */
-  override def closeIfIdle(idle: FiniteDuration): Boolean = tower.closeIfIdle(idle)
-
-  /** After the passes under way, and forgets the cached embeddings. The environment is the process's and stays. */
+  /**
+   * Closes the text tower once the passes under way have finished, and forgets the cached embeddings; every description after it
+   * is refused. A second close does nothing. The environment is the process's and stays.
+   */
   override def close(): Unit =
-    tower.close()
+    val writing = lifecycle.writeLock()
+    writing.lock()
+    try
+      closed = true
+      tower.foreach(_.close())
+      tower = None
+    finally writing.unlock()
     cache.synchronized(cache.clear())

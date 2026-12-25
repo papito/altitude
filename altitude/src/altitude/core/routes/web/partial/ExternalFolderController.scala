@@ -19,13 +19,11 @@ import altitude.core.ValidationException
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalFolderOverview
 import altitude.core.models.ExternalFolderSpec
-import altitude.core.models.ExternalFolderStatus
 import altitude.core.models.ExternalHistoryFiles
 import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
-import altitude.core.models.Feature
 import altitude.core.models.HoldInDetail
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
@@ -33,9 +31,7 @@ import altitude.core.models.RemovalHold
 import altitude.core.models.RemovedGone
 import altitude.core.routes.BaseController
 import altitude.core.routes.BaseController.uuid
-import altitude.core.routes.decorators.featuresOff
 import altitude.core.routes.decorators.requireAdmin
-import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.util.DateRange
 import altitude.core.util.Util
@@ -135,11 +131,8 @@ object ExternalFolderController:
     def of(folder: Option[HistoryFolder]): HistoryState =
       HistoryState(folder, ExternalHistoryFilter.all(folder.map(_.externalFolderId)))
 
-  /**
-   * What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, and whether it is not
-   * scanned now, as it came back paused or as its Library has Import off
-   */
-  case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean, isImportOff: Boolean):
+  /** What came of a Restore, as the History dialog says it once it is done: of the External folder `name`, paused or not */
+  case class Restored(name: String, outcome: ExternalRestore, isPaused: Boolean):
     /** How many assets came back, as the entry of a Restore counts them */
     def assets: String = if outcome.restored.isEmpty then "no assets" else Util.counted(outcome.restored.size, "asset")
 
@@ -164,10 +157,7 @@ class ExternalFolderController extends BaseController:
   @requireAdmin()
   @cask.get(Urls.ExternalFolder.addDialog.path)
   def showAddDialog(repoId: String)(using request: Request): Response[String] =
-    answering {
-      requireFeatures(List(Feature.Import))
-      htmlResponse(rendered(Form()))
-    }
+    htmlResponse(rendered(Form()))
 
   @requireLogin()
   @requireAdmin()
@@ -184,7 +174,6 @@ class ExternalFolderController extends BaseController:
   @cask.post(Urls.ExternalFolder.add.path)
   def htmxAdd(repoId: String)(using request: Request): Response[String] =
     answering {
-      requireFeatures(List(Feature.Import))
       val json = unscrubbedJson.get
       val form = Form(name = fieldText(json, F.NAME), path = fieldText(json, F.PATH))
       submitting(rendered(form, _), fieldOf = INPUT_OF_ERROR) {
@@ -217,7 +206,7 @@ class ExternalFolderController extends BaseController:
   def showDialog(repoId: String, externalFolderId: String)(using request: Request): Response[String] =
     answering(htmlResponse(overview(uuid(externalFolderId))))
 
-  /** Starts a scan and answers at once. A paused External folder is a 409, as is any while the Library has Import off. */
+  /** Starts a scan and answers at once. A paused External folder is a 409. */
   @requireLogin()
   @requireAdmin()
   @cask.put(Urls.ExternalFolder.scan.path)
@@ -265,9 +254,7 @@ class ExternalFolderController extends BaseController:
       scanAtOnce(id)
       val files = s"${Util.counted(retried, "file")} in ${nameOf(id)}"
       done(
-        if externalFolders.statusIfAny(id).contains(ExternalFolderStatus.Paused) then
-          s"Altitude will retry $files when scanning resumes."
-        else s"Retrying $files",
+        if externalFolders.getById(id).isPaused then s"Altitude will retry $files when scanning resumes." else s"Retrying $files",
         isPending = true
       )
     }
@@ -555,8 +542,7 @@ class ExternalFolderController extends BaseController:
       try
         val outcome = externalFolders.restore(id)
         val stored = externalFolders.getById(id)
-        val isImportOff = featuresOff(List(Feature.Import)).isDefined
-        val restored = Restored(nameOf(stored), outcome, stored.isPaused, isImportOff)
+        val restored = Restored(nameOf(stored), outcome, stored.isPaused)
         val again = historyDialog(state, restored = Some(restored), opened = Some(entryId))
         val detail = ujson.Obj("message" -> restored.message, F.ASSETS_LEFT -> false, F.ASSETS_CAME -> outcome.restored.nonEmpty)
         dialogOutcomeResponse(again, detail)

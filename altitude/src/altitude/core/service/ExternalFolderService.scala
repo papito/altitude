@@ -50,7 +50,6 @@ import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryPage
 import altitude.core.models.ExternalRestore
-import altitude.core.models.Feature
 import altitude.core.models.ImportOrigin
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
@@ -699,13 +698,12 @@ class ExternalFolderService(val app: Altitude):
 
   /**
    * The one place that says what status an External folder has. A pause comes first, since a status reason is the pause's while
-   * there is one, and otherwise why the last scan found the directory unavailable. With Import off in its Library it reads as
-   * paused, as it is scanned as little. A Removal hold waits for an Admin, or for the files, whether or not a scan is under way.
-   * A scan under way says nothing of the first two: it clears the reason once it has walked the directory, and only then does it
-   * read files.
+   * there is one, and otherwise why the last scan found the directory unavailable. A Removal hold waits for an Admin, or for the
+   * files, whether or not a scan is under way. A scan under way says nothing of the first two: it clears the reason once it has
+   * walked the directory, and only then does it read files.
    */
   private def statusOf(externalFolder: ExternalFolder): ExternalFolderStatus =
-    if externalFolder.isPaused || !app.settings.library.has(Feature.Import) then ExternalFolderStatus.Paused
+    if externalFolder.isPaused then ExternalFolderStatus.Paused
     else if externalFolder.isUnavailable then ExternalFolderStatus.Unavailable
     else if externalFolder.heldUpTo.isDefined then ExternalFolderStatus.OnHold
     else if rounds.scanning.contains(externalFolder.persistedId) then ExternalFolderStatus.Scanning
@@ -880,18 +878,16 @@ class ExternalFolderService(val app: Altitude):
     (watched -- toScan).foreach(watchers.drop)
 
   /**
-   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`, any with the
-   * Library's Import off a `FeatureOffException`, and any an `ObjectStoreException` while the Library is Unreachable. Import
-   * turned on and the files' return each start a scan. Where one runs already it may have passed what this is asked for, as after
-   * an edit of the path, or not know of it. So the answer is then `NotStarted`, and a scan starts as soon as that one has ended,
-   * once for all who asked meanwhile.
+   * Starts a [[scan]] at once, as somebody has asked; one that is paused is an `IllegalOperationException`, and any an
+   * `ObjectStoreException` while the Library is Unreachable, whose return starts a scan. Where one runs already it may have
+   * passed what this is asked for, as after an edit of the path, or not know of it. So the answer is then `NotStarted`, and a
+   * scan starts as soon as that one has ended, once for all who asked meanwhile.
    *
    * One scan alone shows little of what changed: a new file is read only by one that comes after its rest, and a file that is
    * gone is so only for a second scan that misses it. So this one is followed by those ([[LookAgain]]), each only where the one
    * before it has left something to find, where it would else wait for the next round.
    */
   def scanNow(id: String): Future[ScanResult] =
-    app.settings.requireFeature(Feature.Import)
     if getById(id).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     app.service.fileStores.refuseUnreachable(RequestContext.getRepository)
     scanAndLookAgain(id, Upcoming(isAskedFor = true))

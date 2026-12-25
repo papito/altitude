@@ -190,9 +190,7 @@ object Const:
     // Why one is paused for its owner, who must be an active Admin
     val OWNER_DEACTIVATED = "its owner was deactivated"
     val OWNER_DEMOTED = "its owner is no longer an Admin"
-    // Why none of a Library is scanned: with its Import off, or while its Object store cannot be reached. For the log alone: no
-    // status reason of one says so
-    val IMPORT_OFF = "the Library has Import turned off"
+    // Why none of a Library whose Object store cannot be reached is scanned. For the log alone: it is no status of one
     val FILES_UNREACHABLE = "the Library's files cannot be reached"
     val PATH_MISSING = "the path does not exist"
     val PATH_NOT_DIRECTORY = "the path is not a directory"

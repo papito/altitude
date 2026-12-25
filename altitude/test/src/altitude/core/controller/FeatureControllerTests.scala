@@ -1,27 +1,18 @@
 package altitude.core.controller
 
-import altitude.test.IntegrationTestUtil
-import java.nio.file.Files
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.concurrent.Await
-import scala.concurrent.duration.DurationInt
-
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
-import altitude.core.Const.ScannedDirectory.IMPORT_OFF
 import altitude.core.RequestContext
 import altitude.core.Urls
 import altitude.core.models.AccountType
-import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
-import altitude.core.models.WatchFolderSpec
-import altitude.core.service.scan.ScanResult
 import altitude.core.util.BatchOp
 import altitude.core.util.TriageSubset
 
@@ -41,13 +32,6 @@ import altitude.core.util.TriageSubset
       otherRoutes: Seq[(String, String)] = Nil)
 
   private def tracesOf(feature: Feature): Traces = feature match {
-    case Feature.Import =>
-      Traces(
-        searches = Nil,
-        batchOps = Nil,
-        shown = Seq("<div class=\"menu import\""),
-        otherRoutes = Seq("post" -> Urls.Import.uploads.path, "post" -> "/import/r/:repoId/imports/:importId/files")
-      )
     case Feature.Folders =>
       Traces(
         searches = Seq(Api.Field.Search.FOLDER_ID -> randomId, Api.Field.Search.SUBSET -> TriageSubset.NoFolder.apiValue),
@@ -247,13 +231,12 @@ import altitude.core.util.TriageSubset
      *
      * With every Feature on, the main page, the results, the panels, the Detail panel, the Import page, a Watch folder's form and
      * the statistics hold each Feature's tab, controls and rows. With one off they hold none of its own, and still those of the
-     * others, but for what needs both. With Import off there is no Import page and no Watch folder's form, so of the others only
-     * what the rest show.
+     * others, but for what needs both.
      *
      * Edge cases:
      *
-     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused. The
-     * addresses of Triage and of the Import page lead to Browse while their Feature is off.
+     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused. Triage's
+     * own address leads to Browse while Triage is off.
      */
     loginAs(AccountType.Admin, Permissions.all): Unit
     val library = testContext.repository
@@ -265,20 +248,17 @@ import altitude.core.util.TriageSubset
 
     withServer(App) {
       host =>
-        val pagesOfImport = Seq(
-          Urls.Page.imports(library.persistedId),
-          Urls.WatchFolder.addDialog.path.replace(":repoId", library.persistedId)
-        )
-        val otherPages = Seq(
+        def pages(): String = Seq(
           Urls.Page.library(library.persistedId),
           s"/htmx/search/r/${library.persistedId}",
           s"/htmx/search/r/${library.persistedId}?groupBy=location",
           s"/htmx/search/r/${library.persistedId}/panel",
           s"/htmx/view-settings/r/${library.persistedId}/dialogs/view-settings",
           s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}",
+          Urls.Page.imports(library.persistedId),
+          Urls.WatchFolder.addDialog.path.replace(":repoId", library.persistedId),
           Urls.Page.statistics(library.persistedId)
-        )
-        def textOf(paths: Seq[String]): String = paths.map {
+        ).map {
           path =>
             val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false)
             withClue(s"$path: ")(answer.statusCode shouldBe 200)
@@ -288,35 +268,26 @@ import altitude.core.util.TriageSubset
         def featuresIn(page: String): List[String] =
           """data-app-features="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).split(" ").toList
 
-        /** The status, and where it leads */
-        def answerOf(path: String): (Int, Option[String]) = {
-          val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false, maxRedirects = 0)
-          (answer.statusCode, answer.headers.get("location").map(_.head))
-        }
-
-        val whole = textOf(otherPages ++ pagesOfImport)
+        val whole = pages()
         featuresIn(whole) shouldBe Feature.values.toList.map(_.apiValue)
         for (feature <- Feature.values; trace <- tracesOf(feature).shown ++ tracesOf(feature).shownWith.map(_._1))
           withClue(s"$feature on: ")(whole should include(trace))
 
         for (feature <- Feature.values) {
-          val shown = if (feature == Feature.Import) otherPages else otherPages ++ pagesOfImport
-          val before = textOf(shown)
           turn(feature, library, isOn = false)
-          val without = textOf(shown)
+          val without = pages()
           featuresIn(without) shouldBe Feature.values.toList.diff(List(feature)).map(_.apiValue)
           for (other <- Feature.values; trace <- tracesOf(other).shown)
-            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature && before.contains(trace)))
+            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature))
           for (other <- Feature.values; (trace, needed) <- tracesOf(other).shownWith)
-            withClue(s"$trace with $feature off: ") {
-              without.contains(trace) shouldBe (!Set(other, needed)(feature) && before.contains(trace))
-            }
-
-          val browse = Urls.Page.library(library.persistedId)
-          for ((owner, path) <- Seq(Feature.Triage -> s"$browse?view=triage", Feature.Import -> pagesOfImport.head))
-            withClue(s"$path with $feature off: ") {
-              answerOf(path) shouldBe (if (owner == feature) (302, Some(browse)) else (200, None))
-            }
+            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe !Set(other, needed)(feature))
+          val triage = requests.get(
+            s"$host${Urls.Page.library(library.persistedId)}?view=triage",
+            cookies = testContext.cookies,
+            check = false,
+            maxRedirects = 0)
+          triage.statusCode shouldBe (if (feature == Feature.Triage) 302 else 200)
+          if (feature == Feature.Triage) triage.headers("location") shouldBe Seq(Urls.Page.library(library.persistedId))
           turn(feature, library, isOn = true)
         }
     }
@@ -363,83 +334,6 @@ import altitude.core.util.TriageSubset
 
         turn(Feature.Albums, library, isOn = false)
         tabsIn(browse) shouldBe None
-    }
-  }
-
-  test("With Import and Folders both off no folder on the server is shown or scanned, and each comes back alone") {
-
-    /**
-     * Setup:
-     *
-     * An Admin's Library with Import and Folders off, a Watch folder and an External folder, each on a directory of one image.
-     *
-     * Assertions:
-     *
-     * The address of the Import page leads to Browse, whose explorer has the other tabs. The routes of Watch folders say that
-     * Import is off, those of External folders and of the folder tree that Folders is. Neither directory is scanned.
-     *
-     * With Folders on again the tree has the External folder, as paused. With Import on again and Folders off, both directories
-     * are scanned at once, and the routes of External folders are still refused.
-     */
-    loginAs(AccountType.Admin, Permissions.all): Unit
-    val library = testContext.repository
-    def inLibrary[A](work: => A): A = RequestContext.repository.withValue(Some(library))(work)
-    def withImage(name: String): String = {
-      val dir = Files.createTempDirectory(name).toRealPath()
-      Files.write(dir.resolve("a.png"), IntegrationTestUtil.generateRandomImagBytesBgr())
-      dir.toString
-    }
-
-    withServer(App) {
-      host =>
-        List(Feature.Import, Feature.Folders).foreach(turn(_, library, isOn = false))
-        val (watched, archive) = inLibrary {
-          (
-            App.altitude.service.watchFolder.add(WatchFolderSpec("Phone sync", withImage("watched"))),
-            App.altitude.service.externalFolder.add(ExternalFolderSpec("Archive", withImage("archive"))))
-        }
-        def remembered: (Int, Int) =
-          inLibrary((testContext.watchFolderMemory(watched.persistedId).size, testContext.externalMemory(archive).size))
-        def answerOf(path: String): requests.Response = requestTo(host, library, "get", path)
-        val tree = "/api/folder/r/:repoId/tree"
-        val ofExternalFolders = Urls.ExternalFolder.addDialog.path
-
-        val old = requests.get(
-          s"$host${Urls.Page.imports(library.persistedId)}",
-          cookies = testContext.cookies,
-          check = false,
-          maxRedirects = 0)
-        (old.statusCode, old.headers("location")) shouldBe (302, Seq(Urls.Page.library(library.persistedId)))
-        """id="([a-z]+)Tab"""".r
-          .findAllMatchIn(answerOf(Urls.Page.library(library.persistedId)).text())
-          .map(_.group(1))
-          .toList shouldBe List("albums", "people", "locations")
-        for (
-          (path, off) <-
-            List(
-              "/htmx/watch-folders/r/:repoId/list" -> Feature.Import,
-              ofExternalFolders -> Feature.Folders,
-              tree -> Feature.Folders)
-        ) withClue(s"$path: ") {
-          answerOf(path).statusCode shouldBe 409
-          answerOf(path).text() should include(refusal(off))
-        }
-        val scans = inLibrary {
-          List(
-            App.altitude.service.watchFolder.scan(watched.persistedId),
-            App.altitude.service.externalFolder.scan(archive.persistedId))
-        }
-        scans.map(Await.result(_, 30.seconds)).toSet shouldBe Set(ScanResult.Blocked(IMPORT_OFF))
-        remembered shouldBe (0, 0)
-
-        turn(Feature.Folders, library, isOn = true)
-        ujson.read(answerOf(tree).text()).render() should include(""""externalFolderStatus":"paused"""")
-        remembered shouldBe (0, 0)
-
-        turn(Feature.Folders, library, isOn = false)
-        turn(Feature.Import, library, isOn = true)
-        eventually(remembered shouldBe (1, 1))
-        answerOf(ofExternalFolders).text() should include(refusal(Feature.Folders))
     }
   }
 }

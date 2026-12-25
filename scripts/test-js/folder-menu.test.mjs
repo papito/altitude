@@ -555,7 +555,7 @@ test("Export follows the view and the triage filter in force as the menu is used
     })
 })
 
-test("Only Admins see Add External folder beside Add folder, and only with Import on", async () => {
+test("Only Admins see Add External folder beside Add folder", async () => {
     await renderForAdmin({ trips: 2 })
     assert.deepEqual(
         actionsHostEl.children.map((el) => el.id),
@@ -567,17 +567,13 @@ test("Only Admins see Add External folder beside Add folder, and only with Impor
         "#modalContent",
     )
 
-    const idsOf = () => actionsHostEl.children.map((el) => el.id)
     actionsHostEl.children = []
-    document.body.dataset.appFeatures = "triage folders albums"
-    await renderForAdmin({ trips: 2 })
-    assert.deepEqual(idsOf(), ["addFolderBtn"])
-
-    actionsHostEl.children = []
-    document.body.dataset.appFeatures = "import folders"
     document.body.hasAttribute = () => false
     await render({ trips: 2 }, organize, recycle)
-    assert.deepEqual(idsOf(), ["addFolderBtn"])
+    assert.deepEqual(
+        actionsHostEl.children.map((el) => el.id),
+        ["addFolderBtn"],
+    )
 })
 
 test("Scan now requests a scan and informs the page of the response", async () => {

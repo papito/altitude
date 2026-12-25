@@ -112,7 +112,6 @@ CREATE TABLE setting (
 CREATE TRIGGER setting_updated_at BEFORE UPDATE ON setting FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 INSERT INTO setting (name, value, default_value) VALUES
-  ('feature.import.enabled', 'true', 'true'),
   ('feature.triage.enabled', 'true', 'true'),
   ('feature.folders.enabled', 'true', 'true'),
   ('feature.albums.enabled', 'true', 'true'),

@@ -44,10 +44,8 @@ import altitude.core.unit.ModelDownloaderTests
 import altitude.core.unit.MoveToFolderDialogTests
 import altitude.core.unit.NameKeyTests
 import altitude.core.unit.NativeLibrariesTests
-import altitude.core.unit.NativeMemoryTests
 import altitude.core.unit.NaturalOrderTests
 import altitude.core.unit.NetPoolTests
-import altitude.core.unit.OnDemandTests
 import altitude.core.unit.PasswordHashTests
 import altitude.core.unit.PathRulesTests
 import altitude.core.unit.PermissionsTests
@@ -116,7 +114,6 @@ abstract class AllUnitTestSuites
     new MoveToFolderDialogTests,
     new UrlServiceTests,
     new UtilTests,
-    new NativeMemoryTests,
     new NaturalOrderTests,
     new NameKeyTests,
     new ExportNamesTests,
@@ -137,7 +134,6 @@ abstract class AllUnitTestSuites
     new PasswordHashTests,
     new ModelDownloaderTests,
     new NetPoolTests,
-    new OnDemandTests,
     new ImportParallelismTests,
     new ImportStatusTests,
     new ImportStatusWsActorTests,

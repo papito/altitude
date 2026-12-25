@@ -62,7 +62,7 @@ Dialogs below name these sets in bold.
   - Forbidden: the account is deactivated
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
-- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Import / Triage / Folders / Albums / Locations / People} turned off." An upload under way ends with it, and Scan now of an External folder answers with it.
+- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Folders / Albums / Locations / People} turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
@@ -1093,7 +1093,7 @@ Opens from "New library…", the last entry of the nav's Library menu.
 
 - Library name, with the same words as its placeholder
 - Storage, only on a server with an Object store: a drop-down that opens on "Choose…", then "This server" and each Object store by its name. Under it: "You can’t change this later."
-- Features: a checkbox for each of Import, Triage, Folders, Albums, Locations and People, with what it is under it, from
+- Features: a checkbox for each of Triage, Folders, Albums, Locations and People, with what it is under it, from
   [Feature](../../altitude/src/altitude/core/models/Feature.scala). Under them all: "An Admin can change these later in
   Library overrides."
 
@@ -1353,10 +1353,6 @@ Paused by an Admin, with no reason stored:
 
 > Scanning is paused.
 
-Not paused itself, while the Library has Import off. It offers Pause, not Resume, and Scan now is disabled:
-
-> Import is turned off in this Library, so this folder isn’t scanned.
-
 Then the details. Scanned shows {time} alone, with no "then every …".
 
 **Buttons:** Scan now (disabled) · Resume · Retry reading · History · Edit…
@@ -1425,7 +1421,7 @@ The first paragraph names only what applies:
 Show the recovery deadline only for assets that can be removed. The third paragraph changes:
 - Only files with another picture: "To keep the asset as it is, put the old file back, or edit the path if this is the wrong directory." · "To keep the assets as they are, put the old files back, or edit the path if this is the wrong directory."
 
-Under the lists, while paused or unavailable: "Resume scanning to decide how to handle these changes." · "Turn on Import for this Library to decide how to handle these changes." · "You can decide how to handle these changes once the directory is accessible again."
+Under the lists, while paused or unavailable: "Resume scanning to decide how to handle these changes." · "You can decide how to handle these changes once the directory is accessible again."
 
 **Hold buttons** (under the lists): Remove assets… where assets are gone, or Forget files… where only files that are no asset's are gone · Accept changed files… where files have another picture
 
@@ -1672,7 +1668,7 @@ The History dialog comes back with this notice at the top of its list. The entry
 > - …
 > - View {x} more in the restoration history entry.
 
-With **no assets**, the first sentence is "**{name}** has been restored."; with **1 asset**, adjust the count. While paused, the second sentence is "Scanning remains paused. Resume scanning to check for changes.", and with Import off in the Library "Import is turned off in this Library, so this folder isn’t scanned." For one duplicate: "1 asset will return if its matching copy is removed before its Recovery window ends." Omit the second paragraph and list when there are no duplicates.
+With **no assets**, the first sentence is "**{name}** has been restored."; with **1 asset**, adjust the count. While paused, the second sentence is "Scanning remains paused. Resume scanning to check for changes." For one duplicate: "1 asset will return if its matching copy is removed before its Recovery window ends." Omit the second paragraph and list when there are no duplicates.
 
 **Snackbar:** "{name} restored, with no assets" · "… with 1 asset" · "… with {n} assets". When assets stay Recoverable, it adds ": 1 additional asset remains recoverable" or ": {x} additional assets remain recoverable".
 
@@ -2166,7 +2162,6 @@ the **Results**.
   - Duplicate asset
   - Unsupported media type
   - Cannot decode image
-  - Cannot load the image models
   - Cannot decode video
   - Storage error
   - Import queue unavailable

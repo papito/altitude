@@ -16,7 +16,6 @@ import altitude.core.models.ExternalFileState
 import altitude.core.models.ExternalFolder
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
-import altitude.core.models.Feature
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.RecoveryWindow
 import altitude.core.models.Removals
@@ -137,7 +136,7 @@ class ExternalPurges(app: Altitude, memory: ExternalMemory, history: ExternalHis
     def all(reason: WindowOpen): RemovedFile => Option[WindowOpen] = _ => Some(reason)
 
     if read.isRemoved then _ => None
-    else if read.isPaused || !app.settings.library.has(Feature.Import) then all(WindowOpen.Paused)
+    else if read.isPaused then all(WindowOpen.Paused)
     else if read.isUnavailable then all(WindowOpen.Unavailable)
     else if read.heldUpTo.isDefined then all(WindowOpen.OnHold)
     else if read.isPathUnproven then all(WindowOpen.PathUnproven)

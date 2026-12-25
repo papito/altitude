@@ -252,24 +252,17 @@ among `Walked.files` may be there all the same.
 A Watch folder forgets nothing by a scan, but files that have been absent for as long as an Import is kept, and never one
 that its last scan found: one that is not scanned forgets nothing (`forgetAbsent`).
 
-### Not scanned
+### Not scanned while its files cannot be reached
 
-None of a Library's Watch folders and External folders is scanned while the Library has Import off (**Features**,
-`docs/runtime.md`), or while its files are on an Object store that is not Reachable (**Object stores**, same guide): each
-scan would read every new file, and every one that is kept, for nothing. `Availability.whyNoneIsScanned` answers for both.
-Nothing is remembered, forgotten or deleted.
+A Library on an Object store that is not Reachable (**Object stores**, `docs/runtime.md`) has none of its Watch folders
+and External folders scanned (`Availability.heldBack`): each scan would read every new file, and every one that is kept,
+for nothing. Nothing is remembered, forgotten or deleted.
 
-- As Import is turned on or the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
-- A scan that is under way ends before its next file.
-- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`). So Import turned
-  off asks for a scan too: that one is held back, which notes the gap and ends the watch.
-
-| | Import off | Files not Reachable |
-|---|---|---|
-| The files offered already | Are imported. Their sources stay, as in a pause | Fail with no attempt counted |
-| Shown as | Paused, in the explorer and the External folder's dialog, which says why. The Import page with the cards is gone | What it was before: an outage is no status |
-| Scan now | A 409 in words | A 503 in words |
-| Also | A Recovery window does not end meanwhile (`docs/external-recovery.md`) | One that is not checked yet is passed over too, as a wait would hold an import thread for each scan |
+- One that is not checked yet is passed over as well. Waiting for the check would hold an import thread for each scan.
+- As the Library becomes Reachable, all of them are scanned at once (`scanLibrary`).
+- A scan that is under way ends before its next file. The files it has offered fail with no attempt counted.
+- It is no status: the card and the explorer show what they showed before. Scan now is refused with a 503 that says so.
+- For an External folder it is a gap in its scans (**What counts as gone**, `docs/external-folders.md`).
 
 ## Status and owner
 

@@ -64,8 +64,7 @@ class LibraryActionController extends BaseController:
 
   /**
    * The name is not scrubbed here: the Library name rule normalizes and checks it in `addRepository`, and a trim would hide the
-   * control characters at its ends that the rule refuses. A created Library redirects to its Import page, or with Import off to
-   * Browse.
+   * control characters at its ends that the rule refuses. A created Library redirects to its Import page.
    */
   @requireLogin()
   @requireLibraryCreator()
@@ -89,9 +88,7 @@ class LibraryActionController extends BaseController:
           creatorId = Some(account.persistedId),
           features = chosenFeatures(jsonIn))
         logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}] on [${storage.name}]")
-        // The add has made the new Library the context's
-        val page = if App.altitude.settings.library.has(Feature.Import) then Urls.Page.imports else Urls.Page.library
-        cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> page(repo.persistedId)))
+        cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
       }
     }
 

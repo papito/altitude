@@ -27,9 +27,8 @@ The [calibration notes](curation-batch-detection.md) explain the model threshold
   the library's own calls. Otherwise usage telemetry goes to Microsoft, and a stop under load can crash the JVM. After
   an ONNX Runtime upgrade run `make smoke-docker`, which stops the server in the middle of an import: no suite sees
   either.
-- **Let `SceneEmbedderClosedException` and `SceneModelsException` through** wherever an image is embedded. They say that
-  the server is stopping, and that the models do not open. Taken for a failed pass, either would store the image with no
-  embedding for good.
+- **Let `SceneEmbedderClosedException` through** wherever an image is embedded. It says that the server is stopping.
+  Taken for a failed pass, it would store the image with no embedding for good.
 - **In a new read of Curation, pass `AssetRules.curatedOwner` to the statement**, so that a set never holds a frame its
   outcome would be refused for.
 - **Run a new Curation write in `withTransactionWithin(writeLimit)`** (**Write timeouts**, `docs/concurrency.md`), so
@@ -88,10 +87,9 @@ and **Failures** (`docs/import.md`). `ImageMeasurement` defines the metrics. Wha
 |---|---|---|
 | Are | DINOv2, and SigLIP 2's image tower | SigLIP 2's text tower |
 | Embed | Every still image, at its import | The description of a Describe search |
-| Open | At the start, before the services, where some Library has Import on, else at the first image | At the first description, so an import, and a server never asked for one, pay nothing |
-| A file that fails to load | Fails the start, or each image until it loads: an import without embeddings would fall back to the hash silently | Fails the description, and the next one tries again |
+| Open | At the start, before the services: an import without embeddings would fall back to the hash silently | At the first description, so an import, and a server never asked for one, pay nothing |
+| A file that fails to load | Fails the start | Fails the description, and the next one tries again |
 | Memory | Budgeted by `ImportParallelism.SCENE_MODELS_COST` | About 570 MB, which `ImportParallelism` does not budget |
-| Close | At the stop, and once idle where no Library has Import on | The same |
 | Once closed | `SceneEmbedderClosedException` | `IllegalStateException`, for a cached description too |
 
 The files are in place before the start (**Model files**, `docs/runtime.md`). Which tests run the models: **Scene models
@@ -107,18 +105,10 @@ in tests** (`docs/testing-patterns.md`).
   ones. `SceneEmbedderTests` pins DINOv2's square by its SHA-256: where that fails, calibrate again before you write the
   new hash there.
 
-**Lifecycle.** `OrtSession.close` frees a session at once, and a pass on a freed one kills the JVM. So each embedder
-holds its sessions in an `OnDemand`, which closes nothing under a pass, and a new embedder does the same.
-
-- `Altitude.cleanup` closes both embedders for good after the import's drain, which may have run out with passes still
-  running. An image refused so is dropped, and its file fails as interrupted by a restart.
-- `Altitude.closeIdleModels` closes the models that nobody has used for some minutes, on a server where no Library has
-  Import on. The next image or description opens its model again, in about half a second. So a file taken before Import
-  was turned off still gets its embeddings, and nothing has to know when the queue is empty.
-- **Follow a close with `NativeMemory.trim`** where the process goes on. On Linux closing alone gives hardly any memory
-  back, and opening again then takes as much anew.
-- ONNX Runtime itself is loaded at every start, for 16 MB, so an unsuitable one fails it. ArcFace and the YuNet
-  detectors stay until the stop once they are loaded, about 360 MB (`docs/faces.md`).
+**Lifecycle.** `Altitude.cleanup` closes both embedders after the import's drain, which may have run out with passes
+still running. `OrtSession.close` frees a session at once, and a pass on a freed one kills the JVM. So each embedder has
+a read-write lock: a pass holds the read lock, a close the write lock, and a closed embedder refuses. A new embedder
+does the same. An image refused so is dropped, and its file fails as interrupted by a restart.
 
 **Description embedding.** The text tower puts a description in the space of SigLIP 2's image embeddings, so the two
 compare by `SceneEmbedding.similarity` (**Describe search**, `docs/search.md`). The text tower, its token-embedding

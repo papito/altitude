@@ -16,7 +16,6 @@ import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 import javax.imageio.IIOImage
@@ -973,43 +972,6 @@ import altitude.core.util.Query
     rowCount("person") shouldBe 1
     val person = testApp.service.person.getAll.head
     person.numOfFaces shouldBe count
-  }
-
-  test("Photos imported while the Scene models are released as idle are all stored with their embeddings") {
-
-    /**
-     * Setup:
-     *
-     * An import of six photos with the real Scene models on, while the models are released whenever no photo is being embedded,
-     * as they are once no Library has Import on.
-     *
-     * Assertions:
-     *
-     * The models were released at least once, and every photo is in the Library with both models' embeddings.
-     */
-    withSceneModels {
-      testApp.sceneEmbedder.closeIfIdle(Duration.Zero): Unit
-      val working = AtomicBoolean(true)
-      val releases = Future {
-        Iterator
-          .continually { Thread.sleep(5); testApp.sceneEmbedder.closeIfIdle(Duration.Zero) }
-          .takeWhile(_ => working.get)
-          .count(identity)
-      }(using scala.concurrent.ExecutionContext.global)
-      val assets =
-        try (1 to 6).map(_ => testContext.persistAsset())
-        finally working.set(false)
-
-      Await.result(releases, 30.seconds) should be > 0
-      val embedded = testApp.txManager.asReadOnly {
-        query(
-          s"""SELECT id FROM asset WHERE repository_id = ?
-              AND dinov2_embedding IS NOT NULL AND siglip2_embedding IS NOT NULL""",
-          testContext.repository.persistedId
-        )
-      }
-      embedded.map(_("id").toString) should contain theSameElementsAs assets.map(_.persistedId)
-    }
   }
 
   test("Image import uses dimensions from the file header") {

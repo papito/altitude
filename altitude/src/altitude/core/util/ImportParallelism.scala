@@ -25,9 +25,6 @@ import altitude.core.models.Settings
  *     adds about 50 ms a model, so an image costs its thread about 0.85 s. With 12 threads an image takes about 1.4 s, about 8
  *     images a second, and the passes' working memory adds about 50 MB a thread.
  *
- * None of it is held by a server that starts with Import off in every Library: it has about 300 MB resident where another has
- * 1,400 MB, both measured on Linux (arm64).
- *
  * `THREAD_COST` covers a YuNet, one large decode and the file copy it leaves for the finalizer (about 150 MB at 24 megapixels),
  * the Scene passes' working memory, and a deliberate margin for larger images and native allocator overhead. Before the Scene
  * models, 12 threads with the one shared net peaked at 3.9 to 5.1 GB resident, heap included, under the 6.4 GB that `POOL_COST`

@@ -45,7 +45,6 @@ import altitude.core.models.ExternalHistoryFilter
 import altitude.core.models.ExternalHistoryGroup
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
-import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.PurgeNowTarget
@@ -705,67 +704,6 @@ import altitude.core.util.Util
         stored(archive).isPaused shouldBe false
         val refused = put("scan")
         (refused.statusCode, refused.text()) shouldBe (503, E.FILES_UNREACHABLE)
-    }
-  }
-
-  test("With Import off an External folder shows as paused, is not scanned and cannot be added, and all else still works") {
-
-    /**
-     * Setup:
-     *
-     * An Admin logged in to a Library with the External folder "Archive", as Import is turned off.
-     *
-     * Assertions:
-     *
-     * Its dialog shows it as Paused and says why, with Scan now disabled. It still offers Pause, as the External folder itself is
-     * not paused. The dialog that adds one, its submit, Scan now and a decision on a Removal hold are each a 409 that says that
-     * Import is off. A Pause, a Resume and a Retry are done and say so.
-     *
-     * Edge cases:
-     *
-     * Once Import is on again, it is available.
-     */
-    val repoId = loginAs(AccountType.Admin, Permissions.all)
-    val archive = withImages("Archive", "a.png")
-    Files.writeString(Path.of(archive.path, "notes.txt"), "no image")
-    for (_ <- 1 to 2) scan(archive)
-    def turnImport(isOn: Boolean): Unit = RequestContext.repository.withValue(Some(testContext.repository)) {
-      App.altitude.settings.saveOverrides(Map(Feature.Import.setting -> Some(isOn.toString)))
-    }
-
-    withServer(App) {
-      host =>
-        def dialog = get(route(host, repoId, s"dialogs/external-folder?${F.EXTERNAL_FOLDER_ID}=${archive.persistedId}")).text()
-        def put(action: String) =
-          send("PUT", route(host, repoId, action), named(archive.persistedId, F.SHOWN -> "1:1"))
-        App.altitude.settings.load()
-        turnImport(isOn = false)
-
-        val shown = dialog
-        shown should include("""<span class="status-chip paused">Paused</span>""")
-        shown should include("Import is turned off in this Library")
-        (shown should include).regex("/scan\"[^>]* disabled>")
-        shown should include("/pause\"")
-        (shown should not).include("/resume\"")
-
-        val off = E.FEATURE_OFF.format(Feature.Import.label)
-        val added = ujson.Obj(F.NAME -> "New", F.PATH -> directory().toString)
-        for (
-          refused <- List(
-            get(route(host, repoId, "dialogs/add")),
-            send("POST", route(host, repoId, "add"), added),
-            put("scan"),
-            put("remove-gone"),
-            put("accept-changes"))
-        ) (refused.statusCode, refused.text()) shouldBe (409, off)
-        externalFolders.all().map(_.persistedId) shouldBe List(archive.persistedId)
-
-        messageOf(put("pause")) shouldBe "Archive paused"
-        messageOf(put("resume")) shouldBe "Archive resumed"
-        messageOf(put("retry")) shouldBe "Altitude will retry 1 file in Archive when scanning resumes."
-
-        turnImport(isOn = true)
-        eventually(dialog should include("""<span class="status-chip available">Available</span>"""))
     }
   }
 

@@ -190,9 +190,6 @@ case class ImageException(msg: String) extends Exception(msg)
  */
 case class SceneEmbedderClosedException() extends Exception("The Scene embedder is closed")
 
-/** The Scene models could not be opened. No image is imported without them: its file fails, and may be tried again. */
-case class SceneModelsException(cause: Throwable) extends Exception("The Scene models could not be opened", cause)
-
 /**
  * The model files could not be put in place: too little free space, a failed download, or a size or SHA-256 off its pin. The
  * message names the missing files, their URLs and the directory to put them in by hand; the cause is the download's I/O error.

@@ -2846,60 +2846,6 @@ import altitude.core.util.Sha256
     memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Handled, 0))
   }
 
-  test("With Import off a scan ends before its next file, no source is deleted, and nothing is scanned until it is on") {
-
-    /**
-     * Setup:
-     *
-     * A Watch folder that deletes imported files, on a directory with two seen images. The next scan runs through a pipeline that
-     * turns the Library's Import off as the scan offers the first. Then a third image arrives.
-     *
-     * Assertions:
-     *
-     * The first image is imported, as it was taken before, and the second is not. Both stay in the directory, remembered as seen.
-     * No later scan reads anything, whichever way it is started, and the third image is not even remembered. Turned on again, two
-     * scans import what is new and delete all three.
-     *
-     * Edge cases:
-     *
-     * A Watch folder of another Library is scanned meanwhile.
-     */
-    val dir = directory()
-    val files = List("a.png", "b.png").zip(List(30, 31)).map((name, size) => image(dir, name, size = size))
-    val watchFolder = watch(dir, deletesImported = true)
-    scanAndSettle(watchFolder)
-    val repository = testContext.repository
-    val turningOff = pipelineThat(asAdmin(repository)(turnImport(isOn = false)))
-
-    try {
-      scan(watchFolder, turningOff) shouldBe ScanResult.Scanned(1)
-      settle(watchFolder)
-    } finally turningOff.shutdown()
-    files.map(assetOf(_).isDefined) shouldBe List(true, false)
-
-    val third = image(dir, "c.png", size = 32)
-    for (_ <- 1 to 2) scanAndSettle(watchFolder) shouldBe ScanResult.Blocked(Const.ScannedDirectory.IMPORT_OFF)
-    watchFolders.scanAll()
-    settle(watchFolder)
-    (third :: files).forall(Files.exists(_)) shouldBe true
-    memory(watchFolder) shouldBe Map("a.png" -> (WatchFileState.Seen, 0), "b.png" -> (WatchFileState.Seen, 0))
-    importsOf(watchFolder) should have size 1
-
-    switchContextRepo(addLibrary())
-    val elsewhere = watch(directory("elsewhere"), name = "Elsewhere")
-    scan(elsewhere) shouldBe ScanResult.Scanned(0)
-    switchContextRepo(repository)
-
-    turnImport(isOn = true)
-    scanTwice(watchFolder)
-    recorded(watchFolder).map((path, outcome, _) => path -> outcome) should contain theSameElementsAs List(
-      "a.png" -> ImportOutcome.Imported,
-      "a.png" -> ImportOutcome.Duplicate,
-      "b.png" -> ImportOutcome.Imported,
-      "c.png" -> ImportOutcome.Imported)
-    tree(dir) shouldBe empty
-  }
-
   test("Enabling deletion makes the next scan recheck and delete imported files, reimporting them if needed") {
 
     /**

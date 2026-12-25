@@ -157,11 +157,8 @@ asset's ID, below the directory's path as that is now. So no request reaches the
 `ExternalFolderService.statusOf` is the one place that works out the status. The first that holds is the answer: paused,
 unavailable, on a Removal hold, scanning, available.
 
-- One that is not paused shows as paused while its Library has Import off, as it is scanned as little. Ask
-  `externalFolder.isPaused` for whether a Resume would change anything.
 - An edit, a pause and the removal can be asked for in every status. A paused one refuses a scan (`scanNow`) and both
-  decisions on a hold, and so does any with Import off, where none can be added. A scan that runs refuses those two as
-  well, and an unavailable directory refuses `removeGone`.
+  decisions on a hold. A scan that runs refuses those two as well, and an unavailable directory refuses `removeGone`.
 - **The status is for everyone who sees the Library**, Guests too, and so is which originals cannot be read. The folder
   tree's JSON, which Guests read, has `externalFolderId` and, in the top folder, `externalFolderStatus`, and nothing
   more. The path on the server, the owner and the status reason come from an Admin's route alone
@@ -192,8 +189,9 @@ test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.
 
 The order within a scan (`ExternalScan.scan`) is what keeps the assets:
 
-1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library that has Import off or whose
-   files cannot be reached (**Not scanned**, `docs/watch-folders.md`), and one whose owner is no active Admin is paused.
+1. **Held back or not.** One that is removed or paused is not scanned, nor any of a Library whose files cannot be
+   reached (**Not scanned while its files cannot be reached**, `docs/watch-folders.md`), and one whose owner is no
+   active Admin is paused.
 2. **The walk**, or why the directory is unavailable. One with no entry at all is unavailable while any file of it is
    an asset's original, or any asset of it is a Recoverable asset (`ExternalFileDao.hasOriginals`): the folder that a
    volume is mounted on looks so while the volume is away. While the directory is unavailable, nothing that is
@@ -247,8 +245,8 @@ A file goes through the stages of any import, as an asset of the External folder
 event has the whole directory scanned, as a round does, and no scan takes a path or a kind of change from one.
 
 - **A watch follows the scans.** One that has walked the directory has it watched, or watched anew where it found
-  something that the watch does not see. A pause, an edit of the path, a removal, and a scan that is held back or finds
-  the directory unavailable end it (`drop`), and so must anything new that keeps an External folder from being scanned.
+  something that the watch does not see. A pause, an edit of the path, a removal, and a scan that finds the directory
+  unavailable end it (`drop`), and so must anything new that keeps an External folder from being scanned.
 - `ScanPace` says how often: soon after a change, then ever less often, and 30 times as long off as a scan takes. So the
   scans that changes start take a tenth of the time at most, however long a directory is written to.
 - **Nothing waits for a watch**, no request and no scan. To register or to close one asks something of a file system
@@ -323,10 +321,10 @@ they keep to:
   the missing one until then, or that a directory is open now that may have had it. So a file that was moved, and is
   missed at its new path for a moment, is looked for by two more scans.
 - **It starts anew after a gap too, for every file that is gone**: with the first walk after a start, a resume, a
-  Restore, a walk that could not look at the directory, or a scan that was held back as the Library had Import off or
-  files that could not be reached (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan missed
-  before a stop is not removed by the first scan after it. Whatever new lets the scans of an External folder go on after
-  they stopped asks `countAnew` too.
+  Restore, a walk that could not look at the directory, or a scan that was passed over as the Library's files could not
+  be reached (`ExternalMemory.countAnew`). Nobody looked meanwhile, so a file that one scan missed before a stop is not
+  removed by the first scan after it. Whatever new lets the scans of an External folder go on after they stopped asks
+  `countAnew` too.
 
 ### Hold, wait or remove
 

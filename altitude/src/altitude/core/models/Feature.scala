@@ -8,16 +8,6 @@ import scala.util.matching.Regex
  * new route of the Feature goes under one of them. `apiValue` names the Feature on the page.
  */
 enum Feature(val apiValue: String, val label: String, val about: String, whenOff: String, val paths: Set[String]):
-  case Import
-    extends Feature(
-      "import",
-      "Import",
-      about = "Brings in photos and videos, by upload and from folders on the server.",
-      whenOff =
-        "Turning this off hides the Import page and stops scanning Watch folders and External folders. If every Library has it " +
-          "off, the server uses about 1 GB less memory.",
-      paths = Set("import", "watch-folders")
-    )
   case Triage
     extends Feature(
       "triage",

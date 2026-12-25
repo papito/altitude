@@ -9,7 +9,7 @@ import { http as httpClient } from "../../altitude/static/js/http/client.js"
 
 /** The `dataset` of the body of a page whose Library has every Feature on */
 export const everyFeatureOn = () => ({
-    appFeatures: "import triage folders albums locations people",
+    appFeatures: "triage folders albums locations people",
 })
 
 /**

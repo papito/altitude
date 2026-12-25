@@ -159,8 +159,8 @@ and **A file that was rewritten** (`docs/external-folders.md`). A failure before
   reads the file again, whole, and does the work once more (`PipelineUtils.lookedAtTwice`); of the type, the scan does
   (`ExternalRun.readSurely`). So the work of a stage may run twice for one asset, and must bear it.
 - **A failed measurement is no drop.** `AssetService.measureImage` logs it and the asset is imported unmeasured, as every
-  reader handles a NULL there. An unreadable file, an embedder closed by a stop and Scene models that do not open do drop
-  the asset, since nothing measures it again later.
+  reader handles a NULL there. An unreadable file and an embedder closed by a stop do drop the asset, since nothing
+  measures it again later.
 - **What a dropped asset has stored may outlast it for a while.** `discardImport` marks the asset for purging, which
   frees its content for another import at once, and deletes its files and then its row. While a file cannot be deleted
   the asset stays marked, and the purge queue takes it (**The purge queue**, `docs/library-operations.md`). So it does
@@ -188,7 +188,7 @@ for a minute, and then the file fails with "Storage error", which counts no atte
   large as the queue ahead of its stages, or the one stream that all share would stop at the first file for which its
   Library has no room. What can still hold up the others is a request under way: it has its thread until it fails, up to
   a minute for a small file.
-- The scans offer no more files of the Library meanwhile (**Not scanned**,
+- The scans offer no more files of the Library meanwhile (**Not scanned while its files cannot be reached**,
   `docs/watch-folders.md`). An upload is refused as it opens its Import, and a file of one under way before it is staged
   (`FileStores.refuseUnreachable`). The files that were taken by then have their minute.
 
@@ -238,12 +238,12 @@ page:
 | 200 with an outcome | The file is recorded, pending or failed | Never sends it again |
 | 400 | It is refused and not recorded: a bad or ignored path, an empty file | Counts it as failed and goes on |
 | 503 with a reason | The Library is Unreachable. Nothing is staged or recorded, though a browser sends the whole file before it takes the answer | Ends the upload |
-| 401, 403, 404, 409 | No login any more; not the account's own upload, or no Permission for it any more; no such Import; one that takes no more files, or Import turned off | Ends the upload |
+| 401, 403, 404, 409 | No login any more; not the account's own upload, or no Permission for it any more; no such Import; one that takes no more files | Ends the upload |
 | Any other 5xx, or none | The server failed, or the connection did | Tries twice more, then has the file recorded through `…/failures` |
 
 - An account sends files only into an upload it opened itself, so it never fills one whose destination it may not hold
   Organize for (`ImportService.ownUpload`). Organize is asked again for every file, but not by `close`, so the page of
-  an account that lost it can still close its Import. So can one of a Library whose Import was turned off meanwhile.
+  an account that lost it can still close its Import.
 - The path is judged before the body is read. A file that is bound to fail whatever it holds (a NUL in its path, the
   destination in the Trash, an External folder in the way) is recorded as failed by `failOnArrival`, unread and
   unstaged. `upload` asks the same again, for a body of no stated length and for what changed meanwhile: a new reason of

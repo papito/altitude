@@ -13,13 +13,12 @@ unique on the server, whatever its case or spacing.
 _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Feature**:
-One of Import, Triage, Folders, Albums, Locations and People, which a Library
-can be without. The New library dialog asks which ones the Library has; the
-first Library, made in Setup, follows the Defaults. An Admin turns one off or on
-later, for one Library or by the Default. One that is off is nowhere in the app
-and keeps what it holds, but for Triage: turning it off sorts everything in it.
-With Import off nothing new comes into the Library, and all that is in it stays
-as it is.
+One of Triage, Folders, Albums, Locations and People, which a Library can be
+without.
+The New library dialog asks which ones the Library has; the first Library, made
+in Setup, follows the Defaults. An Admin turns one off or on later, for one
+Library or by the Default. One that is off is nowhere in the app and keeps what
+it holds, but for Triage: turning it off sorts everything in it.
 _Avoid_: Module, Option, Capability, Permission (what an account may do).
 
 **Storage**:
@@ -116,8 +115,7 @@ found files, or one scan of an External folder that found new ones. Its files
 land in Triage, or skip it: sorted into one chosen folder, or, when the Import
 keeps their folder structure, into folders that mirror it, as an External
 folder's always are. In a Library with Triage off, those with no folder
-chosen land in the root folder. A Library with the Feature Import off takes no
-Imports: no uploads, and no scans of its Watch folders and External folders.
+chosen land in the root folder.
 _Avoid_: Batch (a Batch op is the Selection's), Job, Run, Upload when referring
 to the record.
 
@@ -142,8 +140,7 @@ deletes them. The folders below it mirror the directory's own, each from the
 first file indexed in or below it. An Admin sets it up, under a name of its
 own, and owns the assets it indexes. Restore, in the External folder history,
 brings a deleted one back as it was, with the assets the deletion took, until
-its Recovery window ends. While the Library has the Feature Import off, nothing
-looks into the directory and it shows as paused.
+its Recovery window ends.
 _Avoid_: Live folder, Linked folder, Referenced folder, Read-only folder; Watch
 folder, which takes its files into the Library and is no folder of it.
 

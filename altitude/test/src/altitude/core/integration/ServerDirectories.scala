@@ -24,7 +24,6 @@ import altitude.core.RequestContext
 import altitude.core.ValidationException
 import altitude.core.models.AccountType
 import altitude.core.models.BackupSpec
-import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.PurgeNowTarget
 import altitude.core.models.Repository
@@ -233,10 +232,6 @@ trait ServerDirectories extends IntegrationTestCore {
       limit = FiniteDuration(THREAD_WAIT_SECONDS, TimeUnit.SECONDS)
     )
   }
-
-  /** Turns the context Library's Import on or off, as an Admin does in its Library overrides */
-  protected def turnImport(isOn: Boolean): Unit =
-    testApp.settings.saveOverrides(Map(Feature.Import.setting -> Some(isOn.toString)))
 
   protected def addLibrary(): Repository =
     testApp.service.repository.addRepository(name = TestContext.nextRepositoryName(), storage = Storage.ThisServer)
