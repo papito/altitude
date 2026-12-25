@@ -718,6 +718,10 @@ object altitude extends ScalaModule with ScalafixModule with PublishModule with 
       mvn"org.scalameta::scalameta:4.17.4"
     )
 
+    // A group for each bundle, as the workers of a group race for its bundles. On Windows two can win the same one, which then
+    // runs twice: Mill claims a bundle by an atomic file move, and there both moves succeed.
+    def testForkGrouping: T[Seq[Seq[String]]] = Task { discoveredTestClasses().map(Seq(_)) }
+
     // Named, though logback would find the file first by itself: a test run never logs by the dev or prod configuration
     def forkArgs: T[Seq[String]] = Task { super.forkArgs() ++ Seq("-Dlogback.configurationFile=logback-test.xml") }
 
