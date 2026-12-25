@@ -2112,7 +2112,8 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - A frame's reasons, the Bundle showing the first, then ", and {n} more":
   - Face quality {v} (personal best {b}).
   - Missing here. Detected in {x} of {n} frames.
-  - Eye openness {v} (personal best {b}).
+  - Eye openness {v} (personal best {b}). · Eye openness {v} (limit {l})., where no other frame of the Sequence read that
+    Person's eyes
   - Face sharpness {v} (personal best {b}).
   - Sharpness {v} (Sequence best {b}).
   - Crushed shadows {v} (limit {l}).

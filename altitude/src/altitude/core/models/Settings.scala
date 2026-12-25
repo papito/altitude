@@ -485,9 +485,9 @@ object Settings:
       Triage,
       "Curation eyes closed limit",
       "A Person's eyes count as closed when their eye openness is below this value. Eye openness is the gap between the " +
-        "eyelids as a fraction of the eye's width. Lowered eyes count as closed too. In a Sequence, a frame has Eyes " +
-        "closed when a Person's eyes are closed in it and open in another frame. If they are closed in every frame of " +
-        "the Sequence, one notice is shown for the whole set instead. 0 turns the check off.",
+        "eyelids as a fraction of the eye's width. Lowered eyes count as closed too. A frame has Eyes closed when a " +
+        "Person's eyes are closed in it. If they are closed in every frame of a Sequence, one notice is shown for the " +
+        "whole set instead. 0 turns the check off.",
       Decimal(0, 1)
     ),
     SettingDef(

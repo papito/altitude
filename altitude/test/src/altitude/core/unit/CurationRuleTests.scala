@@ -510,8 +510,8 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * The second frame is in the Eyes closed Bundle, its reason the Person's eye openness there against their most open eyes in
-     * the other frames. The other two are Contenders.
+     * The second frame is in the Eyes closed Bundle, its reason the Person's eye openness there with the limit and their most
+     * open eyes in the other frames. The other two are Contenders.
      *
      * Edge cases:
      *
@@ -523,7 +523,7 @@ import altitude.core.util.CurationRule
       frame("c", sequence = Burst, faces = List(face("anna", eyes = Some(0.25))))
     )
     bundlesOf(set) shouldBe List(BundleKind.EyesClosed -> List("b"))
-    bundledFrame(set, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.3))
+    bundledFrame(set, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, Some(0.3)))
     idsOf(set.contenders) shouldBe List("a", "c")
     set.notices shouldBe empty
 
@@ -533,7 +533,7 @@ import altitude.core.util.CurationRule
     atLimit.bundles shouldBe empty
   }
 
-  test("Eyes are compared only between frames of one Sequence and only where a Person's eyes were read in two frames or more") {
+  test("Closed eyes with no other reading of the Person in the Sequence are held to the limit alone") {
 
     /**
      * Setup:
@@ -543,14 +543,21 @@ import altitude.core.util.CurationRule
      *
      * Assertions:
      *
-     * Neither set has a Bundle or a notice.
+     * Every frame with closed eyes is in the Eyes closed Bundle, its reason the eye openness against the limit, with no personal
+     * best. Neither set has a notice.
+     *
+     * Edge cases:
+     *
+     * The Person's open eyes in another Sequence are not what the closed ones are compared with.
      */
     val acrossScenes = assess(
       frame("a", sequence = Burst, faces = List(face("anna", eyes = Some(0.3)))),
       frame("b", sequence = OtherBurst, faces = List(face("anna", eyes = Some(0.05)))),
       frame("c", faces = List(face("anna", eyes = Some(0.05))))
     )
-    acrossScenes.bundles shouldBe empty
+    bundlesOf(acrossScenes) shouldBe List(BundleKind.EyesClosed -> List("b", "c"))
+    bundledFrame(acrossScenes, "b").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
+    bundledFrame(acrossScenes, "c").reasons shouldBe List(EyesClosed("anna", 0.05, 0.15, None))
     acrossScenes.notices shouldBe empty
 
     val readOnce = assess(
@@ -558,7 +565,7 @@ import altitude.core.util.CurationRule
       frame("b", sequence = Burst, faces = List(face("anna"))),
       frame("c", sequence = Burst, faces = List(face("anna")))
     )
-    readOnce.bundles shouldBe empty
+    bundlesOf(readOnce) shouldBe List(BundleKind.EyesClosed -> List("a"))
     readOnce.notices shouldBe empty
   }
 
@@ -594,7 +601,7 @@ import altitude.core.util.CurationRule
     )
     blinked.notices shouldBe List(CurationNotice(BundleKind.EyesClosed, Nil, people = 1))
     bundlesOf(blinked) shouldBe List(BundleKind.EyesClosed -> List("b"))
-    bundledFrame(blinked, "b").reasons shouldBe List(EyesClosed("bob", 0.1, 0.3))
+    bundledFrame(blinked, "b").reasons shouldBe List(EyesClosed("bob", 0.1, 0.15, Some(0.3)))
 
     val off = CurationRule.assess(asleep, TestSettings.library(Map(Settings.CURATION_EYES_CLOSED_LIMIT -> "0")))
     off.notices shouldBe empty
@@ -629,7 +636,7 @@ import altitude.core.util.CurationRule
     )
     bundlesOf(ranked) shouldBe List(BundleKind.PoorFaces -> List("b"), BundleKind.EyesClosed -> List("c"))
     bundledFrame(ranked, "b").chips.map(_.kind) shouldBe List(BundleKind.EyesClosed, BundleKind.Blurry)
-    bundledFrame(ranked, "c").reasons shouldBe List(EyesClosed("anna", 0.06, 0.3))
+    bundledFrame(ranked, "c").reasons shouldBe List(EyesClosed("anna", 0.06, 0.15, Some(0.3)))
     bundledFrame(ranked, "c").chips.map(_.kind) shouldBe List(BundleKind.Blurry)
     ranked.closedEyes shouldBe Set("b" -> "anna", "c" -> "anna")
   }

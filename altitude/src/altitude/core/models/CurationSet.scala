@@ -27,8 +27,11 @@ object CurationReason:
   /** A Person with no Face in this frame, found in `foundIn` of the `frames` frames of its Sequence in the set */
   case class PersonMissing(personId: String, foundIn: Int, frames: Int) extends CurationReason
 
-  /** A Person's closed eyes against their most open eyes in the set's other frames of the same Sequence */
-  case class EyesClosed(personId: String, openness: Double, best: Double) extends CurationReason
+  /**
+   * A Person's eyes under the limit its Setting gives. `best` is their most open eyes in the set's other frames of the same
+   * Sequence, where those are open: None where no other frame read that Person's eyes
+   */
+  case class EyesClosed(personId: String, openness: Double, limit: Double, best: Option[Double]) extends CurationReason
 
   /** One of the frame's Faces against the sharpest Face of the same Person at a similar size in the set's other frames */
   case class FaceSharpness(personId: String, sharpness: Double, best: Double) extends CurationReason
@@ -88,8 +91,8 @@ case class CurationFaceRow(personId: String, faces: Map[String, Face])
  * @param contenders
  *   the frames in no Bundle, in capture order
  * @param closedEyes
- *   each frame and Person, by their IDs, where the rule found the Person's eyes closed: in a Bundle's reason, or in every frame,
- *   which is the notice's
+ *   each frame and Person, by their IDs, where the rule found the Person's eyes closed: in a Bundle's reason, or in every frame
+ *   of a Sequence, which is the notice's
  * @param heldBack
  *   how many frames of the Sequence lie past the window the set reads (set by `CurationService`, not the rule); a set with some
  *   holds only part of the Sequence, which stays in the queue

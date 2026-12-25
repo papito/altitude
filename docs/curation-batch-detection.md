@@ -62,8 +62,8 @@ measure and 120 at random. So the figures are rough.
 What the figures say:
 
 - **Lowered eyes are not told from shut ones.** The two score alike, by the lid gap and by MediaPipe's blink and
-  look-down blendshapes too. So the rule flags a frame only where the same Person's eyes are open in another frame of
-  the Sequence.
+  look-down blendshapes too. So a frame of a Person looking down is flagged, and where the Sequence has another reading
+  of that Person the reason names their most open eyes.
 - **Laughing squints are the false alarms.** A third of them are under the default limit.
 - **The lid gap matches the blink blendshape.** Each ranks a face with no visible iris above an open one 98 to 99% of
   the time. The blendshape net does not load in OpenCV 4.9, so the mesh alone is shipped. OpenVINO's

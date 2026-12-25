@@ -68,9 +68,12 @@
       val (value, against) = ReadingFormat.pair(quality, best, minDecimals = 1)
       s"Face quality $value (personal best $against)."
     case CurationReason.PersonMissing(_, foundIn, frames) => s"Missing here. Detected in $foundIn of $frames frames."
-    case CurationReason.EyesClosed(_, openness, best) =>
+    case CurationReason.EyesClosed(_, openness, _, Some(best)) =>
       val (value, against) = ReadingFormat.percentsOf(openness, best)
       s"Eye openness $value (personal best $against)."
+    case CurationReason.EyesClosed(_, openness, limit, None) =>
+      val (value, under) = ReadingFormat.percentPair(openness, limit)
+      s"Eye openness $value (limit $under)."
     case CurationReason.FaceSharpness(_, sharpness, best) =>
       val (value, against) = ReadingFormat.pair(sharpness, best)
       s"Face sharpness $value (personal best $against)."

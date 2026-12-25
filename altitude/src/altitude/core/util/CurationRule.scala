@@ -22,8 +22,8 @@ import altitude.core.models.LibrarySettings
  *
  * Relative tests compare only what is comparable: sharpness and exposure across scenes mostly reflect content, so whole-frame and
  * luminance comparisons stay within one Sequence, while same-Person tests run across the set. Eyes are the exception among those:
- * across scenes, a frame where a Person looks down is no worse, so eyes too stay within one Sequence. Faces are never compared
- * across Persons, and the Image quality's score is never read.
+ * a Person's eyes compare within one Sequence, and with no other reading there they are held to the limit alone. Faces are never
+ * compared across Persons, and the Image quality's score is never read.
  */
 object CurationRule:
 
@@ -126,9 +126,9 @@ object CurationRule:
     frame.asset.sequenceId.exists(other.asset.sequenceId.contains)
 
   /**
-   * Each Person whose eyes are closed here and were read in another frame of the Sequence, with the reason where they are open in
-   * one of those frames, and with None where they are closed in all of them (the set's notice). A Person twice in this frame is
-   * judged by their more open eyes, as in Poor faces.
+   * Each Person whose eyes are closed here, with the reason, or with None where the Sequence's other frames read their eyes and
+   * found them closed in every one (the set's notice, as no Pick can fix it). A Person twice in this frame is judged by their
+   * more open eyes, as in Poor faces.
    */
   private def closedEyes(
       frame: CurationFrame,
@@ -139,8 +139,8 @@ object CurationRule:
     for
       (person, openness) <- eyesByPerson(frame)
       if openness < limit
-      best <- matesEyes.flatMap(_.get(person)).maxOption
-    yield person -> Option.when(best >= limit)(EyesClosed(person, openness, best))
+      best = matesEyes.flatMap(_.get(person)).maxOption
+    yield person -> Option.when(best.forall(_ >= limit))(EyesClosed(person, openness, limit, best))
 
   /** The most open eyes of each Person whose eyes were read in the frame, the Persons in the order of their first Face */
   private def eyesByPerson(frame: CurationFrame): List[(String, Double)] =
