@@ -32,7 +32,11 @@ JavaScript paths are relative to `altitude/static/`, and templates to `altitude/
 - **Restate no server constant in the client.** The opening frames, the frames' order, the Sequence's live count and the
   measurement's levels and box come on the fragment.
 - **Keep the panes' height still while frames are compared.** What comes and goes with a Pick or with focus holds its
-  room while empty, as the footer's album note and the focused pane's edge do.
+  room while empty, as the footer's album note, the focused pane's edge and Undo do (`.vacant`). A label that changes with
+  a Pick must not change how the footer wraps, so the footer holds the room of Resolve's longest one.
+- **Name a frame on a button by its side, Left or Right, never by its file.** `curation-stage.js` words these labels. A
+  Pick off the stage has no side, so it is counted.
+- **Cut a file name short with an ellipsis, and give it whole in a `title`.**
 - **Keep the tested modules free of the DOM**: `curation-input.js`, `curation-read-ahead.js`, `curation-stage.js`,
   `curation-writes.js` and `common/histogram.js`, with the exported arithmetic of `common/loupe.js`. They run under Node
   (`make test-js`). The modal has no automated test, so a rule that needs no DOM goes into such a module, and the rest
@@ -154,17 +158,34 @@ detail closed if another modal has taken over or no candidate remains.
 The grid searches again where its cells cannot tell the counts (`cellsCannotTell`): on the map, for a recycled frame
 with no cell, and under Curate own alone. A new count that does not follow from the cells joins that test.
 
+## Layout
+
+`#curation` is the size container, and `#curationCompare` a second one for the width of the stage.
+
+- **The face strip gives way before the photos.** The stage's row has a minimum height, a share of the shell's,
+  while the strip's row scrolls and can shrink to nothing. The footer sets its grid row explicitly, since a set with no
+  Person has no strip.
+- **The two figures share their rows** (`subgrid`), so a caption that wraps under one photo does not make it lower than the
+  other.
+- **The account's keys can be any width**, so the header measures whether the key hints fit beside its buttons
+  (`fitKeyHints`), and the captions and the footer wrap by what they hold. A breakpoint only forces a wrap earlier.
+- **`fitKeyHints` runs on a resize of what it does not resize itself**: the shell, and what is beside the hints. Observing
+  the header or the hints would make the observer loop.
+- **A shortcut of more than two keys is not written on its button** (`ShortcutHints.onButton`): the key hints list it. A new
+  button with a shortcut joins `offButtons` in the shell's template.
+
 ## Keys and focus
 
 - `handleKey` listens on `document` while Curation is the active host, so the keys work on when the focused control
   leaves with its fragment. A new key is a shortcut of the registry (`SHORTCUTS.md`), in `CURATION_SHORTCUTS` and its
   `once` map, which ignores repeats: only the arrows and the Loupe's steps repeat, or a held key would resolve set
-  after set. The hints write the account's keys (`ShortcutHints`, `shortcutText`).
+  after set. The hints write the account's keys (`ShortcutHints`).
 - Tell a press by `pressedShortcut`, never by `event.key` or `event.code` alone. It handles the other scripts, AZERTY's
   shifted digits and the symbols that Shift types.
 - Enter and Space belong to a focused button or link. So a pointer click hands focus back to `#curation`
   (`refocusAfterPointer`), or the next Enter would press the clicked button again rather than resolve.
-- Every change of the set calls `keepFocusInside`, since the focused control may have left with the old fragment.
+- Every change of the set calls `keepFocusInside`, since the focused control may have left with the old fragment or been
+  disabled.
 - The Sequence rail is one Tab stop with a roving `tabindex` (`paintRailTabStop`). ↑, ↓, Home and End move focus among
   its rows, and the walk moves only when a row is pressed. A done row is `aria-disabled`, not `disabled`, so it stays
   focusable.

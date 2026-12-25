@@ -12,6 +12,7 @@ import altitude.core.models.Asset
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
 import altitude.core.models.Person
+import altitude.core.models.Shortcuts
 import altitude.core.service.FaceDetectionService
 
 /** The partials of Curation: the modal's shell, the queue's rows, and a Curation set's fragment from a Sequence or a selection */
@@ -108,6 +109,47 @@ import altitude.core.service.FaceDetectionService
             state should include("undo()")
             state should include("exit()")
         }
+    }
+  }
+
+  test("A shortcut of more than two keys moves from its button to the key hints") {
+
+    /**
+     * Setup:
+     *
+     * A logged-in user with two triaged frames, whose shortcuts for Resolve and for keeping the left frame have three keys, and
+     * whose shortcut for Keep all has two.
+     *
+     * Assertions:
+     *
+     * The shell, which has the key hints, shows both long shortcuts. The Curation set's fragment, which has their buttons, shows
+     * neither.
+     *
+     * Edge cases:
+     *
+     * The shortcut of two keys stays on its button and out of the shell.
+     */
+    testContext.persistRepository()
+    val repoId = testContext.repository.persistedId
+    login()
+    val (resolve, keepLeft, keepAll) = ("mod alt k", "mod alt l", "mod j")
+    List(Shortcuts.Id.RESOLVE -> resolve, Shortcuts.Id.KEEP_LEFT -> keepLeft, Shortcuts.Id.KEEP_ALL -> keepAll).foreach {
+      (id, keys) => testApp.service.shortcuts.change(testContext.user.persistedId, id, keys)
+    }
+    val frames = List.fill(2)(frame())
+
+    withServer(App) {
+      host =>
+        val shell = requests.get(s"$host/htmx/curation/r/$repoId", cookies = testContext.cookies, check = false).text()
+        val set = postSelection(host, repoId, frames.map(_.persistedId)).text()
+
+        List(resolve, keepLeft).foreach {
+          long =>
+            shell should include(Shortcuts.html(long))
+            (set should not).include(Shortcuts.html(long))
+        }
+        set should include(Shortcuts.html(keepAll))
+        (shell should not).include(Shortcuts.html(keepAll))
     }
   }
 

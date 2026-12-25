@@ -2,7 +2,7 @@
     "curate-sequence": {
         "description": "Curation shows two photos of one moment side by side, one of them marked as blurry. The pointer marks the sharp one with its Keep button. A shortcut then keeps it, moves the other photo to the Trash and brings up the next Sequence.",
         "width": 744,
-        "height": 794,
+        "height": 739,
         "hint": "{keep-left} or {keep-right} to keep a frame, {resolve} to move the rest to Trash"
     },
     "drag-to-folder": {

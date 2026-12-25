@@ -12,7 +12,7 @@
 @import altitude.core.util.ReadingFormat
 @import altitude.core.util.Util
 @import altitude.core.ShortcutHints
-@import altitude.core.models.Shortcuts
+@import altitude.core.models.Shortcuts.Id
 
 @* A Curation set, as CurationRule sorted it; with none, too few frames were left to compare. Frames are named in
    `data-frame-id` and face strip columns in `data-column-frame-id`, since `data-asset-id` finds the grid's cells beneath. The
@@ -111,7 +111,7 @@
       <i class="fas fa-check-circle" role="img" aria-label="Keep" x-show="isPick('@{frameId}')"></i>
     </button>
     <div class="about">
-      <span class="file-name">@{frame.asset.fileName}</span>
+      <span class="file-name" title="@{frame.asset.fileName}">@{frame.asset.fileName}</span>
       @if(!frame.isMeasured) {<small class="unmeasured">Not measured</small>}
       @if(isSole) {<strong class="curation-chip sole">Only frame with no detected issues.</strong>}
       @if(reasons.nonEmpty) {
@@ -129,6 +129,11 @@
   }
 }
 
+@* The keys of the side the frame is on; one alone on the stage takes the left's *@
+@sideKeys(frame: String, left: String, right: String) = {
+  <span x-show="@frame !== rightFrameId">@ShortcutHints.onButton(left)</span><span x-show="@frame === rightFrameId">@ShortcutHints.onButton(right)</span>
+}
+
 @* One of the stage's two panes. The tag is the pane's, not the image's, so a zoom leaves it in place. The clipping canvas gets
    the image's transform (`applyZoom`), so its mask lies over the picture pixel for pixel. The Loupe comes last so it paints
    above the rest. The Histogram strip is the Clipping blink's switch for the whole stage; its shapes and labels are the
@@ -141,7 +146,7 @@
       <canvas id="@clippingId" class="clipping" :hidden="!showsClippingBlink('@imageId', @frame)" aria-hidden="true"></canvas>
       <div class="media-spinner"><i class="fas fa-spinner fa-spin"></i></div>
       <div class="pane-tag">
-        <span class="curation-chip keep" x-show="isPick(@frame)">Keep</span>
+        <span class="curation-chip keep" x-show="isPick(@frame)" x-text="keepMark"></span>
         <template x-for="problem in problemsOf(@frame)" :key="problem">
           <span class="curation-chip" x-text="problem"></span>
         </template>
@@ -156,14 +161,14 @@
       id = histogramId,
       disabled = s"isImageUnreadable('$imageId', $frame)")
     <figcaption>
-      <span class="file-name" x-text="fileNameOf(@frame)"></span>
+      <span class="file-name" x-text="fileNameOf(@frame)" :title="fileNameOf(@frame)"></span>
       <span class="pinned-label" x-show="@frame === pinnedId"><i class="fas fa-thumbtack" aria-hidden="true"></i> Pinned</span>
       <div class="caption-actions">
-        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.html(Shortcuts.Id.PIN)</button>
+        <button type="button" class="action-button small" x-show="@frame !== pinnedId" x-on:click="pinFocused()">Pin @ShortcutHints.onButton(Id.PIN)</button>
         <button type="button" class="action-button small" :aria-pressed="isPick(@frame)" x-on:click="togglePick(@frame)">
-          <span x-text="keepLabel(@frame)"></span> <span class="account-keys"><kbd x-text="keepKey(@frame)"></kbd></span>
+          <span x-text="keepLabel(@frame)"></span> @sideKeys(frame, Id.KEEP_LEFT, Id.KEEP_RIGHT)
         </button>
-        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash <span class="account-keys"><kbd x-text="recycleKey(@frame)"></kbd></span></button>
+        <button type="button" class="action-button small warning" data-app-click-once x-on:click="recycleFrame(@frame)">Trash @sideKeys(frame, Id.RECYCLE_LEFT, Id.RECYCLE_RIGHT)</button>
       </div>
     </figcaption>
   </figure>
@@ -295,19 +300,22 @@
           @* Shown from the set's opening when any frame is in an album or a Location, and holding its line while empty, so a Pick
              does not shrink the panes mid-comparison *@
           <p class="note" x-show="hasFrameInAlbumOrLocation" x-text="recycledInAlbumOrLocationNote"></p>
-          <small class="keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> move, @ShortcutHints.html(Shortcuts.Id.RECYCLE_BUNDLE) Recycle Bundle, @ShortcutHints.html(Shortcuts.Id.HISTOGRAM) Histogram, @ShortcutHints.html(Shortcuts.Id.LOUPE) Loupe</small>
-          @* Resolve's label is two spans so only the kept frame's name truncates; its title gives the label whole *@
           <div class="resolve">
-            <span class="keep-hint" x-show="keepIds.length === 0">Press @ShortcutHints.text(Shortcuts.Id.KEEP_LEFT) or @ShortcutHints.text(Shortcuts.Id.KEEP_RIGHT) to keep a frame</span>
-            <button type="button" class="action-button primary" x-show="keepIds.length > 0" :title="keptLabel + recycleLabel" data-app-click-once x-on:click="resolve()"><span class="kept" x-text="keptLabel"></span><span x-text="recycleLabel"></span> @ShortcutHints.html(Shortcuts.Id.RESOLVE)</button>
+            <span class="keep-hint" :class="{ vacant: keepIds.length > 0 }">
+              @if(ShortcutHints.isLong(Id.KEEP_LEFT) || ShortcutHints.isLong(Id.KEEP_RIGHT)) {
+                No frame kept yet
+              } else {
+                Press @ShortcutHints.html(Id.KEEP_LEFT) or @ShortcutHints.html(Id.KEEP_RIGHT) to keep a frame
+              }
+            </span>
+            <button type="button" class="action-button" x-show="keepIds.length > 0" data-app-click-once x-on:click="resolve()"><span x-text="resolveLabel"></span> @ShortcutHints.onButton(Id.RESOLVE)</button>
+            @* Never shown: holds the room of the longest label, so that no Pick moves the footer *@
+            <button type="button" class="action-button vacant" disabled>Only keep Right and trash others @ShortcutHints.onButton(Id.RESOLVE)</button>
           </div>
           <div class="actions">
-            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.html(Shortcuts.Id.KEEP_ALL)</button>
-            @* Its label names the focused frame, which becomes the primary, and is cut short as Resolve's is *@
-            <button type="button" class="action-button" :title="stackLabel" data-app-click-once x-on:click="stackSet()"><span class="kept" x-text="stackLabel"></span> @ShortcutHints.html(Shortcuts.Id.STACK_SET)</button>
-            @* Each moves to the nearest open row of the Sequence rail on its side *@
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasPreviousSequence" x-on:click="movePrevious()">Previous @ShortcutHints.html(Shortcuts.Id.PREVIOUS_SEQUENCE)</button>
-            <button type="button" class="action-button" x-show="isQueue" :disabled="!hasNextSequence" x-on:click="moveNext()">Next @ShortcutHints.html(Shortcuts.Id.NEXT_SEQUENCE)</button>
+            <button type="button" class="action-button" data-app-click-once x-on:click="keepAll()">Keep all @ShortcutHints.onButton(Id.KEEP_ALL)</button>
+            @* The focused frame becomes the primary *@
+            <button type="button" class="action-button" data-app-click-once x-on:click="stackSet()"><span x-text="stackLabel"></span> @ShortcutHints.onButton(Id.STACK_SET)</button>
           </div>
         </footer>
       </section>

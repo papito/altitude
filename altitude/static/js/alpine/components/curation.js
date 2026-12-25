@@ -1,15 +1,17 @@
 import { Alpine } from "../../lib/alpine.esm.min.js"
 import { reportRestore } from "../../assets/asset-actions.js"
 import { keysOf } from "../../common/shortcut-keys.js"
-import {
-    pressedShortcut,
-    Shortcut,
-    shortcutText,
-} from "../../common/shortcuts.js"
+import { pressedShortcut, Shortcut } from "../../common/shortcuts.js"
 import { attachLoupe } from "../../common/loupe.js"
 import { createRepeatedClickGuard } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
-import { stageOf, viewAfterUndo } from "./curation-stage.js"
+import {
+    keepMarkOf,
+    resolveLabelOf,
+    stackLabelOf,
+    stageOf,
+    viewAfterUndo,
+} from "./curation-stage.js"
 import { hasChanged, isOutcomeUnknown } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
@@ -79,6 +81,9 @@ const CLIPPING_ID_OF = {
 
 // A write running this long shows the header's spinner; a quicker one shows nothing
 const BUSY_SPINNER_DELAY_MS = 1000
+
+// A header narrower than this gives the key hints a row of their own, whatever room they need
+const KEY_HINTS_BESIDE_MIN_REM = 76
 
 // The account's shortcuts that Curation's keys act on (`handleKey`)
 const CURATION_SHORTCUTS = [
@@ -335,6 +340,21 @@ function replaceSetHost(hostEl, html = "") {
     hostEl.innerHTML = html
 }
 
+/**
+ * Gives the header's key hints a row of their own where they do not fit between the count and the buttons.
+ * Measured, since the account's keys can make them any width.
+ */
+function fitKeyHints(headerEl, hintsEl) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+
+    hintsEl.classList.remove("own-row")
+    hintsEl.classList.toggle(
+        "own-row",
+        headerEl.clientWidth < KEY_HINTS_BESIDE_MIN_REM * rem ||
+            hintsEl.scrollWidth > hintsEl.clientWidth,
+    )
+}
+
 function faceBoxOf(personId, frameId) {
     const cropEl = document.querySelector(
         `#curationFaces [${Const.attributes.personId}="${CSS.escape(personId)}"][${Const.attributes.columnFrameId}="${CSS.escape(frameId)}"]`,
@@ -351,6 +371,7 @@ export function curation() {
     // Closure state rather than component data: nothing reactive reads any of it
     let onKeydown = null
     let stageObserver = null
+    let headerObserver = null
     // Which clicks a double click on a write leaves to drop (`dropRepeatedClick`)
     const dropsRepeatedClick = createRepeatedClickGuard()
     // The Loupe over the set on show
@@ -512,6 +533,19 @@ export function curation() {
             document.addEventListener("keydown", onKeydown)
             stageObserver = new ResizeObserver(() => this.applyZoom())
 
+            const hintsEl = document.getElementById("curationKeyHints")
+            const headerEl = hintsEl.parentElement
+            headerObserver = new ResizeObserver(() =>
+                fitKeyHints(headerEl, hintsEl),
+            )
+            // The shell shows a change of width, and the hints' siblings a change of text size. The hints and the
+            // header are left out, since `fitKeyHints` resizes them
+            for (const el of [this.$root, ...headerEl.children]) {
+                if (el !== hintsEl) {
+                    headerObserver.observe(el)
+                }
+            }
+
             this.$watch("$store.modal.activeHost", (host) => {
                 if (host !== ModalHost.curation) {
                     this.onClosed()
@@ -560,6 +594,7 @@ export function curation() {
                 .getElementById("curationQueueHost")
                 ?.removeEventListener("focusin", onQueueFocus)
             stageObserver.disconnect()
+            headerObserver.disconnect()
             detachLoupe()
         },
 
@@ -643,18 +678,24 @@ export function curation() {
             return this.showsPinnedPane ? [] : [this.focusedId].filter(Boolean)
         },
 
-        // Resolve's label is in two parts, since only the part naming a frame truncates
-        get keptLabel() {
-            const kept = this.keepIds
-            return `Keep ${kept.length === 1 ? this.fileNameOf(kept[0]) : kept.length}`
+        get stageFrames() {
+            return { leftId: this.leftFrameId, rightId: this.rightFrameId }
         },
 
-        get recycleLabel() {
-            return `, trash ${this.frames.length - this.keepIds.length}`
+        get resolveLabel() {
+            return resolveLabelOf(
+                this.keepIds,
+                this.frames.length,
+                this.stageFrames,
+            )
         },
 
         get stackLabel() {
-            return `Stack under ${this.fileNameOf(this.focusedId)}`
+            return stackLabelOf(this.focusedId, this.stageFrames)
+        },
+
+        get keepMark() {
+            return keepMarkOf(this.pickIds.length)
         },
 
         // The footer reserves the note's row whenever this holds, so a Pick does not shrink the panes
@@ -932,23 +973,7 @@ export function curation() {
             if (!this.showsPinnedPane) {
                 return "Keep"
             }
-            return frameId === this.leftFrameId ? "Keep left" : "Keep right"
-        },
-
-        keepKey(frameId) {
-            return shortcutText(
-                frameId === this.rightFrameId
-                    ? Shortcut.keepRight
-                    : Shortcut.keepLeft,
-            )
-        },
-
-        recycleKey(frameId) {
-            return shortcutText(
-                frameId === this.rightFrameId
-                    ? Shortcut.recycleRight
-                    : Shortcut.recycleLeft,
-            )
+            return frameId === this.leftFrameId ? "Keep Left" : "Keep Right"
         },
 
         focusFrame(frameId) {
@@ -1246,10 +1271,12 @@ export function curation() {
             })
         },
 
-        // The control that had focus may have left with the previous set's fragment
+        // The control that had focus may have left with the previous set's fragment, or be a
+        // rail arrow that was disabled when the walk reached the last open row
         keepFocusInside() {
             const shellEl = document.getElementById("curation")
-            if (!shellEl.contains(document.activeElement)) {
+            const focusedEl = document.activeElement
+            if (!shellEl.contains(focusedEl) || focusedEl.disabled) {
                 shellEl.focus()
             }
         },
@@ -1471,6 +1498,7 @@ export function curation() {
             const shownIndex = this.queueIds.indexOf(this.shownSequenceId)
             if (shownIndex >= 0) {
                 this.position = shownIndex
+                this.keepFocusInside()
                 return
             }
             await this.readQueueFrom(this.openRowFrom(fromIndex, 1), 1, {

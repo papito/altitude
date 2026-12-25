@@ -2091,8 +2091,12 @@ Where the face was its person's last, "{name} had no other faces and was removed
 - "Fewer than two images are left to compare"
 - "Comparing the first {n} of {total} frames. This Sequence stays queued."
 - "Too close to call"
-- "Press {keep left} or {keep right} to keep a frame", while no frame is kept: the account's keys, 1 and 2 by default
-- The Bundle shortcut hint: "{keys} Recycle Bundle"
+- "Press {keep left} or {keep right} to keep a frame", while no frame is kept: the account's keys, 1 and 2 by default. "No
+  frame kept yet" where either has more than two keys
+- The button that ends the set: "Only keep {Left / Right} and trash others" · "Only keep this and trash others", with one
+  frame on the stage · "Keep {n}, trash {m}", for several frames or one that is not on the stage
+- "Stack under {Right / this}"
+- The mark on a Pick: "Keep" · "Keep and {n} more"
 - On a frame: "Not measured" · "Only frame with no detected issues."
 - A warning where every frame is in one Bundle: "All frames flagged as “{Bundle}” ({readings}).", or "All frames flagged
   as “{Bundle}.” At least one limit per frame ({readings})." where no one reading holds for all. `{Bundle}` is Poor faces · Blurry · Too dark · Too bright.

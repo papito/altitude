@@ -1,7 +1,35 @@
 /**
- * The frames Curation's stage shows when a set's fragment is read, apart from the component so it is
- * tested under Node (`scripts/test-js/curation-stage.test.mjs`): it reads no DOM.
+ * The frames Curation's stage shows when a set's fragment is read, and how its buttons name them, apart from
+ * the component so it is tested under Node (`scripts/test-js/curation-stage.test.mjs`): it reads no DOM.
  */
+
+/** The frame's place on the stage, as a button names it, or null for a frame not on it */
+function placeOf(frameId, { leftId, rightId }) {
+    if (frameId === rightId) {
+        return "Right"
+    }
+    if (frameId !== leftId) {
+        return null
+    }
+    return rightId === null ? "this" : "Left"
+}
+
+/** What Resolve does. A Pick that is not on the stage has no side to name, so it is counted, as several are */
+export function resolveLabelOf(keepIds, frameCount, stage) {
+    const place = keepIds.length === 1 ? placeOf(keepIds[0], stage) : null
+    return place
+        ? `Only keep ${place} and trash others`
+        : `Keep ${keepIds.length}, trash ${frameCount - keepIds.length}`
+}
+
+export function stackLabelOf(primaryId, stage) {
+    return `Stack under ${placeOf(primaryId, stage)}`
+}
+
+/** The mark over a Pick, counting the set's other Picks */
+export function keepMarkOf(pickCount) {
+    return pickCount > 1 ? `Keep and ${pickCount - 1} more` : "Keep"
+}
 
 /**
  * The pinned and focused frames of a set read again: `view`'s, where they remain in the set (`isInSet`),

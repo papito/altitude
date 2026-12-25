@@ -150,7 +150,8 @@ their rule.
 **The only literals** in a padding, margin, gap or inset:
 
 - 0, auto, and the percentages that center or place an element.
-- Beyond the scale, the 100 px above the popover dialog with no trigger.
+- Beyond the scale, the 100 px above the popover dialog with no trigger, and the 3 rem between the groups of Curation's key
+  hints.
 - The em offsets and padding of a glyph laid over an icon: a Category's +/− badge and the eye of an External folder
   (`.external-icon`).
 

@@ -21,21 +21,50 @@
 }
 
 /* The header over both columns; below it the main column and the Sequence rail, which takes its own width and no column
-   when hidden */
+   when hidden. The stage's minimum height is a share of the shell's (`cqh`) */
 #curation {
+  container-type: size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) auto;
   height: 100%;
 }
 
+/* Out of sight with its room held, so that nothing around it moves as it comes and goes */
+#curation .vacant {
+  visibility: hidden;
+}
+
+/* A key, on a button or in a hint: filled, with no border, which would make its button taller */
+#curation kbd {
+  font-family: var(--font);
+  background-color: hsl(from currentColor h s l / 0.16);
+  border: none;
+}
+
+/* A line can break on either side of an inline block, so long shortcuts wrap inside a narrow button */
+#curation .key-plus {
+  display: inline-block;
+}
+
 #curation > header {
   grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+
+#curation > header :is(.status, .actions) {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-4) var(--space-6);
-  border-bottom: var(--border-hairline) var(--panel-border-color);
+}
+
+#curation > header .actions {
+  grid-column: 3;
 }
 
 #curation > header h2 {
@@ -44,15 +73,86 @@
   font-weight: var(--font-weight-bold);
 }
 
-/* The spinner of a write that has been out a second, beside the title */
+/* The spinner of a write that has been out a second */
 #curation > header .busy {
   color: var(--theme-neutral-3);
 }
 
-/* The count holds the header's middle, pushing Undo and Exit to its right edge */
 #curation > header .count {
-  flex: 1;
   color: var(--theme-neutral-3);
+}
+
+/* With `safe`, hints that do not fit overflow only at the end, where `fitKeyHints` can measure them */
+#curationKeyHints {
+  display: flex;
+  justify-content: safe center;
+  gap: var(--space-4) 3rem;
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-medium);
+  white-space: nowrap;
+}
+
+#curationKeyHints:is(.own-row, .list) {
+  grid-area: 2 / 1 / auto / -1;
+  flex-wrap: wrap;
+  justify-content: start;
+}
+
+#curationKeyHints .group {
+  display: flex;
+  gap: var(--space-4) var(--space-6);
+}
+
+#curationKeyHints:is(.own-row, .list) .group {
+  flex-wrap: wrap;
+}
+
+#curationKeyHints .hint {
+  display: grid;
+  justify-items: center;
+  row-gap: var(--space-3);
+}
+
+#curationKeyHints :is(.keys, .account-keys) {
+  display: flex;
+  align-items: center;
+}
+
+#curationKeyHints .keys {
+  gap: var(--space-3);
+}
+
+#curationKeyHints kbd {
+  min-width: var(--curation-key-min-width);
+  padding: var(--space-1) var(--space-3);
+  color: var(--theme-neutral-4);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+/* With keys too long for their buttons among them: small, each label after its keys */
+#curationKeyHints.list {
+  font-size: var(--font-size-small);
+}
+
+#curationKeyHints.list .hint {
+  grid-auto-flow: column;
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+#curationKeyHints.list .keys {
+  gap: var(--space-4);
+}
+
+#curationKeyHints.list kbd {
+  min-width: 0;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+#curationKeyHints.list .key-plus {
+  margin-inline: var(--space-1);
 }
 
 /* The Sequence rail's switch while the rail shows, pressed like the stage's buttons */
@@ -81,6 +181,7 @@
 
 #curationSequenceRail > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-4);
   padding: var(--panel-padding);
@@ -99,6 +200,18 @@
   font-size: var(--font-size-small);
 }
 
+/* The two arrows share the rail's width, or take a row each where their keys need it */
+#curationSequenceRail .walk {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+#curationSequenceRail .walk button {
+  flex: auto;
+}
+
 #curationQueueHost {
   min-height: 0;
   overflow: auto;
@@ -115,6 +228,14 @@
 
 .curation-no-set p {
   margin: 0;
+}
+
+/* After a Stack, the report ends with a file name, which can be long */
+.curation-no-set .report {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .curation-no-set .actions {

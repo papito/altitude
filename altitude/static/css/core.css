@@ -155,7 +155,9 @@
     --curation-preview-size: 5rem;
     --curation-crop-size: 4rem;
     --curation-strip-max-height: 16rem;
-    --curation-kept-name-max-width: 20rem;
+    --curation-key-min-width: 1.25rem;
+    /* What a caption's file name keeps before the buttons beside it wrap under it */
+    --curation-file-name-width: 10rem;
     --curation-loupe-max-size: 20rem;
     --users-page-max-width: 75rem;
     /* The Settings page: its width, the labels' column, a number's field, a text or URL's, the lines under a field, the
