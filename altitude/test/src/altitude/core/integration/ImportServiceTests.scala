@@ -32,6 +32,8 @@ import altitude.core.IllegalOperationException
 import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.UnsupportedMediaTypeException
 import altitude.core.ValidationException
 import altitude.core.dao.sqlite.SqliteOverrides
@@ -1828,19 +1830,20 @@ import altitude.core.util.Util
     testApp.service.asset.getById(stored(topFile).assetId.get).folderId shouldBe clients.persistedId
   }
 
-  test("Measuring an upload after the Scene embedder closes records an interruption and leaves no imported image") {
+  test("An image whose Scene models are closed or do not open fails, and is never imported without its embeddings") {
 
     /**
      * Setup:
      *
-     * An upload of one staged image, imported by the queue while the Scene embedder refuses every image as a closed one does: a
-     * stop whose import drain timed out closes the embedder while files are still in the pipeline.
+     * An upload of one staged image, imported by the queue while the Scene embedder refuses every image: as a closed one does,
+     * since a stop whose import drain timed out closes it while files are still in the pipeline, and as one whose models do not
+     * open, such as with a broken model file.
      *
      * Assertions:
      *
-     * The file is failed, "Interrupted by a restart", and points at no asset: the import did not go on to store the image as one
-     * the models could not embed, which no later import would put right. The Library holds no asset of it, so the same image
-     * uploads again and is imported.
+     * The file is failed, with a reason that tells the two apart, and points at no asset: the import did not go on to store the
+     * image as one the models could not embed, which no later import would put right. The Library holds no asset of it, so the
+     * same image uploads again and is imported.
      */
     val image = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
     def uploaded(): (Import, ImportFile) = {
@@ -1851,9 +1854,15 @@ import altitude.core.util.Util
       (opened, stored(file))
     }
 
-    val (cutOff, failed) = withSceneEmbedderClosed(uploaded())
-    (failed.outcome, failed.reason, failed.assetId) shouldBe (ImportOutcome.Failed, Some("Interrupted by a restart"), None)
-    counters(cutOff) shouldBe (0, 0, 0, 0, 1)
+    List(
+      SceneEmbedderClosedException() -> "Interrupted by a restart",
+      SceneModelsException(java.io.IOException("/models/v1/a.onnx is broken")) -> "Cannot load the image models"
+    ).foreach {
+      (failure, reason) =>
+        val (cutOff, failed) = withSceneEmbedderFailing(failure)(uploaded())
+        (failed.outcome, failed.reason, failed.assetId) shouldBe (ImportOutcome.Failed, Some(reason), None)
+        counters(cutOff) shouldBe (0, 0, 0, 0, 1)
+    }
 
     val (again, imported) = uploaded()
     imported.outcome shouldBe ImportOutcome.Imported

@@ -11,6 +11,7 @@ import org.scalatest.OptionValues.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
+import scala.concurrent.duration.Duration
 import scala.util.Try
 
 import altitude.core.models.SceneEmbedding
@@ -308,6 +309,44 @@ import altitude.core.util.OnnxDescribeEmbedder
           }
       }
     finally pool.shutdownNow()
+  }
+
+  test("A text tower released as idle opens again for the next new description, which embeds as before") {
+
+    /**
+     * Setup:
+     *
+     * An embedder with a one-description cache that counts how often it opens its text tower. It has embedded two descriptions,
+     * and is then released.
+     *
+     * Assertions:
+     *
+     * The description in the cache is answered with the tower closed. The other one opens it again and gets an equal embedding.
+     *
+     * Edge cases:
+     *
+     * An embedder that never embedded anything has nothing to release.
+     */
+    val opens = AtomicInteger()
+    val embedder = new OnnxDescribeEmbedder(TestModelFiles.models, cacheSize = 1) {
+      override protected def openTower(): OnnxDescribeEmbedder.TextTower = {
+        opens.incrementAndGet()
+        super.openTower()
+      }
+    }
+
+    withEmbedder(embedder) {
+      embedder =>
+        embedder.closeIfIdle(Duration.Zero) shouldBe false
+        val cactus = embedder.embed("a cactus").value
+        val dog = embedder.embed("a dog").value
+
+        embedder.closeIfIdle(Duration.Zero) shouldBe true
+        (embedder.embed("a dog").value should be).theSameInstanceAs(dog)
+        opens.get shouldBe 1
+        embedder.embed("a cactus").value shouldBe cactus
+        opens.get shouldBe 2
+    }
   }
 
   test("Closing the embedder waits for active passes and rejects later requests") {

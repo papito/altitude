@@ -7,7 +7,6 @@ import ai.onnxruntime.OrtSession
 import java.nio.FloatBuffer
 import java.nio.file.Path
 import java.util.Collections
-import java.util.concurrent.locks.ReentrantReadWriteLock
 import org.opencv.core.Mat
 import org.opencv.core.Rect
 import org.opencv.core.Size
@@ -16,26 +15,35 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 import scala.collection.mutable
+import scala.concurrent.duration.FiniteDuration
 import scala.util.control.NonFatal
 
 import altitude.core.ImageException
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneFit
 import altitude.core.models.SceneModel
 
 /**
- * Embeds a still image with every [[altitude.core.models.SceneModel]]; a model that cannot embed it gives none. Closing it
- * releases the models.
+ * Embeds a still image with every [[altitude.core.models.SceneModel]]; a model that cannot embed it gives none. The first image
+ * opens the models, unless [[open]] has. Closing it releases them for good.
  */
 trait SceneEmbedder extends AutoCloseable:
 
+  /** Opens the models ahead of the first image, for a start to fail where they do not open */
+  def open(): Unit
+
   /**
    * `image` as `ImageUtil.matFromBytes` decodes it, upright; `name` is for the log. A closed embedder throws
-   * `SceneEmbedderClosedException`, which is no failed pass: the image is not one the models could not embed.
+   * `SceneEmbedderClosedException`, and one whose models do not open a `SceneModelsException`. Neither is a failed pass: the
+   * image is not one the models could not embed.
    */
   def embed(image: Mat, name: String): SceneEmbeddings
+
+  /** Releases the models if no image was embedded for this long, for the next image to open again; whether it did */
+  def closeIfIdle(idle: FiniteDuration): Boolean
 
 /**
  * The process's one ONNX Runtime environment, which every session and tensor of the embedders is made in.
@@ -77,9 +85,10 @@ private[core] object OnnxEnvironment:
    * The API offers no way to take a reference, nor to drop its hook. So this calls `OrtEnvironment`'s private native
    * `createHandle`, its `CreateEnv`, by reflection, with the API handle in the package-private `OnnxRuntime.ortApiHandle`, and
    * checks that the handle it is answered is the environment's own. An ONNX Runtime upgrade that renames one of those members, or
-   * answers another environment, fails the start here, naming the version (the actor system exists by then, and `App.main` ends
-   * the process): the other choice is a server that crashes at its next stop under load. One that stops counting references is
-   * caught by no test: the one check left is `make smoke-docker`, whose stop lands mid-import right after a start.
+   * answers another environment, fails here, naming the version, and so whatever opens the first model: the start (the actor
+   * system exists by then, and `App.main` ends the process), or an import or a description. The other choice is a server that
+   * crashes at its next stop under load. One that stops counting references is caught by no test: the one check left is
+   * `make smoke-docker`, whose stop lands mid-import right after a start.
    */
   private def retain(environment: OrtEnvironment): Unit =
     def broken(why: String, cause: Throwable | Null): IllegalStateException =
@@ -247,8 +256,9 @@ object OnnxSceneEmbedder:
     finally rgb.release()
 
 /**
- * One `OrtSession` per Scene model, shared by every thread. The sessions open when the class is built, so a model that fails to
- * open fails the start, never an import: a library imported without embeddings would fall back to the hash silently.
+ * One `OrtSession` per Scene model, shared by every thread and opened together. Where one does not open, no image is embedded: a
+ * library imported without embeddings would fall back to the hash silently. Building the class loads nothing, ONNX Runtime's
+ * library included.
  *
  * Each model fits the image its own way (`SceneModel.fit`). DINOv2's center square (the short side to 224, then a center crop) is
  * this project's transform, not the checkpoint's (short side to 256 bicubic, crop 224). SigLIP 2 squashes the whole image to 256
@@ -262,22 +272,15 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private val environment: OrtEnvironment = OnnxEnvironment.get
-
-  private val sessions: Map[SceneModel, OrtSession] = openSessions()
+  private lazy val environment: OrtEnvironment = OnnxEnvironment.get
 
   private val inputs: Map[SceneModel, ModelInput] = SceneModel.values.map(model => model -> ModelInput(model)).toMap
 
-  /**
-   * Guards the sessions' life: an image's passes hold the read lock, so images embed together, and closing holds the write lock,
-   * so no session is closed under a pass. `OrtSession.close` releases the native session at once, with no lock of its own, and a
-   * pass still running on it then reads freed memory: the JVM dies of a SIGSEGV in ONNX Runtime's library. The import's threads
-   * are still embedding when a stop's drain runs out and `Altitude.cleanup` closes the embedder.
-   */
-  private val lifecycle = ReentrantReadWriteLock()
-
-  // Written under the write lock, read under the read lock
-  private var closed = false
+  // An image's passes are one use, so it is embedded by both models or by neither
+  private val sessions = OnDemand[Map[SceneModel, OrtSession]](
+    open = () => openSessions(),
+    release = _.values.foreach(_.close()),
+    refusal = () => SceneEmbedderClosedException())
 
   /** When a later session fails to open, the ones open already are closed first */
   private def openSessions(): Map[SceneModel, OrtSession] =
@@ -292,7 +295,8 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
             try session.close()
             catch case NonFatal(suppressed) => e.addSuppressed(suppressed)
         }
-        throw e
+        // A `LinkageError` too, as where ONNX Runtime's own library does not load
+        throw SceneModelsException(e)
 
   private def openSession(model: SceneModel): OrtSession =
     val path = models.path(model.file)
@@ -300,29 +304,27 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
     logger.info(s"Opened the ONNX session of Scene model ${model.name} from $path")
     session
 
-  /**
-   * A model that cannot prepare the image or whose pass fails gives no embedding (WARN), and the other model's stands. A closed
-   * embedder refuses instead: it embeds an image with both models or with neither.
-   */
-  override def embed(image: Mat, name: String): SceneEmbeddings =
-    val reading = lifecycle.readLock()
-    reading.lock()
-    try
-      if closed then throw SceneEmbedderClosedException()
-      SceneEmbeddings(dinov2 = embed(image, SceneModel.Dinov2, name), siglip2 = embed(image, SceneModel.Siglip2, name))
-    finally reading.unlock()
+  override def open(): Unit = sessions.use(_ => ())
 
-  private def embed(image: Mat, model: SceneModel, name: String): Option[SceneEmbedding] =
-    try Some(run(prepare(image, model), model))
+  /** A model that cannot prepare the image or whose pass fails gives no embedding (WARN), and the other model's stands. */
+  override def embed(image: Mat, name: String): SceneEmbeddings =
+    sessions.use {
+      open =>
+        def by(model: SceneModel): Option[SceneEmbedding] = embed(image, model, open(model), name)
+        SceneEmbeddings(dinov2 = by(SceneModel.Dinov2), siglip2 = by(SceneModel.Siglip2))
+    }
+
+  private def embed(image: Mat, model: SceneModel, session: OrtSession, name: String): Option[SceneEmbedding] =
+    try Some(run(prepare(image, model), model, session))
     catch
       case NonFatal(e) =>
         logger.warn(s"Scene model ${model.name} could not embed $name", e)
         None
 
-  private def run(rgb: Array[Byte], model: SceneModel): SceneEmbedding =
+  private def run(rgb: Array[Byte], model: SceneModel, session: OrtSession): SceneEmbedding =
     val input = inputs(model)
     val tensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(normalize(rgb, input)), input.shape)
-    try OnnxSessions.embed(sessions(model), INPUT, tensor, model)
+    try OnnxSessions.embed(session, INPUT, tensor, model)
     finally tensor.close()
 
   private def normalize(rgb: Array[Byte], input: ModelInput): Array[Float] =
@@ -340,15 +342,7 @@ class OnnxSceneEmbedder(models: ModelFiles) extends SceneEmbedder:
       channel += 1
     values
 
-  /**
-   * Closes the sessions once the images being embedded have their embeddings; every image after it is refused. Once, since ONNX
-   * Runtime warns on a second close of a session; the environment is the process's and stays.
-   */
-  override def close(): Unit =
-    val writing = lifecycle.writeLock()
-    writing.lock()
-    try
-      if !closed then
-        closed = true
-        sessions.values.foreach(_.close())
-    finally writing.unlock()
+  override def closeIfIdle(idle: FiniteDuration): Boolean = sessions.closeIfIdle(idle)
+
+  /** After the images being embedded have their embeddings. The environment is the process's and stays. */
+  override def close(): Unit = sessions.close()

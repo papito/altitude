@@ -24,6 +24,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.QueueRefusedException
 import altitude.core.SamePersonDetectedTwiceException
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.StorageException
 import altitude.core.UnreadableFileException
 import altitude.core.UnsupportedMediaTypeException
@@ -95,6 +96,7 @@ import altitude.core.service.ImportService
       (ExternalFolderClosedException(E.EXTERNAL_FOLDER_PAUSED), Kind.NoFaultOfFile, E.EXTERNAL_FOLDER_PAUSED, true),
       (FileChangedException(), Kind.NoFaultOfFile, E.FILE_CHANGED, true),
       (SceneEmbedderClosedException(), Kind.NoFaultOfFile, ImportService.INTERRUPTED, true),
+      (SceneModelsException(IOException("/models/v1/a.onnx")), Kind.NoFaultOfFile, DropCause.SCENE_MODELS, false),
       (QueueRefusedException("The import queue is closed"), Kind.NoFaultOfFile, DropCause.QUEUE_UNAVAILABLE, true),
       (UnreadableFileException(IOException("/mnt/a.png")), Kind.FaultOfFile, Const.ScannedDirectory.UNREADABLE_FILE, false),
       (StorageException("/data/files is full"), Kind.NoFaultOfFile, DropCause.STORAGE, false),

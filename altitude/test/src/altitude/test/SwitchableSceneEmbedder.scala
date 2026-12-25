@@ -6,7 +6,8 @@ import java.util.concurrent.ConcurrentHashMap
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 
-import altitude.core.SceneEmbedderClosedException
+import scala.concurrent.duration.FiniteDuration
+
 import altitude.core.models.SceneEmbeddings
 import altitude.core.util.ModelFiles
 import altitude.core.util.OnnxSceneEmbedder
@@ -30,31 +31,35 @@ class SwitchableSceneEmbedder(models: ModelFiles) extends SceneEmbedder with Mod
   // Opened by the first turnOn, set before the switch so an embed that sees it on sees the models
   @volatile private var onnx: Option[OnnxSceneEmbedder] = None
 
-  // Read on the import dispatcher's threads, set on the test's (`closedWhile`)
-  @volatile private var refusing = false
+  // Read on the import dispatcher's threads, set on the test's (`failingWith`)
+  @volatile private var failure: Option[Throwable] = None
 
   private val embedded = new ConcurrentHashMap[String, SceneEmbeddings]()
 
   override def on: Boolean = switchedOn
 
+  /** Nothing: a start opens no real model before a suite turns them on */
+  override def open(): Unit = ()
+
   /** Opens the real models on first use, then switches them on; a model that fails to open throws here */
   override def turnOn(): Unit = synchronized {
     if (onnx.isEmpty) onnx = Some(OnnxSceneEmbedder(models))
+    onnx.foreach(_.open())
     switchedOn = true
   }
 
   /** Switches the real models off, leaving them open until `close` */
   override def turnOff(): Unit = switchedOn = false
 
-  /** Runs `f` with every embed refused as a closed embedder refuses it, on or off, and reopens afterwards */
-  def closedWhile[T](f: => T): T = {
-    refusing = true
+  /** Runs `f` with every embed throwing `failure`, on or off */
+  def failingWith[T](failure: Throwable)(f: => T): T = {
+    this.failure = Some(failure)
     try f
-    finally refusing = false
+    finally this.failure = None
   }
 
   override def embed(image: Mat, name: String): SceneEmbeddings = onnx match {
-    case _ if refusing => throw SceneEmbedderClosedException()
+    case _ if failure.isDefined => throw failure.get
     case Some(models) if switchedOn =>
       pixelKey(image).fold(models.embed(image, name)) {
         key =>
@@ -66,6 +71,8 @@ class SwitchableSceneEmbedder(models: ModelFiles) extends SceneEmbedder with Mod
       }
     case _ => SceneEmbeddings()
   }
+
+  override def closeIfIdle(idle: FiniteDuration): Boolean = onnx.exists(_.closeIfIdle(idle))
 
   override def close(): Unit = onnx.foreach(_.close())
 

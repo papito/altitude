@@ -1,13 +1,16 @@
 package altitude.core.unit
 
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestFocus
 import altitude.test.TestModelFiles
 import altitude.test.TestResources
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.opencv.opencv_java
 import org.opencv.core.Core
@@ -25,12 +28,15 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers.*
 
 import scala.compiletime.uninitialized
+import scala.concurrent.duration.Duration
 import scala.util.Try
 
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.models.SceneEmbedding
 import altitude.core.models.SceneEmbeddings
 import altitude.core.models.SceneModel
+import altitude.core.util.ModelFiles
 import altitude.core.util.OnnxSceneEmbedder
 
 /**
@@ -353,6 +359,69 @@ import altitude.core.util.OnnxSceneEmbedder
     val image = new Mat(120, 160, CvType.CV_8UC2, new Scalar(128, 128))
     try embeddings(image) shouldBe SceneEmbeddings()
     finally image.release()
+  }
+
+  test("Images embedded while the models are released as idle get the embeddings they would have had") {
+
+    /**
+     * Setup:
+     *
+     * An embedder of the test's own that embeds two images in turn, several times, while another thread releases its models
+     * whenever no image is being embedded.
+     *
+     * Assertions:
+     *
+     * The models were released and opened again meanwhile, and every image has both models' embeddings, the same as from an
+     * embedder that was never released.
+     */
+    val images = List(pattern(640, 480), pattern(480, 640))
+    val expected = images.map(embeddings)
+    val released = OnnxSceneEmbedder(TestModelFiles.models)
+    val pool = Executors.newSingleThreadExecutor()
+
+    try
+      val working = AtomicBoolean(true)
+      val releases =
+        pool.submit(() => Iterator.continually(released.closeIfIdle(Duration.Zero)).takeWhile(_ => working.get).count(identity))
+      val answers =
+        try List.fill(3)(images.map(released.embed(_, "fixture"))).flatten
+        finally working.set(false)
+
+      releases.get(1, TimeUnit.MINUTES) should be > 1
+      for ((answer, once) <- answers.zip(List.fill(3)(expected).flatten); model <- SceneModel.values)
+        answer.of(model).value.similarity(once.of(model).value) shouldBe 1.0 +- 1e-5
+    finally
+      pool.shutdownNow()
+      released.close()
+      images.foreach(_.release())
+  }
+
+  test("With a model file that cannot be read no image is embedded, and none is answered as if a pass had failed") {
+
+    /**
+     * Setup:
+     *
+     * An embedder over model files of which the second is broken.
+     *
+     * Assertions:
+     *
+     * Building it fails nothing. Opening it, as a start does, and embedding an image both fail for the models, each time.
+     */
+    val broken = ModelFiles(Files.createTempDirectory("models"))
+    Files.createDirectories(broken.directory)
+    IntegrationTestUtil.symbolicLink(
+      broken.path(SceneModel.Dinov2.file),
+      TestModelFiles.models.path(SceneModel.Dinov2.file).toRealPath())
+    Files.writeString(broken.path(SceneModel.Siglip2.file), "no model")
+    val embedder = OnnxSceneEmbedder(broken)
+    val image = pattern(320, 240)
+
+    try
+      a[SceneModelsException] should be thrownBy embedder.open()
+      a[SceneModelsException] should be thrownBy embedder.embed(image, "fixture")
+    finally
+      embedder.close()
+      image.release()
   }
 
   test("Closing the embedder waits for active images and rejects later requests") {

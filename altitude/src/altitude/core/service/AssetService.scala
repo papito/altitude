@@ -21,6 +21,7 @@ import altitude.core.ImageException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.StorageException
 import altitude.core.dao.AssetDao
 import altitude.core.dao.AssetDao.Standing
@@ -157,8 +158,9 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
    * moment would leave it unmeasured for good. Its `UnreadableFileException` is thrown on, and the import fails, to be tried
    * again.
    *
-   * A closed Scene embedder is no failed measurement: the server is stopping, and the image would be stored for good as one the
-   * models could not embed. Its `SceneEmbedderClosedException` is thrown on, so the stage drops the asset and its file fails.
+   * Nor is a Scene embedder that is closed, as the server is stopping, or whose models do not open: the image would be stored for
+   * good as one the models could not embed. Its `SceneEmbedderClosedException` or `SceneModelsException` is thrown on, so the
+   * stage drops the asset and its file fails.
    */
   def measureImage(dataAsset: AssetWithData): AssetWithData =
     val asset = dataAsset.asset
@@ -187,7 +189,7 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
         detectedFaces = dataAsset.detectedFaces.map(_ => DetectedFaces(measurement.faces.zip(detected.map(_._2))))
       )
     catch
-      case closed: SceneEmbedderClosedException => throw closed
+      case noModels @ (_: SceneEmbedderClosedException | _: SceneModelsException) => throw noModels
       case NonFatal(e) =>
         logger.warn(s"Could not measure ${asset.fileName}, importing it unmeasured", e)
         dataAsset

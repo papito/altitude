@@ -16,6 +16,7 @@ import altitude.core.QueryTimeoutException
 import altitude.core.QueueRefusedException
 import altitude.core.SamePersonDetectedTwiceException
 import altitude.core.SceneEmbedderClosedException
+import altitude.core.SceneModelsException
 import altitude.core.StorageException
 import altitude.core.UnreadableFileException
 import altitude.core.UnsupportedMediaTypeException
@@ -58,6 +59,7 @@ object DropCause:
   val UNSUPPORTED = "Unsupported media type"
   val UNDECODABLE_IMAGE = "Cannot decode image"
   val UNDECODABLE_VIDEO = "Cannot decode video"
+  val SCENE_MODELS = "Cannot load the image models"
   val STORAGE = "Storage error"
   val QUEUE_UNAVAILABLE = "Import queue unavailable"
 
@@ -85,6 +87,8 @@ object DropCause:
         inItsWords(kind)
       // The server stopped under the file: it reads as the files that the stop left pending do after the next start
       case _: SceneEmbedderClosedException => expected(Kind.NoFaultOfFile, ImportService.INTERRUPTED)
+      // A model file that is broken, or too little memory: the server's to put right, so the log has its stack trace
+      case _: SceneModelsException => unexpected(Kind.NoFaultOfFile, SCENE_MODELS)
       // The queue has logged its refusal
       case _: QueueRefusedException => expected(Kind.NoFaultOfFile, QUEUE_UNAVAILABLE)
       // A disk or a share may give the file again a moment later, so it is tried again

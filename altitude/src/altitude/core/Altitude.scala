@@ -395,8 +395,10 @@ class Altitude(
   }
 
   final val sceneEmbedder: SceneEmbedder = newSceneEmbedder(models)
+  // Before the services, so that a Scene model that does not open fails the start and never an import
+  sceneEmbedder.open()
 
-  /** Building it loads nothing: the first description opens the text tower, so an import never loads it. */
+  /** The first description opens the text tower, so an import never loads it */
   final val describeEmbedder: DescribeEmbedder = newDescribeEmbedder(models)
 
   object service {
