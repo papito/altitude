@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library: Statistics playground</title>
+<style>
+/* ---------- The playground around the page ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #111318; --bg2: #181b22; --bg3: #20242d; --line: #2a2f3a; --fg: #e6e8ee; --fg2: #9aa1b1; --acc: #3bcfce;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.top { display: flex; align-items: center; gap: 8px 18px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg2); flex-wrap: wrap; }
+.top h1 { font-size: 14px; margin: 0; font-weight: 600; }
+.top .view { display: flex; gap: 14px; margin-left: auto; flex-wrap: wrap; }
+.shell { display: grid; grid-template-columns: 304px minmax(0, 1fr); min-height: 0; }
+.panelctl { overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 4px 12px 24px; }
+.panelctl section { border-bottom: 1px solid var(--line); padding: 9px 0 10px; }
+.panelctl section:last-child { border-bottom: 0; }
+.panelctl h2 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+.ctl { margin: 8px 0; }
+.ctl .lbl { display: block; font-size: 12px; color: var(--fg2); margin-bottom: 3px; }
+.ctl.off { opacity: .4; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { flex: 1 1 auto; background: var(--bg3); color: var(--fg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
+.seg button:hover { border-color: var(--fg2); }
+.seg button[aria-pressed="true"] { background: var(--acc); color: #06201f; border-color: var(--acc); font-weight: 600; }
+.right { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.stage { min-height: 0; overflow: auto; background: #0c0e12; padding: 14px; }
+.promptbox { border-top: 1px solid var(--line); background: var(--bg2); padding: 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; max-height: 24vh; overflow: auto; }
+.promptbox pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 var(--mono); }
+.copybtn { background: var(--acc); color: #06201f; border: 0; border-radius: 6px; padding: 6px 12px; font-weight: 600; cursor: pointer; position: sticky; top: 0; min-width: 104px; }
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  body { overflow: auto; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .right { order: -1; }
+  .stage { height: 65vh; }
+  .panelctl { border-right: 0; }
+}
+
+/* ---------- The app's tokens, copied from core.css ---------- */
+.app {
+  --theme-primary: light-dark(#4159d4, #005bff);
+  --theme-primary-text: light-dark(#4057c2, #a4bbfe);
+  --theme-secondary: light-dark(#dfe1e6, #484b52);
+  --theme-accent: light-dark(#1e7777, #3bcfce);
+  --theme-neutral-1: light-dark(#fdfdfe, #f7f8fa);
+  --theme-neutral-2: light-dark(#f4f5f7, #353639);
+  --theme-neutral-3: light-dark(#565b66, #babdc5);
+  --theme-neutral-4: light-dark(#12161f, #f7f8fa);
+  --theme-magenta: light-dark(#a3329a, #e07ad8);
+  --shadow-color: light-dark(#000, #000);
+  --panel-border-color: hsl(from var(--shadow-color) h s l / 0.18);
+  --radius: 0.3125rem;
+  --radius-small: 0.1875rem;
+  --radius-large: 0.5rem;
+  --sheen-shadow: inset 0 1px 0 hsl(from var(--theme-neutral-1) h s l / 0.08);
+  --space-1: 0.125rem;
+  --space-2: 0.25rem;
+  --space-3: 0.375rem;
+  --space-4: 0.5rem;
+  --space-5: 0.625rem;
+  --space-6: 1rem;
+  --space-7: 1.25rem;
+  --space-8: 1.5rem;
+  --space-9: 2.25rem;
+  --success-color: light-dark(#297612, #87d575);
+  --warning-color: light-dark(#976212, #ebb16b);
+  --info-color: light-dark(#0e6a9b, #69c1fb);
+  --panel-padding: var(--space-5);
+  --chip-padding: var(--space-1) var(--space-4);
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+  --font-nav: ui-monospace,"SF Mono","JetBrains Mono","Fira Code","DejaVu Sans Mono",monospace;
+  --font-size-xs: 0.625rem;
+  --font-size-small: 0.75rem;
+  --font-size-base: 0.875rem;
+  --font-size-medium: 1rem;
+  --font-size-large: 1.3rem;
+  --font-size-display: 1.75rem;
+  --letter-spacing-wide: 0.1em;
+}
+
+/* ---------- The page ---------- */
+.app { margin: 0 auto; min-height: 100%; background: var(--theme-neutral-2); color: var(--theme-neutral-4); font: var(--font-size-base)/normal var(--font); border: 1px solid var(--line); }
+.app nav { display: flex; justify-content: space-between; align-items: center; gap: var(--space-6); height: 41px; padding: 0 var(--space-6); background: hsl(from var(--theme-primary) h s l / 0.1); border-bottom: 1px solid var(--panel-border-color); font-family: var(--font-nav); white-space: nowrap; overflow: hidden; }
+.app nav b { align-self: stretch; display: grid; align-items: center; padding: 0 var(--space-6); background: hsl(from var(--theme-accent) h s l / 0.25); color: var(--theme-accent); }
+.app main { container-type: inline-size; max-width: 75rem; margin: 0 auto; padding: var(--space-8) var(--space-6); }
+.groups { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+@container (max-width: 60rem) { .groups { grid-template-columns: minmax(0, 1fr); } }
+.wide { grid-column: 1 / -1; }
+.group { min-width: 0; }
+.group h2 { margin: 0 0 var(--space-2); font-size: var(--font-size-large); font-weight: 600; text-transform: uppercase; letter-spacing: var(--letter-spacing-wide); }
+[data-heading="quiet"] h2 { font-size: var(--font-size-medium); text-transform: none; letter-spacing: 0; }
+[data-heading="small"] h2 { font-size: var(--font-size-small); color: var(--theme-neutral-3); }
+[data-headcolor="accent"] h2 { color: var(--theme-accent); }
+
+table { width: 100%; border-collapse: collapse; }
+:is(th, td) { padding: var(--row) var(--panel-padding); text-align: left; vertical-align: middle; font-weight: normal; }
+thead th { color: var(--theme-neutral-3); font-weight: 600; }
+[data-colheads="hide"] thead th { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(td, th).n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-sep="rules"] tr, [data-sep="cards"] tr { border-bottom: 1px solid hsl(from var(--theme-neutral-3) h s l / 0.3); }
+[data-sep="cards"] tbody tr:last-child { border-bottom: 0; }
+[data-sep="stripes"] tbody tr:nth-child(odd) { background: hsl(from var(--theme-neutral-3) h s l / 0.1); }
+[data-sep="cards"] .group { padding: var(--space-6); border: 1px solid hsl(from var(--theme-neutral-3) h s l / 0.3); border-radius: var(--radius-large); background: hsl(from var(--theme-neutral-1) h s l / var(--card-veil)); box-shadow: var(--sheen-shadow); }
+[data-sep="cards"] .group.bare { padding: 0; border: 0; background: none; box-shadow: none; }
+[data-total="strong"] tr.total > * { font-weight: 600; border-top: 2px solid hsl(from var(--theme-neutral-3) h s l / 0.45); }
+[data-sizetone="muted"] .size { color: var(--theme-neutral-3); }
+
+.pill { display: inline-block; min-width: 2.75rem; padding: var(--chip-padding); border: 1px solid transparent; border-radius: 999rem; text-align: center; color: var(--theme-neutral-4); }
+.pill.solid { background: var(--theme-secondary); }
+.pill.outline { border-color: hsl(from var(--c) h s l / 0.6); }
+.pill.tint { border-color: hsl(from var(--c) h s l / 0.6); background: hsl(from var(--c) h s l / 0.16); }
+.dot { display: inline-block; width: var(--space-4); height: var(--space-4); margin-right: var(--space-4); border-radius: 50%; background: var(--c); }
+.bar { display: block; height: var(--space-3); border-radius: 999rem; overflow: hidden; background: hsl(from var(--theme-neutral-3) h s l / 0.2); }
+.bar i { display: block; height: 100%; width: max(var(--share), 2px); border-radius: inherit; background: var(--c); }
+th > .bar { margin-top: var(--space-2); }
+td.barcell { width: 34%; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-6); }
+.tile { display: grid; gap: var(--space-1); padding: var(--space-6); border: 1px solid hsl(from var(--theme-neutral-3) h s l / 0.3); border-radius: var(--radius-large); background: hsl(from var(--theme-neutral-1) h s l / var(--card-veil)); font-variant-numeric: tabular-nums; }
+[data-colors="on"] .tile { border-top: 3px solid var(--c); }
+.tile strong { font-size: var(--font-size-display); font-weight: 600; line-height: 1.1; }
+.tile span { color: var(--theme-neutral-3); }
+.shares { display: flex; gap: 2px; height: var(--space-6); margin: var(--space-4) 0; border-radius: var(--radius); overflow: hidden; }
+.shares i { flex: var(--w) 0 3px; background: var(--c); }
+
+.years { display: flex; align-items: end; gap: 3px; height: 13rem; padding-top: var(--space-6); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.years div { flex: 1 1 0; min-width: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: end; text-align: center; color: var(--theme-neutral-3); }
+.years i { position: relative; display: block; height: max(var(--h), 2px); border-radius: var(--radius-small) var(--radius-small) 0 0; background: var(--c); }
+.years i::before { content: attr(data-n); position: absolute; inset: auto -1rem 100%; font-style: normal; color: var(--theme-neutral-4); }
+.years.many i::before { content: none; }
+.note { margin: var(--space-4) 0 0; color: var(--theme-neutral-3); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Library: Statistics</h1>
+  <div class="view" id="view"></div>
+</header>
+<div class="shell">
+  <aside class="panelctl" id="controls"></aside>
+  <div class="right">
+    <div class="stage" id="stage"><div class="app" id="app"></div></div>
+    <div class="promptbox"><pre id="prompt"></pre><button type="button" class="copybtn" id="copy">Copy prompt</button></div>
+  </div>
+</div>
+<script>
+const MB = 1024 ** 2, GB = 1024 ** 3
+const C = { blue: "var(--theme-primary-text)", green: "var(--success-color)", orange: "var(--warning-color)", grey: "var(--theme-neutral-3)", info: "var(--info-color)", magenta: "var(--theme-magenta)", accent: "var(--theme-accent)" }
+const years = (from, to, count) => Array.from({ length: to - from + 1 }, (_, i) => {
+  const n = count(i), year = to - i
+  return [String(year), n, n * (2.6 + (i * 7 % 5)) * MB]
+})
+const LIBRARIES = {
+  large: {
+    states: [["Sorted", 48213, 612 * GB], ["Triage", 1204, 9.3 * GB], ["Trash", 317, 2.1 * GB]],
+    kinds: [["Images", 47106, 231 * GB], ["Videos", 2311, 390.3 * GB]],
+    places: [["This Library", 31890, 402 * GB], ["External folders", 17527, 219.3 * GB]],
+    types: [["image/jpeg", 38420, 171 * GB], ["image/heic", 7954, 18.4 * GB], ["video/quicktime", 1702, 301 * GB], ["video/mp4", 609, 89.3 * GB], ["image/png", 588, 2.2 * GB], ["image/tiff", 144, 39.4 * GB]],
+    years: [...years(2004, 2026, (i) => Math.round(3900 / (1 + i * 0.13) * (0.7 + (i * 13 % 7) / 10))), ["No Date Taken", 1893, 4.1 * GB]],
+  },
+  small: {
+    states: [["Sorted", 26, 1.4 * GB], ["Triage", 8, 26 * MB], ["Trash", 2, 4.4 * MB]],
+    kinds: [["Images", 31, 87.7 * MB], ["Videos", 3, 1.3 * GB]],
+    places: [["This Library", 34, 1.4 * GB]],
+    types: [["image/jpeg", 31, 87.7 * MB], ["video/mp4", 3, 1.3 * GB]],
+    years: [["2024", 2, 6.1 * MB], ["2023", 3, 9.7 * MB], ["2022", 4, 721.2 * MB], ["2021", 3, 10.7 * MB], ["2020", 3, 356.7 * MB], ["2019", 3, 6.9 * MB], ["2018", 4, 266.9 * MB], ["No Date Taken", 5, 13.1 * MB]],
+  },
+}
+
+// Each control: its label, then its choices as [value, name, what the prompt says]. The first choice is the page as built.
+const CONTROLS = {
+  "Top numbers": {
+    top: ["Shown as", [["table", "Table"], ["tiles", "Tiles", "Show Sorted, Triage, Trash and Total as four tiles across the top of the page instead of a table: the name, the number of assets large, and the size under it."], ["shares", "Share bar", "Show the top numbers as a table across the full width, with one bar above it split into Sorted, Triage and Trash by their number of assets."]]],
+    total: ["Total row", [["plain", "Plain"], ["strong", "Set off", "Set the Total row off with a heavier line above it and semibold text."]], (s) => s.top !== "tiles"],
+  },
+  "Separation": {
+    sep: ["Between tables and rows", [["rules", "Lines"], ["cards", "Cards", "Put each table in a card: a hairline border, --radius-large and a faint lighter surface, with hairlines between its rows."], ["stripes", "Stripes", "Drop the lines between rows and shade every other row instead."], ["none", "Space only", "Drop the lines between rows and separate by space alone."]]],
+    gap: ["Space between tables", [["wide", "Wide"], ["medium", "Medium", "Use --space-8 between the tables."], ["tight", "Tight", "Use --space-6 between the tables."]]],
+    row: ["Row height", [["regular", "Regular"], ["compact", "Compact", "Make the rows more compact (--space-2 above and below)."], ["roomy", "Roomy", "Give the rows more room (--space-4 above and below)."]]],
+    columns: ["Tables side by side", [["2", "Two"], ["1", "One", "Lay the tables out in one column."], ["3", "Three", "Lay the tables out three to a row in a wide window."]]],
+  },
+  "Numbers": {
+    pill: ["Pills", [["none", "None"], ["solid", "Grey", "Put the numbers in grey pills, like the counts in the nav (--theme-secondary)."], ["outline", "Outline", "Put the numbers in outlined pills, with the edge in the row's color and no fill."], ["tint", "Tinted", "Put the numbers in tinted pills made like .status-chip: the edge and a 0.16 tint in the row's color, the text in --theme-neutral-4."]]],
+    pillOn: ["Pills on", [["assets", "Assets"], ["both", "Assets and size", "The pills are on both the assets and the sizes."]], (s) => s.pill !== "none"],
+    sizetone: ["Sizes", [["plain", "As strong"], ["muted", "Muted", "Mute the sizes (--theme-neutral-3) so the number of assets leads."]]],
+  },
+  "Color": {
+    colors: ["Color the rows", [["off", "No"], ["on", "Yes", "Give the rows colors: Triage and Trash take their nav colors (--success-color, --warning-color), Sorted and External folders --theme-primary-text, Images --info-color, Videos --theme-magenta; every other row --theme-accent."]]],
+    dots: ["Dot before the name", [["off", "No"], ["on", "Yes", "Put a small dot in the row's color before each name, but not in File types and Years taken, where every row has the same color."]], (s) => s.colors === "on"],
+    headcolor: ["Headings", [["text", "Text color"], ["accent", "Accent", "Color the headings with --theme-accent."]]],
+  },
+  "Shares": {
+    bars: ["Bar for each row", [["none", "None"], ["column", "Own column", "Add a column with a thin bar that shows each row's share of its table."], ["under", "Under the name", "Add a thin bar under each name that shows the row's share of its table."]]],
+    barOf: ["Bars measure", [["assets", "Assets"], ["size", "Size", "The bars measure size, not the number of assets."]], (s) => s.bars !== "none"],
+    years: ["Years taken", [["table", "Table"], ["chart", "Column chart", "Show Years taken as a column chart across the full width, oldest year on the left, with the undated assets in a line below. Keep the table for screen readers."]]],
+  },
+  "Headings": {
+    heading: ["Table headings", [["caps", "Large capitals"], ["quiet", "Plain", "Make the table headings plain: --font-size-medium, semibold, no capitals."], ["small", "Small capitals", "Make the table headings small muted capitals (--font-size-small, --theme-neutral-3)."]]],
+    colheads: ["Column headings", [["show", "Show"], ["hide", "Hide", "Hide the column headings, but keep them for screen readers."]]],
+  },
+}
+const VIEW = {
+  theme: ["Theme", [["dark", "Dark"], ["light", "Light"]]],
+  width: ["Window", [["1280", "Wide"], ["800", "Narrow"], ["400", "Phone"]]],
+  library: ["Library", [["large", "Large"], ["small", "Small"]]],
+}
+const choices = Object.assign({}, ...Object.values(CONTROLS))
+const DEFAULTS = Object.fromEntries(Object.entries(choices).map(([key, [, options]]) => [key, options[0][0]]))
+const PRESETS = {
+  "As built": {},
+  "Cards and pills": { sep: "cards", gap: "medium", heading: "quiet", pill: "solid", sizetone: "muted", total: "strong" },
+  "Colored pills": { colors: "on", dots: "on", pill: "tint", sizetone: "muted", heading: "quiet", total: "strong" },
+  "Overview": { top: "tiles", sep: "cards", gap: "medium", heading: "quiet", colors: "on", bars: "column", years: "chart", sizetone: "muted" },
+  "Quiet": { sep: "none", row: "compact", heading: "small", colheads: "hide", sizetone: "muted", total: "strong" },
+}
+const state = { ...DEFAULTS, ...PRESETS["Cards and pills"], theme: "dark", width: "1280", library: "large" }
+
+const $ = (id) => document.getElementById(id)
+const applies = (key) => choices[key][2]?.(state) ?? true
+const count = (n) => n.toLocaleString("en-US")
+const bytes = (n) => { const exp = Math.floor(Math.log(n) / Math.log(1024)); return `${(n / 1024 ** exp).toFixed(1)} ${" KMGT"[exp]}B` }
+const sum = (rows, i) => rows.reduce((total, row) => total + row[i], 0)
+
+function table(title, rowHeading, rows, { colors = [], total, extra = "", wide } = {}) {
+  const measured = state.barOf === "size" ? 2 : 1, all = sum(rows, measured)
+  const pill = (text, on) => state.pill !== "none" && on ? `<span class="pill ${state.pill}">${text}</span>` : text
+  const line = ([name, assets, size], i, isTotal) => {
+    const color = state.colors === "off" ? C.grey : isTotal ? C.grey : colors[i] ?? C.accent
+    const share = `${100 * [0, assets, size][measured] / all}%`
+    const bar = isTotal ? "" : `<span class="bar"><i></i></span>`
+    const dot = state.colors === "on" && state.dots === "on" && colors.length ? `<span class="dot"${isTotal ? ' style="visibility:hidden"' : ""}></span>` : ""
+    return `<tr style="--c:${color};--share:${share}"${isTotal ? ' class="total"' : ""}><th scope="row">${dot}${name}${state.bars === "under" ? bar : ""}</th>
+      ${state.bars === "column" ? `<td class="barcell">${bar}</td>` : ""}
+      <td class="n">${pill(count(assets), true)}</td><td class="n size">${pill(bytes(size), state.pillOn === "both")}</td></tr>`
+  }
+  return `<section class="group${wide ? " wide" : ""}"><h2>${title}</h2>${extra}<table>
+    <thead><tr><th scope="col">${rowHeading}</th>${state.bars === "column" ? "<th></th>" : ""}<th scope="col" class="n">Assets</th><th scope="col" class="n">Size</th></tr></thead>
+    <tbody>${rows.map((row, i) => line(row, i)).join("")}${total ? line(total, 0, true) : ""}</tbody></table></section>`
+}
+
+function topNumbers(states) {
+  const colors = [C.blue, C.green, C.orange], total = ["Total", sum(states, 1), sum(states, 2)]
+  if (state.top === "tiles") {
+    return `<section class="group wide bare"><div class="tiles">${[...states, total].map(([name, assets, size], i) =>
+      `<div class="tile" style="--c:${colors[i] ?? C.grey}"><span>${name}</span><strong>${count(assets)}</strong><span>${bytes(size)}</span></div>`).join("")}</div></section>`
+  }
+  const isShares = state.top === "shares"
+  const greys = [0.8, 0.5, 0.3].map((alpha) => `hsl(from var(--theme-neutral-3) h s l / ${alpha})`)
+  const extra = isShares ? `<div class="shares">${states.map(([, assets], i) => `<i style="--w:${assets};--c:${(state.colors === "on" ? colors : greys)[i]}"></i>`).join("")}</div>` : ""
+  return table("All assets", "State", states, { colors, total, extra, wide: isShares })
+}
+
+function yearsTaken(rows) {
+  if (state.years === "table") return table("Years taken", "Year", rows)
+  const dated = rows.filter(([name]) => /^\d+$/.test(name)).reverse(), undated = rows.find(([name]) => !/^\d+$/.test(name))
+  const most = Math.max(...dated.map((row) => row[1])), isMany = dated.length > 12
+  return `<section class="group wide"><h2>Years taken</h2><div class="years${isMany ? " many" : ""}" style="--c:${state.colors === "on" ? C.accent : C.grey}">${dated.map(([year, assets, size]) =>
+    `<div title="${year}: ${count(assets)} assets, ${bytes(size)}"><i style="--h:${100 * assets / most}%" data-n="${count(assets)}"></i><span>${isMany ? `’${year.slice(2)}` : year}</span></div>`).join("")}</div>
+    ${undated ? `<p class="note">No Date Taken: ${count(undated[1])} assets, ${bytes(undated[2])}</p>` : ""}</section>`
+}
+
+function renderPreview() {
+  const app = $("app"), library = LIBRARIES[state.library]
+  for (const key of Object.keys(choices)) app.dataset[key] = state[key]
+  const width = Number(state.width), room = $("stage").clientWidth - 28
+  app.style.cssText = `color-scheme:${state.theme};width:${width}px;zoom:${Math.min(1, room / width)};--columns:${state.columns};--card-veil:${state.theme === "dark" ? 0.04 : 0.9};` +
+    `--gap:var(--space-${{ wide: 9, medium: 8, tight: 6 }[state.gap]});--row:var(--space-${{ regular: 3, compact: 2, roomy: 4 }[state.row]})`
+  app.innerHTML = `<nav><span>Family Photos</span><b>Library: Statistics</b><span>Trash ${count(library.states[2][1])}</span></nav><main><div class="groups">
+    ${topNumbers(library.states)}
+    ${table("Images and videos", "Kind", library.kinds, { colors: [C.info, C.magenta] })}
+    ${table("Originals", "Kept in", library.places, { colors: [C.accent, C.blue] })}
+    ${table("File types", "MIME type", library.types)}
+    ${yearsTaken(library.years)}</div></main>`
+}
+
+function updatePrompt() {
+  const wanted = Object.entries(choices).filter(([key]) => applies(key)).flatMap(([key, [, options]]) => options.find(([value]) => value === state[key])[2] ?? [])
+  $("prompt").textContent = wanted.length
+    ? `Restyle the Library: Statistics page (altitude/views/statistics.scala.html, css/pages/statistics.css) as follows. Leave the rest as it is now, and use the app's tokens only.\n${wanted.map((line) => `- ${line}`).join("\n")}`
+    : "Keep the Library: Statistics page as it is built now."
+}
+
+function segment(key, [label, options, isUsed], isOff) {
+  return `<div class="ctl${isOff ? " off" : ""}" role="group" aria-label="${label}"><span class="lbl">${label}</span><div class="seg">${options.map(([value, name]) =>
+    `<button type="button" data-key="${key}" data-value="${value}" aria-pressed="${state[key] === value}"${isOff ? " disabled" : ""}>${name}</button>`).join("")}</div></div>`
+}
+const isPreset = (preset) => Object.entries({ ...DEFAULTS, ...preset }).every(([key, value]) => state[key] === value)
+
+function renderControls() {
+  const presets = `<section><h2>Start from</h2><div class="ctl"><div class="seg">${Object.entries(PRESETS).map(([name, preset]) =>
+    `<button type="button" data-preset="${name}" aria-pressed="${isPreset(preset)}">${name}</button>`).join("")}</div></div></section>`
+  $("controls").innerHTML = presets + Object.entries(CONTROLS).map(([title, group]) =>
+    `<section><h2>${title}</h2>${Object.entries(group).map(([key, control]) => segment(key, control, !applies(key))).join("")}</section>`).join("")
+  $("view").innerHTML = Object.entries(VIEW).map(([key, control]) => segment(key, control)).join("")
+}
+
+function updateAll() { renderControls(); renderPreview(); updatePrompt() }
+
+document.addEventListener("click", ({ target }) => {
+  const button = target.closest("button[data-key], button[data-preset]")
+  if (!button) return
+  const { key, value, preset } = button.dataset
+  if (preset) Object.assign(state, DEFAULTS, PRESETS[preset])
+  else state[key] = value
+  updateAll()
+  document.querySelector(preset ? `[data-preset="${preset}"]` : `[data-key="${key}"][data-value="${value}"]`).focus()
+})
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("prompt").textContent)
+    $("copy").textContent = "Copied!"
+  } catch {
+    getSelection().selectAllChildren($("prompt"))
+    $("copy").textContent = "Press ⌘C"
+  }
+  setTimeout(() => { $("copy").textContent = "Copy prompt" }, 1500)
+})
+addEventListener("resize", renderPreview)
+updateAll()
+</script>
+</body>
+</html>

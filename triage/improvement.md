@@ -291,3 +291,132 @@ Found when the Server restore was reviewed, and left as they are. None loses dat
 - `ServerRestoreTests`: one check of the counts left out can hardly fail, and the failure after the files are in place and the lock of a second process have no test.
 
 Source: When reviewing `plans/done/backup-and-server-restore.md`
+
+## Seven `<p>` elements are used as flex rows
+
+`MINOR` · fix `LOW` · semantic markup · 2026-12-24 14:17 EST
+
+Seven `<p>` elements hold rows of controls or facts, not a sentence, and are laid out with flex. A `<div>` or a list would fit better. Under `altitude/views/`:
+
+- `htmx/external_history.scala.html:148`
+- `htmx/external_history_files.scala.html:97`
+- `htmx/import_files.scala.html:48`
+- `htmx/import_history.scala.html:59`
+- `htmx/view_image_detail_modal.scala.html:88` and `:89`
+- `includes/edit_panel.scala.html:148`
+
+The `.panel-keys p` rules in `static/css/htmx/detail_panel.css` must change with the last three.
+
+Source: When investigating the Trello card "Audit usage of the p tag"
+
+## The nav doesn't fit a window narrower than about 1,080 px
+
+`MINOR` · fix `MEDIUM` · responsive layout · 2026-12-24 15:33 EST
+
+An Admin's nav needs about 1,080 px on User Preferences and 1,108 px on Library: Statistics, with icons alone and the dev-only Style Guide entry. In a narrower window every page with the nav scrolls sideways, and its content is laid out at the nav's width, not the window's. A third breakpoint could shorten or hide the name of the settings page in the Settings entry.
+
+Source: When working on "Repo stats"
+
+## Only the tests still need commons-dbutils
+
+`MINOR` · fix `LOW` · dependencies · 2026-12-24 15:33 EST
+
+Since PR #131 the app maps its rows itself, but the tests call the library's `QueryRunner` in about 20 places, mostly in `TestContext.scala`, so it stays a test dependency. A small helper over `RequestContext.getConn` that binds with `BaseDao.bind` would replace it.
+
+Source: When fixing "Replace commons-dbutils with a small row mapper"
+
+## Only tests set a metadata filter on a search
+
+`MINOR` · fix `LOW` · dead code · 2026-12-24 18:06 EST
+
+No request sets `SearchQuery.metadataFilters`; only tests do. The code in `SearchQueries` that builds those filters is therefore unused in the app. Remove it with its tests, unless a search by metadata value is planned.
+
+Source: When fixing "Remove the Query operators that always throw"
+
+## The smoke scripts don't check that a login survives a restart
+
+`MINOR` · fix `LOW` · test coverage · 2026-12-24 18:06 EST
+
+With sessions in the database (PR #138), a restart no longer logs anyone out. The smoke scripts still sign in again after the restart, so they would not notice if that broke. They could keep the cookie from before the stop and open a page with it.
+
+Source: When fixing "Replace JPaseto tokens with database sessions"
+
+## Purging a very large Trash is slow on PostgreSQL
+
+`MEDIUM` · fix `UNCLEAR` · performance · 2026-12-25 08:20 EST
+
+Purging 66,001 assets takes 7 to 10 minutes on PostgreSQL and about 1 minute on SQLite. The test "The Trash can be emptied even if its asset count exceeds the statement parameter limit" gives up after 10 minutes, so it failed when other suites kept the machine busy. PR #145 turned it off on both engines, and https://trello.com/c/pmb6RnVd is the card to turn it back on. A faster purge would make that easy. The cause is not known. Turning off PostgreSQL's wait for the disk at each commit made no difference (47 seconds for 8,001 assets, against 46 and 53). Trunk was as slow before PR #140.
+
+Source: When running the full test suite on PRs #140 to #142
+
+## "Unknown datasource" names no config key
+
+`MINOR` · fix `TRIVIAL` · error handling · 2026-12-25 08:20 EST
+
+A wrong `db.engine` stops the start with "Unknown datasource [x]", which names neither the key nor the values it accepts. The message is in `Daos.scala` and `TransactionManager.scala`.
+
+Source: When fixing "Choose the database engine's DAOs once"
+
+## No test covers the sort of assets left in Triage at the start
+
+`MINOR` · fix `LOW` · test coverage · 2026-12-25 08:20 EST
+
+If the server stops while Triage is being turned off, the next start sorts what is left (`TriageService.endTriageWhereOff`). No test calls it.
+
+Source: When working on "Allow to disable major features"
+
+## Restoring a Backup that holds Stacks was never tried
+
+`MINOR` · fix `LOW` · test coverage · 2026-12-25 08:20 EST
+
+An asset in a Stack refers to another asset of the same table (`stack_primary_id`). No test makes a Backup with a Stack in it and restores it. On PostgreSQL the order in which the rows come back could matter.
+
+Source: When working on "Idea of a Set"
+
+## Unload the import's models while nobody imports
+
+`MINOR` · fix `MEDIUM` · memory · 2026-12-25 08:20 EST
+
+A server that imports now and then keeps about 1.1 GB in use all the time for the import's models. They could be closed after some minutes without an import, and the next import would then start a little later. An early version of PR #142 did this for servers where Import was off (`OnDemand.scala` and `closeIdleModels` in commit `3916d75d4`). It was dropped when Import became a line in the config file.
+
+Source: When working on "Option to disable import pipeline"
+
+## docs/concurrency.md names only two of the four transactions that are retried after a deadlock
+
+`MINOR` · fix `TRIVIAL` · documentation drift · 2026-12-25 08:20 EST
+
+**Retried deadlocks** says that only an import's completion and a refresh run again. The sort of all of Triage and the face scan do too, since PR #140.
+
+Source: When fixing "Reduce the service locator, starting with LibraryService"
+
+## The External folder tests don't wait for the render of the Edit they save
+
+`MINOR` · fix `LOW` · flaky test · 2026-12-25 08:20 EST
+
+`workOn` in `ExternalDirectories.scala` saves an Edit and goes on. The render may then change `edit_rev` between two reads of the asset. That failed "A wrong path missing one file leaves assets untouched, and correcting the path preserves them" once. Rendering the Edit at once would fix it, as `ObjectStoreExportTests` does.
+
+Source: When testing "Option to disable import pipeline"
+
+## Tests of the services split from LibraryService still sit in its suites
+
+`MINOR` · fix `LOW` · test organization · 2026-12-25 08:20 EST
+
+PR #146 split `LibraryService` into six services. Some tests of the sort, Triage and purging are still in `LibraryServiceTests` and `LibraryServiceRecycleTests`.
+
+Source: When fixing "Reduce the service locator, starting with LibraryService"
+
+## The slow walk test fails when a CI machine stalls for 300 ms
+
+`MINOR` · fix `LOW` · flaky test · 2026-12-25 11:02 EST
+
+"A slow walk can finish as long as it continues making progress" (`ListingsTests.scala`) walks ten files at 100 ms each and allows a stall of 300 ms. A busy GitHub macOS runner paused for longer once, and the walk was reported as not answering. A larger gap between the two numbers would fix it.
+
+Source: When GitHub's checks ran on PR #142
+
+## The Triage index test insists on one of two equal indexes
+
+`MINOR` · fix `LOW` · flaky test · 2026-12-25 11:02 EST
+
+"The triage view reads the indexes of the triaged assets alone" (`SearchServiceTests.scala`) means to show that the Library is never read whole. On PostgreSQL its check of the flat page accepts `asset_triage_created` alone. With three triaged assets `asset_triage_date_taken` costs about the same, and the planner picked it in 1 of 9 full runs. Accepting either index, or seeding more triaged assets, would fix it.
+
+Source: When running the full test suite on trunk after PR #146

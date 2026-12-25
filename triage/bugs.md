@@ -153,3 +153,45 @@ Source: When running the browser checks of `plans/todo/after-a-change.md` (pull 
 Possible fix: let `QueueTally` record that an item failed, and end the key's task as `Failed` if any did.
 
 Source: When comparing `plans/todo/object-store.md` with the progress feed (pull request #101)
+
+## "Use files" and "Reset shortcuts" dialogs have extra space around their text
+
+`MINOR` · fix `TRIVIAL` · UI consistency · 2026-12-24 14:17 EST
+
+The dialogs in `take_over_files_dialog.scala.html` and `reset_shortcuts_dialog.scala.html` keep the browser's default paragraph margins, because no stylesheet has a rule for `#takeOverFiles` or `#resetShortcutsDialog`. Their text has 14px of extra space above and below, which the other dialogs don't have. This was measured on a copy of the markup, not in the running dialogs.
+
+Possible fix: `margin: 0` on the paragraphs, plus a grid `row-gap` on the body of `#takeOverFiles`. The shared rule proposed in `improvement.md` ("Share one CSS rule for a popover dialog's sentence") could cover both.
+
+Source: When investigating the Trello card "Audit usage of the p tag"
+
+## After a fast flick, the next drag sometimes doesn't start
+
+`MINOR` · fix `UNCLEAR` · drag and drop · 2026-12-24 15:33 EST
+
+After an asset is dragged and let go in one fast flick, the next drag sometimes does not start. Trunk did the same before the drop target fix (PR #129), so that change did not cause it. The cause was not looked into.
+
+Source: When fixing "Dragging a selection misaligns with drop target"
+
+## An import and the face scan may create two People for one new person
+
+`MINOR` · fix `MEDIUM` · concurrency · 2026-12-25 08:20 EST
+
+An import matches faces to people one asset at a time, and so does the scan for missed faces (PR #140), but nothing keeps the two from running at once. If both meet the same new person at that moment, neither sees the other's Person yet, and each may create one. The user can merge the two. This comes from reading the code and was not reproduced.
+
+Source: When working on "Allow to disable major features"
+
+## The Folders help promises new photos even with Import off
+
+`MINOR` · fix `TRIVIAL` · user-facing text · 2026-12-25 08:20 EST
+
+The text under the Folders switch says that Watch folders and External folders "still import new photos" while Folders is off. Once a server can have Import turned off in its config file (PR #142), that is not true there: neither is scanned. The text is in `Feature.scala`.
+
+Source: When working on "Option to disable import pipeline"
+
+## A test about a deleted External folder failed once for no known reason
+
+`MINOR` · fix `UNCLEAR` · flaky test · 2026-12-25 08:20 EST
+
+The controller test "Only history routes serve a deleted External folder during recovery and report it as purged once it is gone" deleted a folder and found 0 assets instead of 1. It happened once, on 2026-12-24, and not again in several full runs or in almost 3,000 repeats of that step. If the app is at fault and not the test, deleting an External folder can miss an asset.
+
+Source: When testing "Option to disable import pipeline"
