@@ -254,7 +254,8 @@ page:
 ## Sorted on arrival
 
 An Import with a destination folder sorts each file as its import completes, out of Triage and in no Sequence. One
-without leaves them in Triage. `completeImport` puts the asset into the folder that `FolderService.ensurePath` answers
+without leaves them in Triage, or in the root folder where the Library has Triage off (**Triage turned off**,
+`docs/organizing.md`). `completeImport` puts the asset into the folder that `FolderService.ensurePath` answers
 for the destination and the file's own folders.
 
 - **A folder is born with the first asset completed in or below it.** One whose files are all duplicates or unsupported

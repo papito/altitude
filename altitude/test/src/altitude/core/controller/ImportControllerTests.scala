@@ -16,6 +16,7 @@ import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.models.AccountType
+import altitude.core.models.Feature
 import altitude.core.models.ImportOutcome
 import altitude.core.models.ImportSource
 import altitude.core.models.Permission
@@ -416,6 +417,102 @@ object ImportControllerTests {
           response.text() should include(Api.Field.Import.EXPECTED_FILES)
         }
         testContext.imports.size shouldBe 4
+    }
+  }
+
+  test("With Triage off, an account with Import alone uploads into the root folder") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import alone in a Library with Triage off. An Import with no destination is opened, sent an image
+     * under Beach/sea.jpg, and closed.
+     *
+     * Assertions:
+     *
+     * The asset is sorted, in the root folder, and no folder is made of its path. The Import history says that it went to the top
+     * level, and names no Triage.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+
+    withServer(App) {
+      host =>
+        App.altitude.settings.load()
+        RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+        }
+        val importId = openedImport(host, repoId)
+        sendFile(host, repoId, importId, "Beach/sea.jpg", imageBytes()).statusCode shouldBe 200
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+
+        eventually(testApp.service.imports.getById(importId).closedAt should not be empty)
+        val asset = testApp.service.asset.getById(testContext.importFiles(importId).head.assetId.get)
+        (asset.isTriaged, asset.folderId) shouldBe (false, testContext.repository.rootFolderId)
+        testApp.service.folder.getAll.map(_.persistedId) shouldBe List(testContext.repository.rootFolderId)
+
+        val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
+        page should include("into Top level")
+        (page should not).include("Triage")
+    }
+  }
+
+  test("With Folders off, an upload takes no destination, and the Import page names no folder") {
+
+    /**
+     * Setup:
+     *
+     * An Admin's Library with an Import into the folder Trips, a closed one with no destination, and an image in Trips. Folders
+     * is then turned off, and Triage too.
+     *
+     * Assertions:
+     *
+     * An Import into Trips, as a page from before asks for it, answers 409 and opens nothing. The history says of the Import into
+     * Trips that it went into Browse, and of the other that it went into Triage. A copy of the image is told to be in Browse.
+     *
+     * Edge cases:
+     *
+     * With Triage off too, both Imports went into Browse.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val trips = testApp.service.folder.add("Trips")
+    val imports = testApp.service.imports
+    for (destination <- List(trips.id, None))
+      imports.close(imports.open(ImportSource.Upload, name = Some("Beach"), destFolderId = destination).persistedId)
+    val image = imageBytes()
+
+    withServer(App) {
+      host =>
+        def turnOff(feature: Feature): Unit = RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(feature.setting -> Some("false")))
+        }
+        def places(): List[String] = {
+          val page = requests.get(s"$host/pipeline/r/$repoId", cookies = testContext.cookies).text()
+          (page should not).include("Trips")
+          "· into ([A-Za-z ]+)<".r.findAllMatchIn(page).map(_.group(1).trim).toList
+        }
+        App.altitude.settings.load()
+        val into = ujson.Obj(Api.Field.Import.DEST_FOLDER_ID -> trips.persistedId)
+        val first = openedImport(host, repoId, into)
+        sendFile(host, repoId, first, "sea.jpg", image).statusCode shouldBe 200
+        closeImport(host, repoId, first).statusCode shouldBe 200
+        eventually(imports.getById(first).closedAt should not be empty)
+
+        turnOff(Feature.Folders)
+        val opened = testContext.imports.size
+        val refused = openImport(host, repoId, into)
+        refused.statusCode shouldBe 409
+        ujson.read(refused.text())(Api.Field.ERROR).str shouldBe Const.Msg.Err.FEATURE_OFF.format(Feature.Folders.label)
+        testContext.imports.size shouldBe opened
+        places().sorted shouldBe List("Browse", "Browse", "Triage")
+
+        val second = openedImport(host, repoId)
+        sendFile(host, repoId, second, "copy.jpg", image).statusCode shouldBe 200
+        closeImport(host, repoId, second).statusCode shouldBe 200
+        eventually(imports.getById(second).closedAt should not be empty)
+        testContext.importFiles(second).head.reason shouldBe Some("Browse")
+
+        turnOff(Feature.Triage)
+        places().toSet shouldBe Set("Browse")
     }
   }
 

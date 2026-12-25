@@ -10,8 +10,6 @@
    and the buttons are disabled (`hx-disable`). The dialog can be closed meanwhile, and the snackbar then tells of the Library
    in place of the redirect to it. *@
 @nameError = @{ fieldErrors.get(Api.Field.Library.NAME) }
-@storageField = @{ includes.html.storage_field(formJson, fieldErrors) }
-@isOneField = @{ storageField.body.isBlank }
 
 <form action="#"
       id="newLibrary"
@@ -30,7 +28,7 @@
 
     <div class="dialog-body">
         <div>
-            @if(!isOneField) {<label for="field-libraryName">Library name</label>}
+            <label for="field-libraryName">Library name</label>
             <input type="text"
                    id="field-libraryName"
                 @if(nameError.isDefined) {
@@ -38,16 +36,14 @@
                 }
                    name="@{ Api.Field.Library.NAME }"
                    autocomplete="off"
-                @if(isOneField) {
-                   aria-label="Library name"
-                }
                    placeholder="Library name"
                    value="@{ formJson.obj.get(Api.Field.Library.NAME).flatMap(_.strOpt).getOrElse("") }">
             @for(message <- nameError) {
                 <div class="error">@message</div>
             }
         </div>
-        @storageField
+        @includes.html.storage_field(formJson, fieldErrors)
+        @includes.html.feature_fields(formJson)
     </div>
     @includes.html.dialog_actions() {<button type="submit" class="action-button primary">Create</button>}
 </form>

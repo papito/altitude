@@ -17,6 +17,7 @@ import altitude.core.StorageException
 import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.models.ExportedAsset
+import altitude.core.models.Feature
 import altitude.core.routes.ArchiveFormat
 import altitude.core.routes.BaseController
 import altitude.core.routes.BatchOpForm
@@ -24,6 +25,7 @@ import altitude.core.routes.ExportStreaming
 import altitude.core.routes.RangeStreaming
 import altitude.core.routes.decorators.formPost
 import altitude.core.routes.decorators.refusedView
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.service.ExportService.EditedFile
 import altitude.core.util.BatchOp
@@ -95,6 +97,7 @@ class ExportController extends BaseController:
     answeringFile {
       val exportLayout = ExportLayout.fromApiValue(layout).getOrElse(throw ValidationException("Unknown layout"))
       val archiveFormat = ArchiveFormat.fromApiValue(format).getOrElse(throw ValidationException("Unknown archive format"))
+      requireFeatures(Option.when(exportLayout == ExportLayout.Tree)(Feature.Folders))
       val scoped = readExportable(scope)
 
       val connection = request.exchange.getConnection

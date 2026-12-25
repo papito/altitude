@@ -48,7 +48,7 @@ object LibraryService:
 
   // How many times a completion runs in all while PostgreSQL ends it as a deadlock's victim: a failed completion discards the
   // asset and fails its file, so a deadlock a lock-order bug lets through is run again rather than cost the import
-  private val COMPLETION_ATTEMPTS = 3
+  private[service] val COMPLETION_ATTEMPTS = 3
 
   /** The names that folders have for directories of these names */
   private def mirroredNames(directories: Seq[String]): List[String] =
@@ -136,10 +136,11 @@ class LibraryService(val app: Altitude):
   /**
    * The completion stage, in one transaction: marks the asset complete (with its Image quality and perceptual hash), places it,
    * counts it and settles its Import file as imported, so the record says imported exactly when the asset is complete. Without a
-   * destination the asset stays in Triage, in its burst's Sequence if any; with one it is sorted on arrival ([[sortInto]]). A
-   * lost destination or an uncreatable folder fails it with `ImportDestinationException`, a drop that creates nothing and is
-   * never a duplicate. An asset that never gets here is discarded at startup, so it is never counted. A completion PostgreSQL
-   * ends as a deadlock's victim runs again in a transaction of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
+   * destination the asset stays in Triage, in its burst's Sequence if any, or is sorted into the root folder where the Library
+   * has Triage off; with one it is sorted on arrival ([[sortInto]]). A lost destination or an uncreatable folder fails it with
+   * `ImportDestinationException`, a drop that creates nothing and is never a duplicate. An asset that never gets here is
+   * discarded at startup, so it is never counted. A completion PostgreSQL ends as a deadlock's victim runs again in a transaction
+   * of its own (`TransactionManager.withTransactionRetryingDeadlocks`).
    *
    * A file of an External folder is sorted into the folder that mirrors its directory, which its asset and the folder then say
    * they are in, and is remembered as the asset's original. It fails when it changed while it was read (`FileChangedException`),
@@ -170,11 +171,17 @@ class LibraryService(val app: Altitude):
       val destination = origin.flatMap(o => app.service.imports.destinationOf(o.importFileId).map((_, o.folderPath)))
       val placed = destination match
         case Some((folder, folderPath)) => sortInto(completed, folder, folderPath, external.map(_.externalFolderId))
+        case None if completed.isTriaged && !hasTriage =>
+          app.service.folder.lockTree()
+          val rootFolder: Folder = app.service.folder.getById(RequestContext.getRepository.rootFolderId)
+          sortInto(completed, rootFolder, folderPath = Nil, externalFolderId = None)
         case None => app.service.sequence.assign(completed)
       app.service.stats.addAsset(placed)
       external.foreach(app.service.externalFolder.linkOriginal(_, placed))
       origin.foreach(o => app.service.imports.settle(o.importFileId, ImportOutcome.Imported, assetId = asset.id))
       logger.trace(s"Import of asset [${asset.persistedId}] complete")
+      txManager.afterCommit(app.service.faceScan.startFor(asset))
+      if placed.isTriaged then endTriageIfOffAfterCommit()
       placed
     }
 
@@ -265,6 +272,7 @@ class LibraryService(val app: Altitude):
       faces.foreach(app.service.faceRecognition.replaceFaces(refreshed, _))
       app.service.assetEdit.originalReplaced(assetId, upright)
       app.service.externalFolder.setRefreshed(file, fresh)
+      txManager.afterCommit(app.service.faceScan.startFor(fresh))
       if stored.contentKey != refreshed.contentKey then
         txManager.afterCommit(app.service.asset.deleteImages(assetId, List(AssetImage.Preview(stored.contentKey))))
       refreshed
@@ -674,22 +682,77 @@ class LibraryService(val app: Altitude):
     logger.debug(s"Sorting assets out of Triage: ${Util.inBrief(assetIds)}, ${assetsToSort.length} to sort")
 
     if assetsToSort.nonEmpty then
-      val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
-      // Each row is written once: an asset in no folder takes the root folder in the update that sorts it
-      val (folderless, inFolders) = assetsToSort.partition(_.folderId.isEmpty)
-      if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
-      if folderless.nonEmpty then
-        val rootFolderId = RequestContext.getRepository.rootFolderId
-        app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
-
+      takeOutOfTriage(assetsToSort)
       app.service.stats.transition(before = assetsToSort, after = assetsToSort.map(_.copy(isTriaged = false)))
 
       // The root folder, which the assets in no folder took, is never triaged
-      app.service.folder.enterBrowse(inFolders.map(_.folderId).toSet): Unit
+      app.service.folder.enterBrowse(assetsToSort.map(_.folderId).filter(_.nonEmpty).toSet): Unit
       val sortedIds = assetsToSort.map(_.persistedId).toSet
       app.service.location.enterBrowse(app.service.location.getMemberships(sortedIds).keySet): Unit
 
     assetsToSort.length
+
+  /** Writes each of the locked rows once: an asset in no folder takes the root folder in the update that sorts it */
+  private def takeOutOfTriage(assets: List[Asset]): Unit =
+    val sorted = Map[String, Any](FieldConst.Asset.IS_TRIAGED -> false, FieldConst.Asset.SEQUENCE_ID -> None)
+    val (folderless, inFolders) = assets.partition(_.folderId.isEmpty)
+    if inFolders.nonEmpty then app.service.asset.updateByQuery(withIds(inFolders), sorted): Unit
+    if folderless.nonEmpty then
+      val rootFolderId = RequestContext.getRepository.rootFolderId
+      app.service.asset.updateByQuery(withIds(folderless), sorted + (FieldConst.Asset.FOLDER_ID -> rootFolderId)): Unit
+
+  private def hasTriage: Boolean = app.settings.library.has(Feature.Triage)
+
+  /** How many assets are in Triage, which is how many [[endTriage]] would sort */
+  def triagedCount(): Int = count(new SearchQuery(params = SearchQuery.TRIAGE_VIEW))
+
+  /** [[triagedCount]] over the Libraries that follow the Default */
+  def triagedCountByDefault(): Int =
+    app.service.repository.getAll.map {
+      repository =>
+        RequestContext.repository.withValue(Some(repository)) {
+          if app.settings.overrides.contains(Feature.Triage.setting) then 0 else triagedCount()
+        }
+    }.sum
+
+  /**
+   * Leaves nothing triaged in a Library that has Triage off, in one transaction, and answers how many assets it sorted: all of
+   * Triage, as [[sortAssets]] sorts a selection. The assets in the Trash stay there, and are taken out of Triage and their
+   * Sequences too, so that they come back as sorted ones, those in no folder in the root folder. Every Triaged folder, Location
+   * and Category enters Browse, the empty ones as well.
+   *
+   * It runs as the switch is saved. The settings the readers see have changed by then, so whatever is written into Triage after
+   * its reads finds the switch off, or had read it as on and looks again once it has committed ([[endTriageIfOffAfterCommit]]).
+   * What a stopped server or a failure left is sorted by the next save, by the daily tasks and at the next start
+   * ([[endTriageWhereOff]]).
+   */
+  def endTriage(): Int =
+    txManager.withTransactionRetryingDeadlocks("The sort of all of Triage", LibraryService.COMPLETION_ATTEMPTS) {
+      // Before the reads and row locks (**Lock order**)
+      app.service.folder.lockTree()
+      if hasTriage then 0
+      else
+        val (inTrash, live) = app.service.asset.getTriaged().partition(_.isRecycled)
+        takeOutOfTriage(live ++ inTrash)
+        app.service.stats.transition(before = live, after = live.map(_.copy(isTriaged = false)))
+        app.service.folder.allEnterBrowse()
+        app.service.location.allEnterBrowse()
+        if live.nonEmpty || inTrash.nonEmpty then
+          logger.info(
+            s"Triage is off: sorted all ${live.size} assets in it, and took ${inTrash.size} in the Trash out of it. " +
+              s"Repo: ${RequestContext.getRepository.name}")
+        live.size
+    }
+
+  /** For a transaction that has written something triaged: [[endTriage]] once it commits, where Triage is off by then */
+  def endTriageIfOffAfterCommit(): Unit = txManager.afterCommit(if !hasTriage then endTriage(): Unit)
+
+  /**
+   * [[endTriage]] in every Library with Triage off, for startup, the daily schedule and a save of the Settings; a failure is
+   * logged
+   */
+  def endTriageWhereOff(): Unit =
+    forEachRepositoryOrLog("Sorting what is left in Triage")(_ => if !hasTriage then endTriage(): Unit)
 
   private def withIds(assets: List[Asset]): Query =
     new Query().add(FieldConst.ID -> Query.IN(assets.map(_.persistedId).toSet[Any]))

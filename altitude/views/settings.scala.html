@@ -1,3 +1,4 @@
+@import altitude.core.Urls
 @import altitude.core.models.Stats
 @import play.twirl.api.Html
 
@@ -26,6 +27,13 @@
     <footer></footer>
 
     @includes.html.html_common()
+
+    @* A save can turn Triage off or on, and with it its entry *@
+    <div hx-get="@{Urls.withQuery(Urls.Nav.reload(), "current" -> current)}"
+         hx-trigger="SETTINGS_SAVED_EVENT from:body"
+         hx-target="nav"
+         hx-swap="innerHTML"
+         data-app-silent-failure></div>
 
     <script type="module" src="/static/js/settings-page.js"></script>
   </body>

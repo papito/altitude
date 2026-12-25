@@ -1,7 +1,9 @@
 @import altitude.core.Api
+@import altitude.core.App
 @import altitude.core.Const
 @import altitude.core.RequestContext
 @import altitude.core.Urls
+@import altitude.core.models.Feature
 @import altitude.core.models.SearchFilterNames
 @import altitude.core.routes.SearchRequestParser
 @import altitude.core.util.DateRange
@@ -21,10 +23,12 @@
    option. *@
 
 
-@isMember = @{ RequestContext.isMember }
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
-@* The form's inputs an options request carries: a Guest's form has neither *@
-@scopeParams = @{ if (isMember) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
+@seesTriaged = @{ RequestContext.isMember && has(Feature.Triage) }
+
+@* The form's inputs an options request carries: the form of a Guest, or of a Library with Triage off, has neither *@
+@scopeParams = @{ if (seesTriaged) Seq(Api.Field.Search.VIEW, Api.Field.Search.TRIAGED) else Nil }
 
 @* The triage filter the form opens on: none in the Triage view *@
 @triaged = @{ if (view == Const.Search.View.TRIAGE) "" else showTriaged.toString }
@@ -61,7 +65,7 @@
 
 <form id="searchPanelForm" role="search" x-data="searchPanel" x-on:submit.prevent="search()" x-on:input="countFilters()" x-on:change="countFilters()">
     <div class="fields">
-        @if(isMember) {
+        @if(seesTriaged) {
         <div class="toggle-group search-in" role="group" aria-label="Search in">
             <input type="hidden" name="@{Api.Field.Search.VIEW}" value="@view">
             <input type="hidden" name="@{Api.Field.Search.TRIAGED}" value="@triaged">
@@ -97,16 +101,22 @@
             </div>
         </div>
 
+        @if(has(Feature.Folders)) {
         @combobox("Folder", "Folder", Api.Field.Search.FOLDER_ID, Urls.Search.folderOptions, "folder", "any folder", names.folder.map(_.id).toList, optionsParams = scopeParams) {
             @for(folder <- names.folder) {@chosen("folder", folder.id, folder.label)}
         }
+        }
 
+        @if(has(Feature.People)) {
         @combobox("People", "People", Api.Field.Search.PERSON_ID, Urls.Search.peopleOptions, "person", "anyone", names.people.map(_.persistedId), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} people in one search"), afterLabel = Some(peopleMatchSwitch), optionsParams = scopeParams) {
             @for(person <- names.people) {@chosen("person", person.persistedId, person.name.getOrElse(""), lead = Some(includes.html.search_person_cover(person)))}
         }
+        }
 
+        @if(has(Feature.Locations)) {
         @combobox("Locations", "Locations", Api.Field.Search.LOCATION_ID, Urls.Search.locationOptions, "location", "anywhere", names.locations.map(_.id), fullMessage = Some(s"At most ${SearchRequestParser.MAX_IDS} Locations in one search"), optionsParams = scopeParams) {
             @for(location <- names.locations) {@chosen("location", location.id, location.label)}
+        }
         }
 
         <div class="dates">

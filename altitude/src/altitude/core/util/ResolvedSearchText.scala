@@ -1,12 +1,14 @@
 package altitude.core.util
 
-/** Where a term of the Search text can match, with the Relevance a match there is worth */
-enum SearchSource(val relevance: Int):
-  case Person extends SearchSource(5)
-  case Location extends SearchSource(4)
-  case Category extends SearchSource(3)
-  case Folder extends SearchSource(2)
-  case Album extends SearchSource(2)
+import altitude.core.models.Feature
+
+/** Where a term of the Search text can match, with the Relevance a match there is worth and the Feature it is of, if any */
+enum SearchSource(val relevance: Int, val feature: Option[Feature] = None):
+  case Person extends SearchSource(5, Some(Feature.People))
+  case Location extends SearchSource(4, Some(Feature.Locations))
+  case Category extends SearchSource(3, Some(Feature.Locations))
+  case Folder extends SearchSource(2, Some(Feature.Folders))
+  case Album extends SearchSource(2, Some(Feature.Albums))
 
   /** The asset's own Search document: its file name and user metadata values */
   case Document extends SearchSource(1)

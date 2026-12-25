@@ -1,0 +1,41 @@
+/* The Features in the New library dialog: a box with its label, and what the Feature is under the label */
+.feature-fields {
+  display: grid;
+  row-gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.feature-fields legend {
+  margin-bottom: var(--space-4);
+  padding: 0;
+}
+
+.feature-fields > div:has(input) {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--space-4);
+}
+
+#newLibrary .feature-fields label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  margin: 0;
+}
+
+.feature-fields input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--theme-accent);
+}
+
+.feature-fields div > .help {
+  grid-column: 2;
+}
+
+.feature-fields .help {
+  color: var(--theme-neutral-3);
+  font-size: var(--font-size-small);
+}

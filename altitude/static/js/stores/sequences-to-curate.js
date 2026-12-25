@@ -39,9 +39,10 @@ export function createSequencesToCurateStore() {
         },
 
         async refresh() {
-            // Curation needs a Curate Permission: without one there is nothing to ask, and Curate
-            // all stays hidden
+            // Curation is Triage's and needs a Curate Permission: without either there is nothing to
+            // ask, and Curate all stays hidden
             if (
+                !context.hasFeature(Const.features.triage) ||
                 !context.holds(
                     Const.permission.curateOwn,
                     Const.permission.curateAll,

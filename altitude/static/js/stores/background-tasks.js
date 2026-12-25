@@ -15,12 +15,14 @@ const VERBS = {
     refreshing: "Refreshing",
     purging: "Purging",
     backing_up: "Backing up",
+    finding_faces: "Finding faces in",
 }
 
 // What a task without a label works on, where that is not files
 const UNNAMED = {
     purging: "assets",
     backing_up: "the server",
+    finding_faces: "assets",
 }
 
 const CLASS_ICONS = {
@@ -29,6 +31,7 @@ const CLASS_ICONS = {
     external_folder: "fa-eye",
     purge: "fa-fire",
     backup: "fa-hdd",
+    people: "fa-users",
 }
 
 const END_ICONS = {

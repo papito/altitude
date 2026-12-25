@@ -1,4 +1,6 @@
+@import altitude.core.App
 @import altitude.core.RequestContext
+@import altitude.core.models.Feature
 
 @* The ⚙ View panel's content. Each switch applies at once and there is no submit, so the panel is dismissed like any
    context menu. The left column shows or hides the grid's metadata classes the switches are named after. Its first,
@@ -7,6 +9,8 @@
    `triaged` search parameter, so flipping it runs a search; the ⚙ View host is `hx-preserve`d, so the panel stays open
    over the new results, unless they are empty and have no toolbar. A button is a labelable element, so the label's click
    flips its switch with no script. *@
+
+@has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
 
 @switch(id: String, label: String, checked: String, flip: String) = {
   <div>
@@ -28,10 +32,16 @@
       x-data="viewSettings"
       data-app-fragment="inline-dialog">
   <div class="metadata">
+    @if(has(Feature.Triage)) {
     <div x-show="hasTodosOption()">@metadataSwitch("triageTodos", "Triage To-dos")</div>
+    }
     @metadataSwitch("fileName", "File Name")
+    @if(has(Feature.Folders)) {
     @metadataSwitch("folderPath", "Folder Path")
+    }
+    @if(has(Feature.Locations)) {
     @metadataSwitch("location", "Location")
+    }
     @metadataSwitch("originalCreatedAt", "Date/Time Created")
     @metadataSwitch("importedAt", "Date/Time Imported")
     @metadataSwitch("dimensions", "Media Dimensions")
@@ -39,7 +49,7 @@
     @metadataSwitch("fileSize", "File Size")
   </div>
   @* A Guest sees no triaged item, so it gets no switch for them *@
-  @if(RequestContext.isMember) {
+  @if(RequestContext.isMember && has(Feature.Triage)) {
   <div class="scope" x-show="hasTriageOption()">
     @switch("triaged", "Show triaged items", "showsTriaged()", "toggleTriaged()")
   </div>

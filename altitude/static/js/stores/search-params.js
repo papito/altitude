@@ -95,14 +95,42 @@ export const ID_LISTS = ["personId", "locationId"]
 
 const PARAM_NAMES = Object.keys(DEFAULTS)
 
-/** URL values override stored preferences for this search. Seeding leaves those preferences intact. */
-export function seedSearchParams(search, { seesTriaged = false } = {}) {
+/**
+ * What names something of a Feature, which the server refuses while the Library has that Feature off
+ * (`SearchRequestParser.featuresOf`): the Feature, the parameter, and its value where that alone does
+ */
+const FEATURE_PARAMS = [
+    [Const.features.triage, "view", Const.views.triage],
+    [Const.features.triage, "subset"],
+    [Const.features.folders, "folderId"],
+    [Const.features.folders, "subset", Const.search.subsets.noFolder],
+    [Const.features.albums, "albumId"],
+    [Const.features.locations, "locationId"],
+    [Const.features.locations, "subset", Const.search.subsets.noLocation],
+    [Const.features.people, "personId"],
+    [Const.features.people, "subset", Const.search.subsets.unknownPeople],
+]
+
+/**
+ * URL values override stored preferences for this search. Seeding leaves those preferences intact. A link from before a
+ * Feature was turned off opens without what it named of it.
+ */
+export function seedSearchParams(
+    search,
+    { seesTriaged = false, hasFeature = () => true } = {},
+) {
     const urlParams = new URLSearchParams(search || "")
     const seeded = { ...DEFAULTS, layout: rememberedLayout() }
 
     PARAM_NAMES.forEach((name) => {
         if (urlParams.has(name)) {
             seeded[name] = normalize(name, urlParams.get(name))
+        }
+    })
+
+    FEATURE_PARAMS.forEach(([feature, name, value = seeded[name]]) => {
+        if (!hasFeature(feature) && seeded[name] === value) {
+            seeded[name] = DEFAULTS[name]
         }
     })
 
@@ -376,13 +404,10 @@ export function createSearchParamsStore() {
         shown: {},
 
         // Read the URL once on page load. Later it bookmarks the store.
-        seedFromLocation(
-            search = window.location.search,
-            { seesTriaged = false } = {},
-        ) {
-            const seeded = seedSearchParams(search, { seesTriaged })
+        seedFromLocation(search = window.location.search, options = {}) {
+            const seeded = seedSearchParams(search, options)
 
-            if (seesTriaged) {
+            if (options.seesTriaged) {
                 adoptTabTriaged(search, seeded)
             }
 

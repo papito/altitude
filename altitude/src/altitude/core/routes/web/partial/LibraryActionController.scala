@@ -10,6 +10,7 @@ import altitude.core.FieldConst
 import altitude.core.ObjectStoreException
 import altitude.core.RequestContext
 import altitude.core.Urls
+import altitude.core.models.Feature
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.requireAdmin
 import altitude.core.routes.decorators.requireLibraryCreator
@@ -81,10 +82,19 @@ class LibraryActionController extends BaseController:
       ) {
         val repositories = App.altitude.service.repository
         val storage = repositories.validStorage(fieldText(jsonIn, Api.Field.STORAGE), name)
-        val repo = repositories.addRepository(name = name, storage = storage, creatorId = Some(account.persistedId))
+        val repo = repositories.addRepository(
+          name = name,
+          storage = storage,
+          creatorId = Some(account.persistedId),
+          features = chosenFeatures(jsonIn))
         logger.info(s"Account [${account.persistedId}] created library [${repo.persistedId}] [${repo.name}] on [${storage.name}]")
         cask.Response("", 200, Seq("Content-Type" -> "text/html", "HX-Redirect" -> Urls.Page.imports(repo.persistedId)))
       }
     }
+
+  /** The Features chosen in the New library dialog, none where the body does not say that it showed them */
+  private def chosenFeatures(json: ujson.Obj): Map[Feature, Boolean] =
+    if fieldText(json, Api.Field.FLAGS_SHOWN).isEmpty then Map.empty
+    else Feature.values.map(feature => feature -> (fieldText(json, feature.setting) == true.toString)).toMap
 
   initialize()

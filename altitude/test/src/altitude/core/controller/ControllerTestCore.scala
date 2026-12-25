@@ -47,6 +47,7 @@ import altitude.core.models.{
   Storage,
   User
 }
+import altitude.core.models.Feature
 import altitude.core.service.filestore.StorageState
 import altitude.core.suites.SqliteSuiteBundle
 import altitude.core.util.BatchOp
@@ -139,6 +140,26 @@ class ControllerTestCore
     login()
     repository.persistedId
   }
+
+  /** The body field of a form that says which flags it showed as on, so that one of them left out is turned off */
+  def flagsShown(on: Feature*): (String, ujson.Value) = Api.Field.FLAGS_SHOWN -> ujson.Str(on.map(_.setting).mkString(","))
+
+  /** The body fields of a form that shows a checkbox for each Feature, as a browser sends it with those of `on` checked */
+  def featureFields(on: Feature*): Map[String, ujson.Value] =
+    (flagsShown(Feature.values*) :: on.toList.map(_.setting -> ujson.Str("true"))).toMap
+
+  /** The Features whose checkbox the form has, each with whether it is checked */
+  def featuresAsked(html: String): Map[Feature, Boolean] =
+    Feature.values.flatMap {
+      feature =>
+        s"""<input type="checkbox"[^>]*name="${feature.setting}"[^>]*>""".r
+          .findFirstIn(html)
+          .map(box => feature -> box.contains(" checked"))
+    }.toMap
+
+  /** The Features that the server has on in a Library */
+  def featuresOn(library: Repository): Set[Feature] =
+    RequestContext.repository.withValue(Some(library))(App.altitude.settings.library.features)
 
   /** A new Library under `name` that `account` can see: a User with every Permission, a Guest with none */
   def addLibrary(name: String, account: User): Repository = {
