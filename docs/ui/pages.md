@@ -221,7 +221,8 @@ has one tab, Keyboard shortcuts (`htmx/shortcut_list`): a group to a screen, lai
 they change is in `SHORTCUTS.md`.
 
 - A changeable shortcut's keys are a button that opens Change shortcut (`htmx/change_shortcut_dialog`); a fixed one has
-  a lock. A changed one has a Reset, which opens Change shortcut instead where another shortcut has the default by then.
+  a lock. A changed one has a Reset, which opens Change shortcut instead where another shortcut has the default or its
+  alias by then.
 - After a change the list is read again by `SHORTCUTS_CHANGED_EVENT` (`registerShortcutListeners`,
   `js/listeners/account.js`). It is morphed, not replaced: the browser's scroll anchoring follows focused keys that a
   swap moves, to the bottom of the page.

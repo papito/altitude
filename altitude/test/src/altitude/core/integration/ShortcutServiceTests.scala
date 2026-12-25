@@ -212,6 +212,61 @@ import altitude.core.models.Shortcuts.Id
     shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
   }
 
+  test("A shortcut cannot silently take its default back while another shortcut has the alias") {
+
+    /**
+     * Setup:
+     *
+     * The context's account changes the Loupe's zoom in to G, and zoom out to =, the alias of zoom in. It does the same with
+     * Redo, the Crop tool and Ctrl/Cmd+Y. For each pair it resets the first shortcut, then changes it to its default.
+     *
+     * Assertions:
+     *
+     * The reset is refused in words that name the alias and the shortcut that has it, and changes nothing. The editor offers a
+     * swap for the default, in the same words. The change to the default makes that swap: the shortcut that had the alias gets
+     * the other's keys, and the default and its alias both work.
+     *
+     * Edge cases:
+     *
+     * Once the alias is free, a reset succeeds. A swap that would still leave the alias with two shortcuts is refused.
+     */
+    for (
+      (id, takerId, default, alias, words) <- List(
+        (Id.LOUPE_UP, Id.LOUPE_DOWN, "+", "=", "“Zooms the Loupe out” already uses = in Curation."),
+        (Id.REDO, Id.CROP_TOOL, "mod shift z", "mod y", "“Opens or closes the Crop tool” already uses Ctrl/Cmd+Y in Edit panel.")
+      )
+    )
+      withClue(s"[$id] ") {
+        val taker = Shortcuts.of(takerId)
+        shortcuts.change(accountId, id, "g")
+        shortcuts.change(accountId, takerId, alias)
+        val before = shortcuts.keysOf(accountId)
+
+        intercept[IllegalOperationException](shortcuts.reset(accountId, id)).getMessage shouldBe words
+        shortcuts.keysOf(accountId) shouldBe before
+
+        val known = before.takenAround(Shortcuts.of(id)).find(_.keys == default).get
+        known.swap shouldBe true
+        known.text shouldBe words
+
+        shortcuts.change(accountId, id, default) shouldBe ShortcutChange.Swapped(taker)
+        keysNow(takerId) shouldBe "g"
+        shortcuts.keysOf(accountId).toBrowserJson(id).arr.map(_.str).toList shouldBe List(default, alias)
+
+        shortcuts.reset(accountId, takerId)
+        shortcuts.change(accountId, id, "g")
+        shortcuts.reset(accountId, id) shouldBe ShortcutChange.Reset(default)
+        shortcuts.keysOf(accountId) shouldBe ShortcutKeys()
+      }
+
+    shortcuts.change(accountId, Id.LOUPE_UP, "g")
+    shortcuts.change(accountId, Id.LOUPE_DOWN, "=")
+    shortcuts.change(accountId, Id.LOUPE, "+")
+    intercept[ValidationException](shortcuts.change(accountId, Id.LOUPE_UP, "+")).message shouldBe
+      "“Shows or hides the Loupe” already uses + in Curation."
+    keysNow(Id.LOUPE_DOWN) shouldBe "="
+  }
+
   test("Reading shortcuts drops stored keys that no longer fit the registry") {
 
     /**

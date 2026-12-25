@@ -213,14 +213,6 @@ function isTakenByFocus(event) {
 let showOriginalCode = null
 
 function runDetailShortcut(id, event) {
-    if (id === Shortcut.previousAsset || id === Shortcut.nextAsset) {
-        announce(
-            id === Shortcut.previousAsset
-                ? Const.events.showPrevious
-                : Const.events.showNext,
-        )
-        return
-    }
     if (
         (id === Shortcut.cropGuide || id === Shortcut.cropOrientation) &&
         !isCropToolOpen()
@@ -230,6 +222,14 @@ function runDetailShortcut(id, event) {
 
     // Also keeps a key such as Space from pressing the focused toolbar control (focus is trapped in the detail)
     event.preventDefault()
+    if (id === Shortcut.previousAsset || id === Shortcut.nextAsset) {
+        announce(
+            id === Shortcut.previousAsset
+                ? Const.events.showPrevious
+                : Const.events.showNext,
+        )
+        return
+    }
     if (event.repeat) {
         return
     }
