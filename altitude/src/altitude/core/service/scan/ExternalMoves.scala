@@ -226,7 +226,7 @@ class ExternalMoves(app: Altitude, memory: ExternalMemory, inFlight: FilesInFlig
         app.service.folder.lockTree()
         val isStillOurs = run.goesOn
         if isStillOurs then
-          app.service.library
+          app.service.externalAsset
             .placeExternalAssets(run.externalFolder, moves.map(move => move.assetId -> move.to).toMap, mirrored)
           // An asset has one file at most, so the one that it no longer has goes first
           fileDao.forget(some.flatMap(_.forgotten).map(_.persistedId).toSet): Unit

@@ -232,15 +232,14 @@ import altitude.core.util.Util
      * refused and writes nothing. The Exclusion, and the assets that each miss one filter, stay in the Trash as they were
      * (`NarrowedSearch.run`).
      */
-    val library = testApp.service.library
     val search = new NarrowedSearch(inTrash = true)
     search.addDuplicate()
     val counted = search.matches
     testApp.txManager.withTransaction(update("UPDATE asset SET recycled_at = NULL WHERE id = ?", counted.head))
 
-    val confirmed = library.countPurge(search.query)
+    val confirmed = testApp.service.purge.countPurge(search.query)
     confirmed.count shouldBe 3
-    search.run(library.purgeMatching(_, _, confirmed.bound)) shouldBe 3
+    search.run(testApp.service.purge.purgeMatching(_, _, confirmed.bound)) shouldBe 3
 
     val inTrash = search.left ++ search.matches -- counted
     inTrash.size shouldBe search.left.size + 1
@@ -274,9 +273,9 @@ import altitude.core.util.Util
     val library = testApp.service.library
     def trash(except: String*): SearchQuery = new SearchQuery(params = TRASH, exceptIds = except.toSet)
     val first = testContext.repository
-    val none = library.countPurge(trash())
+    val none = testApp.service.purge.countPurge(trash())
     none.count shouldBe 0
-    library.purgeMatching(trash(), None, none.bound) shouldBe 0
+    testApp.service.purge.purgeMatching(trash(), None, none.bound) shouldBe 0
 
     val List(a, b, c, later) = List.fill(4)(testContext.insertAsset().persistedId): @unchecked
     library.recycleAssets(Set(a, b))
@@ -290,17 +289,17 @@ import altitude.core.util.Util
 
     def refused(query: SearchQuery, bound: PurgeBound): Unit = {
       val before = testContext.rowsOf(first)
-      intercept[IllegalOperationException](library.purgeMatching(query, None, bound)).getMessage shouldBe
+      intercept[IllegalOperationException](testApp.service.purge.purgeMatching(query, None, bound)).getMessage shouldBe
         Const.Msg.Err.PURGE_CHANGED
       testContext.rowsOf(first) shouldBe before
     }
 
-    val all = library.countPurge(trash())
+    val all = testApp.service.purge.countPurge(trash())
     all.count shouldBe 3
     all.bound.recycledUpTo shouldBe latest
     refused(trash(a), all.bound)
-    refused(trash(), library.countPurge(trash(a)).bound)
-    refused(trash(a), library.countPurge(trash(b)).bound)
+    refused(trash(), testApp.service.purge.countPurge(trash(a)).bound)
+    refused(trash(a), testApp.service.purge.countPurge(trash(b)).bound)
 
     testApp.txManager.withTransaction {
       testApp.DAO.asset.setRecycled(Set(later), Some(latest.minusMinutes(1).atOffset(java.time.ZoneOffset.UTC)))
@@ -308,14 +307,14 @@ import altitude.core.util.Util
     refused(trash(), all.bound)
 
     // Of the three counted, excluding the one that a clock set back let in
-    val three = library.countPurge(trash(later))
+    val three = testApp.service.purge.countPurge(trash(later))
     three shouldBe all
     library.restoreRecycledAssets(Set(a)).restored shouldBe Set(a)
     refused(trash(later), three.bound)
     library.recycleAssets(Set(a)).recycled shouldBe Set(a)
     refused(trash(later), three.bound)
 
-    library.purgeMatching(trash(later), None, library.countPurge(trash(later)).bound) shouldBe 3
+    testApp.service.purge.purgeMatching(trash(later), None, testApp.service.purge.countPurge(trash(later)).bound) shouldBe 3
     testContext.rowsOf(second) shouldBe secondBefore
   }
 
@@ -346,14 +345,14 @@ import altitude.core.util.Util
     whileHolding(testApp.DAO.asset.setRecycled(Set(slow), Some(Util.utcNow)): Unit)(
       () => library.recycleAssets(Set(slow)): Unit,
       ends(library.recycleAssets(Set(other)): Unit),
-      ends { counted = Some(library.countPurge(trash)) })
+      ends { counted = Some(testApp.service.purge.countPurge(trash)) })
 
     counted.map(_.count) shouldBe Some(1)
     val stamps = testApp.txManager.asReadOnly(testApp.DAO.asset.getRecycledAt(Set(slow, other)))
     stamps(slow).isBefore(stamps(other)) shouldBe true
     counted.map(_.bound.recycledUpTo) shouldBe stamps.get(other)
 
-    intercept[IllegalOperationException](library.purgeMatching(trash, None, counted.get.bound)).getMessage shouldBe
+    intercept[IllegalOperationException](testApp.service.purge.purgeMatching(trash, None, counted.get.bound)).getMessage shouldBe
       Const.Msg.Err.PURGE_CHANGED
     inTheTrash(Set(slow, other)) shouldBe Set(slow, other)
   }
@@ -396,14 +395,14 @@ import altitude.core.util.Util
     val leftOut = Set(live, marked, UUID.randomUUID.toString, theirs.persistedId)
 
     val rowsBefore = testContext.rowsOf(first)
-    testApp.service.library.idsInTrash(inTheTrash ++ leftOut) shouldBe inTheTrash
+    testApp.service.asset.getIdsInTrash(inTheTrash ++ leftOut) shouldBe inTheTrash
     testContext.rowsOf(first) shouldBe rowsBefore
 
-    testApp.service.library.purgeSelectedAssets(inTheTrash ++ leftOut) shouldBe 2
+    testApp.service.purge.purgeSelectedAssets(inTheTrash ++ leftOut) shouldBe 2
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
     for (assetIds <- inTheTrash :: Set.empty[String] :: leftOut.map(Set(_)).toList) withClue(s"$assetIds: ") {
-      testApp.service.library.idsInTrash(assetIds) shouldBe Set.empty
-      testApp.service.library.purgeSelectedAssets(assetIds) shouldBe 0
+      testApp.service.asset.getIdsInTrash(assetIds) shouldBe Set.empty
+      testApp.service.purge.purgeSelectedAssets(assetIds) shouldBe 0
     }
 
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(1, Seconds))) {
@@ -526,7 +525,7 @@ import altitude.core.util.Util
       testApp.service.stats.reconcile(): Unit
       testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 66001
 
-      testApp.service.library.purgeRecycleBin()
+      testApp.service.purge.purgeRecycleBin()
 
       val stats = testApp.service.stats.getStats
       stats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 0
@@ -636,7 +635,7 @@ import altitude.core.util.Util
     testApp.service.library.recycleAssets(Set(asset.persistedId))
 
     testApp.txManager.withTransaction {
-      testApp.service.library.purgeSelectedAssets(Set(asset.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId))
       testApp.service.library.moveAssetsToFolder(Set(asset.persistedId), folder.persistedId)
 
       val unmoved: Asset = testContext.storedAsset(asset.persistedId).get
@@ -659,8 +658,8 @@ import altitude.core.util.Util
      *
      * Neither row changes and every stat stays at zero.
      */
-    val unfinished = testApp.service.library.persistAndIndex(testContext.makeAsset())
-    val unfinishedTriaged = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    val unfinished = testApp.service.intake.persistAndIndex(testContext.makeAsset())
+    val unfinishedTriaged = testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true))
     val folder: Folder = testApp.service.folder.add("folder1")
 
     testApp.service.library.recycleAssets(Set(unfinished.persistedId))

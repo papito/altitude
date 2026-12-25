@@ -49,7 +49,7 @@ class PreviewService(app: Altitude):
   )
 
   /** Queues the marked assets of every repository, as `EditRenderService.requeuePendingRenders` queues the Edits */
-  def queueMissing(): Unit = app.service.library.forEachRepository {
+  def queueMissing(): Unit = app.service.repository.forEachRepository {
     repository =>
       val assetIds = txManager.asReadOnly(dao.getNeedingPreview)
       if assetIds.nonEmpty then

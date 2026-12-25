@@ -83,8 +83,8 @@ class AssetEditService(val app: Altitude):
 
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
-   * identity. Where the original of an External asset is read as another one meanwhile (`LibraryService.completeRefresh`), the
-   * save starts over with the size of that.
+   * identity. Where the original of an External asset is read as another one meanwhile (`ExternalAssetService.completeRefresh`),
+   * the save starts over with the size of that.
    *
    * @throws IllegalOperationException
    *   for an asset that is not a still image, is in the trash, or whose original is missing
@@ -144,7 +144,7 @@ class AssetEditService(val app: Altitude):
 
   /** Marks every Edit of the Library to be rendered again, once its files can be reached (`requeuePendingRenders`) */
   private[service] def renderAllAgain(repositoryId: String): Unit =
-    app.service.library.inRepository(repositoryId)(_ => txManager.withTransaction(dao.setAllToRender()): Unit)
+    app.service.repository.inRepository(repositoryId)(_ => txManager.withTransaction(dao.setAllToRender()): Unit)
 
   /**
    * Only the current revision's edited image is kept, so an earlier `rev` (a page built before the latest render) is `Moved`.

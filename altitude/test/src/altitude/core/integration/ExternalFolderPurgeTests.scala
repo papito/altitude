@@ -43,7 +43,6 @@ import altitude.core.util.Sha256
   extends IntegrationTestCore
   with ExternalDirectories {
 
-  private def library = testApp.service.library
   private def people = testApp.service.person
 
   /** The images of the External folder of [[withRemoved]], the first two in a directory of their own */
@@ -70,8 +69,8 @@ import altitude.core.util.Sha256
 
   /** Purges the asset from the Trash, and waits until its row is gone */
   private def purgedNow(asset: Asset): Unit = {
-    library.recycleAssets(Set(asset.persistedId)): Unit
-    library.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
+    testApp.service.library.recycleAssets(Set(asset.persistedId)): Unit
+    testApp.service.purge.purgeSelectedAssets(Set(asset.persistedId)) shouldBe 1
     eventually(isPurged(asset) shouldBe true)
   }
 
@@ -592,7 +591,7 @@ import altitude.core.util.Sha256
             shown,
             () => {
               allowDeleting()
-              library.requeuePurgePending()
+              testApp.service.purge.requeuePurgePending()
               purged(gone)
               eventually(exists(archive) shouldBe false)
             })
@@ -925,7 +924,7 @@ import altitude.core.util.Sha256
         externalFolders.endRecoveryWindows()
       } else {
         (keptOf(id), assets.getPurgePending().map(_.persistedId)) shouldBe (Kept(isRecoverable = false, None, Set()), List(id))
-        library.requeuePurgePending()
+        testApp.service.purge.requeuePurgePending()
       }
       purged(gone)
     }

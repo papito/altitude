@@ -13,7 +13,6 @@ import altitude.core.util.SearchQuery
 
 /** Stacks in a Library that has a Feature turned off. What Stacks do with every Feature on is in the other suites about them. */
 @DoNotDiscover class StackFeatureTests(override val testApp: Altitude) extends Stacks with WholeSearches {
-  private def library = testApp.service.library
 
   private def insert(n: Int, folder: Option[Folder] = None, isTriaged: Boolean = false): List[Asset] =
     List.fill(n)(testContext.insertAsset(testContext.makeAsset(folder = folder, isTriaged = isTriaged)))
@@ -47,17 +46,17 @@ import altitude.core.util.SearchQuery
     val stacks = List(loose.head, inFolder.head, handedOver.last).map(stackWith)
     stacks.map(_.size) shouldBe List(3, 2, 2)
 
-    library.triagedCount() shouldBe 8
+    testApp.service.triage.triagedCount() shouldBe 8
     testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
 
-    library.triagedCount() shouldBe 0
+    testApp.service.triage.triagedCount() shouldBe 0
     val stats = testApp.service.stats.getStats
     (stats.getTriageAssetCount, stats.getSortedAssetCount, stats.getRecycledAssetCount) shouldBe (0, 8, 2)
     List(loose.head, inFolder.head, handedOver.last).map(stackWith) shouldBe stacks
     (loose ++ handedOver).map(now(_).folderId).toSet shouldBe Set(testContext.repository.rootFolderId)
     testApp.service.search.matchingIds(new SearchQuery(params = BROWSE)) shouldBe stacks.map(_.head).toSet + single.persistedId
 
-    library.restoreRecycledAssets(ids(hiddenInTrash, primaryInTrash)).restored should have size 2
+    testApp.service.library.restoreRecycledAssets(ids(hiddenInTrash, primaryInTrash)).restored should have size 2
     stackWith(loose.head).toSet shouldBe ids(loose*)
     primaryOf(primaryInTrash) shouldBe None
     stackWith(handedOver.last) shouldBe stacks.last
@@ -114,7 +113,7 @@ import altitude.core.util.SearchQuery
     withoutFeature(Feature.Locations) {
       val browse = testApp.service.search.withResolvedScope(new SearchQuery(params = BROWSE))
       testApp.service.search.matchingIds(browse) shouldBe ids(primary)
-      library.count(browse) shouldBe 3
+      testApp.service.librarySearch.count(browse) shouldBe 3
       browse.canSplitStacks shouldBe false
       testApp.service.search.mapBounds(browse).map(_.count) shouldBe Some(1)
     }

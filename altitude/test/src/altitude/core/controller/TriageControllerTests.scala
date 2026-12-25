@@ -20,7 +20,7 @@ import altitude.core.models.Permission
 import altitude.core.models.Permissions
 import altitude.core.models.Person
 import altitude.core.models.Repository
-import altitude.core.service.LibraryService
+import altitude.core.service.TriageService
 import altitude.core.util.TriageSubset
 
 @DoNotDiscover class TriageControllerTests extends ControllerTestCore {
@@ -190,9 +190,9 @@ import altitude.core.util.TriageSubset
   private def rowOf(todos: TriageSubset*): Option[List[Badge]] =
     Some(todos.toList.map(todo => (todo.apiValue, glyphs(todo), todo.label)))
 
-  /** How many times the TODO rows' to-dos are read while the block runs, by `LibraryService.triageTodos`' DEBUG line */
+  /** How many times the TODO rows' to-dos are read while the block runs, by `TriageService.triageTodos`' DEBUG line */
   private def todoReadsDuring(block: => Unit): Int =
-    debugLinesDuring(classOf[LibraryService], "Triage to-dos of")(block)
+    debugLinesDuring(classOf[TriageService], "Triage to-dos of")(block)
 
   test("Each Triage result starts its metadata with the Triage to-dos in order") {
 
@@ -936,7 +936,7 @@ import altitude.core.util.TriageSubset
         (inBrowse should not).include(sortButton)
         (results(host, Map("view" -> "trashbin"), organizer) should not).include(sortButton)
 
-        testApp.service.library.sortAssets(Set(asset.persistedId)) shouldBe 1
+        testApp.service.triage.sortAssets(Set(asset.persistedId)) shouldBe 1
         val nothingLeft = results(host, Map.empty, organizer)
         nothingLeft should include("""id="triageSummary"""")
         (nothingLeft should not).include(sortButton)

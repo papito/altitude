@@ -79,7 +79,7 @@ import altitude.core.util.Util
     assume(testApp.dataSourceType == POSTGRES)
 
     val asset = workedOn()
-    testApp.service.library.sortAssets(Set(asset.persistedId))
+    testApp.service.triage.sortAssets(Set(asset.persistedId))
     fillTables(asset)
     val List(early, extreme) = List.fill(2)(insertTriaged()): @unchecked
     setExtremes(early, extreme)
@@ -94,7 +94,7 @@ import altitude.core.util.Util
           asset => (asset.originalCreatedAt, asset.isTriaged, asset.createdAt)
         },
         vectors.toMap,
-        services.library.search(SearchQuery(rpp = 10, text = Some("beach"))).records.map(_.persistedId).toSet,
+        services.librarySearch.search(SearchQuery(rpp = 10, text = Some("beach"))).records.map(_.persistedId).toSet,
         server.txManager.withFaceVectorReadOnly {
           vectors.map((name, vector) => name -> server.DAO.face.searchClosestFaceMatches(vector.toArray, 1, 0.1).map(_.personId))
         }.toMap
@@ -220,7 +220,7 @@ import altitude.core.util.Util
       "albun" -> (entries => entries + ("albun.jsonl" -> "")),
       "album" -> (_ - "album.jsonl"),
       "setting" -> replacing("setting", "\"default_value\"", "\"default\""),
-      "system" -> replacing("system", "\"version\":2", "\"version\":1.5"),
+      "system" -> replacing("system", s"\"version\":${testApp.schemaVersion}", "\"version\":1.5"),
       "sharpness" -> (_ + ("asset.jsonl" -> rowOf("asset", "sharpness", "NaN"))),
       "account" -> (_ + ("account.jsonl" -> rowOf("account", "password_hash", SECRET))),
       "repository_grant" ->
@@ -268,6 +268,8 @@ import altitude.core.util.Util
      */
     assume(testApp.dataSourceType == POSTGRES)
 
+    val olderVersion = testApp.schemaVersion - 1
+
     // The table that inherits comes first by name, so the load of the other one could delete its row
     def moreTables(engine: String): List[String] = List(
       "CREATE TABLE note (body TEXT)",
@@ -282,7 +284,7 @@ import altitude.core.util.Util
           }
           backupOf(server, BackupFormat.Incremental)
       })
-      val older = withEntries(current, _.copy(schemaVersion = 1)) {
+      val older = withEntries(current, _.copy(schemaVersion = olderVersion)) {
         entries =>
           entries.map {
             case (name @ "schema/postgres.sql", script) =>
@@ -291,7 +293,8 @@ import altitude.core.util.Util
               name ->
                 (script :: "CREATE TABLE \"it's\" (last_value INTEGER PRIMARY KEY AUTOINCREMENT)" :: moreTables(SQLITE))
                   .mkString("", ";\n", ";")
-            case (name @ "system.jsonl", row) => name -> row.replace("\"version\":2", "\"version\":1")
+            case (name @ "system.jsonl", row) =>
+              name -> row.replace(s"\"version\":${testApp.schemaVersion}", s"\"version\":$olderVersion")
             case (name @ "counters.json", numbers) => name -> numbers.replace("}", ",\"it's\":7}")
             case other => other
           }
@@ -302,7 +305,7 @@ import altitude.core.util.Util
           onDatabaseOf(server) {
             query("SELECT version, last_value FROM system, \"it's\"").map(
               _.map((column, value) => column -> value.toString)) shouldBe
-              List(Map("version" -> "1", "last_value" -> "7"))
+              List(Map("version" -> olderVersion.toString, "last_value" -> "7"))
             val only = if (to == POSTGRES) "ONLY " else ""
             for (table <- List("note", "memo")) query(s"SELECT body FROM $only$table").map(_("body")) shouldBe List(s"a $table")
           }
@@ -310,7 +313,7 @@ import altitude.core.util.Util
             query(if (to == SQLITE) "INSERT INTO person_label DEFAULT VALUES RETURNING id AS n"
             else "SELECT nextval('person_label') AS n")
           }.map(_("n").toString) shouldBe List("1")
-          intercept[IllegalStateException](TestAltitudeApp.build(server)).getMessage should include("version 1")
+          intercept[IllegalStateException](TestAltitudeApp.build(server)).getMessage should include(s"version $olderVersion")
       }
     }
   }

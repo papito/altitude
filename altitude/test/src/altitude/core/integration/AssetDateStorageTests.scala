@@ -170,7 +170,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
         "images/cactus.jpg" -> LocalDateTime.of(2011, 5, 16, 17, 46, 24, 300_000_000),
         "images/exif/DSCF1160.JPG" -> LocalDateTime.of(2008, 4, 17, 11, 12, 2))
     ) {
-      val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(file))
+      val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset(file))
       imported.originalCreatedAt shouldBe Some(expected)
       imported.originalCreatedAtSource shouldBe Some(CaptureDateSource.ExifOriginal)
       val reread = testApp.service.asset.getById(imported.persistedId)
@@ -207,7 +207,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
         "Altitude Import" -> Map("File System Created" -> "2020-01-01"),
         "PNG-IHDR" -> Map("Image Width" -> "wrong", "Upstream Note" -> "retained")))
     val data = testContext.makeAssetWithData(Some(testContext.makeAsset().copy(extractedMetadata = seeded)))
-    val imported = testApp.service.library.addAsset(data)
+    val imported = testContext.addAsset(data)
     val reread = testApp.service.asset.getById(imported.persistedId)
     reread.extractedMetadata.getFieldValues("Altitude Import").get("File System Created") shouldBe Some("2020-01-01")
     reread.extractedMetadata.getFieldValues("PNG-IHDR").get("Upstream Note") shouldBe Some("retained")
@@ -284,7 +284,7 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
       "Creation Time",
       "Thu, 4 Jul 2024 08:09:10 GMT")
     val staged = testApp.service.staging.stage(data)
-    val imported = testApp.service.library.addAsset(testApp.service.library.fileToAsset("cactus.png", staged))
+    val imported = testContext.addAsset(testApp.service.intake.fileToAsset("cactus.png", staged))
     imported.originalCreatedAt shouldBe Some(LocalDateTime.of(2024, 7, 4, 8, 9, 10))
     imported.originalCreatedAtSource shouldBe Some(CaptureDateSource.PngCreationTime)
     val reread = testApp.service.asset.getById(imported.persistedId)
@@ -304,10 +304,10 @@ import altitude.core.util.{ GroupBy, SearchGrouping, SearchGroupKey, SearchQuery
      *
      * It has no capture time and no source, and a search grouped by Date Taken puts it, alone, in the No date group.
      */
-    val imported = testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset("images/3.png"))
+    val imported = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("images/3.png"))
     imported.originalCreatedAt shouldBe None
     imported.originalCreatedAtSource shouldBe None
-    val grouped = testApp.service.library.searchGrouped(
+    val grouped = testApp.service.librarySearch.searchGrouped(
       new SearchQuery(
         rpp = 50,
         searchSort = List(SearchSort("filename", SortDirection.ASC)),

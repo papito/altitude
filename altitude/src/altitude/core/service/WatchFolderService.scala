@@ -413,7 +413,7 @@ class WatchFolderService(val app: Altitude):
    */
   def forgetAbsent(days: Int): Unit =
     val cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusDays(days)
-    app.service.library.forEachRepository {
+    app.service.repository.forEachRepository {
       repository =>
         val forgotten = txManager
           .asReadOnly(dao.all())
@@ -529,11 +529,11 @@ class WatchFolderService(val app: Altitude):
   /** Scans every Watch folder of every Library that is not paused; the scans run on, each on its own */
   def scanAll(): Unit =
     shown.forgetOld()
-    app.service.library.forEachRepository(_ => idsToScan().foreach(scan(_)))
+    app.service.repository.forEachRepository(_ => idsToScan().foreach(scan(_)))
 
   /** Scans those of one Library as a round does, as its files can be reached again. Nothing before [[start]]. */
   def scanLibrary(repositoryId: String): Unit =
-    rounds.between(Duration.Zero)(app.service.library.inRepository(repositoryId) {
+    rounds.between(Duration.Zero)(app.service.repository.inRepository(repositoryId) {
       // A scan that runs may have been held back, or have passed files, before they could be reached
       repository => idsToScan().foreach(id => rounds.afterScan(id)(inRepository(repository)(scan(id): Unit)))
     })
@@ -798,7 +798,7 @@ class WatchFolderService(val app: Altitude):
               staged.foreach(app.service.staging.discard)
               Taken.Skipped
             else
-              val described = app.service.library.fileToAsset(file.path.getFileName.toString, staged.get)
+              val described = app.service.intake.fileToAsset(file.path.getFileName.toString, staged.get)
               val importFile = app.service.imports.addFile(run.scan.importOfScan.persistedId, file.relPath, file.sizeBytes)
               val foundAt = run.foundAt(file.relPath)
               inFlight.put(importFile.persistedId, InFlight(run.watchFolder.persistedId, file, foundAt)): Unit

@@ -164,7 +164,7 @@ trait ServerBackups extends ExternalDirectories {
       filename: String = "beach.png",
       data: => Array[Byte] = IntegrationTestUtil.generateRandomImagBytesBgr(150)): Asset = {
     val staged = testApp.service.staging.stage(data)
-    testApp.service.library.addAsset(testApp.service.library.fileToAsset(filename, staged))
+    testContext.addAsset(testApp.service.intake.fileToAsset(filename, staged))
   }
 
   protected val NO_SCHEDULE = BackupSchedule(BackupScheduleKind.Off, DayOfWeek.SUNDAY, LocalTime.of(3, 0))

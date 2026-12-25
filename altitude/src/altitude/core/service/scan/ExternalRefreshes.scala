@@ -29,7 +29,8 @@ import altitude.core.util.Util
 
 /**
  * Hands the assets of External folders whose originals were rewritten to the refresh queue, and records what came of each. One
- * that is refreshed is recorded by its completion (`LibraryService.completeRefresh`), so what is left to count are the failures.
+ * that is refreshed is recorded by its completion (`ExternalAssetService.completeRefresh`), so what is left to count are the
+ * failures.
  */
 class ExternalRefreshes(app: Altitude, inFlight: FilesInFlight):
   private val logger: Logger = LoggerFactory.getLogger(getClass)

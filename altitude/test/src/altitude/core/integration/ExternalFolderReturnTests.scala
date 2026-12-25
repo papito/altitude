@@ -67,7 +67,7 @@ import altitude.core.util.Sha256
   /** The file at the path below the directory, described where it is, as a scan describes one it has read */
   private def described(dir: Path, relPath: String): AssetWithData = {
     val path = dir.resolve(relPath)
-    testApp.service.library.fileToAsset(path.getFileName.toString, path)
+    testApp.service.intake.fileToAsset(path.getFileName.toString, path)
   }
 
   /** How the file matches Recoverable assets, if it does, with the IDs of those assets */
@@ -366,8 +366,7 @@ import altitude.core.util.Sha256
       (dir, archive, removed(dir, archive, gone))
     }
     def uploaded(bytes: Array[Byte]): String = {
-      val library = testApp.service.library
-      library.addAsset(library.fileToAsset("upload.png", testApp.service.staging.stage(bytes))).persistedId
+      testContext.addAsset(testApp.service.intake.fileToAsset("upload.png", testApp.service.staging.stage(bytes))).persistedId
     }
 
     def arranging(name: String)(arrange: => Arranged): (String, () => Arranged) = name -> (() => arrange)
@@ -576,7 +575,7 @@ import altitude.core.util.Sha256
       testApp.txManager.withTransaction {
         testApp.service.folder.lockTree()
         val asset = assets.lockRecoverable(id).get
-        testApp.service.library.returnExternalAsset(asset, archive, "new/1.png", Set(List("new")))
+        testApp.service.externalAsset.returnExternalAsset(asset, archive, "new/1.png", Set(List("new")))
       }
     }
 
@@ -781,10 +780,12 @@ import altitude.core.util.Sha256
       val kept = keptOf(id)
       val inserted = new AtomicReference[Option[Asset]](None)
       def insert(): Unit =
-        inserted.set(Some(library.persistAndIndex(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(png)))))
+        inserted.set(
+          Some(
+            testApp.service.intake.persistAndIndex(testContext.makeAsset(user = Some(admin)).copy(checksum = Sha256.hex(png)))))
       // The import completes its asset once its insert has committed, here before the file that the scan offers is checked for a
       // copy
-      val completing = pipelineThat(asAdmin(repository)(inserted.get.foreach(library.completeImport(_): Unit)))
+      val completing = pipelineThat(asAdmin(repository)(inserted.get.foreach(testApp.service.intake.completeImport(_): Unit)))
 
       val lines = LoggedLine.during {
         withPipeline(completing) {

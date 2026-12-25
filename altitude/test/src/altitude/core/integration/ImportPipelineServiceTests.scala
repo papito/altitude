@@ -177,14 +177,14 @@ import altitude.core.util.Query
 
   /** Has what is marked for purging purged, as the daily job does, until the test's repository has that many asset rows */
   private def purgeAllBut(assets: Int): Unit = {
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
     eventually(rowCount("asset") shouldBe assets)
   }
 
   /** A staged copy of an import fixture, its checksum the file's own, in the test's context */
   private def staged(relPath: String): (AssetWithData, PipelineContext) =
     (
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath)),
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset(relPath)),
       PipelineContext(testContext.repository, Some(testContext.user)))
 
   /** The asset a single run imported, or the test fails with the cause it was dropped for */
@@ -738,7 +738,7 @@ import altitude.core.util.Query
      * The clip is dropped with `VideoException`, leaving no staged file, row, stored file or preview. The photo is imported.
      */
     val clip =
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.undecodable.toFile))
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.undecodable.toFile))
     val photo = testContext.makeAssetWithData()
 
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
@@ -786,15 +786,14 @@ import altitude.core.util.Query
      *
      * An image with nobody in it has the mark too once faces are looked for in it.
      */
-    val library = testApp.service.library
-    val before = library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
+    val before = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
     testApp.service.person.getAllAssetFaces(before.persistedId) should have size 1
     testContext.isFaceScanned(before.persistedId) shouldBe true
     testContext.isFaceScanned(testContext.persistAsset().persistedId) shouldBe true
 
     withoutFeature(Feature.People) {
       val missed =
-        List(library.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu2.jpg")), testContext.persistAsset())
+        List(testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu2.jpg")), testContext.persistAsset())
       for (asset <- missed) {
         testApp.service.person.getAllAssetFaces(asset.persistedId) shouldBe empty
         testContext.isFaceScanned(asset.persistedId) shouldBe false
@@ -815,7 +814,7 @@ import altitude.core.util.Query
      * The asset stores the coordinates as decimal degrees, and its extracted metadata keeps the raw GPS directory.
      */
     val dataAsset =
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg"))
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/gps-north-east.jpg"))
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     val source: Source[(AssetWithData, PipelineContext), NotUsed] = Source.single(dataAsset, pipelineContext)
 
@@ -908,7 +907,7 @@ import altitude.core.util.Query
     val bytes = IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150)
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def upload(): (AssetWithData, PipelineContext) =
-      (testApp.service.library.fileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
+      (testApp.service.intake.fileToAsset("upload.png", testApp.service.staging.stage(bytes)), pipelineContext)
 
     breakFileStore(testContext.repository)
     dropped(runPipeline(upload())).cause.failure shouldBe a[StorageException]
@@ -962,7 +961,7 @@ import altitude.core.util.Query
       i =>
         val png = new ByteArrayOutputStream()
         ImageIO.write(portraitFrame(extraWidth = i), "png", png)
-        (testApp.service.library.fileToAsset(s"portrait-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
+        (testApp.service.intake.fileToAsset(s"portrait-$i.png", testApp.service.staging.stage(png.toByteArray)), pipelineContext)
     }
 
     val pipelineRes = runPipeline(photos*)
@@ -1006,7 +1005,7 @@ import altitude.core.util.Query
      * It is dropped with `ImageException`.
      */
     val corrupt = pngWithUndecodableData(IntegrationTestUtil.generateRandomImagBytesBgr(dimensions = 150))
-    val upload = testApp.service.library.fileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
+    val upload = testApp.service.intake.fileToAsset("corrupt.png", testApp.service.staging.stage(corrupt))
 
     dropped(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user))))).cause.failure shouldBe a[
       ImageException]
@@ -1061,7 +1060,7 @@ import altitude.core.util.Query
      */
     val pipelineContext = PipelineContext(testContext.repository, Some(testContext.user))
     def gif(name: String, frames: Seq[BufferedImage], delaysCs: Seq[Int]): (AssetWithData, PipelineContext) =
-      (testApp.service.library.fileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))), pipelineContext)
+      (testApp.service.intake.fileToAsset(name, testApp.service.staging.stage(gifBytes(frames, delaysCs))), pipelineContext)
 
     val still = imported(runPipeline(gif("still.gif", Seq(portraitFrame()), Seq(0))))
     testApp.service.person.getAssetFacesWithPeople(still.persistedId) should have size 1
@@ -1097,7 +1096,7 @@ import altitude.core.util.Query
     val gif = new ByteArrayOutputStream()
     ImageIO.write(image, "gif", gif)
 
-    val upload = testApp.service.library.fileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
+    val upload = testApp.service.intake.fileToAsset("half.gif", testApp.service.staging.stage(gif.toByteArray))
     val asset = imported(runPipeline((upload, PipelineContext(testContext.repository, Some(testContext.user)))))
 
     val preview = IntegrationTestUtil.decodePreview(testApp.service.asset.getPreview(asset.persistedId).data)
@@ -1347,7 +1346,7 @@ import altitude.core.util.Query
 
   /** Burst frame `n` staged as an upload stages it, its camera model and time seeded as `BurstFrames.importFrame` seeds them */
   private def stagedFrame(n: Int): AssetWithData = {
-    val staged = testApp.service.library.fileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
+    val staged = testApp.service.intake.fileToAsset(s"burst-$n.jpg", testApp.service.staging.stage(BurstFrames.frame(n)))
     val metadata = ExtractedMetadata()
     metadata.addValue("Exif IFD0", "Model", BurstFrames.MODEL)
     metadata.addValue("Exif SubIFD", "Date/Time Original", BurstFrames.takenAt(n))
@@ -1588,18 +1587,17 @@ import altitude.core.util.Query
      * the asset (**Lock order**).
      */
     assume(testApp.dataSourceType == Const.DbEngineName.POSTGRES)
-    val library = testApp.service.library
     val users = testApp.service.user
     val (first, second) = (testContext.persistAdmin(), testContext.persistAdmin())
     val importer = testContext.persistUser()
     val trips = testApp.service.folder.add("Trips")
     val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = trips.id)
     val file = testApp.service.imports.addFile(opened.persistedId, "Wedding/photo.jpg", sizeBytes = 10)
-    val asset = library.persistAndIndex(testContext.makeAsset(user = Some(importer), isTriaged = true))
+    val asset = testApp.service.intake.persistAndIndex(testContext.makeAsset(user = Some(importer), isTriaged = true))
     users.delete(first.persistedId, importer.persistedId): Unit
 
     whileHolding(testApp.service.folder.lockTree())(
-      () => library.completeImport(asset, Some(ImportOrigin(file.persistedId, Seq("Wedding")))): Unit,
+      () => testApp.service.intake.completeImport(asset, Some(ImportOrigin(file.persistedId, Seq("Wedding")))): Unit,
       () => users.delete(second.persistedId, first.persistedId): Unit
     )
 
@@ -1633,13 +1631,15 @@ import altitude.core.util.Query
     def unfinishedFileInto(destination: Folder): (Asset, ImportOrigin) = {
       val opened = testApp.service.imports.open(ImportSource.Upload, destFolderId = destination.id)
       val file = testApp.service.imports.addFile(opened.persistedId, "Wedding/photo.jpg", sizeBytes = 10)
-      (library.persistAndIndex(testContext.makeAsset(isTriaged = true)), ImportOrigin(file.persistedId, Seq("Wedding")))
+      (
+        testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true)),
+        ImportOrigin(file.persistedId, Seq("Wedding")))
     }
 
     val clients = folders.add("Clients")
     val (sorted, sortedOrigin) = unfinishedFileInto(clients)
     contend(
-      first = library.completeImport(sorted, Some(sortedOrigin)): Unit,
+      first = testApp.service.intake.completeImport(sorted, Some(sortedOrigin)): Unit,
       second = library.deleteFolderById(clients.persistedId))
 
     // Those in the Trash too
@@ -1655,7 +1655,7 @@ import altitude.core.util.Query
     val lost = intercept[ImportDestinationException] {
       contend(
         first = library.deleteFolderById(archive.persistedId),
-        second = library.completeImport(late, Some(lateOrigin)): Unit)
+        second = testApp.service.intake.completeImport(late, Some(lateOrigin)): Unit)
     }
 
     lost.getMessage shouldBe Const.Msg.Err.DESTINATION_IN_TRASH

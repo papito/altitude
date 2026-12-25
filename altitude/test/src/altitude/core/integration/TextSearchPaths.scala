@@ -27,11 +27,11 @@ trait TextSearchPaths { self: IntegrationTestCore =>
     }
 
   protected def search(query: SearchQuery): SearchResult =
-    onBothPaths(query)(testApp.service.library.search)(
+    onBothPaths(query)(testApp.service.librarySearch.search)(
       result => (result.records.map(_.persistedId), result.total, result.nextCursor))
 
   protected def searchGrouped(query: SearchQuery): GroupedSearchResult =
-    onBothPaths(query)(testApp.service.library.searchGrouped) {
+    onBothPaths(query)(testApp.service.librarySearch.searchGrouped) {
       result =>
         (
           result.groups.map(group => (group.key, group.total, group.assets.map(_.persistedId))),
@@ -40,5 +40,5 @@ trait TextSearchPaths { self: IntegrationTestCore =>
           result.continuesGroup)
     }
 
-  protected def count(query: SearchQuery): Int = onBothPaths(query)(testApp.service.library.count)(identity)
+  protected def count(query: SearchQuery): Int = onBothPaths(query)(testApp.service.librarySearch.count)(identity)
 }

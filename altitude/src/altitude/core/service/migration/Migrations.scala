@@ -9,7 +9,7 @@ final case class MigrationVersion(number: Int, steps: List[MigrationStep]):
 /** The registry of the app's Migrations */
 object Migrations:
   /** The schema version that the registry starts from */
-  private val FIRST_VERSION = 2
+  private val FIRST_VERSION = 1
 
   /** Every later version, in ascending order */
   val VERSIONS: List[MigrationVersion] = List()

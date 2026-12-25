@@ -255,8 +255,8 @@ import altitude.core.util.SearchQuery
     for ((name, original, recipe, mimeType, newExtension, layout) <- rows) withClue(s"$name: ") {
       val staged = testApp.service.staging.stage(original)
       val detected = testApp.service.metadataExtractor.detectAssetType(staged)
-      val asset = testApp.service.library.addAsset(
-        AssetWithData(testContext.makeAsset(user = Some(admin)).copy(assetType = detected), staged))
+      val asset =
+        testContext.addAsset(AssetWithData(testContext.makeAsset(user = Some(admin)).copy(assetType = detected), staged))
       exports.editedFile(asset.persistedId) shouldBe EditedFile.NotEdited
 
       edit(asset, recipe)

@@ -172,9 +172,9 @@ class SearchResultsController extends BaseController:
       // In map layout `bbox` scopes only the crowded-pin panel (the URL keeps it): the map itself plots the whole search
       val query = scope.query.copy(bbox = None)
       logger.trace(s"MAP QUERY: $query")
-      val library = App.altitude.service.library
+      val librarySearch = App.altitude.service.librarySearch
       val (total, bounds) =
-        try (library.cappedCount(query), library.mapBounds(query))
+        try (librarySearch.cappedCount(query), librarySearch.mapBounds(query))
         catch case _: QueryTimeoutException => return timedOut()
       val settings = App.altitude.settings.server
       return htmlResponse(
@@ -225,7 +225,7 @@ class SearchResultsController extends BaseController:
         try
           scope.description match
             case Some(description) => App.altitude.service.search.describeGrouped(description, searchQuery)
-            case None => App.altitude.service.library.searchGrouped(searchQuery)
+            case None => App.altitude.service.librarySearch.searchGrouped(searchQuery)
         catch
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
@@ -298,7 +298,7 @@ class SearchResultsController extends BaseController:
       try
         scope.description match
           case Some(description) => App.altitude.service.search.describe(description, searchQuery)
-          case None => App.altitude.service.library.search(searchQuery)
+          case None => App.altitude.service.librarySearch.search(searchQuery)
       catch
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
@@ -417,7 +417,7 @@ class SearchResultsController extends BaseController:
    */
   private def todosOf(view: String, assets: List[Asset]): Map[String, Seq[TriageSubset]] =
     if view != Const.Search.View.TRIAGE || assets.isEmpty then Map.empty
-    else App.altitude.service.library.triageTodos(assets.map(_.persistedId).toSet)
+    else App.altitude.service.triage.triageTodos(assets.map(_.persistedId).toSet)
 
   /**
    * The paths of the folders a page's assets are in by folder, for its cells' folder path rows: in one read whatever their
@@ -459,7 +459,7 @@ class SearchResultsController extends BaseController:
       try
         scope.description match
           case Some(description) => App.altitude.service.search.describe(description, query.copy(rpp = 1).withoutTotal).nonEmpty
-          case None => App.altitude.service.library.cappedCount(query) > 0
+          case None => App.altitude.service.librarySearch.cappedCount(query) > 0
       catch case _: QueryTimeoutException => true
     logger.debug(
       s"Empty ${scope.request.view} results: Browse with the triaged assets shown finds ${if found then "some" else "none"}")

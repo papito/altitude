@@ -5,6 +5,7 @@ import altitude.test.SwitchableDescribeEmbedder
 import altitude.test.TestAltitudeApp
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigValueFactory
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.sql.SQLException
 import java.time.Instant
@@ -55,6 +56,47 @@ import altitude.core.util.Sha256
     val other = TestAltitudeApp.build(testApp.dataSourceType)
     try f(other)
     finally TestAltitudeApp.shutDown(other)
+  }
+
+  test("A started instance has given every service what it needs") {
+
+    /**
+     * Setup:
+     *
+     * The test instance, with all its services built.
+     *
+     * Assertions:
+     *
+     * No service holds a null in a field that it never sets again, and neither does a part of the service package that it is made
+     * of. One that was built before a service it is given would hold one, and fail only once it is used.
+     */
+    def finalFieldsOf(owner: AnyRef): List[(String, AnyRef)] =
+      Iterator
+        .iterate[Class[?]](owner.getClass)(_.getSuperclass)
+        .takeWhile(_.getName.startsWith("altitude."))
+        .flatMap(_.getDeclaredFields)
+        .filter(field => Modifier.isFinal(field.getModifiers) && !Modifier.isStatic(field.getModifiers))
+        .map {
+          field =>
+            field.setAccessible(true)
+            (s"${owner.getClass.getSimpleName}.${field.getName}", field.get(owner))
+        }
+        .toList
+
+    val seen = java.util.IdentityHashMap[AnyRef, Unit]()
+    def nullsIn(owner: AnyRef): List[String] =
+      if (seen.containsKey(owner)) Nil
+      else {
+        seen.put(owner, ())
+        finalFieldsOf(owner).flatMap {
+          case (name, null) => List(name)
+          case (_, part) if part.getClass.getName.startsWith("altitude.core.service.") => nullsIn(part)
+          case _ => Nil
+        }
+      }
+
+    nullsIn(testApp.service) shouldBe empty
+    List(testApp.service.liveAssets, testApp.service.intake).forall(seen.containsKey) shouldBe true
   }
 
   test("An instance's cleanup closes its Describe embedder") {
@@ -345,15 +387,15 @@ import altitude.core.util.Sha256
      * first version's table was never created.
      */
     val before = testApp.service.system.readMetadata
-    // The resources hold the script of version 3, the one after the current version
-    testApp.schemaVersion shouldBe 2
-    val next = MigrationVersion(3, List(ScriptStep("add-table", StepMessage("Add a table"))))
+    // The resources hold the script of version 2, the one after the current version
+    testApp.schemaVersion shouldBe 1
+    val next = MigrationVersion(2, List(ScriptStep("add-table", StepMessage("Add a table"))))
     val scripts = "/schema-scripts/one-ahead"
 
     val incomplete = List(
-      MigrationVersion(4, List(ScriptStep("add-index", StepMessage("Add an index")))) ->
-        List("version 2", "at 4", s"$scripts/${testApp.dataSourceType}/4/add-index.sql"),
-      MigrationVersion(5, List()) -> List("version 2", "needs 5")
+      MigrationVersion(3, List(ScriptStep("add-index", StepMessage("Add an index")))) ->
+        List("version 1", "at 3", s"$scripts/${testApp.dataSourceType}/3/add-index.sql"),
+      MigrationVersion(4, List()) -> List("version 1", "needs 4")
     )
     for ((last, named) <- incomplete) withClue(s"Up to version ${last.number}: ") {
       val service = MigrationService(testApp.config, testApp.txManager, List(next, last), scripts)

@@ -192,7 +192,7 @@ import altitude.core.util.Util
      * The import starts one Person with one Face, and that Face is the person's cover.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
     val faces = testApp.service.person.getAssetFaces(importedAsset.persistedId)
 
@@ -226,7 +226,7 @@ import altitude.core.util.Util
 
     val mergedBPersisted: Person = testApp.service.person.getById(mergedB.persistedId)
 
-    val mergedSearchTotal = testApp.service.library
+    val mergedSearchTotal = testApp.service.librarySearch
       .count(
         new SearchQuery(
           params = Map(altitude.core.FieldConst.Asset.IS_RECYCLED -> false),
@@ -965,7 +965,7 @@ import altitude.core.util.Util
      * the count back to one, the two Faces still stored throughout.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("people/two-men.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     val faces = testApp.service.faceDetection.extractFaces(importAsset.bytes)
     faces.size should be(2)
@@ -1242,7 +1242,7 @@ import altitude.core.util.Util
      * is one, the one asset they are found on, not the two Faces.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("people/twins.png")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
     val people = testApp.service.person.getPeopleForAsset(importedAsset.persistedId)
 
     people.length should be(1)
@@ -1359,7 +1359,7 @@ import altitude.core.util.Util
     val scope = SearchRequestParser
       .parse(SearchRequestParser.Params(personId = Some(person.persistedId)))
       .getOrElse(fail("The repository view of a Person is a valid scope"))
-    testApp.service.library.count(scope.query)
+    testApp.service.librarySearch.count(scope.query)
   }
 
   private def markAsStillImporting(asset: Asset): Unit = testApp.txManager.withTransaction {
@@ -1581,7 +1581,7 @@ import altitude.core.util.Util
      * The asset lists its Person before hiding and no one after.
      */
     val importAsset1 = IntegrationTestUtil.getImportAsset("people/woman-at-desk.jpg")
-    val asset = testApp.service.library.addImportAsset(importAsset1)
+    val asset = testContext.addImportAsset(importAsset1)
 
     var people = testApp.service.person.getPeopleForAsset(asset.persistedId)
     people.size should be(1)
@@ -1694,7 +1694,7 @@ import altitude.core.util.Util
      * Each of the first asset's two Faces comes paired with the Person it belongs to, and the faceless asset yields nothing.
      */
     val importAsset = IntegrationTestUtil.getImportAsset("people/two-men.jpg")
-    val importedAsset: Asset = testApp.service.library.addImportAsset(importAsset)
+    val importedAsset: Asset = testContext.addImportAsset(importAsset)
 
     val facesWithPeople = testApp.service.person.getAssetFacesWithPeople(importedAsset.persistedId)
     facesWithPeople.size should be(2)

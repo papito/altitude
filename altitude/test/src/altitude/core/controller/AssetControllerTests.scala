@@ -37,10 +37,10 @@ import altitude.core.models.Asset
 
         val dataAsset = testContext.makeAssetWithData()
         val secondCopy = dataAsset.copy(path = testApp.service.staging.stageCopy(dataAsset.path))
-        val duplicate: Asset = testApp.service.library.addAsset(dataAsset)
+        val duplicate: Asset = testContext.addAsset(dataAsset)
 
         testApp.service.library.recycleAssets(Set(restorable.persistedId, duplicate.persistedId))
-        testApp.service.library.addAsset(secondCopy)
+        testContext.addAsset(secondCopy)
 
         val payload = ujson.Obj(Api.Field.ASSET_IDS -> Seq(restorable.persistedId, duplicate.persistedId))
 
@@ -86,10 +86,10 @@ import altitude.core.models.Asset
 
         val dataAsset = testContext.makeAssetWithData()
         val secondCopy = dataAsset.copy(path = testApp.service.staging.stageCopy(dataAsset.path))
-        val duplicate: Asset = testApp.service.library.addAsset(dataAsset)
+        val duplicate: Asset = testContext.addAsset(dataAsset)
 
         testApp.service.library.recycleAssets(Set(restorable.persistedId, duplicate.persistedId))
-        testApp.service.library.addAsset(secondCopy)
+        testContext.addAsset(secondCopy)
         val targetFolder = testApp.service.folder.add("target-folder")
 
         val payload = ujson.Obj(

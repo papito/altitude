@@ -90,7 +90,12 @@ import altitude.core.util.SearchQuery
         library.shiftDatesMatching(_, None, 30 * 24 * 60),
         now(_).originalCreatedAt.exists(_.isAfter(taken))),
       Operation("recycle", library.recycleAssets(_).counts.taken, library.recycleMatching(_, None).taken, now(_).isRecycled),
-      Operation("sort", library.sortAssets, library.sortMatching(_, None), !now(_).isTriaged, isOfTriage = true)
+      Operation(
+        "sort",
+        testApp.service.triage.sortAssets,
+        testApp.service.triage.sortMatching(_, None),
+        !now(_).isTriaged,
+        isOfTriage = true)
     )
   }
 
@@ -125,7 +130,7 @@ import altitude.core.util.SearchQuery
 
       val sizes = testApp.service.stack.sizesOf(picked)
       picked.toList.map(sizes.getOrElse(_, 1)).sum shouldBe 5
-      library.count(query) shouldBe 5
+      testApp.service.librarySearch.count(query) shouldBe 5
       if (operation.name == "recycle") {
         testApp.service.exports.contents(picked).map(_.assetId).toSet shouldBe taken
         testApp.service.exports.contentsMatching(query, None).map(_.assetId).toSet shouldBe taken
@@ -165,7 +170,7 @@ import altitude.core.util.SearchQuery
 
     albums.addAssets(album, ids(moved)) shouldBe 1
     library.moveAssetsToFolder(ids(moved), folder).moved shouldBe ids(moved)
-    library.sortAssets(ids(sorted)) shouldBe 1
+    testApp.service.triage.sortAssets(ids(sorted)) shouldBe 1
     List(moved, sorted).map(primaryOf) shouldBe List(None, None)
     now(primary).isTriaged shouldBe true
 
@@ -226,7 +231,7 @@ import altitude.core.util.SearchQuery
       testApp.DAO.asset.updateByQuery(
         new altitude.core.util.Query(Map(FieldConst.ID -> purged.head.persistedId)),
         Map(FieldConst.Asset.IS_PURGED -> true)))
-    library.deletePurgedAsset(purged.head.persistedId)
+    testApp.service.purge.deletePurgedAsset(purged.head.persistedId)
     purged.tail.map(primaryOf) shouldBe List(None, None)
     library.restoreRecycledAssets(ids(purged.tail*)).restored shouldBe ids(purged.tail*)
   }

@@ -130,7 +130,7 @@ import altitude.core.util.Sha256
   private def ownAsset(size: Int): Asset = {
     val file = Files.createTempFile(tempRoot, "own", ".png")
     Files.write(file, IntegrationTestUtil.generateRandomImagBytesBgr(size))
-    try library.addAsset(library.fileToAsset("own.png", testApp.service.staging.stageCopy(file)))
+    try testContext.addAsset(testApp.service.intake.fileToAsset("own.png", testApp.service.staging.stageCopy(file)))
     finally Files.delete(file)
   }
 
@@ -334,7 +334,8 @@ import altitude.core.util.Sha256
       switchContextRepo(repository)
       val anew = asAdmin(other) {
         val copy =
-          library.addAsset(library.fileToAsset("a copy.png", testApp.service.staging.stageCopy(dir.resolve("portrait.png"))))
+          testContext.addAsset(
+            testApp.service.intake.fileToAsset("a copy.png", testApp.service.staging.stageCopy(dir.resolve("portrait.png"))))
         (ofFile(copy), preview(copy))
       }
       val after = now(asset)
@@ -675,7 +676,7 @@ import altitude.core.util.Sha256
         path,
         file.sizeBytes,
         Files.getLastModifiedTime(path))
-    val described = library.fileToAsset(asset.fileName, path)
+    val described = testApp.service.intake.fileToAsset(asset.fileName, path)
     val (width, height, durationMs) = assets.getDimensionsAndDuration(described)
     val element = described.copy(
       asset = described.asset.copy(id = asset.id, width = width, height = height, durationMs = durationMs),
@@ -689,7 +690,7 @@ import altitude.core.util.Sha256
   private def completing(element: AssetWithData)(test: (() => Unit) => Unit): Unit = {
     val upright = Some(assets.uprightSize(element))
     testApp.service.faceRecognition.withImages(element.asset.persistedId, element.detectedFaces.get) {
-      faces => test(() => library.recordRefresh(element, upright, Some(faces)): Unit)
+      faces => test(() => testApp.service.externalAsset.recordRefresh(element, upright, Some(faces)): Unit)
     }
   }
 
@@ -753,12 +754,12 @@ import altitude.core.util.Sha256
       update("UPDATE asset SET is_recycled = ?, is_purged = ? WHERE id = ?", isRemoved, isRemoved, asset.persistedId)
     }
     mark(isRemoved = true)
-    intercept[FileChangedException](library.completeRefresh(stale))
+    intercept[FileChangedException](testApp.service.externalAsset.completeRefresh(stale))
     mark(isRemoved = false)
     Files.setLastModifiedTime(dir.resolve("portrait.png"), FileTime.fromMillis(1_600_000_000_000L))
-    intercept[FileChangedException](library.completeRefresh(stale))
+    intercept[FileChangedException](testApp.service.externalAsset.completeRefresh(stale))
     scanAndSettle(archive)
-    intercept[FileChangedException](library.completeRefresh(stale))
+    intercept[FileChangedException](testApp.service.externalAsset.completeRefresh(stale))
     stateNow shouldBe unchanged
     refreshed(dir, archive)
     stateNow._1("checksum") shouldBe Some(Sha256.hex(smilingMan))
@@ -837,7 +838,7 @@ import altitude.core.util.Sha256
     contendOutside(show(2))(assets.discardImages(asset.persistedId, images))
     testContext.storedImages(asset.persistedId) shouldBe current
 
-    library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+    testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
     assets.discardImages(asset.persistedId, images)
     testContext.storedImages(asset.persistedId) shouldBe current
 
@@ -1343,7 +1344,7 @@ import altitude.core.util.Sha256
     val element = readyToComplete(archive, "portrait.png")
 
     externalFolders.pause(archive.persistedId)
-    intercept[ExternalFolderClosedException](library.completeRefresh(element))
+    intercept[ExternalFolderClosedException](testApp.service.externalAsset.completeRefresh(element))
     testContext.storedImages(asset.persistedId) should have size 2
     val context = PipelineContext(RequestContext.getRepository, Some(admin), Permissions.all)
     Await.result(testApp.service.refreshPipeline.addToQueue((element, context)), 10.seconds)
@@ -1380,7 +1381,8 @@ import altitude.core.util.Sha256
     val element = readyToComplete(archive, "portrait.png")
     editTo(archive, copy)
 
-    intercept[ExternalFolderClosedException](library.completeRefresh(element)).getMessage shouldBe E.EXTERNAL_FOLDER_MOVED
+    intercept[ExternalFolderClosedException](
+      testApp.service.externalAsset.completeRefresh(element)).getMessage shouldBe E.EXTERNAL_FOLDER_MOVED
     def isAsItWas(): Unit = (now(asset).checksum, preview(asset), faceOf(asset).id) shouldBe (asset.checksum, former, face.id)
     isAsItWas()
     scanTwice(archive)

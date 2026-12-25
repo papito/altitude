@@ -302,7 +302,7 @@ import altitude.core.util.Query
     markForPurging(asset)
 
     whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
-      () => testApp.service.library.deletePurgedAsset(asset.persistedId),
+      () => testApp.service.purge.deletePurgedAsset(asset.persistedId),
       ends(testApp.service.person.merge(dest = testApp.service.person.getById(d.persistedId), source = s): Unit)
     )
 
@@ -333,7 +333,7 @@ import altitude.core.util.Query
     val asset = testContext.insertAsset()
     val detected = TestContext.detection(TestContext.between(TestContext.unitVector(1), TestContext.unitVector(2), 3))
 
-    contendOutside(testApp.service.library.deletePurgedAsset(purged.persistedId)) {
+    contendOutside(testApp.service.purge.deletePurgedAsset(purged.persistedId)) {
       testApp.service.faceRecognition.recognizeAndStore(asset, DetectedFaces(List(detected)))
     }
 
@@ -389,7 +389,7 @@ import altitude.core.util.Query
      * The two assets that were not purged still have their faces, and the images of those faces are still in the file store.
      */
     val assets = List("people/keanu1.jpg", "people/keanu2.jpg", "people/keanu3.jpg").map {
-      path => testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(path))
+      path => testContext.addImportAsset(IntegrationTestUtil.getImportAsset(path))
     }
 
     val recycledAsset = assets.head
@@ -445,7 +445,7 @@ import altitude.core.util.Query
       query("SELECT dimension FROM stats WHERE repository_id = ? FOR UPDATE", testContext.repository.persistedId): Unit)(
       () => testApp.service.library.recycleAssets(Set(other.persistedId)),
       () => users.update(admin.persistedId, renamed, grants, opened): Unit,
-      () => testApp.service.library.deletePurgedAsset(marked.persistedId)
+      () => testApp.service.purge.deletePurgedAsset(marked.persistedId)
     )
 
     testContext.storedAsset(marked.persistedId) shouldBe None
@@ -467,13 +467,13 @@ import altitude.core.util.Query
      * The asset that was not recycled is still in the database, with its preview, its file and its faces, their images included.
      */
     val assets = List("people/smiling-man.jpg", "people/woman-in-park.jpg", "people/woman-on-grass.jpg").map {
-      path => testApp.service.library.addImportAsset(IntegrationTestUtil.getImportAsset(path))
+      path => testContext.addImportAsset(IntegrationTestUtil.getImportAsset(path))
     }
 
     val (recycledAssets, nonRecycledAssets) = assets.splitAt(2)
     testApp.service.library.recycleAssets(recycledAssets.map(_.persistedId).toSet)
 
-    testApp.service.library.purgeRecycleBin()
+    testApp.service.purge.purgeRecycleBin()
 
     // Deleting the records is the purge pipeline's last stage, so the files are gone by then too
     Eventually.eventually(Eventually.timeout(Span(60, Seconds)), Eventually.interval(Span(200, Millis))) {
@@ -512,7 +512,6 @@ import altitude.core.util.Query
      * The first asset, queued before the hold, is purged during it. The Background tasks count each asset once, but not the one
      * whose row is gone, and all of them end, with none started for the second asset while it is held back.
      */
-    val library = testApp.service.library
     val queued = testContext.persistAsset()
     val held = testContext.persistAsset()
     val gone = testContext.insertAsset()
@@ -523,18 +522,18 @@ import altitude.core.util.Query
       testContext.insertAsset(),
       TestContext.unitVector(2),
       withFiles = true)
-    library.recycleAssets(Set(queued.persistedId, held.persistedId, gone.persistedId))
+    testApp.service.library.recycleAssets(Set(queued.persistedId, held.persistedId, gone.persistedId))
     val reports = reportsOf(TaskPhase.Purging)
     def latest = reports().groupBy(_.id).values.map(_.last).toList
 
-    library.purgeSelectedAssets(Set(queued.persistedId))
+    testApp.service.purge.purgeSelectedAssets(Set(queued.persistedId))
     intercept[IllegalStateException] {
       testApp.service.purgePipeline.holding {
-        library.purgeSelectedAssets(Set(held.persistedId, gone.persistedId)) shouldBe 2
+        testApp.service.purge.purgeSelectedAssets(Set(held.persistedId, gone.persistedId)) shouldBe 2
         testApp.txManager.withTransaction(update("DELETE FROM asset WHERE id = ?", gone.persistedId))
         testApp.service.person.removeFace(removed.persistedId)
 
-        library.idsInTrash(Set(held.persistedId)) shouldBe empty
+        testApp.service.asset.getIdsInTrash(Set(held.persistedId)) shouldBe empty
         eventually {
           testContext.storedAsset(queued.persistedId) shouldBe None
         }
@@ -572,14 +571,13 @@ import altitude.core.util.Query
      *
      * The asset is purged once: its Library's Background tasks count one asset.
      */
-    val library = testApp.service.library
     val purged = testContext.persistAsset()
-    library.recycleAssets(Set(purged.persistedId))
+    testApp.service.library.recycleAssets(Set(purged.persistedId))
     val reports = reportsOf(TaskPhase.Purging)
 
     testApp.service.purgePipeline.holding {
-      library.purgeSelectedAssets(Set(purged.persistedId)) shouldBe 1
-      library.requeuePurgePending()
+      testApp.service.purge.purgeSelectedAssets(Set(purged.persistedId)) shouldBe 1
+      testApp.service.purge.requeuePurgePending()
     }
 
     eventually(testContext.storedAsset(purged.persistedId) shouldBe None)
@@ -603,12 +601,12 @@ import altitude.core.util.Query
     // Each made asset has a random checksum of its own, as it must: only one live asset per content is allowed
     val ids = (1 to binSize).map {
       _ =>
-        val asset = testApp.service.library.persistAndIndex(testContext.makeAsset())
-        testApp.service.library.completeImport(asset).persistedId
+        val asset = testApp.service.intake.persistAndIndex(testContext.makeAsset())
+        testApp.service.intake.completeImport(asset).persistedId
     }.toSet
     testApp.service.library.recycleAssets(ids)
 
-    testApp.service.library.purgeRecycleBin()
+    testApp.service.purge.purgeRecycleBin()
 
     eventually {
       testApp.service.asset.queryAll(new Query()).total shouldBe 0
@@ -695,12 +693,12 @@ import altitude.core.util.Query
 
     val allowDeleting = refuseDeleting(refused.persistedId)
     try {
-      testApp.service.library.purgeSelectedAssets(Set(refused.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(refused.persistedId))
       eventually {
         intercept[NotFoundException](testApp.service.fileStore.openOriginal(refused.persistedId))
       }
 
-      testApp.service.library.purgeSelectedAssets(Set(next.persistedId))
+      testApp.service.purge.purgeSelectedAssets(Set(next.persistedId))
       eventually(testContext.storedAsset(next.persistedId) shouldBe None)
     } finally allowDeleting()
 
@@ -746,7 +744,7 @@ import altitude.core.util.Query
     testContext.hasFaceImage(cover.persistedId) shouldBe true
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(cover.persistedId)
 
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
 
     eventually(testContext.storedAsset(purged.persistedId) shouldBe None)
     intercept[NotFoundException](testApp.service.fileStore.openOriginal(purged.persistedId))
@@ -775,7 +773,7 @@ import altitude.core.util.Query
     testApp.service.library.recycleAssets(Set(asset.persistedId))
     testApp.service.asset.updateById(asset.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
-    testApp.service.library.requeuePurgePending()
+    testApp.service.purge.requeuePurgePending()
 
     eventually(testContext.storedAsset(asset.persistedId) shouldBe None)
     intercept[NotFoundException](testApp.service.fileStore.openOriginal(asset.persistedId))
@@ -815,7 +813,7 @@ import altitude.core.util.Query
 
     LoggedLine.capturing {
       lines =>
-        testApp.service.library.requeuePurgePending()
+        testApp.service.purge.requeuePurgePending()
         switchContextRepo(other)
         eventually(purged.flatMap(asset => testContext.storedAsset(asset.persistedId)) shouldBe empty)
         warnings(lines()) shouldBe List(0, 0, 0)
@@ -849,8 +847,8 @@ import altitude.core.util.Query
 
     testApp.txManager.withTransaction {
       testApp.DAO.asset.lockPurged(asset.persistedId) shouldBe true
-      testApp.service.library.requeuePurgePending()
-      testApp.service.library.requeuePurgePending()
+      testApp.service.purge.requeuePurgePending()
+      testApp.service.purge.requeuePurgePending()
     }
 
     eventually(testContext.storedAsset(asset.persistedId) shouldBe None)
@@ -890,7 +888,7 @@ import altitude.core.util.Query
 
     val lines = testContext.whileUndeletable(faceImage, original) {
       LoggedLine.during {
-        testApp.service.library.purgeSelectedAssets(ids)
+        testApp.service.purge.purgeSelectedAssets(ids)
         eventually {
           reports().lastOption.map(report => (report.state, report.done, report.total)) shouldBe
             Some((TaskState.Finished, 3, Some(3)))

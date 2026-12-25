@@ -298,7 +298,7 @@ On SQLite:
    of `data`:
 
    ```sh
-   cp data/db/altitude-v2-2026-12-24-1402.db data/db/altitude.db
+   cp data/db/altitude-v1-2026-12-24-1402.db data/db/altitude.db
    rm -f data/db/altitude.db-wal data/db/altitude.db-shm
    ```
 

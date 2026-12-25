@@ -81,7 +81,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
    * lock, so of two adds of one name at once the index `location_01` still refuses the second.
    */
   private def addOrAdopt(wanted: Location): Added[Location] =
-    if wanted.isTriaged then app.service.library.endTriageIfOffAfterCommit()
+    if wanted.isTriaged then app.service.triage.endTriageIfOffAfterCommit()
     holderOf(wanted.nameKey) match
       case Some(holder) if holder.isTriaged && !wanted.isTriaged && holder.kind == wanted.kind =>
         logger.info(s"Adopting Triaged Location [${holder.persistedId}] \"${holder.name}\": its name was added in Browse")
@@ -110,7 +110,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
    * Category. A Category named by its own ID enters alone, its Locations left as they are.
    *
    * It is called wherever a Triaged Location would otherwise come to hold a sorted asset, or a triaged Category a Location of
-   * Browse: a sort (`LibraryService.sortAssets`, `sortMatching`), [[addAssets]], [[moveToCategory]] and the adds. Most calls find
+   * Browse: a sort (`TriageService.sortAssets`, `sortMatching`), [[addAssets]], [[moveToCategory]] and the adds. Most calls find
    * nothing triaged, which one read that locks no row settles. Otherwise the Locations are written first and the Categories
    * after, each kind locked in ID order (`LocationDao.clearTriaged`), which is the order every writer of several `location` rows
    * takes them in (a Category's delete, a move into a Category), so no two wait on each other in a cycle. The Categories are read
@@ -241,9 +241,9 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         added
     }
 
-  /** [[addAssets]] of every asset a search matches as the add runs (`LibraryService.onMatching`) */
+  /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
   def addMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
-    app.service.library.onMatching("Add to Location", query, description)(addAssets(locationId, _))
+    app.service.librarySearch.onMatching("Add to Location", query, description)(addAssets(locationId, _))
 
   /** Takes the assets among the IDs, and those that the Stack of one hides, out of the Location; how many were in it */
   def removeAssets(locationId: String, assetIds: Set[String]): Int =
@@ -260,9 +260,9 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
         removed
     }
 
-  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibraryService.onMatching`) */
+  /** [[removeAssets]] of every asset a search matches as the removal runs (`LibrarySearchService.onMatching`) */
   def removeMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
-    app.service.library.onMatching("Remove from Location", query, description)(removeAssets(locationId, _))
+    app.service.librarySearch.onMatching("Remove from Location", query, description)(removeAssets(locationId, _))
 
   def removeAssetsFromAllLocations(assetIds: Set[String]): Int =
     if assetIds.isEmpty then return 0

@@ -40,6 +40,7 @@ import altitude.core.service.ContentSigner
 import altitude.core.service.CurationService
 import altitude.core.service.EditRenderService
 import altitude.core.service.ExportService
+import altitude.core.service.ExternalAssetService
 import altitude.core.service.ExternalFolderService
 import altitude.core.service.FaceDetectionService
 import altitude.core.service.FaceRecognitionService
@@ -48,13 +49,17 @@ import altitude.core.service.FolderService
 import altitude.core.service.GeocoderService
 import altitude.core.service.ImportPipelineService
 import altitude.core.service.ImportService
+import altitude.core.service.IntakeService
+import altitude.core.service.LibrarySearchService
 import altitude.core.service.LibraryService
+import altitude.core.service.LiveAssets
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
 import altitude.core.service.PersonService
 import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
+import altitude.core.service.PurgeService
 import altitude.core.service.RefreshPipelineService
 import altitude.core.service.RepositoryService
 import altitude.core.service.SearchService
@@ -65,6 +70,7 @@ import altitude.core.service.StackService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
+import altitude.core.service.TriageService
 import altitude.core.service.UndoSigner
 import altitude.core.service.UrlService
 import altitude.core.service.UserMetadataService
@@ -244,7 +250,6 @@ class Altitude(
     val metadataExtractor: MetadataExtractionService = MetadataExtractionService()
     val staging: StagingService = StagingService(app)
     val metadata: UserMetadataService = UserMetadataService(app)
-    val library: LibraryService = LibraryService(app)
     val search: SearchService = SearchService(app)
     val asset: AssetService = AssetService(app)
     val assetEdit: AssetEditService = AssetEditService(app)
@@ -276,6 +281,55 @@ class Altitude(
 
     val fileStores: FileStores = newFileStores(app)
 
+    // Each of these is given what it needs, so it is built after all of that: a service named here before its line is still null.
+    // The services above are given `app`, and reach these through it as they run, never as they are built.
+    val liveAssets: LiveAssets =
+      LiveAssets(txManager, DAO.asset, DAO.externalFile, asset, stats, person, album, location, editRender)
+    val librarySearch: LibrarySearchService = LibrarySearchService(txManager, dataSourceType, search, folder)
+    val library: LibraryService = LibraryService(txManager, DAO.asset, liveAssets, librarySearch, folder, asset)
+    val triage: TriageService =
+      TriageService(txManager, settings, search, librarySearch, asset, folder, location, stats, repository)
+    val purge: PurgeService = PurgeService(
+      txManager,
+      DAO.asset,
+      DAO.externalFile,
+      librarySearch,
+      asset,
+      stats,
+      person,
+      editRender,
+      purgePipeline,
+      fileStores,
+      backup,
+      repository)
+    val externalAsset: ExternalAssetService = ExternalAssetService(
+      txManager,
+      DAO.asset,
+      DAO.externalFile,
+      liveAssets,
+      externalFolder,
+      folder,
+      asset,
+      search,
+      stats,
+      assetEdit,
+      faceRecognition,
+      faceScan)
+    val intake: IntakeService = IntakeService(
+      txManager,
+      DAO.asset,
+      metadataExtractor,
+      user,
+      asset,
+      search,
+      folder,
+      sequence,
+      stats,
+      imports,
+      externalFolder,
+      faceScan,
+      triage)
+
     /** The store of the context's Library; a `StorageException` when its Storage names none */
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
   }
@@ -305,7 +359,7 @@ class Altitude(
 
   // A listener for each, as one that fails keeps none of the others from running
   List[String => Unit](
-    service.library.requeuePurgePending(_),
+    service.purge.requeuePurgePending(_),
     service.editRender.requeuePendingRenders(_),
     service.watchFolder.scanLibrary(_),
     service.externalFolder.scanLibrary(_),
@@ -319,7 +373,7 @@ class Altitude(
   // On the thread of the save, so that its answer comes once Triage is empty
   settings.onFeatures {
     (libraryId, changed) =>
-      if changed.contains(Feature.Triage) then service.library.inRepository(libraryId)(_ => service.library.endTriage(): Unit)
+      if changed.contains(Feature.Triage) then service.repository.inRepository(libraryId)(_ => service.triage.endTriage(): Unit)
   }
 
   service.staging.clear()
@@ -334,10 +388,10 @@ class Altitude(
   def runDailyTasks(): Unit =
     service.imports.pruneOrLog()
     service.externalFolder.pruneHistory()
-    service.library.deleteSpentFolders()
+    service.folder.deleteSpentFolders()
     service.externalFolder.endRecoveryWindows()
-    service.library.requeuePurgePending()
-    service.library.endTriageWhereOff()
+    service.purge.requeuePurgePending()
+    service.triage.endTriageWhereOff()
     service.faceScan.startAll()
 
   def cleanup(): Unit =

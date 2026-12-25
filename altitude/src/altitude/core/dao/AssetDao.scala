@@ -58,10 +58,10 @@ object AssetDao:
  * that names an asset reads it by ID first, or its statement takes no Recoverable asset ([[setUserMetadata]]). Its return, as its
  * file comes back (`ExternalReturns`), locks it while it is one ([[lockRecoverable]]), and `LiveAssets.rejoin` takes it out of
  * that state ([[setReturned]], [[returnMemberships]]). A Restore of its deleted External folder does the same with all that the
- * deletion took (`LibraryService.restoreExternalAssets`: [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]). So do
- * the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, through `LibraryService.purgeRecoverable`), for the
- * purge queue ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work, the statements on an account's assets write every
- * asset of the account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
+ * deletion took (`ExternalAssetService.restoreExternalAssets`: [[lockRecoverableAmong]], [[setRestored]], [[returnMemberships]]).
+ * So do the end of its Recovery window and an Admin's Purge now (`ExternalPurges`, through `PurgeService.purgeRecoverable`), for
+ * the purge queue ([[lockRecoverableAmong]], [[endRecovery]]). Beside that work, the statements on an account's assets write
+ * every asset of the account, a Recoverable one too ([[reassignOwner]], [[rewriteImporterRecords]]).
  */
 trait AssetDao extends BaseDao[Asset]:
   /** Empty when the asset has none */

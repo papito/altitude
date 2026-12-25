@@ -115,7 +115,7 @@ import altitude.core.util.TriageSubset
    * deletes the rows later
    */
   private def trash: Set[String] =
-    testApp.service.library
+    testApp.service.librarySearch
       .search(new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> true, FieldConst.Asset.IS_PURGED -> false), rpp = 50))
       .records
       .map(_.persistedId)
@@ -291,7 +291,7 @@ import altitude.core.util.TriageSubset
     val named: Map[BatchOp.Confirmed, String] =
       Map(BatchOp.Move -> "Summer", BatchOp.RemoveFromAlbum -> "Portfolio", BatchOp.RemoveFromLocation -> "Lisbon")
     fixture.searches.keySet shouldBe confirmed.toSet
-    val latestRecycle = testApp.service.library.countPurge(new SearchQuery()).bound.recycledUpTo.toString
+    val latestRecycle = testApp.service.purge.countPurge(new SearchQuery()).bound.recycledUpTo.toString
     def counted(op: BatchOp, assets: List[Asset]): Map[String, String] =
       if (op != BatchOp.Purge) Map.empty
       else {
@@ -491,7 +491,7 @@ import altitude.core.util.TriageSubset
     val search = ofBrowse + (Api.Field.EXCEPT_IDS -> excluded.map(_.persistedId).mkString(","))
     val toSummer = Api.Field.TARGET_ID -> summer.persistedId
     val before = (external ++ excluded).map(stored)
-    def taken = testApp.service.library.count(
+    def taken = testApp.service.librarySearch.count(
       new SearchQuery(folderIds = Set(summer.persistedId), params = SearchQuery.repositoryView(withTriaged = false)))
 
     withServer(App) {

@@ -23,7 +23,7 @@ class TriageController extends BaseController:
   @requireMember()
   @cask.get(Urls.Triage.summary.path)
   def summary(repoId: String)(using request: Request): Response[String] =
-    htmlResponse(htmx.html.triage_summary(App.altitude.service.library.triageSummary()))
+    htmlResponse(htmx.html.triage_summary(App.altitude.service.triage.triageSummary()))
 
   /**
    * Returns one entry per requested asset ID, including an empty entry when the asset has no Triage to-dos or falls outside
@@ -35,7 +35,7 @@ class TriageController extends BaseController:
   def todos(repoId: String)(using request: Request): Response[String] =
     answering {
       val assetIds = rowAssetIds("TODO rows")
-      try htmlResponse(htmx.html.triage_todos(assetIds.toList.sorted, App.altitude.service.library.triageTodos(assetIds)))
+      try htmlResponse(htmx.html.triage_todos(assetIds.toList.sorted, App.altitude.service.triage.triageTodos(assetIds)))
       catch case _: QueryTimeoutException => timedOut(Const.Msg.Err.TODOS_TIMED_OUT)
     }
 
@@ -49,7 +49,7 @@ class TriageController extends BaseController:
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
       val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
-      batchOpResponse(BatchCounts(App.altitude.service.library.sortMatching(search.query, search.scope.description)))
+      batchOpResponse(BatchCounts(App.altitude.service.triage.sortMatching(search.query, search.scope.description)))
     }
 
   initialize()

@@ -102,7 +102,7 @@ import altitude.core.util.SequenceRule
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
 
     contend(
-      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
+      first = testApp.service.triage.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(stored(second)).sequenceId shouldBe None
     )
 
@@ -237,7 +237,7 @@ import altitude.core.util.SequenceRule
     val opened = users.openForEdit(importer.persistedId).state
 
     whileHolding(testApp.DAO.asset.lockSequences())(
-      () => testApp.service.library.completeImport(stored(completing)): Unit,
+      () => testApp.service.intake.completeImport(stored(completing)): Unit,
       () => users.update(admin.persistedId, renamed, grants, opened): Unit
     )
 
@@ -269,7 +269,7 @@ import altitude.core.util.SequenceRule
     val triaged = testApp.service.stats.getStats.getStatValue(Stats.TRIAGE_ASSETS)
 
     val allowUpdating = refuse("UPDATE", "asset", completing.persistedId, sqlState = Some("40P01"), once = true)
-    try testApp.service.library.completeImport(stored(completing)): Unit
+    try testApp.service.intake.completeImport(stored(completing)): Unit
     finally allowUpdating()
 
     stored(completing).isPipelineProcessed shouldBe true
@@ -525,7 +525,7 @@ import altitude.core.util.SequenceRule
     List(first, second).map(stored(_).sequenceId) shouldBe List(None, None)
 
     contend(
-      first = testApp.service.library.sortAssets(Set(first.persistedId)): Unit,
+      first = testApp.service.triage.sortAssets(Set(first.persistedId)): Unit,
       second = testApp.service.sequence.assign(second).sequenceId shouldBe None
     )
 
@@ -714,12 +714,12 @@ import altitude.core.util.SequenceRule
 
     val staged = testApp.service.staging.stage(frame(3))
     // The size the pipeline's metadata stage would read: the burst's frames share it
-    val uploaded = testApp.service.library.fileToAsset("frame.jpg", staged).asset
-    val persisted = testApp.service.library.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
+    val uploaded = testApp.service.intake.fileToAsset("frame.jpg", staged).asset
+    val persisted = testApp.service.intake.persistAndIndex(uploaded.copy(width = theirs.width, height = theirs.height))
     handOver(persisted)
     val measured = testApp.service.asset.measureImage(AssetWithData(persisted, staged)).asset
     measured.ownerUserId shouldBe me
-    val completed = testApp.service.library.completeImport(measured)
+    val completed = testApp.service.intake.completeImport(measured)
 
     completed.sequenceId should not be empty
     stored(theirs).sequenceId shouldBe completed.sequenceId
@@ -829,7 +829,7 @@ import altitude.core.util.SequenceRule
     restored.sequenceId shouldBe sequenceId
 
     testApp.service.library.recycleAssets(Set(first.persistedId))
-    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(first.persistedId)) shouldBe 0
     val inTrash = stored(first)
     (inTrash.isRecycled, inTrash.isTriaged, inTrash.sequenceId) shouldBe (true, true, sequenceId)
 
@@ -838,7 +838,7 @@ import altitude.core.util.SequenceRule
     val moved = stored(first)
     (moved.isRecycled, moved.isTriaged, moved.sequenceId) shouldBe (false, true, sequenceId)
 
-    testApp.service.library.sortAssets(Set(first.persistedId)) shouldBe 1
+    testApp.service.triage.sortAssets(Set(first.persistedId)) shouldBe 1
     val sorted = stored(first)
     sorted.isRecycled shouldBe false
     sorted.isTriaged shouldBe false
@@ -1024,7 +1024,7 @@ import altitude.core.util.SequenceRule
     val candidate = candidates.kept.find(_.id == first.id).value
     SceneModel.values.foreach(model => candidate.sceneEmbeddings.of(model).value.values.length shouldBe model.dimensions)
 
-    val results = testApp.service.library.search(new SearchQuery(rpp = 10)).records
+    val results = testApp.service.librarySearch.search(new SearchQuery(rpp = 10)).records
     results.map(_.persistedId).toSet shouldBe Set(first.persistedId, second.persistedId)
     results.map(_.sceneEmbeddings).distinct shouldBe List(SceneEmbeddings())
   }

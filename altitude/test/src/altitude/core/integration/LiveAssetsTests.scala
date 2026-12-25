@@ -28,7 +28,7 @@ import altitude.core.util.Util
  */
 @DoNotDiscover class LiveAssetsTests(override val testApp: Altitude) extends IntegrationTestCore with ExternalDirectories {
 
-  private val module = LiveAssets(testApp)
+  private val module = testApp.service.liveAssets
   private def people = testApp.service.person
 
   /** A Person whose cover is their Face on an asset that leaves, and who has another Face on the control */
@@ -431,7 +431,7 @@ import altitude.core.util.Util
 
       intercept[ContentImportedMeanwhileException] {
         contend(
-          first = testApp.service.library.persistAndIndex(imported): Unit,
+          first = testApp.service.intake.persistAndIndex(imported): Unit,
           second = rejoin(way, fixture.assets): Unit
         )
       }

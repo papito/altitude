@@ -206,7 +206,7 @@ import altitude.core.service.filestore.StorageState
   /** Moves the assets to the Trash and purges them, as a person does */
   private def purge(library: Repository, ids: Set[String]): Unit = in(library) {
     testApp.service.library.recycleAssets(ids)
-    testApp.service.library.purgeSelectedAssets(ids) shouldBe ids.size
+    testApp.service.purge.purgeSelectedAssets(ids) shouldBe ids.size
   }
 
   test("A start does not wait for an Object store, but a read made before the check ends does") {
@@ -241,7 +241,7 @@ import altitude.core.service.filestore.StorageState
           None
       } {
         fileStores.start()
-        testApp.service.library.requeuePurgePending()
+        testApp.service.purge.requeuePurgePending()
         asked.await(10, TimeUnit.SECONDS) shouldBe true
         fileStores.stateOf(library) shouldBe StorageState.NotChecked
 

@@ -59,7 +59,7 @@ object EditRenderService:
      * once it is ([[EditRenderService.requeuePendingRenders]]). Or the original of the External asset is away, as on a drive that
      * is, or was rewritten and the asset is not of what it has now yet: the Edit is rendered once a scan finds the original as
      * the asset was made from it ([[EditRenderService.enqueueWaiting]]), or the asset is refreshed
-     * (`LibraryService.completeRefresh`).
+     * (`ExternalAssetService.completeRefresh`).
      */
     case Waiting
 
@@ -196,13 +196,13 @@ class EditRenderService(app: Altitude):
    * one after another under the queue's backpressure, with no account since no request queued them. The first that the queue
    * refuses ends it, as the server is stopping then (`QueuedPipeline.offerAll`).
    */
-  def requeuePendingRenders(): Unit = app.service.library.forEachRepository(queuePendingRenders)
+  def requeuePendingRenders(): Unit = app.service.repository.forEachRepository(queuePendingRenders)
 
   /**
    * [[requeuePendingRenders]] for one Library, as its files can be reached again. An Edit that is queued already is up to date
    * the second time.
    */
-  def requeuePendingRenders(repositoryId: String): Unit = app.service.library.inRepository(repositoryId)(queuePendingRenders)
+  def requeuePendingRenders(repositoryId: String): Unit = app.service.repository.inRepository(repositoryId)(queuePendingRenders)
 
   private def queuePendingRenders(repository: Repository): Unit =
     val pending = txManager.asReadOnly(dao.pendingRenders())

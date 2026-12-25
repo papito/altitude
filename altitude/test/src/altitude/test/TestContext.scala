@@ -44,6 +44,7 @@ import altitude.core.models.Folder
 import altitude.core.models.Histogram
 import altitude.core.models.ImageQuality
 import altitude.core.models.Import
+import altitude.core.models.ImportAsset
 import altitude.core.models.ImportFile
 import altitude.core.models.ImportOrigin
 import altitude.core.models.ImportOutcome
@@ -366,7 +367,7 @@ class TestContext(val testApp: Altitude) {
 
     val dataAsset = makeAssetWithData(Some(asset))
 
-    val imported: Asset = testApp.service.library.addAsset(dataAsset)
+    val imported: Asset = addAsset(dataAsset)
 
     // With the Scene models on, the import may pair this undated random image with an earlier one by likeness (random hashes
     // never pair). A fixture stays plain, so the Sequence it got is cleared from every member. That would wipe a stamped
@@ -398,7 +399,7 @@ class TestContext(val testApp: Altitude) {
    * frame, so it joins no Sequence unless stamped (`setAssetSequence`).
    */
   def insertAsset(asset: Asset = makeAsset()): Asset = {
-    val completed = testApp.service.library.completeImport(testApp.service.library.persistAndIndex(asset))
+    val completed = testApp.service.intake.completeImport(testApp.service.intake.persistAndIndex(asset))
     assets = assets ::: completed :: Nil
     completed
   }
@@ -595,6 +596,23 @@ class TestContext(val testApp: Altitude) {
   /** Imports files of an External folder, as [[offeredExternal]] offers them; what the pipeline made of each, in their order */
   def importExternal(externalFolder: ExternalFolder, relPaths: String*): List[TAssetOrInvalid] =
     runImport(offeredExternal(externalFolder, relPaths*)._2)
+
+  /** Imports a copy of the file, as [[addAsset]] does */
+  def addImportAsset(importAsset: ImportAsset): Asset = addAsset(convImportAsset2dataAsset(importAsset))
+
+  /** Stages a copy of the file to import and describes it */
+  def convImportAsset2dataAsset(importAsset: ImportAsset): AssetWithData =
+    testApp.service.intake.fileToAsset(importAsset.fileName, testApp.service.staging.stageCopy(importAsset.path))
+
+  /** Imports one staged asset under the context's Library, account and Permissions. A dropped one throws its cause. */
+  def addAsset(dataAsset: AssetWithData): Asset = {
+    val context =
+      PipelineContext(RequestContext.getRepository, Some(RequestContext.getAccount), RequestContext.permissions.value)
+    runImport(List((dataAsset, context))).head match {
+      case Left(asset) => asset
+      case Right(invalid) => throw invalid.cause.failure
+    }
+  }
 
   /** Runs elements through the import pipeline, apart from its queue; what it made of each, in their order */
   def runImport(elements: List[TDataAssetWithContext]): List[TAssetOrInvalid] =
