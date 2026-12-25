@@ -3,6 +3,7 @@ package altitude.core.controller
 import altitude.test.Markup.cellsOf
 import altitude.test.Markup.plain
 import altitude.test.Markup.valuesOf
+import java.net.HttpCookie
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -105,6 +106,64 @@ import altitude.core.util.BatchOp
         send("POST", host, "", Api.Field.ASSET_IDS -> ids(sorted*))._1 shouldBe 403
         testApp.service.stack.stackOf(testApp.service.asset.getById(sorted.head.persistedId)) shouldBe None
         stackIn(send("POST", host, "", Api.Field.ASSET_IDS -> ids(triaged*))) should have size 2
+    }
+  }
+
+  test("Asset detail names the Stack of each of its assets, and offers its changes to whoever may make them") {
+
+    /**
+     * Setup:
+     *
+     * A Stack of three and an asset in none, asked for by a User holding Organize and by a Guest: Asset detail as a page fragment
+     * and as JSON, and the Detail panel.
+     *
+     * Assertions:
+     *
+     * Both answers of Asset detail name the same Stack, the primary first, for the primary and for a hidden asset, and none for
+     * the other asset. The panel tells the place of the asset. A hidden asset can be made the primary, taken out, or have its
+     * Stack ended, and the primary the last two.
+     *
+     * Edge cases:
+     *
+     * The Guest is told the place and offered nothing.
+     */
+    testContext.persistRepository()
+    login()
+    val assets = insert(3)
+    val single = insert(1).head
+    val stack = testApp.service.stack.stack(assets.map(_.persistedId))
+    val repoId = testContext.repository.persistedId
+
+    withServer(App) {
+      host =>
+        val guest = sessionOf(host, testContext.repository, AccountType.Guest, Permissions.none)
+        def get(
+            path: String,
+            asset: Asset,
+            cookies: Map[String, HttpCookie] = testContext.cookies,
+            accept: String = "text/html") = {
+          val answer = requests
+            .get(s"$host/htmx/asset/r/$repoId/$path/${asset.persistedId}", headers = Map("Accept" -> accept), cookies = cookies)
+          answer.text()
+        }
+        def named(asset: Asset): List[Option[ujson.Value]] = List(
+          valuesOf(get("modals/asset-detail", asset), "data-app-image-detail-stack").headOption.map(ujson.read(_)),
+          ujson.read(get("modals/asset-detail", asset, accept = "application/json")).obj.get(Name.STACK)
+        )
+        val primary = assets.find(_.persistedId == stack.primaryId).get
+        val hidden = assets.find(_.persistedId == stack.assetIds(1)).get
+        for (asset <- List(primary, hidden)) named(asset) shouldBe List.fill(2)(Some(stack.toJson))
+        named(single) shouldBe List(None, None)
+
+        def actions(asset: Asset, cookies: Map[String, HttpCookie] = testContext.cookies): List[String] = {
+          val panel = get("detail-panel", asset, cookies)
+          if (asset != single) plain(panel) should include(s"${stack.positionOf(asset.persistedId)} of 3")
+          valuesOf(panel, "data-app-stack-action")
+        }
+        actions(hidden) shouldBe List("primary", "remove", "unstack")
+        actions(primary) shouldBe List("remove", "unstack")
+        actions(single) shouldBe Nil
+        actions(hidden, guest) shouldBe Nil
     }
   }
 

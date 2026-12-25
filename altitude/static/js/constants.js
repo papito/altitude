@@ -98,6 +98,8 @@ export const Const = {
         toggleDetailPanel: "TOGGLE_DETAIL_PANEL_EVENT",
         // `p` in Asset detail
         toggleFaceHighlights: "TOGGLE_FACE_HIGHLIGHTS_EVENT",
+        // `s` in Asset detail
+        toggleStackMembers: "TOGGLE_STACK_MEMBERS_EVENT",
         // `f` in Asset detail
         toggleFullscreen: "TOGGLE_FULLSCREEN_EVENT",
         // `\` pressed (`detail.held` true) or released in Asset detail: Show original while held, on an edited asset
@@ -256,6 +258,9 @@ export const Const = {
         // A pick of the explorer's Dock side, and of the Detail panel's (its own, since both docks listen on the body)
         dockSide: "data-app-dock-side",
         detailDockSide: "data-app-detail-dock-side",
+        // Asset detail toolbar's toggle of the members of a Stack, and each action of the Detail panel's Stack row, by name
+        stackMembersToggle: "data-app-stack-members-toggle",
+        stackAction: "data-app-stack-action",
         // Asset detail toolbar's toggles: the Detail panel, the Face highlights and fullscreen
         detailPanelToggle: "data-app-detail-panel-toggle",
         faceHighlightsToggle: "data-app-face-highlights-toggle",
@@ -389,8 +394,8 @@ export const Const = {
         curationHistogram: "curationHistogram",
         // Whether Curation shows the Sequence rail on the queue, "true" or "false"
         curationSequenceRail: "curationSequenceRail",
-        // Asset detail's view: the Detail panel's open state, Face highlights and dock, and the Edit panel's open state
-        // (`editOpen`) and dock (`editDock`)
+        // Asset detail's view: the Detail panel's open state, Face highlights and dock, the Edit panel's open state
+        // (`editOpen`) and dock (`editDock`), and whether a step goes through the members of a Stack (`showStackMembers`)
         assetDetailView: "assetDetailView",
         // The Recent destinations: under each Library's ID, the IDs of the folders last moved into, most recent first
         recentDestinations: "recentDestinations",

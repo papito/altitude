@@ -405,8 +405,13 @@ export function createDetailPanel({ context, detailUrl }) {
         showErrorSnackBar(message)
         selectedFaceId = null
         corrections.selectionChanged()
+        reload()
+    }
+
+    /** Reads the sections of the shown asset again; what they say stays until the answer is in */
+    function reload() {
         loadedAssetId = null
-        loadIfWanted()
+        return loadIfWanted()
     }
 
     /** The combobox was cancelled: deselects the row and returns focus to it */
@@ -670,6 +675,7 @@ export function createDetailPanel({ context, detailUrl }) {
         start,
         attach,
         showAsset,
+        reload,
         setShownSize,
         toggle,
         toggleHighlights,

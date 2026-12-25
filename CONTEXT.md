@@ -853,7 +853,7 @@ Collection.
 **Primary**:
 The asset that stands for its Stack in the results. The others are **hidden** by
 it, but where a search finds one of them and not the primary: that one is then
-shown itself.
+shown itself. All of them, the Primary too, are the Stack's **members**.
 _Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
 asset.
 

@@ -35,6 +35,10 @@ final case class Permissions(mask: Int):
   def mayRecycle(asset: Asset, accountId: String): Boolean =
     if asset.isTriaged then mayCurate(asset, accountId) else has(Permission.Recycle)
 
+  /** Making or changing a Stack is arranging the Library, or curating what is in Triage */
+  def mayStack(asset: Asset, accountId: String): Boolean =
+    has(Permission.Organize) || (asset.isTriaged && mayCurate(asset, accountId))
+
   def toList: List[Permission] = Permission.values.toList.filter(has)
 
   override def toString: String = toList.mkString("Permissions(", ", ", ")")

@@ -13,8 +13,10 @@ import {
     describeInMediaSession,
     unloadVideo,
 } from "../common/video-playback.js"
-import { assetIdOf, cellsOf } from "./cells.js"
+import { assetIdOf, cellsOf, thumbnailOf } from "./cells.js"
 import { loadNextPage } from "./infinite-scroll.js"
+import { hiddenBy } from "./stack-badges.js"
+import { lastMember, memberBeside } from "./stack-walk.js"
 import { isSpacer, reloadSpacer } from "./page-window.js"
 import { http } from "../http/client.js"
 import { loadMediaChrome } from "../common/vendor-loader.js"
@@ -109,7 +111,8 @@ async function playShownVideo({ videoEl, isCurrent }) {
  * The grid is the source of truth: a step moves to the next `.cell` in document order past group
  * headers, reloads a folded page spacer it meets, and past the last loaded cell loads the next page.
  * The cell is remembered, not the asset, since a Location grouping shows one asset under several
- * groups and the walk stays in the group the user was in. Every media request gets a token; only the
+ * groups and the walk stays in the group the user was in. With the members of Stacks shown, the cell of a Stack is a step
+ * for each of its assets (`stack-walk.js`), and stays the cell it is while they are shown. Every media request gets a token; only the
  * latest one for the still-active open may touch the modal.
  *
  * The box is fitted from the shown element's size, not the stored one: the stored size is the file
@@ -118,6 +121,7 @@ async function playShownVideo({ videoEl, isCurrent }) {
 export function createSearchDetailCoordinator({
     context,
     detailPanel,
+    detailStack,
     editStage,
     editPanel,
 }) {
@@ -157,9 +161,17 @@ export function createSearchDetailCoordinator({
         return el
     }
 
-    function showCell(cellEl) {
+    function isStackCell(cellEl) {
+        return hiddenBy(thumbnailOf(cellEl)) > 0
+    }
+
+    /** Shows the cell's asset, or on the way back through the members the last one of its Stack */
+    function showCell(cellEl, { back }) {
         currentCell = cellEl
-        loadAssetDetail(assetIdOf(cellEl), cellEl)
+        loadAssetDetail(assetIdOf(cellEl), cellEl, {
+            entersAtEnd:
+                back && detailStack.showsMembers() && isStackCell(cellEl),
+        })
     }
 
     /**
@@ -179,7 +191,19 @@ export function createSearchDetailCoordinator({
 
         const openId = getModalOpenId()
         const cellEl = currentCellEl()
+        const back = direction === "previousElementSibling"
+        const memberId = memberBeside({
+            ...detailStack.shown(),
+            // Opened from no cell, as by its URL, an asset has only its Stack to step through
+            isStackCell: !cellEl || isStackCell(cellEl),
+            showsMembers: detailStack.showsMembers(),
+            forward: !back,
+        })
 
+        if (memberId) {
+            loadAssetDetail(memberId, cellEl)
+            return
+        }
         if (!cellEl) {
             return
         }
@@ -209,7 +233,7 @@ export function createSearchDetailCoordinator({
         }
 
         if (targetEl) {
-            showCell(targetEl)
+            showCell(targetEl, { back })
         }
     }
 
@@ -251,6 +275,7 @@ export function createSearchDetailCoordinator({
             editRefusal = null,
             contentKey = null,
             isOriginalAway = false,
+            stack = null,
             cellEl = null,
             token = ++imageRequestToken,
         } = media
@@ -268,6 +293,7 @@ export function createSearchDetailCoordinator({
         const isCurrent = () => isCurrentImageRequest({ token, openId })
 
         detailPanel.showAsset({ assetId, isCurrent })
+        detailStack.show({ assetId, stack })
         editPanel.showAsset({
             assetId,
             mediaType,
@@ -420,9 +446,14 @@ export function createSearchDetailCoordinator({
     /**
      * Fetches the asset's metadata, then shows its media, unless the request is superseded. The
      * Detail panel empties at once but loads the details only from `showMedia`, so a failed fetch
-     * makes a single error.
+     * makes a single error. With `entersAtEnd` it shows the last asset of the Stack that this one is the primary of,
+     * which only this one's answer names.
      */
-    async function loadAssetDetail(assetId, cellEl) {
+    async function loadAssetDetail(
+        assetId,
+        cellEl,
+        { entersAtEnd = false } = {},
+    ) {
         const repoId = context.getRepoId()
         const imgEl = document.querySelector("#imageDetailModalContent img")
         const videoEl = document.querySelector("#imageDetailModalContent video")
@@ -441,6 +472,7 @@ export function createSearchDetailCoordinator({
             isCurrent: () => isCurrentImageRequest({ token, openId }),
             load: false,
         })
+        detailStack.show({ assetId, stack: stackAround(assetId) })
 
         let assetData
         try {
@@ -463,6 +495,13 @@ export function createSearchDetailCoordinator({
             return
         }
 
+        const stack = assetData.stack ?? null
+        if (entersAtEnd && stack) {
+            detailStack.show({ assetId, stack })
+            await loadAssetDetail(lastMember(stack), cellEl)
+            return
+        }
+
         const contentKey = assetData.contentKey ?? null
         await showMedia({
             openId,
@@ -479,9 +518,16 @@ export function createSearchDetailCoordinator({
             editRefusal: assetData.editRefusal ?? null,
             contentKey,
             isOriginalAway: assetData.originalUnavailable === true,
+            stack,
             cellEl,
             token,
         })
+    }
+
+    /** The Stack on show where the asset is in it, so that a step within a Stack knows the next before the answer is in */
+    function stackAround(assetId) {
+        const { stack } = detailStack.shown()
+        return stack?.ids.includes(assetId) ? stack : null
     }
 
     /** Plays or pauses the shown Video; does nothing on an image or while a Video loads (its player is hidden) */

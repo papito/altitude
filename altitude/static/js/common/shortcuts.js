@@ -12,6 +12,7 @@ export const Shortcut = Object.freeze({
     play: "play",
     detailPanel: "detail-panel",
     faceHighlights: "face-highlights",
+    stackMembers: "stack-members",
     fullscreen: "fullscreen",
     showOriginal: "show-original",
     editPanel: "edit-panel",

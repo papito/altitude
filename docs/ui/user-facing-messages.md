@@ -1980,13 +1980,17 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
+**The toolbar**, for an asset in a Stack: "{n} of {total}", with the tooltip "Show stack members ({keys})" or "Hide stack
+members ({keys})".
+
 ### Detail panel
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Details:** "No date" under Date Taken where the asset has none.
+**Details:** "No date" under Date Taken where the asset has none. Under Stack "{n} of {total}", the place of the asset.
 
-**Snackbar:** "Could not load the asset's details"
+**Snackbars:** "Could not load the asset's details". Of the Stack row's actions: "Made the primary of the stack" · "Removed from
+the stack" · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack." comes too.
 
 ### Face corrections
 
@@ -2419,7 +2423,7 @@ sentence as the label. For a customizable shortcut, Change shortcut shows the fu
 - Results grid: "Select all. Press again to include excluded assets." · "Toggles asset selection" · "Includes or excludes
   an asset after Select all" · "Selects assets inside the box" · "Excludes boxed assets from Select all" ·
   "Cancels box selection"
-- Asset detail: "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
+- Asset detail: "Shows or hides the members of a stack" · "Hold to show the original" · "Toggles the Edit panel. Requires Edit images." ·
   "Exits fullscreen, clears the selected face, or closes Asset detail, one step per press."
 - Edit panel: "Saves edits when no button or link has focus" ·
   "Turns off the Level tool, prompts about unsaved edits, or closes the Crop tool, one step per press."

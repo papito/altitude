@@ -22,6 +22,10 @@ export function registerSearchListeners(app) {
         app.detailPanel.toggleHighlights()
     })
 
+    document.body.addEventListener(Const.events.toggleStackMembers, () => {
+        app.detailStack.toggleMembers()
+    })
+
     document.body.addEventListener(Const.events.toggleFullscreen, () => {
         app.detailFullscreen.toggle()
     })

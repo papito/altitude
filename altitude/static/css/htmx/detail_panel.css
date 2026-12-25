@@ -89,6 +89,16 @@
     overflow-wrap: anywhere;
 }
 
+.detail-panel .stack-actions {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-5);
+}
+
+.detail-panel .stack-actions .link-button {
+    font-size: inherit;
+}
+
 /* Where the Date Taken came from */
 .detail-panel .source {
     color: var(--theme-neutral-3);
