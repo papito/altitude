@@ -14,6 +14,7 @@ enum TaskClass(val apiValue: String, val needs: Option[Permission]):
   case Purge extends TaskClass("purge", Some(Permission.Purge))
   case Backup extends TaskClass("backup", None)
   case People extends TaskClass("people", None)
+  case Migration extends TaskClass("migration", None)
 
 object TaskClass:
   def of(source: ImportSource): TaskClass = source match
@@ -30,6 +31,7 @@ enum TaskPhase(val apiValue: String):
   case Purging extends TaskPhase("purging")
   case BackingUp extends TaskPhase("backing_up")
   case FindingFaces extends TaskPhase("finding_faces")
+  case Migrating extends TaskPhase("migrating")
 
 enum TaskState:
   case Running, Finished, Failed

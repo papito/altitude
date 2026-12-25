@@ -75,8 +75,9 @@ Requests and their bodies:
 ## Request Lifecycle
 
 `App.mainDecorators` wraps every request in `compress`, then `requestResponseLogger`, then `repoContext`; the route's
-own decorators follow. They run on WebSocket handshakes too, so a new global decorator passes a `WsHandler` and a
-`WebsocketResult.Response` through, not only a `Raw`.
+own decorators follow. They run on WebSocket handshakes too, so a new global decorator passes a `WsHandler`, a
+`WebsocketResult.Listener` and a `WebsocketResult.Response` through, not only a `Raw`. `MigrationApp` has the first two
+alone, so its routes take the request as a plain parameter: `repoContext` is what fills a route's `(using request)`.
 
 - Request threads are pooled, so `repoContext` clears `RequestContext`, and `requestResponseLogger` the log context,
   before and after every request. A value kept on the thread anywhere else reaches the next request on it.
@@ -131,6 +132,9 @@ site could open the socket with the visitor's session. `ImportController.pipelin
 what**, `docs/progress.md`). Both read the account's access once, as the socket opens. So an account's sockets close
 when it changes (`FeedSockets.closeAllFor`). Otherwise a socket would outlive the access that opened it.
 
+The migration feed (`MigrationController.feed`) is open to anyone, as its page is, and checks the Origin alone. So its
+sockets are `MigrationSocket`s, which limit what a page can cost the server.
+
 The log's formats are **Logging** (`docs/runtime.md`), and the content route's caching headers **Serving**
 (`docs/import.md`).
 
@@ -141,6 +145,19 @@ The log's formats are **Logging** (`docs/runtime.md`), and the content route's c
 | `routes/web/` | Full pages, the upload and status routes of an Import, the progress feed, stored content, and an Export |
 | `routes/web/partial/` | HTMX partials under `/htmx/`, through `BaseController.htmlResponse`, which writes the doctype, as do `dialogFormValidationResponse` and `dialogOutcomeResponse` for a dialog that stays open; `noContentResponse` is a 204 with nothing to swap |
 | `routes/api/` | The JSON API, under `/api/` |
+
+**From the Migration of the database until the app is served**, `MigrationApp` answers in place of `App`. Its routes are the
+health check, `/static/`, `/assets/`, the submit of the Start form and the migration feed (**The migration feed**,
+[migrations.md](migrations.md)). Any other path or method is a 503: JSON for an API request, else the migration page. No code
+or template that it uses may ask for `App.altitude`: the request would wait for the start, which waits for the
+Migration. Nor may it use the database once the Migration is done, as its connections are closed then. The health check
+answers 200 throughout. Its status is `migrating` from the wait for an Admin until the Migration is done, and then
+`starting`. From then on the feed refuses a new socket with a 503. Only the app answers `ok`.
+
+The Start form checks a login as the login page does (`UserService.checkLogin`), against an `account` table that may be of
+an older schema version (`MigrationService.adminOf`). It gives everyone but an active Admin with the right password the
+same refusal, and logs it at WARN. No audit event is recorded, as that table may be older too. On PostgreSQL the Admin
+must also confirm a backup, until the Migration has begun. While a Migration runs, a Start checks and changes nothing.
 
 **Refusals and their statuses.** `answering` answers in plain text and `answeringJson` as `{"error": ...}`. The page
 shows the text of a plain 403, 409 or 503 alone; any other failure reads as its path and status (**Event Flow**,
@@ -213,7 +230,7 @@ that transaction (**Libraries**).
 
 | Decorator | Who passes | Routes |
 |---|---|---|
-| none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`; `/` checks the login itself |
+| none | Anyone | `/login`, `/logout`, `/api/logout`, `/setup`, `/htmx/setup`, `/api/health`, `/static/`, `/assets/`, `/migration/feed`; `/` checks the login itself, and `/migration/start` an Admin's password |
 | `@requireLoginOrSignature()` | As the next row, or the holder of a signed URL | `/content/` |
 | `@requireLogin()` alone | Any account with access to the path's Library, a Guest too | What Browse shows: the main and asset pages, searches and their panel, the explorer's tabs and lists, the map, Asset detail, the nav, an Export; one's own account and password |
 | `@requireMember()` | No Guest | Library statistics, the Triage summary, the TODO and Location rows, the dialog that confirms a Batch op; the progress WebSocket checks the same itself |
@@ -231,10 +248,10 @@ that transaction (**Libraries**).
 An Admin passes every gate. A gate throws when `requireLogin` did not run before it, and comes before
 `@rememberRepository()`, so that a refused page records nothing.
 
-**What `RouteTableTests` asks of a new route.** Its table is the exact list: a row for every route of `App.allRoutes`. A
-row is `none(METHOD, path)` for a route that takes no entity ID, or `probed(METHOD, path)(fx => List(Probe(404, ...)))`,
-then its access (`.needs(Permission...)`, `.forMembers`, `.forAccountCreators`, `.forLibraryCreators`, `.forAdmins`). It
-fails:
+**What `RouteTableTests` asks of a new route.** Its table is the exact list: a row for every route of `App.allRoutes` and
+`MigrationApp.allRoutes`. A row is `none(METHOD, path)` for a route that takes no entity ID, or
+`probed(METHOD, path)(fx => List(Probe(404, ...)))`, then its access (`.needs(Permission...)`, `.forMembers`,
+`.forAccountCreators`, `.forLibraryCreators`, `.forAdmins`). It fails:
 
 - a route with no row, and a row with no route;
 - a row whose access is not what the decorators declare, and a route that changes a Library with no gate. One that only

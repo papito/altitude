@@ -6,6 +6,7 @@ import altitude.core.dao
 
 class PostgresDaos(config: Config) extends dao.Daos:
   val systemMetadata: dao.jdbc.SystemMetadataDao = new dao.jdbc.SystemMetadataDao(config) with PostgresOverrides
+  val migrationStep: dao.MigrationStepDao = new dao.jdbc.MigrationStepDao(config) with PostgresOverrides
   val backup: dao.BackupDao = new dao.jdbc.BackupDao(config) with PostgresOverrides
   val user: dao.UserDao = new dao.jdbc.UserDao(config) with PostgresOverrides
   val repository: dao.RepositoryDao = new RepositoryDao(config)

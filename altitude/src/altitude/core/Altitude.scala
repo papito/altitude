@@ -28,8 +28,6 @@ import scala.util.control.NonFatal
 import altitude.core.actors.ImportStatusWsActor
 import altitude.core.actors.ProgressWsActor
 import altitude.core.dao.Daos
-import altitude.core.dao.postgres.PostgresDaos
-import altitude.core.dao.sqlite.SqliteDaos
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
@@ -53,7 +51,6 @@ import altitude.core.service.ImportService
 import altitude.core.service.LibraryService
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
-import altitude.core.service.MigrationService
 import altitude.core.service.PersonService
 import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
@@ -78,6 +75,8 @@ import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.ObjectStore
 import altitude.core.service.filestore.StorageState
+import altitude.core.service.migration.Migrations
+import altitude.core.service.migration.MigrationService
 import altitude.core.service.scan.RealPaths
 import altitude.core.transactions.SqlExplainer
 import altitude.core.transactions.TransactionManager
@@ -89,16 +88,21 @@ import altitude.core.util.OnnxSceneEmbedder
 import altitude.core.util.SceneEmbedder
 
 /**
- * The embedder factories build the ONNX Runtime embedders by default; tests pass ones they can switch off, Object stores that no
- * config file has, and file stores that they can cut off from those. A test config accepts only `ALTITUDE_MODELS_DIR` and
- * `CONFIG_FORCE_` from the environment.
+ * The factories build the real parts by default. Tests pass embedders that they can switch off, file stores that they can cut off
+ * from the Object stores, and schema versions of their own.
+ *
+ * @param config
+ *   as [[Altitude.prepareConfig]] answers it
+ * @param objectStores
+ *   by name, as that config no longer has them
  */
 class Altitude(
-    loadedConfig: Config = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig(),
+    final val config: Config,
+    final val objectStores: Map[String, ObjectStore],
     newSceneEmbedder: ModelFiles => SceneEmbedder = OnnxSceneEmbedder(_),
     newDescribeEmbedder: ModelFiles => DescribeEmbedder = OnnxDescribeEmbedder(_),
-    objectStoresOf: Config => Map[String, ObjectStore] = ObjectStore.allOf,
-    newFileStores: Altitude => FileStores = FileStores(_)):
+    newFileStores: Altitude => FileStores = FileStores(_),
+    newMigrationService: (Config, TransactionManager) => MigrationService = MigrationService(_, _)):
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
   logger.debug(s"Environment is: ${Environment.CURRENT}")
 
@@ -107,7 +111,6 @@ class Altitude(
   final val id: Int = scala.util.Random.nextInt(java.lang.Integer.MAX_VALUE)
   logger.debug(s"Initializing Altitude Server application. Instance ID [$id]")
 
-  final val objectStores: Map[String, ObjectStore] = objectStoresOf(loadedConfig)
   objectStores.values.foreach {
     store =>
       val service = store.endpoint.getOrElse("AWS")
@@ -115,9 +118,6 @@ class Altitude(
   }
 
   final def dataPath: String = Altitude.dataPathOf(app.config)
-
-  // Without the Object stores' keys: the actor system is given the config, and logs it all under `pekko.log-config-on-start`
-  final val config: Config = Altitude.withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
 
   /**
    * Whether the first admin user exists: read from the system metadata at the start ([[setIsInitializedState]]), and set by Setup
@@ -129,12 +129,6 @@ class Altitude(
 
   final val dataSourceType: String = config.getString(Const.Conf.DB_ENGINE)
   logger.debug(s"Datasource type: $dataSourceType")
-
-  // Before anything connects: an empty password is a start that was never given one, not one to try the database with
-  Altitude.requirePostgresPassword(config)
-
-  final val serverHost: String = Altitude.serverHostOf(config)
-  final val serverPort: Int = Altitude.serverPortOf(config)
 
   /** Whether the session cookie is `Secure` (`server.secure_cookies`); off only for plain HTTP on a LAN or VPN address */
   final val secureCookies: Boolean = config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
@@ -150,8 +144,7 @@ class Altitude(
   final val isPipelineRestartEnabled: Boolean = Environment.devSwitch(config, Const.Conf.DEV_RESTART_PIPELINE)
   if isPipelineRestartEnabled then logger.info("A pipeline queue whose stream fails restarts it after a backoff")
 
-  // The transaction manager needs the Settings service before the database is migrated. It applies no Settings until the service
-  // loads them after migration.
+  // The transaction manager needs the Settings service before the schema exists, and applies no Settings until they are loaded
   final val settings: SettingsService = SettingsService(app)
 
   final val txManager: TransactionManager = TransactionManager(app.config, sqlExplainer, () => settings.serverIfLoaded)
@@ -160,27 +153,11 @@ class Altitude(
     Altitude.sqliteFileOf(config).getParent
   }
 
-  // Ensured before the first transaction, which the migration below opens
-  sqliteDir.foreach {
-    dir =>
-      logger.debug(s"Ensuring the SQLite database folder: $dir")
-      FileUtils.forceMkdir(dir.toFile)
+  final val DAO: Daos = Daos(config)
 
-      // The check only warns, so a file system that will not tell its type does not fail the start
-      try Altitude.sqliteDiskWarning(dir, Files.getFileStore(dir).`type`()).foreach(logger.warn(_))
-      catch case NonFatal(e) => logger.debug(s"The file system of the SQLite database folder $dir is unknown", e)
-  }
+  final val migrationService: MigrationService = newMigrationService(app.config, app.txManager)
 
-  final val DAO: Daos = dataSourceType match {
-    case Const.DbEngineName.POSTGRES => PostgresDaos(config)
-    case Const.DbEngineName.SQLITE => SqliteDaos(config)
-    case _ => throw IllegalArgumentException(s"Unknown datasource [$dataSourceType]")
-  }
-
-  final val migrationService: MigrationService =
-    MigrationService(app, app.txManager, currentVersion = schemaVersion, migrationsDir = s"/migrations/$dataSourceType")
-
-  migrationService.migrate()
+  migrationService.ensureSchema()
 
   settings.load()
 
@@ -204,8 +181,7 @@ class Altitude(
   final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
   val actorSystem: ActorSystem[AltitudeActorSystem.Command] =
-    // Overlay the shutdown phase timeouts here because the order of Altitude's and Pekko's `reference.conf` files is undefined.
-    val overlay = ConfigFactory.parseString(s"""
+    val dispatchers = ConfigFactory.parseString(s"""
       altitude.import-dispatcher {
         type = Dispatcher
         executor = "thread-pool-executor"
@@ -216,12 +192,11 @@ class Altitude(
         executor = "thread-pool-executor"
         thread-pool-executor.fixed-pool-size = $editRenderParallelism
       }
-      pekko.coordinated-shutdown.phases {
-        service-requests-done.timeout = ${ServerShutdown.REQUESTS_PHASE_TIMEOUT.toSeconds} s
-        service-stop.timeout = ${ServerShutdown.STOP_PHASE_TIMEOUT.toSeconds} s
-      }
     """)
-    ActorSystem[AltitudeActorSystem.Command](AltitudeActorSystem(), "altitude-actor-system", overlay.withFallback(config))
+    ActorSystem[AltitudeActorSystem.Command](
+      AltitudeActorSystem(),
+      "altitude-actor-system",
+      dispatchers.withFallback(ServerShutdown.withPhaseTimeouts(config)))
 
   /** Runs the import's stage work, so the stream actors on the shared default dispatcher only route */
   final val importDispatcher: ExecutionContextExecutor =
@@ -406,7 +381,7 @@ object Altitude:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /** The version of the schema that `all.sql` creates */
-  val SCHEMA_VERSION = 2
+  val SCHEMA_VERSION: Int = Migrations.latestOf(Migrations.VERSIONS)
 
   private val SQLITE_URL_PREFIX = "jdbc:sqlite:"
 
@@ -492,6 +467,29 @@ object Altitude:
           "the config file, to the folder that holds the data, or leave it unset for the default")
     FilenameUtils.concat(rootPath, dir)
 
+  /**
+   * The config that a server runs with: the loaded one plus the URL of the SQLite file, less the Object stores, whose keys the
+   * actor system would log under `pekko.log-config-on-start`. Refuses a config that no server can start with. On SQLite it also
+   * creates the database's folder.
+   */
+  def prepareConfig(loadedConfig: Config): Config =
+    val config = withSqliteUrl(loadedConfig.withoutPath(Const.Conf.OBJECT_STORES))
+    requirePostgresPassword(config)
+    serverHostOf(config)
+    serverPortOf(config)
+    config.getBoolean(Const.Conf.SERVER_SECURE_COOKIES)
+    ImportParallelism.requireValidCap(config)
+    if config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE then ensureSqliteDir(sqliteFileOf(config).getParent)
+    config
+
+  private def ensureSqliteDir(dir: Path): Unit =
+    logger.debug(s"Ensuring the SQLite database folder: $dir")
+    FileUtils.forceMkdir(dir.toFile)
+
+    // The check only warns, so a file system that will not tell its type does not fail the start
+    try sqliteDiskWarning(dir, Files.getFileStore(dir).`type`()).foreach(logger.warn(_))
+    catch case NonFatal(e) => logger.debug(s"The file system of the SQLite database folder $dir is unknown", e)
+
   /** The config with the URL of the SQLite file, which is under the test directory in tests, else under the Data directory */
   def withSqliteUrl(config: Config): Config =
     val dir =
@@ -551,6 +549,7 @@ object Altitude:
         "named volume, or use PostgreSQL."
     }
 
+  /** Takes only `ALTITUDE_MODELS_DIR` and the `CONFIG_FORCE_` variables from the environment */
   def testConfig(dbEngineOverride: Option[String] = None): Config =
     val relativeTestDir = ConfigFactory.defaultReference().getString(Const.Conf.TEST_DIR)
     val fsDataDirName = ConfigFactory.defaultReference().getString(Const.Conf.FS_DATA_DIR)

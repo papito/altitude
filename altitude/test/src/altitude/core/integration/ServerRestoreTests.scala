@@ -389,10 +389,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance migrates nothing. Its
-     * Watch folders are paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup
-     * starts, and there is no last run. An account logs in with its password, and the token of a session on the original server
-     * is worth nothing.
+     * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance's Watch folders are
+     * paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup starts, and there is
+     * no last run. An account logs in with its password, and the token of a session on the original server is worth nothing.
      *
      * Edge cases:
      *
@@ -429,9 +428,6 @@ import altitude.core.util.Sha256
 
         val restored = TestAltitudeApp.build(server)
         try {
-          val migrated = LoggedLine.during(restored.migrationService.migrate()).filter(_.level.isGreaterOrEqual(Level.INFO))
-          migrated shouldBe empty
-
           val services = restored.service
           services.watchFolder.cards().map(card => (card.watchFolder.id, card.status, card.reason)) shouldBe
             List(

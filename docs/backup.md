@@ -71,7 +71,7 @@ failure, with words for the page, and the log has the cause.
 ### The schedule
 
 `BackupState.nextRun` works out the next scheduled backup, and `BackupService.tick` starts it once it is due. The actor
-system's scheduler calls `tick` once a minute, from a minute after the server listens until the stop (**Startup**,
+system's scheduler calls `tick` once a minute, from a minute after the app is served until the stop (**Startup**,
 [runtime.md](runtime.md)). Each tick reads the row, so a save takes effect at the next one.
 
 - **The next backup is at the first scheduled moment after the latest of three**: the schedule's save, and the start and the
@@ -262,7 +262,8 @@ place of the server, before an `Altitude` is built. In this order it:
 - **On PostgreSQL** the script of the Backup makes the schema, all tables are emptied of its seeds, and the foreign keys and
   the vector indexes are dropped for the load and made again after it, with more memory than PostgreSQL gives by default. An
   extension's own tables are left alone.
-- **A Backup of an older schema version** is loaded as it is. The first start migrates it, as it does any other database.
+- **A Backup of an older schema version** is loaded as it is. The first start treats it as any other database that is behind
+  (**Startup**, [runtime.md](runtime.md)).
 - **A line of `files.gz` is refused** if its path leaves the store or was there before, or if its file is stored anywhere but
   where a backup puts it. So an Archive backup that was unpacked into a directory restores too.
 - **One damaged file refuses the whole restore**, unless `--skip-damaged` is given (below). The copy ends there, but the rest is
