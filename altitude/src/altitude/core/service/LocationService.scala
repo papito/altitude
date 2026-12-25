@@ -151,14 +151,16 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
    * already in Browse.
    */
   def returnToTriage(ids: Set[String]): Set[String] =
+    txManager.withTransaction(returnLockedToTriage(ids, dao.lockWithLocations(ids)))
+
+  /** [[returnToTriage]] in a transaction that has locked the rows (`LocationDao.lockWithLocations`), which answered `lockedIds` */
+  private def returnLockedToTriage(ids: Set[String], lockedIds: Set[String]): Set[String] =
     if ids.isEmpty || !app.service.triage.hasTriage then return Set.empty
 
-    txManager.withTransaction {
-      app.service.triage.endTriageIfOffAfterCommit()
-      val returned = dao.setTriaged(ids)
-      logger.info(s"${returned.size} Location(s) and Categories are triaged again; ${ids.size - returned.size} stay in Browse")
-      returned
-    }
+    app.service.triage.endTriageIfOffAfterCommit()
+    val returned = dao.setTriaged(ids, lockedIds)
+    logger.info(s"${returned.size} Location(s) and Categories are triaged again; ${ids.size - returned.size} stay in Browse")
+    returned
 
   /** [[enterBrowse]] for every Triaged Location and Category of the Library */
   def allEnterBrowse(): Unit =
@@ -282,9 +284,9 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       if add.intoBrowse.nonEmpty then app.service.folder.lockTree()
       app.service.asset.shareLockLive(add.assetIds)
       // Before the memberships, the order that a delete of the Location takes them in
-      dao.lockWithLocations(add.intoBrowse): Unit
+      val lockedIds = dao.lockWithLocations(add.intoBrowse)
       val removed = dao.removeAssets(add.location.persistedId, add.assetIds)
-      (removed, returnToTriage(add.intoBrowse).nonEmpty)
+      (removed, returnLockedToTriage(add.intoBrowse, lockedIds).nonEmpty)
     }
 
   /** A Triaged Location given a sorted asset, or one kept aside for it, enters Browse with its Category ([[enterBrowse]]) */

@@ -169,6 +169,7 @@ shows the text of a plain 403, 409 or 503 alone; any other failure reads as its 
 | `ForbiddenException` | 403 | 403 |
 | `NotFoundException` | 404 | 404 |
 | `IllegalOperationException` | 409, which the client shows as a warning | 400 |
+| `UndoGoneException`, an Undo that the server no longer has (**Undo**, `docs/library-operations.md`) | 409 | 410 |
 | `FeatureOffException`, a request for something of a Feature that the Library has off (**Features**, `docs/runtime.md`) | 409 | 409 |
 | `LibraryBusyException`, a bounded write that gave up (**Write timeouts**, `docs/concurrency.md`) | 409 | 409 |
 | `ObjectStoreException`, as the Library's files cannot be reached | 503, in words that name no Object store | 503 |
@@ -278,7 +279,7 @@ in the table.
 | Rule | Where it is checked |
 |---|---|
 | The dialog that confirms a Batch op takes the Permissions of the op its body names | `decorators.requireAnyOf` with the op's `BatchOp.anyOf`, which its submit route's gate takes too |
-| The Undo of a change takes the Permissions of the change that its ID names, as the account holds them now | `decorators.requireAnyOf` with the change's `LibraryChange.anyOf`, in `UndoController` before the Undo is used up |
+| The Undo of a change takes the Permissions of the change that its ID names, as the account holds them now | `decorators.requireAnyOf` with the change's `LibraryChange.anyOf`, in `UndoController` before the change is undone |
 | An upload with a destination folder also takes Organize, as its files arrive sorted | `ImportService.openUpload`, once it has read the folder |
 | Recycling a sorted asset takes Recycle; a triaged one, or one recycled from Triage, a Curate Permission. A restore takes what the recycle did | `AssetRules.requireRecycle`, in a recycle, a folder's delete, a restore and a move out of the Trash, over a whole search too, and in the Undo of each |
 | Curate own reaches only assets whose `owner_user_id` is the account, the one rule that reads the owner | `AssetRules.requireCurate`, over the triaged Picks of a resolve and a reopen |

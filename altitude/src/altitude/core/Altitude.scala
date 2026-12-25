@@ -396,6 +396,10 @@ class Altitude(
 
   service.staging.clear()
 
+  // After the lines that build `service`, so that the first run never does: opening the models can take over a minute
+  private val undoExpiring: Cancellable =
+    actorSystem.scheduler.scheduleAtFixedRate(1.minute, 1.minute)(() => service.undo.dropExpired())(actorSystem.executionContext)
+
   // Stopped before their start, so that whatever asks for a scan gets none
   if !isImportEnabled then
     service.watchFolder.stop()
@@ -442,7 +446,8 @@ class Altitude(
 
     sqliteOptimizing.foreach(_.cancel())
     nativeLibrariesTouching.foreach(_.cancel())
-    dailyTasks.cancel(): Unit
+    dailyTasks.cancel()
+    undoExpiring.cancel(): Unit
     txManager.optimize()
     txManager.shutdown()
     sqlExplainer.foreach(_.close())

@@ -20,6 +20,7 @@ import altitude.core.NotFoundException
 import altitude.core.ObjectStoreException
 import altitude.core.QueryTimeoutException
 import altitude.core.RequestContext
+import altitude.core.UndoGoneException
 import altitude.core.ValidationException
 import altitude.core.Validators
 import altitude.core.Validators.ApiRequestValidator
@@ -266,7 +267,7 @@ abstract class BaseController extends cask.Routes:
 
   /**
    * [[answering]] for a JSON route, except that a refused operation is a 400 rather than a 409, and that a read past the time
-   * limit is left to the route
+   * limit is left to the route. An Undo that is gone is a 410, by which the page knows not to offer it again.
    */
   def answeringJson(f: => Response[String]): Response[String] =
     try f
@@ -275,6 +276,7 @@ abstract class BaseController extends cask.Routes:
       case ex: ForbiddenException => forbidden(ex.getMessage, json = true)
       case ex: NotFoundException => jsonError(ex.userMessage, 404)
       case ex: FeatureOffException => jsonError(ex.getMessage, 409)
+      case ex: UndoGoneException => jsonError(ex.getMessage, 410)
       case ex: IllegalOperationException => jsonError(ex.getMessage, 400)
       case ex: LibraryBusyException => jsonError(ex.getMessage, 409)
       case ex: ObjectStoreException => jsonError(whyUnreachable(ex), 503)

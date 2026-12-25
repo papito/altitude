@@ -9,6 +9,9 @@ import { getHttpErrorMessage, http } from "../http/client.js"
 
 const UNDOING_DELAY_MS = 1000
 
+/** The answer to an Undo that the server no longer has. It keeps one that fails for any other reason. */
+const GONE_STATUS = 410
+
 /**
  * The words have to be true of every kind of change. An asset is `left` only because of something later: another change, a purge,
  * an import of the same content, or its folder's delete.
@@ -50,7 +53,8 @@ async function sayingUndoing(request) {
 
 /**
  * Answers a function that turns the `undo` ID in the server's answer into the action of the change's message. A change of nothing
- * has no ID, so its message has no action.
+ * has no ID, so its message has no action. The message of an Undo that failed offers it again, also where the connection was lost,
+ * as the server may still have it.
  */
 export function createUndoAction({ context, afterChange }) {
     async function undo(undoId) {
@@ -64,12 +68,16 @@ export function createUndoAction({ context, afterChange }) {
             reportUndone(data)
             afterChange({ came: true })
         } catch (error) {
+            const isGone = error.response?.status === GONE_STATUS
             showErrorSnackBar(
                 `Error undoing the change: ${getHttpErrorMessage(error)}`,
+                isGone ? null : undoAction(undoId),
             )
         }
     }
 
-    return (undoId) =>
+    const undoAction = (undoId) =>
         undoId ? { label: "Undo", isUndo: true, run: () => undo(undoId) } : null
+
+    return undoAction
 }

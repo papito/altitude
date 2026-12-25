@@ -212,13 +212,9 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     def locked(kind: LocationKind): Set[String] =
       idsOf(sql, List(RequestContext.getRepository.persistedId, kind.dbValue, idSet(ids), idSet(ids)))
 
-    val locationIds = locked(LocationKind.Location)
-    locked(LocationKind.Category): Unit
-    locationIds
+    locked(LocationKind.Location) ++ locked(LocationKind.Category)
 
-  override def setTriaged(ids: Set[String]): Set[String] =
-    val lockedIds = lockWithLocations(ids)
-
+  override def setTriaged(ids: Set[String], lockedIds: Set[String]): Set[String] =
     def written(kind: LocationKind, unlessExists: String, values: List[Any] = Nil): Set[String] =
       val sql = s"""
         UPDATE $tableName
@@ -231,7 +227,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
         RETURNING ${FieldConst.ID}
       """
       val repositoryId = RequestContext.getRepository.persistedId
-      idsOf(sql, List(nativeBool(true), repositoryId, idSet(ids), kind.dbValue, nativeBool(false)) ::: values)
+      idsOf(sql, List(nativeBool(true), repositoryId, idSet(ids & lockedIds), kind.dbValue, nativeBool(false)) ::: values)
 
     def sortedIn(table: String) = s"""
       SELECT 1

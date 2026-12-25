@@ -142,7 +142,7 @@ That capture is over every frame that carries the Sequence, in the Trash or not 
 So a recycle, a restore or a narrower search never moves a group between pages, and a header can show the time of a
 frame that is not in the results.
 
-It still moves when the frames that carry the Sequence change, as with a sort out of Triage, a Curation Undo or a purge.
+It still moves when the frames that carry the Sequence change, as with a sort out of Triage, an Undo or a purge.
 So a cursor tells its own Sequence by the ID before the first capture, and repeats none of its frames. Another group
 that moved past the cursor comes again, under a second header.
 

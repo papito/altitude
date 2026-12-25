@@ -120,7 +120,7 @@ if the folder moved. Screen readers are told ". Undo is available" after the mes
   changes" where no asset went back but something else was undone, a warning
 - "Nothing undone because of later changes", a warning
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}" · "Error undoing the change: {error}", where the {error} may be "Undo is no longer available."
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}" · "Error undoing the change: {error}", with an Undo button unless the {error} is "Undo is no longer available."
 
 **Refused, as the `{error}` of a Stack or an Unstack:**
 

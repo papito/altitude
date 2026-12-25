@@ -621,9 +621,9 @@ object SearchQueries:
    * Groups are ordered by the Sequence's first capture, oldest first, then its ID, then the sort, then the asset ID. That first
    * capture is over every frame carrying the Sequence, the trash's included, whatever the search matches of it, so a recycle or a
    * restore never moves a group between pages: a moved group would repeat frames already shown or skip a group not yet shown. It
-   * still moves when the frames carrying it change: a sort out of triage of its earliest frames (which clears their Sequence), a
-   * Curation Undo putting an earlier Pick back, a merge at import (an earlier Sequence's frames join) and a purge, which deletes
-   * rows. Then a group already shown can come again after the cursor; the grid drops a cell it already shows as a page lands
+   * still moves when the frames carrying it change: a sort out of triage of its earliest frames (which clears their Sequence), an
+   * Undo putting an earlier frame back, a merge at import (an earlier Sequence's frames join) and a purge, which deletes rows.
+   * Then a group already shown can come again after the cursor; the grid drops a cell it already shows as a page lands
    * (`dropRepeatedCells` in `infinite-scroll.js`). The header names the Sequence by it. `sequence_frames` ([[SequenceFrameRow]])
    * materializes the matching frames with it for the cursor to compare; it costs the Library's frames of the matching Sequences
    * (through `asset_sequence`), not the library. A Sequence with no capture time follows those with one on both engines.

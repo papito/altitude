@@ -6,10 +6,14 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
+import org.scalatest.concurrent.Eventually
 import org.scalatest.matchers.should.Matchers.*
+import org.scalatest.time.Seconds
+import org.scalatest.time.Span
 
 import altitude.core.Altitude
 import altitude.core.Const
+import altitude.core.FeatureOffException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -836,7 +840,9 @@ import altitude.core.util.SearchQuery
      * Setup:
      *
      * For each reason to refuse an Undo, an asset is recycled. Its Undo is then requested after a first press, by another
-     * account, in another Library, after three newer changes, and an hour after the change.
+     * account, in another Library, after three newer changes, and an hour after the change. Three assets are also sorted out of
+     * Triage, and the Undo of each sort fails, as Triage is off: one after two newer changes and before a third, one with no
+     * newer change, and one while three newer changes are made.
      *
      * Mocks:
      *
@@ -844,13 +850,16 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Each time both the read of the change and the Undo are refused in the same words, and no row of the Library changes.
+     * Each time both the read of the change and the Undo are refused in the same words, and no row of the Library changes. An
+     * Undo that failed works once Triage is on again.
      *
      * Edge cases:
      *
      * A refusal takes nothing from the account that has the Undo: it works afterwards, unless it was used, pushed out or has
      * expired. After two newer changes of the account in the Library and three of others, and just before the hour, it still
-     * works. On PostgreSQL, a second press is refused while the first still waits to begin.
+     * works. One that failed is as old as before, so it is the first that a newer change pushes out, and those made while it ran
+     * push it out too. What has expired is forgotten without another change: it stays refused with the clock set back. On
+     * PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
     val service = new UndoService(library, folders, albums, locations, triage) {
@@ -858,10 +867,11 @@ import altitude.core.util.SearchQuery
     }
     val (owner, home) = (testContext.user, testContext.repository)
     val (otherAccount, otherLibrary) = (testContext.persistUser(), testContext.persistRepository())
-    def recycled(): String = {
-      val asset = testContext.insertAsset(testContext.makeAsset(repository = Some(home), user = Some(owner)))
-      service.remember(library.recycleAssets(ids(asset)).change).get
-    }
+    def asset(isTriaged: Boolean = false): Asset =
+      testContext.insertAsset(testContext.makeAsset(repository = Some(home), user = Some(owner), isTriaged = isTriaged))
+    def recycled(): String = service.remember(library.recycleAssets(ids(asset())).change).get
+    def sorted(): String = service.remember(triage.sortAssets(ids(asset(isTriaged = true)))).get
+    def fails(undo: String): Unit = a[FeatureOffException] should be thrownBy service.undo(undo)
     def refuses(attempt: => Any): Unit =
       intercept[IllegalOperationException](attempt).getMessage shouldBe Const.Msg.Err.UNDO_GONE
     def asOwner(): Unit = {
@@ -901,9 +911,43 @@ import altitude.core.util.SearchQuery
       asOwner()
     }
     passed = Const.Undo.LIFETIME.minusMinutes(1)
+    service.dropExpired()
     service.changeOf(undo).kind shouldBe "recycle"
     service.undo(undo) shouldBe works
     asOwner()
+
+    val expired = recycled()
+    passed = Const.Undo.LIFETIME
+    service.dropExpired()
+    asOwner()
+    refuses(service.undo(expired))
+
+    val oldest = sorted()
+    val List(newer, _) = List.fill(2)(recycled()): @unchecked
+    withTriageOff(fails(oldest))
+    service.changeOf(oldest).kind shouldBe "sort"
+    recycled()
+    refuses(service.undo(oldest))
+    service.undo(newer) shouldBe works
+
+    val failed = sorted()
+    withTriageOff(fails(failed))
+    service.undo(failed) shouldBe Undone("sort", isUndone = true, back = 1, left = 0)
+
+    val overtaken = sorted()
+    withTriageOff {
+      val (madeMeanwhile, failing, failure) = testApp.txManager.withTransaction {
+        // Holds up the Undo, which has taken its change by then
+        folders.lockTree()
+        val (failing, failure) = onAnotherThread(fails(overtaken))
+        Eventually.eventually(Eventually.timeout(Span(30, Seconds)))(refuses(service.changeOf(overtaken)))
+        (List.fill(3)(recycled()), failing, failure)
+      }
+      joined(failing)
+      failure.get.foreach(throw _)
+      refuses(service.changeOf(overtaken))
+      madeMeanwhile.map(service.undo) shouldBe List.fill(3)(works)
+    }
 
     if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) {
       val pressedTwice = recycled()

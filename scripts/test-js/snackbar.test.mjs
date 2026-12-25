@@ -55,6 +55,7 @@ function mockClock(t) {
 for (const [type, show] of [
     ["success", showSuccessSnackBar],
     ["warning", showWarningSnackBar],
+    ["error", showErrorSnackBar],
 ]) {
     test(`The action of a ${type} runs once and dismisses it`, () => {
         let runs = 0

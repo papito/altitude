@@ -17,7 +17,7 @@ class UndoController extends BaseController:
 
   /**
    * Takes back the change that the body's Undo names. No decorator can know that change's Permissions and Feature, so they are
-   * checked here, before the Undo is used up.
+   * checked here, before the change is undone.
    */
   @requireLogin()
   @requireMember()

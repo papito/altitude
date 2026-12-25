@@ -318,14 +318,18 @@ made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and g
 2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
-   Permissions and the Feature that it names, as the operation's route does. Only then does it call `undo`, which uses the
-   ID up, and answers the kind of change, whether anything was undone, and how many assets are `back` and `left`.
+   Permissions and the Feature that it names, as the operation's route does. Only then does it call `undo`, which answers
+   the kind of change, whether anything was undone, and how many assets are `back` and `left`. That uses the ID up, even if
+   there was nothing left to undo.
 
 What holds for all of them:
 
-- **The changes are in memory alone**, the last three of an account in a Library, for an hour at most (`Const.Undo`).
-  Altitude is one process, and a table would get a row for every asset of a large move, useless seconds later. A restart
-  forgets them.
+- **The changes are in memory alone**, the last three of an account in a Library, for an hour (`Const.Undo`). A schedule
+  drops an expired one within a minute, as nothing limits how many assets it holds. Altitude is one process, and a table
+  would get a row for every asset of a large move, useless seconds later. A restart forgets them.
+- **An Undo that fails can be tried again**, as it changed nothing. It is kept under the same ID, as old as it was, so newer
+  changes can push it out. The page offers it on the message of the failure, also if the connection was lost, unless the
+  answer is a 410: the server no longer has it.
 - **Only what is still as the change left it goes back**, by the rows as the Undo has locked them. The rest stays and is
   counted as `left`, for whatever reason: changed again, purged, a duplicate of a live asset, or its folder gone for good.
   So changes can be undone in any order, and an asset that is gone is never a 404.
@@ -424,9 +428,9 @@ keep it in Browse.
    where it is one. `isNothing` says when there is no Undo.
 2. The change in the operation's answer, gathered in the operation's own transaction from the rows that it locked. It
    includes what the operation took into Browse (**Back to Triage**).
-3. The way back, beside the operation in its service, as one transaction: an Undo that fails is used up, so it must leave
-   nothing half done. `UndoService.undo` calls it, and it answers the assets that are back and whether anything else was
-   undone.
+3. The way back, beside the operation in its service, as one transaction: an Undo that fails is offered again, so it must
+   leave nothing half done. `UndoService.undo` calls it, and it answers the assets that are back and whether anything else
+   was undone.
 4. `withUndo` in each of its routes, around the JSON it answers or the success detail. On the page, the message of the
    operation then gets the action that `undoAction` makes from that `undo` (`js/assets/undo.js`).
 5. A row in the table above, one in **What each writer takes** (`docs/concurrency.md`), and one in the table of operations

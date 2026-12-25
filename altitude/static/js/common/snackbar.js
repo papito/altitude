@@ -158,7 +158,9 @@ export function createSnackbarStore() {
             startTimer()
             announce(
                 type,
-                action ? `${message}. ${action.label} is available` : message,
+                action
+                    ? `${message.replace(/\.$/, "")}. ${action.label} is available`
+                    : message,
                 count,
             )
             return keepsPlace ? repeat.id : lastId
@@ -501,6 +503,7 @@ export function showWarningSnackBar(message, action) {
     _showSnackbar({ type: "warning", message, action })
 }
 
-export function showErrorSnackBar(message) {
-    _showSnackbar({ type: "error", message: message })
+/** Optional `action`, as for a success */
+export function showErrorSnackBar(message, action) {
+    _showSnackbar({ type: "error", message, action })
 }

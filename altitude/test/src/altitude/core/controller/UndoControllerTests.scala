@@ -215,7 +215,7 @@ import altitude.core.util.BatchOp
     }
   }
 
-  test("A malformed request for an Undo, or one for an Undo that nobody has, is a JSON 400 with the reason") {
+  test("A malformed request for an Undo is a JSON 400 with the reason, and one for an unknown Undo is a JSON 410") {
 
     /**
      * Setup:
@@ -225,22 +225,22 @@ import altitude.core.util.BatchOp
      * Assertions:
      *
      * A body that is no JSON object, names no Undo, or names one by anything but a UUID is a JSON 400 that says what is wrong
-     * with it. One that names an unknown Undo is a 400 that says the Undo is no longer available.
+     * with it. One that names an unknown Undo is a 410, which no other refusal is, and says the Undo is no longer available.
      */
     val repoId = loginAs(AccountType.User, Permissions.all)
 
     withServer(App) {
       host =>
         for (
-          (body, reason) <- List(
-            "{" -> Const.Msg.Err.MALFORMED_JSON,
-            "[]" -> Const.Msg.Err.MALFORMED_JSON,
-            "{}" -> s"Expected ${Name.UNDO}, a UUID",
-            naming(1) -> Const.Msg.Err.VALUE_NOT_A_UUID,
-            naming("not an Undo") -> Const.Msg.Err.VALUE_NOT_A_UUID,
-            naming(UUID.randomUUID.toString) -> Const.Msg.Err.UNDO_GONE
+          (body, status, reason) <- List(
+            ("{", 400, Const.Msg.Err.MALFORMED_JSON),
+            ("[]", 400, Const.Msg.Err.MALFORMED_JSON),
+            ("{}", 400, s"Expected ${Name.UNDO}, a UUID"),
+            (naming(1), 400, Const.Msg.Err.VALUE_NOT_A_UUID),
+            (naming("not an Undo"), 400, Const.Msg.Err.VALUE_NOT_A_UUID),
+            (naming(UUID.randomUUID.toString), 410, Const.Msg.Err.UNDO_GONE)
           )
-        ) withClue(s"$body: ")(post(host, repoId, body) shouldBe (400, ujson.Obj("error" -> reason)))
+        ) withClue(s"$body: ")(post(host, repoId, body) shouldBe (status, ujson.Obj("error" -> reason)))
     }
   }
 }

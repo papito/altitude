@@ -42,14 +42,16 @@ trait LocationDao extends MembershipDao[Location]:
   /**
    * Locks the rows of the IDs and the Locations of the Categories among them: the Locations first, then the Categories, each kind
    * in ID order. Until the transaction ends, no asset joins one of the Locations, and no Location one of the Categories. Returns
-   * the IDs of the Locations.
+   * the IDs of all that it locked. Call it only once in a transaction: while the first call waits for a Category, a Location can
+   * join it, and a second call would lock that Location after its Category.
    */
   def lockWithLocations(ids: Set[String]): Set[String]
 
   /**
-   * Locks the rows ([[lockWithLocations]]), sets the triaged flag of those that may carry it again, the Locations before the
-   * Categories, and returns their IDs. A Location may not if it holds a sorted asset or one could come back to it, and a Category
-   * may not if one of its Locations is not triaged. Nor may a Category that has a Location which is not locked: that one joined
-   * after the Locations were locked, and another transaction may be clearing its flag.
+   * Sets the triaged flag of those of the IDs that may carry it again, the Locations before the Categories, and returns their
+   * IDs. `lockedIds` is what [[lockWithLocations]] of the IDs answered, and no other row is written. A Location may not if it
+   * holds a sorted asset or one could come back to it, and a Category may not if one of its Locations is not triaged. Nor may a
+   * Category that has a Location which is not locked: that one joined after the Locations were locked, and another transaction
+   * may be clearing its flag.
    */
-  def setTriaged(ids: Set[String]): Set[String]
+  def setTriaged(ids: Set[String], lockedIds: Set[String]): Set[String]

@@ -113,11 +113,13 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
 
   /** The row, added unless its ID or its name is taken */
   protected def addedIfFree(row: Model): Option[Model] =
-    // Under a savepoint: on PostgreSQL a failed insert otherwise aborts the whole transaction
-    txManager.undoingIf {
-      try
-        val added = add(row)
-        logger.info(s"Added ${dao.tableName} [${added.persistedId}] again, for the Undo of a change to it")
-        Some(added)
-      catch case _: DuplicateException => None
-    }(_.isEmpty)
+    txManager.withTransaction {
+      // Under a savepoint: on PostgreSQL a failed insert otherwise aborts the whole transaction
+      txManager.undoingIf {
+        try
+          val added = add(row)
+          logger.info(s"Added ${dao.tableName} [${added.persistedId}] again, for the Undo of a change to it")
+          Some(added)
+        catch case _: DuplicateException => None
+      }(_.isEmpty)
+    }

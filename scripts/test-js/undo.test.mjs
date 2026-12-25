@@ -187,7 +187,7 @@ test("An Undo says that it is under way only after a second, and only until its 
     assert.deepEqual(types(), ["info"])
     out.reject(
         new HttpError("Refused", {
-            response: { status: 400, data: { error: reason } },
+            response: { status: 410, data: { error: reason } },
         }),
     )
     await turn()
@@ -215,6 +215,35 @@ test("An Undo says that it is under way only after a second, and only until its 
     assert.deepEqual(messages().slice(0, -1), others)
     assert.deepEqual(types(), ["success", "success", "success"])
 })
+
+for (const [what, outcome, isOffered] of [
+    [
+        "the server refused it",
+        { response: { status: 409, data: { error: "Not now" } } },
+        true,
+    ],
+    ["the connection was lost", {}, true],
+    [
+        "the server no longer has it",
+        { response: { status: 410, data: { error: "Gone" } } },
+        false,
+    ],
+]) {
+    test(`The message of a failed Undo offers it again, by the shortcut too, unless it is gone: ${what}`, async (t) => {
+        // The second Undo is never answered, and would say later that it is under way
+        t.mock.timers.enable({ apis: ["setTimeout"] })
+        pressUndo()
+        out.reject(new HttpError("Failed", outcome))
+        await turn()
+
+        assert.equal(snackbar().shown[0].type, "error")
+        assert.equal(pressKeys(), isOffered)
+        assert.deepEqual(
+            undosSent(),
+            isOffered ? ["change-1", "change-1"] : ["change-1"],
+        )
+    })
+}
 
 test("An Undo that took an album away takes its row off the explorer", async () => {
     const listEl = Object.assign(new StandInElement(), {
