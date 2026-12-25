@@ -1,6 +1,8 @@
 package altitude.core.unit
 
 import altitude.test.TestFocus
+import com.drew.metadata.exif.ExifDirectoryBase
+import com.drew.metadata.exif.ExifIFD0Directory
 import java.time.LocalDateTime
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite
@@ -29,6 +31,45 @@ import altitude.core.models.UserMetadataValue
 import altitude.core.service.scan.ExternalReturns
 
 @DoNotDiscover class CoreModelTests extends funsuite.AnyFunSuite with TestFocus {
+
+  test("The upright size follows the EXIF orientation in the stored metadata") {
+
+    /**
+     * Setup:
+     *
+     * An asset stored 640 × 480 with the metadata of each of the eight EXIF orientations, as the metadata reader words them.
+     *
+     * Assertions:
+     *
+     * Its upright size is the stored one for orientations 1 to 4, and has the sides swapped for 5 to 8, which turn it a quarter.
+     *
+     * Edge cases:
+     *
+     * An asset with no metadata is upright.
+     */
+    val stored = Asset(
+      ownerUserId = "u",
+      originalOwner = AccountSnapshot("u", "U", "u", "u@example.com"),
+      assetType = AssetType("image", "jpeg", "image/jpeg"),
+      fileName = "photo.jpg",
+      checksum = "a" * 64,
+      sizeBytes = 10,
+      folderId = "",
+      width = 640,
+      height = 480
+    )
+    stored.uprightSize should be((640, 480))
+
+    val sizes = (1 to 8).map {
+      orientation =>
+        val exif = ExifIFD0Directory()
+        exif.setInt(ExifDirectoryBase.TAG_ORIENTATION, orientation)
+        val metadata = ExtractedMetadata()
+        exif.getTags.forEach(tag => metadata.addValue(exif.getName, tag.getTagName, tag.getDescription))
+        stored.copy(extractedMetadata = metadata).uprightSize
+    }
+    sizes should be(List.fill(4)((640, 480)) ++ List.fill(4)((480, 640)))
+  }
 
   test("JSON preserves Image quality, perceptual hash, and Sequence and omits them when unset") {
 

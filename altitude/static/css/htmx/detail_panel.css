@@ -99,6 +99,35 @@
     font-size: inherit;
 }
 
+.detail-panel .stack-primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-3);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* A Preview is a square with the picture fitted into it, so covering a box of the picture's ratio shows the picture alone */
+.detail-panel .stack-primary img {
+    width: min(100%, var(--detail-stack-primary-height) * var(--shown-width) / var(--shown-height));
+    aspect-ratio: var(--shown-width) / var(--shown-height);
+    object-fit: cover;
+    border: var(--border-heavy) var(--theme-neutral-1);
+    border-radius: var(--radius);
+}
+
+.detail-panel .stack-primary .file-name {
+    display: block;
+    color: var(--theme-neutral-3);
+}
+
 /* Where the Date Taken came from */
 .detail-panel .source {
     color: var(--theme-neutral-3);
@@ -125,11 +154,12 @@
     color: var(--theme-neutral-3);
 }
 
-/* A panel's key legend, under its scrolling content so it stays in view. Entries are spaced rather than punctuated so
-   one can drop out (fullscreen) */
+/* A key legend: Asset detail's bar, and the Edit panel's under its scrolling content. Entries are spaced rather than
+   punctuated so one can drop out (fullscreen) */
 .panel-keys {
-    padding: var(--space-3) var(--panel-padding);
+    padding: var(--space-2) var(--panel-padding);
     border-top: var(--border-hairline) var(--panel-border-color);
+    background: linear-gradient(hsl(from var(--theme-accent) h s l / 0.12) 0 0), var(--theme-neutral-2);
     color: var(--theme-neutral-3);
     font-size: var(--font-size-base);
 }
@@ -137,13 +167,10 @@
 .panel-keys p {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     column-gap: var(--space-5);
     row-gap: var(--space-2);
     margin: 0;
-}
-
-.panel-keys p + p {
-    margin-top: var(--space-2);
 }
 
 .panel-keys span {
@@ -151,6 +178,9 @@
 }
 
 .panel-keys kbd {
+    border-color: transparent;
+    background: hsl(from var(--theme-neutral-3) h s l / 0.22);
+    color: var(--theme-neutral-4);
     font-size: var(--font-size-small);
 }
 

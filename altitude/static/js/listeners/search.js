@@ -1,6 +1,6 @@
 import { Const } from "../constants.js"
 
-/** Asset detail's key events from `global.js` */
+/** Asset detail's key events from `global.js`, and the press of the primary's thumbnail in the Stack row */
 export function registerSearchListeners(app) {
     document.body.addEventListener(Const.events.showNext, () => {
         app.searchDetailCoordinator.handleShowNext()
@@ -24,8 +24,8 @@ export function registerSearchListeners(app) {
         }
     })
 
-    document.body.addEventListener(Const.events.toggleStackMembers, () => {
-        app.detailStack.toggleMembers()
+    document.body.addEventListener(Const.events.showStackPrimary, () => {
+        app.searchDetailCoordinator.showStackPrimary()
     })
 
     document.body.addEventListener(Const.events.toggleFullscreen, () => {

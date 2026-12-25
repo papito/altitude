@@ -259,6 +259,17 @@
     padding: var(--panel-padding);
 }
 
+#detailPanel .stack-members {
+    padding: var(--space-4) var(--panel-padding);
+    border-top: var(--border-hairline) var(--panel-border-color);
+    font-size: var(--font-size-small);
+}
+
+#detailPanel .stack-members .help {
+    margin: var(--space-3) 0 0;
+    color: var(--theme-neutral-3);
+}
+
 #imageDetailView[data-detail-dock-side="left"] #detailPanel { border-right: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-detail-dock-side="right"] #detailPanel { border-left: var(--border-hairline) var(--panel-border-color); }
 #imageDetailView[data-detail-dock-side="top"] #detailPanel { border-bottom: var(--border-hairline) var(--panel-border-color); }

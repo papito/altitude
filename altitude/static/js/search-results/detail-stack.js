@@ -1,7 +1,7 @@
 /**
- * The Stack of the asset that Asset detail shows: its place in the Stack and the toggle of its members in the toolbar, and
- * the actions of the Detail panel's Stack row (`htmx/detail_panel`). Whether a step goes through the members is remembered
- * for the browser.
+ * The Stack of the asset that Asset detail shows: the toggle of its members at the foot of the Detail panel, and the actions
+ * and the primary's thumbnail of the panel's Stack row (`htmx/detail_panel`). Whether a step goes through the members is
+ * remembered for the browser.
  *
  * A change of the Stack leaves the grid as it is, since stepping starts from its cells. The search runs again once Asset
  * detail closes, or at once for an answer that comes later than that.
@@ -10,11 +10,9 @@ import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
 import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import { getActiveModalHost, ModalHost } from "../common/modal.js"
-import { shortcutText, Shortcut } from "../common/shortcuts.js"
 import { showErrorSnackBar, showSuccessSnackBar } from "../common/snackbar.js"
 import { readStoredObject, writeStoredFields } from "../common/stored-state.js"
 import { getHttpErrorMessage, http } from "../http/client.js"
-import { positionIn } from "./stack-walk.js"
 
 const ACTIONS = {
     primary: {
@@ -60,6 +58,11 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
             if (target.closest(`[${Const.attributes.stackMembersToggle}]`)) {
                 toggleMembers()
             }
+            if (target.closest(`[${Const.attributes.stackPrimary}]`)) {
+                document.body.dispatchEvent(
+                    new CustomEvent(Const.events.showStackPrimary),
+                )
+            }
             const actionEl = target.closest(`[${Const.attributes.stackAction}]`)
             if (actionEl) {
                 change(actionEl.getAttribute(Const.attributes.stackAction))
@@ -73,32 +76,29 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
 
     function show({ assetId, stack }) {
         shown = { assetId, stack }
-        syncToolbar()
+        syncToggle()
     }
 
     /** With a member on show and the members turned off it stays: the next step leaves the Stack */
     function toggleMembers() {
-        if (!shown.stack) {
-            return
-        }
         showsMembers = !showsMembers
         writeStoredFields(Const.localStore.assetDetailView, {
             showStackMembers: showsMembers,
         })
-        syncToolbar()
+        syncToggle()
     }
 
-    function syncToolbar() {
-        const toggleEl = document.querySelector(
-            `[${Const.attributes.stackMembersToggle}]`,
+    function syncToggle() {
+        const membersEl = document.querySelector(
+            `[${Const.attributes.stackMembers}]`,
         )
-        toggleEl.hidden = !shown.stack
-        toggleEl.setAttribute("aria-pressed", String(showsMembers))
-        toggleEl.title = `${showsMembers ? "Hide" : "Show"} stack members (${shortcutText(Shortcut.stackMembers)})`
-        toggleEl.querySelector(".position").textContent = positionIn(
-            shown.stack,
-            shown.assetId,
-        )
+        membersEl.hidden = !shown.stack
+        membersEl.querySelector(".label").textContent = showsMembers
+            ? "Collapse stacks"
+            : "Expand stacks"
+        membersEl.querySelector(".help").textContent = showsMembers
+            ? "Previous/Next steps through every asset in a stack"
+            : "Previous/Next shows only the primary of each stack"
     }
 
     async function change(action) {
@@ -170,7 +170,6 @@ export function createDetailStack({ context, detailPanel, afterChange }) {
     return {
         start,
         show,
-        toggleMembers,
         shown: () => shown,
         showsMembers: () => showsMembers,
     }

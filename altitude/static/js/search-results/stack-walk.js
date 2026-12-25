@@ -27,10 +27,3 @@ export function memberBeside({
 export function lastMember(stack) {
     return stack.ids.at(-1)
 }
-
-/** "2 of 5", or null for an asset in no Stack */
-export function positionIn(stack, assetId) {
-    return stack
-        ? `${stack.ids.indexOf(assetId) + 1} of ${stack.ids.length}`
-        : null
-}

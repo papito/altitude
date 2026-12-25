@@ -134,6 +134,8 @@
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 5rem;
     --detail-cover-size: 2.5rem;
+    /* The thumbnail of a Stack's primary, in the Detail panel */
+    --detail-stack-primary-height: 3.5rem;
     /* The most height a combobox's listbox takes before it scrolls */
     --listbox-max-height: 16rem;
     /* The advanced search panel: its width, and a Person's cover Face on a chip and in the options */
@@ -2182,12 +2184,6 @@ img[data-app-image-failed] {
     color: var(--theme-accent);
 }
 
-/* The place of the shown asset in its Stack */
-.toolbar-toggle .position {
-    margin-left: var(--space-3);
-    font-size: var(--font-size-base);
-}
-
 /* The Edit toggle on an asset no Edit may change: dimmed, and focusable (`aria-disabled`) so its title can say why */
 .toolbar-toggle:is(:disabled, [aria-disabled="true"]) {
     color: hsl(from var(--theme-neutral-3) h s l / 0.4);
@@ -2246,12 +2242,13 @@ img[data-app-image-failed] {
     background-color: var(--asset-detail-backdrop-color);
 }
 
-/* The box is fitted to the media's shown size (--asset-width and --asset-height, set by setAssetDetailSize); its content
-   row takes what the toolbar leaves */
+/* The box is fitted to the media's shown size (--asset-width and --asset-height, set by setAssetDetailSize), with the
+   toolbar over it and the key legend under it (--detail-keys-height, from js/search-results/detail-keys.js) */
 #imageDetailModalContainer .modal-box {
+    --fit-bars: (var(--modal-toolbar-height) + var(--detail-keys-height, 0px));
     --fit-width: min(var(--asset-width) * 1px, 100dvw - 10px,
-                     (100dvh - var(--modal-toolbar-height)) * var(--asset-width) / var(--asset-height));
-    --fit-height: calc(var(--fit-width) * var(--asset-height) / var(--asset-width) + var(--modal-toolbar-height));
+                     (100dvh - var(--fit-bars)) * var(--asset-width) / var(--asset-height));
+    --fit-height: calc(var(--fit-width) * var(--asset-height) / var(--asset-width) + var(--fit-bars));
     grid-template-rows: var(--modal-toolbar-height) minmax(0, 1fr);
     border: none;
     width: var(--fit-width, 100%);
@@ -2279,8 +2276,9 @@ img[data-app-image-failed] {
 }
 
 /* Fullscreen: the container is the fullscreen element, so the Detail panel and the Face highlights come along. The
-   toolbar hides and the box takes the whole screen, so the stage fits the media to it, enlarged when smaller */
-#imageDetailModalContainer:fullscreen .modal-toolbar {
+   toolbar and the key legend hide and the box takes the whole screen, so the stage fits the media to it, enlarged when
+   smaller */
+#imageDetailModalContainer:fullscreen :is(.modal-toolbar, #detailKeys) {
     display: none;
 }
 
@@ -2292,6 +2290,7 @@ img[data-app-image-failed] {
 
 #imageDetailModalContent {
     display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     min-height: 0;
 }
 

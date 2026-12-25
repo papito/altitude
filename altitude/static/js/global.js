@@ -147,7 +147,6 @@ const DETAIL_SHORTCUTS = [
     Shortcut.play,
     Shortcut.detailPanel,
     Shortcut.faceHighlights,
-    Shortcut.stackMembers,
     Shortcut.fullscreen,
     Shortcut.showOriginal,
     Shortcut.editPanel,
@@ -163,7 +162,6 @@ const DETAIL_SHORTCUTS = [
 const DETAIL_EVENTS = {
     [Shortcut.detailPanel]: Const.events.toggleDetailPanel,
     [Shortcut.faceHighlights]: Const.events.toggleFaceHighlights,
-    [Shortcut.stackMembers]: Const.events.toggleStackMembers,
     [Shortcut.fullscreen]: Const.events.toggleFullscreen,
     [Shortcut.editPanel]: Const.events.toggleEditPanel,
     [Shortcut.cropTool]: Const.events.toggleCropTool,

@@ -107,8 +107,8 @@ export const Const = {
         toggleDetailPanel: "TOGGLE_DETAIL_PANEL_EVENT",
         // `p` in Asset detail
         toggleFaceHighlights: "TOGGLE_FACE_HIGHLIGHTS_EVENT",
-        // `s` in Asset detail
-        toggleStackMembers: "TOGGLE_STACK_MEMBERS_EVENT",
+        // A press of the thumbnail of a Stack's primary, in the Detail panel's Stack row
+        showStackPrimary: "SHOW_STACK_PRIMARY_EVENT",
         // `f` in Asset detail
         toggleFullscreen: "TOGGLE_FULLSCREEN_EVENT",
         // `\` pressed (`detail.held` true) or released in Asset detail: Show original while held, on an edited asset
@@ -267,9 +267,13 @@ export const Const = {
         // A pick of the explorer's Dock side, and of the Detail panel's (its own, since both docks listen on the body)
         dockSide: "data-app-dock-side",
         detailDockSide: "data-app-detail-dock-side",
-        // Asset detail toolbar's toggle of the members of a Stack, and each action of the Detail panel's Stack row, by name
+        // At the foot of the Detail panel, on an asset in a Stack: the toggle of whether a step goes through the members of
+        // Stacks, with the help under it
+        stackMembers: "data-app-stack-members",
         stackMembersToggle: "data-app-stack-members-toggle",
+        // In the Detail panel's Stack row: each action, by name, and the thumbnail of the primary
         stackAction: "data-app-stack-action",
+        stackPrimary: "data-app-stack-primary",
         // Asset detail toolbar's toggles: the Detail panel, the Face highlights and fullscreen
         detailPanelToggle: "data-app-detail-panel-toggle",
         faceHighlightsToggle: "data-app-face-highlights-toggle",

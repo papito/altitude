@@ -2002,14 +2002,18 @@ reads "Asset not found".
 **Snackbars:** "Could not load the asset" · "Could not load the image" · "Could not load the video" · "Could not play the
 video"
 
-**The toolbar**, for an asset in a Stack: "{n} of {total}", with the tooltip "Show stack members ({keys})" or "Hide stack
-members ({keys})".
+**The key legend**, each after its keys: "Previous/Next" · "Fullscreen" · "Detail panel" · "Face highlights" ·
+"Play/Pause", and on an edited asset "Original (hold)".
 
 ### Detail panel
 
 **People:** "No one in this image" or "No one in this video" where nobody was found.
 
-**Details:** "No date" under Date Taken where the asset has none. Under Stack "{n} of {total}", the place of the asset.
+**Details:** "No date" under Date Taken where the asset has none. Under Stack "{n} of {total}", the place of the asset, and
+on a hidden asset the thumbnail "Stack primary" with the primary's file name, and the tooltip "Show the primary".
+
+**The stacks button**, for an asset in a Stack: "Expand stacks", over "Previous/Next shows only the primary of each stack",
+or "Collapse stacks", over "Previous/Next steps through every asset in a stack".
 
 **Snackbars:** "Could not load the asset's details". Of the Stack row's actions: "Made the primary of the stack" · "Removed from
 the stack" · "Unstacked" · "Error changing the stack: {error}", as which "This asset is no longer in a stack." comes too.
