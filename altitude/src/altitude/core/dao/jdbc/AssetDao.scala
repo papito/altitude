@@ -78,6 +78,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         ImageQuality.fromColumns(row.sharpness, row.luminance, row.clippedHighlights, row.crushedShadows, row.imageQuality),
       perceptualHash = row.perceptualHash.map(PerceptualHash(_)),
       sequenceId = row.sequenceId,
+      stackPrimaryId = row.stackPrimaryId,
       editRev = row.editRev,
       createdAt = row.createdAt.map(toLocalDateTime)
     )
@@ -128,6 +129,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         dinov2 = rec.get(SceneModel.Dinov2.column).flatMap(getVectorField),
         siglip2 = rec.get(SceneModel.Siglip2.column).flatMap(getVectorField)),
       sequenceId = Option(rec(FieldConst.Asset.SEQUENCE_ID)).map(_.toString),
+      stackPrimaryId = Option(rec(FieldConst.Asset.STACK_PRIMARY_ID)).map(_.toString),
       editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
@@ -349,19 +351,26 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val assignments = columns.map(_._1 + " = ?") ::: embeddings.map(_._1 + s" = $vectorPlaceholder")
     (assignments.mkString(", "), (columns ::: embeddings).map(_._2))
 
-  override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime]): Int =
+  /**
+   * What takes those `leavingStack` out of their Stacks in an update of assets: an assignment that ends its `SET`, and its bind
+   * values; nothing where none leaves
+   */
+  private def unstacking(leavingStack: Set[String]): (String, List[Any]) =
+    val primary = FieldConst.Asset.STACK_PRIMARY_ID
+    if leavingStack.isEmpty then ("", Nil)
+    else (s", $primary = CASE WHEN ${FieldConst.ID} $inIdSet THEN NULL ELSE $primary END", List(idSet(leavingStack)))
+
+  override def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime], leavingStack: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
+    val (unstacked, leaving) = unstacking(leavingStack)
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.IS_RECYCLED} = ?, ${FieldConst.Asset.RECYCLED_AT} = ?
+         SET ${FieldConst.Asset.IS_RECYCLED} = ?, ${FieldConst.Asset.RECYCLED_AT} = ?$unstacked
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
-    val values: List[Any] = List(
-      nativeBool(recycledAt.isDefined),
-      recycledAt.map(nativeUtcTimestamp).orNull,
-      RequestContext.getRepository.persistedId,
-      idSet(assetIds))
+    val values: List[Any] = List(nativeBool(recycledAt.isDefined), recycledAt.map(nativeUtcTimestamp).orNull) ::: leaving :::
+      List(RequestContext.getRepository.persistedId, idSet(assetIds))
     updateByBySql(sql, values)
 
   override def shiftDates(assetIds: Set[String], minutes: Long): Int =
@@ -393,36 +402,40 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     updateByBySql(sql, List(nativeUtcTimestamp(at), RequestContext.getRepository.persistedId, idSet(assetIds)))
 
-  override def setReturned(assetId: String, folderId: String, fileName: String): Int =
+  override def setReturned(assetId: String, folderId: String, fileName: String, leavingStack: Set[String]): Int =
     val A = FieldConst.Asset
+    val (unstacked, leaving) = unstacking(leavingStack)
     val sql = s"""
       UPDATE asset
          SET ${A.IS_RECYCLED} = FALSE, ${A.IS_PURGED} = FALSE, ${A.RECYCLED_AT} = NULL, ${A.IS_RECOVERABLE} = FALSE,
-             ${A.FOLDER_ID} = ?, ${A.FILENAME} = ?, ${A.FILENAME_SORT} = ?
+             ${A.FOLDER_ID} = ?, ${A.FILENAME} = ?, ${A.FILENAME_SORT} = ?$unstacked
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${A.IS_RECOVERABLE} = TRUE
     """
-    updateByBySql(sql, List(folderId, fileName, SortKey.of(fileName).bytes, RequestContext.getRepository.persistedId, assetId))
+    val place = List[Any](folderId, fileName, SortKey.of(fileName).bytes)
+    updateByBySql(sql, place ::: leaving ::: List(RequestContext.getRepository.persistedId, assetId))
 
-  override def setRestored(assetIds: Set[String]): Int =
+  override def setRestored(assetIds: Set[String], leavingStack: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
     val A = FieldConst.Asset
+    val (unstacked, leaving) = unstacking(leavingStack)
     val sql = s"""
       UPDATE asset
-         SET ${A.IS_RECYCLED} = FALSE, ${A.IS_PURGED} = FALSE, ${A.RECYCLED_AT} = NULL, ${A.IS_RECOVERABLE} = FALSE
+         SET ${A.IS_RECYCLED} = FALSE, ${A.IS_PURGED} = FALSE, ${A.RECYCLED_AT} = NULL, ${A.IS_RECOVERABLE} = FALSE$unstacked
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND ${A.IS_RECOVERABLE} = TRUE
     """
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+    updateByBySql(sql, leaving ::: List(RequestContext.getRepository.persistedId, idSet(assetIds)))
 
-  override def moveTo(assetIds: Set[String], folderId: String): Int =
+  override def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String]): Int =
     if assetIds.isEmpty then return 0
 
+    val (unstacked, leaving) = unstacking(leavingStack)
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.FOLDER_ID} = ?, ${FieldConst.Asset.IS_RECYCLED} = FALSE, ${FieldConst.Asset.RECYCLED_AT} = NULL
+         SET ${FieldConst.Asset.FOLDER_ID} = ?, ${FieldConst.Asset.IS_RECYCLED} = FALSE, ${FieldConst.Asset.RECYCLED_AT} = NULL$unstacked
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet
     """
-    updateByBySql(sql, List(folderId, RequestContext.getRepository.persistedId, idSet(assetIds)))
+    updateByBySql(sql, (folderId :: leaving) ::: List(RequestContext.getRepository.persistedId, idSet(assetIds)))
 
   override def getOwner(assetId: String): Option[String] =
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
@@ -479,29 +492,65 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         rec(FieldConst.ID).asInstanceOf[String] -> Histogram.fromBytes(rec(FieldConst.Asset.HISTOGRAM).asInstanceOf[Array[Byte]])
     }.toMap
 
-  override def getAssetsToRecycle(assetIds: Set[String]): List[Asset] = lockManaged(assetIds, isRecycled = Some(false))
+  override def getAssetsToRecycle(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+    lockWhere(ofOriginals(withStacks(assetIds), areExternal = false), isRecycled = Some(false), triagedOnly = false)
 
   override def getAssetsToMove(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
-    lockManaged(assetIds, isRecycled)
+    if isRecycled.contains(false) then return getAssetsToRecycle(assetIds)
+    if assetIds.isEmpty then return List.empty[Asset]
+
+    // With the primaries that those in the Trash name, which are none of the move's unless it names them or hides them too
+    val (stacks, values) = withStacks(assetIds, withPrimaries = true)
+    lockWhere(ofOriginals((stacks, values), areExternal = false), isRecycled = None, triagedOnly = false).filter {
+      asset =>
+        val isNamed = assetIds.contains(asset.persistedId)
+        if asset.isRecycled then isNamed
+        else isRecycled.isEmpty && (isNamed || asset.stackPrimaryId.exists(assetIds.contains))
+    }
+
+  override def lockLiveStacks(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+    lockWhere(withStacks(assetIds), isRecycled = Some(false), triagedOnly = false)
+
+  // By `asset_stack` alone
+  override def getHiddenMeanwhile(locked: Set[String]): Set[String] =
+    if locked.isEmpty || forUpdate.isEmpty then return Set.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+    """
+    val hidden = manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(locked)))
+    hidden.map(_(FieldConst.ID).toString).filterNot(locked.contains).toSet
+
+  override def getIdsWithStacks(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+
+    val (stacks, values) = withStacks(assetIds)
+    val sql = s"SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? $stacks"
+    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values).map(_(FieldConst.ID).toString).toSet
 
   override def getExternalIds(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
-    changeableIds(amongThose(assetIds, areExternal = true), isRecycled = false)
+    changeableIds(ofOriginals(withStacks(assetIds), areExternal = true), isRecycled = false)
 
   override def getAssetsToSort(assetIds: Set[String]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled = Some(false), triagedOnly = true)
+    if assetIds.isEmpty then return List.empty[Asset]
+    lockWhere(withStacks(assetIds), isRecycled = Some(false), triagedOnly = true)
 
   override def getAssetsToShift(assetIds: Set[String]): List[Asset] =
     if assetIds.isEmpty then return List.empty[Asset]
 
-    val (picked, values) = among(assetIds)
+    val (picked, values) = withStacks(assetIds)
     lockWhere(
       (s"$picked AND ${FieldConst.Asset.ORIGINAL_CREATED_AT} IS NOT NULL", values),
       isRecycled = Some(false),
       triagedOnly = false)
 
   override def getAssetsToRestore(assetIds: Set[String]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled = Some(true))
+    lockWithPrimaries(assetIds).filter(asset => asset.isRecycled && assetIds.contains(asset.persistedId))
 
   override def getAssetsToPurge(assetIds: Option[Set[String]], recycledUpTo: Option[java.time.LocalDateTime]): List[Asset] =
     if assetIds.exists(_.isEmpty) then return List.empty[Asset]
@@ -519,7 +568,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     changeableIds(among(assetIds), isRecycled = true)
 
   override def countDates(assetIds: Set[String]): DatesToShift =
-    val (condition, values) = changeable(among(assetIds), isRecycled = Some(false), triagedOnly = false)
+    val (condition, values) = changeable(withStacks(assetIds), isRecycled = Some(false), triagedOnly = false)
     val date = FieldConst.Asset.ORIGINAL_CREATED_AT
     val sql = s"SELECT COUNT(*) AS assets, COUNT($date) AS dated, MIN($date) AS earliest FROM asset WHERE $condition"
     val rec = manyBySqlQuery(sql, values).head
@@ -682,7 +731,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
     val A = FieldConst.Asset
     val T = FieldConst.AssetType
-    val (picked, pickedValues) = among(assetIds)
+    val (picked, pickedValues) = withStacks(assetIds)
     val selection = if withTriaged then picked else s"$picked AND ${A.IS_TRIAGED} = FALSE"
     val (condition, values) = changeable((selection, pickedValues), isRecycled = Some(false), triagedOnly = false)
     val sql = s"""
@@ -775,12 +824,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       SELECT id
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
-         AND id = ?
-         AND ${FieldConst.Asset.IS_PURGED} = TRUE
-         AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE
+         AND ((id = ? AND ${FieldConst.Asset.IS_PURGED} = TRUE AND ${FieldConst.Asset.IS_RECOVERABLE} = FALSE)
+              OR ${FieldConst.Asset.STACK_PRIMARY_ID} = ?)
+    ORDER BY id
       $forUpdate
       """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).nonEmpty
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId, assetId))
+      .exists(_(FieldConst.ID).toString == assetId)
+
+  override def leaveStackOf(primaryId: String): Int =
+    val primary = FieldConst.Asset.STACK_PRIMARY_ID
+    val sql = s"UPDATE asset SET $primary = NULL WHERE ${FieldConst.REPO_ID} = ? AND $primary = ?"
+    updateByBySql(sql, List(RequestContext.getRepository.persistedId, primaryId))
 
   override def lockRecoverable(assetId: String): Boolean =
     val sql = s"""
@@ -869,14 +924,18 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       triagedOnly = true)
 
   override def lockCompleted(assetIds: Set[String]): List[Asset] =
-    lockAssets(Some(assetIds), isRecycled = None)
+    if assetIds.isEmpty then return List.empty[Asset]
+    lockWhere(among(assetIds), isRecycled = None, triagedOnly = false)
 
-  /** Locks the repository's completed, unpurged assets ([[changeable]]) in ID order */
-  private def lockAssets(assetIds: Option[Set[String]], isRecycled: Option[Boolean], triagedOnly: Boolean = false): List[Asset] =
-    if assetIds.exists(_.isEmpty) then return List.empty[Asset]
-    lockWhere(assetIds.fold(("", Nil))(among), isRecycled, triagedOnly)
+  override def lockWithPrimaries(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+    val (primaries, values) = primariesOf(assetIds)
+    lockWhere((s"AND (id $inIdSet$primaries)", idSet(assetIds) :: values), isRecycled = None, triagedOnly = false)
 
-  /** As [[lockAssets]], over the rows `selection` picks: a test, empty for every row, and its bind values */
+  /**
+   * Locks the repository's completed, unpurged assets ([[changeable]]) that `selection` picks, a test, empty for every row, and
+   * its bind values, in ID order
+   */
   private def lockWhere(selection: (String, List[Any]), isRecycled: Option[Boolean], triagedOnly: Boolean): List[Asset] =
     val (condition, values) = changeable(selection, isRecycled, triagedOnly)
     val sql = s"""
@@ -889,17 +948,32 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     // Each row's map goes as its asset is built: a whole search can match every asset of the Library
     collectBySqlQuery(sql, values)(rec => Some(makeModel(rec))).kept
 
-  /** [[lockAssets]] of the assets among these whose original the Library keeps, which are all that a user moves or recycles */
-  private def lockManaged(assetIds: Set[String], isRecycled: Option[Boolean]): List[Asset] =
-    if assetIds.isEmpty then return List.empty[Asset]
-    lockWhere(amongThose(assetIds, areExternal = false), isRecycled, triagedOnly = false)
-
   /** The selection of these assets alone, for [[lockWhere]] and [[changeable]] */
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
 
-  private def amongThose(assetIds: Set[String], areExternal: Boolean): (String, List[Any]) =
-    val (picked, values) = among(assetIds)
-    (s"$picked AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS ${if areExternal then "NOT NULL" else "NULL"}", values)
+  /**
+   * The selection of these assets with the live ones that name one of them as their Stack's primary, or with `ofTrash` those in
+   * the Trash too, and `withPrimaries` with those that they name themselves. One statement reads them all, by the key and by
+   * `asset_stack`, so a lock of them is one pass in ID order.
+   */
+  private def withStacks(assetIds: Set[String], ofTrash: Boolean = false, withPrimaries: Boolean = false): (String, List[Any]) =
+    val live = if ofTrash then "" else s" AND ${FieldConst.Asset.IS_RECYCLED} = FALSE"
+    val (primaries, values) = if withPrimaries then primariesOf(assetIds) else ("", Nil)
+    (
+      s"AND (id $inIdSet OR (${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet$live)$primaries)",
+      idSet(assetIds) :: idSet(assetIds) :: values)
+
+  // An alternative of a selection: the primaries that these assets name. While the assets are in the Trash that changes under the
+  // tree's turn alone, which the callers hold
+  private def primariesOf(assetIds: Set[String]): (String, List[Any]) =
+    val primary = FieldConst.Asset.STACK_PRIMARY_ID
+    val named =
+      s"SELECT named.$primary FROM asset named WHERE named.${FieldConst.REPO_ID} = ? AND named.id $inIdSet AND named.$primary IS NOT NULL"
+    (s" OR id IN ($named)", List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+
+  /** Of a selection, the assets whose original the Library keeps, which are all that a user moves or recycles, or the others */
+  private def ofOriginals(selection: (String, List[Any]), areExternal: Boolean): (String, List[Any]) =
+    (s"${selection._1} AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS ${if areExternal then "NOT NULL" else "NULL"}", selection._2)
 
   /**
    * Which rows a library operation may change: the repository's completed, unpurged assets that `selection` picks, in the state
@@ -1175,9 +1249,9 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
    * cannot deadlock with them.
    */
   def liveSequenceMembersStatement(sequenceIds: Set[String], assetIds: Set[String] = Set.empty): (String, List[Any]) =
-    val (frames, values) =
-      if assetIds.isEmpty then liveFramesOfSequences(inIdSet) else liveFramesOfSequences(s"$inIdSet OR ${FieldConst.ID} $inIdSet")
-    val tested = idSet(sequenceIds) :: (if assetIds.isEmpty then Nil else List(idSet(assetIds)))
+    val ofTheSet = s"$inIdSet OR ${FieldConst.ID} $inIdSet OR ${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet"
+    val (frames, values) = liveFramesOfSequences(if assetIds.isEmpty then inIdSet else ofTheSet)
+    val tested = idSet(sequenceIds) :: (if assetIds.isEmpty then Nil else List.fill(2)(idSet(assetIds)))
     (s"SELECT $assetWithoutBulkyMetadata $frames ORDER BY ${FieldConst.ID} $forUpdate", tested ::: values)
 
   override def clearSequence(assetIds: Set[String]): Int =
@@ -1211,6 +1285,70 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.SEQUENCE_ID} $inIdSet AND ${FieldConst.Asset.IS_PURGED} = FALSE
     """
     updateByBySql(sql, List(toId, RequestContext.getRepository.persistedId, idSet(fromIds)))
+
+  // Not by `changeable`, as a Recoverable asset is marked for purging
+  override def lockStacks(assetIds: Set[String]): List[Asset] =
+    if assetIds.isEmpty then return List.empty[Asset]
+
+    val (stacks, values) = withStacks(assetIds, ofTrash = true)
+    val sql = s"""
+      SELECT $assetWithoutBulkyMetadata
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
+         AND (${FieldConst.Asset.IS_PURGED} = FALSE OR ${FieldConst.Asset.IS_RECOVERABLE} = TRUE)
+         $stacks
+    ORDER BY ${FieldConst.ID}
+         $forUpdate
+    """
+    collectBySqlQuery(sql, RequestContext.getRepository.persistedId :: values)(rec => Some(makeModel(rec))).kept
+
+  // The IDs are cast to the column's type, or PostgreSQL would compare them as text and not read the assets by their key
+  override def setStackPrimaries(primaryOf: Map[String, Option[String]]): Int =
+    if primaryOf.isEmpty then return 0
+
+    val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID)
+    def id(column: String): String = s"CAST(${jsonRowColumn("named", column)} AS CHAR(36))"
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${id(FieldConst.Asset.STACK_PRIMARY_ID)}
+        FROM ${jsonRows("named", columns, json = Set.empty)}
+       WHERE asset.${FieldConst.ID} = ${id(FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
+    """
+    val rows = primaryOf.map {
+      (assetId, primaryId) =>
+        val row = ujson.Obj(FieldConst.ID -> assetId)
+        primaryId.foreach(row(FieldConst.Asset.STACK_PRIMARY_ID) = _)
+        row
+    }
+    updateByBySql(sql, List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
+
+  override def getStack(primaryId: String): List[String] =
+    val (stack, values) = withStacks(Set(primaryId))
+    val taken = FieldConst.Asset.ORIGINAL_CREATED_AT
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.IS_RECYCLED} = FALSE $stack
+    ORDER BY CASE WHEN ${FieldConst.Asset.STACK_PRIMARY_ID} IS NULL THEN 0 ELSE 1 END,
+             CASE WHEN $taken IS NULL THEN 1 ELSE 0 END, $taken, ${FieldConst.ID}
+    """
+    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values).map(_(FieldConst.ID).toString)
+
+  // By `asset_stack` alone
+  override def countHiddenBy(primaryIds: Set[String]): Map[String, Int] =
+    if primaryIds.isEmpty then return Map.empty
+
+    val primary = FieldConst.Asset.STACK_PRIMARY_ID
+    val sql = s"""
+      SELECT $primary, COUNT(*) AS n
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND $primary $inIdSet AND ${FieldConst.Asset.IS_RECYCLED} = FALSE
+    GROUP BY $primary
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(primaryIds)))
+      .map(rec => rec(primary).toString -> getIntField(rec("n")))
+      .toMap
 
   // The only asset statements without repository_id: these three act on an account across every Library
   override def countOwnedBy(accountId: String): Int =

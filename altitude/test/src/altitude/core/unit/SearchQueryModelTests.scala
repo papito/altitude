@@ -26,6 +26,39 @@ import altitude.core.util.TriageSubset
 
 @DoNotDiscover class SearchQueryModelTests extends funsuite.AnyFunSuite {
 
+  private val june = Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
+  private val byName = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
+  private val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
+
+  /** A sorted search with a page size, and beside each field's name a copy of it that differs in that field alone */
+  private val search = new SearchQuery(rpp = 10, searchSort = List(byName))
+  private val copies = Map(
+    "text" -> search.copy(text = Some("beach")),
+    "params" -> search.copy(params = SearchQuery.TRIAGE_VIEW),
+    "metadataFilters" -> search.copy(metadataFilters = Map("field-1" -> "beach")),
+    "folderIds" -> search.copy(folderIds = Set("folder-1")),
+    "personIds" -> search.copy(personIds = Set("person-1")),
+    "peopleMatch" -> search.copy(peopleMatch = PeopleMatch.Any),
+    "albumIds" -> search.copy(albumIds = Set("album-1")),
+    "locationIds" -> search.copy(locationIds = Set("location-1")),
+    "takenRange" -> search.copy(takenRange = june),
+    "importedRange" -> search.copy(importedRange = june),
+    "bbox" -> search.copy(bbox = Some(BoundingBox(48.8, 2.2, 48.9, 2.4))),
+    "subset" -> search.copy(subset = Some(TriageSubset.NoFolder)),
+    "exceptIds" -> search.copy(exceptIds = Set("asset-1")),
+    "showsHidden" -> search.copy(showsHidden = true),
+    "rpp" -> search.copy(rpp = 20),
+    "searchSort" -> search.copy(searchSort = List(byName.copy(direction = SortDirection.DESC))),
+    "grouping" -> search.copy(grouping = Some(SearchGrouping(GroupBy.Location))),
+    "cursor" -> search.copy(cursor = Some(SearchCursor(None, None, SortValue.Null, "asset-1", scope = "fingerprint"))),
+    "resolvedText" -> search.copy(resolvedText = Some(ResolvedSearchText(Seq()))),
+    "totalCap" -> search.copy(totalCap = 7),
+    "countsTotal" -> search.copy(countsTotal = false),
+    "textProbeLimit" -> search.copy(textProbeLimit = 7),
+    "describeExactLimit" -> search.copy(describeExactLimit = 7),
+    "described" -> search.copy(described = Some(Described(ranking, DescribedPart.Nearer)))
+  )
+
   test("Search queries reject an invalid results-per-page value") {
 
     /**
@@ -139,6 +172,25 @@ import altitude.core.util.TriageSubset
     text.contains("asset-") shouldBe false
   }
 
+  test("Every filter but the view and the folder can part an asset from its Stack's primary") {
+
+    /**
+     * Setup:
+     *
+     * For each field of a search query, a search that differs from an unfiltered one in that field alone, and one of a flag that
+     * is no view's.
+     *
+     * Assertions:
+     *
+     * The filters that can find a hidden asset and not its primary are told from the fields that cannot: the view, the folder,
+     * the map area and the Triage subset, which a primary is looked for without, and all that filters nothing. A new field counts
+     * as one that can until it is named among those that cannot, so that no search loses a hidden asset.
+     */
+    copies.collect { case (field, copy) if copy.canSplitStacks => field }.toSet shouldBe
+      Set("text", "metadataFilters", "personIds", "peopleMatch", "albumIds", "locationIds", "takenRange", "importedRange")
+    search.copy(params = Map(FieldConst.Asset.IS_RECYCLED -> false, "media_type" -> "video")).canSplitStacks shouldBe true
+  }
+
   test("Changing a query field changes the cursor fingerprint unless the field is no part of what the search asks") {
 
     /**
@@ -159,35 +211,6 @@ import altitude.core.util.TriageSubset
      * The same days as a Date Taken range and as a Date Imported range are two searches. The same people named in another order,
      * and the same view's flags given in another order, are one search. A search built twice has one fingerprint.
      */
-    val june = Some(DateRange(Some(LocalDate.parse("2024-06-01")), Some(LocalDate.parse("2024-06-30"))))
-    val byName = SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC)
-    val ranking = DescribeRanking(SceneEmbedding(IArray(1f)), minCosine = 0, limit = 1, weakerRatio = 0)
-    val search = new SearchQuery(rpp = 10, searchSort = List(byName))
-    val copies = Map(
-      "text" -> search.copy(text = Some("beach")),
-      "params" -> search.copy(params = SearchQuery.TRIAGE_VIEW),
-      "metadataFilters" -> search.copy(metadataFilters = Map("field-1" -> "beach")),
-      "folderIds" -> search.copy(folderIds = Set("folder-1")),
-      "personIds" -> search.copy(personIds = Set("person-1")),
-      "peopleMatch" -> search.copy(peopleMatch = PeopleMatch.Any),
-      "albumIds" -> search.copy(albumIds = Set("album-1")),
-      "locationIds" -> search.copy(locationIds = Set("location-1")),
-      "takenRange" -> search.copy(takenRange = june),
-      "importedRange" -> search.copy(importedRange = june),
-      "bbox" -> search.copy(bbox = Some(BoundingBox(48.8, 2.2, 48.9, 2.4))),
-      "subset" -> search.copy(subset = Some(TriageSubset.NoFolder)),
-      "exceptIds" -> search.copy(exceptIds = Set("asset-1")),
-      "rpp" -> search.copy(rpp = 20),
-      "searchSort" -> search.copy(searchSort = List(byName.copy(direction = SortDirection.DESC))),
-      "grouping" -> search.copy(grouping = Some(SearchGrouping(GroupBy.Location))),
-      "cursor" -> search.copy(cursor = Some(SearchCursor(None, None, SortValue.Null, "asset-1", scope = "fingerprint"))),
-      "resolvedText" -> search.copy(resolvedText = Some(ResolvedSearchText(Seq()))),
-      "totalCap" -> search.copy(totalCap = 7),
-      "countsTotal" -> search.copy(countsTotal = false),
-      "textProbeLimit" -> search.copy(textProbeLimit = 7),
-      "describeExactLimit" -> search.copy(describeExactLimit = 7),
-      "described" -> search.copy(described = Some(Described(ranking, DescribedPart.Nearer)))
-    )
     val notAsked = Set(
       "rpp",
       "cursor",

@@ -548,6 +548,21 @@ abstract class BaseDao[Model <: BaseModel]:
       .mapValues(_.toSet)
       .toMap
 
+  /**
+   * A FROM item of how many `hidden` members each row of a membership table holds beside their Stack's primary, by the row's ID:
+   * those that a search of it leaves out, and so the count of what it holds does. It binds the Library. One read for all rows,
+   * from the assets that a Stack hides (`asset_stack`), rather than a test of each member.
+   */
+  protected def hiddenMembers(alias: String, membershipTable: String, groupColumn: String, assetColumn: String): String = s"""(
+        SELECT member.$groupColumn, COUNT(*) AS hidden
+          FROM asset stacked
+               JOIN $membershipTable member ON member.$assetColumn = stacked.${FieldConst.ID}
+               JOIN $membershipTable beside ON beside.$assetColumn = stacked.${FieldConst.Asset.STACK_PRIMARY_ID}
+                AND beside.$groupColumn = member.$groupColumn
+         WHERE stacked.${FieldConst.REPO_ID} = ? AND stacked.${FieldConst.Asset.STACK_PRIMARY_ID} IS NOT NULL
+      GROUP BY member.$groupColumn
+      ) AS $alias"""
+
   def getByIds(ids: Set[String]): List[Model] =
     if ids.isEmpty then return List()
 

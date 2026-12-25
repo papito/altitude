@@ -212,8 +212,8 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     }
 
   /**
-   * Adds the live assets among the IDs to the Location; how many were new. A Triaged Location given a sorted asset enters Browse
-   * with its Category ([[enterBrowse]]); triaged assets alone leave it triaged.
+   * Adds the live assets among the IDs, and those that the Stack of one hides, to the Location; how many were new. A Triaged
+   * Location given a sorted asset enters Browse with its Category ([[enterBrowse]]); triaged assets alone leave it triaged.
    */
   def addAssets(locationId: String, assetIds: Set[String]): Int =
     txManager.withTransaction {
@@ -222,14 +222,15 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       else
         // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the
         // asset is then left out
-        app.service.asset.shareLockLive(assetIds)
-        val added = dao.addAssets(locationId, assetIds)
-        logger.debug(s"Added $added of ${assetIds.size} asset(s) to location [$locationId]")
+        val taken = app.service.asset.withStacks(assetIds)
+        app.service.asset.shareLockLive(taken)
+        val added = dao.addAssets(locationId, taken)
+        logger.debug(s"Added $added of ${taken.size} asset(s) to location [$locationId]")
 
         // A Location read as not triaged stays so, and then nothing is read. Whether an asset is sorted is read under the share
         // locks: a sort of one of them has committed by now, or waits for this add and then takes the Locations it finds the
         // asset in. A sorted asset that was already a member took the Location into Browse when it joined or was sorted
-        if location.isTriaged && app.service.asset.anySorted(assetIds) then enterBrowse(Set(locationId)): Unit
+        if location.isTriaged && app.service.asset.anySorted(taken) then enterBrowse(Set(locationId)): Unit
         added
     }
 
@@ -237,6 +238,7 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
   def addMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
     app.service.library.onMatching("Add to Location", query, description)(addAssets(locationId, _))
 
+  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the Location; how many were in it */
   def removeAssets(locationId: String, assetIds: Set[String]): Int =
     txManager.withTransaction {
       requireLocation(locationId): Unit
@@ -244,8 +246,9 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
       else
         // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
         // removal at the assets, or is waited for there, so neither holds a membership the other wants
-        app.service.asset.shareLockLive(assetIds)
-        val removed = dao.removeAssets(locationId, assetIds)
+        val taken = app.service.asset.withStacks(assetIds)
+        app.service.asset.shareLockLive(taken)
+        val removed = dao.removeAssets(locationId, taken)
         logger.debug(s"Removed $removed asset(s) from location [$locationId]")
         removed
     }

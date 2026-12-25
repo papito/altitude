@@ -837,7 +837,23 @@ An image is in at most one Sequence, and a Sequence ends when its last image
 leaves triage or is purged. A kept frame leaves its Sequence when the
 Curation set resolved holds all of that Sequence's frames still out of the
 trash, and a Sequence also ends when its last frame leaves that way.
-_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack, Group, Series.
+_Avoid_: Batch (a Batch op is the Selection's), Burst, Stack (which a person makes), Group, Series.
+
+**Stack**:
+Assets that a person put together so that the results show one of them, the
+**Primary**, for all. They are in one folder, and all in Triage or all out of it.
+An asset is in at most one Stack. A Batch op on the primary takes every asset of
+the Stack. The Trash shows each asset by itself, and a restore puts the Stack
+back together.
+_Avoid_: Set (a Curation set is the frames being compared), Group, Burst,
+Collection.
+
+**Primary**:
+The asset that stands for its Stack in the results. The others are **hidden** by
+it, but where a search finds one of them and not the primary: that one is then
+shown itself.
+_Avoid_: Cover (a Person's), Main, Top, Key photo; Child, Duplicate for a hidden
+asset.
 
 **Scene embedding**:
 A vector a vision model computes over a whole still image, describing its

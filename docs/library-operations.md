@@ -44,6 +44,8 @@ How an operation writes:
   transaction holds the tree's turn and, on SQLite, the one write connection. `LibraryServiceRestoreTests` fails once a
   restore's statements grow with its assets, and `LiveAssetsTests` once those that a way out or back runs in its
   transaction do, where a file brings back one asset a call.
+- **Ask `StackRule` before you write an asset's folder, its Triage state or whether it is live**, and set what it says of the
+  assets that leave their Stack in that same write (**Stacks**).
 - **Take an asset out of the live ones only through `LiveAssets.leave`**, on the rows the operation locked.
 - **Bring an asset back among the live ones only through `LiveAssets.rejoin`**, on rows locked under the tree's turn: a
   duplicate of a live asset stays as it is and is named in the answer.
@@ -142,6 +144,34 @@ the last locks no row of one (`lockPurged`). The end of its Recovery window, or 
 once that has committed, and the queue then purges it as any asset (**The end of the window**,
 `docs/external-recovery.md`).
 
+## Stacks
+
+A Stack has no table: it is a primary and the live assets whose `stack_primary_id` names it. So there is none of one asset,
+and nothing to clean up. `StackService` makes and changes them.
+
+**What must hold.** A live asset that names a primary is in the folder and the Triage state of that primary, which is live
+and names none itself. Browse, Triage and a folder leave such an asset out without looking for its primary (**Stacks in the
+results**, `docs/search.md`), so one that breaks this is lost from sight. No constraint says it. `StackRule` decides, every
+writer asks it, and a suite that extends `Stacks` checks it after each test.
+
+| What happens | The Stack |
+|---|---|
+| An operation on live assets names the primary | It takes every asset of the Stack: the locking reads (`getAssetsToMove`, `getAssetsToRecycle`, `getAssetsToSort`, `getAssetsToShift`) and `withStacks` add those it hides |
+| It names a hidden asset, which a search can show by itself | That asset alone. A move elsewhere or a sort takes it out of the Stack |
+| A primary goes without the others: Curation's recycles, the files of an External folder | The next asset in the Stack's order is the primary (`StackRule.settle`) |
+| A recycle, a Recoverable asset | The asset keeps the primary it names. The Trash folds nothing, so a restore and a purge take the assets named alone |
+| A way back | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise |
+| A purge | Marking an asset takes it out of its Stack. Its delete takes the pointer off the assets that still name it |
+
+A Stack's order is the primary, then by Date Taken with undated assets last, then by ID. Never choose a primary by Image
+quality, whose scores do not compare (**Do**, `docs/sequences.md`).
+
+**Who waits for whom.** `StackService`, a move, a sort, a restore and the writers of External folders take the tree's turn. A
+recycle of assets given by ID takes none. So while it waits for a primary's row, another asset can be stacked under that
+primary, which its lock then does not find. `AssetService.withAllHidden` looks again once it holds the rows, and takes all
+locks anew where one was missed. Whoever hides an asset under a primary locks the primary's row first, a restore too
+(`lockWithPrimaries`), so nothing is missed after that.
+
 ## An operation on a whole search
 
 After Select all a Batch op names a search and its Exclusions, not assets. `LibraryService.onMatching` takes the tree's
@@ -150,6 +180,8 @@ rolls back whole. What follows from it:
 
 - **It takes the assets that match as it runs**, in a page of the results or not and past the cap of their total. One
   imported since the dialog counted is taken too, so the number a dialog states is a promise for a purge alone.
+- **The matches are the results, and the operation adds what they hide**, as it does for picked assets. The dialog's count
+  has both (`LibraryService.countTaken`). An excluded primary keeps the assets it hides out as well.
 - **The Exclusions are part of the query** (`SearchQuery.exceptIds`). `WholeSearch.query` puts them in, and both the
   dialog's count and the operation use that query. Never take them off a count or a set of IDs afterwards.
 - **A Describe search is refused**: its ranking ends where a threshold and a limit say, so only assets picked among its

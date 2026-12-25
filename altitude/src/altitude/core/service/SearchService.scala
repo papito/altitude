@@ -605,6 +605,12 @@ class SearchService(val app: Altitude):
       searchDao.countExternal(query)
     }
 
+  /** How many live assets the search's matches hide in their Stacks, or how many External ones, exactly */
+  def countHidden(query: SearchQuery, externalOnly: Boolean = false): Int =
+    txManager.asReadOnly {
+      searchDao.countHidden(query, externalOnly)
+    }
+
   /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */
   def triageSummary(query: SearchQuery): TriageSummary =
     val started = System.currentTimeMillis

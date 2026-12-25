@@ -57,10 +57,39 @@ import altitude.core.util.TriageSubset
 object SearchQueries:
 
   /**
-   * Every asset a search matches, unordered and unpaged. It may refer to the Search text's CTEs and to the `described` CTE, which
-   * only [[statement]] supplies.
+   * Every asset a search finds, unordered and unpaged: its matches ([[unfolded]]) but those that a Stack hides where the search
+   * finds their primary too. An asset whose primary it does not find stands for itself, so that no search loses it.
+   *
+   * Where no filter can part an asset from its primary (`SearchQuery.canSplitStacks`), that it names one is enough, which every
+   * index of a search carries. Elsewhere the primary is looked for by its key, for a match that names one alone, so the cost
+   * follows the hidden matches.
    */
   def matching(engine: SearchDialect, query: SearchQuery, repositoryId: String): Select[AssetRow[Expr], AssetRow[Sc]] =
+    import engine.dialect.*
+
+    val matches = unfolded(engine, query, repositoryId)
+    if !query.foldsStacks then matches
+    else if !query.canSplitStacks then matches.filter(_.stackPrimaryId.isEmpty)
+    else matches.filter(asset => asset.stackPrimaryId.isEmpty || !findsPrimaryOf(engine, query.ofPrimaries, repositoryId, asset))
+
+  /** Whether the search matches the primary that the asset names */
+  private def findsPrimaryOf(
+      engine: SearchDialect,
+      query: SearchQuery,
+      repositoryId: String,
+      asset: AssetRow[Expr]): Expr[Boolean] =
+    import engine.dialect.*
+
+    unfolded(engine, query, repositoryId)
+      .filter(primary => primary.id `=` asset.stackPrimaryId.get)
+      .map(_.id)
+      .nonEmpty
+
+  /**
+   * Every asset a search matches, those that a Stack hides too, unordered and unpaged. It may refer to the Search text's CTEs and
+   * to the `described` CTE, which only [[statement]] supplies.
+   */
+  private def unfolded(engine: SearchDialect, query: SearchQuery, repositoryId: String): Select[AssetRow[Expr], AssetRow[Sc]] =
     import engine.dialect.*
 
     AssetRow.select
@@ -106,7 +135,7 @@ object SearchQueries:
 
     matching(engine, new SearchQuery(params = SearchQuery.viewOf(counted)), repositoryId).groupBy(_.folderId)(_.size)
 
-  /** The exact count of every match, uncapped */
+  /** The exact count of every match, uncapped, without the assets that the matches hide ([[countHidden]]) */
   def count(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
     statement(
       engine,
@@ -117,14 +146,32 @@ object SearchQueries:
 
   /** The exact count of the matches that are External assets, uncapped */
   def countExternal(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
-    val external: AssetRow[Expr] => Expr[Boolean] =
-      asset => Expr[Boolean](implicit ctx => sql"${asset.externalFolderId} IS NOT NULL")
     statement(
       engine,
       query,
       repositoryId,
       Nil,
-      sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(external))}) AS m")
+      sql"SELECT count(*) FROM (${matchingIds(engine, matching(engine, query, repositoryId), Some(isExternal))}) AS m")
+
+  private def isExternal(asset: AssetRow[Expr]): Expr[Boolean] =
+    Expr[Boolean](implicit ctx => sql"${asset.externalFolderId} IS NOT NULL")
+
+  /**
+   * The exact count of the live assets that the matches hide, or of the External ones among them: what an operation on the search
+   * takes beside its matches. None of them is a match itself, as a match that names a primary is one only where the search does
+   * not find that primary.
+   *
+   * It is read from the assets that name a primary (`asset_stack`), each primary by its key. The other way round, a primary for
+   * each match, it would look up every match of the search.
+   */
+  def countHidden(engine: SearchDialect, query: SearchQuery, repositoryId: String, externalOnly: Boolean): SqlStr =
+    import engine.dialect.*
+
+    val hidden = AssetRow.select
+      .filter(asset => (asset.repositoryId `=` repositoryId) && (asset.isRecycled `=` false) && asset.stackPrimaryId.isDefined)
+      .filterIf(externalOnly)(isExternal)
+      .filter(asset => findsPrimaryOf(engine, query, repositoryId, asset))
+    statement(engine, query, repositoryId, Nil, sql"SELECT count(*) FROM (${matchingIds(engine, hidden, None)}) AS m")
 
   /** The count of the matches up to one past the query's cap, which means more than the cap; no more rows are read */
   def cappedCount(engine: SearchDialect, query: SearchQuery, repositoryId: String): SqlStr =
@@ -155,12 +202,13 @@ object SearchQueries:
    * The Triage to-dos of each match among the given assets: its ID and its mask of them ([[todoMask]]), a row for every such
    * match, none for an ID the search does not match. It reads the masks [[todoCounts]] counts, by the very filters that search
    * under each subset, so an asset's to-dos can never disagree with a count or with its subsets' results. The IDs are bound as
-   * one set, whatever their number, and find the assets: never a pass over triage, so the read costs what was asked for.
+   * one set, whatever their number, and find the assets: never a pass over triage, so the read costs what was asked for. One that
+   * a Stack hides has its to-dos too, as it has a cell of its own where a search does not find its primary.
    */
   def todoMasks(engine: SearchDialect, query: SearchQuery, repositoryId: String, assetIds: Set[String]): SqlStr =
     import engine.dialect.*
 
-    val masks = matching(engine, query, repositoryId)
+    val masks = unfolded(engine, query, repositoryId)
       .filter(asset => Columns.isInSet(asset.id, assetIds, engine.dialect))
       .map(asset => (asset.id, todoMask(engine, asset, repositoryId)))
     statement(engine, query, repositoryId, Nil, Db.render(masks, engine.dialect).withCompleteQuery(false))

@@ -115,6 +115,9 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     val setIds = keepIds ++ recycleIds
     val outcome = txManager.withTransactionWithin(writeLimit) {
       dao.lockSequences()
+      // A frame of the set may be a Stack's primary, whose place another asset takes as it is recycled: under the tree's turn no
+      // asset is stacked under one between the lock of the set below and that recycle
+      app.service.folder.lockTree()
       // Read unlocked only to learn which Sequences to lock with the set, from every Pick in the trash or not: one restored
       // before the lock below is then live with its Sequence's other frames locked and counted. This writer holds the turn, so
       // the only other change to a Pick's Sequence meanwhile is a move clearing it, which its locked row then says
@@ -147,7 +150,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
         .filter(asset => ofTheSet.forall(ids => asset.sequenceId.exists(ids.contains)))
         .map(_.persistedId)
         .toSet
-      val recycled = app.service.library.recycleAssets(toRecycle)
+      val recycled = app.service.library.recycleAssets(toRecycle, withStacks = false)
       dao.clearSequence(cleared.keySet): Unit
       outcomeOf(cleared, recycled)
     }
@@ -160,7 +163,8 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   /** A Curation recycling of a Bundle or a frame, recycled as the grid's Recycle does, answered with its Undo */
   def recycle(assetIds: Set[String]): CurationOutcome =
     requireSetSize(assetIds)
-    val outcome = txManager.withTransactionWithin(writeLimit)(outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds)))
+    val outcome = txManager.withTransactionWithin(writeLimit)(
+      outcomeOf(Map.empty, app.service.library.recycleAssets(assetIds, withStacks = false)))
     logger.info(s"Recycled ${outcome.recycled.size} of ${assetIds.size} frames of a Curation set")
     outcome
 
@@ -181,9 +185,9 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
     val (result, stamped) = txManager.withTransactionWithin(writeLimit) {
       dao.lockSequences()
       // The tree's turn, which the restore takes, comes before any row lock, as a restore and a folder delete take it. Then the
-      // Picks it stamps and the frames it restores are locked in one pass, in ID order, as a move locks them
+      // Picks it stamps and all that the restore locks are locked in one pass, in ID order, as a move locks them
       app.service.folder.lockTree()
-      dao.lockCompleted(setIds): Unit
+      dao.lockWithPrimaries(setIds): Unit
       val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
       AssetRules.requireCurate(picks.filter(_.isTriaged))
       // Only the frames still in the trash from this outcome's recycle: one restored since and recycled again, by anyone, carries

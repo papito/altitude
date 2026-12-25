@@ -62,6 +62,7 @@ import altitude.core.service.SearchService
 import altitude.core.service.SequenceService
 import altitude.core.service.SettingsService
 import altitude.core.service.ShortcutService
+import altitude.core.service.StackService
 import altitude.core.service.StagingService
 import altitude.core.service.StatsService
 import altitude.core.service.SystemService
@@ -276,6 +277,7 @@ class Altitude(
     val location: LocationService = LocationService(app)
     val stats: StatsService = StatsService(app)
     val sequence: SequenceService = SequenceService(app, Const.Sequence.UNDATED_CANDIDATES)
+    val stack: StackService = StackService(app)
     val curation: CurationService = CurationService(app)
     val person: PersonService = PersonService(app)
     val faceDetection: FaceDetectionService = FaceDetectionService(app)

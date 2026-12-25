@@ -22,6 +22,13 @@ object AssetRules:
   /** Curating is resolving or reopening in Curation */
   def requireCurate(assets: Iterable[Asset]): Unit = require(assets, "curate %s")(_.mayCurate(_, _))
 
+  /** Making or changing a Stack: arranging the Library, or curating the triaged assets of it */
+  def requireStack(assets: Iterable[Asset]): Unit =
+    require(assets, "stack %s") {
+      (permissions, asset, accountId) =>
+        permissions.has(Permission.Organize) || (asset.isTriaged && permissions.mayCurate(asset, accountId))
+    }
+
   def requireRecycle(assets: Iterable[Asset]): Unit = require(assets, "move %s to Trash")(_.mayRecycle(_, _))
 
   def requireRestore(assets: Iterable[Asset]): Unit = require(assets, "restore %s")(_.mayRecycle(_, _))
