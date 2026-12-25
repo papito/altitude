@@ -173,7 +173,7 @@ export function createFaceCorrections({
             const response = await request()
 
             if (REFUSED.includes(response.status)) {
-                // The Permission gate answers axios in JSON
+                // The Permission gate answers the HTTP client in JSON
                 showErrorSnackBar(response.data?.error ?? response.data)
                 return
             }

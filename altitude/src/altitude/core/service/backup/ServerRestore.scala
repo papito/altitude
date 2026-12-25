@@ -567,6 +567,8 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
                   last_error = NULL, last_missing_files = NULL""")
         // An edited image may be newer than the database, or gone since
         statement.executeUpdate("UPDATE asset_edit SET rendered_version = NULL WHERE rendered_version IS NOT NULL")
+        // Everyone logs in to the restored server anew
+        statement.executeUpdate("DELETE FROM account_session")
         // The next start makes one. With the original server's, both would use the files of the Libraries on Object stores
         statement.executeUpdate("UPDATE system SET server_id = NULL")
     }: Unit

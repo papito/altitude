@@ -180,8 +180,8 @@ The limit is an estimate (its comment has the figures), and the index is approxi
 continues from one shape in the other, when the count crosses the limit between two pages.
 
 **SQLite** has no vector index: `vector_full_scan` reads every Library's embeddings, whatever the filters, and the
-matches join it by `rowid`. The scan has to run once, as the outer side of the join, which `MATERIALIZED` sees to: run
-again within one statement, it finds nothing after the first row, and leaves its pooled connection on an old snapshot.
+matches join it by `rowid`. The scan has to run once, as the outer side of the join, which `MATERIALIZED` sees to: as
+the inner side, it would read every embedding again for each match.
 What a description costs on each engine, measured once, is at `SearchQueries.described`.
 
 ### Weaker matches

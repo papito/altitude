@@ -988,9 +988,7 @@ import altitude.core.util.*
     results.total shouldBe Some(1)
 
     results = search(
-      new SearchQuery(
-        rpp = PAGE_SIZE,
-        metadataFilters = Map(field3.persistedId -> Query.EQUALS(true), field2.persistedId -> Query.EQUALS(1)))
+      new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field3.persistedId -> true, field2.persistedId -> 1))
     )
     results.total shouldBe Some(2)
   }
@@ -1016,7 +1014,7 @@ import altitude.core.util.*
     testApp.service.metadata.addMetadataValue(zero.persistedId, field.persistedId, "0")
 
     def flagged(flag: Boolean): Set[String] =
-      search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field.persistedId -> Query.EQUALS(flag)))).records
+      search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field.persistedId -> flag))).records
         .map(_.persistedId)
         .toSet
 
@@ -1047,7 +1045,7 @@ import altitude.core.util.*
     testContext.persistAsset(metadata = UserMetadata(data))
 
     val results = search(
-      new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field1.persistedId -> Query.EQUALS(1)))
+      new SearchQuery(rpp = PAGE_SIZE, metadataFilters = Map(field1.persistedId -> 1))
     )
     results.total shouldBe Some(0)
   }
@@ -1347,7 +1345,7 @@ import altitude.core.util.*
       found("tide") shouldBe Set(asset.persistedId)
       found("2024") shouldBe Set(asset.persistedId)
       found("harbor") shouldBe Set(asset.persistedId)
-      val filters = Map[String, Any](keywords -> "boats", count -> 3, isFlagged -> true)
+      val filters = Map[String, SearchQuery.MetadataValue](keywords -> "boats", count -> 3, isFlagged -> true)
       search(new SearchQuery(rpp = PAGE_SIZE, metadataFilters = filters)).records.map(_.persistedId) shouldBe
         List(asset.persistedId)
     }

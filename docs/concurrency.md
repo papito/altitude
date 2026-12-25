@@ -43,6 +43,7 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 
 | Rows | Their place | Why |
 |---|---|---|
+| An account's sessions (`account_session`) | after the account | only a transaction that holds the account deletes several, and a logout takes one and nothing after it |
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
 | Pairs of people kept as different (`person_distinct`) | after the people, by `person_id`, then `other_person_id` (`PersonDao.deleteFaceless`) | a pair goes by cascade with either of its people. Two deletes that meet at several pairs would otherwise reach them in the order of the people each deletes |
 | Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
@@ -77,7 +78,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Edit: the revision that a render takes (`AssetEditDao.takeRev`) | the Edit alone |
 | Images: the discard of those that a write stored and the database does not have (`AssetService.discardImages`, `FaceRecognitionService.discardImages`) | the asset alone, to wait for a commit still under way. An import's new Faces hold it by their keys alone, so the discard of their images takes it `FOR UPDATE` |
 | An account's keyboard shortcuts: a change, a reset, Reset all | its account (`lockShortcuts`, `FOR NO KEY UPDATE`) |
-| Account write | active Admins, its target, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
+| Login; logout | its account, then its sessions; a logout its session alone |
+| Account write | active Admins, its target, its sessions where it ends them, the account's assets, its Watch folders, its External folders, and for a delete its Imports. A deactivation or a demotion locks those External folders whose pause it records in the External folder history in the statement that records it, before the pause writes them all |
 | New Library; Setup | active Admins, then the grantees in one pass; Setup the `system` row before all |
 | The Backup page's save (`BackupService.save`) | `lockPaths`, the row of `backup` |
 | Watch folder: add, edit | `lockPaths`, `lockTree` (with a destination), share of the editor, its row, its files |

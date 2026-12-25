@@ -66,8 +66,8 @@ import altitude.core.util.Sha256
      * Assertions:
      *
      * Each new server has the rows of every table, whatever tables there are, and every file with its bytes and its modified
-     * time. Only the columns that the restore writes on purpose are left out. Its next unnamed Person gets the number that the
-     * original server's gets.
+     * time, but no session of an account. Only the columns that the restore writes on purpose are left out. Its next unnamed
+     * Person gets the number that the original server's gets.
      *
      * Edge cases:
      *
@@ -81,7 +81,9 @@ import altitude.core.util.Sha256
     }
 
     val destination = directory("backups")
-    val (rows, schema) = (rowsIn(testApp.config), schemaOf(testApp.config))
+    // The sessions are not restored
+    val rows = rowsIn(testApp.config).updated("account_session", Nil)
+    val schema = schemaOf(testApp.config)
     List("person", "face", "asset_edit", "external_file", "import_watch_folder").filter(rows(_).isEmpty) shouldBe empty
     val files = contentsOf(storeOf(testApp.config)).filter(_._2._2.isDefined)
 
@@ -389,7 +391,7 @@ import altitude.core.util.Sha256
      *
      * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance's Watch folders are
      * paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup starts, and there is
-     * no last run. An account logs in with its password, and a login token of the original server is worth nothing.
+     * no last run. An account logs in with its password, and the token of a session on the original server is worth nothing.
      *
      * Edge cases:
      *
@@ -441,8 +443,8 @@ import altitude.core.util.Sha256
           services.backup.start() shouldBe BackupService.Start.Restored
 
           services.user.loginAndSetUser(admin.username, TestContext.USER_PASSWORD).map(_._1.id) shouldBe Some(admin.id)
-          testApp.service.paseto.readToken(token) should not be empty
-          services.paseto.readToken(token) shouldBe None
+          testApp.service.user.checkToken(token) should not be empty
+          services.user.checkToken(token) shouldBe None
 
           Await.result(services.externalFolder.scan(archive.persistedId), THREAD_WAIT_SECONDS.seconds) should
             matchPattern { case ScanResult.Blocked(_) => }

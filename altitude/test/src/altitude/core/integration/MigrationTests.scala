@@ -14,7 +14,6 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.SnapshotException
-import altitude.core.dao.MigrationStepDao
 import altitude.core.models.MigrationStatus
 import altitude.core.models.StepMessage
 import altitude.core.models.StepState
@@ -164,7 +163,7 @@ import altitude.core.transactions.TransactionManager
      * The step of the earlier Migration is not among them.
      */
     val earlier = MigrationVersion(2, List(ScriptStep("earlier", StepMessage("Of an earlier Migration"))))
-    val steps = MigrationStepDao(testApp.config)
+    val steps = testApp.DAO.migrationStep
     val failures = List[(String, Batch => Batch)](
       "The step throws" -> (_ => throw new RuntimeException("No space left")),
       "A library does not load" -> (_ => throw new UnsatisfiedLinkError("No such library")),

@@ -1,20 +1,11 @@
 package altitude.core.dao
 
-import com.typesafe.config.Config
-
-import altitude.core.Const
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.SystemMetadata
 
 object SystemMetadataDao:
   // The system table holds one row
   val SYSTEM_RECORD_ID = 1
-
-  /** The DAO for the config's engine. A Migration has no `Altitude` to take it from. */
-  def apply(config: Config): jdbc.SystemMetadataDao = config.getString(Const.Conf.DB_ENGINE) match
-    case Const.DbEngineName.POSTGRES => new jdbc.SystemMetadataDao(config) with postgres.PostgresOverrides
-    case Const.DbEngineName.SQLITE => new jdbc.SystemMetadataDao(config) with sqlite.SqliteOverrides
-    case other => throw IllegalArgumentException(s"Unknown datasource [$other]")
 
 trait SystemMetadataDao extends BaseDao[SystemMetadata]:
   /**

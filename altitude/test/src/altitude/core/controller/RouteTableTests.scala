@@ -379,6 +379,7 @@ import altitude.core.util.Sha256
     none(GET, "/settings/defaults/r/:repoId").forAdmins,
     none(GET, "/settings/library/r/:repoId").forAdmins,
     none(GET, "/settings/backup/r/:repoId").forAdmins,
+    none(GET, "/settings/statistics/r/:repoId").forMembers,
     none(GET, "/settings/preferences/r/:repoId"),
     probed(POST, "/import/r/:repoId/imports") {
       fx => List(Probe(404, body = json(Api.Field.Import.DEST_FOLDER_ID -> fx.folder), json = true))
@@ -972,6 +973,7 @@ import altitude.core.util.Sha256
     none(POST, "/htmx/backup/r/:repoId/start").forAdmins,
     none(GET, "/htmx/backup/r/:repoId/status").forAdmins,
     none(GET, "/htmx/backup/r/:repoId/list").forAdmins,
+    none(GET, "/htmx/statistics/r/:repoId/breakdown").forMembers,
     none(GET, "/htmx/library/r/:repoId/dialogs/new").forLibraryCreators,
     none(POST, "/htmx/library/r/:repoId/new").forLibraryCreators,
     none(GET, "/htmx/library/r/:repoId/unreachable-reason").forAdmins,
@@ -1533,6 +1535,8 @@ import altitude.core.util.Sha256
               val cookies = session(accountType, permissions, canCreateLibraries)
               val status = statusOf(host, row, repoId, values, cookies)
               (status == 403) shouldBe !row.access.allows(accountType, permissions, canCreateLibraries)
+              // A logout has ended the session, so the account's next request takes a new one
+              if (row.path.endsWith("/logout")) sessions.remove((accountType, permissions, canCreateLibraries))
             }
         }
     }

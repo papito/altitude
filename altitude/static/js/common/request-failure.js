@@ -26,7 +26,7 @@ export function requestFailureOf(event) {
     }
 }
 
-/** `reportFailure` for a failed call of the axios client */
+/** `reportFailure` for a failed call of the HTTP client */
 export function reportHttpFailure(error) {
     const { status, headers, data } = error?.response ?? {}
     reportFailure({

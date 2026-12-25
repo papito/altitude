@@ -17,8 +17,8 @@ import altitude.core.models.SettingScope
 import altitude.core.models.Storage
 
 /**
- * The settings pages: Defaults and Library overrides, an Admin's pages and saves, refused to everyone else; User Preferences,
- * every account's own.
+ * The settings pages: Defaults and Library overrides, an Admin's pages and saves, refused to everyone else; Library statistics,
+ * every member's; User Preferences, every account's own.
  */
 @DoNotDiscover class SettingsControllerTests extends ControllerTestCore {
 
@@ -106,7 +106,7 @@ import altitude.core.models.Storage
      * Assertions:
      *
      * The page answers 403 as plain text to a browser and as JSON to a JSON request, and the save is refused too. The nav's
-     * Settings menu links to User Preferences alone.
+     * Settings menu links to User Preferences, and to neither Defaults nor Library overrides.
      */
     for (accountType <- List(AccountType.User, AccountType.Guest)) {
       testContext = new TestContext(testApp)
@@ -137,6 +137,50 @@ import altitude.core.models.Storage
           (mainPage.text() should not).include(s"""href="/settings/defaults/r/$repoId"""")
           (mainPage.text() should not).include(s"""href="/settings/library/r/$repoId"""")
           (mainPage.text() should include).regex(menuLink(s"/settings/preferences/r/$repoId", checked = false))
+      }
+    }
+  }
+
+  test("Members can open the Library statistics, and Guests get no link to them") {
+
+    /**
+     * Setup:
+     *
+     * A User with no Permission, then a Guest, each logged in to a Library of its own with 1,234 bytes of sorted PNG and a
+     * triaged asset of 100 bytes.
+     *
+     * Assertions:
+     *
+     * The User's page answers 200 with the size of the sorted asset and of both, and the nav's Settings menu marks it as the page
+     * shown. It loads the script by which the nav's dialogs post JSON. The breakdowns, which the page reads by themselves, name
+     * the MIME type and add both assets up. The Guest's nav has no link to the page.
+     */
+    for (accountType <- List(AccountType.User, AccountType.Guest)) {
+      testContext = new TestContext(testApp)
+      val repoId = loginAs(accountType, Permissions.none)
+      testContext.insertAsset(testContext.makeAsset().copy(sizeBytes = 1234))
+      testContext.insertAsset(testContext.makeAsset(isTriaged = true).copy(sizeBytes = 100))
+
+      withServer(App) {
+        host =>
+          def get(path: String): String =
+            requests.get(s"$host$path", cookies = testContext.cookies).text()
+
+          val pagePath = s"/settings/statistics/r/$repoId"
+          if (accountType == AccountType.Guest) (get(s"/r/$repoId") should not).include(pagePath)
+          else {
+            val breakdownPath = s"/htmx/statistics/r/$repoId/breakdown"
+            val page = get(pagePath)
+            (page should include).regex(menuLink(pagePath, checked = true))
+            page should include("/static/js/lib/json-enc.js")
+            page should include(s"""hx-get="$breakdownPath"""")
+            plain(page) should include("1.2 KB")
+            plain(page) should include("1.3 KB")
+
+            val breakdown = plain(get(breakdownPath))
+            breakdown should include("image/png")
+            breakdown should include("1.3 KB")
+          }
       }
     }
   }

@@ -1,17 +1,7 @@
 package altitude.core.dao
 
-import com.typesafe.config.Config
-
-import altitude.core.Const
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.StepProgress
-
-object MigrationStepDao:
-  /** The DAO for the config's engine. A Migration has no `Altitude` to take it from. */
-  def apply(config: Config): MigrationStepDao = config.getString(Const.Conf.DB_ENGINE) match
-    case Const.DbEngineName.POSTGRES => new jdbc.MigrationStepDao(config) with postgres.PostgresOverrides
-    case Const.DbEngineName.SQLITE => new jdbc.MigrationStepDao(config) with sqlite.SqliteOverrides
-    case other => throw IllegalArgumentException(s"Unknown datasource [$other]")
 
 /**
  * The Migration steps that have begun. These statements also run on databases of older schema versions, so each names its

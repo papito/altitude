@@ -17,6 +17,7 @@ import scala.util.control.NonFatal
 import altitude.core.Const
 import altitude.core.MigrationStopped
 import altitude.core.RequestContext
+import altitude.core.dao.Daos
 import altitude.core.dao.MigrationStepDao
 import altitude.core.dao.SystemMetadataDao
 import altitude.core.models.MigrationState
@@ -47,8 +48,9 @@ class MigrationService(
   private val currentVersion: Int = Migrations.latestOf(versions)
   private val engine: String = config.getString(Const.Conf.DB_ENGINE)
   private val scriptsDir = s"$migrationsDir/$engine"
-  private val systemMetadataDao: SystemMetadataDao = SystemMetadataDao(config)
-  private val migrationStepDao: MigrationStepDao = MigrationStepDao(config)
+  private val daos: Daos = Daos(config)
+  private val systemMetadataDao: SystemMetadataDao = daos.systemMetadata
+  private val migrationStepDao: MigrationStepDao = daos.migrationStep
 
   @volatile private var isStopped = false
 
@@ -212,21 +214,21 @@ class MigrationService(
    * statement names only columns that every version keeps.
    */
   def adminOf(login: String, password: String): Option[String] =
-    val (admin, passwordMatches) = txManager.asReadOnly {
-      UserService.checkLogin(login, password) {
-        (key, byEmail) =>
-          val sql = s"""
-            SELECT id, password_hash
-              FROM account
-             WHERE ${if byEmail then "email_key" else "username_key"} = ? AND account_type = 'Admin' AND is_active
-          """
+    val (admin, passwordMatches) = UserService.checkLogin(login, password) {
+      (key, byEmail) =>
+        val sql = s"""
+          SELECT id, password_hash
+            FROM account
+           WHERE ${if byEmail then "email_key" else "username_key"} = ? AND account_type = 'Admin' AND is_active
+        """
+        txManager.asReadOnly {
           Using.resource(RequestContext.getConn.prepareStatement(sql)) {
             statement =>
               statement.setString(1, key)
               val rows = statement.executeQuery()
               Option.when(rows.next())((rows.getString(1), rows.getString(2)))
           }
-      }
+        }
     }
     admin.filter(_ => passwordMatches).map(_._1)
 

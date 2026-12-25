@@ -301,12 +301,13 @@ object Const:
     val DEFAULTS = "defaults"
     val LIBRARY_OVERRIDES = "library-overrides"
     val BACKUP = "backup"
+    val STATISTICS = "statistics"
     val PREFERENCES = "preferences"
     val USERS = "users"
     val STYLE_GUIDE = "style-guide"
 
     /** The settings pages, which the nav's Settings menu lists */
-    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, BACKUP, PREFERENCES)
+    val SETTINGS_PAGES: Set[String] = Set(DEFAULTS, LIBRARY_OVERRIDES, STATISTICS, BACKUP, PREFERENCES)
 
   /**
    * The MDC keys of a request's log lines. The logback patterns read them (`%X{REQUEST_ID}`, `%X{USER}`) and the JSON format
@@ -373,8 +374,6 @@ object Const:
       val ALREADY_INITIALIZED = "Altitude is already set up. Log in instead."
       // `User.validUsername`; the bounds are Api.Constraints.MIN_/MAX_USERNAME_LENGTH
       val USERNAME_RULE = "Use 3 to 32 letters, digits, dots, underscores or hyphens"
-      // More grants than a login token has room for (`RepositoryService.MAX_GRANTS_PER_ACCOUNT`)
-      val TOO_MANY_GRANTS = "Each account can access up to %s Libraries"
       val LIBRARY_REQUIRED = "Choose at least one Library"
       val ACCOUNT_TYPE_REQUIRED = "Choose an account type"
       val EMAIL_TAKEN = "Another account has this email address"

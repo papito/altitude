@@ -317,7 +317,7 @@ hands each message to the `backgroundTasks` store (**Alpine.js Stores**, `docs/u
 ### Who sees what
 
 Every account that can see the Library, except a Guest, may open the feed (**Request Lifecycle**,
-`docs/requests-and-access.md`). The handshake takes what the account may see (`Progress.Viewer`) from the login token,
+`docs/requests-and-access.md`). The handshake takes what the account may see (`Progress.Viewer`) from the login,
 and the actor filters each message by it:
 
 | Class | Its tasks are seen by |
@@ -330,7 +330,7 @@ and the actor filters each message by it:
 - A socket is sent the tasks of its own Library and, if the account is an Admin, the server's. A change to a task of the
   server is pushed to the Admins' sockets of every Library.
 - A task that the account does not see is in none of its sums.
-- The viewer is fixed as the socket opens. It cannot go stale: the socket closes when the account's versions change
+- The viewer is fixed as the socket opens. It cannot go stale: the socket closes when the account changes
   (**Request Lifecycle**, `docs/requests-and-access.md`).
 
 ## On the page

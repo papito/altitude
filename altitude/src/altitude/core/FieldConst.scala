@@ -81,6 +81,11 @@ object FieldConst:
     val ACCOUNT_ID = "account_id"
     val PERMISSIONS = "permissions"
 
+  object AccountSession:
+    val TOKEN_HASH = "token_hash"
+    val ACCOUNT_ID = "account_id"
+    val EXPIRES_AT = "expires_at"
+
   object AuditEvent:
     val EVENT = "event"
     val ACTOR = "actor"

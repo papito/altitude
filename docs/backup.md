@@ -335,6 +335,7 @@ The original server may still run, on this computer or another, and its director
 | The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
+| It has no sessions (`account_session`), so everyone logs in again | A logout on the original server would not end the session on this one |
 | It has no server ID (`system.server_id`), so its start makes a new one | The marker of a Library on an Object store names the original server, which may still use the files. So the Library is Unreachable until an Admin has the restored server take it over (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 
 The rest is as it was:
@@ -344,6 +345,5 @@ The rest is as it was:
 - **Assets marked for purging** are purged by the start, and Imports that were under way are closed, as after any stop. The
   files that such an Import has on an Object store stay there (`LibraryService.pruneDanglingAssets`), unless the server had
   taken the Library over by then, as the original server may have completed it since, and they may be the only copy.
-- **Logins**: the accounts and their passwords are the same. A login token is worth nothing on the restored server, as its key
-  is made anew by each process and never stored (`PasetoService`). The key of signed content URLs is stored, so a link that the
+- **Logins**: the accounts and their passwords are the same. The key of signed content URLs is stored, so a link that the
   original server signed opens on both until it expires.

@@ -10,7 +10,7 @@ import { dropzoneListeners } from "./helpers.js"
 export function bindLocationDragDrop({ dispatch }) {
     interact("#locationList .dropzone").dropzone({
         accept: "#assets .drag-drop",
-        overlap: 0.2,
+        overlap: "pointer",
 
         ...dropzoneListeners((event) => {
             const locationId = event.target.getAttribute(

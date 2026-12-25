@@ -45,7 +45,7 @@ export function bindAssetDragDrop({ dispatch, toTrash }) {
 
     interact("#trash").dropzone({
         accept: "#assets .drag-drop",
-        overlap: 0.2,
+        overlap: "pointer",
 
         ...dropzoneListeners((event) => {
             const assetId = event.relatedTarget.getAttribute(
@@ -86,9 +86,8 @@ function onDragStart(event) {
     document.body.appendChild(clone)
 
     // Both dimensions are set: lazy-images.js may have fixed the rendered size inline, and with only
-    // the width set the ghost would be a sliver as tall as the thumbnail, too tall for a folder row
-    // to ever cover a drop zone's share of it. The inline size is restored on drag end.
-    const originalWidth = imgElement.clientWidth
+    // the width set the ghost would be a sliver as tall as the thumbnail. The inline size is restored
+    // on drag end.
     ghostImageInlineSizes.set(imgElement, {
         width: imgElement.style.width,
         height: imgElement.style.height,
@@ -96,13 +95,10 @@ function onDragStart(event) {
     imgElement.style.width = `${GHOST_IMAGE_WIDTH_PX}px`
     imgElement.style.height = "auto"
 
-    // The shrunk image stays centered in the thumbnail's width, its top at the pointer
-    const offsetX = (originalWidth - GHOST_IMAGE_WIDTH_PX) / 2
-
-    const yOffset = event.clientY - position.top
-    target.style.top = position.top + yOffset + "px"
-    target.style.left = position.left + offsetX + "px"
+    // The ghost hangs centered below the pointer. `dragging` pads it, so its width is read after
     target.classList.add("dragging")
+    target.style.top = `${event.clientY}px`
+    target.style.left = `${event.clientX - target.offsetWidth / 2}px`
 
     if (!selectedAssetsStore.isEmpty && selectedAssetsStore.contains(assetId)) {
         const countBadge = document.createElement("div")

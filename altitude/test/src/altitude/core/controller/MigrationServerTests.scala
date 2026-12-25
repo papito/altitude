@@ -26,7 +26,7 @@ import scala.util.Using
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Urls
-import altitude.core.dao.SystemMetadataDao
+import altitude.core.dao.Daos
 import altitude.core.dao.jdbc
 import altitude.core.dao.sqlite.SqliteOverrides
 import altitude.core.models.AccountType
@@ -34,6 +34,7 @@ import altitude.core.models.User
 import altitude.core.service.migration.MigrationService
 import altitude.core.service.migration.MigrationService.DatabaseState
 import altitude.core.transactions.TransactionManager
+import altitude.core.util.PasswordHash
 import altitude.core.util.Util
 
 /**
@@ -66,7 +67,7 @@ import altitude.core.util.Util
 
     /** Marks the installation set up, and answers its Admin */
     def setUp(): User = {
-      withManager(_.withTransaction(SystemMetadataDao(config).setInitialized()): Unit)
+      withManager(_.withTransaction(Daos(config).systemMetadata.setInitialized()): Unit)
       addAccount(AccountType.Admin)
     }
 
@@ -81,7 +82,7 @@ import altitude.core.util.Util
           accountType = accountType,
           isActive = isActive)
       val users = new jdbc.UserDao(config) with SqliteOverrides
-      withManager(_.withTransaction(users.addUser(account, Util.hashPassword(PASSWORD))))
+      withManager(_.withTransaction(users.addUser(account, PasswordHash.of(PASSWORD))))
     }
 
     /** The state of the database, for the later build */
