@@ -17,6 +17,7 @@ import scala.util.Using
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.service.migration.MigrationService.IS_OURS
+import altitude.core.transactions.TransactionManager
 import altitude.core.transactions.TransactionManager.rowsOf
 
 object DatabaseCopy:
@@ -36,73 +37,104 @@ object DatabaseCopy:
   /** PostgreSQL's last entry, a statement for each sequence that has been used */
   val SEQUENCES = "sequences.sql"
 
-  // `_core` never holds a row. Another parent table might, so none is left out for being one: a `COPY` of a parent does not
-  // read the tables that inherit it.
+  /**
+   * The columns `a` of the PostgreSQL tables `c` that a copy has, as a `FROM` and its `WHERE`. `_core` never holds a row. Another
+   * parent table might, so none is left out for being one: a `COPY` of a parent does not read the tables that inherit it.
+   */
+  private[backup] val STORED_COLUMNS =
+    s"""pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+        WHERE $IS_OURS AND c.relkind = 'r' AND c.relname <> '_core'
+          AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''"""
+
+  /** The PostgreSQL sequences `s`, each with its relation `c`, in the same form */
+  private[backup] val STORED_SEQUENCES = s"pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid WHERE $IS_OURS"
+
   private val TABLES =
     s"""SELECT c.relname, format('%I (%s)', c.relname, string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum))
-         FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
-        WHERE $IS_OURS AND c.relkind = 'r' AND c.relname <> '_core'
-          AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
+         FROM $STORED_COLUMNS
         GROUP BY c.relname
         ORDER BY c.relname"""
 
   private val SEQUENCE_VALUES =
     s"""SELECT format('SELECT setval(%L, %s);', quote_ident(c.relname), pg_sequence_last_value(s.seqrelid))
-         FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid
-        WHERE $IS_OURS
+         FROM $STORED_SEQUENCES
           AND pg_sequence_last_value(s.seqrelid) IS NOT NULL
         ORDER BY c.relname"""
 
   /**
    * Writes the database of a SQLite connection into `file`, which must not exist yet. The free space is checked first, as a copy
-   * that does not fit would fill a disk that the server also writes to. `work` names the copy in the error.
+   * that does not fit would fill a disk that the server also writes to: there must be room for `copies` of this size. `work`
+   * names the copy in the error.
    */
-  private[service] def writeSqlite(conn: Connection, file: Path, work: String): Unit =
+  private[service] def writeSqlite(conn: Connection, file: Path, work: String, copies: Int = 1): Unit =
     val size = rowsOf(conn, "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size")(_.getLong(1)).head
-    Backup.requireSpace(size, file.getParent, "the Data directory", work)
+    Backup.requireSpace(size * copies, file.getParent, "the Data directory", work)
     Using.resource(conn.prepareStatement("VACUUM INTO ?")) {
       statement =>
         statement.setString(1, file.toString)
         statement.execute()
     }: Unit
 
-/** Writes the whole database, as of one moment, as a zip whose entries are in the order a restore reads them */
+  /** What [[DatabaseCopy.staged]] lends. `size` is the most bytes that the streams will take, both together. */
+  final class Staged private[DatabaseCopy] (
+      val size: Long,
+      val writeDatabase: OutputStream => Unit,
+      val writeJsonCopy: Option[OutputStream => Unit])
+
+/** Copies the whole database, as of one moment, into a zip whose entries are in the order a restore reads them */
 class DatabaseCopy(app: Altitude):
   import DatabaseCopy.*
 
   final protected val logger: Logger = LoggerFactory.getLogger(getClass)
 
   /**
-   * Writes the zip to `out`, which stays open. The copy goes to staging first, a local disk, so that `out` never holds the
-   * snapshot up however slow it is; SQLite needs a local disk too. `requireRoom` gets the most bytes that `out` will take, before
-   * the first of them.
+   * Lends `f` the copy, with a JSON copy of the same moment if that is included. Both are in staging by then, a local disk, so
+   * that a stream they are written to never holds the snapshot up however slow it is; SQLite needs a local disk too. The streams
+   * stay open.
    *
-   * `carryOn` is called between the steps, and fails to end the copy. A stop that first has it fail, and every write to `out`,
+   * `carryOn` is called between the steps, and fails to end the copy. A stop that first has it fail, and every write to a stream,
    * and then calls `TransactionManager.endSnapshots`, ends the copy wherever it is.
    */
-  def write(out: OutputStream, requireRoom: Long => Unit = _ => (), carryOn: () => Unit = () => ()): Unit =
+  def staged[A](includesJsonCopy: Boolean, carryOn: () => Unit = () => ())(f: Staged => A): A =
     val isPostgres = app.dataSourceType == Const.DbEngineName.POSTGRES
+    // The JSON copy is compressed, and so smaller than the database
+    val copies = if includesJsonCopy then 2 else 1
+    def zipTo(file: StagedFile)(write: ZipOutputStream => Unit): Unit =
+      Using.resource(ZipOutputStream(BufferedOutputStream(file.newOutputStream())))(write)
+
     StagedFile.lend(app) {
-      staged =>
-        app.txManager.withSnapshot {
-          conn =>
-            carryOn()
-            if isPostgres then
-              // An estimate, on the high side: the indexes are counted, and the copy is compressed
-              val size = rowsOf(conn, "SELECT pg_database_size(current_database())")(_.getLong(1)).head
-              Backup.requireSpace(size, staged.path.getParent, "the Data directory")
-              Using.resource(ZipOutputStream(BufferedOutputStream(staged.newOutputStream())))(writePostgres(conn, _, carryOn))
-            else writeSqlite(conn, staged.path, "The backup")
+      database =>
+        StagedFile.lend(app) {
+          json =>
+            def writeJson(conn: Connection): Unit =
+              zipTo(json)(JsonCopy(conn, app.dataSourceType).write(_, app.migrationService.schemaOf, carryOn))
+
+            app.txManager.withSnapshot {
+              conn =>
+                carryOn()
+                if isPostgres then
+                  // An estimate, on the high side: the indexes are counted, and the copy is compressed
+                  val size = rowsOf(conn, "SELECT pg_database_size(current_database())")(_.getLong(1)).head
+                  Backup.requireSpace(size * copies, database.path.getParent, "the Data directory")
+                  zipTo(database)(writePostgres(conn, _, carryOn))
+                  if includesJsonCopy then writeJson(conn)
+                else writeSqlite(conn, database.path, "The backup", copies)
+            }
+            // SQLite's snapshot ends with `VACUUM INTO`, so the rows are read from the file that it wrote
+            if !isPostgres && includesJsonCopy then
+              TransactionManager(Altitude.withSqliteFile(app.config, database.path), None, () => None).withSnapshot(writeJson)
+
+            val (size, jsonSize) = (Files.size(database.path), if includesJsonCopy then Files.size(json.path) else 0L)
+            logger.debug(s"Copied the database into a file of $size bytes, and as JSON into one of $jsonSize")
+            def writeDatabase(out: OutputStream): Unit =
+              if isPostgres then database.copyTo(out)
+              else
+                val zip = ZipOutputStream(out)
+                zip.putNextEntry(ZipEntry(SQLITE_FILE))
+                database.copyTo(zip)
+                zip.finish()
+            f(Staged(size + jsonSize, writeDatabase, Option.when(includesJsonCopy)(json.copyTo)))
         }
-        val size = Files.size(staged.path)
-        logger.debug(s"Copied the database into a file of $size bytes")
-        requireRoom(size)
-        if isPostgres then staged.copyTo(out)
-        else
-          val zip = ZipOutputStream(out)
-          zip.putNextEntry(ZipEntry(SQLITE_FILE))
-          staged.copyTo(zip)
-          zip.finish()
     }
 
   private def writePostgres(conn: Connection, zip: ZipOutputStream, carryOn: () => Unit): Unit =
@@ -113,7 +145,7 @@ class DatabaseCopy(app: Altitude):
       zip.closeEntry()
       written
 
-    entry(SCHEMA)(zip.write(app.migrationService.schema.getBytes(UTF_8)))
+    entry(SCHEMA)(zip.write(app.migrationService.schemaOf(Const.DbEngineName.POSTGRES).getBytes(UTF_8)))
 
     val copyApi = conn.unwrap(classOf[PGConnection]).getCopyAPI
     val rowCounts = rowsOf(conn, TABLES)(row => (row.getString(1), row.getString(2))).map {

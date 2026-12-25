@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.imageio.ImageIO
+import org.opencv.core.Rect
 import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.convertToCollectionLoneElementWrapper
 import org.scalatest.concurrent.Eventually
@@ -39,6 +40,7 @@ import altitude.core.models.Person
 import altitude.core.models.Settings
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.service.FaceRecognitionService
+import altitude.core.util.ImageUtil
 
 @DoNotDiscover class FaceRecognitionServiceTests(override val testApp: Altitude) extends IntegrationTestCore with SearchPlans {
 
@@ -51,16 +53,13 @@ import altitude.core.service.FaceRecognitionService
      *
      * Assertions:
      *
-     * Extraction produces all four face images. Recognizing either face returns the Person the first import started, who has two
-     * Faces. The second import's face joins that Person, the one Person of the second asset.
+     * Extraction produces a display crop. Recognizing either face returns the Person the first import started, who has two Faces.
+     * The second import's face joins that Person, the one Person of the second asset.
      */
     val importAsset1 = IntegrationTestUtil.getImportAsset("people/keanu1.jpg")
     testContext.addImportAsset(importAsset1)
-    val (face1, faceImages) = testApp.service.faceDetection.extractFaces(importAsset1.bytes).head
-    faceImages.image should not be empty
-    faceImages.displayImage should not be empty
-    faceImages.alignedImage should not be empty
-    faceImages.alignedImageGs should not be empty
+    val (face1, displayCrop) = testApp.service.faceDetection.extractFaces(importAsset1.bytes).head
+    displayCrop should not be empty
     val recognizedPerson: Person = testApp.service.faceRecognition.recognizeFace(face1).value
 
     val importAsset2 = IntegrationTestUtil.getImportAsset("people/keanu2.jpg")
@@ -764,22 +763,23 @@ import altitude.core.service.FaceRecognitionService
     testApp.service.person.getAll shouldBe empty
   }
 
-  test("A Face's checksum is the SHA-256 of its crop as stored") {
+  test("A Face's checksum is the SHA-256 of its box cut out of the original") {
 
     /**
      * Setup:
      *
-     * An import of `people/keanu1.jpg`, which stores its Face and the Face's files.
+     * An import of `people/keanu1.jpg`, which stores its Face.
      *
      * Assertions:
      *
-     * The Face's checksum is the lowercase hex SHA-256 of the crop file the import wrote.
+     * The Face's checksum is the lowercase hex SHA-256 of a PNG of the original's pixels inside the Face's box.
      */
-    val importedAsset: Asset = testContext.addImportAsset(IntegrationTestUtil.getImportAsset("people/keanu1.jpg"))
+    val photo = IntegrationTestUtil.getImportAsset("people/keanu1.jpg")
+    val importedAsset: Asset = testContext.addImportAsset(photo)
 
     val face = testApp.service.person.getAssetFaces(importedAsset.persistedId).head
-    val crop = testApp.service.fileStore.getDetectedFaceById(face.persistedId).data
-    face.checksum shouldBe IntegrationTestUtil.jdkSha256Hex(crop)
+    val crop = ImageUtil.matFromBytes(photo.bytes).submat(new Rect(face.x1, face.y1, face.width, face.height))
+    face.checksum shouldBe IntegrationTestUtil.jdkSha256Hex(ImageUtil.encodePng(crop))
   }
 
   test("Faces rolled back with their asset leave no files behind") {
@@ -822,7 +822,7 @@ import altitude.core.service.FaceRecognitionService
      * Assertions:
      *
      * The images of both detections are there before the transaction starts, and stay after a failure until the asset is given up
-     * or stored. In the end each stored Face has its four images, and there are no others.
+     * or stored. In the end each stored Face has its one image, and there are no others.
      */
     val recognition = testApp.service.faceRecognition
     val List(asset, other) = List.fill(2)(testContext.insertAsset()): @unchecked
@@ -832,26 +832,26 @@ import altitude.core.service.FaceRecognitionService
       DetectedFaces(List(TestContext.detection(unitVector(1)), TestContext.detection(unitVector(2), isEnrolled = false)))
 
     recognition.recognizeAndStore(asset, detections)
-    val ofAsset = faceIdOf(asset)
-    imagesByFace shouldBe Map(ofAsset -> 4)
+    val ofAsset = imageOfFaceOn(asset)
+    testContext.faceFiles shouldBe List(ofAsset)
 
     val ofGone = AssetWithData(gone, Path.of("unread"), detectedFaces = Some(detections))
     intercept[SQLException](recognition.recognizeAndStore(gone, ofGone.detectedFaces.get))
-    imagesByFace should have size 3
+    testContext.faceFiles should have size 3
     recognition.discardDetected(ofGone)
-    imagesByFace shouldBe Map(ofAsset -> 4)
+    testContext.faceFiles shouldBe List(ofAsset)
 
     val ofOther = detections
-    val before = (ofAsset :: ofOther.faces.map(_._1.persistedId)).map(_ -> 4).toMap
+    val before = ofAsset :: ofOther.faces.map((face, _) => testContext.storedFaceImage(face.persistedId))
     intercept[IllegalStateException](recognition.withImages(other.persistedId, ofOther) {
       faces =>
-        imagesByFace shouldBe before
+        testContext.faceFiles should contain theSameElementsAs before
         testApp.txManager.withTransaction {
           recognition.recognize(other, faces)
           throw IllegalStateException("The commit fails")
         }
     })
-    imagesByFace shouldBe before
+    testContext.faceFiles should contain theSameElementsAs before
 
     var runs = 0
     recognition.withImages(other.persistedId, ofOther) {
@@ -863,7 +863,7 @@ import altitude.core.service.FaceRecognitionService
         }
     }
     runs shouldBe 2
-    imagesByFace shouldBe Map(ofAsset -> 4, faceIdOf(other) -> 4)
+    testContext.faceFiles should contain theSameElementsAs List(ofAsset, imageOfFaceOn(other))
   }
 
   test("Discarding Face images keeps those of a Face that was stored after all") {
@@ -877,7 +877,7 @@ import altitude.core.service.FaceRecognitionService
      *
      * Assertions:
      *
-     * The stored Face keeps its images, and those of the other detection are deleted.
+     * The stored Face keeps its image, and that of the other detection is deleted.
      */
     val recognition = testApp.service.faceRecognition
     val asset = testApp.service.intake.persistAndIndex(testContext.makeAsset().copy(id = Some(BaseDao.genId)))
@@ -889,15 +889,11 @@ import altitude.core.service.FaceRecognitionService
         contendOutside(recognition.recognize(asset, faces))(recognition.discardImages(asset.persistedId, faces))
         throw IllegalStateException("The answer to the commit is lost")
     })
-    imagesByFace shouldBe Map(faceIdOf(asset) -> 4)
+    testContext.faceFiles shouldBe List(imageOfFaceOn(asset))
   }
 
-  private def faceIdOf(asset: Asset): String =
-    testApp.service.person.getAllAssetFaces(asset.persistedId).loneElement.persistedId
-
-  /** How many images the store has of each Face of the context repository, by the ID that their names begin with */
-  private def imagesByFace: Map[String, Int] =
-    testContext.faceFiles.groupMapReduce(_.getFileName.toString.take(BaseDao.genId.length))(_ => 1)(_ + _)
+  private def imageOfFaceOn(asset: Asset): Path =
+    testContext.storedFaceImage(testApp.service.person.getAllAssetFaces(asset.persistedId).loneElement.persistedId)
 
   /**
    * One portrait drawn twice side by side, offset by a multiple of the detector's largest stride in an image small enough not to

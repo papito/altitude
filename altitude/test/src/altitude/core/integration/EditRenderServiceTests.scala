@@ -623,7 +623,7 @@ import altitude.core.service.filestore.StorageState
      * The new image and the one saved again are rendered, so no render that threw kept its place in the queue. The others stay
      * unrendered until the next startup.
      */
-    val doomed = (1 to testApp.editRenderParallelism).map(_ => testContext.persistAsset().persistedId).toSet
+    val doomed = (1 to testApp.renderParallelism).map(_ => testContext.persistAsset().persistedId).toSet
     val healthy = testContext.persistAsset().persistedId
     val thrown = java.util.concurrent.atomic.AtomicInteger()
     renders.beforeQueuedRender = assetId =>

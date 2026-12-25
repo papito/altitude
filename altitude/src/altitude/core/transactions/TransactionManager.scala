@@ -130,6 +130,15 @@ object TransactionManager:
         Iterator.continually(rows).takeWhile(_.next()).map(read).toList
     }
 
+  /** Runs one statement, or a whole script on PostgreSQL, for where no DAO can run */
+  def execute(conn: Connection, sql: String): Unit = Using.resource(conn.createStatement())(_.execute(sql)): Unit
+
+  /** A few of the tables of a SQLite database that have a row which refers to one that is not there, each with the table it names */
+  def brokenReferences(conn: Connection): List[String] =
+    rowsOf(conn, """SELECT DISTINCT "table", parent FROM pragma_foreign_key_check LIMIT 5""") {
+      row => s"${row.getString(1)} to ${row.getString(2)}"
+    }
+
   /** Whether `e`, or an exception it wraps (`BaseDao.statementFailed` wraps the driver's), ended its transaction in a deadlock */
   private def isDeadlockVictim(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).exists {
@@ -299,7 +308,7 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
 
   /** Lifts the time limit of a PostgreSQL write's statements until its transaction ends */
   private def liftTimeLimit(conn: Connection): Unit =
-    Using.resource(conn.createStatement())(_.execute("SET LOCAL statement_timeout = 0")): Unit
+    TransactionManager.execute(conn, "SET LOCAL statement_timeout = 0")
 
   def withTransaction[A](f: => A): A =
     if isInTransaction then f else transaction(readOnly = false)(f)
@@ -366,16 +375,12 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
     // SQLite ignores the setting inside a transaction, so this one ends and another begins
     val conn = RequestContext.getConn
     conn.setAutoCommit(true)
-    Using.resource(conn.createStatement())(_.execute("PRAGMA foreign_keys = OFF"))
+    TransactionManager.execute(conn, "PRAGMA foreign_keys = OFF")
     conn.setAutoCommit(false)
 
   /** Fails, naming a few of the tables, if a row of the SQLite database refers to one that is not there */
   private def requireReferences(): Unit =
-    val broken = TransactionManager.rowsOf(
-      RequestContext.getConn,
-      """SELECT DISTINCT "table", parent FROM pragma_foreign_key_check LIMIT 5""") {
-      row => s"${row.getString(1)} to ${row.getString(2)}"
-    }
+    val broken = TransactionManager.brokenReferences(RequestContext.getConn)
     if broken.nonEmpty then
       throw IllegalStateException(s"The change would leave broken references between tables: ${broken.mkString(", ")}")
 
@@ -587,6 +592,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       properties.setProperty("user", config.getString(Const.Conf.POSTGRES_USER))
       properties.setProperty("password", config.getString(Const.Conf.POSTGRES_PASSWORD))
       properties.setProperty("options", config.getString(Const.Conf.POSTGRES_OPTIONS))
+      // The detail of an error can quote the whole row that is loaded, a password hash included, and errors are logged
+      if !readOnly then properties.setProperty("logServerErrorDetail", "false")
       DriverManager.getConnection(config.getString(Const.Conf.POSTGRES_URL), properties)
     case _ =>
       val sqliteConfig = SQLiteConfig()

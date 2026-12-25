@@ -101,7 +101,7 @@ class ContentViewController extends cask.Routes:
         plainText(C.Msg.Err.FEATURE_OFF.format(Feature.People.label), 409)
 
       case C.DataStore.FACE =>
-        // Its images may outlast it, where they could not be deleted
+        // Its image may outlast it, where it could not be deleted
         App.altitude.service.person.getFaceById(itemId): Unit
         val faceData = App.altitude.service.fileStore.getDisplayFaceById(itemId)
         image(faceData.data, faceData.mimeType)

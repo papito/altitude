@@ -205,7 +205,7 @@ class AssetActionController extends BaseController:
         merge = Some(merge.before -> merge.after))
     }
 
-  /** Remove: deletes the Face and its files */
+  /** Remove: deletes the Face and its image */
   @requireLogin()
   @requirePermission(Permission.EditMetadata)
   @cask.delete(f"/$prefix/r/:repoId/face/:faceId")

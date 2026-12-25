@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.*
 import org.scalatest.matchers.should.Matchers.*
 
 import scala.concurrent.Await
@@ -23,7 +24,6 @@ import altitude.core.models.BackupFormat
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupSchedule
 import altitude.core.models.BackupScheduleKind
-import altitude.core.models.BackupSpec
 import altitude.core.models.BackupState
 import altitude.core.models.WatchFolderSpec
 import altitude.core.service.backup.Backup
@@ -40,17 +40,18 @@ import altitude.core.service.scan.RealPaths
     /**
      * Setup:
      *
-     * A saved destination that keeps two Backups. Another Library has a Watch folder, an External folder and a deleted one that
-     * can be restored. Further directories have the marker of another server or a damaged one, or cannot be written to. The saves
-     * have no Library in the context, as the page belongs to none.
+     * A saved destination that keeps two Backups, which leave out Previews. Another Library has a Watch folder, an External
+     * folder and a deleted one that can be restored. Further directories have the marker of another server or a damaged one, or
+     * cannot be written to. The saves have no Library in the context, as the page belongs to none.
      *
      * Assertions:
      *
      * All that is wrong is refused at once, each on its field. Each refused destination has words of its own, which name the
      * Library of a Watch folder or an External folder in the way. A refusal stores nothing and writes no marker.
      *
-     * Valid values are stored. When that happens during a backup, it ends in the old destination with the old number to keep, and
-     * nothing but the marker is in the new one.
+     * Valid values are stored, each of the two options for the contents on its own. When they are saved during a backup, it ends
+     * in the old destination with the old number to keep, and leaves out Previews and the JSON copy as it did when it started.
+     * Nothing but the marker is in the new destination. The next backup goes there with the new options.
      *
      * With the saved destination gone, the schedule can be turned off, but not saved as it is.
      *
@@ -83,7 +84,7 @@ import altitude.core.service.scan.RealPaths
       errors
     }
 
-    val good = entered(destination, keepCount = 2)
+    val good = entered(destination, keepCount = 2, leavesOutPreviews = true)
     inNoLibrary(backups.save(good))
     completed(backups.start())
 
@@ -91,7 +92,8 @@ import altitude.core.service.scan.RealPaths
     val weekly = BackupScheduleKind.Weekly.dbValue
     for (
       (spec, fields) <- List(
-        BackupSpec("backups", format = "tar", scheduleKind = weekly, weekday = "8", time = "24:00", keepCount = "0") ->
+        good
+          .copy(destination = "backups", format = "tar", scheduleKind = weekly, weekday = "8", time = "24:00", keepCount = "0") ->
           Set(F.DESTINATION, F.FORMAT, F.SCHEDULE_WEEKDAY, F.SCHEDULE_MINUTE, F.KEEP_COUNT),
         good.copy(scheduleKind = "hourly") -> Set(F.SCHEDULE_KIND),
         good.copy(scheduleKind = daily, time = "") -> Set(F.SCHEDULE_MINUTE),
@@ -145,15 +147,22 @@ import altitude.core.service.scan.RealPaths
     try {
       val ended = started(backups.start())
       reached.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
-      inNoLibrary(backups.save(entered(another, BackupFormat.Archive, mondays, keepCount = 1)))
+      inNoLibrary(backups.save(entered(another, BackupFormat.Archive, mondays, keepCount = 1, includesJsonCopy = true)))
       release.countDown()
       Await.result(ended, THREAD_WAIT_SECONDS.seconds)
     } finally release.countDown()
     state.lastRun.flatMap(_.outcome) shouldBe Some(BackupOutcome.Succeeded)
-    Backup.allIn(destination) should have size 2
+    val manifests = Backup.allIn(destination).map(backup => Backup.read(backup.path)(_.manifest))
+    manifests.map(manifest => (manifest.leftOutPreviews, manifest.jsonCopySha256)) shouldBe List((1, None), (1, None))
     another.toFile.list() shouldBe Array(BackupMarker.FILE)
-    (state.destination, state.format, state.keepCount) shouldBe (Some(another.toString), BackupFormat.Archive, 1)
+    (state.destination, state.format, state.leavesOutPreviews, state.includesJsonCopy, state.keepCount) shouldBe
+      (Some(another.toString), BackupFormat.Archive, false, true, 1)
     state.schedule shouldBe mondays
+
+    isHeld = false
+    completed(backups.start())
+    val next = Backup.read(Backup.allIn(another).loneElement.path)(_.manifest)
+    (next.leftOutPreviews, next.jsonCopySha256.isDefined) shouldBe (0, true)
 
     FileUtils.deleteDirectory(another.toFile)
     errorsOf(backups.save(entered(another, schedule = mondays))).keySet shouldBe Set(F.DESTINATION)

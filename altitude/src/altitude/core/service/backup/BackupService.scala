@@ -21,6 +21,7 @@ import scala.util.control.NonFatal
 
 import altitude.core.Altitude
 import altitude.core.BackupException
+import altitude.core.dao.AssetDao
 import altitude.core.models.BackupOutcome
 import altitude.core.models.BackupRun
 import altitude.core.models.BackupSpec
@@ -275,7 +276,7 @@ class BackupService(
           val made = app.service.purgePipeline.holding {
             val originals = originalsByLibrary()
             val written = run.writer.write(
-              state.format,
+              BackupWriter.Options(state.format, state.leavesOutPreviews, state.includesJsonCopy),
               originals,
               (done, total) =>
                 // The total first, so that no report has more done than there is
@@ -312,10 +313,10 @@ class BackupService(
 
   /** Of the Libraries on This server alone, as a Backup has no file of the others */
   private def originalsByLibrary(): BackupWriter.Originals =
-    val originals = mutable.Map[String, mutable.Map[String, Long]]()
+    val originals = mutable.Map[String, mutable.Map[String, AssetDao.Original]]()
     app.service.repository.forEachRepository {
       library =>
-        if library.storage.contains(Storage.ThisServer) then originals(library.persistedId) = app.service.asset.getOriginalSizes
+        if library.storage.contains(Storage.ThisServer) then originals(library.persistedId) = app.service.asset.getOriginals
     }
     originals
 
@@ -323,7 +324,8 @@ class BackupService(
     val manifest = written.manifest
     val took = Duration.between(run.startedAt, Util.utcNow.toLocalDateTime)
     logger.info(
-      s"The Backup ${written.backup.name} is complete: ${manifest.files} files, ${manifest.bytes} bytes, ${took.toSeconds} s")
+      s"The Backup ${written.backup.name} is complete: ${manifest.files} files, ${manifest.bytes} bytes, " +
+        s"${manifest.leftOutPreviews} Previews left out, ${took.toSeconds} s")
     if written.missingFiles > 0 then
       logger.warn(
         s"The originals of ${written.missingFiles} assets are missing in the Data directory, cannot be read or are not whole. " +

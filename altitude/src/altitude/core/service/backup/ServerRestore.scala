@@ -35,9 +35,12 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
+import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
+import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.migration.MigrationService
 import altitude.core.transactions.TransactionManager
+import altitude.core.transactions.TransactionManager.execute
 import altitude.core.transactions.TransactionManager.rowsOf
 import altitude.core.util.RelPath
 import altitude.core.util.Sha256
@@ -89,6 +92,15 @@ object ServerRestore:
     """SELECT r.name, a.filename FROM asset a JOIN repository r ON r.id = a.repository_id
         WHERE a.id = ? AND a.is_pipeline_processed = TRUE AND a.is_purged = FALSE"""
 
+  private val COMPLETE_ASSETS =
+    "SELECT repository_id, id FROM asset WHERE is_pipeline_processed = TRUE AND is_purged = FALSE"
+
+  /**
+   * The copy of the database that this server loads: its own engine's, or the JSON copy if the Backup was made with the other
+   * engine. The load starts at `firstEntry` of the zip.
+   */
+  final private case class DatabaseSource(file: Path, sha256: String, firstEntry: String, isJson: Boolean)
+
   /** A file that the Backup does not have whole. The cause is null if it could be read, but has other bytes. */
   final private class DamagedFile(cause: IOException) extends Exception(cause)
 
@@ -134,16 +146,16 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       logger.info(s"Starting the Server restore of $backup into $dataDir. Checking the Backup")
       Backup.read(backup) {
         contents =>
-          val manifest = checked(contents)
+          val (manifest, database) = checked(contents)
           val (originals, others) = alone {
             // Another restore may have ended meanwhile
             requireEmptyServer()
             requireReplaceableStore()
-            if isPostgres then trySchema(contents)
+            if isPostgres then trySchema(database)
             onDisk(removeUnfinished())
             // After what a cut-off restore left is gone, which may have filled the disk
-            requireSpace(contents, manifest)
-            load(contents, manifest)
+            requireSpace(manifest, database)
+            load(contents, manifest, database)
           }
           val leftOut = originals + others
           logger.info(
@@ -258,8 +270,11 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       s"The Backup $backup is damaged: $what. The server is still empty. $advice${othersToTry(!listsAny(_))}",
       cause)
 
-  /** The manifest, once this build is known to be able to restore the Backup, and its database and its file list to be whole */
-  private def checked(contents: Backup.Contents): Backup.Manifest =
+  /**
+   * The manifest and the copy of the database to load. Fails unless this server can restore the Backup, and that copy and the
+   * file list are whole.
+   */
+  private def checked(contents: Backup.Contents): (Backup.Manifest, DatabaseSource) =
     val manifest =
       try contents.manifest
       catch case NonFatal(e) => throw damaged(s"${Backup.MANIFEST} cannot be read", cause = Some(e))
@@ -268,12 +283,20 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       throw BackupException(
         s"The Backup $backup was made by a newer version of Altitude. Install that version or a later one here, and run the " +
           "command again.")
-    if manifest.engine != engine then
-      throw BackupException(
-        s"This Backup requires ${manifest.engine}. " +
-          s"Set ALTITUDE_DB_ENGINE or ${Const.Conf.DB_ENGINE} to ${manifest.engine} and retry.")
+    val database =
+      if manifest.engine == engine then
+        val first = if isPostgres then DatabaseCopy.SCHEMA else DatabaseCopy.SQLITE_FILE
+        DatabaseSource(contents.database, manifest.databaseSha256, first, isJson = false)
+      else
+        val sha256 = manifest.jsonCopySha256.getOrElse {
+          throw BackupException(
+            s"This Backup has no JSON copy, so it requires ${Const.DbEngineName.displayName(manifest.engine)}. Set " +
+              s"ALTITUDE_DB_ENGINE or ${Const.Conf.DB_ENGINE} to ${manifest.engine} and retry, or make a new Backup that includes " +
+              "a JSON copy of the database.")
+        }
+        DatabaseSource(contents.jsonCopy, sha256, JsonCopy.schemaEntry(engine), isJson = true)
 
-    for (file, sha256) <- List(contents.database -> manifest.databaseSha256, contents.fileList -> manifest.fileListSha256) do
+    for (file, sha256) <- List(database.file -> database.sha256, contents.fileList -> manifest.fileListSha256) do
       def unusable(e: IOException) = damaged(s"${file.getFileName} is missing or cannot be read", cause = Some(e))
       if reading(file, unusable)(Sha256.hex(_)) != sha256 then
         throw damaged(s"${file.getFileName} has changed since the Backup was made")
@@ -283,18 +306,26 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       throw BackupException(
         s"""The files of $backup are missing. An Incremental backup needs the folder "${Backup.SHARED}" from the directory it """ +
           s"was made in. Copy that folder to ${backup.getParent} too, and run the command again.")
-    manifest
+    (manifest, database)
 
   /** Refuses a PostgreSQL database that the load would fail in once all files are copied, by creating the schema and undoing it */
-  private def trySchema(contents: Backup.Contents): Unit = txManager.withLoading {
+  private def trySchema(database: DatabaseSource): Unit = txManager.withLoading {
     conn =>
-      readingDatabase(contents)(createSchema(conn, _))
+      readingDatabase(database)(createSchema(conn, _))
       conn.rollback()
   }
 
   /** `zip` is at the script */
   private def createSchema(conn: Connection, zip: ZipInputStream): Unit =
     val script = textOf(zip)
+    // The script does it too, but only a superuser can, so its failure needs advice of its own
+    try execute(conn, "CREATE EXTENSION IF NOT EXISTS vector")
+    catch
+      case e: SQLException =>
+        throw BackupException(
+          "The pgvector extension cannot be created in this server's database. The server is still empty. Make sure that pgvector " +
+            "is installed on the PostgreSQL server, have a superuser run CREATE EXTENSION vector in this database, and run the " +
+            s"command again. PostgreSQL says: ${e.getMessage}")
     try execute(conn, script)
     catch
       case e: SQLException =>
@@ -306,11 +337,17 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
   private def textOf(zip: ZipInputStream): String = String(zip.readAllBytes(), UTF_8)
 
-  private def execute(conn: Connection, sql: String): Unit = Using.resource(conn.createStatement())(_.execute(sql)): Unit
-
-  private def requireSpace(contents: Backup.Contents, manifest: Backup.Manifest): Unit =
+  private def requireSpace(manifest: Backup.Manifest, database: DatabaseSource): Unit =
     // PostgreSQL has its database elsewhere, where it cannot be asked for its space
-    val databaseSize = if isPostgres then 0L else readingDatabase(contents)(_.transferTo(OutputStream.nullOutputStream))
+    val databaseSize =
+      if isPostgres then 0L
+      else
+        readingDatabase(database) {
+          zip =>
+            def size: Long = zip.transferTo(OutputStream.nullOutputStream)
+            // With its indexes a database is larger than the rows are as JSON, by less than twice
+            if database.isJson then 2 * Backup.entriesOf(zip).map(_ => size).sum else size
+        }
     onDisk(Backup.requireSpace(manifest.bytes + databaseSize, dataDir, "the Data directory", "The Server restore"))
 
   /**
@@ -328,7 +365,7 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     }
 
   /** Answers how many originals were left out, and how many other files */
-  private def load(contents: Backup.Contents, manifest: Backup.Manifest): (Int, Int) =
+  private def load(contents: Backup.Contents, manifest: Backup.Manifest, database: DatabaseSource): (Int, Int) =
     var isStorePlaced = false
     def placeStore(): Unit = onDisk {
       Files.deleteIfExists(store)
@@ -339,12 +376,17 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
     try
       val leftOut = copyFiles(contents, manifest)
-      logger.info("Loading the database")
+      val source =
+        if database.isJson then
+          s" from its JSON copy, as the Backup was made with ${Const.DbEngineName.displayName(manifest.engine)}"
+        else ""
+      logger.info(s"Loading the database$source")
       var originals = 0
       def finish(conn: Connection): Unit =
-        adapt(conn, manifest)
+        adapt(conn, manifest, database)
+        markWithoutPreview(conn, leftOut)
         if leftOut.nonEmpty then originals = listLeftOut(conn, leftOut)
-      if isPostgres then loadPostgres(contents, finish, placeStore) else loadSqlite(contents, finish, placeStore)
+      if isPostgres then loadPostgres(database, finish, placeStore) else loadSqlite(database, finish, placeStore)
       (originals, leftOut.size - originals)
     catch
       case e: Throwable =>
@@ -497,16 +539,30 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     ) ++ originals ++ List(
       "",
       s"Other files, such as Previews, edited images and face images: ${others.size}",
-      "Altitude rebuilds edited images on startup. Missing Previews and face images stay missing."
+      "After it starts, Altitude makes missing Previews and edited images again from their originals. Missing face images and " +
+        "Previews of External assets stay missing."
     ) ++ others
     onDisk(Backup.writing(leftOutList)(_.write(lines.mkString("", "\n", "\n").getBytes(UTF_8))))
     originals.size
 
   /** `finish` gets the connection once the database is loaded */
-  private def loadSqlite(contents: Backup.Contents, finish: Connection => Unit, placeStore: () => Unit): Unit =
+  private def loadSqlite(database: DatabaseSource, finish: Connection => Unit, placeStore: () => Unit): Unit =
     onDisk(Files.createDirectories(databaseFile.getParent))
-    readingDatabase(contents)(zip => onDisk(Backup.writing(unfinishedDatabase)(zip.transferTo(_): Unit)))
-    TransactionManager(Altitude.withSqliteFile(config, unfinishedDatabase), None, () => None).withLoading(finish)
+    if !database.isJson then readingDatabase(database)(zip => onDisk(Backup.writing(unfinishedDatabase)(zip.transferTo(_): Unit)))
+    TransactionManager(Altitude.withSqliteFile(config, unfinishedDatabase), None, () => None).withLoading {
+      conn =>
+        if database.isJson then
+          readingDatabase(database) {
+            zip =>
+              // `execute` runs only the first statement of a script on SQLite
+              Using.resource(conn.createStatement())(_.executeUpdate(textOf(zip)))
+              JsonCopy(conn, engine).load(zip)
+          }
+          val broken = TransactionManager.brokenReferences(conn)
+          if broken.nonEmpty then
+            throw damaged(s"${Backup.JSON_COPY} has rows that refer to missing rows: ${broken.mkString(", ")}")
+        finish(conn)
+    }
     placeStore()
     onDisk {
       Files.move(unfinishedDatabase, databaseFile)
@@ -514,12 +570,12 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
     }
 
   /** `finish` gets the connection once the database is loaded */
-  private def loadPostgres(contents: Backup.Contents, finish: Connection => Unit, placeStore: () => Unit): Unit =
+  private def loadPostgres(database: DatabaseSource, finish: Connection => Unit, placeStore: () => Unit): Unit =
     txManager.withLoading {
       conn =>
         // Again, as the copy of the files took a while
         requireNoTables(conn)
-        val remade = readingDatabase(contents) {
+        val remade = readingDatabase(database) {
           zip =>
             createSchema(conn, zip)
             // The script seeds some tables
@@ -527,29 +583,35 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
             val madeLast = rowsOf(conn, MADE_LAST)(row => (row.getString(1), row.getString(2)))
             madeLast.foreach((drop, _) => execute(conn, drop))
 
-            val copyApi = conn.unwrap(classOf[PGConnection]).getCopyAPI
-            Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName).foreach {
-              case DatabaseCopy.SEQUENCES => Some(textOf(zip)).filterNot(_.isBlank).foreach(execute(conn, _))
-              case table =>
-                val target = Iterator.continually(zip.read()).takeWhile(byte => byte >= 0 && byte != '\n').map(_.toByte)
-                val rows = copyApi.copyIn(s"COPY ${String(target.toArray, UTF_8)} FROM STDIN", zip)
-                logger.debug(s"Loaded $table: $rows rows")
-            }
+            if database.isJson then JsonCopy(conn, engine).load(zip) else loadCopies(conn, zip)
             madeLast.map((_, make) => make)
         }
+        // Before the vector indexes are built, as each asset that it marks would add an entry to them
+        finish(conn)
         logger.info("Building the foreign keys and the vector indexes")
         // Fits 120,000 photos, the default 30,000. A parallel build would need it in /dev/shm, which has 64 MB in a container.
         execute(conn, "SET LOCAL maintenance_work_mem = '256MB'; SET LOCAL max_parallel_maintenance_workers = 0")
         remade.foreach(execute(conn, _))
-        finish(conn)
         placeStore()
     }
 
+  /** Loads the entries of a PostgreSQL database copy that come after its schema */
+  private def loadCopies(conn: Connection, zip: ZipInputStream): Unit =
+    val copyApi = conn.unwrap(classOf[PGConnection]).getCopyAPI
+    Backup.entriesOf(zip).foreach {
+      case DatabaseCopy.SEQUENCES => Some(textOf(zip)).filterNot(_.isBlank).foreach(execute(conn, _))
+      case table =>
+        val target = Iterator.continually(zip.read()).takeWhile(byte => byte >= 0 && byte != '\n').map(_.toByte)
+        val rows = copyApi.copyIn(s"COPY ${String(target.toArray, UTF_8)} FROM STDIN", zip)
+        logger.debug(s"Loaded $table: $rows rows")
+    }
+
   /** Makes the loaded database that of a server beside the original one, which may still run */
-  private def adapt(conn: Connection, manifest: Backup.Manifest): Unit =
+  private def adapt(conn: Connection, manifest: Backup.Manifest, database: DatabaseSource): Unit =
     val version = rowsOf(conn, "SELECT version FROM system")(_.getInt(1)).headOption
     if !version.contains(manifest.schemaVersion) then
-      throw damaged(s"${Backup.DATABASE} is of schema version ${version.getOrElse("none")}, not ${manifest.schemaVersion}")
+      throw damaged(
+        s"${database.file.getFileName} is of schema version ${version.getOrElse("none")}, not ${manifest.schemaVersion}")
 
     // No Library in any of them: a restore is of the whole server
     Using.resource(
@@ -581,15 +643,44 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
         s"Backups leave out the files of Libraries on Object stores: ${elsewhere.mkString(", ")}. Set up the same Object stores in " +
           "this server's config file. Stop the original server for good, and an Admin can then have this server use those files")
 
+  /**
+   * Marks the assets that have their originals among the restored files but no Preview, for the start to make one
+   * (`PreviewService`). An original in `leftOut` counts too, as an Admin may copy it back by hand ([[LEFT_OUT]]). The marks in
+   * the Backup are cleared first, as they tell of the original server's files.
+   */
+  private def markWithoutPreview(conn: Connection, leftOut: List[Backup.StoredFile]): Unit =
+    val leftOutPaths = leftOut.map(_.path).toSet
+    def isRestored(path: String): Boolean = Files.exists(unfinishedStore.resolve(path))
+
+    execute(conn, "UPDATE asset SET needs_preview = FALSE WHERE needs_preview = TRUE")
+    val withoutPreview = rowsOf(conn, COMPLETE_ASSETS)(row => (row.getString(1), row.getString(2))).filter {
+      (libraryId, assetId) =>
+        val original = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
+        val preview =
+          FileStoreService.nameIn(libraryId, Const.DataStore.PREVIEW, assetId, AssetImage.Preview(contentKey = None).suffix)
+        (isRestored(original) || leftOutPaths(original)) && !isRestored(preview)
+    }
+    Using.resource(conn.prepareStatement("UPDATE asset SET needs_preview = TRUE WHERE id = ?")) {
+      statement =>
+        withoutPreview.foreach {
+          (_, assetId) =>
+            statement.setString(1, assetId)
+            statement.addBatch()
+        }
+        statement.executeBatch()
+    }: Unit
+    if withoutPreview.nonEmpty then
+      logger.info(s"Previews to make again in the background once the server starts: ${withoutPreview.size}")
+
   private def txManager = TransactionManager(config, None, () => None)
 
-  /** Lends `f` the database copy, open at its first entry */
-  private def readingDatabase[A](contents: Backup.Contents)(f: ZipInputStream => A): A =
-    reading(contents.database) {
+  /** Lends `f` the zip of the database, open at `firstEntry` */
+  private def readingDatabase[A](database: DatabaseSource)(f: ZipInputStream => A): A =
+    reading(database.file) {
       in =>
         val zip = ZipInputStream(in)
-        val first = if isPostgres then DatabaseCopy.SCHEMA else DatabaseCopy.SQLITE_FILE
-        if !Option(zip.getNextEntry).exists(_.getName == first) then throw damaged(s"${Backup.DATABASE} has no $first")
+        if !Backup.entriesOf(zip).contains(database.firstEntry) then
+          throw damaged(s"${database.file.getFileName} has no ${database.firstEntry}")
         f(zip)
     }
 

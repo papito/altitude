@@ -13,7 +13,14 @@ trait BackupDao extends BaseDao[BackupState]:
   def get: BackupState
 
   /** Stores what an Admin saved, as of now; a schedule that a Server restore turned off is the Admin's again */
-  def save(destination: String, markerId: String, format: BackupFormat, schedule: BackupSchedule, keepCount: Int): Unit
+  def save(
+      destination: String,
+      markerId: String,
+      format: BackupFormat,
+      leavesOutPreviews: Boolean,
+      includesJsonCopy: Boolean,
+      schedule: BackupSchedule,
+      keepCount: Int): Unit
 
   /** Records that a run starts now, in place of the last one */
   def startRun(): Unit

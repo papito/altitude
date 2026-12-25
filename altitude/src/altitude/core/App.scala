@@ -148,6 +148,7 @@ object App extends ServerApp:
     instance.service.folder.deleteSpentFolders()
     instance.service.purge.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
+    instance.service.preview.queueMissing()
     instance.service.triage.endTriageWhereOff()
     instance.service.stats.reconcileAll()
     instance.service.faceScan.startAll()

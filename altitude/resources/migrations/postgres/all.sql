@@ -88,6 +88,8 @@ CREATE TABLE backup (
   -- The ID in the marker file of that directory, without which it is not written to
   marker_id CHAR(36) COLLATE "C",
   format TEXT NOT NULL DEFAULT 'incremental' CHECK (format IN ('incremental', 'archive')),
+  leaves_out_previews BOOL NOT NULL DEFAULT FALSE,
+  includes_json_copy BOOL NOT NULL DEFAULT FALSE,
   schedule_kind TEXT NOT NULL DEFAULT 'off' CHECK (schedule_kind IN ('off', 'daily', 'weekly')),
   -- The day of a weekly schedule, 1 for Monday to 7 for Sunday
   schedule_weekday INT NOT NULL DEFAULT 7 CHECK (schedule_weekday BETWEEN 1 AND 7),
@@ -413,6 +415,8 @@ CREATE TABLE asset (
   -- The revision of the edited Preview and Display image, carried in their URLs as a cache key; 0 when there are none, so the
   -- original's are shown
   edit_rev INT NOT NULL DEFAULT 0,
+  -- The Preview is still to be made from the original, as a Server restore did not have it (PreviewService)
+  needs_preview BOOLEAN NOT NULL DEFAULT FALSE,
   -- An External asset is sorted as it is imported, so it is never triaged nor in a Sequence, and goes to the trash only as it is
   -- marked for purging, never to be found or restored there
   CHECK (
@@ -489,6 +493,8 @@ CREATE INDEX asset_stack ON asset (repository_id, stack_primary_id, is_recycled,
 CREATE INDEX asset_face_scan ON asset (repository_id, created_at, id) WHERE is_face_scanned = FALSE;
 -- An account's assets in every Library, for the account key's check on delete
 CREATE INDEX asset_owner ON asset (owner_user_id);
+-- The assets whose Previews the start makes. It carries the ID, so that the read of them all skips the wide rows
+CREATE INDEX asset_needs_preview ON asset (repository_id, id) WHERE needs_preview;
 -- The assets an account imported, in every Library, by importer record ID: rewriting the records when the account changes
 -- Under COLLATE "C" as every text key an index holds; BaseDao.jsonText spells the same expression
 CREATE INDEX asset_importer ON asset (((original_owner->>'id') COLLATE "C"));

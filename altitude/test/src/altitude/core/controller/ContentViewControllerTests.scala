@@ -1290,7 +1290,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A logged-in user's repository with an imported image that has a rendered Edit and a Face with its images. The asset is
+     * A logged-in user's repository with an imported image that has a rendered Edit and a Face with its image. The asset is
      * recycled and then marked for purging, with all of its files still in the store, as a purge leaves it that cannot delete
      * them.
      *
@@ -1324,13 +1324,13 @@ import altitude.core.routes.decorators
     }
   }
 
-  test("The images of a Face that the Library no longer has are served to nobody") {
+  test("The image of a Face that the Library no longer has is served to nobody") {
 
     /**
      * Setup:
      *
-     * A logged-in user's repository with an image that has a Face with its images. Then the Face's row goes and its images stay
-     * in the store, as where they could not be deleted.
+     * A logged-in user's repository with an image that has a Face with its image. Then the Face's row goes and its image stays in
+     * the store, as where it could not be deleted.
      *
      * Assertions:
      *
@@ -1366,7 +1366,7 @@ import altitude.core.routes.decorators
     /**
      * Setup:
      *
-     * A Library with a sorted and a triaged image, each edited and rendered, a Face with its images, and an External asset. Every
+     * A Library with a sorted and a triaged image, each edited and rendered, a Face with its image, and an External asset. Every
      * kind of content is requested by a member, by a Guest, by an account with no access to the Library, with no login, and by
      * signed URLs: first with the files on This server, and then on an Object store that does not answer.
      *

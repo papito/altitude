@@ -69,9 +69,10 @@ _Avoid_: Models folder, Model cache, Data directory.
 
 **Backup**:
 A copy of the whole server as it was at one moment: every account, Library and
-Setting, and every file of the Libraries kept on This server. It never holds the
-files of Libraries on Object stores, the originals of External assets or the
-model files. It is an Incremental backup or an Archive backup.
+Setting, and every file of the Libraries kept on This server. An Admin can leave
+out each Preview that can be made again from an original in the Backup. A Backup
+never holds the files of Libraries on Object stores, the originals of External
+assets or the model files. It is an Incremental backup or an Archive backup.
 _Avoid_: Snapshot, Export, Dump, Library backup (it is never of one Library).
 
 **Incremental backup**:
@@ -82,6 +83,17 @@ _Avoid_: Partial backup, Differential backup (it restores the whole server).
 **Archive backup**:
 A Backup that is one file holding everything, and needs no other Backup.
 _Avoid_: Full backup (every Backup is one), Zip, Export.
+
+**Database copy**:
+The part of a Backup that holds the whole database: every account, Library and
+Setting, and all that the Libraries know of their assets. It is in the form of
+the server's own database engine.
+_Avoid_: Metadata (what users add to assets), Dump, Export.
+
+**JSON copy**:
+The same data as the Database copy, in JSON. An Admin can include it in a Backup,
+for scripts to read and for a Server restore into the other database engine.
+_Avoid_: Metadata, Dump, Export.
 
 **Server restore**:
 Loading a Backup into an empty server, before that server starts.
@@ -229,14 +241,15 @@ entries, each the record of one change).
 **Background task**:
 One piece of long-running work on the server whose progress the app counts, in
 files or in assets: how many are done and, once that is known, of how many. It
-has a class (uploads, Watch folders, External folders, purges, backups or
-People), and belongs to one Library or to the server itself. An account sees
-its Library's tasks of the classes that its Permissions cover. Only an Admin
-sees the server's. The Background tasks are an Import while it is in progress, the walk
-of a scan that somebody asked for, any scan's reading of External folder files
-that were rewritten or may have been moved, the refresh of an External
-folder's assets whose originals were rewritten, a Library's purge until the
-last asset handed over for purging is dealt with, the search for the faces
+has a class (uploads, Watch folders, External folders, purges, Previews,
+backups or People), and belongs to one Library or to the server itself. An
+account sees its Library's tasks of the classes that its Permissions cover. Only
+an Admin sees the server's. The Background tasks are an Import while it is in
+progress, the walk of a scan that somebody asked for, any scan's reading of
+External folder files that were rewritten or may have been moved, the refresh of
+an External folder's assets whose originals were rewritten, a Library's purge
+until the last asset handed over for purging is dealt with, the making of a
+Library's Previews that a Server restore did not have, the search for the faces
 that were missed while People was off, and a backup of the server.
 _Avoid_: Job, Run, Batch (a Batch op is the Selection's).
 

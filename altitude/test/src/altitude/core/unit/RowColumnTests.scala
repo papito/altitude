@@ -204,6 +204,7 @@ import altitude.core.dao.sql.tables._
       "sequence_id",
       "stack_primary_id",
       "edit_rev",
+      "needs_preview",
       "created_at"
     )
 

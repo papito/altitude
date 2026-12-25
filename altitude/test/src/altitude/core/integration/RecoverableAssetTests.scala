@@ -397,9 +397,9 @@ import altitude.core.util.SortDirection
      * Assertions:
      *
      * The queue drops each before anything of it goes, with a line at WARN. Each is still a Recoverable asset with its Faces,
-     * Edit and metadata value, and the store still has its Preview, its edited Preview and Display image, and the four images of
-     * each of its Faces. No cover moves: the people of the first asset still have none, with their moves kept, and those of the
-     * second still have their Faces on it, with no move kept.
+     * Edit and metadata value, and the store still has its Preview, its edited Preview and Display image, and the image of each
+     * of its Faces. No cover moves: the people of the first asset still have none, with their moves kept, and those of the second
+     * still have their Faces on it, with no move kept.
      */
     val dir = directory()
     val archive = withImages(dir, numbered(1 to 5))

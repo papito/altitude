@@ -106,6 +106,11 @@ load is a grey tile. Both go again without a reload.
   selection are as ever.
 - A tile does not ask why the image failed, so one whose file is missing is grey as well. A page can also meet an outage
   before it is told of it, or, as a Guest's, without being told.
+- **A Preview that is still to be made after a Server restore** (`Asset.needsPreview`), the edited one of an edited
+  asset included, has an hourglass on its tile in the grid, in place of the play badge. CSS shows it only on a tile, as
+  the Preview may have been made since the search. It takes no pointer, so clicks and drags reach the image. Once made,
+  the Preview shows at the next load: only a Library on This server has such assets, and there no failed image is
+  requested again.
 - **Once the files can be reached, the failed images on the page are requested again**, each once and six at a time
   (`allowReloads`), and Asset detail shows its asset again if the server answered 503 for its media. "Not checked" is no
   outage: it shows no notice, and the images that failed meanwhile are requested as the Library becomes Reachable.

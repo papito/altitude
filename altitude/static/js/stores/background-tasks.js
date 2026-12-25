@@ -14,6 +14,7 @@ const VERBS = {
     importing: "Importing",
     refreshing: "Refreshing",
     purging: "Purging",
+    restoring_previews: "Restoring Previews for",
     backing_up: "Backing up",
     finding_faces: "Finding faces in",
 }
@@ -30,6 +31,7 @@ const CLASS_ICONS = {
     watch_folder: "fa-binoculars",
     external_folder: "fa-eye",
     purge: "fa-fire",
+    preview: "fa-image",
     backup: "fa-hdd",
     people: "fa-users",
 }

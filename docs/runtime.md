@@ -330,10 +330,11 @@ The startup tasks, in order:
    daily keeps both within their Settings.
 3. `deleteSpentFolders` follows, as an Import in progress holds its folder (**Spent folders**,
    `docs/library-operations.md`).
-4. `requeuePurgePending` and `requeuePendingRenders` queue in the background, with no account: no request asked for this
-   work, and a Library has no owner to stand in. The purges and the renders of a Library that is not Reachable are
-   queued once it is, as all Libraries share the queues. Folders that these purges empty go with the next daily sweep.
-   The daily job queues the purges again too (`Altitude.runDailyTasks`).
+4. `requeuePurgePending`, `requeuePendingRenders` and `PreviewService.queueMissing` queue in the background, with no
+   account: no request asked for this work, and a Library has no owner to stand in. The third queues the Previews that a
+   Server restore did not have (**What differs on the restored server**, [backup.md](backup.md)). The purges and the
+   renders of a Library that is not Reachable are queued once it is, as all Libraries share the queues. Folders that
+   these purges empty go with the next daily sweep. The daily job queues the purges again too (`Altitude.runDailyTasks`).
 5. `endTriageWhereOff` sorts what a stop left in the Triage of a Library that has it off, before
    `StatsService.reconcileAll` counts. `FaceScanService.startAll` then looks for missed faces in the background. The
    daily job repeats both.
@@ -368,7 +369,7 @@ during the startup tasks therefore runs only the last, which also stops the serv
    then its failure is recorded within 2. No other starts from here on.
 3. The scans and watches of the External folders and the scans of the Watch folders, which feed the queues.
 4. The import and refresh queues and the scans for missed faces side by side, as they share a dispatcher, then the purge
-   queue, then the Edit renders.
+   queue, then the Edit renders and the Previews, side by side for the same reason.
 5. The clients of the Object stores and the embedders, which those threads used.
 6. The other scheduled tasks and the database. The actor system is Pekko's to terminate, in a later phase.
 

@@ -31,6 +31,7 @@ import altitude.core.dao.Daos
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
+import altitude.core.pipeline.RenderPool
 import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
 import altitude.core.service.AssetEditService
@@ -56,6 +57,7 @@ import altitude.core.service.LiveAssets
 import altitude.core.service.LocationService
 import altitude.core.service.MetadataExtractionService
 import altitude.core.service.PersonService
+import altitude.core.service.PreviewService
 import altitude.core.service.ProgressService
 import altitude.core.service.PurgePipelineService
 import altitude.core.service.PurgeService
@@ -183,8 +185,8 @@ class Altitude(
 
   final val models: ModelFiles = ModelFiles.ensure(config)
 
-  // A render decodes a whole original in floats, so Edit renders get their own, smaller pool
-  final val editRenderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
+  // A render holds a whole decoded original in memory, so renders get a smaller pool of their own
+  final val renderParallelism: Int = Math.max(1, Runtime.getRuntime.availableProcessors / 4)
 
   val actorSystem: ActorSystem[AltitudeActorSystem.Command] =
     val dispatchers = ConfigFactory.parseString(s"""
@@ -193,10 +195,10 @@ class Altitude(
         executor = "thread-pool-executor"
         thread-pool-executor.fixed-pool-size = $importParallelism
       }
-      altitude.edit-render-dispatcher {
+      altitude.render-dispatcher {
         type = Dispatcher
         executor = "thread-pool-executor"
-        thread-pool-executor.fixed-pool-size = $editRenderParallelism
+        thread-pool-executor.fixed-pool-size = $renderParallelism
       }
     """)
     ActorSystem[AltitudeActorSystem.Command](
@@ -208,8 +210,14 @@ class Altitude(
   final val importDispatcher: ExecutionContextExecutor =
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.import-dispatcher"))
 
-  final val editRenderDispatcher: ExecutionContextExecutor =
-    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.edit-render-dispatcher"))
+  /** Runs the work of every `RenderQueue` */
+  final val renderPool: RenderPool = RenderPool(
+    actorSystem,
+    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.render-dispatcher")),
+    renderParallelism,
+    shutdownTimeout = () => settings.server.pipelineShutdownTimeout.seconds,
+    restartOnFailure = isPipelineRestartEnabled
+  )
 
   /** Share resolutions across scan features so a stalled path uses a single in-flight call. */
   final val realPaths: RealPaths = RealPaths()
@@ -326,6 +334,8 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val preview: PreviewService =
+      PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
 
     /** The store of the context's Library; a `StorageException` when its Storage names none */
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)
@@ -404,8 +414,10 @@ class Altitude(
     service.importPipeline.shutdown()
     others.foreach(_.join())
     service.purgePipeline.shutdown()
-    // A render cut off, or not yet queued, is queued again at the next startup
+    // What is cut off, or not yet queued, is queued again at the next startup. Side by side, as they share a dispatcher
+    val makingPreviews = Thread.ofVirtual().start(() => service.preview.shutdown())
     service.editRender.shutdown()
+    makingPreviews.join()
     service.fileStores.close()
     // A timed-out drain may leave an embedding under way. Closing waits for it and rejects subsequent work.
     sceneEmbedder.close()

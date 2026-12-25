@@ -23,6 +23,9 @@ object AssetDao:
   /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
+  /** An original as it was imported. The hash is in bytes, as those of a whole Library are held in memory. */
+  case class Original(sizeBytes: Long, sha256: Array[Byte])
+
   /** What an Export reads of an asset, and nothing else of it, as it may take a whole Library */
   case class Exportable(
       assetId: String,
@@ -209,11 +212,11 @@ trait AssetDao extends BaseDao[Asset]:
   def getPurgePending(among: Option[Set[String]] = None): List[Asset]
 
   /**
-   * The size of each original that the file store must have, by the asset's ID: those of the completed assets, in the Trash or
-   * not, but the External assets and those marked for purging. A map of the caller's own to change, streamed into, as it may be
-   * of a whole Library.
+   * The originals that the file store must have, by the asset's ID: those of the completed assets, in the Trash or not, but the
+   * External assets and those marked for purging. A map of the caller's own to change, streamed into, as it may be of a whole
+   * Library.
    */
-  def getOriginalSizes: mutable.Map[String, Long]
+  def getOriginals: mutable.Map[String, AssetDao.Original]
 
   /**
    * Locks the asset's row unless it is marked for purging; whether it is there and unmarked. `FOR NO KEY UPDATE` on PostgreSQL: a
@@ -326,6 +329,12 @@ trait AssetDao extends BaseDao[Asset]:
 
   /** The owner the asset's row holds now, which an account's delete may have changed since the asset was read; None for none */
   def getOwner(assetId: String): Option[String]
+
+  /** The IDs of the assets whose Previews are still to be made after a Server restore (`PreviewService`) */
+  def getNeedingPreview: List[String]
+
+  /** Takes the asset off [[getNeedingPreview]], unless it is marked for purging; how many rows changed */
+  def clearNeedsPreview(assetId: String): Int
 
   /** The recycle stamp of each of the assets that has one, as its UTC wall clock */
   def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime]

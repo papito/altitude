@@ -1257,7 +1257,7 @@ import altitude.core.util.Sha256
       (Const.DataStore.FILES, "", 44),
       (Const.DataStore.PREVIEW, ".webp", 48),
       (Const.DataStore.DISPLAY, "-r2.webp", 52),
-      (Const.DataStore.FACES, "-aligned.png", 56)
+      (Const.DataStore.FACES, "-display.png", 56)
     ).map { case (kind, suffix, size) => storedIn(foreignLibrary.resolve(kind), suffix, size) }
     val inPart = storedIn(directory("files"), suffix = "", size = 60)
     val stored = own :: inPart :: foreign

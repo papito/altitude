@@ -14,14 +14,16 @@ A version:
 
 - **Make each schema change twice**: in both `all.sql` files, and in the steps of a new version. A fresh database gets
   its schema from `all.sql` alone, so an upgraded one must end with the same tables, columns, constraints, indexes,
-  triggers and seeds, such as the row of a new Setting. A Server restore also loads the rows of a PostgreSQL Backup
-  into the tables of `all.sql`.
+  triggers and seeds, such as the row of a new Setting. A Server restore also loads the rows of a PostgreSQL Backup, and
+  those of a JSON copy from either engine, into the tables of `all.sql`.
 - **Add the version at the end of `Migrations.VERSIONS`, numbered one higher than the last.** `Altitude.SCHEMA_VERSION`
   follows from it. A Migration refuses to begin if a version between the database's and the build's is missing.
 - **Never edit, reorder or remove a step that has shipped, or change its key.** A database that has done the step never
   does it again, so the change would reach only some databases. A fix goes into a later version. The one exception is a
   step that fails for some users: it may be corrected if its result stays the same.
 - **Never change or delete an original.**
+- **On SQLite, write each value in the form that the app stores**: a flag as 0 or 1, a time as
+  `SqliteOverrides.DATETIME_FORMATTER` writes it. SQLite accepts others, but then a backup with a JSON copy fails.
 - **Keep what the code reads from an older database** (**What must stay readable**).
 - **Write a `StepMessage` that anyone may read**, as the migration page and its feed need no login. It names no table,
   path or Library. The database stores only the step's key, so a message can be reworded later.
@@ -89,9 +91,10 @@ that a later version adds, as an older database does not have it yet.
 | `MigrationService.adminOf` | `account`: `id`, `username_key`, `email_key`, `password_hash`, `account_type`, `is_active` |
 | `MigrationService.assetCount` | `asset`: the number of its rows |
 | `ServerRestore.adapt` | `system`: `version`, `server_id`<br>`import_watch_folder`: `is_paused`, `status_reason`<br>`backup`: `schedule_kind`, `is_restored`, `last_started_at`, `last_ended_at`, `last_outcome`, `last_error`, `last_missing_files`<br>`asset_edit`: `rendered_version`<br>`account_session`: the table, which it empties<br>`repository`: `name`, `file_store_type` |
+| `ServerRestore.markWithoutPreview` | `asset`: `id`, `repository_id`, `is_pipeline_processed`, `is_purged`, `needs_preview` |
 | `ServerRestore.NAMES_OF_ORIGINAL` | `asset`: `id`, `repository_id`, `filename`, `is_pipeline_processed`, `is_purged`<br>`repository`: `id`, `name` |
 
-The last two belong to the Server restore, which runs them on the database it has just loaded. If the Backup is of an older
+The last three belong to the Server restore, which runs them on the database it has just loaded. If the Backup is of an older
 version, no start has migrated that database yet (**The Server restore**, [backup.md](backup.md)).
 
 ## How a Migration runs

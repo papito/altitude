@@ -159,6 +159,15 @@ There are two formats, and you can restore the whole server from any Backup of e
   `files` beside them, so move or copy the whole directory, never one Backup alone.
 - **Archive** puts everything into one `.zip` file each time. You can carry that file away by itself.
 
+If you check **Leave out Previews**, Backups have far fewer files, though they take up nearly as much space. A Preview is
+the small picture that stands for a photo or a video, and a restored server makes it again from the original. Previews that
+it could not make again, such as those of External folders, are always in the Backup.
+
+If you check **Include a JSON copy of the database**, each Backup holds the database a second time, as JSON text. With it you
+can [move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql), and your own scripts can read your data:
+`database-json.zip` has a file for each table, such as `asset.jsonl`, with a row on each line. Each backup then takes longer
+and needs more space.
+
 Altitude keeps the latest 7 Backups unless you change the number. If a backup fails, a warning icon shows on **Settings**,
 and the Backup page says why. Altitude does not notify you in any other way, so check that page now and then.
 
@@ -176,11 +185,13 @@ with such a drive.
 - The model files, which are downloaded again, and uploads that are not yet imported.
 
 **Whoever can read the Backups can read everything**: every photo, the password hashes of all accounts, and the key that
-signs links. Backups are not encrypted, so keep them where only you can read them.
+signs links. The JSON copy has the hashes and the key too. Backups are not encrypted, so keep them where only you can read
+them.
 
 ## Restore a Backup
 
-A Backup can be restored only into an empty server, one that has never been started.
+A Backup can be restored only into an empty server, one that has never been started. That server must use the same database
+as the old one, SQLite or PostgreSQL, unless the Backup has a [JSON copy](#move-between-sqlite-and-postgresql).
 
 ### On a new computer
 
@@ -287,9 +298,43 @@ docker compose -p altitude-app down -v
 `altitude-app` is the name before the first restore. After a later one, use the name that `.env` had before. A folder that
 you renamed is not deleted.
 
+### Move between SQLite and PostgreSQL
+
+To change the database of a server, restore a Backup with a JSON copy into an empty server that uses the other one. Your old
+Libraries stay as they are, so you can go back.
+
+1. In Altitude, as an Admin, open **Settings** > **Backup**, check **Include a JSON copy of the database** and press **Save**.
+   If you have not set up backups yet, do all of [Back up](#back-up) first.
+2. Press **Back up now**, and wait until the new Backup is in the list, marked **JSON copy**. Changes that you make in
+   Altitude after that are not moved.
+3. Stop Altitude and give it new, empty volumes, as steps 1 to 3 of [On the same computer](#on-the-same-computer) show.
+4. Choose the other database in `.env`:
+   - For PostgreSQL, add the [three lines](#postgresql), with a password of your own.
+   - For SQLite, delete these three lines. If your Data directory is
+     [a folder of the host](#a-folder-of-the-host-as-the-data-directory), `compose.override.yaml` also needs the `db` lines
+     shown there.
+5. Restore the Backup that you just made and start Altitude, as steps 5 to 7 of [On a new computer](#on-a-new-computer) show.
+
+Photos without a Date Taken change places. If you sort or group by Date Taken with the newest first, PostgreSQL has them first
+and SQLite last. With the oldest first, it is the other way around.
+
+Then read [After a restore](#after-a-restore). The end of [On the same computer](#on-the-same-computer) says how to return to
+what you had, and how to delete it for good. To return, undo step 4 as well. After a move to SQLite, the old PostgreSQL volume
+is deleted only if you add the profile to the command:
+
+```sh
+docker compose --profile postgres -p altitude-app down -v
+```
+
+You can also change the database as you move to a new computer: follow [On a new computer](#on-a-new-computer) with a Backup
+that has a JSON copy, and at its step 4 choose the other database in `.env`.
+
 ### After a restore
 
 - Everyone has to sign in again.
+- If the Backup was made without Previews, Altitude makes them again in the background. With many photos this takes a while,
+  but you can use Altitude meanwhile. The bottom of the page shows the progress, and a photo without its Preview shows an
+  hourglass. Reload the page to see new Previews.
 - Watch folders are paused, so that they do not import or delete files meant for the old server. Resume each one on the
   Import page.
 - Backups are off until an Admin saves the Backup page. The old directory is refused as long as the file
@@ -782,8 +827,9 @@ ALTITUDE_DB_POSTGRES_PASSWORD=choose-a-password
 ```
 
 The first starts a PostgreSQL container beside Altitude, with a volume of its own, `altitude-app_postgres`, and the
-second points Altitude at it. Decide before Setup: the two databases share no data, so switching starts with an empty
-one. A [Backup](#back-up) holds the database either way, and can be restored only to the same one of the two.
+second points Altitude at it. It is best to decide before Setup: the two databases share no data, so switching starts with
+an empty one. To take your Libraries along later, follow
+[Move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql).
 
 The password is set when the PostgreSQL volume is first filled. Changing the line afterwards changes what Altitude
 sends, not what PostgreSQL expects.

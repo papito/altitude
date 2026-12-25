@@ -233,8 +233,8 @@ import altitude.core.service.filestore.StorageState
      *
      * Assertions:
      *
-     * An Admin sees them all. A User sees uploads and Watch folders with Import, purges with Purge, and External folders whatever
-     * it holds. The top line sums only what the viewer sees.
+     * An Admin sees them all. A User sees uploads and Watch folders with Import, purges with Purge, and External folders and
+     * Previews whatever it holds. The top line sums only what the viewer sees.
      *
      * Edge cases:
      *
@@ -245,6 +245,7 @@ import altitude.core.service.filestore.StorageState
       Progress.Task(report("watched", done = 2, total = Some(20), taskClass = TaskClass.WatchFolder)),
       Progress.Task(report("external", done = 3, total = Some(30), taskClass = TaskClass.ExternalFolder)),
       Progress.Task(report("purge", done = 4, total = Some(40), taskClass = TaskClass.Purge)),
+      Progress.Task(report("preview", done = 6, total = Some(60), taskClass = TaskClass.Preview)),
       Progress.Task(report("server", done = 5, total = Some(50), taskClass = TaskClass.ExternalFolder, scope = TaskScope.Server))
     )
     def user(permissions: Permission*) = Progress.Viewer(Permissions.of(permissions*), isAdmin = false)
@@ -257,8 +258,10 @@ import altitude.core.service.filestore.StorageState
           "upload" -> List("upload"),
           "watch_folder" -> List("watched"),
           "external_folder" -> List("external", "server"),
-          "purge" -> List("purge")),
-        (5, 15, 150, 0)),
+          "purge" -> List("purge"),
+          "preview" -> List("preview")
+        ),
+        (6, 21, 210, 0)),
       (
         "a User with every Permission",
         Progress.Viewer(Permissions.all, isAdmin = false),
@@ -266,19 +269,28 @@ import altitude.core.service.filestore.StorageState
           "upload" -> List("upload"),
           "watch_folder" -> List("watched"),
           "external_folder" -> List("external"),
-          "purge" -> List("purge")),
-        (4, 10, 100, 0)),
+          "purge" -> List("purge"),
+          "preview" -> List("preview")),
+        (5, 16, 160, 0)),
       (
         "a User with Import",
         user(Permission.Import),
-        List("upload" -> List("upload"), "watch_folder" -> List("watched"), "external_folder" -> List("external")),
-        (3, 6, 60, 0)),
+        List(
+          "upload" -> List("upload"),
+          "watch_folder" -> List("watched"),
+          "external_folder" -> List("external"),
+          "preview" -> List("preview")),
+        (4, 12, 120, 0)),
       (
         "a User with Purge",
         user(Permission.Purge),
-        List("external_folder" -> List("external"), "purge" -> List("purge")),
-        (2, 7, 70, 0)),
-      ("a User with neither", user(Permission.Organize), List("external_folder" -> List("external")), (1, 3, 30, 0))
+        List("external_folder" -> List("external"), "purge" -> List("purge"), "preview" -> List("preview")),
+        (3, 13, 130, 0)),
+      (
+        "a User with neither",
+        user(Permission.Organize),
+        List("external_folder" -> List("external"), "preview" -> List("preview")),
+        (2, 9, 90, 0))
     )
 
     for (what, viewer, seen, top) <- table do

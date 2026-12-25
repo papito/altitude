@@ -402,7 +402,7 @@ import altitude.core.service.filestore.StorageGate
     /**
      * Setup:
      *
-     * Ten Faces with their images, in an Object store that answers a first write only once a second is under way. Then in one
+     * Forty Faces, each with an image, in an Object store that answers a first write only once a second is under way. Then in one
      * that refuses the tenth write while the first is still on its way.
      *
      * Assertions:
@@ -410,9 +410,9 @@ import altitude.core.service.filestore.StorageGate
      * At first all forty images are stored, never more than the bound at once. The refusal fails the write with a
      * `StorageException`. No request is under way by then and none follows. The calling thread's Library is still bound.
      */
-    val faces = List.fill(10) {
-      val (face, images) = TestContext.detection(TestContext.unitVector(1))
-      (face.copy(id = Some(BaseDao.genId)), images)
+    val faces = List.fill(40) {
+      val (face, image) = TestContext.detection(TestContext.unitVector(1))
+      (face.copy(id = Some(BaseDao.genId)), image)
     }
     val together = new CountDownLatch(2)
     val most = new AtomicInteger(0)

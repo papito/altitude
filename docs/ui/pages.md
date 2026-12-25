@@ -278,13 +278,15 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
 - **The form** (`htmx/backup_form`) swaps itself and declares `SETTINGS_SAVED_EVENT`, on which the status and the list are read
   again. Each field is named by its column (`FieldConst.Backup`), as the service names its errors, and the first refused one
   takes the focus. The weekday and the time are always sent; CSS alone hides them where the schedule has no use for them. A
-  notice names the Libraries on Object stores, whose files no Backup has.
+  checkbox, of which there is one for the Previews and one for the JSON copy, is sent only while it is checked. A notice names
+  the Libraries on Object stores, whose files no Backup has.
 - **The list** (`htmx/backup_list`) is read after the page, as its drive may hang: then it says so after
   `BackupService.DESTINATION_LIMIT`. The warning that the directory is on the Data directory's disk is there for the same
-  reason. A Backup's restore commands are `hx-preserve` by its path, so they stay open when the list of the same directory is read
-  again.
+  reason. Chips say, by a Backup's manifest, that it lacks originals, that Previews were left out or that it has a JSON copy.
+  Its restore commands are `hx-preserve` by its path, so they stay open when the list of the same directory is read again.
   `BackupController.restoreCommands` writes them, the path quoted for a shell. They go with **The command** in
-  [backup.md](../backup.md).
+  [backup.md](../backup.md). If the Backup has a JSON copy, a line under them names the other engine that it can be restored
+  on (`otherEngine`): the one that its manifest does not name. In the form, it is the one that this server does not use.
 
 ## Library statistics
 

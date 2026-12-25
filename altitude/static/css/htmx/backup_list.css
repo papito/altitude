@@ -30,6 +30,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+#backupList .marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
 #backupList summary {
   color: var(--theme-primary-text);
   cursor: pointer;
@@ -45,6 +51,10 @@
   align-items: center;
   gap: var(--space-4) var(--space-5);
   margin: var(--space-4) 0;
+}
+
+#backupList .commands + .help {
+  margin: 0 0 var(--space-4);
 }
 
 #backupList .command {

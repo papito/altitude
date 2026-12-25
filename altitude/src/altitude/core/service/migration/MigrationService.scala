@@ -82,8 +82,8 @@ class MigrationService(
     try source.mkString
     finally source.close()
 
-  /** The script that creates the whole schema of this build */
-  def schema: String = script(s"$scriptsDir/all.sql", fromVersion = 0)
+  /** The script that creates the whole schema of this build on `engine`, which need not be the database's own */
+  def schemaOf(engine: String): String = script(s"$migrationsDir/$engine/all.sql", fromVersion = 0)
 
   /**
    * Refuses, before `all.sql` runs, a database whose `system` table the search found nowhere but which is no empty database, so
@@ -144,7 +144,7 @@ class MigrationService(
     logger.info("Creating the schema of a fresh database")
     txManager.withTransaction {
       requireEmpty()
-      executeCommand(schema)
+      executeCommand(schemaOf(engine))
       // A schema with no row stamped would read as a fresh database at the next start, and get the schema script run over it
       if !systemMetadataDao.updateVersion(toVersion = currentVersion) then
         throw IllegalStateException(s"No system row was stamped with schema version $currentVersion")
@@ -395,14 +395,20 @@ object MigrationService:
     """c.relnamespace = quote_ident(current_schema())::regnamespace AND NOT EXISTS (
           SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')"""
 
+  /**
+   * The names in SQLite's catalog, but for its own tables' and sqlite-vector's, which it creates in every database it is loaded
+   * into
+   */
+  val IS_OURS_ON_SQLITE: String = """name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name <> '_sqliteai_vector'"""
+
   /** The first column of each row `sql` answers, less the NULLs */
   private def firstColumn(conn: Connection, sql: String): List[String] =
     TransactionManager.rowsOf(conn, sql)(row => Option(row.getString(1))).flatten
 
   /**
    * The names of a few of the tables and views in the schema that `all.sql` creates into, to show; None if there are none. On
-   * PostgreSQL an extension's own do not count (`pg_stat_statements`' views, PostGIS' table); on SQLite neither do SQLite's own
-   * tables nor sqlite-vector's, which it creates in every database it is loaded into.
+   * PostgreSQL an extension's own do not count (`pg_stat_statements`' views, PostGIS' table); on SQLite neither do those that
+   * [[IS_OURS_ON_SQLITE]] leaves out.
    */
   def tablesIn(conn: Connection, engine: String): Option[String] =
     // One more than is shown, to know whether there are more
@@ -414,9 +420,7 @@ object MigrationService:
             WHERE $IS_OURS AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
             ORDER BY 1 LIMIT 6"""
         case _ =>
-          """SELECT name FROM sqlite_master
-            WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\_%' ESCAPE '\' AND name <> '_sqliteai_vector'
-            ORDER BY 1 LIMIT 6"""
+          s"SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND $IS_OURS_ON_SQLITE ORDER BY 1 LIMIT 6"
     )
 
     Option.when(tables.nonEmpty)(tables.take(5).mkString(", ") + (if tables.size > 5 then ", …" else ""))

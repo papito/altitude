@@ -603,10 +603,10 @@ class AssetService(val app: Altitude) extends BaseService[Asset]:
       dao.getIdsInFolders(folderIds)
     }
 
-  /** The sizes of the originals that the file store must have ([[AssetDao.getOriginalSizes]]) */
-  def getOriginalSizes: mutable.Map[String, Long] =
+  /** The originals that the file store must have ([[AssetDao.getOriginals]]) */
+  def getOriginals: mutable.Map[String, AssetDao.Original] =
     txManager.asReadOnly {
-      dao.getOriginalSizes
+      dao.getOriginals
     }
 
   def getPurgePending(among: Option[Set[String]] = None): List[Asset] =

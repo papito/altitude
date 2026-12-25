@@ -126,7 +126,7 @@ there until then. This rests on three rules:
 - `enqueue` is the one way into the queue, and is called only once the marking has committed.
 - The purge queue alone deletes the original of an asset whose import has completed.
 - What else deletes a file of such an asset does so once the change has committed, and through
-  `PurgePipelineService.onceReleased`, as `PersonService.purgeLostFaceFiles` does for the images of a Face that is gone.
+  `PurgePipelineService.onceReleased`, as `PersonService.purgeLostFaceFiles` does for the image of a Face that is gone.
 
 A version of an asset's images that is replaced during a hold is not deleted at all, but left for the asset's purge
 (`AssetService.deleteImages`). A file of an External folder that is put back as it was makes its former Preview current

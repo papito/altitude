@@ -49,7 +49,7 @@ import altitude.core.service.filestore.StorageState
   private def refusals(library: Repository, id: String): Set[Reason] = in(library) {
     val asset = testContext.makeAsset(repository = Some(library)).copy(id = Some(BaseDao.genId))
     val staged = testApp.service.staging.stage(Array[Byte](7))
-    val (face, images) = TestContext.detection(TestContext.unitVector(1))
+    val (face, image) = TestContext.detection(TestContext.unitVector(1))
     def store = testApp.service.fileStore
     val uses = List[() => Any](
       () => store.getImage(id, PREVIEW),
@@ -57,7 +57,7 @@ import altitude.core.service.filestore.StorageState
       () => store.namesOf(id, PREVIEW.kind),
       () => store.addAsset(AssetWithData(asset, staged)),
       () => store.addImage(id, AssetImage.Preview(Some("1")), Array[Byte](3)),
-      () => store.addFaces(List((face.copy(id = Some(BaseDao.genId)), images))),
+      () => store.addFaces(List((face.copy(id = Some(BaseDao.genId)), image))),
       () => store.deleteImage(id, PREVIEW)
     )
     val reasons = uses.map(use => intercept[ObjectStoreException](use()).reason).toSet

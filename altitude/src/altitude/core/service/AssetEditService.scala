@@ -53,7 +53,7 @@ class AssetEditService(val app: Altitude):
   protected val txManager: TransactionManager = app.txManager
 
   /** As many as renders but apart from them, so an auto-straighten never waits behind the render queue; tests take them all */
-  private[core] val autoStraightenSlots = Semaphore(app.editRenderParallelism)
+  private[core] val autoStraightenSlots = Semaphore(app.renderParallelism)
 
   /** The asset's Edit with its upright original's size; version 0 and the identity for an asset never edited */
   def get(assetId: String): EditState =

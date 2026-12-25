@@ -157,30 +157,4 @@ object IntegrationTestUtil {
     data.write(bytes, bytes.length - 12, 12)
     output.toByteArray
   }
-
-  def generateRandomImagBytesGray(): Array[Byte] = {
-    val w = 50
-    val h = 50
-    val bufferedImage = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_GRAY)
-
-    var y = 0
-    while (y < h) {
-      var x = 0
-      while (x < w) {
-        val a = (Math.random * 256).toInt
-        val r = (Math.random * 256).toInt
-        val g = (Math.random * 256).toInt
-        val b = (Math.random * 256).toInt
-        val p = (a << 24) | (r << 16) | (g << 8) | b
-        bufferedImage.setRGB(x, y, p)
-        x += 1
-      }
-      y += 1
-    }
-
-    val byteArrayOutputStream = new ByteArrayOutputStream()
-    ImageIO.write(bufferedImage, "png", byteArrayOutputStream)
-    byteArrayOutputStream.toByteArray
-  }
-
 }

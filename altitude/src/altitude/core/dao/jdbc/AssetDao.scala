@@ -2,6 +2,7 @@ package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
 import java.time.temporal.ChronoUnit
+import java.util.HexFormat
 import scalasql.Sc
 import scalasql.Table
 
@@ -12,6 +13,7 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao.ContentHolder
 import altitude.core.dao.AssetDao.Exportable
+import altitude.core.dao.AssetDao.Original
 import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
@@ -80,6 +82,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       sequenceId = row.sequenceId,
       stackPrimaryId = row.stackPrimaryId,
       editRev = row.editRev,
+      needsPreview = row.needsPreview,
       createdAt = row.createdAt.map(toLocalDateTime)
     )
 
@@ -131,6 +134,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       sequenceId = Option(rec(FieldConst.Asset.SEQUENCE_ID)).map(_.toString),
       stackPrimaryId = Option(rec(FieldConst.Asset.STACK_PRIMARY_ID)).map(_.toString),
       editRev = getIntField(rec(FieldConst.Asset.EDIT_REV)),
+      needsPreview = getBooleanField(rec(FieldConst.Asset.NEEDS_PREVIEW)),
       createdAt = getDateTimeField(rec.get(FieldConst.CREATED_AT))
     )
 
@@ -472,6 +476,22 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     val sql = s"SELECT ${FieldConst.Asset.OWNER_USER_ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ?"
     manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, assetId)).headOption
       .map(_(FieldConst.Asset.OWNER_USER_ID).toString.trim)
+
+  override def getNeedingPreview: List[String] =
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM asset
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.NEEDS_PREVIEW} = TRUE
+    """
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId)).map(_(FieldConst.ID).toString)
+
+  override def clearNeedsPreview(assetId: String): Int =
+    val sql = s"""
+      UPDATE asset
+         SET ${FieldConst.Asset.NEEDS_PREVIEW} = FALSE
+       WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} = ? AND ${FieldConst.Asset.IS_PURGED} = FALSE
+    """
+    updateByBySql(sql, List(RequestContext.getRepository.persistedId, assetId))
 
   override def getRecycledAt(assetIds: Set[String]): Map[String, java.time.LocalDateTime] =
     if assetIds.isEmpty then return Map.empty
@@ -837,20 +857,23 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: among.map(idSet).toList).map(makeModel)
 
-  override def getOriginalSizes: mutable.Map[String, Long] =
+  override def getOriginals: mutable.Map[String, Original] =
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}, ${FieldConst.Asset.CHECKSUM}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = FALSE
          AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS NULL
     """
-    val sizes = mutable.HashMap[String, Long]()
+    val originals = mutable.HashMap[String, Original]()
     foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId)) {
-      row => sizes(row(FieldConst.ID).toString) = getLongField(row(FieldConst.Asset.SIZE_BYTES)).get
+      row =>
+        originals(row(FieldConst.ID).toString) = Original(
+          getLongField(row(FieldConst.Asset.SIZE_BYTES)).get,
+          HexFormat.of().parseHex(row(FieldConst.Asset.CHECKSUM).toString))
     }: Unit
-    sizes
+    originals
 
   override def lockUnpurged(assetId: String): Boolean =
     val sql = s"""

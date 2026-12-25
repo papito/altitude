@@ -49,6 +49,10 @@ object BackupController:
       "Native" -> s"java -jar ${shellWord(jar)} --restore $path",
       "Docker" -> s"docker compose run --rm altitude --restore $path")
 
+  /** The display name of the database engine that is not `engine`, a `Const.DbEngineName` */
+  def otherEngine(engine: String): String =
+    C.DbEngineName.displayName(if engine == C.DbEngineName.SQLITE then C.DbEngineName.POSTGRES else C.DbEngineName.SQLITE)
+
   /** The file name or path as one word of a command line of the server's system */
   private def shellWord(path: String): String =
     if File.separatorChar == '\\' then s"\"$path\""
@@ -69,6 +73,8 @@ class BackupController extends BaseController:
       val entered = BackupSpec(
         destination = fieldText(json, F.DESTINATION),
         format = fieldText(json, F.FORMAT),
+        leavesOutPreviews = fieldText(json, F.LEAVES_OUT_PREVIEWS) == "true",
+        includesJsonCopy = fieldText(json, F.INCLUDES_JSON_COPY) == "true",
         scheduleKind = fieldText(json, F.SCHEDULE_KIND),
         weekday = fieldText(json, F.SCHEDULE_WEEKDAY),
         time = fieldText(json, F.SCHEDULE_MINUTE),

@@ -90,8 +90,8 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * Every face of the three people is gone from the database, and all four of its images from the file store, each person's
-     * cover face included. The decoy's faces, in assets outside the purge, keep their records and images.
+     * Every face of the three people is gone from the database, and its image from the file store, each person's cover face
+     * included. The decoy's faces, in assets outside the purge, keep their records and images.
      */
     val assetsPerPerson = 3
     val totalPeople = 3
@@ -123,26 +123,12 @@ import altitude.core.util.Query
         intercept[NotFoundException] {
           testApp.service.fileStore.getDisplayFaceById(face.persistedId)
         }
-        intercept[NotFoundException] {
-          testApp.service.fileStore.getAlignedGreyscaleFaceById(face.persistedId)
-        }
-        intercept[NotFoundException] {
-          testApp.service.fileStore.getAlignedFaceById(face.persistedId)
-        }
-        intercept[NotFoundException] {
-          testApp.service.fileStore.getDetectedFaceById(face.persistedId)
-        }
       }
     }
 
     val decoyFaces = testApp.service.person.getPersonFaces(extraPerson.persistedId)
     decoyFaces should have size assetsPerPerson
-    for (face <- decoyFaces) {
-      testApp.service.fileStore.getDisplayFaceById(face.persistedId)
-      testApp.service.fileStore.getAlignedGreyscaleFaceById(face.persistedId)
-      testApp.service.fileStore.getAlignedFaceById(face.persistedId)
-      testApp.service.fileStore.getDetectedFaceById(face.persistedId)
-    }
+    for (face <- decoyFaces) testApp.service.fileStore.getDisplayFaceById(face.persistedId)
   }
 
   test("Purging the same assets twice changes nothing on the second pass") {
@@ -200,20 +186,7 @@ import altitude.core.util.Query
     Await.result(testApp.service.purgePipeline.run(source, VoidAssetSink()), Duration.Inf)
   }
 
-  /** Whether any of the four images of the face is in the file store */
-  private def hasFaceFiles(face: Face): Boolean =
-    List(
-      () => testApp.service.fileStore.getDisplayFaceById(face.persistedId),
-      () => testApp.service.fileStore.getAlignedGreyscaleFaceById(face.persistedId),
-      () => testApp.service.fileStore.getAlignedFaceById(face.persistedId),
-      () => testApp.service.fileStore.getDetectedFaceById(face.persistedId)
-    ).exists {
-      read =>
-        try { read(); true }
-        catch { case _: NotFoundException => false }
-    }
-
-  test("Purging a Person's cover selects their best remaining Face and deletes the old cover's files") {
+  test("Purging a Person's cover selects their best remaining Face and deletes the old cover's image") {
 
     /**
      * Setup:
@@ -225,7 +198,7 @@ import altitude.core.util.Query
      * Assertions:
      *
      * The first Person's cover is their Face on the second asset, the best of those on an asset not marked for purging, and the
-     * second Person has no cover. The old covers' rows are gone, and so are all four images of each.
+     * second Person has no cover. The old covers' rows are gone, and so are their images.
      *
      * Edge cases:
      *
@@ -255,7 +228,7 @@ import altitude.core.util.Query
     List(faces.head, aloneCover).foreach {
       face =>
         intercept[NotFoundException](testApp.service.person.getFaceById(face.persistedId))
-        hasFaceFiles(face) shouldBe false
+        testContext.hasFaceImage(face.persistedId) shouldBe false
     }
   }
 
@@ -413,7 +386,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The two assets that were not purged still have their faces, and every image of those faces is still in the file store.
+     * The two assets that were not purged still have their faces, and the images of those faces are still in the file store.
      */
     val assets = List("people/keanu1.jpg", "people/keanu2.jpg", "people/keanu3.jpg").map {
       path => testContext.addImportAsset(IntegrationTestUtil.getImportAsset(path))
@@ -431,12 +404,7 @@ import altitude.core.util.Query
       val faces = testApp.service.person.getAssetFaces(asset.persistedId)
       faces should not be empty
 
-      for (face <- faces) {
-        testApp.service.fileStore.getDisplayFaceById(face.persistedId)
-        testApp.service.fileStore.getAlignedGreyscaleFaceById(face.persistedId)
-        testApp.service.fileStore.getAlignedFaceById(face.persistedId)
-        testApp.service.fileStore.getDetectedFaceById(face.persistedId)
-      }
+      for (face <- faces) testApp.service.fileStore.getDisplayFaceById(face.persistedId)
     }
   }
 
@@ -496,8 +464,7 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The asset that was not recycled is still in the database, with its preview, its file and its faces, every one of their
-     * images included.
+     * The asset that was not recycled is still in the database, with its preview, its file and its faces, their images included.
      */
     val assets = List("people/smiling-man.jpg", "people/woman-in-park.jpg", "people/woman-on-grass.jpg").map {
       path => testContext.addImportAsset(IntegrationTestUtil.getImportAsset(path))
@@ -521,12 +488,7 @@ import altitude.core.util.Query
       val faces = testApp.service.person.getAssetFaces(asset.persistedId)
       faces should not be empty
 
-      for (face <- faces) {
-        testApp.service.fileStore.getDisplayFaceById(face.persistedId)
-        testApp.service.fileStore.getAlignedGreyscaleFaceById(face.persistedId)
-        testApp.service.fileStore.getAlignedFaceById(face.persistedId)
-        testApp.service.fileStore.getDetectedFaceById(face.persistedId)
-      }
+      for (face <- faces) testApp.service.fileStore.getDisplayFaceById(face.persistedId)
     }
   }
 
@@ -541,9 +503,9 @@ import altitude.core.util.Query
      *
      * Assertions:
      *
-     * The second asset is out of the Trash at once, while its row, its original file and the images of its Face stay for as long
-     * as the queue is held. So do the images of the Face removed, whose row is gone at once. All of them are gone after the hold,
-     * though the work under it failed.
+     * The second asset is out of the Trash at once, while its row, its original file and the image of its Face stay for as long
+     * as the queue is held. So does the image of the Face removed, whose row is gone at once. All of them are gone after the
+     * hold, though the work under it failed.
      *
      * Edge cases:
      *
@@ -579,9 +541,9 @@ import altitude.core.util.Query
         Thread.sleep(500)
         testContext.storedAsset(held.persistedId) should not be None
         Files.exists(testContext.storedFile(held.persistedId)) shouldBe true
-        hasFaceFiles(face) shouldBe true
+        testContext.hasFaceImage(face.persistedId) shouldBe true
         intercept[NotFoundException](testApp.service.person.getFaceById(removed.persistedId))
-        hasFaceFiles(removed) shouldBe true
+        testContext.hasFaceImage(removed.persistedId) shouldBe true
         latest.map(report => (report.state, report.total)) shouldBe List((TaskState.Finished, Some(1)))
 
         throw new IllegalStateException("The work under the hold failed")
@@ -593,8 +555,8 @@ import altitude.core.util.Query
       latest.map(_.state).distinct shouldBe List(TaskState.Finished)
     }
     Files.exists(testContext.storedFile(held.persistedId)) shouldBe false
-    hasFaceFiles(face) shouldBe false
-    hasFaceFiles(removed) shouldBe false
+    testContext.hasFaceImage(face.persistedId) shouldBe false
+    testContext.hasFaceImage(removed.persistedId) shouldBe false
     latest.flatMap(_.total).sum shouldBe 2
   }
 
@@ -757,8 +719,8 @@ import altitude.core.util.Query
      * Assertions:
      *
      * While the cover cannot move, the purge leaves the asset whole: its row, still marked for purging, its file, and the cover
-     * Face's row and images, with the Person's cover still on it. Once queued again, the Person's cover is their Face on the
-     * second asset, and the asset's row and file and the old cover's row and images are gone.
+     * Face's row and image, with the Person's cover still on it. Once queued again, the Person's cover is their Face on the
+     * second asset, and the asset's row and file and the old cover's row and image are gone.
      */
     val added = testApp.service.person.addPerson(Person())
     val purged = testContext.persistAsset()
@@ -779,7 +741,7 @@ import altitude.core.util.Query
     testApp.service.asset.queryAll(pending).records.map(_.persistedId) shouldBe List(purged.persistedId)
     testApp.service.fileStore.openOriginal(purged.persistedId).close()
     testApp.service.person.getAllAssetFaces(purged.persistedId).map(_.persistedId) shouldBe List(cover.persistedId)
-    hasFaceFiles(cover) shouldBe true
+    testContext.hasFaceImage(cover.persistedId) shouldBe true
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(cover.persistedId)
 
     testApp.service.purge.requeuePurgePending()
@@ -787,7 +749,7 @@ import altitude.core.util.Query
     eventually(testContext.storedAsset(purged.persistedId) shouldBe None)
     intercept[NotFoundException](testApp.service.fileStore.openOriginal(purged.persistedId))
     testApp.service.person.getAllAssetFaces(purged.persistedId) shouldBe empty
-    hasFaceFiles(cover) shouldBe false
+    testContext.hasFaceImage(cover.persistedId) shouldBe false
     testApp.service.person.getById(added.persistedId).coverFaceId shouldBe Some(next.persistedId)
   }
 
@@ -902,9 +864,8 @@ import altitude.core.util.Query
     /**
      * Setup:
      *
-     * Three recycled assets with files, two of them with a Face that has its images. One image of the first asset's Face cannot
-     * be deleted, nor can the second asset's original. All three are purged. Then the files can be deleted, and the daily job
-     * runs.
+     * Three recycled assets with files, two of them with a Face that has its image. The image of the first asset's Face cannot be
+     * deleted, nor can the second asset's original. All three are purged. Then the files can be deleted, and the daily job runs.
      *
      * Assertions:
      *

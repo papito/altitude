@@ -57,8 +57,8 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
   The page needs a class's icon and a phase's words in `js/stores/background-tasks.js`.
 
 An Import is reported by a listener, and every other process through a handle: a scan, a backup or a Migration step
-through its own (**A scan**, **A backup**, **A Migration step**), and a purge or a refresh through its queue's tally
-(**A tally**, **A purge**, **A refresh**).
+through its own (**A scan**, **A backup**, **A Migration step**), and a purge, a refresh or the Previews after a Server
+restore through their queue's tally (**A tally**, **A purge**, **A refresh**, **Previews after a Server restore**).
 
 ### An Import
 
@@ -150,15 +150,14 @@ The work of a queue arrives and settles piece by piece, on several threads, so n
 A `QueueTally` (`pipeline/QueueTally.scala`) counts what one queue is handed and what has left it, for each key, and
 reports a key's items as one task: from the first item taken to the last settled. A key names what the items of one
 task belong to, a Library or an External folder. The tally is made with the queue's class and phase, and holds a handle
-from `start` for each key that has items left. The purge and refresh queues each have a tally (**A purge**,
-**A refresh**).
+from `start` for each key that has items left. The purge, refresh and preview queues each have a tally.
 
 | Call | When | What it does |
 |---|---|---|
 | `taken(key, scope, label, items)` | Before the queue is offered the items | Adds them to the total. Unless the key has a task under way, one starts, with that scope and label |
 | `settled(key, items)` | Items have left the queue, whatever became of them | Adds them to the items done |
 | `lost(key, items)` | Items counted as taken never entered the queue, as when it refuses them: `QueuedPipeline.offerAll` answers how many | Takes them off the total |
-| `failAll()` | The queue's stream has failed: both queues call it from their `whenFailed` (**The queues**, `docs/import.md`) | Ends every task as failed |
+| `failAll()` | The queue's stream has failed: each queue calls it from its `whenFailed` (**The queues**, `docs/import.md`) | Ends every task as failed |
 
 - **A task ends as finished once nothing is left of its key**: as many items have settled or been lost as were taken.
   The tally then forgets the key, as `failAll` forgets every key: the next item taken starts a new task. A task whose
@@ -213,6 +212,18 @@ refresh queue until the last one is settled (**Refresh of an External asset**, `
 - **Assets that never reach the queue are lost**: the one that the queue refuses, as it is closed or down then, and
   those after it, or those left if `offerAll` fails, which fails its scan. They are taken off the total, and a later
   scan hands them over again.
+
+### Previews after a Server restore
+
+A start makes the Previews that a Server restore did not have (**What differs on the restored server**,
+[backup.md](backup.md)). Those of one Library are one task of class `preview` and phase `restoring_previews`, labelled
+with the Library's name. It lasts from when the start queues them (`PreviewService.queueMissing`) until the last one is
+settled. `PreviewService` holds the queue's tally, keyed by Library ID.
+
+- **It counts the Previews dealt with, not those made.** The log says which could not be made.
+- **The tasks of all Libraries start at once, but the queue does one Library after another**, so one that waits shows as
+  stalled after 2 minutes.
+- **Previews that the queue refuses are lost**, as when the server is stopping. The next start queues them again.
 
 ### A backup
 
@@ -331,6 +342,7 @@ and the actor filters each message by it:
 | `upload`, `watch_folder` | A holder of Import |
 | `external_folder` | Every account on the feed, as the folder tree shows every account the state of an External folder |
 | `purge` | A holder of Purge |
+| `preview` | Every account on the feed, as the grid shows every account which Previews are missing |
 | `backup` | An Admin, as its tasks are the server's |
 | `people` | Every account on the feed, as the People tab is |
 

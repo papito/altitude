@@ -63,14 +63,16 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * An imported asset, and an account whose name holds a tab, a line break and a backslash. The database is copied once to a
-     * stream that fails after its first thousand bytes, once while staging takes no file, and once in full.
+     * An imported asset, and an account whose name holds a tab, a line break and a backslash. The database is copied with a JSON
+     * copy: once to a stream that fails after its first thousand bytes, once until a stop among the rows of the JSON copy, once
+     * while staging takes no file, and once in full.
      *
      * Assertions:
      *
-     * The first copy fails with the stream's own error, and the second with another, so that no destination is blamed for a full
-     * disk of the Data directory. The last holds as many rows of each table as the database does, whatever tables there are,
-     * although every open snapshot is ended at each write to its stream: a slow destination holds none.
+     * The first copy fails with the stream's own error, and the second with that of the stop. The third fails with another, so
+     * that no destination is blamed for a full disk of the Data directory. The last holds as many rows of each table as the
+     * database does, whatever tables there are, although every open snapshot is ended at each write to its stream: a slow
+     * destination holds none.
      *
      * Edge cases:
      *
@@ -88,13 +90,22 @@ import altitude.core.util.Util
         if (written > 1000) throw new IOException("No space left")
       }
     }
-    intercept[IOException](DatabaseCopy(testApp).write(full)).getMessage shouldBe "No space left"
+    intercept[IOException](
+      DatabaseCopy(testApp).staged(includesJsonCopy = true)(_.writeDatabase(full))).getMessage shouldBe "No space left"
+    stagedFiles shouldBe empty
+
+    // Asked before each table of PostgreSQL's own copy and before each row of the JSON copy
+    val questions = Iterator.from(1)
+    def stopAmongRows(): Unit = if (questions.next() == 50) throw new IOException("Stopped")
+    intercept[IOException](
+      DatabaseCopy(testApp).staged(includesJsonCopy = true, () => stopAmongRows())(_ => ())).getMessage shouldBe
+      "Stopped"
     stagedFiles shouldBe empty
 
     val staging = testApp.service.staging.dir
     Files.delete(staging)
     Files.createFile(staging)
-    try intercept[BackupException](DatabaseCopy(testApp).write(OutputStream.nullOutputStream))
+    try intercept[BackupException](DatabaseCopy(testApp).staged(includesJsonCopy = true)(_ => ()))
     finally Files.delete(staging)
 
     val copy = new ByteArrayOutputStream() {
@@ -103,7 +114,7 @@ import altitude.core.util.Util
         super.write(bytes, offset, length)
       }
     }
-    DatabaseCopy(testApp).write(copy)
+    DatabaseCopy(testApp).staged(includesJsonCopy = true)(_.writeDatabase(copy))
     stagedFiles shouldBe empty
 
     val rows = testApp.txManager.asReadOnly(rowCounts)
@@ -523,11 +534,10 @@ import altitude.core.util.Util
     held.filter(_.contains(s"/${Const.DataStore.FILES}/")).map(_.split('/').last) shouldBe Set(asset.persistedId)
 
     FileUtils.deleteDirectory(storeOf(testApp.config).toFile)
-    val none = mutable.Map[String, mutable.Map[String, Long]]()
-    val written = new BackupWriter(testApp, directory("another")).write(BackupFormat.Archive, none, (_, _) => ())
+    val rowsAlone = backedUpWithNoOriginals(testApp, BackupWriter.Options(BackupFormat.Archive)).backup.path
     withNewServer {
       server =>
-        ServerRestore(server, written.backup.path).run()
+        ServerRestore(server, rowsAlone).run()
         filesOf(storeOf(server)) shouldBe empty
     }
   }

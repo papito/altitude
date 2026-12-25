@@ -248,8 +248,9 @@ never waits behind the renders: it has slots of its own (`autoStraightenSlots`),
 ## The render queue
 
 `EditRenderService` renders on the `edit-render` queue, with a small dispatcher apart from the import's, since a render
-decodes a whole original in floats. Whatever changes an Edit or its original calls `enqueue` once it has committed. The
-call is debounced per asset, so a run of saves renders once, at the last edit version.
+decodes a whole original in floats. The Previews that are made after a Server restore (`PreviewService`) have a queue of
+their own on that dispatcher. Whatever changes an Edit or its original calls `enqueue` once it has committed. The call
+is debounced per asset, so a run of saves renders once, at the last edit version.
 
 A render reads the Edit, takes a revision and stores both images under it with no transaction open. Then, under the
 locks of the asset and the Edit, it has the asset show them if the edit version and the asset's checksum are still the
@@ -272,11 +273,13 @@ and `Outcome` have the rest. What it means elsewhere:
   doubles, and after `MAX_RETRIES` at the next startup, or once its Library is Reachable again after an outage. It never
   counts as an Edit that cannot be rendered. Startup queues every Edit whose edit version is not rendered
   (`requeuePendingRenders`), so a stop drops what is queued and waits only for the renders under way.
-- One render of an asset runs at a time, as only the latest one's images are kept.
+- The queue runs one render of an asset at a time, as only the latest one's images are kept. After a Server restore
+  `PreviewService` also renders the Edit of an asset whose Preview it makes, so that the asset waits for both. Where the
+  two meet, the second to finish finds the Edit rendered and deletes its own images.
 
 **A fatal error must still complete the queue's future.** `Future.apply` leaves it pending on an `OutOfMemoryError`,
-which takes the slot for good, and Pekko's handler of a fatal error stops the JVM. So `renderedOnDispatcher` catches any
-`Throwable`. Work of another queue that can run out of memory needs the same.
+which takes the slot for good, and Pekko's handler of a fatal error stops the JVM. So `RenderQueue`, which sets up
+both queues, catches any `Throwable`. Work of another queue that can run out of memory needs the same.
 
 A test that renders an Edit itself lengthens `EditRenderService.debounce` first, or the queue races it.
 
@@ -287,7 +290,7 @@ the Display image is a smaller WebP. It is the same `EditRenderer.render`, so ev
 holds for it, and an effect has to look right at full size too.
 
 - It runs on the export's own thread, not on the queue, and stores nothing. Its slots are its own (`renderSlots`), as
-  many as the queue has and shared by all exports, so both together can hold twice `editRenderParallelism` originals in
+  many as the queue has and shared by all exports, so both together can hold twice `renderParallelism` originals in
   memory. An export with no free slot waits.
 - A JPEG stays a JPEG while every pixel is opaque. Anything else is a PNG, as is a JPEG whose Edit leaves transparent
   areas.

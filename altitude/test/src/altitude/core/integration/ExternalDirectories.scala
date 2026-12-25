@@ -15,7 +15,6 @@ import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.duration.DurationInt
 import scala.concurrent.duration.FiniteDuration
-import scala.util.Try
 
 import altitude.core.Const
 import altitude.core.models.Asset
@@ -185,24 +184,14 @@ trait ExternalDirectories extends ServerDirectories {
 
   /**
    * Which of an asset's files, all deleted by a purge, the store lacks: its Preview, its edited Preview and Display image, and
-   * the four images of each of the Faces
+   * the image of each of the Faces
    */
   protected def missingFiles(assetId: String, faceIds: List[String]): List[String] = {
-    val store = testApp.service.fileStore
     val images = testContext.storedImages(assetId)
     val missing = List("Preview" -> "preview-c", "edited Preview" -> "preview-r", "Display image" -> "display-r").collect {
       case (image, name) if !images.exists(_.startsWith(name)) => image
     }
-    val ofFaces = faceIds.flatMap {
-      faceId =>
-        List[(String, () => Any)](
-          s"display image of Face $faceId" -> (() => store.getDisplayFaceById(faceId)),
-          s"detected image of Face $faceId" -> (() => store.getDetectedFaceById(faceId)),
-          s"aligned image of Face $faceId" -> (() => store.getAlignedFaceById(faceId)),
-          s"aligned greyscale image of Face $faceId" -> (() => store.getAlignedGreyscaleFaceById(faceId))
-        )
-    }
-    missing ++ ofFaces.collect { case (name, read) if Try(read()).isFailure => name }
+    missing ++ faceIds.filterNot(testContext.hasFaceImage).map(id => s"image of Face $id")
   }
 
   /**
