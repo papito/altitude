@@ -366,6 +366,18 @@ Its path row has the External folder's icon, slashed for the directory alone.
 - A cell of an External asset has `data-is-external`, by which scripts tell one (`isExternalAsset`, `cells.js`). An
   asset with no cell in the grid cannot be told.
 
+## The badge of a Stack
+
+The cell of a Stack's primary has a badge with the number of its assets (`includes/stack_badge`), to the right of the eye
+where it has both. The thumbnail has the number as `data-stack-size`, which the Selection reads.
+
+- The sizes of a page come from one read (`SearchResultsController.stackSizesOf`). An asset that is shown although a Stack
+  hides it elsewhere has no badge: it stands for nobody else.
+- The badge is always rendered, `hidden` with no Stack. A script only fills it, by `setStackSize`
+  (`js/search-results/stack-badges.js`).
+- Which assets have a cell is the search's (**Stacks in the results**, `docs/search.md`). So after a Stack the cells of the
+  assets it hides leave, and after an Unstack the search runs again.
+
 ## Group headers
 
 A grouped grid opens each day, Location or Sequence with a `.result-group` header (`htmx/results_grid_grouped`). A group

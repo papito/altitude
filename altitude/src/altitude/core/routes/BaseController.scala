@@ -184,10 +184,13 @@ abstract class BaseController extends cask.Routes:
    * A JSON body's array of IDs under `field`, every one a UUID, since each reaches a statement. A missing field, one that is no
    * array, an entry that is no string or no UUID is a [[ValidationException]] naming the field, a 400 under [[answeringJson]].
    */
-  def uuidsOf(json: ujson.Obj, field: String): Set[String] =
+  def uuidsOf(json: ujson.Obj, field: String): Set[String] = uuidListOf(json, field).toSet
+
+  /** [[uuidsOf]] in the order given, for a route that goes by it */
+  def uuidListOf(json: ujson.Obj, field: String): List[String] =
     json.value.get(field).flatMap(_.arrOpt) match
       case None => throw invalid(field, s"Expected $field, an array of UUIDs")
-      case Some(values) => values.map(value => uuidIn(value, field)).toSet
+      case Some(values) => values.map(value => uuidIn(value, field)).toList
 
   /**
    * The asset IDs a request for rows of cells names, as [[uuidsOf]] reads them. More than `MAX_ROW_ASSETS` are refused, with the

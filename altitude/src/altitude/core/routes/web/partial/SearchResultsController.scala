@@ -228,7 +228,7 @@ class SearchResultsController extends BaseController:
           case ex: SearchCursorException => return textError(ex.getMessage, 400)
           case _: QueryTimeoutException => return timedOut()
 
-      val (todos, folderPaths, locations, unreadable) =
+      val (todos, folderPaths, locations, unreadable, stackSizes) =
         try cellReadsOf(view, results.assets)
         catch case _: QueryTimeoutException => return timedOut()
 
@@ -250,7 +250,9 @@ class SearchResultsController extends BaseController:
             todos = todos,
             folderPaths = folderPaths,
             locations = locations,
-            unreadable = unreadable))
+            unreadable = unreadable,
+            stackSizes = stackSizes
+          ))
 
       return htmlResponse(
         includes.html.search_results(
@@ -264,7 +266,8 @@ class SearchResultsController extends BaseController:
             todos = todos,
             folderPaths = folderPaths,
             locations = locations,
-            unreadable = unreadable),
+            unreadable = unreadable,
+            stackSizes = stackSizes),
           person = person,
           folderPath = folderPath,
           folderStatus = folderStatus,
@@ -298,7 +301,7 @@ class SearchResultsController extends BaseController:
         case ex: SearchCursorException => return textError(ex.getMessage, 400)
         case _: QueryTimeoutException => return timedOut()
 
-    val (todos, folderPaths, locations, unreadable) =
+    val (todos, folderPaths, locations, unreadable, stackSizes) =
       try cellReadsOf(view, results.records)
       catch case _: QueryTimeoutException => return timedOut()
 
@@ -313,7 +316,8 @@ class SearchResultsController extends BaseController:
           todos = todos,
           folderPaths = folderPaths,
           locations = locations,
-          unreadable = unreadable))
+          unreadable = unreadable,
+          stackSizes = stackSizes))
 
     htmlResponse(
       includes.html.search_results(
@@ -328,7 +332,8 @@ class SearchResultsController extends BaseController:
           todos = todos,
           folderPaths = folderPaths,
           locations = locations,
-          unreadable = unreadable),
+          unreadable = unreadable,
+          stackSizes = stackSizes),
         person = person,
         folderPath = folderPath,
         folderStatus = folderStatus,
@@ -400,7 +405,7 @@ class SearchResultsController extends BaseController:
       .map(direction => SearchSort(field = field, direction = direction))
 
   private def cellReadsOf(view: String, assets: List[Asset]) =
-    (todosOf(view, assets), folderPathsOf(assets), locationsOf(assets), unreadableOf(assets))
+    (todosOf(view, assets), folderPathsOf(assets), locationsOf(assets), unreadableOf(assets), stackSizesOf(view, assets))
 
   /**
    * The Triage to-dos of a page's assets by asset, for its cells' TODO rows: in one read in Triage, and none elsewhere or for a
@@ -424,6 +429,14 @@ class SearchResultsController extends BaseController:
   /** The Locations of a page's assets, read whether or not the browser shows the field, which the server does not know */
   private def locationsOf(assets: List[Asset]): Map[String, List[Location]] =
     App.altitude.service.location.getLocationsOfAssets(assets.map(_.persistedId).toSet)
+
+  /**
+   * The size of the Stack that each of a page's assets is the primary of, for its cells' badge: in one read, and none for the
+   * Trash, where no asset hides another. An asset that is shown although a Stack hides it elsewhere has none.
+   */
+  private def stackSizesOf(view: String, assets: List[Asset]): Map[String, Int] =
+    if view == Const.Search.View.TRASHBIN then Map.empty
+    else App.altitude.service.stack.sizesOf(assets.filter(_.stackPrimaryId.isEmpty).map(_.persistedId).toSet)
 
   /** Which originals of a page's External assets cannot be read, for their cells' badges: in one read, and none for a page without */
   private def unreadableOf(assets: List[Asset]): UnreadableOriginals = App.altitude.service.externalFolder.unreadable(assets)

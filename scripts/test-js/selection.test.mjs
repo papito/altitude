@@ -70,7 +70,7 @@ standInForBrowser({
                 )
         },
     },
-    http: { put: request, delete: request },
+    http: { put: request, delete: request, post: request },
 })
 
 const { Alpine } =
@@ -107,7 +107,13 @@ function classList(...names) {
 }
 
 const cell = (assetId) => {
-    const thumbnailEl = { dataset: { assetId }, classList: classList() }
+    const badge = { hidden: true, querySelector: () => badge, textContent: "" }
+    const thumbnailEl = {
+        badge,
+        dataset: { assetId },
+        classList: classList(),
+        querySelector: () => badge,
+    }
     const cellEl = {
         thumbnailEl,
         dataset: {},
@@ -623,6 +629,59 @@ test("The full label describes the Selection, and the short label shows only its
     assert.deepEqual(labels(), ["All 10000+ selected", "10000+"])
 })
 
+test("The label counts what the picked Stacks hide, also after a pick's cell has been folded away", () => {
+    const stack = cell("stack")
+    stack.thumbnailEl.dataset.stackSize = "5"
+    show("A", stack)
+
+    selection().select("A")
+    assert.equal(selection().label, "1 selected")
+
+    selection().select("stack")
+    show("A")
+    assert.equal(selection().hiddenCount, 4)
+    assert.deepEqual(
+        [selection().label, selection().shortLabel],
+        ["2 selected, 4 more in stacks", "2 +4"],
+    )
+
+    selection().deselect(["stack"])
+    assert.equal(selection().hiddenCount, 0)
+
+    show("A", stack)
+    selection().selectAll()
+    assert.deepEqual(
+        [selection().hiddenCount, selection().label],
+        [0, "All 1234 selected"],
+    )
+    selection().toggle("A")
+    assert.equal(selection().label, "1 selected, 4 more in stacks")
+})
+
+test("Stacking leaves the primary's cell with its size, and what is picked next is not stacked with it", async () => {
+    show("A", "B", "C", "D")
+    ;["B", "A"].forEach((id) => selection().select(id))
+
+    const stacking = actionsIn("repository").stackAssets({
+        assetIds: selection().toArray(),
+    })
+    selection().select("D")
+    requests.shift()({
+        data: { stack: { primaryId: "B", ids: ["B", "A", "hidden before"] } },
+    })
+    await stacking
+
+    assert.deepEqual(painted(), ["B", "C", "D selected"])
+    assert.deepEqual(selection().toArray(), ["D"])
+    const [{ thumbnailEl }] = gridEls
+    assert.equal(thumbnailEl.dataset.stackSize, 3)
+    assert.deepEqual(
+        [thumbnailEl.badge.hidden, thumbnailEl.badge.textContent],
+        [false, 3],
+    )
+    assert.deepEqual(countsAsked, EVERY_COUNT)
+})
+
 test("Dragging dims picked cells or, during Select all, every cell except Exclusions", () => {
     selection().select("A")
     selection().setDragging(true)
@@ -989,7 +1048,7 @@ const ACTIONS = [
         view: "repository",
         act: (actions, assetIds) =>
             actions.removeAssetsFromAlbum({ albumId: "portfolio", assetIds }),
-        answer: () => ({}),
+        answer: (assetIds) => ({ removed: assetIds.length }),
         leaves: true,
         counts: ["albums"],
     },
@@ -1010,7 +1069,7 @@ const ACTIONS = [
                 locationId: "lisbon",
                 assetIds,
             }),
-        answer: () => ({}),
+        answer: (assetIds) => ({ removed: assetIds.length }),
         leaves: true,
         counts: ["locations", "triage"],
     },

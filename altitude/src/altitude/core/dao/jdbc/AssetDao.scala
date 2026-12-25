@@ -570,10 +570,19 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   override def countDates(assetIds: Set[String]): DatesToShift =
     val (condition, values) = changeable(withStacks(assetIds), isRecycled = Some(false), triagedOnly = false)
     val date = FieldConst.Asset.ORIGINAL_CREATED_AT
-    val sql = s"SELECT COUNT(*) AS assets, COUNT($date) AS dated, MIN($date) AS earliest FROM asset WHERE $condition"
-    val rec = manyBySqlQuery(sql, values).head
+    val sql = s"""
+      SELECT COUNT(*) AS assets, COUNT($date) AS dated, MIN($date) AS earliest,
+             COUNT(CASE WHEN ${FieldConst.ID} $inIdSet THEN NULL ELSE $date END) AS hidden
+        FROM asset
+       WHERE $condition
+    """
+    val rec = manyBySqlQuery(sql, idSet(assetIds) :: values).head
     val dated = getIntField(rec("dated"))
-    DatesToShift(dated, undated = getIntField(rec("assets")) - dated, earliest = getDateTimeField(rec.get("earliest")))
+    DatesToShift(
+      dated,
+      undated = getIntField(rec("assets")) - dated,
+      earliest = getDateTimeField(rec.get("earliest")),
+      hidden = getIntField(rec("hidden")))
 
   override def getIdsInFolders(folderIds: Set[String]): Set[String] =
     if folderIds.isEmpty then return Set.empty

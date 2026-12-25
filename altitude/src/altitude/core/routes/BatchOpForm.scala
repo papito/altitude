@@ -61,17 +61,20 @@ object BatchOpForm:
       val library = App.altitude.service.library
       if op.leavesExternal then
         val counts = library.countManaged(query)
-        CountedSearch(this, counts.taken, counts.external)
-      else CountedSearch(this, library.count(query))
+        CountedSearch(this, counts.taken, counts.external, counts.hidden)
+      else
+        val counts = library.countTaken(query)
+        CountedSearch(this, counts.taken, hidden = counts.hidden)
 
     /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
     def reachesTriaged: Boolean = !scope.query.params.get(FieldConst.Asset.IS_TRIAGED).contains(false)
 
   /**
    * A whole search and how many assets an operation takes of what it matches without its Exclusions, which the operation's dialog
-   * states, with how many `external` ones the operation leaves where they are, as a move and a recycle do
+   * states, with how many `external` ones the operation leaves where they are, as a move and a recycle do, and how many of the
+   * `count` are `hidden` by a Stack whose primary the search matches
    */
-  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0)
+  case class CountedSearch(search: WholeSearch, count: Int, external: Int = 0, hidden: Int = 0)
 
   /** The views a whole search may name: every view the results have */
   private val VIEWS = Set(Const.Search.View.DEFAULT, Const.Search.View.TRIAGE, Const.Search.View.TRASHBIN)

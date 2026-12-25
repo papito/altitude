@@ -14,6 +14,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * - `search`: the search whose every match the change took (`dialogSubject`)
  * - neither: the change does not say which assets it touched
  * - `left`: the assets left the displayed results, or may have
+ * - `keptIds`: those of `assetIds` whose cells stay, though the others `left`
  * - `stayed`: how many of `assetIds` stayed where they were, where the answer does not say which
  * - `came`: assets came back to the Library, and the change does not say which
  * - `only`: `ALBUMS` or `LOCATIONS`, where memberships alone changed
@@ -22,6 +23,7 @@ import { isSearchOut, searchAgain } from "../search-results/search.js"
  * |-------------------------------------------|------------------------------------|-----------------------|------------------------------|
  * | `assetIds`                                | Those are unpicked (`unpickTaken`) | Stays                 | Theirs                       |
  * | `assetIds`, `left`                        | The same                           | Their cells leave     | None: no cell is left        |
+ * | `assetIds`, `left`, `keptIds`             | Those are unpicked                 | All but these leave   | Theirs                       |
  * | `assetIds`, `left`, `stayed`              | Those are unpicked                 | Kept where possible   | Every loaded cell's, or none |
  * | `search`                                  | The all state made over it ends    | Stays                 | Every loaded cell's          |
  * | `search`, `left`, the same search on show | Goes at once                       | The search runs again | None                         |
@@ -107,6 +109,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
         assetIds,
         search,
         left = false,
+        keptIds = [],
         stayed = 0,
         came = false,
         only,
@@ -117,7 +120,7 @@ export function createAfterChange({ removeFromGrid, reloads }) {
         if (assetIds) {
             const isEachNamed = !(left && stayed > 0)
             if (left && isEachNamed) {
-                removeFromGrid(assetIds)
+                removeFromGrid(assetIds.filter((id) => !keptIds.includes(id)))
             }
             unpickTaken(assetIds)
             searches = !isEachNamed && !isSelectedSince()

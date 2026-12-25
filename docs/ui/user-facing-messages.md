@@ -73,13 +73,17 @@ Dialogs below name these sets in bold.
 It opens after Select all, for an op on everything the search matches. Purge and Restore also open it for picked assets, and Move out of Triage opens it with nothing selected.
 
 The body is a single paragraph: the op's question for 1 or several assets, then, for Move and Move to Trash only, what they leave
-beside it, where they leave any. No other op mentions the Exclusions.
+beside it, where they leave any, and last how many of the assets are hidden in stacks, where any are. No other op mentions the
+Exclusions.
 
 - **Skipped assets** (Move and Move to Trash): "Altitude will skip {x} excluded assets and {y} assets in External folders."
   For a single reason, use "Altitude will skip {x} excluded assets." or "Altitude will skip {y} assets in External folders." For one, use "1 excluded asset" or "1 asset in an External folder".
+- **Assets hidden in stacks**, in every dialog of an op that states a number: "This includes {x} assets hidden in stacks." For
+  one, use "1 asset hidden in stacks". Shift created date and Export say it for picked assets too. In the Trash nothing is hidden.
 - Restore and Purge count only the picked assets still in the Trash, and say nothing of those that left it.
 
-**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "Assets", "{n} assets" or "No assets":
+**Snackbars**, for picked assets as after Select all. `{assets}` is "Asset", "{n} assets" or "No assets", with those
+hidden in the stacks taken:
 
 - Move: "{assets} moved to folder "{name}"" · "{assets} moved to the root folder"
 - Move to Trash: "{assets} moved to Trash"
@@ -89,6 +93,8 @@ beside it, where they leave any. No other op mentions the Exclusions.
 - Remove from location: "{assets} removed from Location "{name}""
 - Shift Created Date: "{assets} shifted by {change}"
 - Move out of Triage: "Moved 1 asset out of Triage" · "Moved {n} assets out of Triage" · "No assets moved out of Triage"
+- Stack: "{n} assets in the stack"
+- Unstack: "1 asset no longer hidden in a stack" · "{n} assets no longer hidden in a stack" · "No assets are in a stack", a warning
 
 What an op left follows after "; ", or stands alone where it did nothing:
 
@@ -96,7 +102,15 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}"
+**Errors, in the snackbar:** "Error moving assets: {error}" · "Error moving assets to Trash: {error}" · "Error moving assets out of Triage: {error}" · "Error removing assets from album: {error}" · "Error removing assets from a Location: {error}" · "Error stacking assets: {error}" · "Error unstacking assets: {error}"
+
+**Refused, as the `{error}` of a Stack or an Unstack:**
+
+- Select at least two assets to stack.
+- A stack holds up to 500 assets.
+- Assets in different folders can’t be stacked. Move them to one folder first.
+- Assets in Triage can’t be stacked with assets outside it.
+- "You can’t stack {n} selected assets.", and "1 selected asset" for one
 
 **Refused, in the snackbar:**
 
@@ -310,7 +324,7 @@ No sentence, only the fields.
 
 > Shifts all **{n} assets** by the same amount. Altitude will skip {x} assets with no created date.
 
-For one, use "1 asset with no created date". With one dated asset, only the second sentence.
+For one, use "1 asset with no created date". With one dated asset, only the second sentence. The assets hidden in stacks come last, as in the confirmation.
 
 #### No asset with a date
 
@@ -344,6 +358,8 @@ Opens from Tools › Export in the toolbar of the selection, and from Export in 
 The count and the size leave out the assets that cannot be read.
 
 > **{n} assets**, {size}
+
+> This includes {h} assets hidden in stacks.
 
 > {x} edited photos will include their edits.
 
@@ -1891,7 +1907,7 @@ all results (in new tab)" in Triage.
 - "Locations took too long to load.", where the cells' Location rows pass it.
 - "The results changed, so the dialog closed", a warning, where what an open dialog was for changed under it.
 
-**Selection count**, after Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
+**Selection count**: "{n} selected", and with Stacks picked "{n} selected, {x} more in stacks", in short "{n} +{x}". After Select all: "All {total} selected" or "All {total} selected except {x}", `{total}` being
 "{n}+" where the count is capped.
 
 ### Background tasks

@@ -508,6 +508,20 @@ import altitude.core.util.Sha256
             body = json(Api.Field.ASSET_IDS -> ids(fx.frames*)),
             why = "sorting leaves out assets that are not the repository's"))
     }.needs(Permission.Organize),
+    probed(POST, "/api/stack/r/:repoId")(fx => List(Probe(404, body = json(Api.Field.ASSET_IDS -> ids(fx.myAsset, fx.asset)))))
+      .needs(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
+    probed(DELETE, "/api/stack/r/:repoId") {
+      fx =>
+        List(
+          Probe(
+            200,
+            body = json(Api.Field.ASSET_IDS -> ids(fx.asset)),
+            why = "assets that are not the repository's are left out, and the count says none is shown again"))
+    }.needs(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
+    probed(PUT, "/api/stack/r/:repoId/primary")(fx => List(Probe(404, body = json(Api.Field.ASSET_ID -> fx.asset))))
+      .needs(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
+    probed(DELETE, "/api/stack/r/:repoId/member")(fx => List(Probe(404, body = json(Api.Field.ASSET_ID -> fx.asset))))
+      .needs(Permission.Organize, Permission.CurateOwn, Permission.CurateAll),
     probed(DELETE, "/api/asset/r/:repoId/move") {
       fx =>
         List(

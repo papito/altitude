@@ -1,0 +1,170 @@
+package altitude.core.controller
+
+import altitude.test.Markup.cellsOf
+import altitude.test.Markup.plain
+import altitude.test.Markup.valuesOf
+import org.scalatest.DoNotDiscover
+import org.scalatest.matchers.should.Matchers.*
+
+import altitude.core.Api
+import altitude.core.App
+import altitude.core.Const
+import altitude.core.models.AccountType
+import altitude.core.models.Asset
+import altitude.core.models.Permission
+import altitude.core.models.Permissions
+import altitude.core.util.BatchOp
+
+/** Stacks over HTTP: the routes that make and change them, and what the pages say of them. The rules are `StackServiceTests`'. */
+@DoNotDiscover class StackControllerTests extends ControllerTestCore {
+  private val Name = Api.Field.Stack
+
+  private def ids(assets: Asset*): ujson.Value = ujson.Arr.from(assets.map(asset => ujson.Str(asset.persistedId)))
+
+  private def insert(n: Int, isTriaged: Boolean = false): List[Asset] =
+    List.fill(n)(testContext.insertAsset(testContext.makeAsset(isTriaged = isTriaged)))
+
+  /** The status and the JSON that a request of the Stack routes answers */
+  private def send(method: String, host: String, path: String, body: (String, ujson.Value)): (Int, ujson.Value) = {
+    val answer = requests.send(method)(
+      s"$host/api/stack/r/${testContext.repository.persistedId}$path",
+      headers = Map("Content-Type" -> "application/json"),
+      data = ujson.write(ujson.Obj(body)),
+      cookies = testContext.cookies,
+      check = false
+    )
+    (answer.statusCode, ujson.read(answer.text()))
+  }
+
+  /** The Stack of an answer, the primary first */
+  private def stackIn(answer: (Int, ujson.Value)): List[String] = {
+    answer._1 shouldBe 200
+    val stack = answer._2(Name.STACK)
+    val assetIds = stack(Name.IDS).arr.map(_.str).toList
+    stack(Name.PRIMARY_ID).str shouldBe assetIds.head
+    assetIds
+  }
+
+  test("Assets are stacked, the primary changed, one removed and the Stack ended over the API") {
+
+    /**
+     * Setup:
+     *
+     * Four sorted assets of a Library, the third sent first.
+     *
+     * Assertions:
+     *
+     * Each route answers the Stack as it is then, the primary first: the first asset sent, then the one made the primary. An
+     * asset removed is in no Stack, and Unstack answers how many assets it shows again.
+     *
+     * Edge cases:
+     *
+     * One asset alone is refused with the reason, a JSON 400. Removing from a Stack of two leaves none.
+     */
+    testContext.persistRepository()
+    login()
+    val assets = insert(4)
+    val List(a, b, c, d) = assets
+
+    withServer(App) {
+      host =>
+        val (refused, reason) = send("POST", host, "", Api.Field.ASSET_IDS -> ids(a))
+        (refused, reason("error").str) shouldBe (400, Const.Msg.Err.STACK_TOO_FEW)
+
+        val stack = stackIn(send("POST", host, "", Api.Field.ASSET_IDS -> ids(c, a, b, d)))
+        (stack.head, stack.toSet) shouldBe (c.persistedId, assets.map(_.persistedId).toSet)
+
+        stackIn(send("PUT", host, "/primary", Api.Field.ASSET_ID -> b.persistedId)).head shouldBe b.persistedId
+        stackIn(send("DELETE", host, "/member", Api.Field.ASSET_ID -> c.persistedId)).toSet shouldBe
+          Set(a, b, d).map(_.persistedId)
+
+        send("DELETE", host, "", Api.Field.ASSET_IDS -> ids(a)) shouldBe (200, ujson.Obj(Name.SHOWN -> 2))
+        stackIn(send("POST", host, "", Api.Field.ASSET_IDS -> ids(a, b)))
+        send("DELETE", host, "/member", Api.Field.ASSET_ID -> a.persistedId) shouldBe
+          (200, ujson.Obj(Name.STACK -> ujson.Null))
+    }
+  }
+
+  test("Without Organize only triaged assets that the account may curate can be stacked") {
+
+    /**
+     * Setup:
+     *
+     * A User with Curate all alone, two sorted and two triaged assets.
+     *
+     * Assertions:
+     *
+     * The sorted ones are refused with a JSON 403 and stay apart. The triaged ones are stacked.
+     */
+    loginAs(AccountType.User, Permissions.of(Permission.CurateAll))
+    val sorted = insert(2)
+    val triaged = insert(2, isTriaged = true)
+
+    withServer(App) {
+      host =>
+        send("POST", host, "", Api.Field.ASSET_IDS -> ids(sorted*))._1 shouldBe 403
+        testApp.service.stack.stackOf(testApp.service.asset.getById(sorted.head.persistedId)) shouldBe None
+        stackIn(send("POST", host, "", Api.Field.ASSET_IDS -> ids(triaged*))) should have size 2
+    }
+  }
+
+  test("The results show a Stack as one cell with its size, and a dialog over the search counts what it hides") {
+
+    /**
+     * Setup:
+     *
+     * A Stack of three and an asset in none, in Browse: its flat grid, and the one grouped by day. The confirmation of a recycle
+     * of the whole search, and of one without the asset in no Stack.
+     *
+     * Assertions:
+     *
+     * Each grid holds the primary with a size of three and the other asset with none, and none of the hidden ones. The dialog
+     * states four assets, two of them hidden.
+     *
+     * Edge cases:
+     *
+     * With the primary excluded, the dialog states the one asset left, and none hidden.
+     */
+    testContext.persistRepository()
+    login()
+    val stack = insert(3)
+    val single = insert(1).head
+    testApp.service.stack.stack(stack.map(_.persistedId))
+    val repoId = testContext.repository.persistedId
+
+    withServer(App) {
+      host =>
+        for (grouping <- List(Map.empty, Map(Api.Field.Search.GROUP_BY -> "dateTaken"))) withClue(s"$grouping: ") {
+          val page = requests.get(
+            s"$host/htmx/search/r/$repoId",
+            params = Map(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT) ++ grouping,
+            cookies = testContext.cookies,
+            check = false)
+          page.statusCode shouldBe 200
+          val List(ofStack, ofSingle) = List(stack.head, single).map(cellsOf(List(page.text()), _))
+          ofStack.map(valuesOf(_, "data-stack-size")) shouldBe List(List("3"))
+          ofSingle.map(valuesOf(_, "data-stack-size")) shouldBe List(Nil)
+          stack.tail.flatMap(cellsOf(List(page.text()), _)) shouldBe Nil
+        }
+
+        def dialog(excluded: Asset*): String = {
+          val fields = ujson.Obj(
+            Api.Field.OP -> BatchOp.Recycle.apiValue,
+            Api.Field.Search.VIEW -> Const.Search.View.DEFAULT,
+            Api.Field.EXCEPT_IDS -> excluded.map(_.persistedId).mkString(",")
+          )
+          val answer = requests.post(
+            s"$host/htmx/batch/r/$repoId/dialogs/confirm",
+            headers = Map("Content-Type" -> "application/json"),
+            data = ujson.write(fields),
+            cookies = testContext.cookies,
+            check = false
+          )
+          answer.statusCode shouldBe 200
+          plain(answer.text())
+        }
+        dialog() should (include("4 assets").and(include("2 assets hidden in stacks")))
+        dialog(stack.head) should (include("1 asset").and(not).include("hidden in stacks"))
+    }
+  }
+}

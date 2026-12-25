@@ -42,6 +42,9 @@ export const Const = {
         batchAssetsRestored: "BATCH_ASSETS_RESTORED_EVENT",
         // The Tools menu's Shift Created Date
         batchShiftDateRequested: "BATCH_SHIFT_DATE_REQUESTED_EVENT",
+        // Stack the picked assets, and end the Stacks that they are in
+        batchStackRequested: "BATCH_STACK_REQUESTED_EVENT",
+        batchUnstackRequested: "BATCH_UNSTACK_REQUESTED_EVENT",
         // The Tools menu's Export
         batchExportRequested: "BATCH_EXPORT_REQUESTED_EVENT",
         // "Select all" beside the results' total, or Ctrl/Cmd+A, whose event says in `detail.repeat` that the key is held. The

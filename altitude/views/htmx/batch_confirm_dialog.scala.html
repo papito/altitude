@@ -13,7 +13,7 @@
    removal's album or Location is one of the filters. `picked` is how many assets were picked, none over a search: more than
    `count` where some are no longer in the Trash; over none, it tells whether the one picked or all of them left. `external` is
    how many External assets a move or a recycle leaves where they are, which `count` is without and the dialog says beside it,
-   over none to take too.
+   over none to take too. `hidden` is how many of the `count` a Stack hides, which the dialog says too.
 
    Over no asset there is nothing to submit, yet the results on show still hold what the op was asked for, so closing the
    dialog searches again (`data-app-dialog-search-again`, js/fragments/modal.js). Not where the op leaves External assets: those
@@ -32,7 +32,8 @@
   exceptIds: Set[String],
   target: Option[BatchOp.Target] = None,
   picked: Option[Int] = None,
-  external: Int = 0
+  external: Int = 0,
+  hidden: Int = 0
 )
 
 @* An op that names its target is never confirmed without it: this fails where the sentence would have a hole in it *@
@@ -90,7 +91,7 @@
         @if(count == 0) {
         <p>@if(external > 0) {@BatchOp.externalStay(op, external)} else {@none}</p>
         } else {
-        @includes.html.batch_assets(count, one, many, assets, exceptIds, op.leavesExternal, external)
+        @includes.html.batch_assets(count, one, many, assets, exceptIds, op.leavesExternal, external, hidden)
         @if(op == BatchOp.Move) {
         <input type="hidden" name="@{ Api.Field.TARGET_ID }" value="@{ named.id }">
         }

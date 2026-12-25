@@ -392,7 +392,8 @@ _Avoid_: Header, Banner, Scope bar.
 **Selection**:
 The assets a Batch op acts on, in one of two forms: the assets picked in the
 grid, or, after Select all, everything the results hold, shown in the grid or
-not, but its Exclusions. A new search clears it.
+not, but its Exclusions. A new search clears it. A Batch op on a Stack's primary
+takes the assets that it hides too.
 _Avoid_: Batch as a noun for the assets (the op is a Batch op), Result set,
 Marked, Checked.
 
@@ -417,7 +418,8 @@ _Avoid_: Deselected, Skipped, Unchecked, Omitted.
 **Batch op**:
 An operation on the Selection: Move, Move to Trash, Add to album, Remove from album,
 Add to location, Remove from location, Date shift and Export; in Triage, Sort and
-Curate Selected too; in the Trash, Purge and Restore. After Select all every Batch op is
+Curate Selected too; in the Trash, Purge and Restore. Stack and Unstack are Batch
+ops of picked assets alone. After Select all every Batch op is
 confirmed first, by a dialog that says how many assets it takes, and Curate
 Selected is not offered; on picked assets only Purge and Restore, the Trash's
 own, are confirmed, though another may open a dialog to choose its target,

@@ -146,6 +146,14 @@ object Api:
 
     // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
     // in place.
+    // A Stack in an answer: its primary's ID, and those of all its assets, the primary's first
+    object Stack:
+      val STACK = "stack"
+      val PRIMARY_ID = "primaryId"
+      val IDS = "ids"
+      // How many assets no Stack hides any more
+      val SHOWN = "shown"
+
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"
