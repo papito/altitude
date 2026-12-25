@@ -84,8 +84,8 @@ import altitude.core.service.FaceDetectionService
      *
      * Assertions:
      *
-     * The shell is an HTML partial with the host a set's fragment swaps into, and no set of its own. Its too-few, report and
-     * unread states each offer Undo and Exit, and the unread state offers Try again.
+     * The shell is an HTML partial with the host a set's fragment swaps into, and no set of its own. Its too-few and unread
+     * states both offer Exit, and the unread state also offers Try again and Undo.
      */
     testContext.persistRepository()
     val repoId = testContext.repository.persistedId
@@ -100,15 +100,10 @@ import altitude.core.service.FaceDetectionService
         frameIds(response.text()) shouldBe empty
 
         val tooFew = noSetState(response.text(), "showsTooFew")
-        val report = noSetState(response.text(), "showsReport")
-        report should include("reportText")
         val unread = noSetState(response.text(), "showsUnread")
         unread should include("tryAgain()")
-        List(tooFew, report, unread).foreach {
-          state =>
-            state should include("undo()")
-            state should include("exit()")
-        }
+        unread should include("undo()")
+        List(tooFew, unread).foreach(state => state should include("exit()"))
     }
   }
 

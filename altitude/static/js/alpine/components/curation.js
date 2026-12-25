@@ -26,7 +26,11 @@ import {
     getActiveModalHost,
     ModalHost,
 } from "../../common/modal.js"
-import { showErrorSnackBar } from "../../common/snackbar.js"
+import {
+    showErrorSnackBar,
+    showInfoSnackBar,
+    showSuccessSnackBar,
+} from "../../common/snackbar.js"
 import { isTextEditingTarget } from "../../common/text-editing.js"
 import { Const } from "../../constants.js"
 import { context } from "../../context.js"
@@ -41,19 +45,16 @@ import { getHttpErrorMessage, http } from "../../http/client.js"
  * On the queue the walk visits open rows only, and a row whose Sequence answers with no content becomes
  * done. The latest move wins: an overtaken read is aborted and dropped unseen. Writes and moves never
  * run at the same time, and a failed read leaves no set on show, so a saved outcome cannot be acted on
- * twice. Every action is saved as it happens, so closing loses only the undo entry.
+ * twice. With no set left to go to, Curation closes, and a snackbar over the results offers the last
+ * outcome's Undo. Every action is saved as it happens, so closing before that loses only the undo entry.
  */
 
 const Phase = {
     // No set has been read yet
     loading: "loading",
     set: "set",
-    // A Sequence opened alone or a selection has too few frames left
+    // A Sequence or a selection has too few frames to compare, with no outcome to undo
     tooFew: "tooFew",
-    // A selection or a lone Sequence was resolved: says what was kept and recycled
-    report: "report",
-    // Every row of the queue is done
-    end: "end",
     // A read failed: no set is on show, and Try again repeats the read
     unread: "unread",
 }
@@ -124,6 +125,61 @@ function repoPath(prefix, rest) {
 
 function fileUrl(frameId) {
     return frameId ? repoPath("content", `/file/${frameId}`) : null
+}
+
+/** Reports the frames an Undo brought back, if any */
+function reportUndone(answer) {
+    if (answer.restored.length > 0 || answer.duplicates.length > 0) {
+        reportRestore(answer)
+    }
+}
+
+/** Reports the last outcome of a Curation that has closed, with its Undo */
+function offerUndo(undoEntry) {
+    showSuccessSnackBar(undoEntry.report, {
+        label: "Undo",
+        run: () => undoFromResults(undoEntry),
+    })
+}
+
+/** The Undo of a Curation that has closed. The grid searches again, as it has no cells for the frames that come back */
+async function undoFromResults(undoEntry) {
+    try {
+        const response = await http.post(
+            repoPath("api/curation", "/reopen"),
+            { undo: undoEntry.undo },
+            { timeout: Const.http.requestTimeoutMs },
+        )
+        reportUndone(response.data)
+    } catch (error) {
+        showErrorSnackBar(`Error in Curation: ${getHttpErrorMessage(error)}`)
+        // A snackbar's action runs once. A 400 is an Undo that no longer holds
+        if (error.response?.status !== 400) {
+            offerUndo(undoEntry)
+        }
+        if (!isOutcomeUnknown(error)) {
+            return
+        }
+    }
+    document.body.dispatchEvent(
+        new CustomEvent(Const.events.curationWriteSettled),
+    )
+}
+
+/**
+ * Curation can close between the two clicks of a double click, and the second would open whatever result is
+ * under the pointer. Lasts until the next new click.
+ */
+function dropRestOfDoubleClick() {
+    const drop = (event) => {
+        if (event.detail > 1) {
+            event.preventDefault()
+            event.stopPropagation()
+        } else {
+            document.removeEventListener("click", drop, true)
+        }
+    }
+    document.addEventListener("click", drop, true)
 }
 
 function framesText(count) {
@@ -406,7 +462,7 @@ export function curation() {
     // The Sequence rail's row that last had focus, its one Tab stop while it is listed; else the current row's
     let railFocusId = null
     // What the user made of each set a move left, by Sequence, restored when the walk returns; dropped
-    // once its row is done or the queue is read again
+    // once its row is done
     const rememberedViews = new Map()
     // Each queue read takes a new token and aborts the one before; an older read that still answers
     // finds its token stale and drops it, so the last move is the set that opens
@@ -520,10 +576,10 @@ export function curation() {
         // on show and on a selection
         shownSequenceId: null,
 
-        // The last mutation, for Undo: its sealed `undo`, which `reopen` takes back, and for a recycling
-        // the view its set was left in and, for a stage frame, the stage it left
+        // The last mutation, for Undo: its sealed `undo`, which `reopen` takes back, its `report` for the
+        // results' snackbar, and for a recycling the view its set was left in and, for a stage frame, the
+        // stage it left
         undoEntry: null,
-        reportText: "",
 
         init() {
             const entry = requestedEntry
@@ -610,26 +666,13 @@ export function curation() {
             return this.phase === Phase.tooFew
         },
 
-        get showsReport() {
-            return this.phase === Phase.report
-        },
-
-        get showsEnd() {
-            return this.phase === Phase.end
-        },
-
         get showsUnread() {
             return this.phase === Phase.unread
         },
 
-        // The report, too-few and unread states show their own Undo
+        // The unread state shows its own Undo
         get showsHeaderUndo() {
-            return (
-                this.undoEntry !== null &&
-                !this.showsReport &&
-                !this.showsTooFew &&
-                !this.showsUnread
-            )
+            return this.undoEntry !== null && !this.showsUnread
         },
 
         // Whether Previous and Next have an open row to go to
@@ -641,18 +684,10 @@ export function curation() {
             return this.isQueue && this.openRowFrom(this.position + 1, 1) >= 0
         },
 
-        get isAllDone() {
-            return !Alpine.store(Const.state.sequencesToCurate).hasAny
-        },
-
-        // "4 of 12"; in the end state (position -1) it reads "12 of 12", and nothing with no rows
+        // "4 of 12", or empty with no rows
         get railPosition() {
             const count = this.queueIds.length
-            if (count === 0) {
-                return ""
-            }
-            const current = this.position < 0 ? count : this.position + 1
-            return `${current} of ${count}`
+            return count === 0 ? "" : `${this.position + 1} of ${count}`
         },
 
         // The pinned frame beside the focused one, unless they are the same
@@ -1137,7 +1172,7 @@ export function curation() {
          * Shows a set's fragment and reads its frames. `view`, for the same set read again, keeps what was
          * pinned, focused, picked and zoomed as far as those frames remain (`stageOf`), so a stage frame
          * gone with a Bundle's recycling never leaves one frame alone on the stage. A fragment holding no
-         * set (too few frames left) shows the too-few state.
+         * set has too few frames left (`endTooFew`).
          */
         showSet(html, { view = null, loads = [] } = {}) {
             if (isClosed) {
@@ -1152,7 +1187,7 @@ export function curation() {
                 `[${Const.attributes.openingFocusedId}]`,
             )
             if (!setEl) {
-                this.showNoSet(Phase.tooFew)
+                this.endTooFew()
                 return
             }
 
@@ -1367,7 +1402,7 @@ export function curation() {
 
         /**
          * Reads the set the walk stands on. On the queue: the nearest open row at or below the position,
-         * else the first open row from the top, else the end state. `options` apply to the starting row.
+         * else the first open row from the top, else Curation is over. `options` apply to the starting row.
          */
         async readSet(options) {
             if (this.selectionIds) {
@@ -1381,7 +1416,7 @@ export function curation() {
                     this.shownSequenceId = this.sequenceId
                     this.showSet(html, options)
                 } else {
-                    this.showNoSet(Phase.tooFew)
+                    this.endTooFew()
                 }
                 return
             }
@@ -1428,11 +1463,11 @@ export function curation() {
          * Walks the open rows from `startIndex` in the direction of `step`, putting the walk on each as it
          * reads: the first with a set shows (in `options`' view on the starting row, else its remembered
          * view), and one with no content is marked done. With `wrap` (after an outcome) the walk restarts
-         * from the top once the direction runs out, then shows the end state. Without it (N, P, a click),
+         * from the top once the direction runs out, then ends Curation. Without it (N, P, a click),
          * running out leaves the walk on the set on show. With none on show (the move came from the unread
          * state, or its Try again met only rows that turned done), it reads on from `fromIndex` as after an
-         * outcome, so the walk shows the set the move left, or another, or the end state, and never stays
-         * unread on a done row. The set replaced is remembered here, so what the user did while the read
+         * outcome, so the walk shows the set the move left or another, or ends, but never stays unread on a
+         * done row. The set replaced is remembered here, so what the user did while the read
          * was on its way is kept.
          */
         async readQueueFrom(
@@ -1487,11 +1522,7 @@ export function curation() {
                 return
             }
             if (wrap) {
-                // Every row is done, so none is current. The count is read again but not awaited: the end
-                // state follows it as it answers, and a read that never settles holds no action up
-                this.position = -1
-                Alpine.store(Const.state.sequencesToCurate).refresh()
-                this.showNoSet(Phase.end)
+                this.finish()
                 return
             }
             // Nothing further in that direction: the set on show keeps its row
@@ -1586,55 +1617,26 @@ export function curation() {
             }
         },
 
-        /**
-         * Rereads the rows and walks from the start, every row open and no view remembered, so Start again
-         * also picks up the Sequences imported meanwhile
-         */
+        /** Reads the queue's rows into the rail, takes the walk's IDs from them, and walks from the first */
         startQueue() {
             return this.exclusively(() =>
                 this.reading(async () => {
-                    await this.loadQueueRows({ reset: true })
-                    readAhead.forget()
+                    const html = await readQueueRows()
                     if (isClosed) {
                         return
                     }
 
-                    this.position = 0
-                    // The watch paints on a change alone, and the position may already have been 0
+                    const hostEl = document.getElementById("curationQueueHost")
+                    hostEl.innerHTML = html
+                    this.queueIds = [
+                        ...hostEl.querySelectorAll(
+                            `[${Const.attributes.railSequenceId}]`,
+                        ),
+                    ].map((rowEl) => rowEl.dataset.railSequenceId)
                     this.paintRail()
-                    await this.readSet(undefined)
+                    await this.readSet()
                 }),
             )
-        },
-
-        /**
-         * Reads the rows into the rail and takes the walk's IDs from them. A Sequence no longer listed loses
-         * its done mark; `reset` drops every mark and view. Nothing changes until the rows are in, so a
-         * failed read leaves everything as it was.
-         */
-        async loadQueueRows({ reset = false } = {}) {
-            const html = await readQueueRows()
-            if (isClosed) {
-                return
-            }
-
-            if (reset) {
-                this.doneIds.clear()
-                rememberedViews.clear()
-            }
-            const hostEl = document.getElementById("curationQueueHost")
-            hostEl.innerHTML = html
-            this.queueIds = [
-                ...hostEl.querySelectorAll(
-                    `[${Const.attributes.railSequenceId}]`,
-                ),
-            ].map((rowEl) => rowEl.dataset.railSequenceId)
-            for (const sequenceId of [...this.doneIds]) {
-                if (!this.queueIds.includes(sequenceId)) {
-                    this.doneIds.delete(sequenceId)
-                }
-            }
-            this.paintRail()
         },
 
         /** Direct DOM writes rather than a binding per row, so a long queue costs nothing per move */
@@ -1787,6 +1789,10 @@ export function curation() {
                 if (isOutcomeUnknown(error)) {
                     isOutcomeUnknownSoFar = true
                     error.isOutcomeUnknown = true
+                    // The entry is no longer the last mutation's, if this one was saved
+                    if (path !== "/reopen") {
+                        this.undoEntry = null
+                    }
                 }
                 throw error
             } finally {
@@ -1818,6 +1824,7 @@ export function curation() {
             preloadOnly([])
             holdShownLoads([])
             readAhead.forget()
+            dropRestOfDoubleClick()
             document.getElementById("curationModalContent")?.replaceChildren()
         },
 
@@ -1825,18 +1832,49 @@ export function curation() {
             closeModal()
         },
 
-        /** The set after an outcome; off the queue there is none, so Curation closes */
+        /** The set after an outcome; off the queue there is none */
         async nextSet() {
             if (isClosed) {
                 return
             }
 
             if (!this.isQueue) {
-                closeModal()
+                this.finish()
                 return
             }
 
             await this.openSet()
+        },
+
+        /**
+         * Closes Curation when no set is left. A snackbar then reports the last outcome and offers its Undo, or says
+         * that the queue had nothing to show.
+         */
+        finish() {
+            if (isClosed) {
+                return
+            }
+
+            const { undoEntry, showsSet } = this
+            // A set on show whose Keep all changed nothing leaves the entry of a set before it
+            const isLastOutcome =
+                !showsSet || undoEntry?.sequenceId === this.shownSequenceId
+            closeModal()
+
+            if (undoEntry && isLastOutcome) {
+                offerUndo(undoEntry)
+            } else if (!showsSet) {
+                showInfoSnackBar("No sequences left")
+            }
+        },
+
+        /** Too few frames off the queue: finishes if an outcome took them, else shows why there is no set */
+        endTooFew() {
+            if (this.undoEntry) {
+                this.finish()
+            } else {
+                this.showNoSet(Phase.tooFew)
+            }
         },
 
         resolve() {
@@ -1883,9 +1921,8 @@ export function curation() {
         },
 
         /**
-         * Posts the outcome of the whole set, after which it is not on show any more. On the queue the row is
-         * done, whether anything changed (`hasChanged`) or not; off it, a change stays open on its `report` and
-         * no change closes Curation.
+         * Posts the outcome of the whole set, after which the next one shows or Curation closes. On the queue the
+         * row is done, whether anything changed (`hasChanged`) or not.
          */
         endSet({ path, body, report, isStacked = false }) {
             return this.exclusively(async () => {
@@ -1906,6 +1943,7 @@ export function curation() {
                 if (changed) {
                     this.undoEntry = {
                         undo,
+                        report: report(recycled),
                         sequenceOf,
                         sequenceId: this.shownSequenceId,
                     }
@@ -1917,12 +1955,6 @@ export function curation() {
                 // A set read ahead of the written Sequence is no longer what it holds
                 readAhead.forget(this.shownSequenceId)
                 announceChanged()
-
-                if (changed && !this.isQueue) {
-                    this.reportText = report(recycled)
-                    this.showNoSet(Phase.report)
-                    return
-                }
 
                 if (this.isQueue) {
                     this.markDone(this.shownSequenceId)
@@ -1969,13 +2001,19 @@ export function curation() {
                 const { recycled, undo } = response.data
 
                 const view = this.currentView()
-                this.undoEntry = {
-                    undo,
-                    sequenceId: this.shownSequenceId,
-                    view,
-                    stage: stageFrameId
-                        ? { pinnedId: view.pinnedId, focusedId: view.focusedId }
-                        : null,
+                if (recycled.length > 0) {
+                    this.undoEntry = {
+                        undo,
+                        report: `Trashed ${framesText(recycled.length)}`,
+                        sequenceId: this.shownSequenceId,
+                        view,
+                        stage: stageFrameId
+                            ? {
+                                  pinnedId: view.pinnedId,
+                                  focusedId: view.focusedId,
+                              }
+                            : null,
+                    }
                 }
                 recycled.forEach((id) => recycledIds.add(id))
                 // A set read ahead of the written Sequence is no longer what it holds
@@ -2011,11 +2049,8 @@ export function curation() {
                 if (isClosed) {
                     return
                 }
-                const { restored, duplicates } = response.data
-
-                if (restored.length > 0 || duplicates.length > 0) {
-                    reportRestore(response.data)
-                }
+                const { restored } = response.data
+                reportUndone(response.data)
 
                 this.undoEntry = null
                 restored.forEach((id) => recycledIds.delete(id))
@@ -2041,7 +2076,7 @@ export function curation() {
                         if (!isOnShow) {
                             this.rememberShownView()
                         }
-                        await this.returnToSequence(entry.sequenceId)
+                        this.returnToSequence(entry.sequenceId)
                     }
                     // A state with no set no longer holds, whatever the read answers
                     if (!this.showsSet) {
@@ -2052,18 +2087,10 @@ export function curation() {
             })
         },
 
-        /**
-         * Puts the walk on an undone Sequence's reopened row. Start again may have replaced the rows without
-         * it, so then they are reread; were it still absent, the walk stands on the first row.
-         */
-        async returnToSequence(sequenceId) {
+        /** Puts the walk on an undone Sequence's reopened row */
+        returnToSequence(sequenceId) {
             this.doneIds.delete(sequenceId)
-            let index = this.queueIds.indexOf(sequenceId)
-            if (index < 0) {
-                await this.loadQueueRows()
-                index = this.queueIds.indexOf(sequenceId)
-            }
-            this.position = Math.max(index, 0)
+            this.position = this.queueIds.indexOf(sequenceId)
             this.paintRail()
         },
 

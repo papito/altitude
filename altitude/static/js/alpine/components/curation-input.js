@@ -8,7 +8,7 @@
  * Tells which clicks to drop: the later clicks of a double click (or a triple) whose first click was on a
  * write (Recycle, Resolve, Keep all, Undo). A write replaces what is under the pointer, so a later click
  * would land on whatever took its place: the next Bundle's Recycle, the next set's Keep all, the frame that
- * moved in, Exit in the end state. It is dropped when it lands on a button, whichever. A quick run of
+ * moved in. It is dropped when it lands on any button. A quick run of
  * clicks that began elsewhere (Next, Previous, a Keep toggle, Details, Pin, the Sequences toggle) is let
  * through, each click counting. Answers `drops({ detail, onWrite, onButton })`: `detail` the click's count
  * in its run (0 for a key press on a button, which starts no run), `onWrite` whether it is on a write's

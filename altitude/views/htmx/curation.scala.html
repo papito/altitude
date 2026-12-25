@@ -6,14 +6,6 @@
    drops the double click's later clicks before any control hears them (`dropRepeatedClick`). *@
 @()
 
-@undoAndExit(first: Html) = {
-  <div class="actions">
-    @first
-    <button type="button" class="action-button" x-show="undoEntry" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
-    <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
-  </div>
-}
-
 @* The buttons whose shortcuts are too long to show on them, with a label for each. The Sequence ones show only on the queue *@
 @offButtons = @{
   List(
@@ -87,33 +79,19 @@
   <div id="curationMain">
     <div id="curationSet" x-show="showsSet"></div>
 
-    @* Too few frames left. A Sequence opened alone answers with no content, so the selection's wording is here for both; after
-       a Bundle's recycling, Undo brings the set back *@
+    @* Too few frames to compare, with no outcome to undo. A Sequence answers with no content, so the selection's wording is here for both *@
     <div class="curation-no-set" x-show="showsTooFew" style="display: none">
       @htmx.html.curation_set(None)
-      @undoAndExit(Html(""))
-    </div>
-
-    @* A selection or a Sequence opened alone has no next set, so a Resolve or a Keep all that changed something reports here *@
-    <div class="curation-no-set" x-show="showsReport" style="display: none">
-      <p class="report" x-text="reportText" :title="reportText"></p>
-      @undoAndExit(Html(""))
+      <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
     </div>
 
     @* A read failed; Try again runs that read again *@
     <div class="curation-no-set" x-show="showsUnread" style="display: none">
       <p>Couldn’t load frames.</p>
-      @undoAndExit {
-        <button type="button" class="action-button primary" x-on:click="tryAgain()">Try again</button>
-      }
-    </div>
-
-    <div class="curation-no-set" x-show="showsEnd" style="display: none">
-      <p x-show="isAllDone">All done</p>
-      <p x-show="!isAllDone" x-text="$store.sequencesToCurate.remaining"></p>
       <div class="actions">
-        <button type="button" class="action-button primary" x-show="!isAllDone" x-on:click="startQueue()">Start again</button>
-        <button type="button" class="action-button" x-on:click="exit()">Exit</button>
+        <button type="button" class="action-button primary" x-on:click="tryAgain()">Try again</button>
+        <button type="button" class="action-button" x-show="undoEntry" data-app-click-once x-on:click="undo()">Undo @ShortcutHints.onButton(Id.CURATION_UNDO)</button>
+        <button type="button" class="action-button" x-on:click="exit()">Exit <kbd>Esc</kbd></button>
       </div>
     </div>
   </div>

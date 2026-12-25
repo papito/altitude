@@ -197,6 +197,7 @@ export function registerCurationListeners(app) {
     /**
      * A write that was out when Curation closed has settled since. The close searched already, but that search may have come
      * before the write's commit, so the grid and the counts are read again; the closed session's answer itself is dropped.
+     * The snackbar's Undo sends this too, as the grid has no cells for the frames it brought back.
      */
     document.body.addEventListener(Const.events.curationWriteSettled, () => {
         app.afterChange({ left: true })

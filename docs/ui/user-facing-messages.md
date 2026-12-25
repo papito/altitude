@@ -2085,7 +2085,7 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Opening it on a selection too large**, a warning snackbar: "Select up to {n} images to compare."
 
-**Header and end screen:** "No sequences left" · "1 sequence left" · "{n} sequences left"
+**Header:** "No sequences left" · "1 sequence left" · "{n} sequences left"
 
 **A set:**
 - "Fewer than two images are left to compare"
@@ -2115,11 +2115,11 @@ Where the face was its person's last, "{name} had no other faces and was removed
 
 **Footer:** "1 frame marked for Trash belongs to an album or Location." · "{n} frames marked for Trash belong to an album or Location."
 
-**After a Resolve:** "Kept {1 frame / n frames}, trashed {1 frame / n frames}". After a Stack: "Stacked {n} frames under {file name}"
+**When Curation closes with no set left**, a success snackbar for the last outcome, with Undo: "Kept {1 frame / n frames},
+trashed {1 frame / n frames}" · "Stacked {n} frames under {file name}" · "Trashed {1 frame / n frames}". If the queue
+had no set to show, an information snackbar: "No sequences left"
 
 **Where a set cannot be read:** "Couldn’t load frames.", with Try again.
-
-**At the end of the queue:** "All done"
 
 **Errors, in the snackbar:** "Error in Curation: {error}" · "Couldn’t load the Curation queue: {error}" Among the
 `{error}`s: "The library is busy: nothing was saved. Try again in a moment" · "Undo is no longer available." · "A frame

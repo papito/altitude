@@ -217,7 +217,7 @@
   overflow: auto;
 }
 
-/* A state with no set to show: too few frames left, a resolved selection's report, or the queue's end */
+/* A state with no set to show: too few frames to compare, or a failed read */
 .curation-no-set {
   display: grid;
   place-content: center;
@@ -228,14 +228,6 @@
 
 .curation-no-set p {
   margin: 0;
-}
-
-/* After a Stack, the report ends with a file name, which can be long */
-.curation-no-set .report {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .curation-no-set .actions {

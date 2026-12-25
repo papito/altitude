@@ -94,16 +94,22 @@ Two traps for any pane whose image changes:
 
 Resolving or keeping a set marks its queue row done even if Keep all changed nothing. A row also becomes
 done when its request returns no content because too few frames remain. A Sequence bigger than the comparison
-window can still be in the queue after its row is done. **Start again** rereads the queue and offers it again
-with newly imported Sequences. Undo reopens the affected row, reloading the queue if needed to find it.
+window can still be in the queue after its row is done, and Triage offers it again once Curation closes. Undo
+reopens the affected row.
 
 Leaving an open row remembers its Picks, pinned and focused frames, and zoom for this session. A completed
-row discards that view. A single Sequence or selection has no queue navigation. Keep all with no change
-closes it, while a saved outcome leaves a report with Undo.
+row discards that view. A single Sequence or selection has no queue navigation.
 
+- **A finished set leaves no screen of its own.** The next open set shows. With none left, Curation closes and
+  shows what it was opened over (`finish`). A single Sequence or a selection has no next set, so it closes after its
+  outcome, or once recycling leaves too few frames.
+- **The last outcome's Undo moves to a snackbar over the results** (`undoFromResults`), because the header's Undo goes
+  away with the shell. Exit shows no such snackbar.
+- **Only two states show no set**: a failed read, and too few frames with no outcome to undo, as when Curation opens on
+  them.
 - **The latest move wins.** N, P and a click on a row highlight their row at once, before the read answers. Each queue
   read takes a new token and aborts the one before (`nextMoveToken`), and an overtaken read shows and reports nothing.
-- **Only the move after an outcome wraps to the top**, and the end state shows only when every row is done. Any other
+- **Only the move after an outcome wraps to the top**, and Curation closes by itself only when every row is done. Any other
   move that finds no open row stays on the set on show. With no set on show it reads on as after an outcome, so the walk
   never stays unread on a done row.
 - **Each set is rendered once.** The next open row's set is read ahead and shown when the walk gets there, and a move
@@ -129,7 +135,7 @@ Follow the write lifecycle used by `endSet`, `recycleFrames` and `undo`.
 4. The undo entry set. There is one, the last mutation's, with the Sequence of its set.
 5. `readAhead.forget` for that Sequence.
 6. `announceChanged()`, which refreshes the counts. A move announces nothing.
-7. The set read again, the next one, or a state with no set.
+7. The set read again, the next one, or the close.
 
 **Which failure saved nothing.** An answer of the server's own, a refusal or the busy library's 409, saved nothing, so
 the set stays on show under a snackbar. With no answer, or a gateway's 502 or 504, the write may have been saved
@@ -149,7 +155,7 @@ for a write that is still out. `js/listeners/curation.js` outlives the shell and
 |---|---|---|
 | `curationChanged` | After each saved write | The counts are read again (**Nav refresh**, `docs/ui/pages.md`) |
 | `curationClosed` | At the close, with `recycledIds`, `clearedSequenceIds`, and `searchesAgain` where a write's outcome is unknown | The Selection is reset, or the next one would add to it. Recycled cells and cleared Sequences' Curate buttons leave the grid, or the grid searches again. Asset detail comes back if Curation opened over it |
-| `curationWriteSettled` | By the closed session, once a write that was out at the close settles, saved or not | The grid and the counts are read again: the search the close ran may have come before the commit |
+| `curationWriteSettled` | By the closed session, once a write that was out at the close settles, saved or not, and after the snackbar's Undo | The grid and the counts are read again: the search the close ran may have come before the commit |
 
 If Curation recycled the asset that opened Asset detail, resume on the next remaining grid cell, then
 the previous one if needed. Wait for a replacement grid before finding the resumed cell. Leave Asset
