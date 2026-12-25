@@ -72,6 +72,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | The Undo of a folder's delete (`undoFolderDelete`) | `lockTree`, folder names, folders, then as the Undo of a recycle |
 | Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
 | The Undo of a sort (`undoSort`) | `lockSequences`, `lockTree`, its assets, those they hide, and the primaries of those that the sort took out of a Stack; then stats, the folders' flags, the Locations with all others of their Categories, the Categories |
+| Date shift and its Undo (`shiftDates`, `undoShift`) | its assets and those they hide |
 | A Stack: made, changed, ended (`StackService`) | `lockTree`, its assets, in the Trash and Recoverable ones too (`lockStacks`) |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
@@ -120,11 +121,11 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   of the path, or the External folder's removal, is done or has not begun. The end of the Recovery windows takes none:
   its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
-- A recycle but for Curation's, a purge and an album or Location add or removal take no turn for assets given by ID, but
-  have the tree's on a whole search, as every operation on one does. The Undo of an album or Location add, removal or
-  delete takes none either, but for an add that took its Location into Browse: two that bring back one album meet at its
-  insert, and the second then finds it there. What a recycle must then look for again is under **Stacks**
-  (`docs/library-operations.md`).
+- A recycle but for Curation's, a purge, a date shift and an album or Location add or removal take no turn for assets
+  given by ID, but have the tree's on a whole search, as every operation on one does. Nor does the Undo of a date shift, or
+  of an album or Location add, removal or delete, take one, except for an add that took its Location into Browse. Two Undos
+  that bring back the same album meet at its insert, and the second then finds it there. What a recycle must then look for
+  again is under **Stacks** (`docs/library-operations.md`).
 - Whatever makes a folder or a Location triaged again takes the tree's turn, as a sort does. Without it, the check could
   read the asset of a sort under way as still triaged while the sort reads the Location as already in Browse, and the
   Location would end up triaged with a sorted asset in it.

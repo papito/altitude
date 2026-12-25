@@ -158,7 +158,7 @@ picked `assetIds` or the `search`.
 
 | Event | The dialog declares besides | The server adds |
 |---|---|---|
-| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId`; for a date shift `shift`, its amount in words | `taken`, `duplicates`, `external`; for a move `name`; for a move, a recycle, a sort and a removal that changed anything `undo`, the ID of the Undo |
+| `batchOpDone` | `op`; `name`, but of the root folder; for a move `targetId`; for a date shift `shift`, its amount in words | `taken`, `duplicates`, `external`; for a move `name`; for a move, a recycle, a sort, a date shift and a removal that changed anything `undo`, the ID of the Undo |
 | `assetsMovedToFolder` | `folderPath`, the IDs from the root folder down to the one chosen | As for a move above, and `newFolder` for one the move made |
 | `assetsAddedToAlbum` | `albumId`, `name` | Both again, of a new album too, with `added`, `created` and `undo` as above |
 | `assetsAddedToLocation` | `locationId`, `name` | `added`, and `undo` as above |

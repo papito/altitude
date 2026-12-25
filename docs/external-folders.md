@@ -269,7 +269,7 @@ asset is **refreshed**: what an import reads off a file is read off this one (**
 |---|---|
 | ID, file name, folder, owner, importer record, time of the import; albums, Locations, metadata values; Search document | Keeps it |
 | What is read off the file, the Preview, the bytes in the stats | Replaces it, with nothing where the file says nothing |
-| A Date Taken that a user shifted (`CaptureDateSource.Shifted`) | Keeps it |
+| A Date Taken that a user shifted (`CaptureDateSource.Shifted`) | Keeps it. Once the shift is undone, the next refresh replaces the date with the file's, unless an earlier shift still applies |
 | The Edit | Keeps its recipe and version, works out its size on the new picture and has it rendered again. The old images are shown until then |
 | Faces | Keeps every one, with its person and its corrections, where a still image has the same picture. Otherwise they are detected again, and a Video's always are |
 

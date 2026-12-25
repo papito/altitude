@@ -7,6 +7,7 @@ import altitude.core.models.AccountSnapshot
 import altitude.core.models.Asset
 import altitude.core.models.AssetType
 import altitude.core.models.AssetWork
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.CurrentImages
 import altitude.core.models.DatesToShift
 import altitude.core.models.Histogram
@@ -297,10 +298,10 @@ trait AssetDao extends BaseDao[Asset]:
   def setRecycled(assetIds: Set[String], recycledAt: Option[java.time.OffsetDateTime], leavingStack: Set[String] = Set.empty): Int
 
   /**
-   * Moves each asset's capture date by `minutes`, marks it as shifted and stamps the Date Updated. All of the assets have a date.
-   * How many rows changed.
+   * Moves each asset's capture date by `minutes`, gives it the `source` and stamps the Date Updated. All of the assets have a
+   * date. How many rows changed.
    */
-  def shiftDates(assetIds: Set[String], minutes: Long): Int
+  def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int
 
   /**
    * Puts the assets in the trash stamped with when they were removed, marks them for purging, and marks them as Recoverable

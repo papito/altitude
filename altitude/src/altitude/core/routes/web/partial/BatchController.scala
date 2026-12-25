@@ -160,11 +160,11 @@ class BatchController extends BaseController:
     answering {
       val form = unscrubbedJson.get
       val library = App.altitude.service.library
-      batchOpResponse(BatchCounts(pickedIn(form, BatchOp.ShiftDate) match
+      batchOpResponse(pickedIn(form, BatchOp.ShiftDate) match
         case Some(assetIds) => library.shiftDates(assetIds, BatchOpForm.dateShift(form))
         case None =>
           val search = BatchOpForm.wholeSearch(form, BatchOp.ShiftDate)
-          library.shiftDatesMatching(search.query, search.scope.description, BatchOpForm.dateShift(form))))
+          library.shiftDatesMatching(search.query, search.scope.description, BatchOpForm.dateShift(form)))
     }
 
   @requireLogin()
@@ -174,8 +174,7 @@ class BatchController extends BaseController:
     submitted(BatchOp.RemoveFromAlbum) {
       search =>
         val albumId = albumOf(search).persistedId
-        val change = App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description)
-        batchOpResponse(BatchCounts(change.assetIds.size), withUndo(ujson.Obj(), change))
+        batchOpResponse(App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description))
     }
 
   @requireLogin()
@@ -185,8 +184,7 @@ class BatchController extends BaseController:
     submitted(BatchOp.RemoveFromLocation) {
       search =>
         val locationId = locationOf(search).persistedId
-        val change = App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description)
-        batchOpResponse(BatchCounts(change.assetIds.size), withUndo(ujson.Obj(), change))
+        batchOpResponse(App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description))
     }
 
   /**

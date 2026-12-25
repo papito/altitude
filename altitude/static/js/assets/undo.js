@@ -19,7 +19,7 @@ function reportUndone({ isUndone, back, left }) {
         return
     }
 
-    // A move that only added its folder has no assets to count
+    // The change can be of a folder, an album or a Location alone, with no asset to count
     const undone =
         back > 0 ? `Change undone for ${numberOfAssets(back)}` : "Change undone"
 

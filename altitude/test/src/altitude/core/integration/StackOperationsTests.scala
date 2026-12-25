@@ -90,9 +90,10 @@ import altitude.core.util.SearchQuery
       ),
       Operation(
         "date shift",
-        library.shiftDates(_, 30 * 24 * 60),
-        library.shiftDatesMatching(_, None, 30 * 24 * 60),
-        now(_).originalCreatedAt.exists(_.isAfter(taken))),
+        library.shiftDates(_, 30 * 24 * 60).numOfAssets,
+        library.shiftDatesMatching(_, None, 30 * 24 * 60).numOfAssets,
+        now(_).originalCreatedAt.exists(_.isAfter(taken))
+      ),
       Operation(
         "recycle",
         library.recycleAssets(_).counts.taken,

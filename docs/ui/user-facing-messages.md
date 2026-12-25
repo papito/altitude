@@ -103,13 +103,13 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Move out of
-Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not where nothing
-changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add that only
-created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and **Delete
-location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was already
-in the Trash. The message of a folder dropped on another (**Explorer: folders, albums and Locations**) has one if the
-folder moved. Screen readers are told ". Undo is available" after the message.
+**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Shift Created Date,
+Move out of Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not
+where nothing changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add
+that only created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and
+**Delete location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was
+already in the Trash. The message of a folder dropped on another (**Explorer: folders, albums and Locations**) has one
+if the folder moved. Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 

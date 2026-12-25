@@ -15,6 +15,7 @@ import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.models.Album
 import altitude.core.models.Asset
+import altitude.core.models.CaptureDateSource
 import altitude.core.models.Feature
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
@@ -46,6 +47,17 @@ import altitude.core.util.SearchQuery
   private def rename(folder: Folder, name: String): Unit = folders.rename(folder.persistedId, name): Unit
   private def pathOf(asset: Asset): List[String] = folders.getPath(now(asset).folderId).map(_.name)
   private def triagedAsset(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+
+  /** An asset with a date from its camera; without a folder it is in Triage or the root folder */
+  private def datedAsset(folder: Option[Folder] = None, isTriaged: Boolean = false): Asset =
+    testContext.insertAsset(
+      testContext.makeAsset(
+        folder = folder,
+        isTriaged = isTriaged,
+        originalCreatedAt = Some(LocalDateTime.parse("2024-02-28T23:30:15.250")),
+        originalCreatedAtSource = Some(CaptureDateSource.ExifOriginal)
+      ))
+
   private def isTriaged(folder: Folder): Boolean = (folders.getById(folder.persistedId): Folder).isTriaged
 
   private def openImportInto(folder: Folder): Unit =
@@ -116,16 +128,16 @@ import altitude.core.util.SearchQuery
 
   /**
    * In a folder, an asset that is in an album and at a Location, with the Face that is the cover of a Person, and a Stack of
-   * three. In Triage, two assets of a Sequence, and one in a Triaged folder.
+   * three. In Triage, two assets of a Sequence, and one in a Triaged folder. All but this last one have a date.
    */
   private class Fixture {
     private val folder = folders.add(s"Trip ${UUID.randomUUID}")
-    val held: Asset = testContext.insertAssetIn(folder)
+    val held: Asset = datedAsset(Some(folder))
     holders.foreach(holder => holder.add(holder.make(s"Best ${UUID.randomUUID}"), ids(held)))
     testContext.addTestFace(testApp.service.person.addPerson(Person()), held, TestContext.unitVector(1))
-    val stack: List[Asset] = List.fill(3)(testContext.insertAssetIn(folder))
+    val stack: List[Asset] = List.fill(3)(datedAsset(Some(folder)))
     stacked(stack*)
-    private val burst = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)))
+    private val burst = List.fill(2)(datedAsset(isTriaged = true))
     testContext.setAssetSequence(burst, UUID.randomUUID.toString)
     val triaged: Asset =
       testContext.insertAssetIn(folders.add(s"Drafts ${UUID.randomUUID}", fromTriage = true), isTriaged = true)
@@ -150,6 +162,7 @@ import altitude.core.util.SearchQuery
       new SearchQuery(params = view, exceptIds = others)
     }
 
+    val ofAny = List(Since("put in the Trash", recycle), Since("purged", purgeLive))
     val ofMembers = holders.flatMap {
       holder =>
         val List(target, source) = List.fill(2)(holder.make(s"Best ${UUID.randomUUID}")): @unchecked
@@ -164,11 +177,7 @@ import altitude.core.util.SearchQuery
           Operation(
             s"add to ${holder.kind}",
             holder.add(target, _),
-            List(
-              Since("taken out", asset => holder.remove(target, ids(asset)): Unit),
-              Since("put in the Trash", recycle),
-              Since("purged", purgeLive))
-          ),
+            Since("taken out", asset => holder.remove(target, ids(asset)): Unit) :: ofAny),
           Operation(
             s"add to ${holder.kind} that two are in already",
             holder.add(target, _),
@@ -177,10 +186,7 @@ import altitude.core.util.SearchQuery
           Operation(
             s"removal from ${holder.kind}",
             holder.remove(source, _),
-            List(
-              Since("added again", asset => holder.add(source, ids(asset)): Unit),
-              Since("put in the Trash", recycle),
-              Since("purged", purgeLive)),
+            Since("added again", asset => holder.add(source, ids(asset)): Unit) :: ofAny,
             prepare = fill
           ),
           Operation(
@@ -235,8 +241,20 @@ import altitude.core.util.SearchQuery
       Since("moved out of the Trash", moveTo(elsewhere, _): Unit),
       Since("purged", purge)
     )
-    val ofLive =
-      List(Since("moved on", moveTo(further, _): Unit), Since("put in the Trash", recycle), Since("purged", purgeLive))
+    val ofLive = Since("moved on", moveTo(further, _): Unit) :: ofAny
+    val ofShifted = List(
+      Since("shifted again", asset => library.shiftDates(ids(asset), minutes = 60): Unit),
+      Since(
+        "given the same date by its file",
+        asset =>
+          testApp.txManager.withTransaction(
+            update(
+              "UPDATE asset SET original_created_at_source = ? WHERE id = ?",
+              CaptureDateSource.ExifOriginal.dbValue,
+              asset.persistedId)): Unit
+      )
+    ) ::: ofAny
+    def shiftOne(assets: List[Asset]): Unit = library.shiftDates(ids(assets.head), minutes = -90): Unit
 
     ofMembers ++ List(
       Operation("delete of a Triaged Location", _ => locations.delete(porto.persistedId), prepare = fillTriaged),
@@ -282,7 +300,12 @@ import altitude.core.util.SearchQuery
       Operation(
         "sort of a whole search",
         assetIds => triage.sortMatching(matching(assetIds, SearchQuery.TRIAGE_VIEW), None),
-        prepare = fillTriaged)
+        prepare = fillTriaged),
+      Operation("date shift", library.shiftDates(_, minutes = 28 * 60), ofShifted, prepare = shiftOne),
+      Operation(
+        "date shift of a whole search",
+        assetIds => library.shiftDatesMatching(matching(assetIds), None, minutes = 28 * 60),
+        prepare = shiftOne)
     )
   }
 
@@ -318,13 +341,15 @@ import altitude.core.util.SearchQuery
      * asset of its own, was deleted before. The move of a folder takes none of the seven. In the round with no assets, the folder
      * is moved to the parent it already has, and the folder deleted is the one that was deleted before. Five of the moves go into
      * a Triaged folder or its two Triaged subfolders, one of which was deleted with an asset in it, and one of the adds goes to a
-     * Triaged Location. The sorts take the triaged ones, which were first added to that Location.
+     * Triaged Location. The sorts take the triaged ones, which were first added to that Location. Among the assets of the date
+     * shifts, one was shifted before and one has no date.
      *
      * Assertions:
      *
      * An operation has an Undo exactly when it changes a row of the Library, as it does with all seven. The Undo leaves no asset.
      * Every row is then as it was before the operation, with no folder left of a move that added one, no album left of an add
-     * that made one, and the assets that an add found in its album or Location still there.
+     * that made one, and the assets that an add found in its album or Location still there. Each date has its former source
+     * again: the camera, or an earlier shift.
      *
      * Edge cases:
      *
@@ -377,11 +402,12 @@ import altitude.core.util.SearchQuery
      * An asset of a deleted album or Location counts as back while it is in the Trash, and is in there again once it is restored.
      * An asset in the Trash whose content was imported again meanwhile stays there, and is counted as left. Of two triaged assets
      * that are moved and then sorted, the one from no folder stays, as a sorted asset is always in one, and the one from a
-     * Triaged folder takes that into Browse. An album that is gone by the Undo of the add is no error.
+     * Triaged folder takes that into Browse. Of two shifts of a date, the older can be undone only after the newer. An album that
+     * is gone by the Undo of the add is no error.
      */
     def inFolder(): List[Asset] = {
       val folder = folders.add(s"Trip ${UUID.randomUUID}")
-      List.fill(2)(testContext.insertAssetIn(folder, isTriaged = true))
+      List.fill(2)(datedAsset(Some(folder), isTriaged = true))
     }
 
     def holding(asset: Asset): Set[String] =
@@ -425,6 +451,13 @@ import altitude.core.util.SearchQuery
     undoes(moveOfTriaged, back = 1, left = 1)
     List(loose, drafted).map(pathOf) shouldBe List(List("Elsewhere"), List("Drafts"))
     isTriaged(drafts) shouldBe false
+
+    val shifted = datedAsset()
+    val beforeShifts = rowsNaming(shifted)
+    val List(older, newer) = List.fill(2)(library.shiftDates(ids(shifted), minutes = 60)): @unchecked
+    undoes(older, back = 0, left = 1, isUndone = false)
+    List(newer, older).foreach(undoes(_, back = 1))
+    rowsNaming(shifted) shouldBe beforeShifts
 
     for (
       (what, since) <- List[(String, Folder => Unit)](

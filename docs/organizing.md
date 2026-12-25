@@ -259,8 +259,8 @@ level deep, with no pin and no assets). The two kinds share one pool of names. M
   Category directly followed by its own Locations. Order by the Category's sort key or else the row's own, then the
   Category itself before its Locations, then the row's. By name alone "Alba" would come before its Category "Italy".
 - A Category's delete moves its Locations to the top level first, in the same transaction. `category_id` has no cascade
-  on purpose, so a delete that forgets the move fails. The delete's Undo puts back under the
-  Category the Locations that are still at the top level.
+  on purpose, so a delete that forgets the move fails. The delete's Undo puts back under the Category the Locations that
+  are still at the top level.
 
 ## Map
 

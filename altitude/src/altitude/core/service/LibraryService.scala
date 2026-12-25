@@ -24,8 +24,9 @@ import altitude.core.util.Util
 
 /**
  * The operations on assets of the context Library that users choose, by ID or as all that a search matches: a move, a recycle, a
- * restore and a shift of dates, and the delete of a folder with its assets. The sort is Triage's (`TriageService`) and the purge
- * is `PurgeService`'s. What becomes of External assets as their files change is `ExternalAssetService`'s.
+ * restore and a shift of dates, and the delete of a folder with its assets; and the Undo of each but the restore. The sort is
+ * Triage's (`TriageService`) and the purge is `PurgeService`'s. What becomes of External assets as their files change is
+ * `ExternalAssetService`'s.
  */
 class LibraryService(
     txManager: TransactionManager,
@@ -316,26 +317,51 @@ class LibraryService(
 
   /**
    * Moves the capture dates of the live assets among the IDs by a number of minutes, backward if negative, in one transaction,
-   * and answers how many it moved. An asset with no date is left out. An External asset is included, since nothing is written to
-   * its file and a refresh keeps the date (`ExternalAssetService.completeRefresh`). The shift is refused whole
+   * and answers the change for [[undoShift]]. An asset with no date is left out. An External asset is included, since nothing is
+   * written to its file and a refresh keeps the date (`ExternalAssetService.completeRefresh`). The shift is refused whole
    * (`IllegalOperationException`) if a date would leave the years 1 to 9999: beyond them SQLite's date functions give NULL or
    * text that is no date.
    *
    * A triaged asset stays in its Sequence. A new import does not join it by the shifted date (`SequenceRule.CameraClockSources`).
    */
-  def shiftDates(assetIds: Set[String], minutes: Long): Int =
+  def shiftDates(assetIds: Set[String], minutes: Long): LibraryChange.ShiftDate =
     txManager.withTransaction {
-      val assets = assetDao.getAssetsToShift(assetIds)
-      val years = assets.flatMap(_.originalCreatedAt).map(_.plusMinutes(minutes).getYear)
-      if years.exists(year => year < 1 || year > 9999) then throw IllegalOperationException(Const.Msg.Err.SHIFTED_OUT_OF_YEARS)
+      val former =
+        assetDao.getAssetsToShift(assetIds).groupBy(_.originalCreatedAtSource).map((source, assets) => source -> datesOf(assets))
+      val dates = former.values.flatten.toMap
+      if dates.values.map(_.plusMinutes(minutes).getYear).exists(year => year < 1 || year > 9999) then
+        throw IllegalOperationException(Const.Msg.Err.SHIFTED_OUT_OF_YEARS)
 
-      val shifted = assetDao.shiftDates(assets.map(_.persistedId).toSet, minutes)
+      val shifted = assetDao.shiftDates(dates.keySet, minutes, Some(CaptureDateSource.Shifted))
       if shifted > 0 then logger.info(s"Shifted the capture dates of $shifted assets by $minutes minutes")
-      shifted
+      LibraryChange.ShiftDate(minutes, former)
     }
 
+  /**
+   * Undoes a date shift, in one transaction: each of its assets that is live, still marked as shifted and still has the date that
+   * the shift gave it gets its former date and source back. A refresh of an External asset then reads the date off its file
+   * again, unless the former date was itself a shifted one. Answers which assets are back.
+   */
+  def undoShift(shift: LibraryChange.ShiftDate): Set[String] =
+    txManager.withTransaction {
+      val shifted = datesOf(
+        assetDao
+          .getAssetsToShift(shift.from.values.flatMap(_.keys).toSet)
+          .filter(_.originalCreatedAtSource.contains(CaptureDateSource.Shifted)))
+      val back = shift.from.map {
+        (source, dates) =>
+          source -> dates.filter((assetId, date) => shifted.get(assetId).contains(date.plusMinutes(shift.minutes))).keySet
+      }
+      // Shifting back is exact: each of these assets still has its shifted date
+      back.foreach((source, assetIds) => assetDao.shiftDates(assetIds, -shift.minutes, source))
+      back.values.flatten.toSet
+    }
+
+  private def datesOf(assets: List[Asset]): Map[String, LocalDateTime] =
+    assets.flatMap(asset => asset.originalCreatedAt.map(asset.persistedId -> _)).toMap
+
   /** [[shiftDates]] of every asset a search matches as the shift runs (`LibrarySearchService.onMatching`) */
-  def shiftDatesMatching(query: SearchQuery, description: Option[String], minutes: Long): Int =
+  def shiftDatesMatching(query: SearchQuery, description: Option[String], minutes: Long): LibraryChange.ShiftDate =
     librarySearch.onMatching("Shift dates", query, description)(shiftDates(_, minutes))
 
   /** What [[shiftDates]] would move among these assets now, and how many it would leave out, for its dialog */

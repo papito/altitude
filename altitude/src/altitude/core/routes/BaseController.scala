@@ -422,3 +422,7 @@ abstract class BaseController extends cask.Routes:
       Api.Field.Batch.EXTERNAL -> counts.external)
     detail.value ++= more.value
     dialogSuccessResponse(detail)
+
+  /** [[batchOpResponse]] of a change that says only how many assets it took, with the ID of its Undo */
+  def batchOpResponse(change: LibraryChange): Response[String] =
+    batchOpResponse(BatchCounts(change.numOfAssets), withUndo(ujson.Obj(), change))

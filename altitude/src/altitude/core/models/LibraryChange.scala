@@ -14,9 +14,9 @@ object LibraryChange:
 
 /**
  * A change that an account made to a Library, with all that its Undo needs to take it back (`UndoService`). It is kept in memory
- * and can be of every asset of a Library, so a case holds the IDs of its assets and no rows of them, grouped by what they have in
- * common. `intoBrowse` has the IDs of the Triaged folders, or of the Triaged Location and its Category, that the change took into
- * Browse. A sort can take both kinds, each in a field of its own.
+ * and can be of every asset of a Library, so a case holds no rows of its assets, only their IDs, grouped by what they have in
+ * common, and what its Undo needs to know of each. `intoBrowse` has the IDs of the Triaged folders, or of the Triaged Location
+ * and its Category, that the change took into Browse. A sort can take both kinds, each in a field of its own.
  *
  * @param kind
  *   Names the change in the answer of its Undo
@@ -57,6 +57,13 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       primaryOf: Map[String, String],
       foldersIntoBrowse: Set[String],
       locationsIntoBrowse: Set[String]) extends LibraryChange(BatchOp.Sort, from.values.map(_.size).sum)
+
+  /**
+   * The assets whose dates one shift moved by `minutes`: the former date of each, grouped by the source of that date. Assets with
+   * no date are left out.
+   */
+  case ShiftDate(minutes: Long, from: Map[Option[CaptureDateSource], Map[String, LocalDateTime]])
+    extends LibraryChange(BatchOp.ShiftDate, from.values.map(_.size).sum)
 
   /** The assets that one add put into the album, without those that were in it already. `isNew` where the add made the album. */
   case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false)
@@ -110,7 +117,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
 /**
  * What the Undo of a change did: the [[LibraryChange.kind]] of the change, whether anything of it was undone, how many of its
  * assets went `back` to how they were before it, and how many it `left` as they are now: changed again since, purged, with a live
- * asset of the same content, or with their folder gone for good. The assets do not tell whether anything was undone, as a move
- * can have added its folder alone.
+ * asset of the same content, or with their folder gone for good. The assets do not tell whether anything was undone, as a change
+ * can be of a folder, an album or a Location with no asset in it.
  */
 case class Undone(kind: String, isUndone: Boolean, back: Int, left: Int)

@@ -73,7 +73,7 @@ import altitude.core.util.SearchQuery
     val othersBefore = others.map(stored)
 
     val selection = idsOf(dated ++ others.tail :+ foreign*) + UUID.randomUUID.toString
-    library.shiftDates(selection, minutes = 28 * 60) shouldBe 4
+    library.shiftDates(selection, minutes = 28 * 60).numOfAssets shouldBe 4
 
     datesOf(dated) shouldBe List(
       "2024-03-01T03:30:15.250",
@@ -87,9 +87,9 @@ import altitude.core.util.SearchQuery
     others.map(updated).distinct shouldBe List(before)
     testContext.rowsOf(otherLibrary) shouldBe foreignRows
 
-    library.shiftDates(selection, minutes = -28 * 60) shouldBe 4
+    library.shiftDates(selection, minutes = -28 * 60).numOfAssets shouldBe 4
     datesOf(dated) shouldBe dates
-    library.shiftDates(Set.empty, minutes = 1) shouldBe 0
+    library.shiftDates(Set.empty, minutes = 1).numOfAssets shouldBe 0
   }
 
   test("Shifting the capture dates of a whole search moves only the assets matching at execution time") {
@@ -109,7 +109,7 @@ import altitude.core.util.SearchQuery
     def dates = search.matches.map(id => testApp.service.asset.getById(id).originalCreatedAt)
     val List(date) = dates.toList: @unchecked
 
-    search.run(library.shiftDatesMatching(_, _, minutes = 60)) shouldBe search.matches.size
+    search.run(library.shiftDatesMatching(_, _, minutes = 60)).numOfAssets shouldBe search.matches.size
 
     dates shouldBe Set(date.map(_.plusHours(1)))
   }
@@ -140,9 +140,9 @@ import altitude.core.util.SearchQuery
       testContext.rowsOf(testContext.repository) shouldBe rows
     }
 
-    library.shiftDates(both, -year) shouldBe 2
+    library.shiftDates(both, -year).numOfAssets shouldBe 2
     datesOf(List(first, last)) shouldBe List("0001-01-01T00:00", "9997-12-31T23:59")
-    library.shiftDates(both, 2 * year) shouldBe 2
+    library.shiftDates(both, 2 * year).numOfAssets shouldBe 2
     datesOf(List(first, last)) shouldBe List("0003-01-01T00:00", "9999-12-31T23:59")
   }
 

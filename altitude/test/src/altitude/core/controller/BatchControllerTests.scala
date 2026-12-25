@@ -131,8 +131,8 @@ import altitude.core.util.TriageSubset
 
   /**
    * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, and nothing else but
-   * the fields in `more`, which a move, a recycle and a removal have. The op has no External assets, so the detail says that it
-   * left none ([[takenAndLeft]])
+   * the fields in `more`, which a move, a recycle, a removal and a date shift have. The op has no External assets, so the detail
+   * says that it left none ([[takenAndLeft]])
    */
   private def countsOf(response: requests.Response, more: String*): (Int, Int) = {
     val detail = detailOf(response)
@@ -2276,13 +2276,14 @@ import altitude.core.util.TriageSubset
      *
      * Assertions:
      *
-     * Each answers how many assets it moved, and each date is later or earlier by the difference of the two dates sent, whatever
-     * the earliest date is by then.
+     * Each answers how many assets it moved, and names an Undo. Each date is later or earlier by the difference of the two dates
+     * sent, whatever the earliest date is by then.
      *
      * Edge cases:
      *
-     * Each of these is refused in plain text and changes no row. A 400: a date that is missing, malformed or of a year past 9999,
-     * and two that are the same. A 409: a shift that takes an asset's date past the year 9999, which says so.
+     * A shift of the asset with no date moves none and names no Undo. Each of the following is refused in plain text and changes
+     * no row. A 400: a date that is missing, malformed or of a year past 9999, and two that are the same. A 409: a shift that
+     * takes an asset's date past the year 9999, which says so.
      */
     val library = testContext.persistRepository()
     login()
@@ -2295,11 +2296,16 @@ import altitude.core.util.TriageSubset
 
     withServer(App) {
       host =>
-        countsOf(submit(host, BatchOp.ShiftDate, picked ++ shifting("2024-07-04T08:09", "2024-07-05T12:10"))) shouldBe (2, 0)
+        def shift(assets: Map[String, String], to: String): requests.Response =
+          submit(host, BatchOp.ShiftDate, assets ++ shifting("2024-07-04T08:09", to))
+
+        countsOf(shift(picked, "2024-07-05T12:10"), "undo") shouldBe (2, 0)
         dates shouldBe List("2024-07-05T12:10:10", "2024-07-06T14:01")
 
-        countsOf(submit(host, BatchOp.ShiftDate, inTrips ++ shifting("2024-07-04T08:09", "2024-07-03T08:09"))) shouldBe (2, 0)
+        countsOf(shift(inTrips, "2024-07-03T08:09"), "undo") shouldBe (2, 0)
         dates shouldBe List("2024-07-04T12:10:10", "2024-07-05T14:01")
+
+        countsOf(shift(picking(undated.persistedId), "2024-07-04T09:09")) shouldBe (0, 0)
 
         val before = testContext.rowsOf(library)
         val at = "2024-07-04T08:09"

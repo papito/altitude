@@ -1,5 +1,6 @@
 package altitude.core.controller
 
+import java.time.LocalDateTime
 import java.util.UUID
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
@@ -45,17 +46,18 @@ import altitude.core.util.BatchOp
     /**
      * Setup:
      *
-     * A logged-in User holding every Permission, whose Library has two sorted assets in the folder "Full", the empty folder
-     * "Trip", and an album and a Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled,
-     * added to the empty album and Location and to a new album, and removed from the full ones, as picked assets and as all of
-     * Browse, by the JSON API and by the submits of the dialogs. The full ones and Full are deleted too, and Trip is moved into
-     * another folder. Two triaged assets are sorted, as picked assets and as all of Triage.
+     * A logged-in User holding every Permission, whose Library has two sorted, dated assets in the folder "Full", the empty
+     * folder "Trip", and an album and a Location that hold both and one of each that hold none. Both assets are moved to Trip,
+     * recycled, added to the empty album and Location and to a new album, and removed from the full ones, as picked assets and as
+     * all of Browse, by the JSON API and by the submits of the dialogs. The full ones and Full are deleted too, and Trip is moved
+     * into another folder. Two triaged assets are sorted, as picked assets and as all of Triage. The two dated assets have their
+     * dates shifted, as picked assets and as all of Browse.
      *
      * Assertions:
      *
-     * Each changes where the assets are, or where Trip is, and names an Undo: the API and the move of Trip in their JSON, and a
-     * submit in its success detail. The Undo of that ID answers the kind of change and that both assets are back, or none for the
-     * move of Trip, and everything is where it was, the sorted ones in Triage.
+     * Each changes where the assets are, their dates, or where Trip is, and names an Undo: the API and the move of Trip in their
+     * JSON, and a submit in its success detail. The Undo of that ID answers the kind of change and that both assets are back, or
+     * none for the move of Trip. Everything is where it was, with its old date, and the two triaged assets are in Triage again.
      *
      * Edge cases:
      *
@@ -63,7 +65,8 @@ import altitude.core.util.BatchOp
      */
     val repoId = loginAs(AccountType.User, Permissions.all)
     val full = testApp.service.folder.add("Full")
-    val assetIds = List.fill(2)(testContext.insertAssetIn(full).persistedId)
+    def dated = testContext.makeAsset(folder = Some(full), originalCreatedAt = Some(LocalDateTime.parse("2024-07-04T08:09:10")))
+    val assetIds = List.fill(2)(testContext.insertAsset(dated).persistedId)
     val triagedIds = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)).persistedId)
     val List(trip, travels) = List("Trip", "Travels").map(testApp.service.folder.add(_).persistedId)
     val (albums, locations) = (testApp.service.album, testApp.service.location)
@@ -71,14 +74,14 @@ import altitude.core.util.BatchOp
     val List(lisbon, fullLocation) = List("Lisbon", "Porto").map(locations.addLocation(_, 38.7, -9.1).persistedId)
     albums.addAssets(fullAlbum, assetIds.toSet)
     locations.addAssets(fullLocation, assetIds.toSet)
-    def places = (
+    def state = (
       (assetIds ++ triagedIds)
         .map(id => testApp.service.asset.getById(id))
-        .map(asset => (asset.folderId, asset.isRecycled, asset.isTriaged)),
+        .map(asset => (asset.folderId, asset.isRecycled, asset.isTriaged, asset.originalCreatedAt)),
       albums.getMemberships(assetIds.toSet),
       locations.getMemberships(assetIds.toSet),
       testApp.service.folder.getPath(trip).map(_.persistedId))
-    val before = places
+    val before = state
 
     def picked(more: (String, ujson.Value)*) = ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Arr.from(assetIds)) +: more)
     val pickedInTriage = ujson.Obj(Api.Field.ASSET_IDS -> triagedIds)
@@ -91,6 +94,8 @@ import altitude.core.util.BatchOp
     def ofLocation(id: String) = Api.Field.Location.LOCATION_ID -> ujson.Str(id)
     def to(id: String) = Api.Field.TARGET_ID -> ujson.Str(id)
     val named = Api.Field.Album.NAME -> ujson.Str("New")
+    val byAnHour = List(Api.Field.SHIFT_FROM -> "2024-07-04T08:09", Api.Field.SHIFT_TO -> "2024-07-04T09:09")
+      .map((name, date) => name -> ujson.Str(date))
     def inBody(answer: requests.Response): ujson.Value = ujson.read(answer.text())
     def inDetail(answer: requests.Response): ujson.Value =
       ujson.read(answer.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
@@ -118,17 +123,19 @@ import altitude.core.util.BatchOp
             ("moveFolder", "PUT", s"/htmx/folder/r/$repoId/move?movedFolderId=$trip&newParentId=$travels", ujson.Obj(), inBody),
             ("deleteFolder", "DELETE", s"${Urls.Folder.delete(repoId)}?id=${full.persistedId}", ujson.Obj(), inDetail),
             ("sort", "PUT", s"/api/asset/r/$repoId/sort", pickedInTriage, inBody),
-            ("sort", "POST", BatchOp.Sort.submitUrl(repoId), allOfTriage, inDetail)
+            ("sort", "POST", BatchOp.Sort.submitUrl(repoId), allOfTriage, inDetail),
+            ("shiftDate", "POST", BatchOp.ShiftDate.submitUrl(repoId), pickedInForm(byAnHour*), inDetail),
+            ("shiftDate", "POST", BatchOp.ShiftDate.submitUrl(repoId), all(byAnHour*), inDetail)
           )
         ) withClue(s"$method $url $body: ") {
           val answer = send(method, host + url, ujson.write(body))
           answer.statusCode shouldBe 200
-          places should not be before
+          state should not be before
 
           val undo = detailOf(answer)(Name.UNDO)
           post(host, repoId, naming(undo)) shouldBe
             undone(kind, isUndone = true, back = if (kind == "moveFolder") 0 else 2, left = 0)
-          places shouldBe before
+          state shouldBe before
         }
 
         val undo = inBody(send("DELETE", s"$host/api/asset/r/$repoId/move", ujson.write(picked())))(Name.UNDO)

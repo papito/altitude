@@ -415,7 +415,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       List(RequestContext.getRepository.persistedId, idSet(assetIds))
     updateByBySql(sql, values)
 
-  override def shiftDates(assetIds: Set[String], minutes: Long): Int =
+  override def shiftDates(assetIds: Set[String], minutes: Long, source: Option[CaptureDateSource]): Int =
     if assetIds.isEmpty then return 0
 
     val date = FieldConst.Asset.ORIGINAL_CREATED_AT
@@ -427,7 +427,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     val values = List[Any](
       minutes,
-      CaptureDateSource.Shifted.dbValue,
+      source.map(_.dbValue).orNull,
       nativeUtcTimestamp(Util.utcNow),
       RequestContext.getRepository.persistedId,
       idSet(assetIds))

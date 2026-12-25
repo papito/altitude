@@ -279,8 +279,9 @@ away. Undo also brings back a folder, an album, a Location or a category that yo
 that you dropped in the wrong place.
 
 If a camera's clock was wrong, select its photos and choose **Shift Created Date** in the **Tools** menu. Set the right
-date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. The original
-files do not change. **Export**, in the same menu, downloads copies (section 11).
+date and time for the earliest photo, and the dates of all the selected photos shift by the same amount. To get the old
+dates back, press **Undo** on the message at the bottom of the page. The original files do not change. **Export**, in the
+same menu, downloads copies (section 11).
 
 You can also drag one of the selected photos onto a folder, an album or a Location, and the whole selection goes with
 it.

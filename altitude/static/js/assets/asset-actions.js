@@ -171,8 +171,12 @@ const batchOpReports = {
             action,
         ),
     [batchOps.sort]: ({ taken }, action) => reportSorted(taken, action),
-    [batchOps.shiftDate]: ({ shift, taken }) =>
-        reportDone(taken, `${countedAssets(taken)} shifted by ${shift}`),
+    [batchOps.shiftDate]: ({ shift, taken }, action) =>
+        reportDone(
+            taken,
+            `${countedAssets(taken)} shifted by ${shift}`,
+            action,
+        ),
 }
 
 export function createAssetActions({ context, afterChange, undoAction }) {

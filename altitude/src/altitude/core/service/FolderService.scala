@@ -404,13 +404,13 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * Takes the caller's turn, until its transaction ends, among imports sorting a file into the folder tree, folder deletes,
    * restores, folder adds, moves and renames, an External folder's add, edit and removal, moves of assets into folders, sorts out
    * of Triage, the sweep of spent folders ([[deleteSpent]]), whatever is given a folder as its destination (an Import as it is
-   * opened, a Watch folder added or edited), the Undo of an add that took a Location into Browse, and every operation on a whole
-   * search (`LibrarySearchService.onMatching`), a recycle, a purge or an album or Location membership change among them, which
-   * take no turn for a selection. Each takes it before reading, so the second sees what the first committed: a completion, an
-   * add, a move, an asset move, an Import or a Watch folder finds its destination in the Trash, a rename its folder there or
-   * under its new parent, a delete recycles what the first put there, a move sees another's new parent, a sweep leaves a folder a
-   * restore or an add brought back and one that was made a destination, and an operation on a whole search matches what a restore
-   * brought back.
+   * opened, a Watch folder added or edited), the Undo of any of these and of an add that took a Location into Browse, and every
+   * operation on a whole search (`LibrarySearchService.onMatching`), a recycle, a purge or an album or Location membership change
+   * among them, which take no turn for a selection. Each takes it before reading, so the second sees what the first committed: a
+   * completion, an add, a move, an asset move, an Import or a Watch folder finds its destination in the Trash, a rename its
+   * folder there or under its new parent, a delete recycles what the first put there, a move sees another's new parent, a sweep
+   * leaves a folder a restore or an add brought back and one that was made a destination, and an operation on a whole search
+   * matches what a restore brought back.
    */
   def lockTree(): Unit =
     txManager.withTransaction {
