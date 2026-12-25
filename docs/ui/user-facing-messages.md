@@ -1835,8 +1835,8 @@ is expected after a Server restore." and the button "Use files on this server…
   the Library’s files", with an "Open".
 - Where the Object store fails: "The files can’t be used yet: {cause}."
 
-**A Preview that is still to be made after a Server restore**, to screen readers: "The Preview is not ready yet". The cell shows
-an hourglass over the image's grey tile.
+**A Preview that is still to be made after a Server restore**, edited or not, to screen readers: "The Preview is not ready
+yet". The cell shows an hourglass over the image's grey tile.
 
 **Empty results**, over the grid:
 - Browse: "No assets here"
@@ -2489,8 +2489,9 @@ Else:
 - A folder in the Data directory could not be read. See the server's log for its path.
 - The database could not be copied.
 - The JSON copy can’t include {table}.{column}: columns of type {type} are not supported.
-- The JSON copy can’t include a value in {table}.{column}: {reason}. (`{reason}` is "expected true or false", "expected a number"
-  or what the value’s conversion says.)
+- The JSON copy can’t include a value in {table}.{column}: {reason}. (`{reason}` is "expected true or false", "expected a
+  number", "expected a whole number", "expected a finite number", "expected a time such as 2026-12-24 03:00:00.1234" or what the
+  value’s conversion says.)
 - Couldn’t access temporary backup files in the Data directory{: reason}.
 - The backup could not be written to {path}{: reason}.
 - Available space in {path} is {available}. The backup needs {required} of free space, including a {reserve} reserve.
@@ -2508,8 +2509,11 @@ and is left out where it says nothing.
 - When the Data directory already contains files, the error adds "If these files are from an interrupted restore, move the
   folder out of the Data directory and retry."
 - Choose one Backup from {path}. Options include {list}.
-- This Backup has no JSON copy, so it requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {engine} and retry, or make a
-  new Backup that includes a JSON copy of the database.
+- This Backup has no JSON copy, so it requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {value} and retry, or make a
+  new Backup that includes a JSON copy of the database. (`{engine}` is SQLite or PostgreSQL, `{value}` is `sqlite` or `postgres`.)
+- The pgvector extension cannot be created in this server's database. The server is still empty. Make sure that pgvector is
+  installed on the PostgreSQL server, have a superuser run `CREATE EXTENSION vector` in this database, and run the command again.
+  PostgreSQL says: {error}
 - When the server uses the other database engine and the JSON copy does not fit its tables: "Couldn’t load {file} from the JSON
   copy: {reason}. The server is still empty." `{file}` is `{table}.jsonl` or `counters.json`. `{reason}` is "this server has no
   such table", "the file is missing", "the columns don’t match this server’s table: {columns}", "the value of {column} can’t be

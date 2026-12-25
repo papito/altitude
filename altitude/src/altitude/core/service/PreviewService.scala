@@ -26,9 +26,9 @@ import altitude.core.util.Sha256
 
 /**
  * Makes the Previews that a Server restore did not have, each from the asset's original as an import makes it. The restore marks
- * the assets (`asset.needs_preview`), and a mark stays until the Preview is stored, so a stop only puts the rest off to the next
- * start. Only an asset whose original belongs in the store on This server is marked: never an External one, whose refresh could
- * store another Preview meanwhile.
+ * the assets (`asset.needs_preview`). A mark stays until the asset has the Preview that it shows, the edited one if it has an
+ * Edit, so a stop only puts the rest off to the next start. Only an asset whose original belongs in the store on This server is
+ * marked: never an External one, whose refresh could store another Preview meanwhile.
  */
 class PreviewService(app: Altitude):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -68,8 +68,8 @@ class PreviewService(app: Altitude):
   def shutdown(): Unit = queue.stop()
 
   /**
-   * Makes the asset's Preview and clears its mark. If the original cannot be read, or the Preview cannot be stored, the mark
-   * stays for the next start. An original that cannot be decoded is given up on.
+   * Makes the asset's Preview, renders its Edit if that is still to be rendered, and clears its mark. If the original cannot be
+   * read, or an image cannot be stored, the mark stays for the next start. An original that cannot be decoded is given up on.
    */
   private[core] def make(assetId: String): Unit =
     try
@@ -81,6 +81,9 @@ class PreviewService(app: Altitude):
           // Throws if the file cannot be read, which FFmpeg does not tell from one that makes no sense
           Sha256.hex(original.path): Unit
           logger.warn(s"The original of asset [$assetId] cannot be decoded, so the asset has no Preview", failure)
+
+      // Its Edit is in the queue of the Edits too, and whichever comes second finds it rendered
+      if original.asset.editRev > 0 then app.service.editRender.render(assetId): Unit
 
       val isThere = txManager.withTransaction(dao.clearNeedsPreview(assetId)) > 0
       // Not by `AssetService.discardImages`, which would leave it to the purge: that may have deleted the asset's files already

@@ -201,8 +201,8 @@ trait ServerBackups extends ExternalDirectories {
 
   /** Makes a Backup that finds every original of `assets`, and answers what it holds of the Libraries' files */
   protected def backedUp(destination: Path, format: BackupFormat, assets: List[Asset]): Map[String, String] = {
-    val originals = Map(
-      testContext.repository.persistedId -> mutable.Map.from(assets.map(asset => asset.persistedId -> asset.sizeBytes)))
+    val ids = assets.map(_.persistedId).toSet
+    val originals = Map(testContext.repository.persistedId -> testApp.service.asset.getOriginals.filter((id, _) => ids(id)))
     val written = new BackupWriter(testApp, destination).write(BackupWriter.Options(format), originals, (_, _) => ())
     (written.missingFiles, written.manifest.lackedOriginals) shouldBe (0, 0)
     contentOf(written.backup)

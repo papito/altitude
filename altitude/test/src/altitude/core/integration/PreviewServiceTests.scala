@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Level
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -33,16 +34,16 @@ import altitude.core.util.Sha256
     /**
      * Setup:
      *
-     * A photo with a rendered Edit, a Video, an asset in an External folder, and three photos whose originals are lost, cut short
-     * and unreadable. A backup runs in each format, with the option to leave out Previews. Each Backup is restored into a new
-     * server, on which an instance is then started.
+     * A photo with a rendered Edit, a Video, an asset in an External folder, and four photos whose originals are lost, cut short,
+     * damaged without a change of size, and unreadable. A backup runs in each format, with the option to leave out Previews. Each
+     * Backup is restored into a new server, on which an instance is then started.
      *
      * Assertions:
      *
      * Each Backup lacks the Previews of the photo and the Video, the edited one included, and has every other file that can be
-     * read. Its manifest counts the Previews left out apart from the files that it holds and the originals that it lacks. The
-     * photo and the Video alone wait for their Previews on the new server. After its start none does, and each Preview has the
-     * bytes that it had.
+     * read. Its manifest counts the Previews left out apart from the files that it holds and the originals that it lacks, of
+     * which the damaged one of the right size is none. The photo and the Video alone wait for their Previews on the new server.
+     * After its start none does, and each Preview has the bytes that it had.
      *
      * Edge cases:
      *
@@ -54,10 +55,11 @@ import altitude.core.util.Sha256
     eventually(testApp.service.assetEdit.status(photo.persistedId).renderedVersion should not be empty)
     val video = imported("clip.mp4", Files.readAllBytes(TestVideos.oneFace))
     withImages(directory("photos"), Seq("dunes.png"))
-    val List(lost, cut, unreadable) = List.fill(3)(imported().persistedId): @unchecked
+    val List(lost, cut, damaged, unreadable) = List.fill(4)(imported().persistedId): @unchecked
     Files.delete(testContext.storedFile(lost))
     markNeedingPreview(lost)
     Files.write(testContext.storedFile(cut), Files.readAllBytes(testContext.storedFile(cut)).dropRight(1))
+    Files.write(testContext.storedFile(damaged), Files.readAllBytes(testContext.storedFile(damaged)).map(byte => (~byte).toByte))
 
     val stored = filesOf(storeOf(testApp.config))
     val leftOut =
@@ -200,6 +202,38 @@ import altitude.core.util.Sha256
       testApp.service.preview.make(asset.persistedId)
     }
     testContext.storedImages(asset.persistedId) shouldBe empty
+  }
+
+  test("An edited asset waits for its Preview until its edited one is there too") {
+
+    /**
+     * Setup:
+     *
+     * A photo with a rendered Edit, as a Server restore leaves it: with no image but its original, its Edit to be rendered, and
+     * waiting for its Preview. The Display image cannot be stored at first.
+     *
+     * Assertions:
+     *
+     * The photo goes on waiting although its unedited Preview is made, as it shows the edited one. Once the images can be stored,
+     * the next attempt makes the edited Preview, and the photo no longer waits.
+     */
+    val assetId = imported().persistedId
+    testApp.service.assetEdit.save(assetId, 0, EditRecipe.Identity.copy(exposure = 1), admin)
+    eventually(testApp.service.assetEdit.status(assetId).renderedVersion should not be empty)
+    testApp.service.fileStore.namesOf(assetId, Const.DataStore.PREVIEW) should have size 2
+    FileUtils.deleteDirectory(testContext.storedImage(assetId, AssetImage.Preview(None)).getParent.toFile)
+    testApp.txManager.withTransaction(update("UPDATE asset_edit SET rendered_version = NULL WHERE asset_id = ?", assetId))
+    markNeedingPreview(assetId)
+
+    breakFileStore(testContext.repository, Const.DataStore.DISPLAY)
+    testApp.service.preview.make(assetId)
+    Files.exists(testContext.storedImage(assetId, AssetImage.Preview(None))) shouldBe true
+    marked() shouldBe Set(assetId)
+
+    restoreFileStore(testContext.repository, Const.DataStore.DISPLAY)
+    testApp.service.preview.make(assetId)
+    testContext.editedImage(assetId, Const.DataStore.PREVIEW) should not be empty
+    marked() shouldBe empty
   }
 
   private def markNeedingPreview(assetId: String): Unit =

@@ -192,17 +192,17 @@ Then read [After a restore](README-DOCKER.md#after-a-restore) in the Docker guid
 These steps go back to a Backup and keep the Libraries you have now, in case you need them again.
 
 1. Stop Altitude.
-2. Rename the Data directory, `data` beside the jar unless your config names another, to `data-old`. On PostgreSQL, also
-   create a new, empty database with the pgvector extension, as step 4 of
+2. Rename the Data directory, `data` beside the jar unless your config names another, to a name that is not in use, such as
+   `data-old`. On PostgreSQL, also create a new, empty database with the pgvector extension, as step 4 of
    [Move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql) shows, and enter it in `application.conf` in
    place of the old one.
 3. If you are going back because of an update, put the old jar beside the new one, and use it from here on. In the next
    step, take the Backup that you made before the update, not a later one.
 4. Restore the Backup and start Altitude, as steps 3 and 4 above show.
 
-To return to what you had, stop Altitude, rename `data` to `data-restored`, then `data-old` to `data`. On PostgreSQL, enter
-the old database again. If you changed the jar, start the newer one. Delete `data-old` only once the restored server has
-everything you need: **it holds your old Libraries**.
+To return to what you had, stop Altitude, rename `data` to another name that is not in use, then `data-old` to `data`. On
+PostgreSQL, enter the old database again. If you changed the jar, start the newer one. Delete `data-old` only once the
+restored server has everything you need: **it holds your old Libraries**.
 
 ### Move between SQLite and PostgreSQL
 
@@ -213,7 +213,8 @@ with a JSON copy into an empty server that uses the other one. Your old Librarie
    If you have not set up backups yet, do all of [Back up](#back-up) first.
 2. Press **Back up now**, and wait until the new Backup is in the list, marked **JSON copy**. Changes that you make in
    Altitude after that are not moved.
-3. Stop Altitude, and rename the Data directory, `data` beside the jar unless your config names another, to `data-old`.
+3. Stop Altitude, and rename the Data directory, `data` beside the jar unless your config names another, to a name that is not
+   in use, such as `data-old`.
 4. Choose the other database in `application.conf` beside the jar. If you set `ALTITUDE_DB_ENGINE` in the environment,
    change it there instead, as it wins over the file.
    - For PostgreSQL, you need a PostgreSQL server that has the pgvector extension. Altitude is tested with PostgreSQL 18 and
@@ -239,9 +240,12 @@ with a JSON copy into an empty server that uses the other one. Your old Librarie
 5. With the same jar as before, restore the Backup that you just made and start Altitude, as steps 3 and 4 of
    [On a new computer](#on-a-new-computer) show.
 
+Photos without a Date Taken change places. If you sort or group by Date Taken with the newest first, PostgreSQL has them first
+and SQLite last. With the oldest first, it is the other way around.
+
 Then read [After a restore](README-DOCKER.md#after-a-restore) in the Docker guide. To return to what you had, stop Altitude,
-undo step 4, rename `data` to `data-restored`, then `data-old` to `data`. Delete `data-old` and the old PostgreSQL database
-only once the new server has everything you need.
+undo step 4, rename `data` to another name that is not in use, then `data-old` to `data`. Delete `data-old` and the old
+PostgreSQL database only once the new server has everything you need.
 
 You can also change the database as you move to a new computer: follow [On a new computer](#on-a-new-computer) with a Backup
 that has a JSON copy, and at its step 2 choose the other database, as step 4 above shows.

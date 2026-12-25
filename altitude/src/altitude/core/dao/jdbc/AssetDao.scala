@@ -2,6 +2,7 @@ package altitude.core.dao.jdbc
 
 import com.typesafe.config.Config
 import java.time.temporal.ChronoUnit
+import java.util.HexFormat
 import scalasql.Sc
 import scalasql.Table
 
@@ -12,6 +13,7 @@ import altitude.core.FieldConst
 import altitude.core.RequestContext
 import altitude.core.dao.AssetDao.ContentHolder
 import altitude.core.dao.AssetDao.Exportable
+import altitude.core.dao.AssetDao.Original
 import altitude.core.dao.AssetDao.Standing
 import altitude.core.dao.sql.tables.AssetRow
 import altitude.core.dao.sql.tables.BulkyMetadata
@@ -764,20 +766,23 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: among.map(idSet).toList).map(makeModel)
 
-  override def getOriginalSizes: mutable.Map[String, Long] =
+  override def getOriginals: mutable.Map[String, Original] =
     val sql = s"""
-      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}
+      SELECT ${FieldConst.ID}, ${FieldConst.Asset.SIZE_BYTES}, ${FieldConst.Asset.CHECKSUM}
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ?
          AND ${FieldConst.Asset.IS_PIPELINE_PROCESSED} = TRUE
          AND ${FieldConst.Asset.IS_PURGED} = FALSE
          AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} IS NULL
     """
-    val sizes = mutable.HashMap[String, Long]()
+    val originals = mutable.HashMap[String, Original]()
     foreachBySqlQuery(sql, List(RequestContext.getRepository.persistedId)) {
-      row => sizes(row(FieldConst.ID).toString) = getLongField(row(FieldConst.Asset.SIZE_BYTES)).get
+      row =>
+        originals(row(FieldConst.ID).toString) = Original(
+          getLongField(row(FieldConst.Asset.SIZE_BYTES)).get,
+          HexFormat.of().parseHex(row(FieldConst.Asset.CHECKSUM).toString))
     }: Unit
-    sizes
+    originals
 
   override def lockUnpurged(assetId: String): Boolean =
     val sql = s"""

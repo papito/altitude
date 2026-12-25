@@ -90,9 +90,9 @@ object EditRenderService:
 /**
  * Renders an asset's Edit into its edited Preview and Display image on the `edit-render` queue. [[enqueue]] is debounced, so a
  * run of saves is rendered once, at the edit version it ends on. A render works outside any transaction, and its images are shown
- * only if the Edit is still at the edit version it read; otherwise the asset is queued again. One render of an asset runs at a
- * time. Each render stores its edited images under a revision (`asset.edit_rev`) never reused for the asset, so their names in
- * the store and a content URL naming it are new for each render. What was pending at shutdown is queued again at startup
+ * only if the Edit is still at the edit version it read; otherwise the asset is queued again. The queue runs one render of an
+ * asset at a time. Each render stores its edited images under a revision (`asset.edit_rev`) never reused for the asset, so their
+ * names in the store and a content URL naming it are new for each render. What was pending at shutdown is queued again at startup
  * ([[requeuePendingRenders]]).
  */
 class EditRenderService(app: Altitude):

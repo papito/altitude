@@ -50,7 +50,8 @@ object BackupController:
       "Docker" -> s"docker compose run --rm altitude --restore $path")
 
   /** The display name of the database engine that is not `engine`, a `Const.DbEngineName` */
-  def otherEngine(engine: String): String = if engine == C.DbEngineName.SQLITE then "PostgreSQL" else "SQLite"
+  def otherEngine(engine: String): String =
+    C.DbEngineName.displayName(if engine == C.DbEngineName.SQLITE then C.DbEngineName.POSTGRES else C.DbEngineName.SQLITE)
 
   /** The file name or path as one word of a command line of the server's system */
   private def shellWord(path: String): String =

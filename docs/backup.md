@@ -50,7 +50,7 @@ No other run starts before the last of these, and the success shows from the fou
 failure, with words for the page, and the log has the cause.
 
 - **The originals that must exist** are those of the completed assets of every Library on This server, the Trash included,
-  but for External assets and those marked for purging (`AssetDao.getOriginalSizes`). One is missing if it is gone, cannot be
+  but for External assets and those marked for purging (`AssetDao.getOriginals`). One is missing if it is gone, cannot be
   read, or has another size than was imported (`asset.size_bytes`), as after a power cut. A run that misses some succeeds,
   and the log names a few of them.
 - **A run fails if every original is missing**, or if the Data directory has no `repositories` though there is a Library on
@@ -172,7 +172,7 @@ The type of a column decides the form of its values, which is the same from both
 | Value | In the JSON |
 |---|---|
 | A flag | `true` or `false` |
-| A number | A number. NaN and the infinities are strings, as JSON has no such numbers |
+| A number | A number. An infinity in a column of fractions is the string `Infinity` or `-Infinity`, as JSON has no such number |
 | A time | A string such as `2026-12-24 03:00:00.1234`, as SQLite stores it (`SqliteOverrides.DATETIME_FORMATTER`). It has no zone: capture times are the camera's, all others are UTC |
 | A vector | Base64 of its float32 values, little-endian |
 | Bytes | Base64 |
@@ -181,8 +181,9 @@ The type of a column decides the form of its values, which is the same from both
 - **What a database makes by itself is left out**: generated columns, SQLite's own tables and full-text index, and a key that
   SQLite numbers, such as `search_document.id`. A SQLite table that has nothing but such a key stands for the sequence of its
   name (`person_label`).
-- **A column of a type without a form fails the backup**, and so does a value that does not fit its form, such as a 2 in a
-  flag, which SQLite would store. The message names the column.
+- **A column of a type without a form fails the backup**, and so does a value that the other engine could not load: one that
+  does not fit its form, such as a 2 in a flag, which SQLite would store, a NaN, or an infinity in a decimal. The message
+  names the column. So it shows while the original server is still there, not at the restore.
 
 ## On the disk
 
@@ -224,8 +225,10 @@ Both formats hold the same things, an Archive backup as entries of its zip:
 - **An original of the wrong size** is copied and listed as it is, unless an earlier Backup has it whole.
 - **Lacked originals** are counted, not listed.
 - **An Admin can leave out Previews**, and nothing else. The run then passes over the Previews of each asset whose original it
-  has stored whole, the edited one too, as the restored server makes both again. All others are in the Backup: those of External
-  assets, and those of originals that are missing or of the wrong size, even if an earlier Backup has these whole.
+  has stored with the SHA-256 that was imported (`asset.checksum`), the edited one too, as the restored server makes both
+  again. All others are in the Backup: those of External assets, and those of originals that are missing or damaged, even if an
+  earlier Backup has these whole. An original that is damaged but has the right size counts as damaged here alone, not among
+  the missing or the lacked ones.
   `left_out_previews` counts the files left out. The progress and the check of the space count them as files to copy, as which
   ones they are is known only during the copy.
 
@@ -297,7 +300,8 @@ place of the server, before an `Altitude` is built. In this order it:
   used is not read at all, so damage to it does no harm.
 - **The checks before the copy** are made under the lock, and leave nothing behind. An empty `repositories` is deleted and made
   again, as nothing else tells of every mount. On PostgreSQL the Backup's script is run and rolled back, which finds a missing
-  pgvector, a missing right, and the functions that stay where only the tables of a database were dropped. Then what a
+  right and the functions that stay where only the tables of a database were dropped. Before it the pgvector extension is
+  created, which only a superuser can do, so a refusal there says what to run. Then what a
   cut-off restore left is deleted, and only after it the free space is checked (**Space**).
 - **The two engines differ in the last step.** SQLite's database is a file beside its place, `altitude.db.restoring`, that is
   renamed. PostgreSQL's is loaded in one transaction, whose commit is the last step. The space for it is not checked, as it is
@@ -308,6 +312,8 @@ place of the server, before an `Altitude` is built. In this order it:
 - **A JSON copy must have exactly the tables and columns that its script makes.** A refusal names the entry, such as
   `setting.jsonl`, and the column of a value that cannot be read. NaN is refused too, as SQLite would store it as NULL. On
   SQLite the foreign keys are checked once all rows are in.
+- **No message of a failed load holds a row.** The detail of a PostgreSQL error can quote one, with a password hash, so the
+  connection leaves it out (`TransactionManager.withLoading`).
 - **A Backup of an older schema version** is loaded as it is, from a JSON copy too, as that has the script of its own build.
   The first start treats it as any other database that is behind (**Startup**, [runtime.md](runtime.md)).
 - **A line of `files.gz` is refused** if its path leaves the store or was there before, or if its file is stored anywhere but
@@ -384,7 +390,7 @@ restore makes these changes whichever copy of the database it loaded.
 | The Watch folders are paused, with a reason on their cards. One that was paused before keeps its own reason, or none | They would import, and delete, the files that the original server waits for |
 | The backup schedule is off, `is_restored` is set, and there is no last run | The destination is the original server's (**The marker**). The Backup was made during a run, which would look cut off |
 | No Edit counts as rendered (`asset_edit.rendered_version`) | An edited image may be newer than the database, or gone since. The start renders each again |
-| The assets marked as waiting for a Preview (`asset.needs_preview`) are those with an original and no unedited Preview among the restored files | The start makes these Previews (`PreviewService`). The files decide, not `left_out_previews`, so a damaged Preview is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
+| The assets marked as waiting for a Preview (`asset.needs_preview`) are those with an original and no unedited Preview among the restored files | The start makes these Previews (`PreviewService`), and an edited asset stays marked until its Edit is rendered too. The files decide, not `left_out_previews`, so a damaged Preview is made again too. An original that `--skip-damaged` left out counts as restored, as an Admin may copy it back |
 | It has no sessions (`account_session`), so everyone logs in again | A logout on the original server would not end the session on this one |
 | It has no server ID (`system.server_id`), so its start makes a new one | The marker of a Library on an Object store names the original server, which may still use the files. So the Library is Unreachable until an Admin has the restored server take it over (**Which server uses a Library's files**, [runtime.md](runtime.md)) |
 

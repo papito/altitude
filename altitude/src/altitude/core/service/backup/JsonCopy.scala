@@ -12,6 +12,7 @@ import java.sql.Types
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -69,7 +70,7 @@ object JsonCopy:
 
   /** How the values of a column are written in JSON and read back, by its type */
   private enum Form:
-    case Flag, Whole, Fraction, Decimal, Text, PaddedText, Bytes, Instant, WallTime, Json, Vector
+    case Flag, Whole, Fraction, Decimal, Text, PaddedText, Bytes, Instant, WallTime, TimeText, Json, Vector
 
   private val FORMS = Map(
     POSTGRES -> Map(
@@ -100,7 +101,7 @@ object JsonCopy:
       "text" -> Form.Text,
       "char" -> Form.Text,
       "varchar" -> Form.Text,
-      "datetime" -> Form.Text,
+      "datetime" -> Form.TimeText,
       "blob" -> Form.Bytes
     )
   )
@@ -112,18 +113,26 @@ object JsonCopy:
       def inBase64(bytes: Array[Byte]): String = quoted(Base64.getEncoder.encodeToString(bytes))
       def ofTime(time: LocalDateTime): String = quoted(time.format(DATETIME_FORMATTER))
 
+      // SQLite stores any value in any column, and PostgreSQL some that SQLite cannot. What the load would refuse is refused here,
+      // while the original server is still there.
       val json = form match
         case Form.Flag =>
-          // SQLite stores any value in any column
           Option[Any](rows.getObject(at)).map {
             case true | 1 => "true"
             case false | 0 => "false"
             case _ => throw IllegalArgumentException("expected true or false")
           }
-        case Form.Whole | Form.Fraction | Form.Decimal =>
+        case Form.Whole =>
+          Option[Any](rows.getObject(at)).map {
+            case number: (Int | Long) => number.toString
+            case _ => throw IllegalArgumentException("expected a whole number")
+          }
+        case Form.Fraction | Form.Decimal =>
           Option(rows.getObject(at)).map {
             // JSON has no such number
-            case number: java.lang.Double if number.isInfinite || number.isNaN => quoted(number.toString)
+            case number: java.lang.Double if number.isInfinite && form == Form.Fraction => quoted(number.toString)
+            case number: java.lang.Double if number.isInfinite || number.isNaN =>
+              throw IllegalArgumentException("expected a finite number")
             case number: java.lang.Number => number.toString
             case _ => throw IllegalArgumentException("expected a number")
           }
@@ -135,6 +144,14 @@ object JsonCopy:
           Option(rows.getObject(at, classOf[OffsetDateTime]))
             .map(time => ofTime(time.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime))
         case Form.WallTime => Option(rows.getObject(at, classOf[LocalDateTime])).map(ofTime)
+        case Form.TimeText =>
+          Option(rows.getString(at)).map {
+            text =>
+              try ofTime(LocalDateTime.parse(text, DATETIME_FORMATTER))
+              catch
+                case _: DateTimeParseException =>
+                  throw IllegalArgumentException("expected a time such as 2026-12-24 03:00:00.1234")
+          }
         case Form.Vector =>
           Option(rows.getString(at)).map(literal => inBase64(SqliteOverrides.vectorBytes(PostgresOverrides.floatsOf(literal))))
       json.getOrElse("null")
@@ -153,7 +170,7 @@ object JsonCopy:
           if number.isNaN then throw IllegalArgumentException("not a number")
           statement.setDouble(at, number)
         case Form.Decimal => statement.setBigDecimal(at, java.math.BigDecimal(value))
-        case Form.Text | Form.PaddedText => statement.setString(at, value)
+        case Form.Text | Form.PaddedText | Form.TimeText => statement.setString(at, value)
         case Form.Bytes => statement.setBytes(at, bytes)
         case Form.Instant => statement.setObject(at, time.atOffset(ZoneOffset.UTC))
         case Form.WallTime => statement.setObject(at, time)
@@ -191,6 +208,11 @@ class JsonCopy(conn: Connection, engine: String):
           Table(table, columns.collect { case (_, column, typeName, false) => Column(column, formOf(table, column, typeName)) })
       })
 
+  /** The table's own rows: a parent table on PostgreSQL would answer for the tables that inherit it too */
+  private def ownRowsOf(table: Table): String =
+    val only = if engine == POSTGRES then "ONLY " else ""
+    s"$only${identifier(table.name)}"
+
   private def formOf(table: String, column: String, typeName: String): Form =
     FORMS(engine).getOrElse(
       typeName.takeWhile(_ != '('),
@@ -220,7 +242,7 @@ class JsonCopy(conn: Connection, engine: String):
       statement =>
         // PostgreSQL's driver would read the whole table into memory otherwise
         statement.setFetchSize(ROWS_AT_ONCE)
-        val rows = statement.executeQuery(s"SELECT ${table.columnNames} FROM ${identifier(table.name)}")
+        val rows = statement.executeQuery(s"SELECT ${table.columnNames} FROM ${ownRowsOf(table)}")
         while rows.next() do
           carryOn()
           val values = table.columns.zipWithIndex.map {
@@ -254,7 +276,8 @@ class JsonCopy(conn: Connection, engine: String):
       case name if name.endsWith(TABLE_SUFFIX) =>
         loading(name) {
           val table = left.remove(name).getOrElse(throw IllegalArgumentException("this server has no such table"))
-          logger.debug(s"Loaded $name: ${loadRows(table, zip)} rows")
+          val rows = loadRows(table, zip)
+          logger.debug(s"Loaded $name: $rows rows")
         }
       case COUNTERS =>
         loading(COUNTERS)(upickle.default.read[Map[String, String]](zip.readAllBytes()).foreach(setLastNumber))
@@ -267,7 +290,7 @@ class JsonCopy(conn: Connection, engine: String):
     val names = table.columns.map(_.name).toSet
     val marks = table.columns.map(_ => "?").mkString(", ")
     // The schema's script seeds some tables
-    execute(conn, s"DELETE FROM ${identifier(table.name)}")
+    execute(conn, s"DELETE FROM ${ownRowsOf(table)}")
     Using.resource(conn.prepareStatement(s"INSERT INTO ${identifier(table.name)} (${table.columnNames}) VALUES ($marks)")) {
       statement =>
         val lines = BufferedReader(InputStreamReader(zip, UTF_8))
@@ -317,9 +340,8 @@ class JsonCopy(conn: Connection, engine: String):
       case e: BackupException => throw e
       case NonFatal(e) =>
         val failure = e match
-          // Its own message has every value of a row
+          // Its own message is of the batch, and says less
           case batch: BatchUpdateException if batch.getCause != null => batch.getCause
           case _ => e
-        // PostgreSQL's other lines can quote the row
-        val reason = Option(failure.getMessage).flatMap(_.linesIterator.nextOption).getOrElse(failure.toString)
+        val reason = Option(failure.getMessage).getOrElse(failure.toString)
         throw BackupException(s"Couldn’t load $entry from the JSON copy: $reason. The server is still empty.", Some(failure))

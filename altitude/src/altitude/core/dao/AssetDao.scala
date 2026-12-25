@@ -23,6 +23,9 @@ object AssetDao:
   /** A live asset as the one that holds a content, with nothing else of it: whoever asks may ask of a whole Library's contents */
   case class ContentHolder(assetId: String, checksum: String, isExternal: Boolean, isPipelineProcessed: Boolean)
 
+  /** An original as it was imported. The hash is in bytes, as those of a whole Library are held in memory. */
+  case class Original(sizeBytes: Long, sha256: Array[Byte])
+
   /** What an Export reads of an asset, and nothing else of it, as it may take a whole Library */
   case class Exportable(
       assetId: String,
@@ -179,11 +182,11 @@ trait AssetDao extends BaseDao[Asset]:
   def getPurgePending(among: Option[Set[String]] = None): List[Asset]
 
   /**
-   * The size of each original that the file store must have, by the asset's ID: those of the completed assets, in the Trash or
-   * not, but the External assets and those marked for purging. A map of the caller's own to change, streamed into, as it may be
-   * of a whole Library.
+   * The originals that the file store must have, by the asset's ID: those of the completed assets, in the Trash or not, but the
+   * External assets and those marked for purging. A map of the caller's own to change, streamed into, as it may be of a whole
+   * Library.
    */
-  def getOriginalSizes: mutable.Map[String, Long]
+  def getOriginals: mutable.Map[String, AssetDao.Original]
 
   /**
    * Locks the asset's row unless it is marked for purging; whether it is there and unmarked. `FOR NO KEY UPDATE` on PostgreSQL: a

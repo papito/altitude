@@ -45,6 +45,9 @@ import altitude.core.util.Util
   // What JSON escapes, what ends a line for some readers, and characters of several bytes
   private val TEXT = "a\tb\r\nc\\d\"e\u0001\u007f\u0085\u2028é😀 "
 
+  // Stands for a password hash, which no message of a restore may have
+  private val SECRET = "argon2id-of-a-password"
+
   override def afterEach(): Unit =
     try {
       testApp.txManager.withTransaction(update("DELETE FROM migration_step"))
@@ -181,26 +184,32 @@ import altitude.core.util.Util
     }
   }
 
-  test("A JSON copy that does not fit this server's tables is refused, and the message names the table") {
+  test("A copy of the database that does not fit is refused, and the message names the table but no value of a row") {
 
     /**
      * Setup:
      *
      * A new server on each engine, and Backups of it whose JSON copies are changed one thing at a time, each with a manifest that
      * vouches for it: a line that is cut short, a table and a column that no server has, a table that is missing, a number that
-     * is no whole one, one that is no number, and a row that refers to an account that is not there.
+     * is no whole one, one that is no number, a row that refers to an account that is not there, and an account with nothing but
+     * a password hash. PostgreSQL's own copy gets such an account too.
      *
      * Assertions:
      *
      * A server on the other engine refuses each with a message that names the table, or the column of a value that no table
-     * takes, and is still empty. After all that it takes the Backup as it was made.
+     * takes, and is still empty. After all that it takes the Backup as it was made. A server on PostgreSQL refuses the changed
+     * copy of its own engine as well.
+     *
+     * Edge cases:
+     *
+     * Neither a message nor any of its causes, which the log would have too, holds the password hash.
      */
     assume(testApp.dataSourceType == POSTGRES)
 
-    val columnsOfAsset = testApp.txManager.asReadOnly {
-      query("SELECT column_name FROM information_schema.columns WHERE table_name = 'asset'").map(_("column_name").toString)
-    }
-    val noNumber = columnsOfAsset.map(column => s""""$column":${if (column == "sharpness") "\"NaN\"" else "null"}""")
+    def rowOf(table: String, column: String, value: String): String =
+      columns
+        .collect { case (`table`, name, _) => s""""$name":${if (name == column) s"\"$value\"" else "null"}""" }
+        .mkString("{", ",", "}\n")
     def replacing(table: String, from: String, to: String)(entries: Entries): Entries = {
       val (name, text) = (s"$table.jsonl", entries(s"$table.jsonl"))
       text should include(from)
@@ -212,7 +221,8 @@ import altitude.core.util.Util
       "album" -> (_ - "album.jsonl"),
       "setting" -> replacing("setting", "\"default_value\"", "\"default\""),
       "system" -> replacing("system", "\"version\":2", "\"version\":1.5"),
-      "sharpness" -> (_ + ("asset.jsonl" -> noNumber.mkString("{", ",", "}\n"))),
+      "sharpness" -> (_ + ("asset.jsonl" -> rowOf("asset", "sharpness", "NaN"))),
+      "account" -> (_ + ("account.jsonl" -> rowOf("account", "password_hash", SECRET))),
       "repository_grant" ->
         (_ + ("repository_grant.jsonl" -> """{"account_id":"a","repository_id":"b","permissions":0,"updated_at":null}"""))
     )
@@ -227,6 +237,17 @@ import altitude.core.util.Util
           ServerRestore(server, whole).run()
           rowsOf(server)("setting") should not be empty
       }
+      if (from == POSTGRES) withNewServerOn(POSTGRES) {
+        server =>
+          val own = withEntries(whole, name = Backup.DATABASE) {
+            entries =>
+              val target = entries("account.copy").trim
+              val names = target.substring(target.indexOf('(') + 1, target.indexOf(')')).split(", ")
+              val row = names.map(name => if (name == "password_hash") SECRET else "\\N").mkString("\t")
+              entries.updated("account.copy", s"$target\n$row\n")
+          }
+          refusedBy(server, own) should include("account")
+      }
     }
   }
 
@@ -235,24 +256,41 @@ import altitude.core.util.Util
     /**
      * Setup:
      *
-     * A Backup of a new server on each engine, on which no unnamed Person has got a number yet. Its JSON copy is changed to that
-     * of an older schema version, whose scripts have one more sequence, with a name that SQL has to quote.
+     * A Backup of a new server on each engine, on which no unnamed Person has got a number yet. The server has two more tables
+     * with a row each, of which one inherits the other on PostgreSQL. The JSON copy is changed to that of an older schema
+     * version, whose scripts have these tables and one more sequence, with a name that SQL has to quote.
      *
      * Assertions:
      *
-     * A server on the other engine has the older schema version and that sequence with its number, and the current build does not
-     * start on it before it is upgraded. The first unnamed Person would get the number 1.
+     * A server on the other engine has the older schema version, that sequence with its number, and each of the two tables with
+     * its own row alone. The current build does not start on it before it is upgraded. The first unnamed Person would get the
+     * number 1.
      */
     assume(testApp.dataSourceType == POSTGRES)
 
+    // The table that inherits comes first by name, so the load of the other one could delete its row
+    def moreTables(engine: String): List[String] = List(
+      "CREATE TABLE note (body TEXT)",
+      if (engine == POSTGRES) "CREATE TABLE memo () INHERITS (note)" else "CREATE TABLE memo (body TEXT)")
+
     for ((from, to) <- List(SQLITE -> POSTGRES, POSTGRES -> SQLITE)) withClue(s"$to: ") {
-      val current = withNewServerOn(from)(running(_)(backupOf(_, BackupFormat.Incremental)))
+      val current = withNewServerOn(from)(running(_) {
+        server =>
+          server.txManager.withTransaction {
+            (moreTables(from) ::: List("INSERT INTO note VALUES ('a note')", "INSERT INTO memo VALUES ('a memo')"))
+              .foreach(update(_))
+          }
+          backupOf(server, BackupFormat.Incremental)
+      })
       val older = withEntries(current, _.copy(schemaVersion = 1)) {
         entries =>
           entries.map {
-            case (name @ "schema/postgres.sql", script) => name -> s"$script\nCREATE SEQUENCE \"it's\";"
+            case (name @ "schema/postgres.sql", script) =>
+              name -> (script :: "CREATE SEQUENCE \"it's\"" :: moreTables(POSTGRES)).mkString("", ";\n", ";")
             case (name @ "schema/sqlite.sql", script) =>
-              name -> s"$script\nCREATE TABLE \"it's\" (last_value INTEGER PRIMARY KEY AUTOINCREMENT);"
+              name ->
+                (script :: "CREATE TABLE \"it's\" (last_value INTEGER PRIMARY KEY AUTOINCREMENT)" :: moreTables(SQLITE))
+                  .mkString("", ";\n", ";")
             case (name @ "system.jsonl", row) => name -> row.replace("\"version\":2", "\"version\":1")
             case (name @ "counters.json", numbers) => name -> numbers.replace("}", ",\"it's\":7}")
             case other => other
@@ -265,6 +303,8 @@ import altitude.core.util.Util
             query("SELECT version, last_value FROM system, \"it's\"").map(
               _.map((column, value) => column -> value.toString)) shouldBe
               List(Map("version" -> "1", "last_value" -> "7"))
+            val only = if (to == POSTGRES) "ONLY " else ""
+            for (table <- List("note", "memo")) query(s"SELECT body FROM $only$table").map(_("body")) shouldBe List(s"a $table")
           }
           writingTo(server) {
             query(if (to == SQLITE) "INSERT INTO person_label DEFAULT VALUES RETURNING id AS n"
@@ -275,41 +315,47 @@ import altitude.core.util.Util
     }
   }
 
-  test("A column with no JSON form fails the backup, and the message names it") {
+  test("What the load of a JSON copy would refuse fails the backup, and the message names the column") {
 
     /**
      * Setup:
      *
-     * A new server on each engine, with a column of a type that no table has. On SQLite, which stores any value in any column,
-     * also a flag that is neither true nor false.
+     * A new server on each engine, to which one more column is added at a time: of a type that no table has, or with a number
+     * that the other engine cannot store. On SQLite, which stores any value in any column, also with a flag that is neither true
+     * nor false, a fraction among whole numbers, and a time in another form than the app's.
      *
      * Assertions:
      *
-     * A backup with the JSON copy fails, with a message that names the table and the column. It leaves nothing in staging nor in
-     * its destination. A backup without the JSON copy succeeds.
+     * With each, a backup with the JSON copy fails, with a message that names the table and the column. It leaves nothing in
+     * staging nor in its destination. A backup without the JSON copy succeeds.
      */
     assume(testApp.dataSourceType == POSTGRES)
 
-    val changes = List(
-      (SQLITE, "ALTER TABLE album ADD COLUMN area POINT", "album.area"),
-      (POSTGRES, "ALTER TABLE album ADD COLUMN area POINT", "album.area"),
-      (SQLITE, "UPDATE system SET is_initialized = 2", "system.is_initialized")
+    val additions = Map(
+      SQLITE -> List(
+        "POINT",
+        "BOOLEAN DEFAULT 2",
+        "INTEGER DEFAULT 1.5",
+        "DECIMAL DEFAULT 9e999",
+        "DATETIME DEFAULT '2026-12-24T03:00:00'"),
+      POSTGRES -> List("POINT", "NUMERIC DEFAULT 'NaN'", "NUMERIC DEFAULT 'Infinity'", "DOUBLE PRECISION DEFAULT 'NaN'")
     )
-    for ((engine, change, column) <- changes) withClue(s"$column on $engine: ") {
-      withNewServerOn(engine)(running(_) {
-        server =>
-          server.txManager.withTransaction(update(change))
+    for ((engine, columns) <- additions) withNewServerOn(engine)(running(_) {
+      server =>
+        for (column <- columns) withClue(s"$column on $engine: ") {
+          server.txManager.withTransaction(update(s"ALTER TABLE system ADD COLUMN extra $column"))
           val destination = directory("backups")
           def backup(includesJsonCopy: Boolean) = backedUpWithNoOriginals(
             server,
             BackupWriter.Options(BackupFormat.Archive, includesJsonCopy = includesJsonCopy),
             destination)
-          intercept[BackupException](backup(includesJsonCopy = true)).getMessage should include(column)
+          intercept[BackupException](backup(includesJsonCopy = true)).getMessage should include("system.extra")
           server.service.staging.dir.toFile.list() shouldBe empty
           destination.toFile.list() shouldBe empty
           backup(includesJsonCopy = false).manifest.jsonCopySha256 shouldBe None
-      })
-    }
+          server.txManager.withTransaction(update("ALTER TABLE system DROP COLUMN extra"))
+        }
+    })
   }
 
   /** The text of each entry of a JSON copy, by its name */
@@ -328,30 +374,32 @@ import altitude.core.util.Util
     finally TestAltitudeApp.shutDown(server)
   }
 
-  /** The message that the restore is refused with. The server is as empty afterwards as it was before. */
+  /** The message that the restore is refused with. The server is as empty afterwards as it was before, and [[SECRET]] is not told. */
   private def refusedBy(server: Config, backup: Path): String = {
-    val message = intercept[BackupException](ServerRestore(server, backup).run()).getMessage
+    val refusal = intercept[BackupException](ServerRestore(server, backup).run())
+    val message = refusal.getMessage
     withClue(s"$message: ") {
+      Iterator.iterate[Throwable](refusal)(_.getCause).takeWhile(_ != null).map(_.toString).mkString("\n") shouldNot
+        include(SECRET)
       filesOf(Path.of(server.getString(Const.Conf.TEST_DIR))) shouldBe empty
       if (server.getString(Const.Conf.DB_ENGINE) == POSTGRES) onDatabaseOf(server)(eachTable(identity)) shouldBe empty
     }
     message
   }
 
-  private def entriesOf(backup: Path): Entries = Backup.read(backup) {
-    contents =>
-      ListMap.from(Archives.unpacked(ArchiveFormat.Zip, Files.readAllBytes(contents.jsonCopy)).map {
-        (name, bytes) => name -> String(bytes.toArray, UTF_8)
-      })
-  }
+  private def entriesOf(backup: Path): Entries = Backup.read(backup)(contents => entriesIn(contents.jsonCopy))
 
-  /** The same with another JSON copy, for which the manifest vouches */
-  private def withEntries(backup: Path, manifest: Backup.Manifest => Backup.Manifest = identity)(
+  private def entriesIn(file: Path): Entries =
+    ListMap.from(
+      Archives.unpacked(ArchiveFormat.Zip, Files.readAllBytes(file)).map((name, bytes) => name -> String(bytes.toArray, UTF_8)))
+
+  /** The same with another JSON copy, or another PostgreSQL copy by its `name`, for which the manifest vouches */
+  private def withEntries(backup: Path, manifest: Backup.Manifest => Backup.Manifest = identity, name: String = Backup.JSON_COPY)(
       change: Entries => Entries): Path =
     changed(backup) {
       copy =>
-        val file = copy.resolve(Backup.JSON_COPY)
-        val entries = entriesOf(copy)
+        val file = copy.resolve(name)
+        val entries = entriesIn(file)
         Using.resource(ZipOutputStream(Files.newOutputStream(file))) {
           zip =>
             for ((name, text) <- change(entries)) {
@@ -359,7 +407,10 @@ import altitude.core.util.Util
               zip.write(text.getBytes(UTF_8))
             }
         }
-        withManifest(manifest(_).copy(jsonCopySha256 = Some(Sha256.hex(file))))(copy)
+        withManifest(
+          manifest(_).copy(
+            databaseSha256 = Sha256.hex(copy.resolve(Backup.DATABASE)),
+            jsonCopySha256 = Some(Sha256.hex(copy.resolve(Backup.JSON_COPY)))))(copy)
     }
 
   private lazy val columns: List[(String, String, String)] = testApp.txManager.asReadOnly {

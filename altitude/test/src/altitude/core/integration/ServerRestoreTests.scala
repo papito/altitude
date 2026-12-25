@@ -5,12 +5,14 @@ import altitude.test.TestAltitudeApp
 import altitude.test.TestContext
 import ch.qos.logback.classic.Level
 import com.typesafe.config.Config
+import com.typesafe.config.ConfigValueFactory
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPOutputStream
@@ -449,6 +451,44 @@ import altitude.core.util.Sha256
         ServerRestore(server, rowsAlone).run()
         Files.isDirectory(storeOf(server)) shouldBe true
     }
+  }
+
+  test("A Server restore says what to do if its PostgreSQL user cannot create the vector extension") {
+
+    /**
+     * Setup:
+     *
+     * A Backup, and a new server whose PostgreSQL user owns the empty database but is no superuser.
+     *
+     * Assertions:
+     *
+     * The restore is refused with the statement that a superuser has to run, and with no cause, whose stack trace the log would
+     * have. Once a superuser has run it, the restore succeeds.
+     */
+    assume(!isSqlite)
+
+    val backup = backedUpWithNoOriginals(testApp, BackupWriter.Options(BackupFormat.Incremental)).backup.path
+    val role = s"restore_${UUID.randomUUID.toString.replace("-", "")}"
+    def asSuperuser(sql: String): Unit = testApp.txManager.withTransaction(update(sql))
+
+    asSuperuser(s"CREATE ROLE $role LOGIN PASSWORD '$role'")
+    try
+      withNewServer {
+        server =>
+          val url = server.getString(Const.Conf.POSTGRES_URL)
+          asSuperuser(s"ALTER DATABASE ${url.substring(url.lastIndexOf('/') + 1)} OWNER TO $role")
+          val owned = List(Const.Conf.POSTGRES_USER, Const.Conf.POSTGRES_PASSWORD)
+            .foldLeft(server)((config, key) => config.withValue(key, ConfigValueFactory.fromAnyRef(role)))
+
+          val refusal = intercept[BackupException](ServerRestore(owned, backup).run())
+          refusal.getMessage should include("CREATE EXTENSION vector")
+          refusal.getCause shouldBe null
+
+          writingTo(server)(update("CREATE EXTENSION vector"))
+          ServerRestore(owned, backup).run()
+          rowsIn(owned)("system") should have size 1
+      }
+    finally asSuperuser(s"DROP ROLE $role")
   }
 
   /** A Server restore that does `meanwhile` where it would wait for a file that cannot be read */

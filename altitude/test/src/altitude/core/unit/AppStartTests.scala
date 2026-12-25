@@ -1,7 +1,9 @@
 package altitude.core.unit
 
 import altitude.test.ChildJvm
+import altitude.test.IntegrationTestUtil
 import altitude.test.TestAltitudeApp
+import altitude.test.TestContext
 import altitude.test.TestFocus
 import com.typesafe.config.ConfigValueFactory
 import java.net.InetAddress
@@ -23,7 +25,9 @@ import scala.util.Using
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.Environment
+import altitude.core.RequestContext
 import altitude.core.TempFolder
+import altitude.core.models.AssetImage
 import altitude.core.models.BackupFormat
 import altitude.core.service.backup.BackupWriter
 
@@ -306,17 +310,19 @@ import altitude.core.service.backup.BackupWriter
   }
 
   // On Windows a process still has the second JVM's log open when it is deleted
-  test("The restore command loads a Backup and ends, and the server then starts", Flaky) {
+  test("The restore command loads a Backup and ends, and the server then starts and makes the Previews", Flaky) {
 
     /**
      * Setup:
      *
-     * A Backup of an instance on SQLite that is set up. `App` in a second JVM with `--restore` and the Backup's path, relative to
-     * the directory that it runs in, over a Data directory that does not exist. Then `App` with no arguments over the same one.
+     * A Backup, without Previews, of an instance on SQLite that is set up and has a photo. `App` in a second JVM with `--restore`
+     * and the Backup's path, relative to the directory that it runs in, over a Data directory that does not exist. Then `App`
+     * with no arguments over the same one.
      *
      * Assertions:
      *
-     * The first process ends by itself with status 0 and never listens. The second listens, and is set up, as the original is.
+     * The first process ends by itself with status 0 and never listens, and there is no Preview yet. The second listens, is set
+     * up, as the original is, and makes the photo's Preview with the bytes that it had.
      */
     val scratch = Files.createTempDirectory("app-restore")
     try {
@@ -325,17 +331,28 @@ import altitude.core.service.backup.BackupWriter
         .testConfig(Some(Const.DbEngineName.SQLITE))
         .withValue(Const.Conf.TEST_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original").toString))
         .withValue(Const.Conf.FS_DATA_DIR, ConfigValueFactory.fromAnyRef(scratch.resolve("original/data").toString))
+      val data = scratch.resolve("restored")
       val original = TestAltitudeApp.build(config)
-      val backup =
+      val (backup, preview, previewBytes) =
         try {
           original.txManager.withTransaction(original.DAO.systemMetadata.setInitialized())
-          Files.createDirectories(Path.of(original.dataPath, Const.DataStore.REPOSITORIES))
-          new BackupWriter(original, destination)
-            .write(BackupWriter.Options(BackupFormat.Incremental), Map.empty, (_, _) => ())
+          val context = new TestContext(original)
+          val library = context.persistRepository()
+          val staged = original.service.staging.stage(IntegrationTestUtil.generateRandomImagBytesBgr(150))
+          val photo = original.service.library.addAsset(original.service.library.fileToAsset("beach.png", staged))
+          val preview = context.storedImage(photo.persistedId, AssetImage.Preview(None))
+          val backup = new BackupWriter(original, destination)
+            .write(
+              BackupWriter.Options(BackupFormat.Incremental, leavesOutPreviews = true),
+              Map(library.persistedId -> original.service.asset.getOriginals),
+              (_, _) => ())
             .backup
-        } finally TestAltitudeApp.shutDown(original)
+          (backup, data.resolve(Path.of(original.dataPath).relativize(preview)), Files.readAllBytes(preview))
+        } finally {
+          TestAltitudeApp.shutDown(original)
+          RequestContext.clear()
+        }
 
-      val data = scratch.resolve("restored")
       val (exitCode, output) = ChildJvm.run(
         "altitude.core.App",
         Seq("--restore", backup.name),
@@ -345,6 +362,7 @@ import altitude.core.service.backup.BackupWriter
       withClue(output) {
         exitCode shouldBe 0
         (output should not).include("Altitude is listening")
+        Files.exists(preview) shouldBe false
       }
 
       Using.resource(
@@ -352,7 +370,9 @@ import altitude.core.service.backup.BackupWriter
         server =>
           eventually(timeout(Span(60, Seconds)), interval(Span(1, Seconds))) {
             server.output should include("Altitude is listening")
+            Files.exists(preview) shouldBe true
           }
+          Files.readAllBytes(preview) shouldBe previewBytes
           (server.output should not).include("Altitude is not set up yet")
       }
     } finally FileUtils.deleteDirectory(scratch.toFile)

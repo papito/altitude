@@ -23,8 +23,7 @@ A version:
   step that fails for some users: it may be corrected if its result stays the same.
 - **Never change or delete an original.**
 - **On SQLite, write each value in the form that the app stores**: a flag as 0 or 1, a time as
-  `SqliteOverrides.DATETIME_FORMATTER` writes it. SQLite accepts others, but then a backup with a JSON copy fails, or
-  PostgreSQL cannot load the copy.
+  `SqliteOverrides.DATETIME_FORMATTER` writes it. SQLite accepts others, but then a backup with a JSON copy fails.
 - **Keep what the code reads from an older database** (**What must stay readable**).
 - **Write a `StepMessage` that anyone may read**, as the migration page and its feed need no login. It names no table,
   path or Library. The database stores only the step's key, so a message can be reworded later.

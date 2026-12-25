@@ -592,6 +592,8 @@ class TransactionManager(val config: Config, explainer: Option[SqlExplainer], se
       properties.setProperty("user", config.getString(Const.Conf.POSTGRES_USER))
       properties.setProperty("password", config.getString(Const.Conf.POSTGRES_PASSWORD))
       properties.setProperty("options", config.getString(Const.Conf.POSTGRES_OPTIONS))
+      // The detail of an error can quote the whole row that is loaded, a password hash included, and errors are logged
+      if !readOnly then properties.setProperty("logServerErrorDetail", "false")
       DriverManager.getConnection(config.getString(Const.Conf.POSTGRES_URL), properties)
     case _ =>
       val sqliteConfig = SQLiteConfig()

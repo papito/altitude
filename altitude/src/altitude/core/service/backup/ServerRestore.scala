@@ -290,8 +290,9 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
       else
         val sha256 = manifest.jsonCopySha256.getOrElse {
           throw BackupException(
-            s"This Backup has no JSON copy, so it requires ${manifest.engine}. Set ALTITUDE_DB_ENGINE or ${Const.Conf.DB_ENGINE} " +
-              s"to ${manifest.engine} and retry, or make a new Backup that includes a JSON copy of the database.")
+            s"This Backup has no JSON copy, so it requires ${Const.DbEngineName.displayName(manifest.engine)}. Set " +
+              s"ALTITUDE_DB_ENGINE or ${Const.Conf.DB_ENGINE} to ${manifest.engine} and retry, or make a new Backup that includes " +
+              "a JSON copy of the database.")
         }
         DatabaseSource(contents.jsonCopy, sha256, JsonCopy.schemaEntry(engine), isJson = true)
 
@@ -317,6 +318,14 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
   /** `zip` is at the script */
   private def createSchema(conn: Connection, zip: ZipInputStream): Unit =
     val script = textOf(zip)
+    // The script does it too, but only a superuser can, so its failure needs advice of its own
+    try execute(conn, "CREATE EXTENSION IF NOT EXISTS vector")
+    catch
+      case e: SQLException =>
+        throw BackupException(
+          "The pgvector extension cannot be created in this server's database. The server is still empty. Make sure that pgvector " +
+            "is installed on the PostgreSQL server, have a superuser run CREATE EXTENSION vector in this database, and run the " +
+            s"command again. PostgreSQL says: ${e.getMessage}")
     try execute(conn, script)
     catch
       case e: SQLException =>
@@ -367,9 +376,11 @@ class ServerRestore(loadedConfig: Config, path: Path, skipDamaged: Boolean = fal
 
     try
       val leftOut = copyFiles(contents, manifest)
-      logger.info(
-        if database.isJson then s"Loading the database from its JSON copy, as the Backup was made with ${manifest.engine}"
-        else "Loading the database")
+      val source =
+        if database.isJson then
+          s" from its JSON copy, as the Backup was made with ${Const.DbEngineName.displayName(manifest.engine)}"
+        else ""
+      logger.info(s"Loading the database$source")
       var originals = 0
       def finish(conn: Connection): Unit =
         adapt(conn, manifest, database)

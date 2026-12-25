@@ -315,6 +315,9 @@ Libraries stay as they are, so you can go back.
      shown there.
 5. Restore the Backup that you just made and start Altitude, as steps 5 to 7 of [On a new computer](#on-a-new-computer) show.
 
+Photos without a Date Taken change places. If you sort or group by Date Taken with the newest first, PostgreSQL has them first
+and SQLite last. With the oldest first, it is the other way around.
+
 Then read [After a restore](#after-a-restore). The end of [On the same computer](#on-the-same-computer) says how to return to
 what you had, and how to delete it for good. To return, undo step 4 as well. After a move to SQLite, the old PostgreSQL volume
 is deleted only if you add the profile to the command:

@@ -273,7 +273,9 @@ and `Outcome` have the rest. What it means elsewhere:
   doubles, and after `MAX_RETRIES` at the next startup, or once its Library is Reachable again after an outage. It never
   counts as an Edit that cannot be rendered. Startup queues every Edit whose edit version is not rendered
   (`requeuePendingRenders`), so a stop drops what is queued and waits only for the renders under way.
-- One render of an asset runs at a time, as only the latest one's images are kept.
+- The queue runs one render of an asset at a time, as only the latest one's images are kept. After a Server restore
+  `PreviewService` also renders the Edit of an asset whose Preview it makes, so that the asset waits for both. Where the
+  two meet, the second to finish finds the Edit rendered and deletes its own images.
 
 **A fatal error must still complete the queue's future.** `Future.apply` leaves it pending on an `OutOfMemoryError`,
 which takes the slot for good, and Pekko's handler of a fatal error stops the JVM. So `RenderQueue`, which sets up

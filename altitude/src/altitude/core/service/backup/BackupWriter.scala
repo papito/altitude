@@ -30,6 +30,7 @@ import scala.util.control.NonFatal
 import altitude.core.Altitude
 import altitude.core.BackupException
 import altitude.core.Const
+import altitude.core.dao.AssetDao
 import altitude.core.models.BackupFormat
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.service.filestore.FileSystemStoreService
@@ -40,13 +41,13 @@ import altitude.core.util.Sha256
 object BackupWriter:
   /**
    * What an Admin chose for a Backup. With `leavesOutPreviews`, it holds a Preview only if its writer did not store the asset's
-   * original whole, as the Preview could then not be made again. With `includesJsonCopy`, it also holds the database as a
-   * [[JsonCopy]].
+   * original as it was imported, as the Preview could then not be made again. With `includesJsonCopy`, it also holds the database
+   * as a [[JsonCopy]].
    */
   final case class Options(format: BackupFormat, leavesOutPreviews: Boolean = false, includesJsonCopy: Boolean = false)
 
-  /** The size of each original, by the IDs of its Library and its asset. Every Library on This server is in it, and no other. */
-  type Originals = collection.Map[String, mutable.Map[String, Long]]
+  /** The originals by the IDs of their Library and their asset. Every Library on This server is in it, and no other. */
+  type Originals = collection.Map[String, mutable.Map[String, AssetDao.Original]]
 
   /** `missingFiles` counts the originals that were not found whole on the disk, those that the Backup has from before too */
   final case class Written(backup: Backup, manifest: Backup.Manifest, missingFiles: Int)
@@ -91,8 +92,8 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
   // Files of the store that could not be read, each logged once however often the store is walked
   private val leftOut = mutable.Set[Path]()
 
-  // The assets whose originals, among those that must exist, were stored whole
-  private val storedWhole = mutable.Set[String]()
+  // The assets whose originals, among those that must exist, were stored with the very bytes that were imported
+  private val storedAsImported = mutable.Set[String]()
 
   /** Ends the backup from another thread, wherever it is: `write` then throws. It has no effect once the Backup is complete. */
   def stop(): Unit =
@@ -208,12 +209,12 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
             for
               (libraryId, missing) <- originals
-              (assetId, size) <- missing
+              (assetId, original) <- missing
             do
               carryOn()
               val path = FileStoreService.nameIn(libraryId, Const.DataStore.FILES, assetId)
               val earlier = target.earlier(path)
-              val isHeld = earlier.exists(_.size == size)
+              val isHeld = earlier.exists(_.size == original.sizeBytes)
               if !isHeld then lacked += 1
               (if isHeld then earlier else damaged.get(path).orElse(earlier)).foreach(add)
         }
@@ -239,22 +240,25 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
   private def countOf(originals: Originals): Int = originals.values.map(_.size).sum
 
   /**
-   * Takes the file out of the originals and notes it as stored whole, if it is one of them. False if it is, and has another size
-   * than was imported.
+   * Takes the file out of the originals, if it is one of them, and notes whether it was stored as imported. False if it is one,
+   * and has another size than was imported.
    */
   private def takeOut(originals: Originals, file: Backup.StoredFile): Boolean =
     file.path.split(RelPath.SEPARATOR) match
       case Array(libraryId, Const.DataStore.FILES, _, assetId) =>
-        val sizes = originals.getOrElse(libraryId, mutable.Map.empty)
-        val isWhole = sizes.get(assetId).forall(_ == file.size)
-        if isWhole && sizes.remove(assetId).isDefined then storedWhole += assetId
+        val ofLibrary = originals.getOrElse(libraryId, mutable.Map.empty)
+        val original = ofLibrary.get(assetId)
+        val isWhole = original.forall(_.sizeBytes == file.size)
+        if isWhole then
+          ofLibrary.remove(assetId)
+          if original.exists(one => HexFormat.of().formatHex(one.sha256) == file.sha256) then storedAsImported += assetId
         isWhole
       case _ => true
 
-  /** Whether the file is a Preview, edited or not, of an asset whose original was stored whole */
+  /** Whether the file is a Preview, edited or not, of an asset whose original was stored as it was imported */
   private def canBeMadeAgain(found: Found): Boolean =
     found.relPath.split(RelPath.SEPARATOR) match
-      case Array(_, Const.DataStore.PREVIEW, _, name) => storedWhole(FileStoreService.idIn(name))
+      case Array(_, Const.DataStore.PREVIEW, _, name) => storedAsImported(FileStoreService.idIn(name))
       case _ => false
 
   /**

@@ -86,6 +86,9 @@ object Const:
     val SQLITE = "sqlite"
     val POSTGRES = "postgres"
 
+    /** What a person knows the engine by */
+    def displayName(engine: String): String = if engine == SQLITE then "SQLite" else "PostgreSQL"
+
   object StorageEngineName:
     val FS = "fs"
     val S3 = "s3"
