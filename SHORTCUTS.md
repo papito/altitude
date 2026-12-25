@@ -17,7 +17,8 @@ control" is the template's own, and none of its keys can change.
 - Keys are taken where two shortcuts are live at once: on the same screen, or on a screen inside it (the Edit panel is
   inside Asset detail, the Crop tool inside the Edit panel). Everywhere is inside every screen. A change to keys
   another shortcut has swaps the two; one to a fixed shortcut's keys, or a swap that would collide in turn, is refused.
-- An alias (Ctrl/Cmd+Y for Redo, = for the Loupe's +) works only while its shortcut has its default.
+- An alias (Ctrl/Cmd+Y for Redo, = for the Loupe's +) works only while its shortcut has its default. It comes back
+  with the default, so while another shortcut has it, the default counts as taken.
 - The video player's keys (Space, K, J, L, ↑, ↓, <, >, ?) are its own while it has the focus, so no shortcut takes them;
   P also shows the Face highlights there.
 

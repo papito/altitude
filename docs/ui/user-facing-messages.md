@@ -1045,7 +1045,7 @@ Opens from Change password… in Your account.
 ### Change shortcut
 
 Opens from a shortcut's keys on User Preferences, or from a changed shortcut's Reset when another shortcut has its
-default by then: it opens on the default as pressed.
+default, or the default's second keys, by then: it opens on the default as pressed.
 
 **Title:** Change shortcut
 
@@ -1058,7 +1058,8 @@ default by then: it opens on the default as pressed.
 - Before a press: "Ctrl/Cmd, Alt, and Shift are optional."
 - Its keys now: "Shortcut unchanged."
 - Keys another shortcut uses that can be swapped, as a warning: "“{shortcut label}” already uses {keys} in {screen}.
-  Swap assigns {current keys} to the other shortcut."
+  Swap assigns {current keys} to the other shortcut." For a default whose second keys alone are taken, {keys} are those:
+  = for the Loupe's +, Ctrl/Cmd+Y for Redo.
 - Keys a fixed shortcut uses, as the field's error: "“{shortcut label}” already uses {keys} in {screen}. Fixed shortcut.
   Try different keys."
 - Keys whose swap would cause another conflict, as the field's error: "“{shortcut label}” already uses {keys} in
@@ -2592,8 +2593,8 @@ and is left out where it says nothing.
 
 - A lock's title and accessible label: "Fixed shortcut"
 - The Reset tooltip for a customized shortcut: "Reset to {keys}". Its snackbar is "Shortcut reset to {keys}." If another
-  shortcut already uses the default, Reset opens Change shortcut. If the conflict happens after the list loads, the
-  snackbar says "“{shortcut label}” already uses {keys} in {screen}."
+  shortcut already uses the default or its second keys, Reset opens Change shortcut. If the conflict happens after
+  the list loads, the snackbar says "“{shortcut label}” already uses {keys} in {screen}."
 - Above the table for focused controls: "Fixed shortcuts for the controls below."
 - The table lists Home, End, and Enter for "Explorer, Detail, or Edit divider".
 - In that table, the Move to folder filter box: "First match / Most recent destination". The video player's P key:

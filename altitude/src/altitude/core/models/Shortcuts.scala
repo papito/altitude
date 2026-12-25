@@ -234,21 +234,22 @@ enum ShortcutChange(val message: String):
   case Swapped(other: Shortcut) extends ShortcutChange("Shortcuts swapped.")
 
 /**
- * Keys pressed for a shortcut that another live shortcut has. `swap` tells whether the two may exchange keys; `html` and `text`
- * say so in the editor's words.
+ * Keys pressed for a shortcut that another live shortcut, `holder`, stands in the way of: it has `held`, the keys themselves or
+ * the alias that comes back with a default. `swap` tells whether the two may exchange keys; `html` and `text` say so in the
+ * editor's words.
  */
-final case class TakenKeys(keys: String, holder: ShortcutRow, swap: Boolean, now: String):
+final case class TakenKeys(keys: String, held: String, holder: ShortcutRow, swap: Boolean, now: String):
   private def taken(keysOut: String, labelOut: String): String =
     s"“$labelOut” already uses $keysOut in ${holder.screen.label}."
 
   def html: String =
-    val start = taken(Shortcuts.html(keys), Shortcuts.ticksHtml(holder.label))
+    val start = taken(Shortcuts.html(held), Shortcuts.ticksHtml(holder.label))
     holder match
       case _: FixedShortcut => s"$start Fixed shortcut. Try different keys."
       case _ if swap => s"$start Swap assigns ${Shortcuts.html(now)} to the other shortcut."
       case _ => s"$start Try different keys."
 
-  def text: String = taken(Shortcuts.text(keys), Shortcuts.ticksText(holder.label))
+  def text: String = taken(Shortcuts.text(held), Shortcuts.ticksText(holder.label))
 
 /** An account's keys: its changes over the defaults, by a shortcut's ID. A change never leaves two live shortcuts on one key. */
 final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
@@ -274,23 +275,25 @@ final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
       case (acc, (shortcut, keys)) => if keys == shortcut.keys then acc - shortcut.id else acc + (shortcut.id -> keys)
     })
 
-  /** Why `keys` cannot be the shortcut's as they are, if another has them: a swap, or a refusal */
+  /** Why `keys` cannot be the shortcut's as they are, if another has them or the alias they bring back */
   def taken(shortcut: Shortcut, keys: String): Option[TakenKeys] =
     val now = keysOf(shortcut)
-    holderOf(keys, shortcut).map {
-      case other: Shortcut => TakenKeys(keys, other, swap = withKeys(shortcut -> keys, other -> now).isConsistent, now)
-      case fixed => TakenKeys(keys, fixed, swap = false, now)
+    val wanted = keys :: (withKeys(shortcut -> keys).liveKeys(shortcut) - keys).toList
+    wanted.flatMap(held => holderOf(held, shortcut).map(held -> _)).headOption.map {
+      case (held, other: Shortcut) =>
+        TakenKeys(keys, held, other, swap = withKeys(shortcut -> keys, other -> now).isConsistent, now)
+      case (held, fixed) => TakenKeys(keys, held, fixed, swap = false, now)
     }
 
   /**
-   * Every key another live shortcut has where `shortcut` is, with what pressing it would come to: what the editor knows before a
-   * press
+   * Every key `shortcut` cannot simply take, with what pressing it would come to: what the editor knows before a press. They
+   * include its own default while another shortcut has the alias.
    */
   def takenAround(shortcut: Shortcut): List[TakenKeys] =
-    Shortcuts.rows
+    val live = Shortcuts.rows
       .filter(other => other != shortcut && other.screen.overlaps(shortcut.screen))
       .flatMap(liveKeys)
-      .distinct
+    (shortcut.keys :: live).distinct
       .flatMap(keys => taken(shortcut, keys))
 
   /** The shortcut given `keys`, swapping with the one that has them where it may; a refusal is `Left`, in words */
@@ -299,7 +302,7 @@ final case class ShortcutKeys(changes: Map[String, String] = Map.empty):
     else if keys == keysOf(shortcut) then Left("Shortcut unchanged.")
     else
       taken(shortcut, keys) match
-        case Some(TakenKeys(_, other: Shortcut, true, now)) =>
+        case Some(TakenKeys(_, _, other: Shortcut, true, now)) =>
           Right(withKeys(shortcut -> keys, other -> now) -> ShortcutChange.Swapped(other))
         case Some(refused) => Left(refused.text)
         case None =>

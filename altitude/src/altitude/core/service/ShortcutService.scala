@@ -55,7 +55,7 @@ class ShortcutService(val app: Altitude):
             throw ex
     }
 
-  /** Gives the shortcut its default keys back; an `IllegalOperationException` that says why when another shortcut has them */
+  /** Gives the shortcut its default keys back; an `IllegalOperationException` says which shortcut has them or their alias */
   def reset(accountId: String, shortcutId: String): ShortcutChange =
     val shortcut = shortcutOf(shortcutId)
     write(accountId, shortcut) {
