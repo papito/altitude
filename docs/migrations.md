@@ -14,14 +14,17 @@ A version:
 
 - **Make each schema change twice**: in both `all.sql` files, and in the steps of a new version. A fresh database gets
   its schema from `all.sql` alone, so an upgraded one must end with the same tables, columns, constraints, indexes,
-  triggers and seeds, such as the row of a new Setting. A Server restore also loads the rows of a PostgreSQL Backup
-  into the tables of `all.sql`.
+  triggers and seeds, such as the row of a new Setting. A Server restore also loads the rows of a PostgreSQL Backup, and
+  those of a JSON copy from either engine, into the tables of `all.sql`.
 - **Add the version at the end of `Migrations.VERSIONS`, numbered one higher than the last.** `Altitude.SCHEMA_VERSION`
   follows from it. A Migration refuses to begin if a version between the database's and the build's is missing.
 - **Never edit, reorder or remove a step that has shipped, or change its key.** A database that has done the step never
   does it again, so the change would reach only some databases. A fix goes into a later version. The one exception is a
   step that fails for some users: it may be corrected if its result stays the same.
 - **Never change or delete an original.**
+- **On SQLite, write each value in the form that the app stores**: a flag as 0 or 1, a time as
+  `SqliteOverrides.DATETIME_FORMATTER` writes it. SQLite accepts others, but then a backup with a JSON copy fails, or
+  PostgreSQL cannot load the copy.
 - **Keep what the code reads from an older database** (**What must stay readable**).
 - **Write a `StepMessage` that anyone may read**, as the migration page and its feed need no login. It names no table,
   path or Library. The database stores only the step's key, so a message can be reworded later.

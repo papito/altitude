@@ -19,7 +19,6 @@ import org.scalatest.DoNotDiscover
 import org.scalatest.LoneElement.*
 import org.scalatest.matchers.should.Matchers.*
 
-import scala.collection.mutable
 import scala.concurrent.Await
 import scala.concurrent.duration.DurationInt
 import scala.util.Using
@@ -45,14 +44,6 @@ import altitude.core.util.Sha256
 
 /** The Server restore: what it gives back of a server, when it refuses, and what differs on the restored server */
 @DoNotDiscover class ServerRestoreTests(override val testApp: Altitude) extends ServerBackups {
-
-  // The columns that a Server restore writes, by table
-  private val RESTORED_COLUMNS = Map(
-    "backup" -> Set("is_restored", "schedule_kind", "updated_at"),
-    "import_watch_folder" -> Set("is_paused", "status_reason", "updated_at"),
-    "asset_edit" -> Set("rendered_version", "updated_at"),
-    "system" -> Set("server_id", "updated_at")
-  )
 
   test("A Backup restored into an empty server gives back every row and every file") {
 
@@ -169,9 +160,9 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * Two Incremental backups and an Archive of two assets. New servers, some of them with a table or a file of their own, and
-     * Backups that are changed one thing at a time: made for another database engine, by a newer Altitude, damaged, or
-     * unfinished. All but those with a few damaged files are restored with the option that leaves such files out. Then paths that
-     * lead to no Backup.
+     * Backups that are changed one thing at a time: made with the other database engine and without a JSON copy, by a newer
+     * Altitude, damaged, or unfinished. All but those with a few damaged files are restored with the option that leaves such
+     * files out. Then paths that lead to no Backup.
      *
      * Assertions:
      *
@@ -210,17 +201,7 @@ import altitude.core.util.Sha256
       message
     }
 
-    /** The latest Backup in a copy of the destination, changed */
-    def changed(change: Path => Unit): Path = {
-      val copy = directory("changed")
-      FileUtils.copyDirectory(destination.toFile, copy.toFile)
-      change(copy.resolve(latest))
-      copy.resolve(latest)
-    }
-    def withManifest(change: Backup.Manifest => Backup.Manifest)(backup: Path): Unit = {
-      val manifest = Backup.read(backup)(_.manifest)
-      Files.writeString(backup.resolve(Backup.MANIFEST), JsonCodec.write(change(manifest))): Unit
-    }
+    val good = destination.resolve(latest)
     def withList(change: List[Backup.StoredFile] => List[Backup.StoredFile])(backup: Path): Unit = {
       val files = change(Backup.read(backup)(_.files(_.toList)))
       val list = backup.resolve(Backup.FILE_LIST)
@@ -229,7 +210,7 @@ import altitude.core.util.Sha256
       withManifest(_.copy(fileListSha256 = Sha256.hex(list), files = files.size))(backup)
     }
     val (originals, others) =
-      Backup.read(destination.resolve(latest))(_.files(_.toList)).partition(_.path.contains(s"/${Const.DataStore.FILES}/"))
+      Backup.read(good)(_.files(_.toList)).partition(_.path.contains(s"/${Const.DataStore.FILES}/"))
     val (listed, original) = (others.last, originals.head)
     def shared(backup: Path, file: Backup.StoredFile = listed): Path = backup.resolve(file.storedAt).normalize
     val another = if (isSqlite) Const.DbEngineName.POSTGRES else Const.DbEngineName.SQLITE
@@ -263,7 +244,7 @@ import altitude.core.util.Sha256
     withNewServer {
       server =>
         for (((change, expected), n) <- changes.zipWithIndex) withClue(s"Change $n: ") {
-          val backup = changed(change)
+          val backup = changed(good)(change)
           val isInPart = expected.contains(listed.path)
           val message = refusal(server, backup, skipDamaged = !isInPart)
           expected.filterNot(message.contains(_)) shouldBe empty
@@ -278,7 +259,6 @@ import altitude.core.util.Sha256
         val message = refusal(server, destination)
         List(latest, earlier, archive).map(destination.resolve(_).toString).filterNot(message.contains(_)) shouldBe empty
 
-        val good = destination.resolve(latest)
         val store = storeOf(server)
         written(store, "library/files/ab/abc", "a photo".getBytes)
         refusal(server, good) should include(store.toString)
@@ -303,7 +283,7 @@ import altitude.core.util.Sha256
           // Left where only the tables of an earlier server were dropped. The damaged file shows that no file is copied before.
           writingTo(server)(
             update("CREATE FUNCTION set_updated_at() RETURNS TRIGGER LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'"))
-          refusal(server, changed(backup => damage(shared(backup)))) should include("set_updated_at")
+          refusal(server, changed(good)(backup => damage(shared(backup)))) should include("set_updated_at")
           writingTo(server)(update("DROP FUNCTION set_updated_at"))
         }
         val unfinishedStore = store.resolveSibling(store.getFileName.toString + ServerRestore.UNFINISHED)
@@ -317,7 +297,7 @@ import altitude.core.util.Sha256
             stateOf(server) shouldBe before
         }
 
-        val tooLarge = changed(withManifest(_.copy(bytes = 1L << 60)))
+        val tooLarge = changed(good)(withManifest(_.copy(bytes = 1L << 60)))
         intercept[BackupException](restoring(server, tooLarge)().run()).getMessage should include("space")
         Files.exists(unfinishedStore) shouldBe false
 
@@ -461,15 +441,12 @@ import altitude.core.util.Sha256
         } finally TestAltitudeApp.shutDown(restored)
     }
 
-    val another = directory("another")
     FileUtils.cleanDirectory(storeOf(testApp.config).toFile)
-    val noOriginals = mutable.Map[String, mutable.Map[String, Long]]()
-    val written =
-      new BackupWriter(testApp, another).write(BackupFormat.Incremental, leavesOutPreviews = false, noOriginals, (_, _) => ())
+    val rowsAlone = backedUpWithNoOriginals(testApp, BackupWriter.Options(BackupFormat.Incremental)).backup.path
     withNewServer {
       server =>
         Files.delete(storeOf(server))
-        ServerRestore(server, written.backup.path).run()
+        ServerRestore(server, rowsAlone).run()
         Files.isDirectory(storeOf(server)) shouldBe true
     }
   }
@@ -484,34 +461,6 @@ import altitude.core.util.Sha256
     val bytes = Files.readAllBytes(file)
     bytes(bytes.length / 2) = (bytes(bytes.length / 2) ^ 1).toByte
     Files.write(file, bytes): Unit
-  }
-
-  /** An imported asset with all that the Library can hold for one ([[workOn]]), whose Edit is rendered */
-  private def workedOn(): Asset = {
-    val asset = imported()
-    workOn(asset)
-    eventually {
-      testApp.txManager.asReadOnly {
-        query("SELECT 1 AS n FROM asset_edit WHERE asset_id = ? AND rendered_version = edit_version", asset.persistedId)
-      } should have size 1
-    }
-    asset
-  }
-
-  /** Every row of each table as text, less the columns that a restore writes */
-  private def rowsIn(config: Config): Map[String, List[String]] = onDatabaseOf(config) {
-    eachTable(from => query(s"SELECT * $from")).map {
-      case (table, rows) =>
-        table -> rows.map {
-          _.removedAll(RESTORED_COLUMNS.getOrElse(table, Set.empty)).toList
-            .sortBy(_._1)
-            .map {
-              case (column, bytes: Array[Byte]) => s"$column=${Sha256.hex(bytes)}"
-              case (column, value) => s"$column=$value"
-            }
-            .mkString(", ")
-        }.sorted
-    }
   }
 
   /** The names of all that a PostgreSQL database holds beside the system's own */

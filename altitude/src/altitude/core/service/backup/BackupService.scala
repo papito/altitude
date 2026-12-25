@@ -275,8 +275,7 @@ class BackupService(
           val made = app.service.purgePipeline.holding {
             val originals = originalsByLibrary()
             val written = run.writer.write(
-              state.format,
-              state.leavesOutPreviews,
+              BackupWriter.Options(state.format, state.leavesOutPreviews, state.includesJsonCopy),
               originals,
               (done, total) =>
                 // The total first, so that no report has more done than there is

@@ -74,6 +74,7 @@ CREATE TABLE backup (
   marker_id CHAR(36),
   format TEXT NOT NULL DEFAULT 'incremental' CHECK (format IN ('incremental', 'archive')),
   leaves_out_previews TINYINT NOT NULL DEFAULT FALSE,
+  includes_json_copy TINYINT NOT NULL DEFAULT FALSE,
   schedule_kind TEXT NOT NULL DEFAULT 'off' CHECK (schedule_kind IN ('off', 'daily', 'weekly')),
   -- The day of a weekly schedule, 1 for Monday to 7 for Sunday
   schedule_weekday INT NOT NULL DEFAULT 7 CHECK (schedule_weekday BETWEEN 1 AND 7),

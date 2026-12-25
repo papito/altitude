@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.apache.commons.io.FileUtils
 import org.scalatest.DoNotDiscover
+import org.scalatest.LoneElement.*
 import org.scalatest.matchers.should.Matchers.*
 
 import scala.concurrent.Await
@@ -48,8 +49,9 @@ import altitude.core.service.scan.RealPaths
      * All that is wrong is refused at once, each on its field. Each refused destination has words of its own, which name the
      * Library of a Watch folder or an External folder in the way. A refusal stores nothing and writes no marker.
      *
-     * Valid values are stored. When that happens during a backup, it ends in the old destination with the old number to keep, and
-     * leaves out Previews as it did when it started. Nothing but the marker is in the new destination.
+     * Valid values are stored, each of the two options for the contents on its own. When they are saved during a backup, it ends
+     * in the old destination with the old number to keep, and leaves out Previews and the JSON copy as it did when it started.
+     * Nothing but the marker is in the new destination. The next backup goes there with the new options.
      *
      * With the saved destination gone, the schedule can be turned off, but not saved as it is.
      *
@@ -145,16 +147,22 @@ import altitude.core.service.scan.RealPaths
     try {
       val ended = started(backups.start())
       reached.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
-      inNoLibrary(backups.save(entered(another, BackupFormat.Archive, mondays, keepCount = 1)))
+      inNoLibrary(backups.save(entered(another, BackupFormat.Archive, mondays, keepCount = 1, includesJsonCopy = true)))
       release.countDown()
       Await.result(ended, THREAD_WAIT_SECONDS.seconds)
     } finally release.countDown()
     state.lastRun.flatMap(_.outcome) shouldBe Some(BackupOutcome.Succeeded)
-    Backup.allIn(destination).map(backup => Backup.read(backup.path)(_.manifest.leftOutPreviews)) shouldBe List(1, 1)
+    val manifests = Backup.allIn(destination).map(backup => Backup.read(backup.path)(_.manifest))
+    manifests.map(manifest => (manifest.leftOutPreviews, manifest.jsonCopySha256)) shouldBe List((1, None), (1, None))
     another.toFile.list() shouldBe Array(BackupMarker.FILE)
-    (state.destination, state.format, state.leavesOutPreviews, state.keepCount) shouldBe
-      (Some(another.toString), BackupFormat.Archive, false, 1)
+    (state.destination, state.format, state.leavesOutPreviews, state.includesJsonCopy, state.keepCount) shouldBe
+      (Some(another.toString), BackupFormat.Archive, false, true, 1)
     state.schedule shouldBe mondays
+
+    isHeld = false
+    completed(backups.start())
+    val next = Backup.read(Backup.allIn(another).loneElement.path)(_.manifest)
+    (next.leftOutPreviews, next.jsonCopySha256.isDefined) shouldBe (0, true)
 
     FileUtils.deleteDirectory(another.toFile)
     errorsOf(backups.save(entered(another, schedule = mondays))).keySet shouldBe Set(F.DESTINATION)

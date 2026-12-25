@@ -241,6 +241,11 @@ Both files change together. A new table needs:
 `RowColumnTests` (unit) fails on a table, column, index or NOT NULL that one engine lacks, but for the few listed there
 with why. Of the list above it checks most of 3 to 6, but no guard and no ID's collation.
 
+Backups take in a new table or column with no change to their code. In the JSON copy, the type of a column decides the form
+of its values, and both engines have to give the same one (**The JSON copy**, [backup.md](backup.md)). So on SQLite, declare
+a flag as `TINYINT` or `BOOLEAN`, and nothing else as either, a vector as `BLOB`, and what is `JSONB` on PostgreSQL as
+`TEXT`. A type that no column has yet needs a line in `JsonCopy.FORMS`, or every backup with a JSON copy fails.
+
 What follows from the trigger:
 
 - On SQLite it updates the row a second time, so an update of many wide rows costs about twice the writes. Another

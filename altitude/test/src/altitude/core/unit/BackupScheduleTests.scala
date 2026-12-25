@@ -119,6 +119,7 @@ import altitude.core.util.Util
         markerId = Some("marker"),
         format = BackupFormat.Incremental,
         leavesOutPreviews = false,
+        includesJsonCopy = false,
         schedule = BackupSchedule(one.kind, DayOfWeek.SUNDAY, LocalTime.parse(one.time)),
         keepCount = 7,
         scheduleSavedAt = Some(clock(one.saved)),

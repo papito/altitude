@@ -38,6 +38,13 @@ object SqliteOverrides:
     values.foreach(floats.put)
     buffer.array
 
+  /** The floats of a vector's BLOB */
+  def floatsOf(bytes: Array[Byte]): IArray[Float] =
+    val floats = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer
+    val values = new Array[Float](floats.remaining)
+    floats.get(values)
+    IArray.unsafeFromArray(values)
+
 trait SqliteOverrides:
   this: BaseDao[?] =>
 
@@ -57,11 +64,7 @@ trait SqliteOverrides:
   override protected def vectorBind(values: IArray[Float]): Any = SqliteOverrides.vectorBytes(values)
 
   override protected def getVectorField(value: AnyRef): Option[SceneEmbedding] = Option(value).map {
-    case bytes: Array[Byte] =>
-      val floats = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer
-      val values = new Array[Float](floats.remaining)
-      floats.get(values)
-      SceneEmbedding(IArray.unsafeFromArray(values))
+    case bytes: Array[Byte] => SceneEmbedding(SqliteOverrides.floatsOf(bytes))
     case other => throw IllegalArgumentException(s"Invalid type for vector field: $other")
   }
 

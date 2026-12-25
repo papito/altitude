@@ -112,6 +112,7 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
             markerId,
             format.get,
             spec.leavesOutPreviews,
+            spec.includesJsonCopy,
             BackupSchedule(kind.get, weekday, time),
             keepCount.get)
         isStillValid
@@ -120,7 +121,7 @@ private[backup] class BackupForm(app: Altitude, destinations: DestinationCheck):
     if isStored then
       logger.info(
         s"Saved the Backup page: ${format.get} into $destination, Previews left out: ${spec.leavesOutPreviews}, " +
-          s"schedule ${kind.get}, ${keepCount.get} to keep")
+          s"JSON copy included: ${spec.includesJsonCopy}, schedule ${kind.get}, ${keepCount.get} to keep")
     else checkAndStore(spec)
 
   // None names the context's Library, as the page belongs to none

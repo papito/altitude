@@ -38,6 +38,13 @@ import altitude.core.util.RelPath
 import altitude.core.util.Sha256
 
 object BackupWriter:
+  /**
+   * What an Admin chose for a Backup. With `leavesOutPreviews`, it holds a Preview only if its writer did not store the asset's
+   * original whole, as the Preview could then not be made again. With `includesJsonCopy`, it also holds the database as a
+   * [[JsonCopy]].
+   */
+  final case class Options(format: BackupFormat, leavesOutPreviews: Boolean = false, includesJsonCopy: Boolean = false)
+
   /** The size of each original, by the IDs of its Library and its asset. Every Library on This server is in it, and no other. */
   type Originals = collection.Map[String, mutable.Map[String, Long]]
 
@@ -97,13 +104,10 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
    * disk, so the missing ones are left. `onProgress` gets the files done and all there are, first with none done once the
    * database is copied. Files that come and go meanwhile can change the total.
    *
-   * With `leavesOutPreviews`, the Backup holds a Preview only if this call did not store the asset's original whole, as the
-   * Preview could then not be made again.
-   *
    * Whatever ends it early is a [[BackupException]], or an error that nobody expected. What it wrote is then deleted, but for the
    * complete shared files, which the next backup can use. After a stop, which cannot wait, the next backup deletes it.
    */
-  def write(format: BackupFormat, leavesOutPreviews: Boolean, originals: Originals, onProgress: (Int, Int) => Unit): Written =
+  def write(options: Options, originals: Originals, onProgress: (Int, Int) => Unit): Written =
     try
       // Creating a Library on This server makes it
       if originals.nonEmpty && !Files.isDirectory(store) then
@@ -111,33 +115,33 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
       removeLeftovers()
       val createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS)
       val name = freshName(createdAt)
-      val (backup, manifest) = format match
+      val (backup, manifest) = options.format match
         case BackupFormat.Incremental =>
           val directory = Files.createDirectory(destination.resolve(name))
           createIfMissing(shared)
           val target = Incremental(directory)
-          val manifest = fill(target, createdAt, leavesOutPreviews, originals, onProgress)
+          val manifest = fill(target, createdAt, options, originals, onProgress)
           // The names of the shared files are on the disk before the manifest that vouches for them
           Backup.namesIn(shared).map(shared.resolve).filter(Files.isDirectory(_)).foreach(Backup.flushDirectory)
           Backup.flushDirectory(shared)
           writeManifest(target, manifest)
           Backup.flushDirectory(destination)
-          (Backup(directory, format), manifest)
+          (Backup(directory, options.format), manifest)
 
         case BackupFormat.Archive =>
           val archive = destination.resolve(s"$name.zip")
           val manifest = Backup.placing(archive) {
             out =>
               val zip = ZipOutputStream(out)
-              // Images, videos and `database.zip` are compressed already
+              // Images, videos and the copies of the database are compressed already
               zip.setLevel(Deflater.NO_COMPRESSION)
               val target = Archive(zip)
-              val manifest = fill(target, createdAt, leavesOutPreviews, originals, onProgress)
+              val manifest = fill(target, createdAt, options, originals, onProgress)
               writeManifest(target, manifest)
               zip.finish()
               manifest
           }
-          (Backup(archive, format), manifest)
+          (Backup(archive, options.format), manifest)
 
       Written(backup, manifest, countOf(originals))
     catch
@@ -159,11 +163,14 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
   private def fill(
       target: Target,
       createdAt: Instant,
-      leavesOutPreviews: Boolean,
+      options: Options,
       originals: Originals,
       onProgress: (Int, Int) => Unit): Backup.Manifest =
-    val database = target.put(Backup.DATABASE)(
-      DatabaseCopy(app).write(_, Backup.requireSpace(_, destination, destination.toString), () => carryOn()))
+    val (database, jsonCopy) = DatabaseCopy(app).staged(options.includesJsonCopy, () => carryOn()) {
+      copies =>
+        Backup.requireSpace(copies.size, destination, destination.toString)
+        (target.put(Backup.DATABASE)(copies.writeDatabase), copies.writeJsonCopy.map(target.put(Backup.JSON_COPY)))
+    }
     val total = checkSpace(target)
     onProgress(0, total)
 
@@ -183,7 +190,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
 
             walk {
               found =>
-                if leavesOutPreviews && canBeMadeAgain(found) then leftOutPreviews += 1
+                if options.leavesOutPreviews && canBeMadeAgain(found) then leftOutPreviews += 1
                 else
                   target.store(found).foreach {
                     (content, storedAt) =>
@@ -221,6 +228,7 @@ class BackupWriter(app: Altitude, destination: Path, onActivity: () => Unit = ()
           lackedOriginals = lacked,
           leftOutPreviews = leftOutPreviews,
           databaseSha256 = database.sha256,
+          jsonCopySha256 = jsonCopy.map(_.sha256),
           fileListSha256 = list.sha256
         )
     }

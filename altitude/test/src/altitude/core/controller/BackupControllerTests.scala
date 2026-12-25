@@ -85,7 +85,7 @@ import altitude.core.service.backup.BackupMarker
      * Assertions:
      *
      * Each path that cannot be used comes back in the form, with one error that is not the one of any other path. A valid form is
-     * saved, and the page then shows its values.
+     * saved, and the page then shows its values. Each checkbox is checked only where it was sent.
      *
      * Edge cases:
      *
@@ -117,12 +117,16 @@ import altitude.core.service.backup.BackupMarker
         }
         errors.distinct shouldBe errors
 
-        val leavesOutPreviews = s"""name="${F.LEAVES_OUT_PREVIEWS}" value="true" checked"""
+        def checkedIn(form: requests.Response): List[String] =
+          List(F.LEAVES_OUT_PREVIEWS, F.INCLUDES_JSON_COPY)
+            .filter(name => form.text().contains(s"""name="$name" value="true" checked"""))
+
         val allWrong = save(
           host,
           repoId,
           "backups",
           F.LEAVES_OUT_PREVIEWS -> "true",
+          F.INCLUDES_JSON_COPY -> "true",
           F.FORMAT -> "tar",
           F.SCHEDULE_KIND -> "weekly",
           F.SCHEDULE_WEEKDAY -> "8",
@@ -130,11 +134,11 @@ import altitude.core.service.backup.BackupMarker
           F.KEEP_COUNT -> "0"
         )
         errorsIn(allWrong.text()) should have size 5
-        allWrong.text() should include(leavesOutPreviews)
+        checkedIn(allWrong) shouldBe List(F.LEAVES_OUT_PREVIEWS, F.INCLUDES_JSON_COPY)
         errorsIn(postRows(s"$host/htmx/backup/r/$repoId", "{}").text()) should have size 4
 
         val destination = directory()
-        (save(host, repoId, destination.toString).text() should not).include(leavesOutPreviews)
+        checkedIn(save(host, repoId, destination.toString, F.INCLUDES_JSON_COPY -> "true")) shouldBe List(F.INCLUDES_JSON_COPY)
         val saved = save(
           host,
           repoId,
@@ -153,13 +157,8 @@ import altitude.core.service.backup.BackupMarker
         val shown = page(host, repoId)
         shown.statusCode shouldBe 200
         (valuesOf(shown.text(), "value") should contain).allOf(destination.toString, "04:30", "12")
-        for (
-          chosen <- List(
-            """value="archive" checked""",
-            leavesOutPreviews,
-            """value="weekly" selected""",
-            """value="2" selected""")
-        )
+        checkedIn(shown) shouldBe List(F.LEAVES_OUT_PREVIEWS)
+        for (chosen <- List("""value="archive" checked""", """value="weekly" selected""", """value="2" selected"""))
           shown.text() should include(chosen)
     }
   }

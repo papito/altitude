@@ -1,4 +1,5 @@
 @import altitude.core.models.BackupFormat
+@import altitude.core.routes.web.partial.BackupController.otherEngine
 @import altitude.core.routes.web.partial.BackupController.restoreCommands
 @import altitude.core.service.backup.Backup
 @import altitude.core.service.backup.DestinationCheck.Listing
@@ -35,6 +36,7 @@ case Right(Listing(backups, _)) => {
         <span class="marks">
             @if(manifest.lackedOriginals > 0) {<span class="status-chip lacking">@Util.counted(manifest.lackedOriginals, "missing original")</span>}
             @if(manifest.leftOutPreviews > 0) {<span class="status-chip">Without Previews</span>}
+            @if(manifest.jsonCopySha256.nonEmpty) {<span class="status-chip">JSON copy</span>}
         </span>
         <details id="restore-@{URLEncoder.encode(entry.backup.path.toString, UTF_8)}" hx-preserve>
             <summary>Restore commands</summary>
@@ -47,6 +49,7 @@ case Right(Listing(backups, _)) => {
                 </div>
                 }
             </div>
+            @if(manifest.jsonCopySha256.nonEmpty) {<p class="help">You can also restore this Backup into a server that uses @otherEngine(manifest.engine).</p>}
         </details>
         }
         case None => {

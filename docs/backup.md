@@ -6,15 +6,17 @@ is copied on is in [database.md](database.md) (**Connections and transactions**)
 
 ## Do
 
-- **Keep the entries of `database.zip` in their order, and what each one holds**: a Server restore reads the zip as a
-  stream, and the Backups already on a disk have this form.
-- **Name no table, column or sequence in the copy.** `DatabaseCopy` asks the catalog, so a new one is in the next Backup
-  with no change here.
+- **Keep the entries of `database.zip` and `database-json.zip` in their order, and what each one holds**, the form of each
+  type in `JsonCopy.FORMS` included: a Server restore reads the zip as a stream, and the Backups already on a disk have this
+  form.
+- **Name no table, column or sequence in either copy.** `DatabaseCopy` and `JsonCopy` ask the catalog, so a new one is in the
+  next Backup with no change here. Only a new type of column needs one (**A new table or column**,
+  [database.md](database.md)).
 - **Start a backup, and store what an Admin saves, through `BackupService`** (`start`, `save`), never through the DAO or the
   writer: it lets one run at a time, keeps the marker, and has what the pages show in memory (`status`).
 - **Never write to a destination without `BackupMarker.check`.** While a drive is not connected its directory may still be
   there, on another disk.
-- **Stop a backup through `BackupWriter.stop`**, which keeps the order that `DatabaseCopy.write` asks for. Tell a stop from
+- **Stop a backup through `BackupWriter.stop`**, which keeps the order that `DatabaseCopy.staged` asks for. Tell a stop from
   a failure by whether one was asked for, not by the exception, which varies.
 - **Read a Backup, and list those of a destination, through `Backup`** (`read`, `allIn`), which treats both formats alike.
 - **Never take a failure to look for "not there".** A drive that does not answer would have a complete Backup deleted as
@@ -135,10 +137,10 @@ directory is then refused as any other server's is, until its marker is deleted.
 
 ## The database copy
 
-`DatabaseCopy.write` writes `database.zip` to the stream it is given, as of one moment, while writers go on. The copy goes
-into staging first, so a slow destination never holds the snapshot open, which on PostgreSQL would hold back vacuum.
+`DatabaseCopy.staged` copies the database into staging, as of one moment, while writers go on. From there it goes to the
+destination, so a slow one never holds the snapshot open, which on PostgreSQL would hold back vacuum.
 
-On SQLite the zip has one entry, `altitude.db`, a database file that `VACUUM INTO` wrote.
+On SQLite `database.zip` has one entry, `altitude.db`, a database file that `VACUUM INTO` wrote.
 
 On PostgreSQL it has, in this order:
 
@@ -151,6 +153,36 @@ On PostgreSQL it has, in this order:
 - The tables are in the order of their names, not of their references.
 - Generated columns are left out, since PostgreSQL computes them again, and so is `_core`, which never has a row.
 - A sequence is no part of a snapshot. Its value is read after the rows, so it is never behind them.
+
+### The JSON copy
+
+If an Admin includes it (`backup.includes_json_copy`), the Backup also has `database-json.zip`, from which a server on the
+other engine is restored, and which scripts can read. `JsonCopy` writes and loads it. It is of the same moment as
+`database.zip`: on PostgreSQL both are read in one snapshot, and on SQLite it is made from the file that `VACUUM INTO` wrote.
+It has, in this order:
+
+| Entry | What it holds |
+|---|---|
+| `schema/postgres.sql`, `schema/sqlite.sql` | The `all.sql` of each engine, of the build that made the copy |
+| `<table>.jsonl`, for each table, empty ones too | A row on each line, as a JSON object with every column by its name, a NULL as null |
+| `counters.json` | The last number that each sequence gave, by its name, or null if it gave none |
+
+The type of a column decides the form of its values, which is the same from both engines:
+
+| Value | In the JSON |
+|---|---|
+| A flag | `true` or `false` |
+| A number | A number. NaN and the infinities are strings, as JSON has no such numbers |
+| A time | A string such as `2026-12-24 03:00:00.1234`, as SQLite stores it (`SqliteOverrides.DATETIME_FORMATTER`). It has no zone: capture times are the camera's, all others are UTC |
+| A vector | Base64 of its float32 values, little-endian |
+| Bytes | Base64 |
+| Text, and JSON too, as SQLite's catalog does not tell it from text | A string |
+
+- **What a database makes by itself is left out**: generated columns, SQLite's own tables and full-text index, and a key that
+  SQLite numbers, such as `search_document.id`. A SQLite table that has nothing but such a key stands for the sequence of its
+  name (`person_label`).
+- **A column of a type without a form fails the backup**, and so does a value that does not fit its form, such as a 2 in a
+  flag, which SQLite would store. The message names the column.
 
 ## On the disk
 
@@ -174,8 +206,9 @@ Both formats hold the same things, an Archive backup as entries of its zip:
 | Name in the Backup | What it holds |
 |---|---|
 | `database.zip` | The database copy, above |
+| `database-json.zip` | The JSON copy, above, if an Admin includes it |
 | `files.gz` | A line of JSON for each of the Libraries' files: `path`, `size`, `modified_at`, `sha256` and `stored_at` |
-| `backup.json` | The format version, the engine, the schema version, the time, the numbers of files, bytes, lacked originals and left-out Previews, and the SHA-256 of `database.zip` and `files.gz` |
+| `backup.json` | The format version, the engine, the schema version, the time, the numbers of files, bytes, lacked originals and left-out Previews, and the SHA-256 of each zip and of `files.gz`. That of the JSON copy is null if there is none |
 | `repositories/<path>` | In an Archive backup alone, the files themselves, not compressed again |
 
 - `path` is relative to the data directory's `repositories`, `stored_at` to the Backup itself. In an Incremental backup
@@ -211,11 +244,14 @@ disk.
 Each check comes before the copy that it is for, names the space that is needed and what is there, and leaves 1 GB free, as
 the server may write to the same disk (`Backup.requireSpace`):
 
-- The disk of staging must have room for the database at its full size.
-- The destination must have room for what staging got, on SQLite not yet compressed.
-- Once `database.zip` is written, the destination must have room for the files. An Incremental backup counts only those
+- The disk of staging must have room for the database at its full size, or for twice that with a JSON copy, whose zip is
+  smaller than the database.
+- The destination must have room for what staging got, the JSON copy included. SQLite's file is not yet compressed there.
+- Once the copies are written, the destination must have room for the files. An Incremental backup counts only those
   that it cannot take over. If they do not fit, it leaves out those with the size of a shared file too: a failed run may
   have copied them.
+- For a Server restore, the Data directory must have room for the files and, on SQLite, for the database. If that
+  is loaded from a JSON copy, it needs twice the size of the unzipped JSON, as the indexes add to it.
 
 ### After a failure
 
@@ -250,16 +286,18 @@ place of the server, before an `Altitude` is built. In this order it:
 1. refuses a server that is not empty: one whose database has tables, or on SQLite has a file, or whose `repositories` has
    anything in it, or is a link or a mount, as the restore puts a folder of its own there,
 2. refuses a path that leads to no complete Backup, and one that this build or this server cannot take: a newer format or
-   schema version, or the other database engine,
-3. compares `database.zip` and `files.gz` with their SHA-256, then finds out what would else fail only after hours of copying
-   (below),
+   schema version, or the other database engine with no JSON copy,
+3. compares `files.gz` and the copy of the database that it uses with their SHA-256, then finds out what would else fail only
+   after hours of copying (below),
 4. copies the files into `repositories.restoring`, and compares each with its SHA-256. They keep their modified times,
 5. loads the database, compares its schema version with the one in `backup.json`, and changes what is to differ (below),
 6. renames `repositories.restoring` to `repositories`, then puts the database in its place.
 
+- **The JSON copy is used only if the Backup is of the other engine**, as `backup.json` tells. The copy that is not
+  used is not read at all, so damage to it does no harm.
 - **The checks before the copy** are made under the lock, and leave nothing behind. An empty `repositories` is deleted and made
-  again, as nothing else tells of every mount. On PostgreSQL the Backup's `schema.sql` is run and rolled back, which finds a
-  missing pgvector, a missing right, and the functions that stay where only the tables of a database were dropped. Then what a
+  again, as nothing else tells of every mount. On PostgreSQL the Backup's script is run and rolled back, which finds a missing
+  pgvector, a missing right, and the functions that stay where only the tables of a database were dropped. Then what a
   cut-off restore left is deleted, and only after it the free space is checked (**Space**).
 - **The two engines differ in the last step.** SQLite's database is a file beside its place, `altitude.db.restoring`, that is
   renamed. PostgreSQL's is loaded in one transaction, whose commit is the last step. The space for it is not checked, as it is
@@ -267,8 +305,11 @@ place of the server, before an `Altitude` is built. In this order it:
 - **On PostgreSQL** the script of the Backup makes the schema, all tables are emptied of its seeds, and the foreign keys and
   the vector indexes are dropped for the load and made again after it, with more memory than PostgreSQL gives by default. An
   extension's own tables are left alone.
-- **A Backup of an older schema version** is loaded as it is. The first start treats it as any other database that is behind
-  (**Startup**, [runtime.md](runtime.md)).
+- **A JSON copy must have exactly the tables and columns that its script makes.** A refusal names the entry, such as
+  `setting.jsonl`, and the column of a value that cannot be read. NaN is refused too, as SQLite would store it as NULL. On
+  SQLite the foreign keys are checked once all rows are in.
+- **A Backup of an older schema version** is loaded as it is, from a JSON copy too, as that has the script of its own build.
+  The first start treats it as any other database that is behind (**Startup**, [runtime.md](runtime.md)).
 - **A line of `files.gz` is refused** if its path leaves the store or was there before, or if its file is stored anywhere but
   where a backup puts it. So an Archive backup that was unpacked into a directory restores too.
 - **One damaged file refuses the whole restore**, unless `--skip-damaged` is given (below). The copy ends there, but the rest is
@@ -285,8 +326,8 @@ place of the server, before an `Altitude` is built. In this order it:
 ### Leaving out damaged files
 
 With `--skip-damaged` a Library's file that is damaged, missing or unreadable in the Backup is left out, no part of it is
-put in place, and the restore goes on. All else still refuses, a damaged `database.zip`, `files.gz` or `backup.json` included,
-and so does a failure to write to the Data directory.
+put in place, and the restore goes on. All else still refuses, a damaged `files.gz`, `backup.json` or copy of the database
+included, and so does a failure to write to the Data directory.
 
 - **`server-restore-left-out.txt`**, at the top of the Data directory, lists what was left out: each original by its file
   name, its Library, its asset ID and its path, any other file by its path. It is written before the database is in place,
@@ -335,7 +376,8 @@ message says that the restore may be complete, and how to tell.
 
 ### What differs on the restored server
 
-The original server may still run, on this computer or another, and its directories may be reachable from both.
+The original server may still run, on this computer or another, and its directories may be reachable from both. The
+restore makes these changes whichever copy of the database it loaded.
 
 | What | Why |
 |---|---|

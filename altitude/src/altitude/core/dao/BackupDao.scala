@@ -18,6 +18,7 @@ trait BackupDao extends BaseDao[BackupState]:
       markerId: String,
       format: BackupFormat,
       leavesOutPreviews: Boolean,
+      includesJsonCopy: Boolean,
       schedule: BackupSchedule,
       keepCount: Int): Unit
 

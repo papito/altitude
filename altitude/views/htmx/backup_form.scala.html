@@ -5,6 +5,7 @@
 @import altitude.core.models.BackupScheduleKind
 @import altitude.core.models.BackupSpec
 @import altitude.core.models.Storage
+@import altitude.core.routes.web.partial.BackupController.otherEngine
 @import java.time.DayOfWeek
 @import java.time.format.TextStyle
 @import java.util.Locale
@@ -45,6 +46,8 @@
 
 @radio(offered: BackupFormat) = {<input type="radio" name="@F.FORMAT" value="@offered.dbValue"@if(entered.format == offered.dbValue) { checked}@if(offered == BackupFormat.Incremental) {@focused(F.FORMAT)}>}
 
+@checkbox(name: String, isChecked: Boolean) = {<input type="checkbox" name="@name" value="true"@if(isChecked) { checked}>}
+
 <form action="#"
       id="backupForm"
       data-app-success-event="SETTINGS_SAVED_EVENT"
@@ -81,9 +84,8 @@
     <div class="setting" role="group" aria-labelledby="backupContentsLabel">
         <span id="backupContentsLabel" class="form-label">Contents</span>
         <div class="control formats">
-            @card("Leave out Previews", "Backups contain far fewer files but take up nearly as much space. After a restore, Altitude makes the Previews again in the background. Previews of External assets are always included.") {
-                <input type="checkbox" name="@F.LEAVES_OUT_PREVIEWS" value="true"@if(entered.leavesOutPreviews) { checked}>
-            }
+            @card("Leave out Previews", "Backups contain far fewer files but take up nearly as much space. After a restore, Altitude makes the Previews again in the background. Previews of External assets are always included.") {@checkbox(F.LEAVES_OUT_PREVIEWS, entered.leavesOutPreviews)}
+            @card("Include a JSON copy of the database", s"Lets you restore a Backup into a server that uses ${otherEngine(App.altitude.dataSourceType)}, and lets scripts read your data. The copy contains account password hashes and the link-signing key.") {@checkbox(F.INCLUDES_JSON_COPY, entered.includesJsonCopy)}
         </div>
     </div>
 

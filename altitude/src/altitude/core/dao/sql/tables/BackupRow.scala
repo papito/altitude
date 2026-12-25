@@ -10,6 +10,7 @@ case class BackupRow[T[_]](
     markerId: T[Option[String]],
     format: T[String],
     leavesOutPreviews: T[Boolean],
+    includesJsonCopy: T[Boolean],
     scheduleKind: T[String],
     scheduleWeekday: T[Int],
     scheduleMinute: T[Int],

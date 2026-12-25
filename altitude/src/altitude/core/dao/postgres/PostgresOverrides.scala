@@ -18,6 +18,10 @@ object PostgresOverrides:
   /** Floats as a pgvector literal ("[0.1,0.2,...]"), bound with `?::vector` or `?::halfvec`; also how a `vector` column reads back */
   def vectorLiteral(values: Iterable[Float]): String = values.mkString("[", ",", "]")
 
+  /** The floats of a pgvector literal */
+  def floatsOf(literal: String): IArray[Float] =
+    IArray.unsafeFromArray(literal.stripPrefix("[").stripSuffix("]").split(',').map(_.trim.toFloat))
+
 trait PostgresOverrides:
   this: BaseDao[?] =>
 
@@ -37,8 +41,7 @@ trait PostgresOverrides:
 
   // pgJDBC hands a `vector` column out as a PGobject whose value is the literal `vectorLiteral` writes
   override protected def getVectorField(value: AnyRef): Option[SceneEmbedding] = Option(value).map {
-    case vector: PGobject =>
-      SceneEmbedding(IArray.unsafeFromArray(vector.getValue.stripPrefix("[").stripSuffix("]").split(',').map(_.trim.toFloat)))
+    case vector: PGobject => SceneEmbedding(PostgresOverrides.floatsOf(vector.getValue))
     case other => throw IllegalArgumentException(s"Invalid type for vector field: $other")
   }
 

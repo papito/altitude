@@ -53,6 +53,10 @@
   margin: var(--space-4) 0;
 }
 
+#backupList .commands + .help {
+  margin: 0 0 var(--space-4);
+}
+
 #backupList .command {
   display: contents;
 }

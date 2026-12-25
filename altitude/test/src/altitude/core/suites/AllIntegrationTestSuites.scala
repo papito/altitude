@@ -84,6 +84,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new BackupSettingsTests(testApp),
     new ServerRestoreTests(testApp),
     new PreviewServiceTests(testApp),
+    new JsonCopyTests(testApp),
     // Last, as it has SQLite create its statistics tables: a read connection that makes its first vector scan after such a change
     // of the schema can go on reading the database as it was then
     new SqlExplainLogTests(testApp)

@@ -24,6 +24,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -54,6 +55,9 @@ object Backup:
   val FORMAT_VERSION = 1
 
   val DATABASE = "database.zip"
+
+  /** The database in a form that either engine can be loaded from ([[JsonCopy]]). Only there if an Admin included it. */
+  val JSON_COPY = "database-json.zip"
 
   /** A line for each of the Libraries' files, as JSON ([[StoredFile]]) */
   val FILE_LIST = "files.gz"
@@ -89,6 +93,7 @@ object Backup:
    * `files` and `bytes` count the Libraries' files that the Backup holds, and `lackedOriginals` the originals that it should hold
    * and does not hold whole. One that is missing on the disk is none of these if the Backup has it from an earlier one.
    * `leftOutPreviews` counts the Previews, edited ones included, that the Backup lacks because an Admin chose to leave them out.
+   * `jsonCopySha256` is none if the Backup has no JSON copy.
    */
   final case class Manifest(
       formatVersion: Int,
@@ -100,6 +105,7 @@ object Backup:
       lackedOriginals: Int,
       leftOutPreviews: Int,
       databaseSha256: String,
+      jsonCopySha256: Option[String],
       fileListSha256: String)
 
   object Manifest:
@@ -117,6 +123,7 @@ object Backup:
   /** What a Backup holds, read alike whatever its format */
   final class Contents private[Backup] (root: Path):
     val database: Path = root.resolve(DATABASE)
+    val jsonCopy: Path = root.resolve(JSON_COPY)
     val fileList: Path = root.resolve(FILE_LIST)
 
     /** Read from the disk each time, which fails once the Backup is gone */
@@ -187,6 +194,10 @@ object Backup:
     Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE)
     flushDirectory(file.getParent)
     result
+
+  /** The names of the entries that are left in the zip. Each has to be read before the next is asked for. */
+  private[backup] def entriesOf(zip: ZipInputStream): Iterator[String] =
+    Iterator.continually(zip.getNextEntry).takeWhile(_ != null).map(_.getName)
 
   /** `in`, but a failure to read it is thrown as `failed` makes it, so that it is not taken for one to write what was read */
   private[backup] def failingAs(in: InputStream, failed: IOException => Exception): InputStream =

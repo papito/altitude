@@ -13,10 +13,10 @@ of the rest: see [README-DOCKER.md](README-DOCKER.md). Without Docker, it runs a
 
 
 ### Running under Postgres
-Altitude will use Sqlite by default. The database cannot be changed after the fact, so if you would like to use Postgres,
-choose it before running the app for the first time in setup mode: under Docker with the `postgres` profile
-([PostgreSQL](README-DOCKER.md#postgresql)), in development with `db.engine=postgres` in `application-dev.conf`
-([Developer settings](#developer-settings)).
+Altitude will use Sqlite by default. If you would like to use Postgres, it is best to choose it before running the app for
+the first time in setup mode: under Docker with the `postgres` profile ([PostgreSQL](README-DOCKER.md#postgresql)), in
+development with `db.engine=postgres` in `application-dev.conf` ([Developer settings](#developer-settings)). You can still
+[move from one to the other](README-DOCKER.md#move-between-sqlite-and-postgresql) later, with a Backup.
 
 ### Technology Stack
 

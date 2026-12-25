@@ -159,7 +159,7 @@ The header of each script lists what it needs and checks, and `smoke-common.sh` 
 
 - Both make a Backup, restore it into an empty server with `--restore`, and compare the photos, Previews and people of the
   restored server with the original's. The Docker one restores both formats. Neither covers a Server restore on
-  PostgreSQL, or a stop in the middle of a backup.
+  PostgreSQL or from a JSON copy, or a stop in the middle of a backup.
 - Smoke tests depend on exact output. They match log text, the markup of the import history, results, People list, Watch
   folder cards and Backup page, and the field order in the folder tree's JSON. Search `scripts/smoke-*.sh` before
   rewording logs for startup, shutdown, imports, External folder watches or a Server restore, or changing that markup or

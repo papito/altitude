@@ -331,7 +331,7 @@ import altitude.core.service.backup.BackupWriter
           original.txManager.withTransaction(original.DAO.systemMetadata.setInitialized())
           Files.createDirectories(Path.of(original.dataPath, Const.DataStore.REPOSITORIES))
           new BackupWriter(original, destination)
-            .write(BackupFormat.Incremental, leavesOutPreviews = false, Map.empty, (_, _) => ())
+            .write(BackupWriter.Options(BackupFormat.Incremental), Map.empty, (_, _) => ())
             .backup
         } finally TestAltitudeApp.shutDown(original)
 

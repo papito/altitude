@@ -145,17 +145,18 @@ Altitude backs itself up while it runs, the database included.
    Windows, `D:\Backups`. Choose a format and a schedule, then press **Save**. The time is in the machine's own time zone.
 3. Press **Back up now** to make the first Backup at once.
 
-[Back up](README-DOCKER.md#back-up) in the Docker guide explains the two formats, the option to leave out Previews, what a
-Backup does not hold, and why only you should be able to read it. Here, the files to keep with the Backups yourself are
-`application.conf`, if you have one, and the jar.
+[Back up](README-DOCKER.md#back-up) in the Docker guide explains the two formats, the options to leave out Previews and to
+include a JSON copy, what a Backup does not hold, and why only you should be able to read it. Here, the files to keep with
+the Backups yourself are `application.conf`, if you have one, and the jar.
 
 You can also copy the Data directory yourself, for example with backup software that you already use. Stop the server first,
 so that the database is copied whole. On PostgreSQL, copy its database too.
 
 ## Restore a Backup
 
-A Backup can be restored only into an empty server, one that has never been started. A Backup made under Docker
-works here too, if both servers use the same database, SQLite or PostgreSQL.
+A Backup can be restored only into an empty server, one that has never been started. A Backup made under Docker works here
+too. The server must use the same database as the old one, SQLite or PostgreSQL, unless the Backup has a
+[JSON copy](#move-between-sqlite-and-postgresql).
 
 ### On a new computer
 
@@ -163,8 +164,10 @@ works here too, if both servers use the same database, SQLite or PostgreSQL.
    step 2 of [On the same computer](#on-the-same-computer), which deletes nothing. Use the same version as before if you can:
    a newer one is not promised to open an older database.
 2. Put your copy of `application.conf` beside the jar, if you had one. If the old server used PostgreSQL, create a new, empty
-   database, and enter its address, user and password there. If you also restore the photos of an External folder from a
-   copy, give them [a new path](README-DOCKER.md#your-data-and-what-to-back-up).
+   database with the pgvector extension, as step 4 of
+   [Move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql) shows, and enter its address, user and password
+   there. If you also restore the photos of an External folder from a copy, give them
+   [a new path](README-DOCKER.md#your-data-and-what-to-back-up).
 3. In the jar's folder, restore the latest Backup, which is the last by name. The name of an Archive backup ends in `.zip`.
    Skip a name that ends in `.partial`.
 
@@ -190,7 +193,9 @@ These steps go back to a Backup and keep the Libraries you have now, in case you
 
 1. Stop Altitude.
 2. Rename the Data directory, `data` beside the jar unless your config names another, to `data-old`. On PostgreSQL, also
-   create a new, empty database, and enter it in `application.conf` in place of the old one.
+   create a new, empty database with the pgvector extension, as step 4 of
+   [Move between SQLite and PostgreSQL](#move-between-sqlite-and-postgresql) shows, and enter it in `application.conf` in
+   place of the old one.
 3. If you are going back because of an update, put the old jar beside the new one, and use it from here on. In the next
    step, take the Backup that you made before the update, not a later one.
 4. Restore the Backup and start Altitude, as steps 3 and 4 above show.
@@ -198,6 +203,48 @@ These steps go back to a Backup and keep the Libraries you have now, in case you
 To return to what you had, stop Altitude, rename `data` to `data-restored`, then `data-old` to `data`. On PostgreSQL, enter
 the old database again. If you changed the jar, start the newer one. Delete `data-old` only once the restored server has
 everything you need: **it holds your old Libraries**.
+
+### Move between SQLite and PostgreSQL
+
+Altitude keeps its database in SQLite unless your config says otherwise. To change the database of a server, restore a Backup
+with a JSON copy into an empty server that uses the other one. Your old Libraries stay as they are, so you can go back.
+
+1. In Altitude, as an Admin, open **Settings** > **Backup**, check **Include a JSON copy of the database** and press **Save**.
+   If you have not set up backups yet, do all of [Back up](#back-up) first.
+2. Press **Back up now**, and wait until the new Backup is in the list, marked **JSON copy**. Changes that you make in
+   Altitude after that are not moved.
+3. Stop Altitude, and rename the Data directory, `data` beside the jar unless your config names another, to `data-old`.
+4. Choose the other database in `application.conf` beside the jar. If you set `ALTITUDE_DB_ENGINE` in the environment,
+   change it there instead, as it wins over the file.
+   - For PostgreSQL, you need a PostgreSQL server that has the pgvector extension. Altitude is tested with PostgreSQL 18 and
+     pgvector 0.8. Create a user and an empty database, and add the extension to it. This needs a superuser of PostgreSQL,
+     here `postgres`:
+
+     ```sh
+     createuser -h localhost -U postgres --pwprompt altitude
+     createdb -h localhost -U postgres --owner=altitude altitude
+     psql -h localhost -U postgres --dbname=altitude --command="CREATE EXTENSION vector"
+     ```
+
+     Then enter these lines, with the address of your PostgreSQL server and the password that you gave the user:
+
+     ```
+     db.engine=postgres
+     db.postgres.url="jdbc:postgresql://localhost/altitude"
+     db.postgres.user="altitude"
+     db.postgres.password="the-password"
+     ```
+
+   - For SQLite, change `db.engine` to `sqlite`. You can leave the other lines.
+5. With the same jar as before, restore the Backup that you just made and start Altitude, as steps 3 and 4 of
+   [On a new computer](#on-a-new-computer) show.
+
+Then read [After a restore](README-DOCKER.md#after-a-restore) in the Docker guide. To return to what you had, stop Altitude,
+undo step 4, rename `data` to `data-restored`, then `data-old` to `data`. Delete `data-old` and the old PostgreSQL database
+only once the new server has everything you need.
+
+You can also change the database as you move to a new computer: follow [On a new computer](#on-a-new-computer) with a Backup
+that has a JSON copy, and at its step 2 choose the other database, as step 4 above shows.
 
 ### If a Backup is damaged
 

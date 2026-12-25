@@ -115,6 +115,7 @@ trait ServerDirectories extends IntegrationTestCore {
         directory.toString,
         "incremental",
         leavesOutPreviews = false,
+        includesJsonCopy = false,
         scheduleKind = "off",
         weekday = "",
         time = "",

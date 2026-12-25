@@ -30,6 +30,7 @@ object FieldConst:
     val MARKER_ID = "marker_id"
     val FORMAT = "format"
     val LEAVES_OUT_PREVIEWS = "leaves_out_previews"
+    val INCLUDES_JSON_COPY = "includes_json_copy"
     val SCHEDULE_KIND = "schedule_kind"
     val SCHEDULE_WEEKDAY = "schedule_weekday"
     val SCHEDULE_MINUTE = "schedule_minute"

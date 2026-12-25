@@ -2444,6 +2444,9 @@ Else:
 - Archive: "Creates a single, self-contained archive."
 - Leave out Previews: "Backups contain far fewer files but take up nearly as much space. After a restore, Altitude makes the
   Previews again in the background. Previews of External assets are always included."
+- Include a JSON copy of the database: "Lets you restore a Backup into a server that uses {other engine}, and lets scripts
+  read your data. The copy contains account password hashes and the link-signing key." `{other engine}`, here and in the
+  list of Backups, is SQLite or PostgreSQL: the one that the server, or the Backup listed, does not use.
 - Under Backups to keep: "Keep this many recent Backups, plus one older Backup if it’s missing fewer originals."
 - Under Time: "Server time ({time zone})"
 
@@ -2468,8 +2471,11 @@ Else:
 - A warning notice: "The backup destination shares a disk with the Data directory. Choose a separate disk."
 - Over the list: "Run the command on the empty target server before its first start. Use that server’s JAR filename, or mount
   the directory at the command’s container path in Docker."
-- After a Backup’s size: "1 missing original" or "{n} missing originals", then "Without Previews" where any were left out.
-  Open the commands with "Restore commands". In place of the size and the commands, "Damaged or unreadable".
+- After a Backup’s size: "1 missing original" or "{n} missing originals", then "Without Previews" where any were left out,
+  then "JSON copy" where it has one. Open the commands with "Restore commands". In place of the size and the commands, "Damaged
+  or unreadable".
+- Under the restore commands of a Backup with a JSON copy: "You can also restore this Backup into a server that uses {other
+  engine}."
 - In place of the list, an error notice: "Couldn’t list Backups. Check the drive and reload the page." or the Directory error
   of a drive that did not respond.
 
@@ -2482,6 +2488,9 @@ Else:
 - No intact original files were found in the Data directory. Check the Data disk.
 - A folder in the Data directory could not be read. See the server's log for its path.
 - The database could not be copied.
+- The JSON copy can’t include {table}.{column}: columns of type {type} are not supported.
+- The JSON copy can’t include a value in {table}.{column}: {reason}. (`{reason}` is "expected true or false", "expected a number"
+  or what the value’s conversion says.)
 - Couldn’t access temporary backup files in the Data directory{: reason}.
 - The backup could not be written to {path}{: reason}.
 - Available space in {path} is {available}. The backup needs {required} of free space, including a {reserve} reserve.
@@ -2499,7 +2508,15 @@ and is left out where it says nothing.
 - When the Data directory already contains files, the error adds "If these files are from an interrupted restore, move the
   folder out of the Data directory and retry."
 - Choose one Backup from {path}. Options include {list}.
-- This Backup requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {engine} and retry.
+- This Backup has no JSON copy, so it requires {engine}. Set `ALTITUDE_DB_ENGINE` or `db.engine` to {engine} and retry, or make a
+  new Backup that includes a JSON copy of the database.
+- When the server uses the other database engine and the JSON copy does not fit its tables: "Couldn’t load {file} from the JSON
+  copy: {reason}. The server is still empty." `{file}` is `{table}.jsonl` or `counters.json`. `{reason}` is "this server has no
+  such table", "the file is missing", "the columns don’t match this server’s table: {columns}", "the value of {column} can’t be
+  read ({why})" or what the database says.
+- When rows of the JSON copy refer to missing ones, on SQLite: "The Backup {path} is damaged: database-json.zip has rows that
+  refer to missing rows: {table} to {table}. The server is still empty." It then says that `--skip-damaged` cannot help, and lists
+  other Backups to try.
 - When the restore can skip damaged files, the error adds "Rerun with `--skip-damaged` to restore the remaining files and list
   what was skipped."
 - {n} originals were missing or damaged on the source server. Their Library entries were restored without the files.
