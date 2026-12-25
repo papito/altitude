@@ -167,7 +167,7 @@ which another writer's changes would make stale.
 
 The turn orders these three alone. A recycle, a move, a sort, a restore and a purge do not take it, which is why each of
 the three also locks all its rows in one pass (**Lock order**, `docs/concurrency.md`): an assignment by
-`lockSequenceFrames`, a resolve by `lockLiveFrames`, a reopen by `lockCompleted` once it has the tree's turn.
+`lockSequenceFrames`, a resolve by `lockLiveFrames`, a reopen by `lockWithPrimaries` once it has the tree's turn.
 
 A completion, which makes an import's assignment, locks its own asset before the turn, on purpose (**The one exception**,
 `docs/concurrency.md`).
@@ -178,7 +178,7 @@ A completion, which makes an import's assignment, locks its own asset before the
 |---|---|
 | An assignment | Stamps the asset and its matches, and merges Sequences |
 | A sort out of triage | Clears it. A frame in the trash is not sorted, and keeps its Sequence |
-| A resolve, Keep all included | Decides for each Sequence of its Picks. Where the set holds every live frame of it that the account is shown, its Picks leave it. Otherwise they stay, to be compared later with the rest. The frames it recycles keep theirs |
+| A resolve, Keep all and a Stack included | Decides for each Sequence of its Picks. Where the set holds every live frame of it that the account is shown, its Picks leave it. Otherwise they stay, to be compared later with the rest. The frames it recycles keep theirs |
 | A reopen | Puts back a Pick that is still in triage and in no Sequence, and only into a Sequence where it would not be alone |
 
 A move, a recycle, a restore and a date shift leave it. So a frame imported while another of its burst is in the trash
@@ -220,29 +220,33 @@ its live frames, past the window.
 
 ### Outcomes
 
-The three writes are `resolve` (Keep all is one with nothing to recycle), `recycle` (a Bundle's or a frame's) and
-`reopen`, the Undo of either. A resolve of a selection recycles the frames it names wherever they are by now. One of a
-Sequence's set names that Sequence (`sequenceId`) and leaves the frames that somebody took out of it meanwhile.
+The four writes are `resolve` (Keep all is one with nothing to recycle), `stack` (a Keep all whose frames become a
+Stack, **Stacks**, `docs/library-operations.md`), `recycle` (a Bundle's or a frame's) and `reopen`, the Undo of any. A
+resolve of a selection recycles the frames it names wherever they are by now. One of a Sequence's set names that
+Sequence (`sequenceId`) and leaves the frames that somebody took out of it meanwhile.
 
-**Refusals.** On all three a malformed body, a refused outcome and an Undo that is not valid are a JSON 400, and a write
-that ran out of time is a 409.
+**Refusals.** On all of them a malformed body, a refused outcome and an Undo that is not valid are a JSON 400, and a
+write that ran out of time is a 409.
 
 - An unknown ID, or a frame purged since, is a 404 on a resolve and a reopen, and changes nothing. A `recycle` leaves
   out unknown, foreign and already recycled IDs, and answers 200. So go by the `recycled` of the answer, never by what
   was asked for.
 - A resolve refuses a Pick that is not live once locked, as the set would be recycled with nothing kept.
-- A resolve and a `recycle` of more than `Const.Curation.MAX_SET_FRAMES` IDs are refused before anything is read. No set
-  holds more, and the cap keeps a write's work small within its time limit.
+- A set that cannot be one Stack, as of two folders, is refused whole, and its frames stay in their Sequence.
+- A resolve, a `stack` and a `recycle` of more than `Const.Curation.MAX_SET_FRAMES` IDs are refused before anything is
+  read. No set holds more, and the cap keeps a write's work small within its time limit.
 
 **Permissions.** Every route takes Curate own or Curate all. A resolve and a reopen then check the triaged Picks
 (`AssetRules.requireCurate`), and what they recycle or restore is checked as any recycle or restore is (**Accounts and
 access**, `docs/requests-and-access.md`).
 
-**The Undo of an outcome.** A resolve and a `recycle` answer a `Restoration` of what they did, sealed by `UndoSigner`
-for the Library and the account, for a day. The client holds it opaque and posts it back.
+**The Undo of an outcome.** A resolve, a `stack` and a `recycle` answer a `Restoration` of what they did, sealed by
+`UndoSigner` for the Library and the account, for a day. The client holds it opaque and posts it back.
 
 - A reopen acts on the seal's content alone, never on an ID in the body, so it puts back nothing that the outcome did
   not do.
+- Of a `stack` the seal has the primary that each frame named before. A reopen puts that back for the frames still in
+  the Stack (`StackService.putBack`), and leaves a Stack with another primary by then as it is.
 - One recycle stamps all it takes with one moment, `asset.recycled_at`, and a reopen restores only the frames that still
   carry it. So an Undo replayed after its frames were recycled again, by anyone, undoes nothing of the later recycle.
   For that, whatever puts an asset in the trash or takes it out writes the stamp with `is_recycled` in one statement

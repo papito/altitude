@@ -149,6 +149,7 @@ object FieldConst:
     val DINOV2_EMBEDDING = "dinov2_embedding"
     val SIGLIP2_EMBEDDING = "siglip2_embedding"
     val SEQUENCE_ID = "sequence_id"
+    val STACK_PRIMARY_ID = "stack_primary_id"
     val EDIT_REV = "edit_rev"
 
   object AssetEdit:

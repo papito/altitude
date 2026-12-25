@@ -10,7 +10,7 @@ import { attachLoupe } from "../../common/loupe.js"
 import { createRepeatedClickGuard } from "./curation-input.js"
 import { createReadAhead, stopImages } from "./curation-read-ahead.js"
 import { stageOf, viewAfterUndo } from "./curation-stage.js"
-import { isOutcomeUnknown } from "./curation-writes.js"
+import { hasChanged, isOutcomeUnknown } from "./curation-writes.js"
 import { clippingMask, readClipping } from "../../common/clipping.js"
 import {
     channelPaths,
@@ -89,6 +89,7 @@ const CURATION_SHORTCUTS = [
     Shortcut.pin,
     Shortcut.resolve,
     Shortcut.keepAll,
+    Shortcut.stackSet,
     Shortcut.recycleBundle,
     Shortcut.histogram,
     Shortcut.loupe,
@@ -359,6 +360,8 @@ export function curation() {
     // Set when a write gave up or Curation closed while one was out: what it saved is unknown, so the grid
     // beneath searches again on close
     let isOutcomeUnknownSoFar = false
+    // Set once a set was stacked: the grid's cells do not tell which of them a Stack hides, so it searches again on close
+    let hasStacked = false
     // Set when Curation closed while a write was out: once that write settles, the grid searches again, since the search the
     // close ran may have come before its commit
     let isWriteOutAtClose = false
@@ -442,7 +445,7 @@ export function curation() {
                 detail: {
                     recycledIds: [...recycledIds],
                     clearedSequenceIds: [...clearedSequenceIds],
-                    searchesAgain: isOutcomeUnknownSoFar,
+                    searchesAgain: isOutcomeUnknownSoFar || hasStacked,
                 },
             }),
         )
@@ -648,6 +651,10 @@ export function curation() {
 
         get recycleLabel() {
             return `, trash ${this.frames.length - this.keepIds.length}`
+        },
+
+        get stackLabel() {
+            return `Stack under ${this.fileNameOf(this.focusedId)}`
         },
 
         // The footer reserves the note's row whenever this holds, so a Pick does not shrink the panes
@@ -1731,7 +1738,7 @@ export function curation() {
         },
 
         /**
-         * Posts one of the writes (resolve, recycle, reopen), with the shell `aria-busy` while it is out and
+         * Posts one of the writes (resolve, stack, recycle, reopen), with the shell `aria-busy` while it is out and
          * the header's spinner once it has run `BUSY_SPINNER_DELAY_MS`. One that failed with no answer of the
          * server's own (`isOutcomeUnknown`: no answer, a gateway's) is marked so: it may have been saved all
          * the same. The server's own refusal, the busy library's 409 among them, saved nothing. The caller
@@ -1812,35 +1819,61 @@ export function curation() {
             return this.settle(this.frames.map((frame) => frame.id))
         },
 
-        /**
-         * Keeps the frames named and recycles the rest; nothing with none named. Nothing recycled and no
-         * Sequence cleared means nothing changed (a Keep all on part of a Sequence, or on frames of none).
-         * On the queue the row is done either way; off it, a change stays open on its report and no change
-         * closes Curation.
-         */
+        /** Keeps the frames named and recycles the rest; nothing with none named */
         settle(keepIds) {
             if (keepIds.length === 0) {
                 return
             }
 
+            const recycleIds = this.frames
+                .map((frame) => frame.id)
+                .filter((id) => !keepIds.includes(id))
+            return this.endSet({
+                path: "/resolve",
+                body: { keepIds, recycleIds },
+                report: (recycled) =>
+                    `Kept ${framesText(keepIds.length)}, trashed ${framesText(recycled.length)}`,
+            })
+        },
+
+        /** Keeps every frame, the focused one as the primary of a Stack of them, whatever the Picks */
+        stackSet() {
+            const primaryId = this.focusedId
+            if (!primaryId) {
+                return
+            }
+
+            const assetIds = this.frames.map((frame) => frame.id)
+            const name = this.fileNameOf(primaryId)
+            return this.endSet({
+                path: "/stack",
+                body: { primaryId, assetIds },
+                report: () =>
+                    `Stacked ${framesText(assetIds.length)} under ${name}`,
+                isStacked: true,
+            })
+        },
+
+        /**
+         * Posts the outcome of the whole set, after which it is not on show any more. On the queue the row is
+         * done, whether anything changed (`hasChanged`) or not; off it, a change stays open on its `report` and
+         * no change closes Curation.
+         */
+        endSet({ path, body, report, isStacked = false }) {
             return this.exclusively(async () => {
-                const recycleIds = this.frames
-                    .map((frame) => frame.id)
-                    .filter((id) => !keepIds.includes(id))
                 // A Sequence's set names its Sequence, so a frame that left it meanwhile is not recycled
                 // from wherever it went; a selection names none. What was recycled is the answer's, never
                 // the request's: the grid loses only their cells, and the sealed Undo restores those alone
-                const response = await this.postWrite("/resolve", {
-                    keepIds,
-                    recycleIds,
+                const response = await this.postWrite(path, {
+                    ...body,
                     sequenceId: this.shownSequenceId,
                 })
                 if (isClosed) {
                     return
                 }
                 const { sequenceOf, recycled, undo } = response.data
-                const changed =
-                    recycled.length > 0 || Object.keys(sequenceOf).length > 0
+                const changed = hasChanged(response.data, { isStacked })
+                hasStacked ||= isStacked
 
                 if (changed) {
                     this.undoEntry = {
@@ -1858,7 +1891,7 @@ export function curation() {
                 announceChanged()
 
                 if (changed && !this.isQueue) {
-                    this.reportText = `Kept ${framesText(keepIds.length)}, trashed ${framesText(recycled.length)}`
+                    this.reportText = report(recycled)
                     this.showNoSet(Phase.report)
                     return
                 }
@@ -1931,7 +1964,7 @@ export function curation() {
          * Undoes the last mutation through `reopen`, with the sealed Undo its answer held, which restores the
          * frames it recycled into their albums and Locations, and rereads its set wherever the walk has gone;
          * on the queue the walk returns to its reopened row. The return and the read are one `reading`, so
-         * Try again runs both. A Resolve or Keep all also puts back the Picks of the Sequences it cleared,
+         * Try again runs both. A Resolve, Keep all or Stack also puts back the Picks of the Sequences it cleared,
          * and opens as a new set. A recycling keeps the view, with a stage frame back beside the one it left
          * and a recycled Pick a Pick again. A frame whose content was imported again stays in the trash.
          */
@@ -2010,7 +2043,7 @@ export function curation() {
          * Bound on the document while Curation is the active host. The arrows move focus through the frames;
          * the rest are the account's shortcuts (`common/shortcuts.js`): 1 and 2 toggle the left and right
          * frame as a Pick (1 is the only frame when one is on the stage), and Shift+1 or Shift+2 recycles it.
-         * Space pins, Enter resolves, A keeps all, R recycles the focused frame's Bundle, H toggles the strips,
+         * Space pins, Enter resolves, A keeps all, S stacks all, R recycles the focused frame's Bundle, H toggles the strips,
          * Q the rail, N and P move the walk, Z undoes, L shows the Loupe over the focused frame's center or
          * hides it, and + (or =) and - step its level; Esc is `global.js`'s. Only the arrows and the Loupe's
          * steps repeat, so a held key cannot resolve set after set. While an action runs, the actions and the
@@ -2082,6 +2115,7 @@ export function curation() {
                     this.recycleFrame(this.rightFrameId),
                 [Shortcut.resolve]: () => this.resolve(),
                 [Shortcut.keepAll]: () => this.keepAll(),
+                [Shortcut.stackSet]: () => this.stackSet(),
                 [Shortcut.recycleBundle]: () => this.recycleFocusedBundle(),
                 [Shortcut.histogram]: () => this.toggleHistogram(),
                 [Shortcut.sequenceRail]: () => this.toggleSequenceRail(),

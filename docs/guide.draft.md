@@ -177,6 +177,8 @@ keep the good ones and move the rest to Trash.
 Good to know:
 
 - Want them all? Press **A** for **Keep all**. Changed your mind? Press **Z** to undo.
+- Want them all, but only one in your way? Focus the best shot and press **S** for **Stack**. Your Library then shows that
+  shot alone, with the number of shots behind it. Open it and press **S** to step through the others.
 - Click a face in the strip under the photos to zoom both photos to that person. Press **L** for a magnified look at
   the detail under the pointer.
 - You can compare any photos you like in Triage: pick two or more in its grid and press **Curate Selected**.

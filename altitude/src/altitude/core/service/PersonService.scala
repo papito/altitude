@@ -222,7 +222,8 @@ class PersonService(val app: Altitude) extends BaseService[Person]:
 
     val recountQuery = new SearchQuery(
       params = Map(FieldConst.Asset.IS_RECYCLED -> false),
-      personIds = Set(persistedDest.persistedId)
+      personIds = Set(persistedDest.persistedId),
+      showsHidden = true
     )
 
     val mergedFaceCount = app.service.library.count(recountQuery)

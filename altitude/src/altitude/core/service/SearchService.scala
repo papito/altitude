@@ -611,6 +611,12 @@ class SearchService(val app: Altitude):
       searchDao.countExternal(query)
     }
 
+  /** How many live assets the search's matches hide in their Stacks, or how many External ones, or that `among` finds, exactly */
+  def countHidden(query: SearchQuery, among: Option[SearchQuery] = None, externalOnly: Boolean = false): Int =
+    txManager.asReadOnly {
+      searchDao.countHidden(query, among, externalOnly)
+    }
+
   // Those that a Library can do something about
   private def inForce(subset: TriageSubset): Boolean = subset.feature.forall(app.settings.library.has)
 

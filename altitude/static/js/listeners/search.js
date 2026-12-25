@@ -24,6 +24,10 @@ export function registerSearchListeners(app) {
         }
     })
 
+    document.body.addEventListener(Const.events.toggleStackMembers, () => {
+        app.detailStack.toggleMembers()
+    })
+
     document.body.addEventListener(Const.events.toggleFullscreen, () => {
         app.detailFullscreen.toggle()
     })

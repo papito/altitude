@@ -664,7 +664,7 @@ test("The Triage button ignores subsequent double-clicks and key repeats", async
     assert.deepEqual(cancelled, [true])
 })
 
-test("Picked-asset actions report the outcome and include a count when the server supplies one", async () => {
+test("Picked-asset actions report the outcome with the server's count", async () => {
     elements = {
         "albumName-best": { textContent: "Best" },
         "locationName-lisbon": { textContent: "Lisbon" },
@@ -690,26 +690,30 @@ test("Picked-asset actions report the outcome and include a count when the serve
             (ids) => ({ recycled: ids.length, external: [] }),
         ],
         [actions.sortAssets, {}, (ids) => ({ sorted: ids.length })],
-        [actions.removeAssetsFromAlbum, { albumId: "best" }, null, "Best"],
+        [
+            actions.removeAssetsFromAlbum,
+            { albumId: "best" },
+            (ids) => ({ removed: ids.length }),
+            "Best",
+        ],
         [
             actions.removeAssetsFromLocation,
             { locationId: "lisbon" },
-            null,
+            (ids) => ({ removed: ids.length }),
             "Lisbon",
         ],
     ]) {
         said = []
         for (const assetIds of [["A"], ["A", "B"]]) {
-            answer = answered?.(assetIds) ?? {}
+            answer = answered(assetIds)
             await act({ ...given, assetIds })
         }
         assert.deepEqual(types(), ["success", "success"])
         for (const [, message] of said) {
             assert.equal(message.includes(`"${name}"`), Boolean(name), message)
         }
-        // A count only where the server answers one
         const [, [, two]] = said
-        assert.equal(two.includes("2 assets"), Boolean(answered), two)
+        assert.ok(two.includes("2 assets"), two)
     }
 
     // The root folder is named neither by its ID nor as its row in the tree reads, "/"

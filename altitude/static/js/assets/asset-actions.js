@@ -9,6 +9,7 @@ import {
 import { getHttpErrorMessage, http } from "../http/client.js"
 import { cellsOf } from "../search-results/cells.js"
 import { setFolderOf } from "../search-results/folder-paths.js"
+import { setStackSize } from "../search-results/stack-badges.js"
 import { ALBUMS, LOCATIONS } from "./after-change.js"
 import { recordRecentDestination } from "./recent-destinations.js"
 
@@ -27,9 +28,6 @@ function withoutLeft(assetIds, leftIds) {
     const left = new Set(leftIds)
     return assetIds.filter((assetId) => !left.has(assetId))
 }
-
-/** The assets a message speaks of where an action takes every picked one or fails: the server answers no number */
-const pickedAssets = (assetIds) => (assetIds.length > 1 ? "Assets" : "Asset")
 
 // What an action did to the `assets` it names, in the same words for picked assets and for everything the results held.
 // A move to the root folder has no `name`: the one it is stored under is shown nowhere, and "/" is its row's in the tree
@@ -404,12 +402,15 @@ export function createAssetActions({ context, afterChange }) {
         const payload = { albumId, assetIds }
 
         try {
-            await http.delete(`/api/album/r/${context.getRepoId()}/assets`, {
-                data: payload,
-            })
+            const response = await http.delete(
+                `/api/album/r/${context.getRepoId()}/assets`,
+                { data: payload },
+            )
+            const { removed } = response.data
 
-            showSuccessSnackBar(
-                removedFromAlbum(pickedAssets(assetIds), albumName(albumId)),
+            reportDone(
+                removed,
+                removedFromAlbum(countedAssets(removed), albumName(albumId)),
             )
 
             afterChange({ assetIds, left: true, only: ALBUMS })
@@ -476,13 +477,16 @@ export function createAssetActions({ context, afterChange }) {
         const payload = { locationId, assetIds }
 
         try {
-            await http.delete(`/api/location/r/${context.getRepoId()}/assets`, {
-                data: payload,
-            })
+            const response = await http.delete(
+                `/api/location/r/${context.getRepoId()}/assets`,
+                { data: payload },
+            )
+            const { removed } = response.data
 
-            showSuccessSnackBar(
+            reportDone(
+                removed,
                 removedFromLocation(
-                    pickedAssets(assetIds),
+                    countedAssets(removed),
                     locationName(locationId),
                 ),
             )
@@ -491,6 +495,51 @@ export function createAssetActions({ context, afterChange }) {
         } catch (error) {
             showErrorSnackBar(
                 `Error removing assets from a Location: ${getHttpErrorMessage(error)}`,
+            )
+        }
+    }
+
+    /**
+     * The first of `assetIds` is the primary, unless one of them is a Stack's primary already: the server answers the
+     * Stack. The primary was picked, so its cell is on show and stays, for every asset it hides from now on
+     */
+    async function stackAssets({ assetIds }) {
+        try {
+            const response = await http.post(
+                `/api/stack/r/${context.getRepoId()}`,
+                { assetIds },
+            )
+            const { primaryId, ids } = response.data.stack
+
+            showSuccessSnackBar(`${countedAssets(ids.length)} in the stack`)
+            setStackSize(primaryId, ids.length)
+            afterChange({ assetIds: ids, left: true, keptIds: [primaryId] })
+        } catch (error) {
+            showErrorSnackBar(
+                `Error stacking assets: ${getHttpErrorMessage(error)}`,
+            )
+        }
+    }
+
+    /** Ends the Stacks of these assets. What they hid has no cell in the grid, so the search runs again */
+    async function unstackAssets({ assetIds }) {
+        try {
+            const response = await http.delete(
+                `/api/stack/r/${context.getRepoId()}`,
+                { data: { assetIds } },
+            )
+            const { shown } = response.data
+
+            reportDone(
+                shown,
+                shown > 0
+                    ? `${shown === 1 ? "1 asset" : `${shown} assets`} no longer hidden in a stack`
+                    : "No assets are in a stack",
+            )
+            afterChange({ left: true })
+        } catch (error) {
+            showErrorSnackBar(
+                `Error unstacking assets: ${getHttpErrorMessage(error)}`,
             )
         }
     }
@@ -507,5 +556,7 @@ export function createAssetActions({ context, afterChange }) {
         addAssetsToLocation,
         assetsAddedToLocation,
         removeAssetsFromLocation,
+        stackAssets,
+        unstackAssets,
     }
 }

@@ -56,6 +56,10 @@ object SqliteSearchDialect extends SearchDialect:
   override def excludes(assetId: Expr[String], relation: String): Expr[Boolean] =
     Expr[Boolean](implicit ctx => sql"($assetId NOT IN (SELECT asset_id FROM ${SqlStr.raw(relation)}))")
 
+  // The primary is looked for as each match is read, so the test of the name spares all but the hidden ones that
+  override def standsForItself(primaryId: Expr[Option[String]], isFound: Expr[Boolean]): Expr[Boolean] =
+    primaryId.isEmpty || !isFound
+
   /**
    * `vector_full_scan` is sqlite-vector's exact scan of every repository's SigLIP 2 embeddings in `asset`, yielding rowid and
    * cosine distance (rows without an embedding are absent). The matching assets join this `scanned` CTE by rowid, so the search's

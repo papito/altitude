@@ -137,7 +137,8 @@
       one = html"Move <strong>1 asset</strong>?",
       many = html"Move ${if (counted.external == 0) "all " else ""}<strong>${counted.count} assets</strong>?",
       counted.search.filters,
-      counted.search.exceptIds))
+      counted.search.exceptIds,
+      hidden = counted.hidden))
     @if(over.isEmpty) {
     <input type="hidden" name="@Api.Field.ASSET_IDS" value="@{formJson.obj.get(Api.Field.ASSET_IDS).flatMap(_.strOpt).getOrElse("")}">
     @includes.html.view_field(fromTriage)

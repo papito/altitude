@@ -8,11 +8,12 @@
 @import altitude.core.models.Permission
 @import altitude.core.util.Util
 @import altitude.core.models.DetailPanelData
+@import altitude.core.service.AssetRules
 
 @* The Detail panel's sections, from one read of the asset (AssetService.detailOf). The client replaces Dimensions with the
    shown element's size, since the browser turns an image upright by its EXIF orientation. Links open in a new tab so Asset
    detail stays open; a plain click on the Curation row opens Curation over it instead. The Curation row follows the Curate
-   Permissions, as every way into Curation does. *@
+   Permissions, as every way into Curation does. The Stack row's actions are js/search-results/detail-stack.js's. *@
 @(detail: DetailPanelData)
 
 @has(feature: Feature) = @{ App.altitude.settings.library.has(feature) }
@@ -36,6 +37,9 @@
             @row("File") {@{asset.fileName}}
             @for(size <- detail.curationSetSize; sequenceId <- asset.sequenceId.filter(_ => RequestContext.holds(Permission.CurateOwn, Permission.CurateAll))) {
                 @row("Curation") {<ul class="links"><li><a href="@{Urls.Page.results(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE, "curate" -> sequenceId)}" target="_blank" data-app-curate-sequence="@{sequenceId}">View set of @size</a></li></ul>}
+            }
+            @for(stack <- detail.stack) {
+                @row("Stack") {@{ stack.positionOf(asset.persistedId) } of @stack.size@if(AssetRules.mayStack(asset)) {<span class="stack-actions">@if(asset.stackPrimaryId.isDefined) {<button type="button" class="link-button" data-app-stack-action="primary">Make primary</button>}<button type="button" class="link-button" data-app-stack-action="remove">Remove from stack</button><button type="button" class="link-button" data-app-stack-action="unstack">Unstack</button></span>}}
             }
             @row("Date Taken") {
                 @if(asset.originalCreatedAt.isDefined) {

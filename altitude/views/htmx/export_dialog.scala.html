@@ -17,6 +17,7 @@
 @(contents: List[ExportedAsset], refusal: Option[String], archiveName: ArchiveFormat => String, isOfFolder: Boolean, scope: String)
 
 @exported = @{ contents.filterNot(_.isUnreadable) }
+@hidden = @{ exported.count(_.isHidden) }
 @edited = @{ exported.count(_.isEdited) }
 @unreadable = @{ contents.size - exported.size }
 @offersSeparate = @{ exported.size <= Const.Export.MAX_SEPARATE_FILES }
@@ -64,8 +65,11 @@
         @if(refusal.isEmpty) {
         <input type="hidden" name="@{ Api.Field.Export.SCOPE }" value="@scope">
         <p class="summary"><strong>@{ Util.counted(exported.size, "asset") }</strong>, @{ Util.humanReadableByteCount(exported.map(_.sizeBytes).sum) }</p>
-        @if(edited > 0 || unreadable > 0) {
+        @if(hidden > 0 || edited > 0 || unreadable > 0) {
         <div class="notes">
+            @if(hidden > 0) {
+            <p>This includes @{ Util.counted(hidden, "asset") } hidden in stacks.</p>
+            }
             @if(edited > 0) {
             <p>@{ Util.counted(edited, "edited photo will include its edits", "edited photos will include their edits") }.</p>
             }

@@ -1,5 +1,5 @@
 /**
- * What a failed Curation write leaves known, apart from the component so it is tested under Node
+ * What a Curation write leaves known, apart from the component so it is tested under Node
  * (`scripts/test-js/curation-writes.test.mjs`): it reads no DOM.
  *
  * Every request of Curation gives up after `Const.http.requestTimeoutMs` (60 s), so one that never answers cannot leave Curation
@@ -17,4 +17,14 @@
 export function isOutcomeUnknown(error) {
     const status = error?.response?.status
     return status === undefined || status === 502 || status === 504
+}
+
+/**
+ * Whether an outcome changed anything, for an Undo to take back: frames were recycled, a Sequence was cleared, or the set was
+ * stacked. A Keep all on part of a Sequence, or on frames of none, changes nothing.
+ */
+export function hasChanged({ recycled, sequenceOf }, { isStacked }) {
+    return (
+        isStacked || recycled.length > 0 || Object.keys(sequenceOf).length > 0
+    )
 }

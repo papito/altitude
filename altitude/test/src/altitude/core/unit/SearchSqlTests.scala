@@ -15,6 +15,7 @@ import scalasql.core.Queryable
 import scalasql.core.SqlStr
 
 import altitude.core.Const
+import altitude.core.FieldConst
 import altitude.core.SearchCursorException
 import altitude.core.dao.sql.Db
 import altitude.core.dao.sql.search.PostgresSearchDialect
@@ -478,6 +479,29 @@ import altitude.core.util.TriageSubset
     withClue(albums) {
       albums.contains("FROM album_asset album_asset1") shouldBe true
       albums.contains("album_asset1.album_id = ANY(?)") shouldBe true
+    }
+  }
+
+  test("Leaving out what a Stack hides is an anti-join on PostgreSQL, and on SQLite a lookup for a hidden match alone") {
+
+    /**
+     * Setup:
+     *
+     * A search of an album in Browse, which can find a hidden asset without its primary, rendered for each engine.
+     *
+     * Assertions:
+     *
+     * Both look for a match with the ID of the primary. SQLite tests first whether the asset names one. PostgreSQL has no such
+     * test, whose OR would make a hashed SubPlan of the anti-join.
+     */
+    val query = new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> false), albumIds = Set("a1"))
+
+    for ((name, engine) <- engines) {
+      val sql = matchingSql(engine, query)
+      withClue(s"$name: $sql") {
+        (sql should include).regex(raw"NOT \(?EXISTS \(SELECT .*asset1\.id = asset0\.stack_primary_id")
+        sql.contains("(asset0.stack_primary_id IS NULL)") shouldBe (engine == SqliteSearchDialect)
+      }
     }
   }
 
@@ -1015,7 +1039,7 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The text is matched once, and the candidate slice, both day-count probes and the overall count apply the same predicates
-     * through the one CTE of the term's document source.
+     * through the one CTE of the term's document source, each to the asset and to the primary of the Stack that hides it.
      */
     val query = new SearchQuery(
       params = Map("is_recycled" -> false),
@@ -1029,7 +1053,7 @@ import altitude.core.util.TriageSubset
 
     withClue(text) {
       "search_document_fts MATCH \\?".r.findAllIn(text).size shouldBe 1
-      "IN \\(SELECT asset_id FROM text_0_0_document\\)".r.findAllIn(text).size shouldBe 4
+      "IN \\(SELECT asset_id FROM text_0_0_document\\)".r.findAllIn(text).size shouldBe 8
       "asset0\\.is_recycled = \\?".r.findAllIn(text).size shouldBe 4
     }
   }
@@ -1070,7 +1094,8 @@ import altitude.core.util.TriageSubset
      *
      * Until the anchor is in the trailing group, the page has a located slice joining the memberships, the Location and its
      * category, and a guarded unlocated slice. Located rows come first in path order on either engine, group counts are joined
-     * null-safely, only a first page counts the total, every branch reads the one text CTE, and every placeholder is bound.
+     * null-safely, only a first page counts the total, every branch reads the one text CTE, for the asset and for the primary of
+     * its Stack, and every placeholder is bound.
      *
      * Edge cases:
      *
@@ -1126,7 +1151,7 @@ import altitude.core.util.TriageSubset
         text.count(_ == '?') shouldBe binds(statement)
         "search_document_fts MATCH \\?|tsv @@ to_tsquery\\('simple', \\?\\)".r.findAllIn(text).size shouldBe 1
         "IN \\(SELECT asset_id FROM text_0_0_document\\)".r.findAllIn(text).size shouldBe
-          (if (position == "unlocated") 3 else if (position == "first") 5 else 4)
+          (if (position == "unlocated") 6 else if (position == "first") 10 else 8)
 
         if (position == "located") {
           val pathKey = java.util.regex.Pattern.quote(pathKeyOf(dialect))
@@ -1322,9 +1347,9 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The plotted points are the union of the assets' own points in the box and, for an asset without one, the pins in the box of
-     * its Locations, both branches carrying the search's filters. One window pass over the gridded points counts and averages
-     * each cell and picks its newest asset, undated last, read with its Edit revision. No null ordering is spelled out and every
-     * placeholder is bound.
+     * its Locations, both branches carrying the search's filters, for the asset and for the primary of its Stack. One window pass
+     * over the gridded points counts and averages each cell and picks its newest asset, undated last, read with its Edit
+     * revision. No null ordering is spelled out and every placeholder is bound.
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       val query = new SearchQuery(params = Map("is_recycled" -> false), locationIds = Set("l1"))
@@ -1341,7 +1366,7 @@ import altitude.core.util.TriageSubset
         text.contains("(location2.latitude BETWEEN ? AND ? AND location2.longitude BETWEEN ? AND ?)") shouldBe true
         raw"location_asset\S*\.location_id (= ANY\(\?\)|IN \(SELECT value FROM json_each\(\?\)\))".r
           .findAllIn(text)
-          .size shouldBe 2
+          .size shouldBe 4
         text.contains("floor(longitude / ?) AS cell_x, floor(latitude / ?) AS cell_y") shouldBe true
         text.contains("COUNT(*) OVER w AS n, AVG(latitude) OVER w AS latitude, AVG(longitude) OVER w AS longitude") shouldBe true
         text.contains(
@@ -1367,7 +1392,7 @@ import altitude.core.util.TriageSubset
      * Assertions:
      *
      * The bounds are one min, max and count aggregate over the same plotted points, with no box; both point sources apply the
-     * text through the one text CTE.
+     * text through the one text CTE, to the asset and to the primary of its Stack.
      */
     for ((engine, dialect) <- engines) withClue(engine) {
       val query = textQuery("beach", params = Map("is_recycled" -> false))
@@ -1380,7 +1405,7 @@ import altitude.core.util.TriageSubset
         text.contains("SELECT min(latitude), max(latitude), min(longitude), max(longitude), count(*) FROM points") shouldBe true
         text.contains("BETWEEN") shouldBe false
         "FROM search_document ".r.findAllIn(text).size shouldBe 1
-        "IN \\(SELECT asset_id FROM text_0_0_document\\)".r.findAllIn(text).size shouldBe 2
+        "IN \\(SELECT asset_id FROM text_0_0_document\\)".r.findAllIn(text).size shouldBe 4
         text.count(_ == '?') shouldBe binds(statement)
       }
     }

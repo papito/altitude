@@ -46,6 +46,10 @@ object Const:
     // holds the Sequence lock or SQLite write connection.
     val UNDATED_CANDIDATES = 10000
 
+  object Stack:
+    // The most assets of one Stack, so that a dialog, a step in Asset detail and an operation's answer can name every one
+    val MAX_ASSETS = 500
+
   object Curation:
     // With fewer frames left there is no Curation set, and a Sequence is not in the queue
     val MIN_FRAMES = 2
@@ -438,6 +442,15 @@ object Const:
       // An operation on everything a Describe search matches: a likeness ranking ends where its threshold and limit say, so only
       // the assets picked among its results are acted on
       val WHOLE_SEARCH_DESCRIBED = "Select individual Describe search results."
+      // Why assets make no Stack (`StackService.stack`)
+      val STACK_TOO_FEW = "Select at least two assets to stack."
+      val STACK_TOO_MANY = "A stack holds up to %s assets."
+      val STACK_OF_FOLDERS = "Assets in different folders can’t be stacked. Move them to one folder first."
+      // With Folders off, where nobody can move them
+      val STACK_OF_HIDDEN_FOLDERS = "Assets in different folders can’t be stacked, and this Library has Folders turned off."
+      val STACK_WITH_TRIAGE = "Assets in Triage can’t be stacked with assets outside it."
+      // Another change took the asset out of its Stack since it was shown
+      val NOT_IN_STACK = "This asset is no longer in a stack."
       val SHIFTED_OUT_OF_YEARS = "The shift would move a date outside the years 1 to 9999."
       // An export with nothing in it, of assets that are gone by then or whose originals the last scan could not read
       val NOTHING_TO_EXPORT = "There is nothing to export."

@@ -1635,8 +1635,9 @@ import altitude.core.util.*
      *
      * Assertions:
      *
-     * The plan reads `face` once per person, each from an index alone: Alice's smaller set from `face_02`, and Bob's from
-     * `face_02` too or, on PostgreSQL, by a probe of `face_01` per Alice asset.
+     * The plan reads `face` once per person for the assets and once per person for the primaries of those that a Stack hides,
+     * each from an index alone: Alice's smaller set from `face_02`, and Bob's from `face_02` too or, on PostgreSQL, by a probe of
+     * `face_01` per Alice asset.
      */
     val template = testContext.persistAsset()
     val alice = addPerson("Alice")
@@ -1671,7 +1672,7 @@ import altitude.core.util.*
       else "face_02 \\(person_id=\\?\\)"
 
     withClue(plan) {
-      faceReads.size shouldBe 2
+      faceReads.size shouldBe 4
       faceReads.foreach(read => indexAlone.r.findFirstIn(read).isDefined shouldBe true)
       byPerson.r.findFirstIn(plan).isDefined shouldBe true
     }

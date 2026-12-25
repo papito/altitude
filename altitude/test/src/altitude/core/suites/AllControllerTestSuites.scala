@@ -36,6 +36,7 @@ import altitude.core.controller.SearchResultsControllerTests
 import altitude.core.controller.SettingsControllerTests
 import altitude.core.controller.SetupFormControllerTests
 import altitude.core.controller.ShortcutControllerTests
+import altitude.core.controller.StackControllerTests
 import altitude.core.controller.StaticControllerTests
 import altitude.core.controller.TriageControllerTests
 import altitude.core.controller.UsersControllerTests
@@ -50,6 +51,7 @@ abstract class AllControllerTestSuites
     new LibraryActionControllerTests(),
     new AssetControllerTests(),
     new AssetActionControllerTests(),
+    new StackControllerTests(),
     new EditControllerTests(),
     new LoginControllerTests(),
     new LogContextControllerTests(),
