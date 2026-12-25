@@ -167,7 +167,7 @@ has walked a directory, a file may have come back to it unseen. **It waits while
 
 | Of the External folder (`ExternalPurges.whyOpen`) | Of the asset (`Losses.whyOpen`, over what the last walk left remembered) |
 |---|---|
-| Paused, Unavailable, on a Removal hold, on an edited path not proven yet | The volume that had the file is away, has none of its files, or is below another one |
+| Paused or with Import off, Unavailable, on a Removal hold, on an edited path not proven yet | The volume that had the file is away, has none of its files, or is below another one |
 | No walk since the last gap in its scans (`ExternalMemory.isWalkedSinceGap`), or none since the window ended (`last_scan_at`) | A directory that may have it cannot be looked into |
 | | A file there that the next scans read again may bring it back: of its content, or of its name, while neither content is taken |
 | | A file of its content's size or of its name, found within a day, is not read yet |

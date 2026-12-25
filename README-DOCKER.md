@@ -90,6 +90,12 @@ machine, cap it in `.env` (2 is the least):
 ALTITUDE_IMPORT_PARALLELISM_MAX=2
 ```
 
+Most of the memory is for imports. If nothing new comes into your Libraries, turn **Import** off under Features, in
+**Settings** > **Defaults** or in **Library overrides**. Once every Library has it off, restart Altitude: it then starts
+at about 300 MB. Editing and exporting photos takes it to about 800 MB, and a search by description to about 1 GB.
+Without the restart it gives most of the memory back after a few minutes, but keeps more than that. An import needs
+the memory above again, so give the container no less before you turn Import back on.
+
 ## Your data, and what to back up
 
 | Docker volume | In the container | What it holds |

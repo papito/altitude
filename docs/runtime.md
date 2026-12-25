@@ -213,8 +213,8 @@ The page is **Settings screen** (`docs/ui/pages.md`).
 
 ### Features
 
-A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Triage, Albums, Locations or
-People. Its switch is a Library setting of the group Features, which the registry makes from the enum. The New
+A **Feature** (`models/Feature.scala`) is a part of the app that a Library can be without: Import, Triage, Albums,
+Locations or People. Its switch is a Library setting of the group Features, which the registry makes from the enum. The New
 library dialog asks which Features the Library has (`includes/feature_fields`), and the choices that differ from the
 Defaults are stored as Library overrides with the Library (`SettingsService.chooseFeatures`). Setup does not ask: the
 first Library follows the Defaults.
@@ -229,6 +229,12 @@ first Library follows the Defaults.
   memberships, Faces and counts right, so nothing has to be repaired when the Feature is back.
 - **Turning Triage off sorts everything in Triage, for good** (**Triage turned off**, `docs/organizing.md`). Turning
   People on starts a scan for the faces that were missed (**The scan for missed faces**, `docs/faces.md`).
+- **With Import off, nothing new comes into the Library.** There is no Import page and no upload, though one that was
+  begun can still be closed, and no Watch folder or External folder is scanned (**Not scanned**,
+  `docs/watch-folders.md`). What was taken before is still imported. Put the same test into any new way to bring in
+  assets.
+- **A server on which no Library has Import on holds no idle model in memory** (**Lifecycle**, `docs/sequences.md`). It is
+  one server for all its Libraries, so a single one with Import on keeps the Scene models loaded.
 - **What a change of the switch sets off is a listener of `SettingsService.onFeatures`.** It runs after the commit, on the
   thread of the save, once for each Library whose Features have changed, by its own save or by one on Defaults.
 
@@ -287,7 +293,8 @@ What decides where a new step goes:
 2. The constructor checks the config before it opens a database or starts a download.
 3. The Settings load after the migration, so whatever reads one is built after that.
 4. The model files come before the actor system: a failed download then leaves no thread that keeps the process up.
-5. The embedders come before the services, so a Scene model that does not open fails the start and never an import.
+5. The embedders come before the services, so a Scene model that does not open fails the start and never an import. The
+   start opens the Scene models only if some Library has Import on (`SettingsService.isOnAnywhere`).
 6. The stop's cleanup is registered as soon as there is an instance, so a stop during the startup tasks drains too.
 
 Ahead of the startup tasks, `FileStores.start` has the Libraries on Object stores checked in the background. A task that
