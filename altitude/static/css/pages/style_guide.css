@@ -84,11 +84,6 @@ body.sg-specimen {
   border-radius: var(--radius-large);
 }
 
-/* The snackbar's stacks size by the real box's anchor name */
-.sg-specimen #modalContainer .modal-box {
-  anchor-name: none;
-}
-
 .sg-specimen #popoverDialog {
   position: static;
   display: grid;

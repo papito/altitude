@@ -1,4 +1,8 @@
-import { showSuccessSnackBar, showWarningSnackBar } from "./common/snackbar.js"
+import {
+    showInfoSnackBar,
+    showSuccessSnackBar,
+    showWarningSnackBar,
+} from "./common/snackbar.js"
 import { Const } from "./constants.js"
 import { registerSettingsListeners } from "./listeners/settings.js"
 import { startNavPage } from "./nav-page.js"
@@ -11,7 +15,7 @@ startNavPage()
 registerSettingsListeners()
 
 document.body.addEventListener(Const.events.backupStarted, () => {
-    showSuccessSnackBar("Backup started")
+    showInfoSnackBar("Backup started")
 })
 
 document.body.addEventListener("click", (event) => {

@@ -6,33 +6,37 @@
 @import altitude.core.models.Shortcuts
 @()
 
-@* The snackbar's stacks, each a `popover="manual"` element so it paints in the top layer, above the modal hosts and the
-   map. Screen readers hear a message through visually hidden announcers, not the stacks: `x-trap.inert` hides everything
-   outside an active modal host, so each trapped `.modal-box` holds announcers of its own, and the ones below serve the
-   page and the popover dialog. *@
+@* The snackbar: the message on show, in the footer's lower left corner, and the list of all messages that its More button
+   opens. The box is
+   `popover="manual"`, so it paints in the top layer, above the modal hosts and the map. Screen readers hear a message through
+   visually hidden announcers, not the box: `x-trap.inert` hides everything outside an active modal host, so each trapped
+   `.modal-box` holds announcers of its own, and the ones below serve the page and the popover dialog. *@
 
-@* The messages of one stack; the icon gives the type along with the color *@
-@snackbarMessages(messages: String) = {
-    <template x-for="item in @messages" :key="item.id">
-        <div class="snackbar" :class="$store.snackbar.classesOf(item)">
-            <i class="fas" :class="$store.snackbar.iconOf(item)" aria-hidden="true"></i>
-            <span class="snackbar-message" x-text="item.message"></span>
-            <span class="snackbar-count" x-show="$store.snackbar.isRepeated(item)" x-text="$store.snackbar.countOf(item)"></span>
-            <button type="button"
-                    class="snackbar-action"
-                    x-show="item.action"
-                    x-text="$store.snackbar.actionLabelOf(item)"
-                    x-on:click="$store.snackbar.act(item.id, $el)"></button>
-            <button type="button"
-                    class="snackbar-dismiss"
-                    aria-label="Dismiss message"
-                    x-on:click="$store.snackbar.dismiss(item.id, $el)">&times;</button>
-        </div>
-    </template>
+@* The icon gives the type along with the color *@
+@snackbarIcon = {
+<i class="fas" :class="$store.snackbar.iconOf(item)" aria-hidden="true"></i>
 }
 
-@* The announcers of one place: two sibling live regions, never nested, polite for successes and warnings and assertive
-   for errors *@
+@snackbarCountAndAction = {
+<span class="snackbar-count" :hidden="!$store.snackbar.isRepeated(item)" x-text="$store.snackbar.countOf(item)"></span>
+<button type="button"
+        class="snackbar-action"
+        data-app-snackbar-action
+        :hidden="!item.action"
+        x-text="$store.snackbar.actionLabelOf(item)"
+        x-on:click="$store.snackbar.act(item.id, $event)"></button>
+}
+
+@snackbarDismiss = {
+<button type="button"
+        class="snackbar-dismiss"
+        aria-label="Dismiss message"
+        data-app-snackbar-dismiss
+        x-on:click="$store.snackbar.dismiss(item.id)">&times;</button>
+}
+
+@* The announcers of one place: two sibling live regions, never nested, assertive for errors and polite for the
+   rest *@
 @snackbarAnnouncers() = {
     <div class="visually-hidden" role="status" data-app-snackbar-announcer="polite"></div>
     <div class="visually-hidden" role="alert" data-app-snackbar-announcer="assertive"></div>
@@ -41,24 +45,54 @@
 @* The account's keys, by a shortcut's ID, for the page's key handlers (`js/common/shortcuts.js`) *@
 <script type="application/json" id="shortcutKeys">@ShortcutHints.pageJson</script>
 
-<div id="snackbarErrors"
-     class="snackbar-stack"
+<div id="snackbar"
      popover="manual"
      x-data
-     x-effect="$store.snackbar.syncStack($el, $store.snackbar.errors)">
-    @snackbarMessages("$store.snackbar.errors")
-</div>
-
-<div id="snackbarNotices"
-     class="snackbar-stack"
-     popover="manual"
-     x-data
-     x-effect="$store.snackbar.syncStack($el, $store.snackbar.notices)"
+     x-effect="$store.snackbar.syncBox($el)"
      x-on:pointerenter="$store.snackbar.pause('pointer')"
      x-on:pointerleave="$store.snackbar.resume('pointer')"
-     x-on:focusin="$store.snackbar.pause('focus')"
-     x-on:focusout="$store.snackbar.onStackFocusOut($event)">
-    @snackbarMessages("$store.snackbar.notices")
+     x-on:focusin="$store.snackbar.onFocusIn($event)"
+     x-on:focusout="$store.snackbar.onFocusOut($event)">
+    @* Every message has the same key, so that the buttons and their focus stay when the next one takes its place. Only the
+       text is made anew, to fade in. The buttons use `hidden`, as `x-show` would keep the previous message's a frame longer *@
+    <template x-for="item in $store.snackbar.shown" :key="0">
+        <div class="snackbar" :class="$store.snackbar.classesOf(item)">
+            @snackbarIcon
+            <template x-for="item in $store.snackbar.shown" :key="item.id">
+                <span class="snackbar-message" x-text="item.message" x-init="$store.snackbar.watchText($el)"></span>
+            </template>
+            @snackbarCountAndAction
+            <button type="button"
+                    id="snackbarMore"
+                    class="snackbar-more"
+                    popovertarget="snackbarList"
+                    :hidden="!$store.snackbar.hasMore"
+                    x-text="$store.snackbar.moreLabel"
+                    :aria-label="$store.snackbar.moreName"></button>
+            @snackbarDismiss
+        </div>
+    </template>
+
+    <section id="snackbarList" popover="auto" aria-labelledby="snackbarListTitle" x-on:toggle="$store.snackbar.onListToggle($event)">
+        <div class="modal-toolbar">
+            <div class="modal-title" id="snackbarListTitle">Messages</div>
+            <button type="button"
+                    class="close-modal"
+                    aria-label="Close"
+                    popovertarget="snackbarList"
+                    popovertargetaction="hide">&times;</button>
+        </div>
+        <ul>
+            <template x-for="item in $store.snackbar.listed" :key="item.id">
+                <li :class="$store.snackbar.classesOf(item)" :data-app-snackbar-row="item.id">
+                    @snackbarIcon
+                    <span class="snackbar-message" x-text="item.message"></span>
+                    @snackbarCountAndAction
+                    @snackbarDismiss
+                </li>
+            </template>
+        </ul>
+    </section>
 </div>
 
 @snackbarAnnouncers()
