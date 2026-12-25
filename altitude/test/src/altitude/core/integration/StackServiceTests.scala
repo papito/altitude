@@ -1,5 +1,6 @@
 package altitude.core.integration
 
+import altitude.test.IntegrationTestUtil
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.*
 
@@ -16,7 +17,7 @@ import altitude.core.models.Permissions
 import altitude.core.models.Stack
 
 /** How Stacks are made, changed and ended (`StackService`). What a search shows of them is in `StackSearchTests`. */
-@DoNotDiscover class StackServiceTests(override val testApp: Altitude) extends Stacks {
+@DoNotDiscover class StackServiceTests(override val testApp: Altitude) extends Stacks with EditedAssets {
   private def service = testApp.service.stack
 
   private def insert(n: Int, folder: Option[Folder] = None, isTriaged: Boolean = false): List[Asset] =
@@ -53,6 +54,44 @@ import altitude.core.models.Stack
     stacked(other, d)
     stackWith(d) shouldBe List(other, d).map(_.persistedId)
     stackWith(c).toSet shouldBe ids(a, b, c, alone)
+  }
+
+  test("A hidden asset's detail has the primary of its Stack, with the size of the picture in its Preview") {
+
+    /**
+     * Setup:
+     *
+     * In Triage, an imported JPEG stored 640 × 724 and tagged with EXIF orientation 6 (a quarter turn clockwise), the primary of
+     * a Stack that hides two assets, and an asset in no Stack.
+     *
+     * Assertions:
+     *
+     * The detail of a hidden asset has the primary at its upright size, 724 × 640. Once an Edit that turns the primary a quarter
+     * is rendered, it has the primary at the edited size, 640 × 724.
+     *
+     * Edge cases:
+     *
+     * Until the Edit is rendered, the size stays the upright one, as the Preview does. The details of the primary, of the asset
+     * in no Stack and of a hidden asset in the Trash have no primary.
+     */
+    val primary = testContext.addAsset(
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/orientation-6.jpg")))
+    val List(hidden, recycled, alone) = insert(3, isTriaged = true)
+    stacked(primary, hidden, recycled)
+    testApp.service.library.recycleAssets(ids(recycled))
+    def shownWith(asset: Asset): Option[(String, Int, Int)] =
+      testApp.service.asset
+        .detailOf(asset.persistedId)
+        .stackPrimary
+        .map(shown => (shown.asset.persistedId, shown.width, shown.height))
+
+    shownWith(hidden) shouldBe Some((primary.persistedId, 724, 640))
+    List(primary, recycled, alone).flatMap(shownWith) shouldBe Nil
+
+    edit(primary, brighter.copy(rotate = 90))
+    shownWith(hidden) shouldBe Some((primary.persistedId, 724, 640))
+    testApp.service.editRender.render(primary.persistedId): Unit
+    shownWith(hidden) shouldBe Some((primary.persistedId, 640, 724))
   }
 
   test("Assets that cannot be stacked are refused, and nothing changes") {

@@ -154,7 +154,7 @@
             @* The title, and an edited asset's badge, which reads "Edited" or "Original" by what the stage shows *@
             <div class="modal-title" id="imageDetailModalTitle"><span x-text="$store.modal.title"></span><span class="edit-badge" data-app-edit-badge hidden>Edited</span></div>
             @* The Edit toggle is for a holder of Edit images alone; Show original's is every viewer's, shown on an edited asset
-   alone, and the stack members' on one of a Stack, with its place in it; fullscreen's is removed where the browser allows no fullscreen. Scripts keep each toggle's pressed state. *@
+               alone; fullscreen's is removed where the browser allows no fullscreen. Scripts keep each toggle's pressed state. *@
             @if(RequestContext.holds(Permission.EditImages)) {
             <button type="button"
                     class="toolbar-toggle"
@@ -170,11 +170,6 @@
                     title="Show original (hold @ShortcutHints.text(Shortcuts.Id.SHOW_ORIGINAL))"
                     data-app-show-original-toggle
                     hidden><i class="fas fa-clone" aria-hidden="true"></i></button>
-            <button type="button"
-                    class="toolbar-toggle"
-                    aria-pressed="false"
-                    data-app-stack-members-toggle
-                    hidden><i class="fas fa-layer-group" aria-hidden="true"></i><span class="visually-hidden">Show stack members, </span><span class="position"></span></button>
             <button type="button"
                     class="toolbar-toggle"
                     aria-pressed="false"

@@ -1,5 +1,6 @@
 import { getModalOpenSource, ModalHost, openModal } from "../common/modal.js"
 import { parseEdit } from "../edit/edit-stage.js"
+import { fitBoxToKeys } from "../search-results/detail-keys.js"
 
 /**
  * Asset detail fragment: opens the asset-detail host at once, attaches the Detail panel, fullscreen,
@@ -37,6 +38,7 @@ export function hydrateImageDetailFragment({
     // Before the media: the panel loads the details alongside it
     detailPanel.attach(fragmentEl)
     detailFullscreen.attach(fragmentEl)
+    fitBoxToKeys()
     editStage.attach(fragmentEl)
     // After the Detail panel, whose side the Edit panel's dock follows
     editPanel.attach(fragmentEl)

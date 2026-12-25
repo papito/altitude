@@ -81,6 +81,11 @@ class AssetEditService(val app: Altitude):
         stateOf(current, Some(edit), upright = upright)
     }
 
+  /** The size of the picture in the asset's Preview. Once an Edit is rendered, that of a later one counts from its save on */
+  def previewSize(asset: Asset): (Int, Int) =
+    val edit = if asset.editRev > 0 then txManager.asReadOnly(dao.get(asset.persistedId)) else None
+    edit.fold(asset.uprightSize)(edit => (edit.width, edit.height))
+
   /**
    * Saves `recipe` on top of version `base`. A recipe equal to the current Edit writes nothing; Revert to original saves the
    * identity. Where the original of an External asset is read as another one meanwhile (`ExternalAssetService.completeRefresh`),

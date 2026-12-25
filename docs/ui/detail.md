@@ -36,9 +36,10 @@ The Edit's format, math and renderers are in [image-edits.md](../image-edits.md)
 - **Put a popover of Asset detail inside `#imageDetailModalContainer`.** The top layer stacks in order of entry, so one
   outside it that was open before fullscreen lies under the host until it is shown again, as `raiseSnackbar` does.
 - **Add a key in `js/global.js`**, as an event that `js/listeners/search.js` or `js/listeners/edit.js` hands on, and in
-  the panel's key legend. Escape is left out of the legend on purpose, since what it does depends on what is open. Every
-  page loads `global.js`, so it reads the Edit panel's state only through `js/common/edit-keys.js`, never an edit
-  module. An Edit control that takes the arrows or Space itself joins `isInEditTools`.
+  the key legend, Asset detail's or the Edit panel's. Escape is left out of both on purpose, since what it does depends
+  on what is open. Every page loads `global.js`, so it reads the Edit panel's state only through
+  `js/common/edit-keys.js`, never an edit module. An Edit control that takes the arrows or Space itself joins
+  `isInEditTools`.
 - **Keep `recipe.js`, `geometry.js`, `tone.js`, `adjust.js` and `edit-session.js` of `js/edit/` free of DOM access.**
   `make test-js` runs them under Node.
 
@@ -60,9 +61,10 @@ under the open detail disconnects its cell: stepping then goes on from the asset
 A Video plays as it is shown, muted where the browser refuses sound. Closing unloads it rather than pausing it, or the
 system's media controls could play it behind the closed dialog.
 
-**In a Stack** the toolbar says which of its assets is on show, "2 of 5", and toggles its members
-(`js/search-results/detail-stack.js`). With them shown the cell of a Stack is a step for each of its assets, and stays
-the cell that stepping is at. `stack-walk.js` beside it decides, free of DOM access.
+**In a Stack** a button at the foot of the Detail panel sets whether stepping goes through the members
+(`js/search-results/detail-stack.js`). It shows on an asset in a Stack alone, and has no key. With the members shown the
+cell of a Stack is a step for each of its assets, and stays the cell that stepping is at. `stack-walk.js` beside it
+decides, free of DOM access.
 
 - Off, as it is until a user turns it on, a step goes from cell to cell. Turned off on a member, the member stays on
   show, and the next step leaves the Stack.
@@ -70,6 +72,8 @@ the cell that stepping is at. `stack-walk.js` beside it decides, free of DOM acc
   asset, which only the primary's answer names.
 - A hidden asset that a search found by itself (**Stacks in the results**, `docs/search.md`) has a cell of its own, with
   no size on it, and is one step.
+- A press of the primary's thumbnail (**The Stack row**) goes to the primary, whether the members are shown or not. It
+  asks the leave guard first, as a step does, and stepping goes on from the same cell.
 
 **Asset detail's URL** names the asset and whether the Detail panel is open, and no search. While it is on show, a search's
 `HX-Replace-Url` is held and applied on closing. A page loaded on such a URL owns no history entry: closing replaces the
@@ -78,6 +82,10 @@ URL, and Back reloads the page, since the results of the entry behind are anothe
 **Asset detail's fullscreen** is the whole host, image or Video, so the panels and the Face highlights come along. The
 key, the toolbar's toggle and the player's own button all go through `js/search-results/detail-fullscreen.js`. Escape is
 the browser's there: it leaves fullscreen, and a second one closes Asset detail.
+
+**The key legend** is a bar under the stage and the panels. It is outside their grid, which the docks measure, and stays
+when both panels are closed. The stylesheet then fits the box to the media, and needs the bar's height for that, which
+`js/search-results/detail-keys.js` writes. In fullscreen the bar is hidden, as the toolbar is.
 
 ### An original that is away
 
@@ -120,6 +128,10 @@ combobox announces a pick and sends nothing.
 **The Stack row** has the place of the asset and, for who may change the Stack (`AssetRules.mayStack`), Make primary,
 Remove from stack and Unstack. A change reads the sections again and leaves the grid as it is, whose cells stepping goes
 by. The search runs again as Asset detail closes.
+
+On a hidden asset the row also shows everyone a thumbnail of the primary. The server renders it, with the size of the
+picture in the Preview (`AssetEditService.previewSize`). That size comes from the Edit or the stored metadata, never from
+the original, which may be away.
 
 **Face highlights** are placed as fractions of the shown media. A Face's box is in the pixels of the upright original, and
 the browser turns an image as the detector did, so the two are one space. Whatever changes what the stage shows hands the

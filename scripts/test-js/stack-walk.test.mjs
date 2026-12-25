@@ -7,7 +7,6 @@ import assert from "node:assert/strict"
 import {
     lastMember,
     memberBeside,
-    positionIn,
 } from "../../altitude/static/js/search-results/stack-walk.js"
 
 /** The Stacks of the Library: of three around B, and of two around D, whose hidden asset d2 also has a cell of its own */
@@ -88,12 +87,4 @@ test("A hidden asset with a cell of its own is one step, whatever is shown", () 
 
     assert.deepEqual(walk({ ...found, forward: true }), ["A", "d2", "C"])
     assert.deepEqual(walk({ ...found, forward: false }), ["C", "d2", "A"])
-})
-
-test("The position counts the primary first, and an asset in no Stack has none", () => {
-    const [stack] = STACKS
-
-    assert.equal(positionIn(stack, "B"), "1 of 3")
-    assert.equal(positionIn(stack, "b3"), "3 of 3")
-    assert.equal(positionIn(null, "A"), null)
 })

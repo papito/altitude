@@ -14,6 +14,9 @@ object Asset:
 
   def fromJson(json: ujson.Value): Asset = JsonCodec.read[Asset](json)
 
+  // As the metadata reader words the EXIF orientations 5 to 8: "Right side, top (Rotate 90 CW)"
+  private val QUARTER_TURN = "(?i)rotate (90|270) CW".r.unanchored
+
   // Long enough that no two contents an asset has had share it
   private val CONTENT_KEY_LENGTH = 16
 
@@ -106,6 +109,14 @@ case class Asset(
    * asset keeps its ID as its file is rewritten. None for any other asset, whose content never changes.
    */
   def contentKey: Option[String] = Option.when(isExternal)(Asset.contentKeyOf(checksum))
+
+  /**
+   * The size turned by the EXIF orientation in the stored metadata. `AssetService.uprightSize` reads the original for it, which
+   * may be away
+   */
+  def uprightSize: (Int, Int) =
+    if extractedMetadata.getFieldValues("Exif IFD0").get("Orientation").exists(Asset.QUARTER_TURN.matches) then (height, width)
+    else (width, height)
 
   def isStillImage: Boolean = Asset.isStill(assetType.mediaType, durationMs)
 

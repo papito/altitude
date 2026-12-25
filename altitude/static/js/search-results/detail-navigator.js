@@ -1,5 +1,6 @@
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "../common/focus.js"
 import {
     getActiveModalHost,
     getModalOpenId,
@@ -174,18 +175,22 @@ export function createSearchDetailCoordinator({
         })
     }
 
+    /** The Edit panel may keep the asset shown when a change is pending */
+    async function mayLeave() {
+        return (
+            isAssetDetailActive() &&
+            (await editPanel.beforeLeave()) &&
+            isAssetDetailActive()
+        )
+    }
+
     /**
      * Shows the nearest cell in `direction`, reloading a folded page met on the way or, at the edge
      * of the loaded grid, loading the page beyond with `loadBeyond`. It looks again after each load,
      * since a page whose assets are gone brings only the spacer after it.
      */
     async function step({ direction, loadBeyond = null }) {
-        // The Edit panel may keep the asset shown when a change is pending
-        if (
-            !isAssetDetailActive() ||
-            !(await editPanel.beforeLeave()) ||
-            !isAssetDetailActive()
-        ) {
+        if (!(await mayLeave())) {
             return
         }
 
@@ -246,6 +251,25 @@ export function createSearchDetailCoordinator({
 
     function handleShowPrevious() {
         return step({ direction: "previousElementSibling" })
+    }
+
+    /** Shows the primary of the Stack on show, with the members shown or not. The next step goes on from the same cell */
+    async function showStackPrimary() {
+        const byPointer = isLastPressByPointer()
+        if (!(await mayLeave())) {
+            return
+        }
+
+        const { stack } = detailStack.shown()
+        if (!stack) {
+            return
+        }
+        // The pressed thumbnail goes with the panel's content
+        focusBack(
+            document.querySelector(`[${Const.attributes.detailPanelToggle}]`),
+            byPointer,
+        )
+        loadAssetDetail(stack.primaryId, currentCellEl())
     }
 
     function isCurrentImageRequest({ token, openId }) {
@@ -559,6 +583,7 @@ export function createSearchDetailCoordinator({
         currentCellEl,
         handleShowNext,
         handleShowPrevious,
+        showStackPrimary,
         showMedia,
         showMediaAgain,
         loadAssetDetail,

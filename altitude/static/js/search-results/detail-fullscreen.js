@@ -50,7 +50,7 @@ export function createDetailFullscreen() {
     function attach(fragmentEl) {
         // The key legend comes with each fragment, so its fullscreen entry is removed here
         if (!document.fullscreenEnabled) {
-            fragmentEl
+            document
                 .querySelectorAll(`[${Const.attributes.fullscreenKey}]`)
                 .forEach((keyEl) => keyEl.remove())
         }

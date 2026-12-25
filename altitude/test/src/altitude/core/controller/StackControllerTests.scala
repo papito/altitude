@@ -10,6 +10,7 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
 import altitude.core.models.Permission
@@ -176,11 +177,13 @@ import altitude.core.util.BatchOp
      *
      * Both answers of Asset detail name the same Stack, the primary first, for the primary and for a hidden asset, and none for
      * the other asset. The panel tells the place of the asset. A hidden asset can be made the primary, taken out, or have its
-     * Stack ended, and the primary the last two.
+     * Stack ended, and the primary the last two. The panel of a hidden asset shows the Preview of the primary, with its file
+     * name.
      *
      * Edge cases:
      *
-     * The Guest is told the place and offered nothing.
+     * The Guest sees the place and the primary's Preview, and is offered nothing. The panels of the primary and of the asset in
+     * no Stack show no Preview.
      */
     testContext.persistRepository()
     login()
@@ -219,6 +222,13 @@ import altitude.core.util.BatchOp
         actions(primary) shouldBe List("remove", "unstack")
         actions(single) shouldBe Nil
         actions(hidden, guest) shouldBe Nil
+
+        for (cookies <- List(testContext.cookies, guest)) {
+          val panel = get("detail-panel", hidden, cookies)
+          valuesOf(panel, "src") shouldBe List(Urls.Content.preview(primary))
+          plain(panel) should include(primary.fileName)
+        }
+        for (asset <- List(primary, single)) valuesOf(get("detail-panel", asset), "src") shouldBe Nil
     }
   }
 
