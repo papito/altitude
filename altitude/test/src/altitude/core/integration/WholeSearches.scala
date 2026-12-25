@@ -16,8 +16,8 @@ import altitude.core.util.SearchQuery
 
 /**
  * What the tests of the operations on a whole search share (the services' methods named `…Matching`, each over
- * `LibraryService.onMatching`): a search with assets in it and around it, a run of an operation on it, and the proof of the turn
- * the operations take. Each test then covers only what its own operation does to the assets.
+ * `LibrarySearchService.onMatching`): a search with assets in it and around it, a run of an operation on it, and the proof of the
+ * turn the operations take. Each test then covers only what its own operation does to the assets.
  */
 trait WholeSearches { self: IntegrationTestCore =>
 
@@ -85,7 +85,7 @@ trait WholeSearches { self: IntegrationTestCore =>
         Const.Msg.Err.WHOLE_SEARCH_DESCRIBED
       rows shouldBe rowsBefore
 
-      testApp.service.library.count(query) shouldBe matches.size
+      testApp.service.librarySearch.count(query) shouldBe matches.size
       matches += newAsset().persistedId
 
       def leftAsItIs = (

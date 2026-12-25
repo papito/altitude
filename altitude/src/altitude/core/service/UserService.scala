@@ -60,9 +60,24 @@ object UserService:
     // A NUL separates the fields, as none of them holds one
     Sha256.hex(fields.mkString("\u0000").getBytes(StandardCharsets.UTF_8))
 
-  // How much of a failed login, as typed, its audit event keeps: enough to tell which account was tried, and little of a password
-  // typed into the login field by mistake
-  private val MAX_AUDITED_LOGIN_LENGTH = 64
+  /**
+   * The account that `find` returns for `login`, with its password hash, and whether `password` is right. `find` gets the login
+   * folded to the form of the key columns, and whether to compare it to `email_key` (it holds an "@", which no username does) or
+   * to `username_key`. A login with a control character is not looked up, as none holds one and PostgreSQL refuses a NUL in a
+   * text parameter. A login that names no account takes as long as a wrong password, so the answer does not tell whether the
+   * account exists.
+   *
+   * `find` opens its own transaction: the password check may wait for its turn (`PasswordHash`), and would hold a connection
+   * meanwhile.
+   */
+  def checkLogin[A](login: String, password: String)(
+      find: (String, Boolean) => Option[(A, String)]): (Option[(A, String)], Boolean) =
+    val key = NameKey.of(login)
+    val found = if login.exists(_.isControl) then None else find(key, key.contains('@'))
+    (found, PasswordHash.matches(password, found.fold(PasswordHash.OF_NOBODY)(_._2)))
+
+  /** A login as typed, for a log line or an audit event: escaped, and cut to a length that still tells which account was tried */
+  def printableLogin(login: String): String = Util.printable(login, maxLength = 64)
 
   // How long a failed dev login is not retried, so a page of thumbnails does not cost a password check and an audit event each
   private val DEV_LOGIN_RETRY_AFTER = Duration.ofSeconds(30)
@@ -115,24 +130,14 @@ class UserService(val app: Altitude) extends BaseService[User]:
     MDC.put(Const.LogContext.USER, user.persistedId)
 
   /**
-   * Logs an account in by username or email address in any case or Unicode form: the folded login is compared to `email_key` when
-   * it holds an "@" (no username does), else to `username_key`. Returns the account, its new session's token and expiry; None
-   * alike for an unknown login, a wrong password or a deactivated account, so they cannot be told apart. A login with a control
-   * character is not looked up, as none holds one and PostgreSQL refuses a NUL in a text parameter.
+   * Logs an account in by username or email address ([[UserService.checkLogin]]). Returns the account, its new session's token
+   * and expiry; None alike for an unknown login, a wrong password or a deactivated account, so they cannot be told apart.
    *
-   * The slow password check runs outside any transaction, as it may wait for its turn (`PasswordHash`) and would hold a
-   * connection meanwhile. The last login time, the audit event and the session are written after, in a short transaction of their
-   * own.
+   * The last login time, the audit event and the session are written after the check, in a short transaction of their own.
    */
   def loginAndSetUser(login: String, password: String, clientIp: Option[String] = None): Option[(User, String, Instant)] =
-    val key = NameKey.of(login)
-
-    val found = txManager.asReadOnly {
-      if login.exists(_.isControl) then None else dao.getWithPasswordHash(key, byEmail = key.contains('@'))
-    }
-    // A login that names no account has a hash checked too, so its answer takes as long as a wrong password's and does not tell
-    // whether the account exists
-    val passwordMatches = PasswordHash.matches(password, found.fold(PasswordHash.OF_NOBODY)(_._2))
+    val (found, passwordMatches) =
+      UserService.checkLogin(login, password)((key, byEmail) => txManager.asReadOnly(dao.getWithPasswordHash(key, byEmail)))
 
     def failed(): None.type =
       txManager.withTransaction {
@@ -140,7 +145,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
           AuditEventType.LoginFailed,
           actor = None,
           target = found.map(_._1),
-          detail = ujson.Obj("login" -> Util.printable(login, UserService.MAX_AUDITED_LOGIN_LENGTH)),
+          detail = ujson.Obj("login" -> UserService.printableLogin(login)),
           clientIp = clientIp
         )
       }
@@ -747,7 +752,7 @@ class UserService(val app: Altitude) extends BaseService[User]:
             verifiedDevUser.set(Some((credentials, account.persistedId)))
             loginOf(account.persistedId, UserService.sessionExpiry())
           case None =>
-            logger.warn(s"The dev user [${Util.printable(login, UserService.MAX_AUDITED_LOGIN_LENGTH)}] does not log in")
+            logger.warn(s"The dev user [${UserService.printableLogin(login)}] does not log in")
             verifiedDevUser.set(None)
             failedDevLogin.set(Some((credentials, now)))
             None

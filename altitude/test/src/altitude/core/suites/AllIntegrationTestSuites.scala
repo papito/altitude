@@ -9,6 +9,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
   extends Suites(
     new SystemServiceTests(testApp),
     new StartupTests(testApp),
+    new MigrationTests(testApp),
     new ServerShutdownTests(testApp),
     new SettingsServiceTests(testApp),
     new TransactionManagerTests(testApp),
@@ -47,7 +48,7 @@ abstract class AllIntegrationTestSuites(val testApp: Altitude)
     new LoginSessionTests(testApp),
     new AuditServiceTests(testApp),
     new LibraryServiceTests(testApp),
-    new LibraryServicePruneTests(testApp),
+    new PurgeServicePruneTests(testApp),
     new LibraryServiceDateShiftTests(testApp),
     new LibraryServiceRecycleTests(testApp),
     new LibraryServiceRestoreTests(testApp),

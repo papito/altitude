@@ -8,7 +8,8 @@ case class SystemRow[T[_]](
     version: T[Int],
     isInitialized: T[Boolean],
     signingKey: T[Option[String]],
-    serverId: T[Option[String]])
+    serverId: T[Option[String]],
+    upgradingTo: T[Option[Int]])
 
 object SystemRow extends Table[SystemRow]:
   override def tableName: String = "system"

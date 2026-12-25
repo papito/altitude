@@ -1,13 +1,12 @@
 package altitude.core
 import cask.router.Decorator
-import cask.router.EndpointMetadata
-import cask.router.Result
-import io.undertow.Undertow
-import io.undertow.UndertowOptions
+import com.typesafe.config.Config
+import com.typesafe.config.ConfigValueFactory
+import io.undertow.server.HttpHandler
 import io.undertow.server.handlers.GracefulShutdownHandler
-import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.time.ZoneId
+import org.apache.pekko.actor.typed.ActorSystem
 import org.bytedeco.javacpp.Loader
 import org.bytedeco.javacv.FFmpegFrameGrabber
 import org.bytedeco.opencv.opencv_java
@@ -16,7 +15,8 @@ import org.slf4j.LoggerFactory
 
 import scala.util.control.NonFatal
 
-import altitude.core.routes.CaskLog
+import altitude.core.actors.MigrationFeed
+import altitude.core.actors.MigrationWsActor
 import altitude.core.routes.api.AlbumController
 import altitude.core.routes.api.AssetController
 import altitude.core.routes.api.CurationController
@@ -65,13 +65,21 @@ import altitude.core.routes.web.partial.UserActionController
 import altitude.core.routes.web.partial.ViewSettingsActionController
 import altitude.core.routes.web.partial.WatchFolderController
 import altitude.core.service.backup.ServerRestore
+import altitude.core.service.filestore.ObjectStore
+import altitude.core.service.migration.MigrationService
+import altitude.core.service.migration.MigrationService.DatabaseState
 import altitude.core.service.scan.TreeWatch
+import altitude.core.transactions.TransactionManager
 
-object App extends cask.Main:
+object App extends ServerApp:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
+  /** Makes the `MigrationService` of the start and of its instance. A test sets its own before anything asks for [[altitude]]. */
+  private[core] var newMigrationService: (Config, TransactionManager) => MigrationService = MigrationService(_, _)
+
   /** What the start builds the instance with. A test sets its own before anything asks for [[altitude]]. */
-  private[core] var newInstance: () => Altitude = () => new Altitude()
+  private[core] var newInstance: (Config, Map[String, ObjectStore]) => Altitude =
+    Altitude(_, _, newMigrationService = newMigrationService)
 
   /**
    * Keep startup out of the object initializer so the shutdown thread can enter `App` during startup. Cache failures so a later
@@ -84,11 +92,11 @@ object App extends cask.Main:
   /** The instance. Where the start failed, this throws what it failed with, each time it is asked. */
   lazy val altitude: Altitude = started.fold(failure => throw failure, identity)
 
-  /** The instance the start built, whether or not the start then finished: its stop may have begun meanwhile */
-  @volatile private var built: Option[Altitude] = None
+  /** The actor system whose coordinated shutdown is the server's stop: that of the Migration, and then the instance's */
+  @volatile private var stoppable: Option[ActorSystem[?]] = None
 
-  /** The HTTP server, once [[main]] has built it: the stop's last task stops it after the cleanup */
-  @volatile private var server: Option[Undertow] = None
+  /** The HTTP server, once something is served on it: the migration page, if the start needs it, and then the app */
+  @volatile private var server: Option[HttpServer] = None
 
   /** What comes before all else, of a start and of a Server restore alike */
   private def prepare(): Unit =
@@ -102,6 +110,12 @@ object App extends cask.Main:
   private def start(): Altitude =
     prepare()
 
+    // The whole config is checked and the native libraries load ahead of the database: otherwise a mistake or a missing system
+    // library would show only after a Migration, which can take hours
+    val loadedConfig = if Environment.CURRENT == Environment.Name.TEST then Altitude.testConfig() else Altitude.loadConfig()
+    val objectStores = ObjectStore.allOf(loadedConfig)
+    val config = Altitude.prepareConfig(loadedConfig)
+
     // Load OpenCV through Bytedeco because the standard org.opencv loader does not link this native build.
     // https://stackoverflow.com/a/58064096/53687
     Loader.load(classOf[opencv_java])
@@ -109,14 +123,15 @@ object App extends cask.Main:
     // them the start fails naming the packages to install (`SystemLibraries`), where a Video's import would fail on its own
     FFmpegFrameGrabber.tryLoad()
 
-    val instance = newInstance()
-    built = Some(instance)
+    prepareDatabase(config, objectStores)
+
+    val instance = newInstance(config, objectStores)
 
     // From the moment there is an instance to clean up, and not from `main`, which comes after the startup tasks: those can
     // take long (a large Library's stats, requeued purges and renders, a Watch folder's first scan), and a SIGTERM during them
-    // drains the queues and closes the database as any other does. The functions take the local instance, never `altitude`,
+    // drains the queues and closes the database as any other does. The cleanup takes the local instance, never `altitude`,
     // which a shutdown thread would wait for while the start is still under way.
-    ServerShutdown.registerCleanup(instance.actorSystem, cleanup = () => instance.cleanup(), stopServer = () => stopServer())
+    onStop(instance.actorSystem)(instance.cleanup())
 
     instance.setIsInitializedState()
 
@@ -125,17 +140,17 @@ object App extends cask.Main:
 
     instance.service.backup.startup()
     instance.service.imports.startup()
-    instance.service.library.pruneDanglingAssets()
+    instance.service.purge.pruneDanglingAssets()
     // As the Import history is pruned at the start (`ImportService.startup`): a server restarted more often than daily still keeps
     // its External folder history within the Setting
     instance.service.externalFolder.pruneHistory()
     // After the interrupted Imports are closed, which keep their destinations until then, and before the requeued purges, which
     // run in the background: the folders those leave empty go with the next daily run
-    instance.service.library.deleteSpentFolders()
-    instance.service.library.requeuePurgePending()
+    instance.service.folder.deleteSpentFolders()
+    instance.service.purge.requeuePurgePending()
     instance.service.editRender.requeuePendingRenders()
-    instance.service.library.endTriageWhereOff()
-    instance.service.library.reconcileStats()
+    instance.service.triage.endTriageWhereOff()
+    instance.service.stats.reconcileAll()
     instance.service.faceScan.startAll()
     instance.service.watchFolder.start()
     // After the Watch folders, whose start warns of the encoding that file names are read in for both. Once its first scans have
@@ -144,22 +159,51 @@ object App extends cask.Main:
 
     instance
 
-  override def host: String = altitude.serverHost
+  /**
+   * Brings a database that is behind to the schema version that the instance needs, and refuses one that is newer. An Admin
+   * starts the Migration on a page, which is served until the app is. A database that is not set up has no Admin, so it is
+   * migrated at once. The actor system and the connections are closed before the instance opens its own: the page needs neither
+   * once the Migration is done.
+   */
+  private def prepareDatabase(config: Config, objectStores: Map[String, ObjectStore]): Unit =
+    val isSqlite = config.getString(Const.Conf.DB_ENGINE) == Const.DbEngineName.SQLITE
+    // A batch or a script takes as long as it needs: holding its connection is no leak, and with no Settings no statement has a
+    // time limit
+    val withoutLeakDetection = config.withValue(Const.Conf.DB_POOL_LEAK_DETECTION_THRESHOLD, ConfigValueFactory.fromAnyRef(0))
+    val txManager = TransactionManager(withoutLeakDetection, None, () => None)
+    try
+      val migration = newMigrationService(config, txManager)
+      migration.state match
+        case database @ DatabaseState.Behind(system, isUnderWay) =>
+          val actorSystem =
+            ActorSystem(
+              MigrationWsActor(migration.statusOf(database)),
+              "altitude-migration",
+              ServerShutdown.withPhaseTimeouts(config))
+          onStop(actorSystem) {
+            migration.stop(ServerShutdown.MIGRATION_GRACE)
+            txManager.shutdown()
+          }
 
-  override def port: Int = altitude.serverPort
+          if system.isInitialized then
+            val feed = MigrationFeed(actorSystem)
+            val migrationApp = MigrationApp(
+              () => migration.migrate(objectStores, feed),
+              migration.adminOf,
+              needsBackup = !isSqlite,
+              migration.assetCount,
+              tellFeed = actorSystem ! _)
+            serveWith(migrationApp.defaultHandler, config)
+            migrationApp.run(isApproved = isUnderWay)
+            feed.close()
+          else
+            logger.info("The database is behind and Altitude is not set up yet: migrating without waiting for an Admin")
+            try migration.migrate(objectStores)
+            catch case NonFatal(e) => throw MigrationException(s"The Migration of the database failed. ${e.getMessage}")
 
-  /** In debug mode cask answers an error with its stack trace, which holds SQL and paths: dev alone */
-  override def debugMode: Boolean = Environment.isDev
-
-  implicit override def log: cask.util.Logger = CaskLog
-
-  /** Answers as cask does, without its report of the failure: `requestResponseLogger` logged it */
-  override def handleEndpointError(
-      routes: cask.Routes,
-      metadata: EndpointMetadata[?],
-      e: Result.Error,
-      req: cask.Request): cask.Response.Raw =
-    cask.main.Main.defaultHandleError(routes, metadata, e, debugMode, req)(using CaskLog.Silent)
+          ServerShutdown.endWithoutStop(actorSystem)
+        case DatabaseState.Empty | DatabaseState.Current => ()
+    finally txManager.shutdown()
 
   override def main(args: Array[String]): Unit =
     val (skipDamaged, others) = args.toList.partition(_ == ServerRestore.SKIP_DAMAGED)
@@ -196,11 +240,15 @@ object App extends cask.Main:
   private def serveOrExit(): Unit =
     try serve()
     catch
-      // A start that fails because the stop is cleaning its instance up is no failed start: the process is ending already
-      case failure: Throwable if built.exists(instance => ServerShutdown.hasBegun(instance.actorSystem)) =>
+      // A stop that ends the Migration or cleans the instance up makes the start fail too. That is no error: the process is
+      // ending already
+      case failure: Throwable if stoppable.exists(ServerShutdown.hasBegun) =>
         logger.info(s"The start ended with the stop that began during it (${reasonOf(failure)})")
       case failure: Throwable =>
-        logger.error(s"Altitude could not start: ${reasonOf(failure)}", failure)
+        val message = s"Altitude could not start: ${reasonOf(failure)}"
+        failure match
+          case MigrationException(_) => logger.error(message)
+          case _ => logger.error(message, failure)
         System.exit(1)
 
   /**
@@ -216,37 +264,33 @@ object App extends cask.Main:
       Option(refusal.getMessage).getOrElse(refusal.toString)
     }
 
-  /** Own HTTP startup so Cask does not install a shutdown hook that stops the server before the coordinated drain and cleanup. */
   private def serve(): Unit =
-    if !verbose then cask.main.Main.silenceJboss()
-
     val system = altitude.actorSystem
 
     val requests = GracefulShutdownHandler(defaultHandler)
-    val undertow = Undertow.builder
-      .addHttpListener(port, host)
-      // Without it the stop waits without limit for a request still held
-      .setServerOption[Integer](UndertowOptions.SHUTDOWN_TIMEOUT, ServerShutdown.SERVER_STOP_TIMEOUT.toMillis.toInt)
-      .setHandler(requests)
-      .build
-    server = Some(undertow)
     ServerShutdown.registerRequests(system, requests)
 
     // A stop that began during the start has cleaned the instance up, or is doing so: nothing is served on it
-    if ServerShutdown.hasBegun(system) then logger.info("The stop began during the start: the HTTP server is not started")
+    if ServerShutdown.hasBegun(system) then logger.info("The stop began during the start: the app is not served")
     else
-      // Undertow's own failure names neither the address nor, in its message, more than the cause's class
-      try undertow.start()
-      catch
-        case NonFatal(e) =>
-          val cause = Iterator.iterate(e)(_.getCause).takeWhile(_ != null).toSeq.last
-          throw IllegalStateException(s"The HTTP server cannot listen on $host, port $port: ${cause.getMessage}", e)
-      // The port bound, which differs from `port` when that is 0
-      val boundPort = undertow.getListenerInfo.get(0).getAddress.asInstanceOf[InetSocketAddress].getPort
-      logStart(boundPort)
+      logStart(serveWith(requests, altitude.config))
       altitude.service.backup.startSchedule()
 
-  /** Stops the HTTP server, if [[main]] has built one, and cask's execution context; whether there was a server to stop */
+  /**
+   * Serves `handler` from now on, and answers the server's URL. The migration page and the app share one server, so its port
+   * never closes in between. It is not cask's, whose shutdown hook would stop it before the coordinated drain and cleanup.
+   */
+  private def serveWith(handler: HttpHandler, config: Config): String =
+    val httpServer = server.getOrElse(HttpServer(config))
+    server = Some(httpServer)
+    httpServer.serve(handler)
+
+  /** Has a stop run `cleanup` and then stop the HTTP server, as the coordinated shutdown of `system`, from now on */
+  private def onStop(system: ActorSystem[?])(cleanup: => Unit): Unit =
+    stoppable = Some(system)
+    ServerShutdown.registerCleanup(system, cleanup = () => cleanup, stopServer = () => stopServer())
+
+  /** Stops the HTTP server, if there is one, and cask's execution context; whether there was a server to stop */
   private def stopServer(): Boolean =
     val built = server
     built.foreach(_.stop())
@@ -254,10 +298,7 @@ object App extends cask.Main:
     executionContext.shutdown()
     built.isDefined
 
-  private def logStart(boundPort: Int): Unit =
-    // An IPv6 literal is bracketed in a URL
-    val address = s"http://${if host.contains(":") then s"[$host]" else host}:$boundPort"
-    logger.info(s"Altitude is listening on $address (environment: ${Environment.CURRENT})")
+  private def logStart(address: String): Unit =
     logger.info(s"Data directory: ${altitude.dataPath}")
     logger.info(s"Models directory: ${altitude.models.root}")
     // Date Imported's day is a day in this zone

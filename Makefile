@@ -49,6 +49,14 @@ guide-figures:
 	cd scripts/guide-figures && npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
 	SCENE=$(SCENE) FRESH=$(FRESH) node scripts/guide-figures/build.mjs
 
+# Shows the upgrade page at work: a Migration of about two minutes on a scratch database, then the app. It prints the address and
+# the Admin's login. Ctrl-C ends it and deletes the database. FAIL=1 makes a step fail once, to show Try again. PORT=<port>
+# sets the port, which is otherwise any free one. To see a change to the page's JavaScript, run ./mill altitude.resources and
+# reload the page. A change to its CSS or template needs a restart.
+migration-demo:
+	./mill altitude.test.launcher
+	ALTITUDE_ENV=test PORT=$(PORT) FAIL=$(FAIL) sh scripts/migration-demo.sh
+
 lint:
 	npm run lint:fix
 	npm run format
@@ -120,7 +128,7 @@ test-db:
 test-garage:
 	COMPOSE_IGNORE_ORPHANS=true docker compose -f compose.test.yaml up --wait altitude_core_garage_test
 
-.PHONY: dist-jars smoke-jar guide-figures docker smoke-docker test-db test-garage
+.PHONY: dist-jars smoke-jar guide-figures migration-demo docker smoke-docker test-db test-garage
 
 # Builds the image and loads it as altitude:local, for this machine's architecture. DOCKER_PLATFORM=linux/arm64 (or
 # linux/amd64) builds the other one's, which needs QEMU for the image's one RUN:

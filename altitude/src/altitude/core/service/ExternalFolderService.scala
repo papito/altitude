@@ -353,11 +353,11 @@ class ExternalFolderService(val app: Altitude):
    *
    * In one transaction it is marked as removed with the time, from which its Recovery window is counted; its folders go to the
    * Trash, where no list or count of folders has one, and nothing in the Trash restores one; and the assets it shows are kept as
-   * Recoverable assets (`LibraryService.removeExternalAssets`), stamped with that time too, each with where its file was as its
-   * memory has it. That memory stays whole: the deletion forgets no file. From the commit on it is as if it were gone: no list,
-   * tree or picker has it, whatever names it finds nothing, and its name is free, as its path is for another External folder of
-   * the Library. A Watch folder gets the path only once its row is gone (`everywhere`). A scan, an import or a refresh under way
-   * finds it removed before it writes anything: each takes the tree's turn for that, as this does.
+   * Recoverable assets (`ExternalAssetService.removeExternalAssets`), stamped with that time too, each with where its file was as
+   * its memory has it. That memory stays whole: the deletion forgets no file. From the commit on it is as if it were gone: no
+   * list, tree or picker has it, whatever names it finds nothing, and its name is free, as its path is for another External
+   * folder of the Library. A Watch folder gets the path only once its row is gone (`everywhere`). A scan, an import or a refresh
+   * under way finds it removed before it writes anything: each takes the tree's turn for that, as this does.
    *
    * No scan looks at it any more, so the windows of its Recoverable assets, those it kept and those that scans and Admins removed
    * before, end by the clock alone (`ExternalPurges`), unless an Admin purges it now ([[purgeNow]]). Its rows go once they are
@@ -369,7 +369,7 @@ class ExternalFolderService(val app: Altitude):
     var assetIds = Set.empty[String]
     val at = Util.utcNow
     // Each joins the transaction of the removal. Its Recoverable assets stay as they are, each with its own window
-    val removed = app.service.library.removeExternalAssets(id, at)(txManager.asReadOnly {
+    val removed = app.service.externalAsset.removeExternalAssets(id, at)(txManager.asReadOnly {
       val stored = dao.getById(id)
       named = s"External folder [$id] \"${app.service.folder.getById(stored.folderId).name}\" at ${stored.path}"
       assetIds = app.DAO.asset.getIdsOfExternalFolder(id, liveOnly = true)
@@ -393,7 +393,7 @@ class ExternalFolderService(val app: Altitude):
   /**
    * Restores a deleted External folder within its Recovery window, as an Admin asks, whom the route that calls it is to check,
    * and answers which of its assets came back and which stay Recoverable assets, as other assets have their contents now
-   * (`LibraryService.restoreExternalAssets`), with where the files of those are.
+   * (`ExternalAssetService.restoreExternalAssets`), with where the files of those are.
    *
    * It brings back what was, and no more: the assets that its deletion took, whole, with their folders, and its top folder at the
    * top level under its name; its Removal hold, a pause of an Admin's and a path that is not proven yet, as they were. A pause
@@ -429,7 +429,7 @@ class ExternalFolderService(val app: Altitude):
       val name = app.service.folder.getById(deleted.folderId).name
       requireFree(deleted, name)
       owners.lockEditor()
-      val restored = app.service.library.restoreExternalAssets(deleted)
+      val restored = app.service.externalAsset.restoreExternalAssets(deleted)
 
       // As the lock finds it: an account write may have paused it for its owner, or passed it on, since it was read
       val locked = dao.lockRemoved(id).getOrElse(throw dao.notFound(id))
@@ -819,7 +819,7 @@ class ExternalFolderService(val app: Altitude):
    */
   def endRecoveryWindows(): Unit =
     try
-      app.service.library.forEachRepository {
+      app.service.repository.forEachRepository {
         repository =>
           try purges.endWindows(): Unit
           catch case NonFatal(e) => logger.error(s"Ending the Recovery windows failed. Repo: ${repository.name}", e)
@@ -855,7 +855,7 @@ class ExternalFolderService(val app: Altitude):
    * directory. Nothing before [[start]].
    */
   def scanLibrary(repositoryId: String): Unit =
-    rounds.between(Duration.Zero)(app.service.library.inRepository(repositoryId) {
+    rounds.between(Duration.Zero)(app.service.repository.inRepository(repositoryId) {
       repository => all().filterNot(_.isPaused).foreach(externalFolder => lookOnChange(repository, externalFolder.persistedId))
     })
 
@@ -869,7 +869,7 @@ class ExternalFolderService(val app: Altitude):
     // Asked first: one that is added and scanned meanwhile is not among those found
     val watched = watchers.ids
     val toScan = mutable.Set.empty[String]
-    app.service.library.forEachRepository {
+    app.service.repository.forEachRepository {
       _ =>
         val open = all().filterNot(_.isPaused)
         toScan ++= open.map(_.persistedId)

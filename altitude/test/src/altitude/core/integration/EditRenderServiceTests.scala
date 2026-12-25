@@ -84,7 +84,7 @@ import altitude.core.service.filestore.StorageState
     val bytes = new MatOfByte()
     Imgcodecs.imencode(".jpg", image, bytes)
     val staged = testApp.service.staging.stage(bytes.toArray)
-    testApp.service.library.addAsset(AssetWithData(testContext.makeAsset(), staged))
+    testContext.addAsset(AssetWithData(testContext.makeAsset(), staged))
 
   test("Rendering an Edit replaces both edited images at the next revision") {
 
@@ -151,7 +151,7 @@ import altitude.core.service.filestore.StorageState
       editedImages(assetId) shouldBe bothOf(1) ++ bothOf(2)
 
       testApp.service.library.recycleAssets(Set(assetId))
-      testApp.service.library.purgeSelectedAssets(Set(assetId)) shouldBe 1
+      testApp.service.purge.purgeSelectedAssets(Set(assetId)) shouldBe 1
       eventually(testContext.storedAsset(assetId) shouldBe None)
       testContext.storedImages(assetId) shouldBe empty
     }
@@ -490,7 +490,7 @@ import altitude.core.service.filestore.StorageState
       renders.render(gone) shouldBe Outcome.Rendered(1, 1)
 
       testApp.service.library.recycleAssets(Set(purged))
-      testApp.service.library.purgeSelectedAssets(Set(purged))
+      testApp.service.purge.purgeSelectedAssets(Set(purged))
       eventually(testApp.txManager.asReadOnly(query("SELECT id FROM asset WHERE id = ?", purged)) shouldBe Nil)
       renders.render(purged) shouldBe Outcome.Gone
       editedImages(purged) shouldBe Set.empty

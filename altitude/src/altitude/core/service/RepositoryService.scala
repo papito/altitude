@@ -2,6 +2,8 @@ package altitude.core.service
 
 import java.sql.SQLException
 
+import scala.util.control.NonFatal
+
 import altitude.core.{ Const => C }
 import altitude.core.AlreadyInitializedException
 import altitude.core.Altitude
@@ -287,6 +289,29 @@ class RepositoryService(val app: Altitude) extends BaseService[Repository]:
 
     app.repositoriesById += (id -> repo)
     repo
+
+  /** [[forEachRepository]], where a failure is logged by what the operation does, and the next repository still has its turn */
+  private[service] def forEachRepositoryOrLog(what: String)(operation: Repository => Unit): Unit =
+    try
+      forEachRepository {
+        repository =>
+          try operation(repository)
+          catch case NonFatal(e) => logger.error(s"$what failed. Repo: ${repository.name}", e)
+      }
+    // What is left to fail is the read of the repositories
+    catch case NonFatal(e) => logger.error(s"$what failed for every repository", e)
+
+  /**
+   * Runs the operation in each repository's context, restoring the caller's after. The operation opens its own transactions, so
+   * work it does after a commit, such as deleting files, follows that commit.
+   */
+  def forEachRepository(operation: Repository => Unit): Unit =
+    getAll.foreach(repository => RequestContext.repository.withValue(Some(repository))(operation(repository)))
+
+  /** As [[forEachRepository]], for one repository alone */
+  def inRepository(repositoryId: String)(operation: Repository => Unit): Unit =
+    val repository = getById(repositoryId)
+    RequestContext.repository.withValue(Some(repository))(operation(repository))
 
   def switchContextToRepository(repo: Repository): Unit =
     logger.trace(s"Switching the repository context to [${repo.persistedId}]")

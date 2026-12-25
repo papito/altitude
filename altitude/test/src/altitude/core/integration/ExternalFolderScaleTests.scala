@@ -40,8 +40,6 @@ import altitude.core.service.scan.ScanResult
   extends IntegrationTestCore
   with ExternalDirectories {
 
-  private def library = testApp.service.library
-
   /** Changes only the metadata of the PNG at each of the paths */
   private def retag(dir: Path, paths: Seq[String]): Unit =
     for (path <- paths) written(dir, path, pngWithTextChunk(Files.readAllBytes(dir.resolve(path)), "Comment", "tagged"))
@@ -198,7 +196,7 @@ import altitude.core.service.scan.ScanResult
     val removals = List[(String, (ExternalFolder, Set[String]) => Int)](
       "a removal" -> (
         (archive, ids) =>
-          library.removeExternalAssets(archive.persistedId)(ids) {
+          testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids) {
             // Recorded as a scan's removal is, with the file of each asset
             removed =>
               val files = removed.toList.map(id => Listed(s"$id.png", Some(id)))

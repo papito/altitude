@@ -26,7 +26,7 @@ object SettingsFormController:
       saved.default,
       submitted,
       errors,
-      App.altitude.service.library.triagedCountByDefault(),
+      App.altitude.service.triage.triagedCountByDefault(),
       overrides = None)
 
   /**
@@ -44,7 +44,7 @@ object SettingsFormController:
       saved.value,
       entered,
       errors,
-      App.altitude.service.library.triagedCount(),
+      App.altitude.service.triage.triagedCount(),
       Some(own))
 
   private def render(
@@ -119,7 +119,7 @@ class SettingsFormController extends BaseController:
         typeErrors.trigger()
         save(submitted)
         // Where the sort of an earlier save has failed, this is the next try, as the notice under the switch says
-        App.altitude.service.library.endTriageWhereOff()
+        App.altitude.service.triage.endTriageWhereOff()
         htmlResponse(render(Map.empty, Map.empty))
       }
     }

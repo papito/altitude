@@ -29,7 +29,7 @@ import altitude.core.util.SearchQuery
 
   private def searchAlbum(album: Album): Set[String] =
     val query = new SearchQuery(params = Map(FieldConst.Asset.IS_RECYCLED -> false), albumIds = Set(album.persistedId), rpp = 100)
-    testApp.service.library.search(query).records.map(r => (r: Asset).persistedId).toSet
+    testApp.service.librarySearch.search(query).records.map(r => (r: Asset).persistedId).toSet
 
   test("Album names are trimmed and cannot be empty") {
 
@@ -744,7 +744,7 @@ import altitude.core.util.SearchQuery
     testApp.service.album.addAssets(album.persistedId, Set(inAlbum1.persistedId, inAlbum2.persistedId))
 
     searchAlbum(album) shouldEqual Set(inAlbum1.persistedId, inAlbum2.persistedId)
-    val everything = testApp.service.library.search(new SearchQuery(rpp = 100)).records.map(_.persistedId).toSet
+    val everything = testApp.service.librarySearch.search(new SearchQuery(rpp = 100)).records.map(_.persistedId).toSet
     everything shouldEqual Set(inAlbum1.persistedId, inAlbum2.persistedId, notInAlbum.persistedId)
 
     testApp.service.library.recycleAssets(Set(inAlbum2.persistedId))

@@ -251,7 +251,7 @@ class ImportService(val app: Altitude):
    * and no folder of the Library's own is in one. None otherwise, and for Triage, where a file gets no folder.
    *
    * It is asked before anything of the file is read, so that no file goes through the pipeline to be refused at its end. The
-   * completion asks it again under the tree's turn (`LibraryService.sortInto`), and so decides for a name that is taken or freed
+   * completion asks it again under the tree's turn (`IntakeService.sortInto`), and so decides for a name that is taken or freed
    * meanwhile.
    */
   def externalInTheWay(destFolderId: Option[String], folderPath: Seq[String]): Option[String] =
@@ -330,7 +330,7 @@ class ImportService(val app: Altitude):
       return file
 
     try
-      val described = app.service.library
+      val described = app.service.intake
         .fileToAsset(names.last, staged)
         .copy(origin = Some(ImportOrigin(file.persistedId, names.init)))
       val context =
@@ -481,7 +481,7 @@ class ImportService(val app: Altitude):
    * failed and each Import in progress closed.
    */
   def failInterrupted(): Unit =
-    app.service.library.forEachRepository {
+    app.service.repository.forEachRepository {
       repository =>
         val (failed, closed) = txManager.withTransaction {
           (fileDao.failPending(ImportService.INTERRUPTED), importDao.closeInterrupted())
@@ -503,7 +503,7 @@ class ImportService(val app: Altitude):
     if days == 0 then logger.debug("The Import history is kept forever: nothing to prune")
     else
       val cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusDays(days)
-      app.service.library.forEachRepository {
+      app.service.repository.forEachRepository {
         repository =>
           val pruned = txManager.withTransaction(importDao.deleteClosedBefore(cutoff))
           if pruned > 0 then logger.info(s"Pruned $pruned Imports older than $days days. Repo: ${repository.name}")

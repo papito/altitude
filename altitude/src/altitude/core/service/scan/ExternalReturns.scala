@@ -155,11 +155,12 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
   private val txManager: TransactionManager = app.txManager
 
   /**
-   * Has the Recoverable asset that the file was found to be the file of come back with it (`LibraryService.returnExternalAsset`),
-   * and answers whether it did, or why not: then the file is to go to the import as today. One file that two or more assets may
-   * be the file of is none's. Of a file with the asset's content, the file becomes its original as an import's does. Of one with
-   * its name and picture, the file is remembered changed to that picture, and the scans refresh the asset from it as from any
-   * file that was rewritten so: a still image keeps its Faces, and a Video's are detected anew.
+   * Has the Recoverable asset that the file was found to be the file of come back with it
+   * (`ExternalAssetService.returnExternalAsset`), and answers whether it did, or why not: then the file is to go to the import as
+   * today. One file that two or more assets may be the file of is none's. Of a file with the asset's content, the file becomes
+   * its original as an import's does. Of one with its name and picture, the file is remembered changed to that picture, and the
+   * scans refresh the asset from it as from any file that was rewritten so: a still image keeps its Faces, and a Video's are
+   * detected anew.
    *
    * It is refused, as a completion is, where the file is not as the walk found it any more (`FileChangedException`), and where
    * the External folder was paused, removed or led to another directory meanwhile (`ExternalFolderClosedException`). The asset
@@ -240,7 +241,7 @@ class ExternalReturns(app: Altitude, history: ExternalHistory):
               case holder :: _ =>
                 Outcome.NotReturned(Why.ContentTaken(assetId, holder.assetId, isNewContent = holder.checksum != asset.checksum))
               case Nil =>
-                val back = app.service.library.returnExternalAsset(asset, run.externalFolder, file.relPath, mirrored)
+                val back = app.service.externalAsset.returnExternalAsset(asset, run.externalFolder, file.relPath, mirrored)
                 app.service.externalFolder.linkReturned(source, back, newContent)
                 recordOf(run, file, Some(assetId), Some(ExternalHistoryReason(by.productPrefix)))
                 Outcome.Returned(assetId, isByPicture = newContent.isDefined)

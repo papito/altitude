@@ -1,3 +1,4 @@
+import { copyCommand } from "./common/copy-command.js"
 import {
     showInfoSnackBar,
     showSuccessSnackBar,
@@ -18,26 +19,14 @@ document.body.addEventListener(Const.events.backupStarted, () => {
     showInfoSnackBar("Backup started")
 })
 
-document.body.addEventListener("click", (event) => {
+document.body.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-app-copy-command]")
-    if (button) {
-        copyCommand(button.parentElement.querySelector("code"))
+    if (!button) {
+        return
     }
-})
-
-/** Leaves the command selected, so that it can still be copied by hand where the browser refuses */
-async function copyCommand(command) {
-    getSelection().selectAllChildren(command)
-    try {
-        // Over plain HTTP, but for localhost, a browser has no `navigator.clipboard`
-        if (navigator.clipboard) {
-            await navigator.clipboard.writeText(command.textContent)
-        } else if (!document.execCommand("copy")) {
-            throw new Error("The browser refused the copy command")
-        }
+    if (await copyCommand(button.parentElement.querySelector("code"))) {
         showSuccessSnackBar("Command copied")
-    } catch (error) {
-        console.error("The command could not be copied", error)
+    } else {
         showWarningSnackBar("Copy failed. Copy the selected command manually.")
     }
-}
+})

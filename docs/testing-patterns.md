@@ -67,7 +67,7 @@ and never by `new Altitude`, which opens the real models.
 | Trait | For a suite about |
 |---|---|
 | `ServerDirectories` | directories on the server. `WatchedDirectories` and `ExternalDirectories` add the scans of Watch folders and External folders |
-| `WholeSearches` | an operation on a whole search (`LibraryService.onMatching`): a `NarrowedSearch`, and its `run`, which checks what holds for any operation |
+| `WholeSearches` | an operation on a whole search (`LibrarySearchService.onMatching`): a `NarrowedSearch`, and its `run`, which checks what holds for any operation |
 | `SearchPlans` | the index that a statement reads |
 | `BurstFrames` | Sequences: frames that are alike |
 
@@ -325,7 +325,7 @@ order is in **Lock order** (`docs/concurrency.md`).
 
 ```scala
 whileHolding(query("SELECT id FROM person WHERE id = ? FOR UPDATE", t.persistedId): Unit)(
-  () => testApp.service.library.deletePurgedAsset(asset.persistedId),
+  () => testApp.service.purge.deletePurgedAsset(asset.persistedId),
   ends(testApp.service.person.merge(dest = d, source = s): Unit)
 )
 ```
@@ -361,7 +361,7 @@ try {
 | An Object store that is out | `fileStores`, a `SwitchableFileStores`. A controller test's server has its own: `serverFileStores` |
 | A stored file that cannot be deleted | `testContext.whileUndeletable(files*)`, which works on every system and for root |
 | An outside HTTP service | A local stub, as tests rarely mock. `NominatimStub` is the geocoder's: it answers what the test sets and remembers the request. Stop it in a `finally` |
-| A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`: a second JVM with the test's classpath, which answers its exit code and its output. Give a start that may succeed a data folder of its own, as `AppStartTests` does |
+| A crash, an exit, or a start under other environment variables | `ChildJvm.run(mainClass, arguments, environment)`: a second JVM with the test's classpath, which answers its exit code and its output. Give a start that may succeed a data folder of its own (`ChildJvm.prodOver`) |
 
 ## Logs
 

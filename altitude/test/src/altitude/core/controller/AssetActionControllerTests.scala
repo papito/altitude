@@ -510,7 +510,7 @@ import altitude.core.util.ImageMeasurement
             Map(
               "Exif IFD0" -> Map("Model" -> "Canon EOS R5"),
               "Exif SubIFD" -> Map("F-Number" -> "f/2.8", "Date/Time Original" -> "2024:07:04 08:09:10"))))
-        val image: Asset = testApp.service.library.addAsset(testContext.makeAssetWithData(Some(seeded)))
+        val image: Asset = testContext.addAsset(testContext.makeAssetWithData(Some(seeded)))
         testContext.setAssetImageQuality(image.persistedId, Some(ImageQuality(100, 0.45, 0, 0, 50)))
         val iceland = testApp.service.album.add("Iceland")
         testApp.service.album.addAssets(iceland.persistedId, Set(image.persistedId))
@@ -767,14 +767,14 @@ import altitude.core.util.ImageMeasurement
     val library = testContext.persistRepository()
     val repoId = library.persistedId
     login()
-    val triaged = testApp.service.library.persistAndIndex(testContext.makeAsset(isTriaged = true))
+    val triaged = testApp.service.intake.persistAndIndex(testContext.makeAsset(isTriaged = true))
     val archive = addExternalFolder("Archive")
     val recoverable = addExternalAsset(archive)
     testApp.service.externalFolder.pause(archive.persistedId)
     val files = testContext.externalMemory(archive).filter(_.assetId.contains(recoverable.persistedId)).map(_.persistedId)
-    testApp.service.library.removeExternalAssets(archive.persistedId)(Set(recoverable.persistedId))(
+    testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(recoverable.persistedId))(
       _ => testApp.DAO.externalFile.forget(files.toSet))
-    val marked = testApp.service.library.persistAndIndex(testContext.makeAsset(isRecycled = true))
+    val marked = testApp.service.intake.persistAndIndex(testContext.makeAsset(isRecycled = true))
     testApp.service.asset.updateById(marked.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
 
     withServer(App) {

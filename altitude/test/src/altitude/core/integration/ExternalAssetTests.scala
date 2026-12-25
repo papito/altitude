@@ -254,7 +254,7 @@ import altitude.core.util.Util
     intercept[QueueRefusedException](Await.result(closed.addToQueue(refused), 30.seconds))
 
     val uploaded = testApp.service.staging.stageCopy(dir.resolve("clip.mp4"))
-    clip.assetType shouldBe library.fileToAsset("clip.mp4", uploaded).asset.assetType
+    clip.assetType shouldBe testApp.service.intake.fileToAsset("clip.mp4", uploaded).asset.assetType
     testApp.service.staging.discard(uploaded)
     allAssets.flatMap(_.id).toSet shouldBe Set(photo.persistedId, clip.persistedId)
     folderNames shouldBe Set("Archive")
@@ -294,7 +294,7 @@ import altitude.core.util.Util
 
     // The only way an External asset leaves the Library: a user's recycle skips it
     library.recycleAssets(Set(photo.persistedId)).recycled shouldBe empty
-    library.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(_ => ()) shouldBe 1
+    testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(photo.persistedId))(_ => ()) shouldBe 1
     val recoverable = "SELECT id FROM asset WHERE id = ? AND is_recoverable = TRUE"
     testApp.txManager.asReadOnly(query(recoverable, photo.persistedId)) should have size 1
 
@@ -327,7 +327,7 @@ import altitude.core.util.Util
       val staged = testApp.service.staging.stage(bytes)
       val file = imports.addFile(opened.persistedId, "upload.png", sizeBytes = bytes.length)
       val origin = ImportOrigin(file.persistedId)
-      val element = library.fileToAsset("upload.png", staged).copy(origin = Some(origin))
+      val element = testApp.service.intake.fileToAsset("upload.png", staged).copy(origin = Some(origin))
       testContext.runImport(List((element, PipelineContext(testContext.repository, Some(admin), Permissions.all)))): Unit
       recorded(opened)("upload.png")
     }
@@ -524,8 +524,8 @@ import altitude.core.util.Util
 
     def unfinished(externalFolder: ExternalFolder, relPath: String): () => Asset = {
       val (_, List((element, _))) = testContext.offeredExternal(externalFolder, relPath): @unchecked
-      val persisted = library.persistAndIndex(element.asset)
-      () => library.completeImport(persisted, element.origin)
+      val persisted = testApp.service.intake.persistAndIndex(element.asset)
+      () => testApp.service.intake.completeImport(persisted, element.origin)
     }
 
     val archive = external(dir)
@@ -533,7 +533,7 @@ import altitude.core.util.Util
     intercept[ExternalFolderClosedException](contend(demote(actor, admin), completeFirst(): Unit)).getMessage shouldBe
       E.EXTERNAL_FOLDER_PAUSED
     allAssets.map(_.isPipelineProcessed) shouldBe List(false)
-    library.pruneDanglingAssets()
+    testApp.service.purge.pruneDanglingAssets()
 
     val owner = testContext.persistAdmin()
     val other = RequestContext.account.withValue(Some(owner)) {

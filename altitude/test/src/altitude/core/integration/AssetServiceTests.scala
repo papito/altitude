@@ -233,7 +233,7 @@ import altitude.core.util.Util
       "a rename" -> (() => testApp.service.asset.rename(id, "renamed.jpg")),
       "metadata" -> (() => testApp.service.metadata.setMetadata(id, UserMetadata(Map(field.persistedId -> Set("beach"))))),
       "a move" -> (() => testApp.service.library.moveAssetsToFolder(Set(id), folder.persistedId)),
-      "a sort out of Triage" -> (() => testApp.service.library.sortAssets(Set(id))),
+      "a sort out of Triage" -> (() => testApp.service.triage.sortAssets(Set(id))),
       "a recycle" -> (() => testApp.service.library.recycleAssets(Set(id))),
       "a restore" -> (() => testApp.service.library.restoreRecycledAssets(Set(id))),
       "a rendered Edit" -> (() => testApp.service.asset.updateById(id, Map(FieldConst.Asset.EDIT_REV -> 1)))

@@ -201,9 +201,9 @@ class ExternalRemovals(
 
   /**
    * Removes the assets of the files that are gone, as Recoverable assets that keep where the files were
-   * (`LibraryService.removeExternalAssets`), and forgets the files. A scan may have handed files over for hours since its walk,
-   * and a file may have been moved while the walk passed. So the directory is walked again first, and all is judged anew by that
-   * walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names. The
+   * (`ExternalAssetService.removeExternalAssets`), and forgets the files. A scan may have handed files over for hours since its
+   * walk, and a file may have been moved while the walk passed. So the directory is walked again first, and all is judged anew by
+   * that walk, under the tree's turn: nothing is removed unless the decision is still to remove, and only what it then names. The
    * history lists each file, with its asset, and since when the scans have missed it, by which it was taken for gone.
    */
   private def removeLost(run: ExternalRun): Unit =
@@ -213,7 +213,7 @@ class ExternalRemovals(
       case Right(again) =>
         var lost = List.empty[ExternalFile]
         var removal = Removals()
-        val removed = app.service.library.removeExternalAssets(read.id) {
+        val removed = app.service.externalAsset.removeExternalAssets(read.id) {
           val losses = lossesOf(read, again, run.walkStarted).filterNot(_ => rounds.isStopping)
           lost = losses.map(_.decision) match
             case Some(Losses.Decision.Remove(files)) => files
@@ -322,8 +322,8 @@ class ExternalRemovals(
   /**
    * Removes the assets of the files that an External folder's Removal hold holds, as an Admin decided who was shown them
    * ([[removalHold]], whose `bound` this is), forgets the files, and ends the hold. The assets are Recoverable assets, as a
-   * scan's removal leaves them (`LibraryService.removeExternalAssets`). Those whose originals are there with another content are
-   * not removed: the hold stays for them, if they are many ([[acceptChanges]]).
+   * scan's removal leaves them (`ExternalAssetService.removeExternalAssets`). Those whose originals are there with another
+   * content are not removed: the hold stays for them, if they are many ([[acceptChanges]]).
    *
    * The directory is walked first, and what that walk finds is remembered, so a file that is back is not removed: at its path, or
    * where its content is known, at any other. Whatever is not as it was shown is refused (`IllegalOperationException`), and so is
@@ -355,7 +355,7 @@ class ExternalRemovals(
         // What is held once the files are gone, as the removal leaves it, and what it settled
         var left = Option.empty[Losses]
         var decided: HoldDecided = undecided
-        val removed = app.service.library.removeExternalAssets(id) {
+        val removed = app.service.externalAsset.removeExternalAssets(id) {
           val losses = lossesOf(read, walked, walkStarted).getOrElse(throw isAnother)
           requireShown(losses.externalFolder, losses.memory, shown)
           val held = losses.held.sortBy(_.relPath)

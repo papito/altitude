@@ -117,7 +117,6 @@ import altitude.core.util.Sha256
      * While the backup waits, the purged asset is out of the Trash and the import is complete. The new server has the purged
      * asset with its original and Preview, but no row of the third. The purge ends on the original server once the backup has.
      */
-    val library = testApp.service.library
     val (kept, purged) = (imported().persistedId, imported().persistedId)
     val destination = directory("backups")
     val (reached, release) = (new CountDownLatch(1), new CountDownLatch(1))
@@ -138,9 +137,9 @@ import altitude.core.util.Sha256
     val arrived =
       try {
         reached.await(THREAD_WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
-        library.recycleAssets(Set(purged))
-        library.purgeSelectedAssets(Set(purged)) shouldBe 1
-        library.idsInTrash(Set(purged)) shouldBe empty
+        testApp.service.library.recycleAssets(Set(purged))
+        testApp.service.purge.purgeSelectedAssets(Set(purged)) shouldBe 1
+        testApp.service.asset.getIdsInTrash(Set(purged)) shouldBe empty
         val arrived = imported().persistedId
         testApp.service.asset.getById(arrived).isPipelineProcessed shouldBe true
         arrived
@@ -389,10 +388,9 @@ import altitude.core.util.Sha256
      *
      * Assertions:
      *
-     * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance migrates nothing. Its
-     * Watch folders are paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup
-     * starts, and there is no last run. An account logs in with its password, and the token of a session on the original server
-     * is worth nothing.
+     * The log tells of the one original that the Backup lacks. The Edit waits to be rendered. The instance's Watch folders are
+     * paused, the one that no Admin paused with a reason, and can be resumed. The schedule is off, no backup starts, and there is
+     * no last run. An account logs in with its password, and the token of a session on the original server is worth nothing.
      *
      * Edge cases:
      *
@@ -429,9 +427,6 @@ import altitude.core.util.Sha256
 
         val restored = TestAltitudeApp.build(server)
         try {
-          val migrated = LoggedLine.during(restored.migrationService.migrate()).filter(_.level.isGreaterOrEqual(Level.INFO))
-          migrated shouldBe empty
-
           val services = restored.service
           services.watchFolder.cards().map(card => (card.watchFolder.id, card.status, card.reason)) shouldBe
             List(

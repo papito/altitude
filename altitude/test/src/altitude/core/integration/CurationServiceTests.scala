@@ -465,7 +465,7 @@ import altitude.core.service.FaceDetectionService
      */
     val first = testContext.insertAsset()
     val second = testContext.insertAsset()
-    val video = testApp.service.library.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
+    val video = testContext.addImportAsset(IntegrationTestUtil.fileToImportAsset(TestVideos.portrait.toFile))
     val animated = testContext.insertAsset()
     write("UPDATE asset SET duration_ms = 600 WHERE id = ?", animated.persistedId)
     val recycled = testContext.insertAsset()
@@ -911,7 +911,7 @@ import altitude.core.service.FaceDetectionService
     val rootFolderId = RequestContext.getRepository.rootFolderId
     val frames = burst(0, frames = 3)
     val sequenceId = sequenceOf(frames)
-    testApp.service.library.sortAssets(Set(frames(1).persistedId))
+    testApp.service.triage.sortAssets(Set(frames(1).persistedId))
 
     answered(curation.resolve(ids(frames.take(1)), ids(frames.tail), Some(sequenceId))) shouldBe
       (Map(frames.head.persistedId -> sequenceId), ids(frames.drop(2)))
@@ -923,7 +923,7 @@ import altitude.core.service.FaceDetectionService
     testApp.service.stats.getStats.getStatValue(Stats.RECYCLED_ASSETS) shouldBe 1
 
     val selected = burst(3, startingAt = 30, frames = 3, model = "Nikon Z8")
-    testApp.service.library.sortAssets(Set(selected(1).persistedId))
+    testApp.service.triage.sortAssets(Set(selected(1).persistedId))
 
     curation.resolve(ids(selected.take(1)), ids(selected.tail), None).recycled shouldBe ids(selected.tail)
 
@@ -1308,7 +1308,7 @@ import altitude.core.service.FaceDetectionService
     val others = ids(frames.tail)
     val outcome = curation.resolve(picks, others, None)
 
-    testApp.service.library.sortAssets(picks)
+    testApp.service.triage.sortAssets(picks)
 
     curation.reopen(outcome.undo) shouldBe RestoreResult(restored = others, duplicates = Set.empty)
 

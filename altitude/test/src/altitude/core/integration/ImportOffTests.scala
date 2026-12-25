@@ -3,6 +3,7 @@ package altitude.core.integration
 import altitude.test.LoggedLine
 import altitude.test.TestAltitudeApp
 import ch.qos.logback.classic.Level
+import com.typesafe.config.Config
 import com.typesafe.config.ConfigException
 import com.typesafe.config.ConfigValueFactory
 import java.nio.file.Files
@@ -24,10 +25,12 @@ import altitude.core.util.NoSceneEmbedder
 /** A server that starts with Import off in its config (`import.enabled`), on the data that a server with Import on has left */
 @DoNotDiscover class ImportOffTests(override val testApp: Altitude) extends IntegrationTestCore with ExternalDirectories {
 
+  private def configWith(isImportEnabled: String): Config =
+    testApp.config.withValue(Const.Conf.IMPORT_ENABLED, ConfigValueFactory.fromAnyRef(isImportEnabled))
+
   /** Starts a server with this `import.enabled`, runs `work` once its startup scans have ended, and shuts it down */
   private def withServer[T](isImportEnabled: String)(work: Altitude => T): T = {
-    val value = ConfigValueFactory.fromAnyRef(isImportEnabled)
-    val server = TestAltitudeApp.build(testApp.config.withValue(Const.Conf.IMPORT_ENABLED, value))
+    val server = TestAltitudeApp.build(configWith(isImportEnabled))
     try {
       server.service.faceScan.startAll()
       server.service.watchFolder.start((_, _) => Cancellable.alreadyCancelled)
@@ -50,7 +53,7 @@ import altitude.core.util.NoSceneEmbedder
      *
      * Edge cases:
      *
-     * A value that is neither true nor false fails the start, naming the key.
+     * A value that is neither true nor false is refused with the rest of the config, before a Migration, and names the key.
      */
     val (watched, shown) = (directory("watched"), directory("shown"))
     List(watched, shown).foreach(image(_, "a.png"))
@@ -78,7 +81,8 @@ import altitude.core.util.NoSceneEmbedder
     testContext.isFaceScanned(asset.persistedId) shouldBe false
     stored(archive).isPaused shouldBe false
 
-    (the[ConfigException] thrownBy withServer("maybe")(identity)).getMessage should include(Const.Conf.IMPORT_ENABLED)
+    val refused = the[ConfigException] thrownBy Altitude.prepareConfig(configWith("maybe"))
+    refused.getMessage should include(Const.Conf.IMPORT_ENABLED)
   }
 
   test("With Import off no asset of an External folder is purged or removed, and one whose file is back returns once it is on") {

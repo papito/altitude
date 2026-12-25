@@ -111,7 +111,7 @@ class ExternalHistory(app: Altitude):
       if days == 0 then logger.debug("The External folder history is kept forever: nothing to prune")
       else
         val before = Util.utcNow.minusDays(days)
-        app.service.library.forEachRepository {
+        app.service.repository.forEachRepository {
           repository =>
             try
               val pruned = txManager.withTransaction(dao.prune(before))

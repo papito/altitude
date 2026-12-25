@@ -23,7 +23,7 @@ are in [external-recovery.md](external-recovery.md).
   the file has now.
 - **Take a file for gone by `Walked.isGone` and `ExternalFile.missedSince` alone**, never because one walk did not find
   it (**What counts as gone**).
-- **Remove through `LibraryService.removeExternalAssets` alone**, and decide in its `choose`, which runs under the
+- **Remove through `ExternalAssetService.removeExternalAssets` alone**, and decide in its `choose`, which runs under the
   tree's turn. What was judged before that may have changed.
 - **Forget a remembered file by the same rules as an asset's, and never on an edit.** A Watch folder deletes source
   files on the word of this memory (**Deletion**, `docs/watch-folders.md`).
@@ -124,8 +124,8 @@ what it is called.
   many stayed. `getExternalIds` needs no lock, as a live External asset stays one.
 - A move to a new folder is refused where External assets are all there is, so that no folder is added, adopted or
   restored for nothing.
-- The confirmation of an op over a whole search counts both kinds from one snapshot (`LibraryService.countManaged`), for
-  the ops that `BatchOp.leavesExternal` names.
+- The confirmation of an op over a whole search counts both kinds from one snapshot
+  (`LibrarySearchService.countManaged`), for the ops that `BatchOp.leavesExternal` names.
 - The asset API answers the IDs of those it left, since a picked asset need not have a cell in the grid. A Batch op's
   submit answers their number alone: its header cannot hold thousands of IDs. The dialogs' words are in
   `docs/ui/user-facing-messages.md`.
@@ -179,11 +179,11 @@ and what it writes are apart:
 |---|---|---|
 | Is the directory looked at | `Availability.heldBack`, `ExternalRuns.walk` | `Availability` |
 | What is there, and what was missed | `DirectoryWalk` | `ExternalMemory.remember` |
-| Which file is which asset's | `Relocation` | `ExternalMoves`, with `LibraryService.placeExternalAssets` |
-| Whose Recoverable asset a file that is read is | `ExternalReturns.Recoverables` | `ExternalReturns`, with `LibraryService.returnExternalAsset` |
-| What a new file becomes | the import pipeline | `LibraryService.completeImport`, or `ExternalScan.settled` where the file was dropped |
-| What is removed, held, accepted or refreshed | `Losses` | `ExternalRemovals`, with `LibraryService.removeExternalAssets` |
-| What a rewritten file makes of its asset | the refresh queue | `LibraryService.completeRefresh`, or `ExternalRefreshes.failed` |
+| Which file is which asset's | `Relocation` | `ExternalMoves`, with `ExternalAssetService.placeExternalAssets` |
+| Whose Recoverable asset a file that is read is | `ExternalReturns.Recoverables` | `ExternalReturns`, with `ExternalAssetService.returnExternalAsset` |
+| What a new file becomes | the import pipeline | `IntakeService.completeImport`, or `ExternalScan.settled` where the file was dropped |
+| What is removed, held, accepted or refreshed | `Losses` | `ExternalRemovals`, with `ExternalAssetService.removeExternalAssets` |
+| What a rewritten file makes of its asset | the refresh queue | `ExternalAssetService.completeRefresh`, or `ExternalRefreshes.failed` |
 
 `Relocation` and `Losses` only judge what is remembered and what the walk found. They ask no disk and no database, so
 test a rule of theirs in `RelocationTests` or `LossesTests`, with no directory.

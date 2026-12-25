@@ -147,8 +147,8 @@ import altitude.core.models.Permissions
      */
     val repoId = testContext.persistRepository().persistedId
     login()
-    val asset = testApp.service.library.addAsset(
-      testApp.service.library.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/orientation-6.jpg")))
+    val asset = testContext.addAsset(
+      testContext.convImportAsset2dataAsset(IntegrationTestUtil.getImportAsset("images/exif/orientation-6.jpg")))
     val assetId = asset.persistedId
 
     withServer(App) {
@@ -208,8 +208,8 @@ import altitude.core.models.Permissions
     val repoId = testContext.persistRepository().persistedId
     login()
     val assetId = testContext.persistAsset().persistedId
-    val video = testApp.service.library.addAsset(
-      testApp.service.library.convImportAsset2dataAsset(
+    val video = testContext.addAsset(
+      testContext.convImportAsset2dataAsset(
         IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.black(1))).toFile)))
 
     withServer(App) {
@@ -267,16 +267,16 @@ import altitude.core.models.Permissions
     }
     val bytes = new MatOfByte()
     Imgcodecs.imencode(".jpg", drawing, bytes)
-    val lines = testApp.service.library
+    val lines = testContext
       .addAsset(AssetWithData(testContext.makeAsset(), testApp.service.staging.stage(bytes.toArray)))
       .persistedId
     val blankBytes = new MatOfByte()
     Imgcodecs.imencode(".jpg", new Mat(600, 800, CvType.CV_8UC3, new Scalar(255, 255, 255)), blankBytes)
-    val blank = testApp.service.library
+    val blank = testContext
       .addAsset(AssetWithData(testContext.makeAsset(), testApp.service.staging.stage(blankBytes.toArray)))
       .persistedId
-    val video = testApp.service.library.addAsset(
-      testApp.service.library.convImportAsset2dataAsset(
+    val video = testContext.addAsset(
+      testContext.convImportAsset2dataAsset(
         IntegrationTestUtil.fileToImportAsset(TestVideos.clip(Seq(TestVideos.black(1))).toFile)))
 
     withServer(App) {

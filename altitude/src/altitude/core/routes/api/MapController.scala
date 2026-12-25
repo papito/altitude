@@ -49,7 +49,7 @@ class MapController extends BaseController:
       case Some(level) => level
     logger.debug(s"Map cells in $box at zoom $level")
     val result =
-      try App.altitude.service.library.mapCells(scope.query, box, level)
+      try App.altitude.service.librarySearch.mapCells(scope.query, box, level)
       catch case _: QueryTimeoutException => return jsonError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
     jsonResponse(
       ujson.Obj(
@@ -85,7 +85,7 @@ class MapController extends BaseController:
       case Left(refusal) => return refusal
       case Right(scope) => scope
     val result =
-      try App.altitude.service.library.mapBounds(scope.query)
+      try App.altitude.service.librarySearch.mapBounds(scope.query)
       catch case _: QueryTimeoutException => return jsonError(Const.Msg.Err.SEARCH_TIMED_OUT, 503)
     logger.debug(s"Map bounds: $result")
     jsonResponse(

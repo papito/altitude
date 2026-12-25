@@ -1,5 +1,7 @@
 package altitude.core
 
+import com.typesafe.config.Config
+import com.typesafe.config.ConfigFactory
 import io.undertow.server.handlers.GracefulShutdownHandler
 import org.apache.pekko.Done
 import org.apache.pekko.actor.CoordinatedShutdown
@@ -7,6 +9,7 @@ import org.apache.pekko.actor.typed.ActorSystem
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+import scala.concurrent.Await
 import scala.concurrent.Future
 import scala.concurrent.Promise
 import scala.concurrent.duration.DurationInt
@@ -20,11 +23,12 @@ import scala.concurrent.duration.FiniteDuration
  *   - `service-requests-done`: the requests under way get [[REQUESTS_GRACE]] to finish.
  *   - `service-stop`: `Altitude.cleanup()` drains the queues and closes the database, then the HTTP server stops.
  *
- * The actor system, which the queues run on, terminates in a later phase. `App.main` builds the HTTP server itself rather than
- * through cask's `main`, whose own shutdown hook would stop the server at once, beside these tasks and not after them.
+ * The actor system, which the queues run on, terminates in a later phase. `App` builds the HTTP server itself rather than through
+ * cask's `main`, whose own shutdown hook would stop the server at once, beside these tasks and not after them.
  *
- * The last task is registered first, as soon as there is an instance ([[registerCleanup]]), and the two of the requests once
- * there is a server ([[registerRequests]]): a stop during the startup tasks cleans up too.
+ * The last task is registered first, as soon as there is an instance ([[registerCleanup]]), and the two for requests just before
+ * the app is served ([[registerRequests]]). So a stop during the startup tasks cleans up too, and stops the server if it still
+ * shows the migration page.
  */
 object ServerShutdown:
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -42,18 +46,43 @@ object ServerShutdown:
   val STOP_PHASE_TIMEOUT: FiniteDuration = 10.minutes
 
   /**
+   * How long a stop waits for the batch or the script of a Migration: as long as the three drains get by default, so that this
+   * stop takes no longer than any other
+   */
+  val MIGRATION_GRACE: FiniteDuration = 90.seconds
+
+  /**
    * Undertow's `SHUTDOWN_TIMEOUT`: how long its stop waits for a request still held before interrupting it, so none hangs the
    * stop
    */
   val SERVER_STOP_TIMEOUT: FiniteDuration = 5.seconds
 
+  // Pekko logs this name as the reason for the shutdown
+  private case object MigrationHasEnded extends CoordinatedShutdown.Reason
+
+  /**
+   * `config` with the phases' timeouts, for an actor system that the stop's tasks are added to. They cannot go into Altitude's
+   * `reference.conf`, as it is undefined whether that or Pekko's wins.
+   */
+  def withPhaseTimeouts(config: Config): Config =
+    ConfigFactory
+      .parseString(s"""
+        pekko.coordinated-shutdown.phases {
+          service-requests-done.timeout = ${REQUESTS_PHASE_TIMEOUT.toSeconds} s
+          service-stop.timeout = ${STOP_PHASE_TIMEOUT.toSeconds} s
+        }
+      """)
+      .withFallback(config)
+
   /**
    * Adds the stop's last task to the actor system's coordinated shutdown: the cleanup, then the HTTP server's stop. `App`
-   * registers it the moment its instance is built, before the startup tasks and before there is a server, so a SIGTERM at any
+   * registers it the moment its instance is built, before the startup tasks and before the app is served, so a SIGTERM at any
    * moment from then on drains the queues and closes the database. Without it Pekko terminates the actor system under the queues.
    *
+   * A Migration has an actor system of its own, with this task alone.
+   *
    * @param cleanup
-   *   `Altitude.cleanup()`
+   *   `Altitude.cleanup()`, or the end of the Migration
    * @param stopServer
    *   stops the HTTP server and answers whether there was one to stop; run after `cleanup`, and also when `cleanup` fails
    */
@@ -61,7 +90,6 @@ object ServerShutdown:
     CoordinatedShutdown(system).addTask(CoordinatedShutdown.PhaseServiceStop, "cleanup-then-stop-server") {
       () =>
         onOwnThread("altitude-stop") {
-          logger.info("Draining the queues and closing the database")
           // A failed cleanup must still stop the server, whatever it failed with: an error (a `LinkageError`, a
           // `StackOverflowError`) as much as an exception. Hence `Throwable`, and the `finally` for a log call that fails too.
           try cleanup()
@@ -73,10 +101,10 @@ object ServerShutdown:
     }
 
   /**
-   * Adds the two tasks of the requests, once there is a server to take any.
+   * Adds the two tasks that deal with requests. Call it just before the app is served.
    *
    * @param requests
-   *   the handler in front of every route, which refuses new requests and knows of those under way
+   *   the handler in front of every route of the app, which refuses new requests and knows of those under way
    */
   def registerRequests(
       system: ActorSystem[?],
@@ -99,8 +127,17 @@ object ServerShutdown:
         }
     }
 
-  /** Whether the actor system's coordinated shutdown has begun: a start still under way then has nothing left to serve */
-  def hasBegun(system: ActorSystem[?]): Boolean = CoordinatedShutdown(system).shutdownReason().isDefined
+  /** Whether the stop has begun on this actor system: a start still under way then has nothing left to serve */
+  def hasBegun(system: ActorSystem[?]): Boolean = CoordinatedShutdown(system).shutdownReason().exists(_ != MigrationHasEnded)
+
+  /**
+   * Terminates the actor system of a Migration that has ended, without the stop's tasks. Fails if the stop has begun. A
+   * coordinated shutdown runs only once, so if a stop begins at the same moment, only one of the two runs.
+   */
+  def endWithoutStop(system: ActorSystem[?]): Unit =
+    val ended = CoordinatedShutdown(system).run(MigrationHasEnded, Some(CoordinatedShutdown.PhaseActorSystemTerminate))
+    if hasBegun(system) then throw IllegalStateException("The server is stopping")
+    Await.ready(ended, 30.seconds): Unit
 
   /**
    * Runs blocking work on a thread of its own and completes when it ends: a task's function runs on Pekko's internal dispatcher,

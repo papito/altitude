@@ -477,7 +477,8 @@ import altitude.core.util.*
         grouping = Some(SearchGrouping(GroupBy.Location))))
     byLocation.groups.map(_.key) shouldBe List(SearchGroupKey.Location(None, None, None, None))
 
-    val bounds = testApp.service.library.mapBounds(new SearchQuery(params = triageView, subset = Some(TriageSubset.NoLocation)))
+    val bounds =
+      testApp.service.librarySearch.mapBounds(new SearchQuery(params = triageView, subset = Some(TriageSubset.NoLocation)))
     bounds.map(_.count) shouldBe Some(1)
   }
 
@@ -563,7 +564,7 @@ import altitude.core.util.*
         grouping = Some(SearchGrouping(GroupBy.Location))))
     withClue("grouped: ")(grouped.assets.map(_.persistedId).toSet shouldBe ids)
     withClue("count: ")(count(query) shouldBe ids.size)
-    withClue("capped count: ")(testApp.service.library.cappedCount(query) shouldBe ids.size)
+    withClue("capped count: ")(testApp.service.librarySearch.cappedCount(query) shouldBe ids.size)
     ids
   }
 
@@ -605,7 +606,7 @@ import altitude.core.util.*
     testApp.service.location.addAssets(beach.persistedId, Set(unknownInBeach.persistedId, namedInBeach.persistedId))
 
     val before = RequestContext.readQueryCount.value
-    val summary = testApp.service.library.triageSummary()
+    val summary = testApp.service.triage.triageSummary()
     RequestContext.readQueryCount.value - before shouldBe 1
 
     summary shouldBe TriageSummary(
@@ -635,7 +636,7 @@ import altitude.core.util.*
      */
     testContext.insertAsset()
 
-    val summary = testApp.service.library.triageSummary()
+    val summary = testApp.service.triage.triageSummary()
     summary shouldBe TriageSummary(total = 0, counts = TriageSubset.values.map(_ -> 0).toMap)
     summary.todos shouldBe TriageSubset.values.toList.map(_ -> 0)
   }
@@ -697,7 +698,7 @@ import altitude.core.util.*
     val asked = (inTriage ++ List(sorted, recycled, foreign)).map(_.persistedId).toSet + java.util.UUID.randomUUID.toString
 
     val before = RequestContext.readQueryCount.value
-    val todos = testApp.service.library.triageTodos(asked)
+    val todos = testApp.service.triage.triageTodos(asked)
     RequestContext.readQueryCount.value - before shouldBe 1
 
     todos shouldBe Map(
@@ -709,7 +710,7 @@ import altitude.core.util.*
     }
 
     val beforeNone = RequestContext.readQueryCount.value
-    testApp.service.library.triageTodos(Set.empty) shouldBe Map.empty
+    testApp.service.triage.triageTodos(Set.empty) shouldBe Map.empty
     RequestContext.readQueryCount.value shouldBe beforeNone
   }
 
@@ -828,7 +829,7 @@ import altitude.core.util.*
     val byName = List(SearchSort(FieldConst.Asset.FILENAME, SortDirection.ASC))
 
     search(new SearchQuery(params = view, rpp = 3, totalCap = 2)).total shouldBe Some(3)
-    testApp.service.library
+    testApp.service.librarySearch
       .searchGrouped(
         new SearchQuery(
           params = view,
@@ -837,9 +838,9 @@ import altitude.core.util.*
           grouping = Some(SearchGrouping(GroupBy.DateTaken, SortDirection.DESC)),
           totalCap = 2))
       .total shouldBe Some(3)
-    testApp.service.library.cappedCount(new SearchQuery(params = view, totalCap = 2)) shouldBe 3
+    testApp.service.librarySearch.cappedCount(new SearchQuery(params = view, totalCap = 2)) shouldBe 3
 
-    testApp.service.library.cappedCount(new SearchQuery(params = view, totalCap = 4)) shouldBe 4
+    testApp.service.librarySearch.cappedCount(new SearchQuery(params = view, totalCap = 4)) shouldBe 4
     count(new SearchQuery(params = view, totalCap = 2)) shouldBe 4
   }
 
@@ -943,8 +944,8 @@ import altitude.core.util.*
         rpp = 2,
         searchSort = byName,
         grouping = Some(SearchGrouping(GroupBy.DateTaken, SortDirection.DESC)))
-    val groupedCounted = testApp.service.library.searchGrouped(grouped)
-    val groupedUncounted = testApp.service.library.searchGrouped(grouped.withoutTotal)
+    val groupedCounted = testApp.service.librarySearch.searchGrouped(grouped)
+    val groupedUncounted = testApp.service.librarySearch.searchGrouped(grouped.withoutTotal)
     groupedCounted.total shouldBe Some(3)
     groupedUncounted.total shouldBe None
     groupedUncounted.assets.map(_.persistedId) shouldBe groupedCounted.assets.map(_.persistedId)
@@ -2718,8 +2719,8 @@ import altitude.core.util.*
               grouping = Some(SearchGrouping(GroupBy.DateTaken, SortDirection.DESC))
             ))
           grouped.assets.map(_.persistedId) shouldBe List(triaged)
-          onBothPaths(query)(testApp.service.library.mapBounds)(_.map(_.count)).map(_.count) shouldBe Some(1)
-          onBothPaths(query)(testApp.service.library.mapCells(_, BoundingBox(-90, -180, 90, 180), zoom = 0))(
+          onBothPaths(query)(testApp.service.librarySearch.mapBounds)(_.map(_.count)).map(_.count) shouldBe Some(1)
+          onBothPaths(query)(testApp.service.librarySearch.mapCells(_, BoundingBox(-90, -180, 90, 180), zoom = 0))(
             _.cells.map(_.count).sum).cells.map(_.count).sum shouldBe 1
         }
     }
@@ -2931,7 +2932,7 @@ import altitude.core.util.*
       .getOrElse(SearchSource.Person, Set())
 
   private def importAsset(fileName: String, folder: Option[Folder] = None, metadata: UserMetadata = UserMetadata()): Asset =
-    testApp.service.library.addAsset(
+    testContext.addAsset(
       testContext.makeAssetWithData(Some(testContext.makeAsset(filename = fileName, folder = folder, userMetadata = metadata))))
 
   private def addPerson(name: String): Person = testApp.service.person.addPerson(Person(name = Some(name)))

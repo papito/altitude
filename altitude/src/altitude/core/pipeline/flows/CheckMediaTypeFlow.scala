@@ -15,7 +15,7 @@ object CheckMediaTypeFlow:
       case (dataAsset, ctx) =>
         guarded("Media type check", dataAsset, ctx) {
           debugInfo(s"\tChecking media type: ${dataAsset.asset.fileName}: ${dataAsset.asset.assetType.toJson}")
-          app.service.library.checkMediaType(dataAsset.asset)
+          app.service.intake.checkMediaType(dataAsset.asset)
           Left(dataAsset)
         }
     }

@@ -75,7 +75,7 @@ class ExternalOriginals(app: Altitude, open: Path => FileChannel, isThere: Path 
    */
   def describe(externalFolder: ExternalFolder, file: Found): AssetWithData =
     val path = fileAt(externalFolder.path, file.relPath).getOrElse(throw NoSuchFileException(file.relPath))
-    app.service.library.fileToAsset(path.getFileName.toString, path)
+    app.service.intake.fileToAsset(path.getFileName.toString, path)
 
   export ExternalOriginals.toImport
 

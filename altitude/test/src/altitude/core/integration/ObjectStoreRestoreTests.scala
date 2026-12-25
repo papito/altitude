@@ -82,8 +82,8 @@ import altitude.core.util.Query
         try {
           val restoredStores = TestAltitudeApp.fileStoresOf(restored)
           restoredStores.start()
-          restored.service.library.pruneDanglingAssets()
-          restored.service.library.requeuePurgePending()
+          restored.service.purge.pruneDanglingAssets()
+          restored.service.purge.requeuePurgePending()
           restored.service.editRender.requeuePendingRenders()
 
           soon(restoredStores.stateOf(library) should not be StorageState.NotChecked)
@@ -102,7 +102,7 @@ import altitude.core.util.Query
 
           restored.txManager.withTransaction(
             update("UPDATE asset SET is_pipeline_processed = FALSE WHERE id = ?", plain.persistedId))
-          restored.service.library.pruneDanglingAssets()
+          restored.service.purge.pruneDanglingAssets()
           allOf(library.persistedId).filter(_.contains(plain.persistedId)) shouldBe empty
 
           fileStores.whileOut {

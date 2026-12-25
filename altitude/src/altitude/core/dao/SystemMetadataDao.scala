@@ -8,8 +8,14 @@ object SystemMetadataDao:
   val SYSTEM_RECORD_ID = 1
 
 trait SystemMetadataDao extends BaseDao[SystemMetadata]:
-  /** Stamps the schema version on the system row; `IllegalStateException` when there is no row to stamp */
-  def updateVersion(toVersion: Int): Unit
+  /**
+   * Stamps the schema version on the system row, which ends a Migration that leads to it, unless the row has that version or a
+   * later one; whether this call stamped it
+   */
+  def updateVersion(toVersion: Int): Boolean
+
+  /** Records that a Migration to the schema version is under way, until [[updateVersion]] stamps that version */
+  def setUpgradingTo(version: Int): Unit
 
   /** Marks the instance set up unless it is already; whether this call marked it */
   def setInitialized(): Boolean

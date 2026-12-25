@@ -86,6 +86,7 @@ object TransactionBoundaryTests {
     "withTransaction",
     "withTransactionWithin",
     "withTransactionRetryingDeadlocks",
+    "withTableRebuilds",
     "asReadOnly",
     "withFaceVector",
     "withFaceVectorReadOnly",

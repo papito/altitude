@@ -709,17 +709,17 @@ import altitude.core.util.Util
         personIds: Set[String] = Set.empty): SearchQuery =
       new SearchQuery(params = SearchQuery.TRIAGE_VIEW, folderIds = folderIds, locationIds = locationIds, personIds = personIds)
 
-    testApp.service.library.sortAssets(Set(theirs.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(theirs.persistedId)) shouldBe 0
     val narrowedToTheirs = List(
       triage(folderIds = Set(folder.persistedId)),
       triage(locationIds = Set(location.persistedId)),
       triage(personIds = Set(person.persistedId)))
     for (search <- narrowedToTheirs) withClue(s"$search: ") {
-      testApp.service.library.sortMatching(search, description = None) shouldBe 0
+      testApp.service.triage.sortMatching(search, description = None) shouldBe 0
     }
     mineIsTriaged shouldBe true
 
-    testApp.service.library.sortMatching(triage(), description = None) shouldBe 1
+    testApp.service.triage.sortMatching(triage(), description = None) shouldBe 1
     mineIsTriaged shouldBe false
     testContext.rowsOf(second) shouldEqual secondBefore
   }
@@ -748,8 +748,8 @@ import altitude.core.util.Util
     def triageExcluding(assets: Asset*): SearchQuery =
       new SearchQuery(params = SearchQuery.TRIAGE_VIEW, exceptIds = assets.map(_.persistedId).toSet)
 
-    testApp.service.library.count(triageExcluding(theirs)) shouldBe 3
-    testApp.service.library.sortMatching(triageExcluding(theirs, mine.head), description = None) shouldBe 2
+    testApp.service.librarySearch.count(triageExcluding(theirs)) shouldBe 3
+    testApp.service.triage.sortMatching(triageExcluding(theirs, mine.head), description = None) shouldBe 2
 
     mine.map(asset => testApp.service.asset.getById(asset.persistedId).isTriaged) shouldBe List(true, false, false)
     testContext.rowsOf(second) shouldEqual secondBefore
@@ -801,7 +801,7 @@ import altitude.core.util.Util
     library.recycleMatching(browse, None).taken shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
     library.recycleMatching(browse, None).taken shouldBe 1
-    library.purgeMatching(trash, None, library.countPurge(trash).bound) shouldBe 1
+    testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound) shouldBe 1
 
     testContext.rowsOf(repos.second) shouldEqual secondBefore
   }
@@ -851,7 +851,7 @@ import altitude.core.util.Util
       testApp.DAO.location.anyTriaged(theirLocations) shouldBe false
       for (kind <- LocationKind.values) testApp.DAO.location.clearTriaged(theirLocations, kind) shouldBe 0
     }
-    testApp.service.library.sortAssets(Set(theirs.persistedId)) shouldBe 0
+    testApp.service.triage.sortAssets(Set(theirs.persistedId)) shouldBe 0
 
     intercept[NotFoundException](testApp.service.library.moveAssetsToFolder(Set(mySorted.persistedId), beach.persistedId))
     intercept[NotFoundException](testApp.service.location.addAssets(location.persistedId, Set(mySorted.persistedId)))

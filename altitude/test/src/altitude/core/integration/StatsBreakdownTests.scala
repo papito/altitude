@@ -50,7 +50,7 @@ import altitude.core.models.Tally
     val removed = List(3L, 5000L).map(bytes => testContext.insertAsset(unfinished(bytes)))
     testApp.service.library.recycleAssets(removed.map(_.persistedId).toSet)
     testApp.service.asset.updateById(removed.last.persistedId, Map(FieldConst.Asset.IS_PURGED -> true))
-    testApp.service.library.persistAndIndex(unfinished(70000))
+    testApp.service.intake.persistAndIndex(unfinished(70000))
 
     val otherLibrary = testContext.persistRepository()
     switchContextRepo(otherLibrary)

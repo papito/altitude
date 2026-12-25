@@ -136,7 +136,7 @@ import altitude.core.util.Util
     lines.exists(_.message.contains(archive.persistedId)) shouldBe true
 
     liveAssets should not contain tram.persistedId
-    library.idsInTrash(Set(tram.persistedId)) shouldBe empty
+    testApp.service.asset.getIdsInTrash(Set(tram.persistedId)) shouldBe empty
     testApp.service.album.getAssetIds(album.persistedId) shouldBe empty
     testApp.service.location.getAssetIds(location.persistedId) shouldBe empty
     mirroredFolders(archive) shouldBe empty
@@ -203,7 +203,8 @@ import altitude.core.util.Util
     heldTo(ids(numbered(1 to 3)))
 
     val refused = IllegalStateException("Refused by the test")
-    intercept[IllegalStateException](library.removeExternalAssets(archive.persistedId)(ids(List("4.png")))(_ => throw refused))
+    intercept[IllegalStateException](
+      testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids(List("4.png")))(_ => throw refused))
     liveAssets should contain(all("4.png").persistedId)
     heldTo(ids(numbered(1 to 3)))
 
@@ -297,7 +298,7 @@ import altitude.core.util.Util
     def coverAndMoves = (people.getById(person.persistedId).coverFaceId, coversMovedOf(person))
 
     testApp.txManager.withTransaction {
-      library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+      testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
       coverAndMoves shouldBe (cover.id, Set())
     }
 
@@ -335,7 +336,7 @@ import altitude.core.util.Util
     for ((person, cover) <- covers) people.setFaceAsCover(person.persistedId, cover.persistedId)
     def coverOf(person: Person): Option[String] = people.getById(person.persistedId).coverFaceId
 
-    library.removeExternalAssets(archive.persistedId)(Set(one, two).map(_.persistedId))(_ => ()) shouldBe 2
+    testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(one, two).map(_.persistedId))(_ => ()) shouldBe 2
 
     List(many, single, alone).map(coverOf) shouldBe List(best.id, only.id, None)
     val moved = covers
@@ -372,7 +373,7 @@ import altitude.core.util.Util
 
       def delete(): Unit =
         if (kind == "album") testApp.service.album.deleteById(gone): Unit else testApp.service.location.deleteById(gone): Unit
-      contend(delete(), library.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
+      contend(delete(), testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(id))(_ => ()) shouldBe 1)
 
       val kept = keptOf(id)
       (kept.isRecoverable, kept.memberships) shouldBe (true, (albums ++ locations).toSet - gone)
@@ -1151,13 +1152,14 @@ import altitude.core.util.Util
           testContext.addTestFace(person, on, TestContext.unitVector(10 * n + m))
         library.recycleAssets(Set(recycled.persistedId)): Unit
 
-        def removal(): Unit = library.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
+        def removal(): Unit =
+          testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(Set(asset.persistedId))(_ => ()) shouldBe 1
         def other(): Unit = kind match {
           case "recycle" => library.recycleAssets(Set(live.persistedId)).recycled shouldBe Set(live.persistedId)
           case _ =>
             testApp.service.person.moveCoversOff(Set(recycled.persistedId))
             update("UPDATE asset SET is_purged = TRUE WHERE id = ?", recycled.persistedId)
-            library.deletePurgedAsset(recycled.persistedId)
+            testApp.service.purge.deletePurgedAsset(recycled.persistedId)
         }
         if (isRemovalFirst) contend(removal(), other()) else contend(other(), removal())
 

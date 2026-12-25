@@ -5,8 +5,8 @@ keeps them, the progress feed, and what the main page's footer shows of it. The 
 files can be reached. Read it before you report the progress of a new process, add a class or a phase, or change the
 actor, its times, the feed's message or the footer's line and panel.
 The import status feed, which swaps HTML into the Import page, is another feed (**Import history and the status feed**,
-`docs/import.md`). The words used here (Background task, Import, Library, Permission) are in
-[CONTEXT.md](../CONTEXT.md).
+`docs/import.md`), and so is the migration page's (**The migration feed**, `docs/migrations.md`). The words used here
+(Background task, Import, Library, Permission) are in [CONTEXT.md](../CONTEXT.md).
 
 ## Do
 
@@ -56,9 +56,9 @@ The actor takes a report as `ProgressWsActor.Reported`, sent to `Altitude.actorS
   class's `needs` is the Permission needed to see its tasks, if any. The actor and `Progress.frame` stay as they are.
   The page needs a class's icon and a phase's words in `js/stores/background-tasks.js`.
 
-An Import is reported by a listener, and every other process through a handle: a scan or a backup through its own
-(**A scan**, **A backup**), and a purge or a refresh through its queue's tally (**A tally**, **A purge**,
-**A refresh**).
+An Import is reported by a listener, and every other process through a handle: a scan, a backup or a Migration step
+through its own (**A scan**, **A backup**, **A Migration step**), and a purge or a refresh through its queue's tally
+(**A tally**, **A purge**, **A refresh**).
 
 ### An Import
 
@@ -233,6 +233,13 @@ A run of `BackupService` (**A run**, [backup.md](backup.md)) is one task of the 
 A run of `FaceScanService` (**The scan for missed faces**, `docs/faces.md`) is one task of the Library, of class `people`
 and phase `finding_faces`, with no label. Its total is the assets that it found unmarked as it began. An asset that it
 leaves for a later scan is not counted as done, so a task can end as finished below its total.
+
+### A Migration step
+
+A Migration runs before there is an `Altitude`, on an actor system of its own (**Startup**, [runtime.md](runtime.md)). Each
+of its steps is a task of the server, of class `migration` and phase `migrating`, with no label. It never reaches the
+progress actor or the progress feed, so the main page needs no icon and no words for it. Its reports only bring its
+counts to the feed of the migration page (**The migration feed**, [migrations.md](migrations.md)).
 
 ## The progress actor
 

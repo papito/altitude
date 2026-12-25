@@ -11,7 +11,7 @@ import altitude.core.App
 import altitude.core.Urls
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.formPost
-import altitude.core.util.Util
+import altitude.core.service.UserService
 
 object SessionController:
   val AUTH_COOKIE_NAME = "auth_token"
@@ -60,7 +60,7 @@ class SessionController extends cask.Routes:
    */
   @formPost(Urls.Session.login.path)
   def doLogin(login: String, password: String, redirect: Option[String] = None)(using request: Request): cask.Response[String] =
-    logger.trace(s"Login attempt for [${Util.printable(login, 64)}]")
+    logger.trace(s"Login attempt for [${UserService.printableLogin(login)}]")
     val clientIp = BaseController.clientIpOf(request)
 
     App.altitude.service.user.loginAndSetUser(login, password, clientIp) match {
@@ -85,7 +85,7 @@ class SessionController extends cask.Routes:
 
       case None =>
         // The login as typed may carry a line break that forges a log line
-        logger.warn(s"Failed login attempt for [${Util.printable(login, 64)}] from [${clientIp.getOrElse("unknown")}]")
+        logger.warn(s"Failed login attempt for [${UserService.printableLogin(login)}] from [${clientIp.getOrElse("unknown")}]")
         // The login as typed is echoed back; never the password
         val payload = "<!doctype html>" + html.login(redirect, login, failed = true)
         cask.Response(

@@ -1,8 +1,8 @@
 # The nav, Permissions in the frontend, and the pages outside the main app
 
 The nav bar and its reload, which controls each Permission shows, what the page does once assets have changed, and the
-Login, Settings, Import, Users and Setup pages. Read **Do** before you add an action control to any page, and the rest
-before you change the nav, the counts or one of those pages.
+Login, Migration, Settings, Import, Users and Setup pages. Read **Do** before you add an action control to any page, and
+the rest before you change the nav, the counts or one of those pages.
 
 Paths such as `js/context.js` are under `altitude/static/`, and templates such as `includes/nav` under
 `altitude/views/`. How a page starts (`startNavPage()`, `html_common`, where its components are registered) is in
@@ -178,8 +178,28 @@ by op: a move's cannot be moved, a recycle's cannot be moved to Trash. They are 
 with one error, whatever refused it, the login as typed, the `redirect` and never the password (**Login and sessions**,
 `docs/requests-and-access.md`).
 
-Login and Setup have no snackbar, as they include no `html_common`. What goes wrong there has to come back in the page, or
-nobody sees it.
+Login, Setup and the migration page have no snackbar, as they include no `html_common`. What goes wrong there has to come
+back in the page, or nobody sees it.
+
+## Migration page
+
+`migration.scala.html` is what every address answers while the database is upgraded (**Route Layout**,
+`docs/requests-and-access.md`). It shares the frame, the brand and the card of the login page (`css/pages/login.css`). To
+the user it is an upgrade, never a Migration.
+
+- **The template has the words of every state**, and the state alone decides which of them show. The server renders the
+  page in the state at the time of the request. What names a step or a time comes with the feed, whose every message
+  replaces the whole view (`viewOf`, `js/migration/status-view.js`). The page stays blank until the first one, for a
+  second at most, so that the steps do not push the rest aside.
+- **The steps may never come**, as a proxy may let no WebSocket through. The Start form works without them, and no text
+  may claim what only the steps tell, such as that the database was copied.
+- **Without a socket the page asks the health check, once a second.** `ok` opens the login page, `starting` shows that
+  state, and any other status opens a new socket. After 5 seconds with neither a message nor `starting`, a notice says
+  that the connection is lost.
+- **Screen readers hear one live region**: a step's start, a failure, a lost connection and the end. Never bind a count to
+  it.
+- **Bind the steps to `view` alone.** An effect that reads a second property as well can run before `x-for` has renewed
+  its step, and Alpine then drops its second run in that flush: the old step's text stays.
 
 ## Setup page
 
@@ -230,7 +250,7 @@ writes is in **Settings** (`docs/runtime.md`), and the words of the marks under 
   `SettingType` gets a text field unless the template says otherwise. The reset button knows a checkbox and a text
   input alone, and a numeric type joins the template's `number` class, which sets the field's width.
 - While the Triage switch is unchecked, a notice under it says how many assets the save would sort, as that cannot be undone:
-  the Library's, or on Defaults those of every Library that follows it (`LibraryService.triagedCount`). It comes with the
+  the Library's, or on Defaults those of every Library that follows it (`TriageService.triagedCount`). It comes with the
   form, and CSS shows it by the box (`.while-unchecked`).
 - A save reads the nav again, as it can take Triage's entry away or bring it back.
 - Save sticks to the bottom of the window, over the fields. Whatever can take the focus has a `scroll-margin-bottom`
