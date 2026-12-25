@@ -58,7 +58,7 @@ The model files are in neither this git nor the build. The first start downloads
 directory, and a file in place there is never downloaded again. Each file is pinned in code by its URL, its size and its
 SHA-256 (`ModelFile` in `altitude/src/altitude/core/util/ModelFiles.scala`).
 
-The files of the pinned set are in `<Models directory>/v2/`. The Models directory is `models.dir`:
+The files of the pinned set are in `<Models directory>/v1/`. The Models directory is `models.dir`:
 
 * empty, the default: the per-user cache, `$XDG_CACHE_HOME/altitude/models`, else `~/.cache/altitude/models`, which
   the dev server, the tests and every worktree share
@@ -81,7 +81,7 @@ the container.
 | `w600k_r50.onnx` | ArcFace (InsightFace `w600k_r50`), the face embedding net |
 
 The models live on [renegade-otter/altitude-models](https://github.com/renegade-otter/altitude-models), at
-`https://github.com/renegade-otter/altitude-models/releases/download/v2/<file>`.
+`https://github.com/renegade-otter/altitude-models/releases/download/v1/<file>`.
 
 ArcFace is under InsightFace's non-commercial research license, so it is not re-hosted: it comes from a pinned revision
 of [maze/faceX](https://huggingface.co/maze/faceX/resolve/e010b5098c3685fd00b22dd2aec6f37320e3d850/w600k_r50.onnx).

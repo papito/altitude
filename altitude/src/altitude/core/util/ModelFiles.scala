@@ -130,7 +130,7 @@ object ModelFile:
   // SHA-256, in that order, with no other Long literal between. It fails when it does not find them so
 
   /** The release tag of the set, and the name of its directory under `models.dir` */
-  inline val TAG = "v2"
+  inline val TAG = "v1"
 
   /** The revision of `maze/faceX` on Hugging Face that ArcFace is downloaded from */
   inline val FACEX_REVISION = "e010b5098c3685fd00b22dd2aec6f37320e3d850"
