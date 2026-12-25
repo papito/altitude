@@ -49,7 +49,8 @@ class TriageController extends BaseController:
   def sort(repoId: String)(using request: Request): Response[String] =
     answering {
       val search = BatchOpForm.wholeSearch(unscrubbedJson.get, BatchOp.Sort)
-      batchOpResponse(BatchCounts(App.altitude.service.triage.sortMatching(search.query, search.scope.description)))
+      val change = App.altitude.service.triage.sortMatching(search.query, search.scope.description)
+      batchOpResponse(BatchCounts(change.numOfAssets), withUndo(ujson.Obj(), change))
     }
 
   initialize()

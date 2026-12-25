@@ -387,9 +387,9 @@ import altitude.core.util.SearchQuery
       curation.reopen(recycled.undo): Unit
 
       testApp.service.triage.triageTodos(all).keySet shouldBe ids(second, third)
-      testApp.service.triage.sortAssets(ids(first, second, fourth)) shouldBe 1
-      testApp.service.triage.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None) shouldBe 1
-      testApp.service.triage.sortAssets(all) shouldBe 0
+      testApp.service.triage.sortAssets(ids(first, second, fourth)).numOfAssets shouldBe 1
+      testApp.service.triage.sortMatching(new SearchQuery(params = SearchQuery.TRIAGE_VIEW), None).numOfAssets shouldBe 1
+      testApp.service.triage.sortAssets(all).numOfAssets shouldBe 0
       asImported()
     }
   }

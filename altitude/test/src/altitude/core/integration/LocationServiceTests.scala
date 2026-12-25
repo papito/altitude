@@ -293,8 +293,9 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Three rows are written and are no longer triaged: Rome, Italy above it, and Lyon. France, never triaged, is not counted.
-     * Milan, Oslo and Nordics, neither named nor the Category of a named Location, stay triaged.
+     * Three rows are written and are no longer triaged: Rome, Italy above it, and Lyon. `enterBrowse` answers their IDs, but not
+     * that of France, which was never triaged. Milan, Oslo and Nordics, neither named nor the Category of a named Location, stay
+     * triaged.
      *
      * Edge cases:
      *
@@ -317,17 +318,17 @@ import altitude.core.util.SearchQuery
     switchContextRepo(firstRepo)
 
     val entering = Set(rome.persistedId, lyon.persistedId)
-    locations.enterBrowse(entering) shouldBe 3
+    locations.enterBrowse(entering) shouldBe entering + italy.persistedId
 
     triaged shouldBe Set("Milan", "Oslo", "Nordics")
     isTriaged(france) shouldBe false
 
-    locations.enterBrowse(entering) shouldBe 0
-    locations.enterBrowse(Set.empty) shouldBe 0
-    locations.enterBrowse(Set(java.util.UUID.randomUUID.toString, foreign.persistedId)) shouldBe 0
+    locations.enterBrowse(entering) shouldBe Set.empty
+    locations.enterBrowse(Set.empty) shouldBe Set.empty
+    locations.enterBrowse(Set(java.util.UUID.randomUUID.toString, foreign.persistedId)) shouldBe Set.empty
     triaged shouldBe Set("Milan", "Oslo", "Nordics")
 
-    locations.enterBrowse(Set(nordics.persistedId)) shouldBe 1
+    locations.enterBrowse(Set(nordics.persistedId)) shouldBe Set(nordics.persistedId)
     triaged shouldBe Set("Milan", "Oslo")
 
     switchContextRepo(secondRepo)
@@ -511,6 +512,69 @@ import altitude.core.util.SearchQuery
     locations.getAssetIds(rome.persistedId) shouldBe Set(first.persistedId)
     locations.getAssetIds(oslo.persistedId) shouldBe Set(second.persistedId)
     triaged shouldBe Set.empty
+  }
+
+  test("The Undo of a sort that meets another write leaves nothing of Browse in a Triaged Location or a triaged Category") {
+
+    /**
+     * Setup:
+     *
+     * A sort of an asset takes a Triaged Location and its triaged Category into Browse. Then the Undo of the sort and another
+     * write meet, in both orders: the first holds its transaction open until the second waits for it (`contend`). The write adds
+     * a sorted asset to the Location, or puts another Location of Browse into the Category, by a move, an add or the Undo of its
+     * delete.
+     *
+     * Assertions:
+     *
+     * Neither fails, whichever comes first. The Category is in Browse. The Location is in Browse too if it got the sorted asset,
+     * and is triaged again otherwise.
+     *
+     * Edge cases:
+     *
+     * On PostgreSQL a write that waits for the Undo began before the Undo committed, so what it read of the Location and the
+     * Category before its own write still has them in Browse.
+     */
+    val locations = testApp.service.location
+    val triage = testApp.service.triage
+    for (
+      (what, prepare, isTriagedAgain) <- List[(String, (Location, Location) => () => Unit, Boolean)](
+        (
+          "a sorted asset added",
+          (_, rome) => {
+            val sorted = testContext.insertAsset()
+            () => locations.addAssets(rome.persistedId, Set(sorted.persistedId)): Unit
+          },
+          false),
+        (
+          "a Location moved",
+          (italy, _) => {
+            val milan = addLocation(s"Milan, ${italy.name}")
+            () => locations.moveToCategory(milan.persistedId, italy.id): Unit
+          },
+          true),
+        ("a Location added", (italy, _) => () => addLocation(s"Milan, ${italy.name}", italy.id): Unit, true),
+        (
+          "a deleted Location brought back",
+          (italy, _) => {
+            val milan = locations.getById(addLocation(s"Milan, ${italy.name}", italy.id).persistedId): Location
+            locations.delete(milan.persistedId)
+            () => locations.undoDelete(milan, Set.empty): Unit
+          },
+          true)
+      );
+      isUndoFirst <- List(true, false)
+    ) withClue(s"$what, the Undo first: $isUndoFirst: ") {
+      val italy = locations.addCategory(s"Italy, $what $isUndoFirst", fromTriage = true)
+      val rome = locations.addLocation(s"Rome, $what $isUndoFirst", 41.9, 12.5, italy.id, fromTriage = true)
+      val sort = triage.sortAssets(Set(testContext.insertAssetAt(rome, isTriaged = true).persistedId))
+      List(rome, italy).map(isTriaged) shouldBe List(false, false)
+      val write = prepare(italy, rome)
+      val undo = () => triage.undoSort(sort): Unit
+
+      if (isUndoFirst) contend(first = undo(), second = write()) else contend(first = write(), second = undo())
+
+      List(rome, italy).map(isTriaged) shouldBe List(isTriagedAgain, false)
+    }
   }
 
   /** A Triaged Location stored under the ID, at the top level or in the Category */

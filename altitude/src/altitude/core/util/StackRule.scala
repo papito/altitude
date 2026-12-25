@@ -57,6 +57,25 @@ object StackRule:
   def unstacked(assets: List[Asset], leaving: Set[String]): List[Asset] =
     assets.map(asset => if leaving.contains(asset.persistedId) then asset.copy(stackPrimaryId = None) else asset)
 
+  /** The primary that each asset `leaving` its Stack names, for the Undo of what takes it out ([[restacked]]) */
+  def primariesOf(assets: List[Asset], leaving: Set[String]): Map[String, String] =
+    assets
+      .filter(asset => leaving.contains(asset.persistedId))
+      .flatMap(asset => asset.stackPrimaryId.map(asset.persistedId -> _))
+      .toMap
+
+  /**
+   * The assets that an Undo puts `back`, each naming the primary that it had before the change (`primaryOf`), if the Undo has
+   * `locked` that one too, and the one that it names by now otherwise
+   */
+  def restacked(back: List[Asset], primaryOf: Map[String, String], locked: List[Asset]): List[Asset] =
+    val lockedIds = locked.map(_.persistedId).toSet
+    back.map {
+      asset =>
+        val primaryId = primaryOf.get(asset.persistedId).filter(lockedIds.contains)
+        asset.copy(stackPrimaryId = primaryId.orElse(asset.stackPrimaryId))
+    }
+
   /** What the assets of a Stack that lost its primary name: the first of them is the primary now */
   def handedOver(left: List[Asset]): Map[String, Option[String]] =
     val primary = left.min(using order)

@@ -498,6 +498,10 @@ abstract class BaseDao[Model <: BaseModel]:
   def manyBySqlQuery(sql: String, values: List[Any] = List()): List[Map[String, AnyRef]] =
     executeAndGetMany(sql, values)
 
+  /** The IDs in the rows of the statement, a read or a write that returns the rows it wrote */
+  protected def idsOf(sql: String, values: List[Any]): Set[String] =
+    manyBySqlQuery(sql, values).map(_(FieldConst.ID).toString).toSet
+
   /**
    * A read whose rows are judged as they are fetched and mostly dropped: `f` sees each row as [[manyBySqlQuery]] would return it,
    * and only what it keeps stays in memory, however large the result. A failure is rethrown as [[manyBySqlQuery]]'s is, naming

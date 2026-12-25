@@ -94,9 +94,10 @@ duplicate held back in the Trash keeps both until it leaves. A purge's delete of
 a Location's delete takes its own.
 
 **Sorting out of Triage.** The sort alone takes an asset out of Triage: one that is moved to a folder stays triaged.
-Nothing puts a sorted asset back. It carries no Sequence and is always in a folder, the root folder if it was in none.
-An asset recycled from Triage stays triaged in the Trash, and is sorted only once it is out. The folders and Locations
-that then hold a sorted asset enter Browse with it (**Entering Browse**, `docs/organizing.md`).
+Only the sort's Undo puts it back (**The Undo of a sort**). A sorted asset carries no Sequence and is always in a folder,
+the root folder if it was in none. An asset recycled from Triage stays triaged in the Trash, and is sorted only once it
+is out. The folders and Locations that then hold a sorted asset enter Browse with it (**Entering Browse**,
+`docs/organizing.md`).
 
 **The purge queue.** An asset marked for purging (`is_purged`) is **purge-pending**: in no library operation, no stat
 and no results, and not found by its ID, while its row, files and Faces are still there. That can take days (below), so
@@ -166,7 +167,7 @@ live and names none itself. Browse, Triage and a folder leave such an asset out 
 | It names a hidden asset, which a search can show by itself | That asset alone. A move elsewhere or a sort takes it out of the Stack |
 | A primary goes without the others: Curation's recycles, the files of an External folder | The next asset in the Stack's order is the primary (`StackRule.settle`) |
 | A recycle, a Recoverable asset | The asset keeps the primary it names. The Trash folds nothing, so a restore and a purge take the assets named alone |
-| A way back, the Undo of a move | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise. The Undo of a move takes the primary that the asset had before the move, and leaves behind what else the asset hides by then |
+| A way back, the Undo of a move or of a sort | The asset is hidden again if its primary is live beside it, or comes back beside it in the same call (`StackRule.returning`), and is on its own otherwise. An Undo takes the primary that the asset had before the change, and leaves behind what else the asset hides by then (`AssetService.putBack`) |
 | A purge | Marking an asset takes it out of its Stack. Its delete takes the pointer off the assets that still name it |
 
 **With a Feature off** (**Features**, `docs/runtime.md`) this still holds. Triage turned off sorts every Stack whole, with
@@ -214,7 +215,7 @@ that rolls back whole. What follows from it:
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
 | The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
 | The submit | Those fields | The op's twin, which resolves the search again |
-| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move, a recycle, an add and a removal that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move, a recycle, a sort, an add and a removal that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
 
 - A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
@@ -313,8 +314,8 @@ made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and g
 (**The Undo of an outcome**, `docs/sequences.md`). An Undo goes through these steps:
 
 1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it. The
-   adds to and removals from albums and Locations, the deletes of these and of Categories, and a folder's move and delete
-   answer the change itself.
+   adds to and removals from albums and Locations, the deletes of these and of Categories, a folder's move and delete, and a
+   sort answer the change itself.
 2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
@@ -340,7 +341,8 @@ What holds for all of them:
 |---|---|---|
 | `Recycle` | An asset in the Trash with the stamp of that recycle. A later recycle gave it another | `LibraryService.undoRecycle`, a restore of these assets. A reopen in Curation runs it too |
 | `Move` | An asset live in the destination. One that was there before the move is not part of the change | `LibraryService.undoMove`, to the folder it was in, to none, or to the Trash |
-| `AddToAlbum`, `AddToLocation` | An asset live in the album or the Location. One that was in it before the add is not part of the change | `MembershipService.undoAdd`, which takes it out |
+| `Sort` | An asset live, sorted and in the folder where the sort left it, the root folder for one that was in none | `TriageService.undoSort`, to Triage, in the folder it was in or in none |
+| `AddToAlbum`, `AddToLocation` | An asset live in the album or the Location. One that was in it before the add is not part of the change | `undoAdd` of `AlbumService` and `LocationService`, which takes it out |
 | `RemoveFromAlbum`, `RemoveFromLocation` | An asset live and not in the album or the Location. One added again since stays in it | `MembershipService.undoRemoval`, which adds it back |
 | `DeleteAlbum`, `DeleteLocation` | An asset that is live, in the Trash or a Recoverable asset, whatever it was at the delete | `MembershipService.undoDelete`, which brings the album or the Location back with it |
 | `DeleteCategory` | A Location at the top level. The change has no assets | `LocationService.undoCategoryDelete`, which brings the Category back with it |
@@ -355,6 +357,14 @@ What holds for all of them:
   the asset is left. So is one that was in no folder and has been sorted since.
 - The folder that the move added, or brought back from the Trash, goes to the Trash if it is as the move left it and
   nothing uses it (`FolderService.undoAdd`). A move that only added its folder has an Undo for that.
+
+**The Undo of a sort** also puts back what the sort took from the asset or from what holds it:
+
+- Its Sequence, but only where it would not be alone in it (`SequenceService.stampsOf`), the rule of a reopen in Curation.
+- The triaged flag of the folders and the Locations that the sort took into Browse, where it can (**Back to Triage**).
+
+With Triage off, the Undo of a sort is refused, by its route and again once it has the tree's turn. If the switch is
+turned off after that, what it put into Triage is sorted once it commits (`TriageService.endTriageIfOffAfterCommit`).
 
 **The Undo of a folder's move** brings a former parent back from the Trash, with the folders above it. Where a live folder
 there already has its current name, the folder that goes back is numbered, as in a restore. It stays where it is if the
@@ -390,12 +400,30 @@ asset would. A folder above them that is in the Trash by now comes back as well.
   for a sorted asset, in the Trash too, and a Category for a Location of Browse. With Triage off by then, neither is
   triaged.
 
+**Back to Triage.** A sort, a move of assets or of a folder, and an add to a Location can take Triaged folders and Triaged
+Locations into Browse (**Entering Browse**, `docs/organizing.md`). The change records which ones it took there, as
+`enterBrowse` answers them, and its Undo makes those triaged again (`returnToTriage` of `FolderService` and
+`LocationService`). One that was already in Browse before the change stays there, even if it is empty by the time of the
+Undo. So does one that something else keeps there:
+
+- A sorted asset in it. One in the Trash counts, and for a Location a Recoverable asset too, as either can come back to it.
+  An asset marked for purging does not.
+- For a folder, a folder of Browse below it, even one in the Trash; for a Category, a Location of Browse in it. So a folder
+  or a Location that stays in Browse keeps what is above it in Browse too.
+- A Watch folder or an Import in progress that sorts into it.
+
+The assets go back in any case, as a folder or a Location of Browse can hold triaged assets. With Triage off, no folder or
+Location is made triaged. An Undo calls `returnToTriage` under the tree's turn (**Why the turns and the accounts come
+first**, `docs/concurrency.md`), and as its last step: until then, what the change put into a folder or a Location would
+keep it in Browse.
+
 **An operation that gets an Undo** takes:
 
 1. A case of `LibraryChange`, which holds the IDs of its assets and none of their rows, as a change can be of every asset of
    a Library. Its Permissions and its Feature are those of the operation's `BatchOp`, where it is one. `isNothing` says
    when there is no Undo.
-2. A `change` of the operation's result, gathered in the operation's own transaction from the rows that it locked.
+2. A `change` of the operation's result, gathered in the operation's own transaction from the rows that it locked. It
+   includes what the operation took into Browse (**Back to Triage**).
 3. The way back, beside the operation in its service, as one transaction: an Undo that fails is used up, so it must leave
    nothing half done. `UndoService.undo` calls it, and it answers the assets that are back and whether anything else was
    undone.

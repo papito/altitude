@@ -34,7 +34,22 @@ trait LocationDao extends MembershipDao[Location]:
 
   /**
    * Clears the triaged flag of the rows of `kind` among the rows of the IDs and their Categories, writing only those that still
-   * carry it, locked in ID order; how many it wrote. A Category named by its own ID is written alone, not its Locations. The
-   * Locations are cleared before the Categories (`LocationService.enterBrowse` says why).
+   * carry it, locked in ID order, and returns the IDs of those. A Category named by its own ID is written alone, not its
+   * Locations. The Locations are cleared before the Categories (`LocationService.enterBrowse` says why).
    */
-  def clearTriaged(locationIds: Set[String], kind: LocationKind): Int
+  def clearTriaged(locationIds: Set[String], kind: LocationKind): Set[String]
+
+  /**
+   * Locks the rows of the IDs and the Locations of the Categories among them: the Locations first, then the Categories, each kind
+   * in ID order. Until the transaction ends, no asset joins one of the Locations, and no Location one of the Categories. Returns
+   * the IDs of the Locations.
+   */
+  def lockWithLocations(ids: Set[String]): Set[String]
+
+  /**
+   * Locks the rows ([[lockWithLocations]]), sets the triaged flag of those that may carry it again, the Locations before the
+   * Categories, and returns their IDs. A Location may not if it holds a sorted asset or one could come back to it, and a Category
+   * may not if one of its Locations is not triaged. Nor may a Category that has a Location which is not locked: that one joined
+   * after the Locations were locked, and another transaction may be clearing its flag.
+   */
+  def setTriaged(ids: Set[String]): Set[String]

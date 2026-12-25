@@ -641,7 +641,7 @@ import altitude.core.util.SearchQuery
       val add = albums.addAssetsToNewAlbum("New", Set(first))
       whileHolding(query("SELECT id FROM album WHERE id = ? FOR KEY SHARE", add.album.persistedId): Unit)(
         () => albums.delete(add.album.persistedId): Unit,
-        () => albums.undoAdd(add.album, add.assetIds, add.isNew): Unit
+        () => albums.undoAdd(add): Unit
       )
     }
     albums.getAll.map(_.name) shouldBe List("Best")

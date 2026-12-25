@@ -24,7 +24,8 @@ class UndoService(
     libraryService: LibraryService,
     folderService: FolderService,
     albumService: AlbumService,
-    locationService: LocationService):
+    locationService: LocationService,
+    triageService: TriageService):
   import UndoService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -74,8 +75,9 @@ class UndoService(
     val (back, isOtherUndone) = change match
       case LibraryChange.Recycle(assetIds, recycledAt) => (libraryService.undoRecycle(assetIds, recycledAt).restored, false)
       case move: LibraryChange.Move => libraryService.undoMove(move)
-      case LibraryChange.AddToAlbum(album, assetIds, isNew) => albumService.undoAdd(album, assetIds, isNew)
-      case LibraryChange.AddToLocation(location, assetIds) => locationService.undoAdd(location, assetIds)
+      case sort: LibraryChange.Sort => triageService.undoSort(sort)
+      case add: LibraryChange.AddToAlbum => albumService.undoAdd(add)
+      case add: LibraryChange.AddToLocation => locationService.undoAdd(add)
       case LibraryChange.RemoveFromAlbum(album, assetIds) => (albumService.undoRemoval(album, assetIds), false)
       case LibraryChange.RemoveFromLocation(location, assetIds) => (locationService.undoRemoval(location, assetIds), false)
       case LibraryChange.DeleteAlbum(album, assetIds) => albumService.undoDelete(album, assetIds)

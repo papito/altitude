@@ -15,7 +15,8 @@ object LibraryChange:
 /**
  * A change that an account made to a Library, with all that its Undo needs to take it back (`UndoService`). It is kept in memory
  * and can be of every asset of a Library, so a case holds the IDs of its assets and no rows of them, grouped by what they have in
- * common.
+ * common. `intoBrowse` has the IDs of the Triaged folders, or of the Triaged Location and its Category, that the change took into
+ * Browse. A sort can take both kinds, each in a field of its own.
  *
  * @param kind
  *   Names the change in the answer of its Undo
@@ -42,7 +43,20 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       destinationId: String,
       from: Map[LibraryChange.Origin, Set[String]],
       primaryOf: Map[String, String],
+      intoBrowse: Set[String],
       added: Option[LibraryChange.AddedFolder] = None) extends LibraryChange(BatchOp.Move, from.values.map(_.size).sum)
+
+  /**
+   * The assets that one sort took out of Triage, by the folder that each was in. Those from none (the empty ID) went to the root
+   * folder. `sequenceOf` has the Sequence of each that was in one, and `primaryOf` the primary of each that the sort took out of
+   * a Stack. `locationsIntoBrowse` has the Categories of the Triaged Locations too.
+   */
+  case Sort(
+      from: Map[String, Set[String]],
+      sequenceOf: Map[String, String],
+      primaryOf: Map[String, String],
+      foldersIntoBrowse: Set[String],
+      locationsIntoBrowse: Set[String]) extends LibraryChange(BatchOp.Sort, from.values.map(_.size).sum)
 
   /** The assets that one add put into the album, without those that were in it already. `isNew` where the add made the album. */
   case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false)
@@ -52,7 +66,8 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
   case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum, assetIds.size)
 
   /** The assets that one add put into the Location, without those that were in it already */
-  case AddToLocation(location: Location, assetIds: Set[String]) extends LibraryChange(BatchOp.AddToLocation, assetIds.size)
+  case AddToLocation(location: Location, assetIds: Set[String], intoBrowse: Set[String])
+    extends LibraryChange(BatchOp.AddToLocation, assetIds.size)
 
   /** As [[RemoveFromAlbum]], of a Location */
   case RemoveFromLocation(location: Location, assetIds: Set[String])
@@ -74,7 +89,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
     extends LibraryChange("deleteCategory", Seq(Permission.Organize), Some(Feature.Locations), numOfAssets = 0)
 
   /** The move of a folder into the folder `destinationId`: the folder as it was before, under its former parent */
-  case MoveFolder(folder: Folder, destinationId: String)
+  case MoveFolder(folder: Folder, destinationId: String, intoBrowse: Set[String])
     extends LibraryChange("moveFolder", Seq(Permission.Organize), Some(Feature.Folders), numOfAssets = 0)
 
   /** The delete of a folder: the folders that it put in the Trash, that one and any below it, and the recycle of their assets */
@@ -85,7 +100,7 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
 
   /** Whether the change did something with or without assets */
   private def changesMore: Boolean = this match
-    case move: Move => move.added.isDefined
+    case move: Move => move.added.isDefined || move.intoBrowse.nonEmpty
     case add: AddToAlbum => add.isNew
     case move: MoveFolder => move.folder.parentId != move.destinationId
     case delete: DeleteFolder => delete.folderIds.nonEmpty

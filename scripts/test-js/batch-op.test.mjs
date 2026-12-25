@@ -817,6 +817,7 @@ test("The message of a change to picked assets offers the Undo from the server's
         [move, { ...moved, external: ["X"] }, "warning"],
         [recycle, { recycled: 1, external: [] }, "success"],
         [recycle, { recycled: 1, external: ["X"] }, "warning"],
+        [of("sortAssets"), { sorted: 1 }, "success"],
         [of("addAssetsToAlbum"), { added: 1 }, "success"],
         [of("removeAssetsFromAlbum"), { removed: 1 }, "success"],
         [of("addAssetsToLocation"), { added: 1 }, "success"],

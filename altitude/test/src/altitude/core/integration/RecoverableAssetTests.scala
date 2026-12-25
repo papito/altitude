@@ -603,7 +603,7 @@ import altitude.core.util.SortDirection
           () => library.moveAssetsToNewFolder(ids, "New", trips.persistedId, fromTriage = false, isRecycled = None)._2.counts
         },
         Write("a recycle", LeavesOut(none))(() => library.recycleAssets(ids).counts),
-        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids)),
+        Write("a sort out of Triage", LeavesOut(0))(() => testApp.service.triage.sortAssets(ids).numOfAssets),
         Write("a purge", LeavesOut(0))(() => testApp.service.purge.purgeSelectedAssets(ids)),
         Write("the Trash emptied", LeavesOut(()))(() => testApp.service.purge.purgeRecycleBin()),
         Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),

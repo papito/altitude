@@ -203,9 +203,9 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
   /**
    * Undoes a [[resolve]], a [[stack]] or a [[recycle]] in one transaction, by the Undo it answered: restores the frames it
    * recycled that have been in the trash ever since (`LibraryService.undoRecycle`), and puts each Pick back in the Sequence it
-   * left ([[stampsOf]]). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome did, and one sealed for
-   * another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a Curate Permission, since
-   * it may be written.
+   * left (`SequenceService.stampsOf`). The Undo is sealed (`UndoSigner`), so a reopen puts back only what the outcome did, and
+   * one sealed for another Library or account, or expired, is refused. Every triaged Pick, in the trash or not, takes a Curate
+   * Permission, since it may be written.
    */
   def reopen(undo: String): RestoreResult =
     val restoration = app.service.undoSigner
@@ -226,7 +226,7 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       val picks = requireKnown(setIds).filter(asset => pickIds.contains(asset.persistedId))
       AssetRules.requireCurate(picks.filter(_.isTriaged))
       val result = app.service.library.undoRecycle(restoration.assetIds, restoration.recycledAt)
-      val stamps = stampsOf(restoration.sequenceOf, picks)
+      val stamps = app.service.sequence.stampsOf(restoration.sequenceOf, picks)
       val written = restoration.stacking.fold(Set.empty[String]) {
         stacking => app.service.stack.putBack(stacking.primaryId, stacking.before, stamps)
       }
@@ -253,23 +253,6 @@ class CurationService(val app: Altitude, writeLimit: java.time.Duration = C.Cura
       accountId,
       Instant.now.plus(C.Curation.UNDO_LIFETIME))
     CurationOutcome(sequenceOf, recycled.recycled, undo)
-
-  /**
-   * Which Picks go back in the Sequence that a resolve cleared them from. Only a still image in triage carrying no Sequence goes
-   * back: a Pick sorted since stays sorted, and one a later frame of its burst paired with stays in the Sequence they formed. And
-   * only into a Sequence it would not be alone in: one some frame still carries (the frames the resolve recycled, back from the
-   * trash or not), or one that goes back to two Picks or more, as a Keep all clears every frame.
-   */
-  private def stampsOf(sequenceOf: Map[String, String], picks: List[Asset]): Map[String, String] =
-    val free = picks.filter(pick => pick.isStillImage && pick.isTriaged && pick.sequenceId.isEmpty).map(_.persistedId).toSet
-    val back = sequenceOf.filter((pick, _) => free.contains(pick)).groupMap(_._2)(_._1)
-    val carriers = dao.countSequenceMembers(back.keySet).map(sequence => sequence.sequenceId -> sequence.members).toMap
-    for
-      (sequenceId, assetIds) <- back
-      // A lone image is never a Sequence
-      if carriers.getOrElse(sequenceId, 0) + assetIds.size > 1
-      assetId <- assetIds
-    yield assetId -> sequenceId
 
   // With no account in the context, an Undo is sealed for none, as a Curate own test reaches no asset
   private def accountId: String = RequestContext.account.value.map(_.persistedId).getOrElse("")

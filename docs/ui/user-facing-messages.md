@@ -62,7 +62,7 @@ Dialogs below name these sets in bold.
   - Forbidden: the account is deactivated
   - Forbidden: Grant only the access you’re allowed to share.
   - "Forbidden: You can’t move {n} selected assets to Trash." · "Forbidden: You can’t restore {n} selected assets." · "Forbidden: You can’t curate {n} selected assets." For one asset, use "1 selected asset".
-- **A Feature that is off**, where a page was open before it was turned off, as a warning in the snackbar: "This Library has {Triage / Folders / Albums / Locations / People} turned off."
+- **A Feature that is off**, where a page was open before it was turned off: "This Library has {Triage / Folders / Albums / Locations / People} turned off." It is a warning in the snackbar, or the `{error}` of a request whose message ends with one, such as a move or a sort of picked assets or an Undo: "Error undoing the change: This Library has Triage turned off."
 - **Gone meanwhile**, where something picked was deleted for good since it was shown, under the field or inside an `{error}`: "Album no longer available." · "Location no longer available." · "Folder no longer available." For assets, "1 selected asset is unavailable." or "{n} selected assets are unavailable."
 - **Not found**, where a request names something that is gone, or that the account may not see, and no message above fits: "{Name} no longer available.", where {Name} is Asset · Person · Face · Import · Album · Location · Folder · Watch folder · External folder · Library · Account. Anything else: "Not found."
 - **Files out of reach**, where a request needs a file of a Library whose Object store cannot be used, Scan now and Export too: "This Library’s files can’t be reached right now."
@@ -103,13 +103,13 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, and of the adds (**Add
-to album**, **Add to location**), also where some assets were left, but not where nothing changed. A Move that only added
-its folder has one after "No assets moved to folder "{name}"", and an add that only created its album has one after "No
-assets added to album "{name}"". The messages of **Delete album** and **Delete location and Delete category** always have
-one. The message of **Delete folder** has one, unless the folder was already in the Trash. The message of a folder dropped on
-another (**Explorer: folders, albums and Locations**) has one if the folder moved. Screen readers are told ". Undo is
-available" after the message.
+**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, Move out of
+Triage, and of the adds (**Add to album**, **Add to location**), also where some assets were left, but not where nothing
+changed. A Move that only added its folder has one after "No assets moved to folder "{name}"", and an add that only
+created its album has one after "No assets added to album "{name}"". The messages of **Delete album** and **Delete
+location and Delete category** always have one. The message of **Delete folder** has one, unless the folder was already
+in the Trash. The message of a folder dropped on another (**Explorer: folders, albums and Locations**) has one if the
+folder moved. Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 

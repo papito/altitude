@@ -1908,6 +1908,7 @@ test("The message of a change confirmed in a dialog offers the Undo from the ser
         [() => openWhole(batchOps.addToLocation), { added: 1 }],
         [() => openWhole(batchOps.removeFromAlbum), { taken: 1 }],
         [() => openWhole(batchOps.removeFromLocation), { taken: 1 }],
+        [() => openWhole(batchOps.sort), { taken: 1 }],
     ]) {
         for (const [undo, expected] of [
             ["change-1", ["change-1"]],

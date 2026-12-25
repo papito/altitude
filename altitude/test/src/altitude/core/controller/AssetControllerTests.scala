@@ -127,13 +127,13 @@ import altitude.core.models.Asset
      *
      * Assertions:
      *
-     * The sort endpoint answers a JSON 200 saying 2 were sorted. The two triaged assets are out of triage, the one in the folder
-     * still there and the one in no folder in the root folder.
+     * The sort endpoint answers a JSON 200 saying 2 were sorted and naming an Undo. The two triaged assets are out of triage, the
+     * one in the folder still there and the one in no folder in the root folder.
      *
      * Edge cases:
      *
      * The other IDs are left out, not refused: the recycled asset stays triaged in the Trash, the sorted asset stays where it
-     * was, and no row of the second repository changes. The same selection sent again says 0.
+     * was, and no row of the second repository changes. The same selection sent again says 0 and names no Undo.
      */
     val repo = testContext.persistRepository()
     val repoId = repo.persistedId
@@ -168,7 +168,9 @@ import altitude.core.models.Asset
         val response = sort()
         response.statusCode shouldBe 200
         response.headers("content-type").head should include("application/json")
-        ujson.read(response.text()) shouldBe ujson.Obj(Api.Field.Asset.SORTED -> 2)
+        val answer = ujson.read(response.text()).obj
+        answer(Api.Field.Asset.SORTED).num shouldBe 2
+        answer.contains(Api.Field.Undo.UNDO) shouldBe true
 
         def stored(asset: Asset): Asset = testApp.service.asset.getById(asset.persistedId)
         (stored(inFolder).isTriaged, stored(inFolder).folderId) shouldBe (false, folder.persistedId)

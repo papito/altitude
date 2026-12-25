@@ -32,6 +32,7 @@ import altitude.core.util.SearchQuery
   private def folders = testApp.service.folder
   private def albums = testApp.service.album
   private def locations = testApp.service.location
+  private def triage = testApp.service.triage
   private def undos = testApp.service.undo
 
   /** Undoes the change, which says that so many of its assets are back and so many left */
@@ -45,6 +46,26 @@ import altitude.core.util.SearchQuery
   private def rename(folder: Folder, name: String): Unit = folders.rename(folder.persistedId, name): Unit
   private def pathOf(asset: Asset): List[String] = folders.getPath(now(asset).folderId).map(_.name)
   private def triagedAsset(): Asset = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+  private def isTriaged(folder: Folder): Boolean = (folders.getById(folder.persistedId): Folder).isTriaged
+
+  private def openImportInto(folder: Folder): Unit =
+    testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id): Unit
+
+  /** Adds a Watch folder that sorts into the folder. Its own directory is on no disk, so nothing scans it. */
+  private def watchFor(folder: Folder): Unit = testApp.txManager.withTransaction {
+    testApp.DAO.watchFolder.add(
+      WatchFolder(
+        name = "Scanner",
+        path = s"/no-such-directory/${UUID.randomUUID}",
+        destFolderId = folder.id,
+        accountId = testContext.user.persistedId)): Unit
+  }
+
+  private def withTriageOff(f: => Unit): Unit = {
+    testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
+    try f
+    finally testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
+  }
 
   /**
    * An operation on the assets given, which answers the change that it made, and what may become of one of them `since`.
@@ -116,13 +137,15 @@ import altitude.core.util.SearchQuery
   private def operations: List[Operation] = {
     val List(elsewhere, further) =
       List("Elsewhere", "Further").map(name => folders.add(s"$name ${UUID.randomUUID}")): @unchecked
-    def move(assetIds: Set[String]): LibraryChange = library.moveAssetsToFolder(assetIds, elsewhere.persistedId).change
+    def toFolder(folder: Folder)(assetIds: Set[String]): LibraryChange =
+      library.moveAssetsToFolder(assetIds, folder.persistedId).change
+    def toNewFolder(parent: Folder, name: String)(assetIds: Set[String]): LibraryChange =
+      library.moveAssetsToNewFolder(assetIds, name, parent.persistedId, fromTriage = false, isRecycled = None)._2.change
     def restore(asset: Asset): Unit = library.restoreRecycledAssets(ids(asset)): Unit
     def recycle(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
     def purge(asset: Asset): Unit = testApp.service.purge.purgeSelectedAssets(ids(asset)): Unit
     def purgeLive(asset: Asset): Unit = { recycle(asset); purge(asset) }
-    def matching(assetIds: Set[String]): SearchQuery = {
-      val view = SearchQuery.repositoryView(withTriaged = true)
+    def matching(assetIds: Set[String], view: Map[String, Any] = SearchQuery.repositoryView(withTriaged = true)): SearchQuery = {
       val others = testApp.service.search.matchingIds(new SearchQuery(params = view)) -- assetIds
       new SearchQuery(params = view, exceptIds = others)
     }
@@ -200,12 +223,20 @@ import altitude.core.util.SearchQuery
       moveTo(planted, sorted*): Unit
     }
 
+    val drafts = folders.add(s"Drafts ${UUID.randomUUID}", fromTriage = true)
+    val List(inner, discarded) = List("Inner", "Discarded").map(folders.add(_, drafts.id, fromTriage = true)): @unchecked
+    // The sweep of spent folders would delete it without an asset
+    testContext.insertAssetIn(discarded, isTriaged = true)
+    delete(discarded)
+
     val ofTrash = List(
       Since("restored", restore),
       Since("restored and recycled again", asset => { restore(asset); recycle(asset) }),
       Since("moved out of the Trash", moveTo(elsewhere, _): Unit),
       Since("purged", purge)
     )
+    val ofLive =
+      List(Since("moved on", moveTo(further, _): Unit), Since("put in the Trash", recycle), Since("purged", purgeLive))
 
     ofMembers ++ List(
       Operation("delete of a Triaged Location", _ => locations.delete(porto.persistedId), prepare = fillTriaged),
@@ -219,24 +250,25 @@ import altitude.core.util.SearchQuery
         assetIds => albums.addMatchingToNewAlbum(s"New ${UUID.randomUUID}", matching(assetIds), None)),
       Operation("recycle", library.recycleAssets(_).change, ofTrash),
       Operation("recycle of a whole search", assetIds => library.recycleMatching(matching(assetIds), None).change),
+      Operation("move", toFolder(elsewhere), ofLive),
       Operation(
-        "move",
-        move,
-        List(Since("moved on", moveTo(further, _): Unit), Since("put in the Trash", recycle), Since("purged", purgeLive))),
-      Operation("move, of two out of the Trash", move, prepare = assets => library.recycleAssets(ids(assets.take(2)*)): Unit),
+        "move, of two out of the Trash",
+        toFolder(elsewhere),
+        prepare = assets => library.recycleAssets(ids(assets.take(2)*)): Unit),
       Operation(
         "move, of some deleted with their folder",
-        move,
+        toFolder(elsewhere),
         prepare = assets => library.deleteFolderById(assets.head.folderId)),
       Operation(
         "move of a whole search",
         assetIds => library.moveMatching(matching(assetIds), None, elsewhere.persistedId).change),
-      Operation(
-        "move to a new folder",
-        library
-          .moveAssetsToNewFolder(_, s"New ${UUID.randomUUID}", elsewhere.persistedId, fromTriage = false, isRecycled = None)
-          ._2
-          .change),
+      Operation("move to a new folder", toNewFolder(elsewhere, "New")),
+      Operation("move to a Triaged folder", toFolder(inner)),
+      Operation("move to a new folder in a Triaged folder", toNewFolder(inner, "New")),
+      Operation("move to a new folder that adopts a Triaged folder", toNewFolder(drafts, "INNER")),
+      Operation("move to a new folder that brings back a Triaged folder", toNewFolder(drafts, "DISCARDED")),
+      Operation("add to a Triaged Location", locations.addAssets(porto.persistedId, _)),
+      Operation("move of a folder into a Triaged folder", _ => moveInto(inner, moved)),
       Operation(
         "move of a folder (with no asset: to the folder it is already in)",
         assetIds => moveInto(if (assetIds.isEmpty) further else elsewhere, moved)),
@@ -245,7 +277,12 @@ import altitude.core.util.SearchQuery
         assetIds => library.deleteFolderById((if (assetIds.isEmpty) gone else planted).persistedId),
         ofTrash,
         prepare = plant
-      )
+      ),
+      Operation("sort", triage.sortAssets(_), ofLive, prepare = fillTriaged),
+      Operation(
+        "sort of a whole search",
+        assetIds => triage.sortMatching(matching(assetIds, SearchQuery.TRIAGE_VIEW), None),
+        prepare = fillTriaged)
     )
   }
 
@@ -279,7 +316,9 @@ import altitude.core.util.SearchQuery
      * Category or a folder that holds all seven, or a Triaged Location that holds the triaged ones, whichever assets the round is
      * for. That folder has the triaged ones in a Triaged subfolder, which also holds an empty folder. Another subfolder, with an
      * asset of its own, was deleted before. The move of a folder takes none of the seven. In the round with no assets, the folder
-     * is moved to the parent it already has, and the folder deleted is the one that was deleted before.
+     * is moved to the parent it already has, and the folder deleted is the one that was deleted before. Five of the moves go into
+     * a Triaged folder or its two Triaged subfolders, one of which was deleted with an asset in it, and one of the adds goes to a
+     * Triaged Location. The sorts take the triaged ones, which were first added to that Location.
      *
      * Assertions:
      *
@@ -290,9 +329,9 @@ import altitude.core.util.SearchQuery
      * Edge cases:
      *
      * A search finds no asset that a Stack hides, so with that one alone a whole search changes nothing. A move to a new folder
-     * and an add to a new album have an Undo even with no asset, which takes the folder or the album away. What is deleted comes
-     * back with its ID and its creation date, a triaged one still triaged, and what was kept aside for it with the assets in the
-     * Trash too.
+     * and an add to a new album have an Undo even with no asset, which takes the folder or the album away, or back to Triage
+     * where the move adopted it. An asset that a sort put into the root folder is in none again. What is deleted comes back with
+     * its ID and its creation date, a triaged one still triaged, and what was kept aside for it with the assets in the Trash too.
      */
     for (operation <- operations) withClue(s"${operation.name}: ") {
       val fixture = new Fixture
@@ -382,20 +421,11 @@ import altitude.core.util.SearchQuery
     val drafts = folders.add("Drafts", fromTriage = true)
     val (loose, drafted) = (triagedAsset(), testContext.insertAssetIn(drafts, isTriaged = true))
     val moveOfTriaged = moveTo(elsewhere, loose, drafted)
-    testApp.service.triage.sortAssets(ids(loose, drafted)) shouldBe 2
+    triage.sortAssets(ids(loose, drafted)).numOfAssets shouldBe 2
     undoes(moveOfTriaged, back = 1, left = 1)
     List(loose, drafted).map(pathOf) shouldBe List(List("Elsewhere"), List("Drafts"))
-    (folders.getById(drafts.persistedId): Folder).isTriaged shouldBe false
+    isTriaged(drafts) shouldBe false
 
-    // On no disk, so nothing scans it
-    def watchFor(folder: Folder): Unit = testApp.txManager.withTransaction {
-      testApp.DAO.watchFolder.add(
-        WatchFolder(
-          name = "Scanner",
-          path = s"/no-such-directory/${UUID.randomUUID}",
-          destFolderId = folder.id,
-          accountId = testContext.user.persistedId)): Unit
-    }
     for (
       (what, since) <- List[(String, Folder => Unit)](
         "nothing" -> (_ => ()),
@@ -404,7 +434,7 @@ import altitude.core.util.SearchQuery
         "renamed" -> (folder => rename(folder, s"${folder.name} again")),
         "moved" -> (moveInto(elsewhere, _): Unit),
         "a Watch folder" -> watchFor,
-        "an Import in progress" -> (folder => testApp.service.imports.open(ImportSource.Upload, destFolderId = folder.id): Unit)
+        "an Import in progress" -> openImportInto
       );
       isBroughtBack <- List(false, true);
       assets <- List(List(testContext.insertAsset()), Nil)
@@ -468,11 +498,13 @@ import altitude.core.util.SearchQuery
      * deleted after one of them. Since then one was moved into another Category, one was deleted, and the Category's name was
      * taken. The last is at the top level still, once as a Triaged Location and once in Browse. The delete of the first is undone
      * too, before or after the Category's. A Triaged Location in a triaged Category loses a triaged asset and is deleted, or is
-     * deleted with it, and the asset is sorted since or not. A Triaged folder is moved out of another, and is then renamed, or
-     * has its name taken there by a folder that is live or in the Trash, or gets a sorted asset. A folder is deleted that holds a
-     * subfolder with two assets, an empty one, and one that was already deleted. Since then the folder above it was deleted, its
-     * name was taken, an asset was restored and its folder renamed and moved, or the empty one was deleted for good. Last, a
-     * triaged Category and its Triaged Location are deleted, and Triage is turned off before both are undone.
+     * deleted with it, and the asset is sorted since or not. In one more case a sorted asset is first added to the Location,
+     * which takes both into Browse, and is removed again. That add is undone after the Location is deleted. A Triaged folder is
+     * moved out of another, and is then renamed, or has its name taken there by a folder that is live or in the Trash, or gets a
+     * sorted asset. A folder is deleted that holds a subfolder with two assets, an empty one, and one that was already deleted.
+     * Since then the folder above it was deleted, its name was taken, an asset was restored and its folder renamed and moved, or
+     * the empty one was deleted for good. Last, a triaged Category and its Triaged Location are deleted, and Triage is turned off
+     * before both are undone.
      *
      * Assertions:
      *
@@ -483,10 +515,11 @@ import altitude.core.util.SearchQuery
      * Category is back with its ID, as "Portugal (2)", with the last Location alone under it, and is of Browse exactly where that
      * Location is. The Location deleted before its Category is back in it, or at the top level where its own Undo comes first. A
      * Triaged Location enters Browse with its Category for a sorted asset, one that would come back to it from the Trash
-     * included. A moved folder is back in its former parent under the name that it has by now, numbered only where a live folder
-     * has that name, and takes the parent into Browse only with the sorted asset. A deleted folder is back with the folder above
-     * it and those below it, numbered where its name is taken, but without the one deleted before it and the one deleted for
-     * good. The one that was restored stays where it was moved, under its new name.
+     * included. A Location of Browse takes its Category into Browse too, which the Undo of the add had made triaged again. A
+     * moved folder is back in its former parent under the name that it has by now, numbered only where a live folder has that
+     * name, and takes the parent into Browse only with the sorted asset. A deleted folder is back with the folder above it and
+     * those below it, numbered where its name is taken, but without the one deleted before it and the one deleted for good. The
+     * one that was restored stays where it was moved, under its new name.
      *
      * Edge cases:
      *
@@ -579,21 +612,27 @@ import altitude.core.util.SearchQuery
       a[NotFoundException] should be thrownBy stored(faro)
     }
 
-    def sort(asset: Asset): Unit = testApp.service.triage.sortAssets(ids(asset)) shouldBe 1
+    def sort(asset: Asset): Unit = triage.sortAssets(ids(asset)).numOfAssets shouldBe 1
     def removed(location: Location, asset: Asset): LibraryChange = {
       val removal = locations.removeAssets(location.persistedId, ids(asset))
       locations.delete(location.persistedId)
       removal
     }
+    def deleted(location: Location, asset: Asset): LibraryChange = locations.delete(location.persistedId)
+    def deletedInBrowse(location: Location, asset: Asset): LibraryChange = {
+      val sorted = ids(testContext.insertAsset())
+      val add = locations.addAssets(location.persistedId, sorted)
+      locations.removeAssets(location.persistedId, sorted)
+      val deletion = deleted(location, asset)
+      undoes(add, back = 0, left = 1)
+      deletion
+    }
     for (
       (what, change, since, isTriaged) <- List[(String, (Location, Asset) => LibraryChange, Asset => Unit, Boolean)](
         ("a triaged asset", removed, _ => (), true),
         ("a sorted asset", removed, sort, false),
-        (
-          "a sorted asset in the Trash",
-          (location, _) => locations.delete(location.persistedId),
-          asset => { sort(asset); library.recycleAssets(ids(asset)) },
-          false)
+        ("a sorted asset in the Trash", deleted, asset => { sort(asset); library.recycleAssets(ids(asset)) }, false),
+        ("in Browse as it was deleted", deletedInBrowse, _ => (), false)
       )
     ) withClue(s"a Triaged Location, $what: ") {
       val greece = category(s"Greece, $what")
@@ -661,11 +700,101 @@ import altitude.core.util.SearchQuery
     val france = category("France")
     val paris = within(france, "Paris")
     val deletions = List(paris, france).map(row => locations.delete(row.persistedId))
-    testApp.settings.saveOverrides(Map(Feature.Triage.setting -> Some("false")))
-    try {
+    withTriageOff {
       deletions.reverse.foreach(undoes(_, back = 0))
       List(france, paris).map(stored) shouldBe List(france, paris).map(_.copy(isTriaged = false))
-    } finally testApp.settings.saveOverrides(Map(Feature.Triage.setting -> None))
+    }
+  }
+
+  test("Undo makes a folder or a Location triaged again only if the change took it into Browse and nothing else keeps it there") {
+
+    /**
+     * Setup:
+     *
+     * Three Triaged folders, one inside the other, and a triaged Category with a Triaged Location. A sorted asset is moved into
+     * the lowest folder, and another is added to the Location, which takes all five into Browse. Before each Undo, something is
+     * put into one of the folders, the Location or the Category, or a Watch folder or an Import is given one of the folders as
+     * its destination.
+     *
+     * Mocks:
+     *
+     * The purge queue is held, so that an asset marked for purging still has its row.
+     *
+     * Assertions:
+     *
+     * The asset goes back each time. The folders, the Location and the Category are triaged again, up to the first that holds
+     * something sorted or of Browse, or that a Watch folder or an Import in progress sorts into. That one stays in Browse, and so
+     * does what it is in.
+     *
+     * Edge cases:
+     *
+     * A sorted asset or a folder of Browse keeps them in Browse from the Trash too. An asset marked for purging does not, nor
+     * does anything triaged. Of two moves into a folder, the first took it into Browse, so the Undo of the second leaves it
+     * there, even with nothing in it. With Triage off, nothing is triaged again.
+     */
+    def sorted(): Asset = testContext.insertAsset()
+    def inTrash(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
+    def purged(asset: Asset): Unit = { inTrash(asset); testApp.service.purge.purgeSelectedAssets(ids(asset)): Unit }
+    def addTo(location: Location, asset: Asset): LibraryChange = locations.addAssets(location.persistedId, ids(asset))
+    def addWithin(category: Location, isInBrowse: Boolean): Unit =
+      locations.addLocation(s"Milan, ${category.name}", 45.5, 9.2, category.id, fromTriage = !isInBrowse): Unit
+
+    testApp.service.purgePipeline.holding {
+      for (
+        (what, since, numTriaged) <- List[(String, (Folder, Folder, Folder) => Unit, Int)](
+          ("a triaged asset", (_, _, lowest) => moveTo(lowest, triagedAsset()): Unit, 3),
+          ("a sorted asset", (_, middle, _) => moveTo(middle, sorted()): Unit, 1),
+          ("a sorted asset in the Trash", (_, middle, _) => inTrash(testContext.insertAssetIn(middle)), 1),
+          ("a sorted asset marked for purging", (_, middle, _) => purged(testContext.insertAssetIn(middle)), 3),
+          ("a Triaged folder", (_, _, lowest) => folders.add("Below", lowest.id, fromTriage = true): Unit, 3),
+          ("a folder of Browse", (_, _, lowest) => folders.add("Below", lowest.id): Unit, 0),
+          ("a folder of Browse in the Trash", (top, _, _) => delete(folders.add("Beside", top.id)), 2),
+          ("a Watch folder", (_, middle, _) => watchFor(middle), 1),
+          ("an Import in progress", (top, _, _) => openImportInto(top), 2)
+        )
+      ) withClue(s"folders, $what: ") {
+        val top = folders.add(s"Top, $what", fromTriage = true)
+        val middle = folders.add("Middle", top.id, fromTriage = true)
+        val lowest = folders.add("Lowest", middle.id, fromTriage = true)
+        def areTriaged = List(lowest, middle, top).map(isTriaged)
+        val move = moveTo(lowest, sorted())
+        areTriaged shouldBe List(false, false, false)
+        since(top, middle, lowest)
+        undoes(move, back = 1)
+        areTriaged shouldBe List.tabulate(3)(_ < numTriaged)
+      }
+
+      for (
+        (what, since, numTriaged) <- List[(String, (Location, Location) => Unit, Int)](
+          ("a triaged asset", (_, rome) => addTo(rome, triagedAsset()): Unit, 2),
+          ("a sorted asset", (_, rome) => addTo(rome, sorted()): Unit, 0),
+          ("a sorted asset in the Trash", (_, rome) => { val one = sorted(); addTo(rome, one); inTrash(one) }, 0),
+          ("a sorted asset marked for purging", (_, rome) => { val one = sorted(); addTo(rome, one); purged(one) }, 2),
+          ("another Triaged Location", (italy, _) => addWithin(italy, isInBrowse = false), 2),
+          ("a Location of Browse", (italy, _) => addWithin(italy, isInBrowse = true), 1)
+        )
+      ) withClue(s"a Location, $what: ") {
+        val italy = locations.addCategory(s"Italy, $what", fromTriage = true)
+        val rome = locations.addLocation(s"Rome, $what", 41.9, 12.5, italy.id, fromTriage = true)
+        def areTriaged = List(rome, italy).map(row => (locations.getById(row.persistedId): Location).isTriaged)
+        val add = addTo(rome, sorted())
+        areTriaged shouldBe List(false, false)
+        since(italy, rome)
+        undoes(add, back = 1)
+        areTriaged shouldBe List.tabulate(2)(_ < numTriaged)
+      }
+    }
+
+    val drafts = folders.add("Drafts", fromTriage = true)
+    List.fill(2)(moveTo(drafts, sorted())).foreach(undoes(_, back = 1))
+    isTriaged(drafts) shouldBe false
+
+    val later = folders.add("Later", fromTriage = true)
+    val oslo = locations.addLocation("Oslo", 59.9, 10.7, fromTriage = true)
+    val changes = List(moveTo(later, sorted()), locations.addAssets(oslo.persistedId, ids(sorted())))
+    withTriageOff(changes.foreach(undoes(_, back = 1)))
+    isTriaged(later) shouldBe false
+    (locations.getById(oslo.persistedId): Location).isTriaged shouldBe false
   }
 
   test("An Undo works once, for its account and Library alone, and only while it is one of the last three") {
@@ -691,7 +820,7 @@ import altitude.core.util.SearchQuery
      * works. On PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library, folders, albums, locations) {
+    val service = new UndoService(library, folders, albums, locations, triage) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
     val (owner, home) = (testContext.user, testContext.repository)

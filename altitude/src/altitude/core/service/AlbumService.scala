@@ -58,7 +58,7 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
     txManager.withTransaction {
       // Scopes the album to the repository
       val album: Album = getById(albumId)
-      LibraryChange.AddToAlbum(album, added(album, assetIds))
+      LibraryChange.AddToAlbum(album, added(album, assetIds).assetIds)
     }
 
   /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
@@ -76,6 +76,26 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
   /** [[addAssetsToNewAlbum]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
   def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): LibraryChange.AddToAlbum =
     app.service.librarySearch.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
+
+  /**
+   * Undoes an add: takes out the assets that it put into the album and that are still there. An album that the add made is
+   * deleted too, unless it was renamed since, holds an asset, or would get one back from the Trash. Answers which assets it took
+   * out, and whether it deleted the album.
+   */
+  def undoAdd(add: LibraryChange.AddToAlbum): (Set[String], Boolean) =
+    txManager.withTransaction {
+      val id = add.album.persistedId
+      app.service.asset.shareLockLive(add.assetIds)
+      // The album before its memberships, the order that a delete of it locks them in
+      val isAsAdded = add.isNew && dao.lockById(id).contains(add.album)
+      val removed = dao.removeAssets(id, add.assetIds)
+
+      val isDeleted = isAsAdded && dao.isEmpty(id)
+      if isDeleted then
+        dao.deleteById(id): Unit
+        logger.info(s"Deleted album [$id]: the add that made it was undone")
+      (removed, isDeleted)
+    }
 
   /**
    * Takes the assets of the IDs, with those that their Stacks hide, out of the album. The change holds only those that were in

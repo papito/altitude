@@ -49,13 +49,13 @@ import altitude.core.util.BatchOp
      * "Trip", and an album and a Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled,
      * added to the empty album and Location and to a new album, and removed from the full ones, as picked assets and as all of
      * Browse, by the JSON API and by the submits of the dialogs. The full ones and Full are deleted too, and Trip is moved into
-     * another folder.
+     * another folder. Two triaged assets are sorted, as picked assets and as all of Triage.
      *
      * Assertions:
      *
      * Each changes where the assets are, or where Trip is, and names an Undo: the API and the move of Trip in their JSON, and a
      * submit in its success detail. The Undo of that ID answers the kind of change and that both assets are back, or none for the
-     * move of Trip, and everything is where it was.
+     * move of Trip, and everything is where it was, the sorted ones in Triage.
      *
      * Edge cases:
      *
@@ -64,6 +64,7 @@ import altitude.core.util.BatchOp
     val repoId = loginAs(AccountType.User, Permissions.all)
     val full = testApp.service.folder.add("Full")
     val assetIds = List.fill(2)(testContext.insertAssetIn(full).persistedId)
+    val triagedIds = List.fill(2)(testContext.insertAsset(testContext.makeAsset(isTriaged = true)).persistedId)
     val List(trip, travels) = List("Trip", "Travels").map(testApp.service.folder.add(_).persistedId)
     val (albums, locations) = (testApp.service.album, testApp.service.location)
     val List(best, fullAlbum) = List("Best", "Holiday").map(albums.add(_).persistedId)
@@ -71,13 +72,17 @@ import altitude.core.util.BatchOp
     albums.addAssets(fullAlbum, assetIds.toSet)
     locations.addAssets(fullLocation, assetIds.toSet)
     def places = (
-      assetIds.map(id => testApp.service.asset.getById(id)).map(asset => (asset.folderId, asset.isRecycled)),
+      (assetIds ++ triagedIds)
+        .map(id => testApp.service.asset.getById(id))
+        .map(asset => (asset.folderId, asset.isRecycled, asset.isTriaged)),
       albums.getMemberships(assetIds.toSet),
       locations.getMemberships(assetIds.toSet),
       testApp.service.folder.getPath(trip).map(_.persistedId))
     val before = places
 
     def picked(more: (String, ujson.Value)*) = ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Arr.from(assetIds)) +: more)
+    val pickedInTriage = ujson.Obj(Api.Field.ASSET_IDS -> triagedIds)
+    val allOfTriage = ujson.Obj(Api.Field.Search.VIEW -> Const.Search.View.TRIAGE)
     def pickedInForm(more: (String, ujson.Value)*) =
       ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Str(assetIds.mkString(","))) +: more)
     def all(more: (String, ujson.Value)*) =
@@ -111,7 +116,9 @@ import altitude.core.util.BatchOp
             ("deleteAlbum", "DELETE", s"${Urls.Album.delete(repoId)}?id=$fullAlbum", ujson.Obj(), inDetail),
             ("deleteLocation", "DELETE", s"${Urls.Location.delete(repoId)}?id=$fullLocation", ujson.Obj(), inDetail),
             ("moveFolder", "PUT", s"/htmx/folder/r/$repoId/move?movedFolderId=$trip&newParentId=$travels", ujson.Obj(), inBody),
-            ("deleteFolder", "DELETE", s"${Urls.Folder.delete(repoId)}?id=${full.persistedId}", ujson.Obj(), inDetail)
+            ("deleteFolder", "DELETE", s"${Urls.Folder.delete(repoId)}?id=${full.persistedId}", ujson.Obj(), inDetail),
+            ("sort", "PUT", s"/api/asset/r/$repoId/sort", pickedInTriage, inBody),
+            ("sort", "POST", BatchOp.Sort.submitUrl(repoId), allOfTriage, inDetail)
           )
         ) withClue(s"$method $url $body: ") {
           val answer = send(method, host + url, ujson.write(body))

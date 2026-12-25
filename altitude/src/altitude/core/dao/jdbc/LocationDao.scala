@@ -178,7 +178,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     val (triaged, values) = triagedAmong(locationIds)
     manyBySqlQuery(s"SELECT 1 AS found FROM $tableName WHERE $triaged LIMIT 1", values).nonEmpty
 
-  override def clearTriaged(locationIds: Set[String], kind: LocationKind): Int =
+  override def clearTriaged(locationIds: Set[String], kind: LocationKind): Set[String] =
     val (triaged, values) = triagedAmong(locationIds)
     // The rows are locked in ID order by the subquery before the update writes them: the update's own scan would lock them in
     // its scan's order, and two writers of the same rows in different orders can deadlock
@@ -192,9 +192,63 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
                 WHERE $triaged
                   AND ${FieldConst.Location.KIND} = ?
                 ORDER BY ${FieldConst.ID} $forNoKeyUpdate)
+      RETURNING ${FieldConst.ID}
     """
 
-    updateByBySql(sql, List(nativeBool(false), RequestContext.getRepository.persistedId) ::: values ::: List(kind.dbValue))
+    idsOf(sql, List(nativeBool(false), RequestContext.getRepository.persistedId) ::: values ::: List(kind.dbValue))
+
+  override def lockWithLocations(ids: Set[String]): Set[String] =
+    if ids.isEmpty then return Set.empty
+
+    val sql = s"""
+      SELECT ${FieldConst.ID}
+        FROM $tableName
+       WHERE ${FieldConst.REPO_ID} = ?
+         AND ${FieldConst.Location.KIND} = ?
+         AND (${FieldConst.ID} $inIdSet OR ${FieldConst.Location.CATEGORY_ID} $inIdSet)
+    ORDER BY ${FieldConst.ID}
+         $forUpdate
+    """
+    def locked(kind: LocationKind): Set[String] =
+      idsOf(sql, List(RequestContext.getRepository.persistedId, kind.dbValue, idSet(ids), idSet(ids)))
+
+    val locationIds = locked(LocationKind.Location)
+    locked(LocationKind.Category): Unit
+    locationIds
+
+  override def setTriaged(ids: Set[String]): Set[String] =
+    val lockedIds = lockWithLocations(ids)
+
+    def written(kind: LocationKind, unlessExists: String, values: List[Any] = Nil): Set[String] =
+      val sql = s"""
+        UPDATE $tableName
+           SET ${FieldConst.Location.IS_TRIAGED} = ?
+         WHERE ${FieldConst.REPO_ID} = ?
+           AND ${FieldConst.ID} $inIdSet
+           AND ${FieldConst.Location.KIND} = ?
+           AND ${FieldConst.Location.IS_TRIAGED} = ?
+           AND NOT EXISTS ($unlessExists)
+        RETURNING ${FieldConst.ID}
+      """
+      val repositoryId = RequestContext.getRepository.persistedId
+      idsOf(sql, List(nativeBool(true), repositoryId, idSet(ids), kind.dbValue, nativeBool(false)) ::: values)
+
+    def sortedIn(table: String) = s"""
+      SELECT 1
+        FROM $table m
+             JOIN asset a ON a.${FieldConst.ID} = m.${FieldConst.Location.ASSET_ID}
+       WHERE m.${FieldConst.Location.LOCATION_ID} = $tableName.${FieldConst.ID}
+         AND a.${FieldConst.Asset.IS_TRIAGED} = FALSE
+         AND (a.${FieldConst.Asset.IS_PURGED} = FALSE OR a.${FieldConst.Asset.IS_RECOVERABLE} = TRUE)"""
+
+    val inBrowseOrNotLocked = s"""
+      SELECT 1
+        FROM $tableName l
+       WHERE l.${FieldConst.Location.CATEGORY_ID} = $tableName.${FieldConst.ID}
+         AND (l.${FieldConst.Location.IS_TRIAGED} = FALSE OR NOT (l.${FieldConst.ID} $inIdSet))"""
+
+    val locationIds = written(LocationKind.Location, s"${sortedIn(membershipTable)} UNION ALL ${sortedIn(keptTable)}")
+    locationIds ++ written(LocationKind.Category, inBrowseOrNotLocked, List(idSet(lockedIds)))
 
   override def moveChildrenToRoot(categoryId: String): Set[String] =
     // Locked in ID order by the subquery, as `clearTriaged` locks the Locations it writes: the update's own scan would lock
@@ -213,7 +267,7 @@ abstract class LocationDao(override val config: Config) extends MembershipDao[Lo
     """
 
     val repositoryId = RequestContext.getRepository.persistedId
-    manyBySqlQuery(sql, List(repositoryId, repositoryId, categoryId)).map(_(FieldConst.ID).toString).toSet
+    idsOf(sql, List(repositoryId, repositoryId, categoryId))
 
   override def lockAtTopLevel(locationIds: Set[String]): List[Location] =
     if locationIds.isEmpty then return Nil

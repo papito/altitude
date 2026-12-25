@@ -259,7 +259,7 @@ import altitude.core.util.SearchQuery
      *
      * Edge cases:
      *
-     * Work, a folder of Browse before its delete, does not become triaged when restored from Triage: the flag is only ever set on
+     * Work, a folder of Browse before its delete, does not become triaged when restored from Triage: an add sets the flag only on
      * a new folder.
      */
     val folders = testApp.service.folder
@@ -626,8 +626,8 @@ import altitude.core.util.SearchQuery
      *
      * Assertions:
      *
-     * Four folders are written and are no longer triaged: Beach, 2024 and Trips above it, and Drafts. Work, never triaged, is not
-     * counted. Notes and Loose, neither named nor above a named folder, stay triaged.
+     * Four folders are written and are no longer triaged: Beach, 2024 and Trips above it, and Drafts. `enterBrowse` answers their
+     * IDs, but not that of Work, which was never triaged. Notes and Loose, neither named nor above a named folder, stay triaged.
      *
      * Edge cases:
      *
@@ -650,14 +650,14 @@ import altitude.core.util.SearchQuery
     switchContextRepo(firstRepo)
 
     val entering = Set(beach.persistedId, drafts.persistedId)
-    folders.enterBrowse(entering) shouldBe 4
+    folders.enterBrowse(entering) shouldBe List(beach, year, trips, drafts).map(_.persistedId).toSet
 
     triaged shouldBe Set("Notes", "Loose")
     folders.getById(work.persistedId).isTriaged shouldBe false
 
-    folders.enterBrowse(entering) shouldBe 0
-    folders.enterBrowse(Set.empty) shouldBe 0
-    folders.enterBrowse(Set(java.util.UUID.randomUUID.toString, foreign.persistedId)) shouldBe 0
+    folders.enterBrowse(entering) shouldBe Set.empty
+    folders.enterBrowse(Set.empty) shouldBe Set.empty
+    folders.enterBrowse(Set(java.util.UUID.randomUUID.toString, foreign.persistedId)) shouldBe Set.empty
     triaged shouldBe Set("Notes", "Loose")
 
     switchContextRepo(secondRepo)
@@ -684,7 +684,7 @@ import altitude.core.util.SearchQuery
     parentOfAlpha(beta.persistedId)
 
     try {
-      endingWrite(folders.enterBrowse(Set(beta.persistedId))) shouldBe 2
+      endingWrite(folders.enterBrowse(Set(beta.persistedId))) shouldBe Set(alpha.persistedId, beta.persistedId)
       folders.getAll.filter(_.isTriaged) shouldBe Nil
     } finally parentOfAlpha(alpha.parentId)
   }

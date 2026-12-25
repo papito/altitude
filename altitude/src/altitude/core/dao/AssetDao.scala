@@ -334,9 +334,9 @@ trait AssetDao extends BaseDao[Asset]:
   def moveTo(assetIds: Set[String], folderId: String, leavingStack: Set[String] = Set.empty): Int
 
   /**
-   * Puts each asset back where its model has it, for an Undo: in its folder or in none, under its Stack's primary or none, and
-   * out of the trash or in it, with its stamp in `recycledAt` if any. The caller has locked the rows and writes them nowhere
-   * else. Answers how many rows changed.
+   * Puts each asset back where its model has it, for an Undo: in its folder or in none, in triage and its Sequence or out of
+   * either, under its Stack's primary or none, and out of the trash or in it, with its stamp in `recycledAt` if any. The caller
+   * has locked the rows and writes them nowhere else. Answers how many rows changed.
    */
   def putBack(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime] = Map.empty): Int
 
@@ -457,8 +457,8 @@ trait AssetDao extends BaseDao[Asset]:
    * Makes the repository's Sequence writers take turns. Row locks cannot: a resolve's locking read misses a frame completing
    * until it commits, and each writer picks the rows it locks by a read made before its locks (an assignment's matches, a
    * resolve's Picks), which another writer's changes would make stale. So it orders the Sequence writers among themselves alone.
-   * A library operation does not take it: each writer locks the rows it writes in one pass in ID order, as those operations do,
-   * so neither waits on the other in a cycle.
+   * A library operation does not take it, but for the Undo of a sort: each writer locks the rows it writes in one pass in ID
+   * order, as those operations do, so neither waits on the other in a cycle.
    */
   def lockSequences(): Unit
 

@@ -100,8 +100,8 @@ import altitude.core.util.SearchQuery
         now(_).isRecycled),
       Operation(
         "sort",
-        testApp.service.triage.sortAssets,
-        testApp.service.triage.sortMatching(_, None),
+        testApp.service.triage.sortAssets(_).numOfAssets,
+        testApp.service.triage.sortMatching(_, None).numOfAssets,
         !now(_).isTriaged,
         isOfTriage = true)
     )
@@ -178,7 +178,7 @@ import altitude.core.util.SearchQuery
 
     albums.addAssets(album, ids(moved)).assetIds.size shouldBe 1
     library.moveAssetsToFolder(ids(moved), folder).moved shouldBe ids(moved)
-    testApp.service.triage.sortAssets(ids(sorted)) shouldBe 1
+    testApp.service.triage.sortAssets(ids(sorted)).numOfAssets shouldBe 1
     List(moved, sorted).map(primaryOf) shouldBe List(None, None)
     now(primary).isTriaged shouldBe true
 
@@ -283,7 +283,7 @@ import altitude.core.util.SearchQuery
     stackWith(another(1)) shouldBe another.tail.map(_.persistedId)
   }
 
-  test("The Undo of a move puts Stacks back together, as far as their primaries are beside them") {
+  test("The Undo of a move or a sort puts Stacks back together, as far as their primaries are beside them") {
 
     /**
      * Setup:
@@ -291,13 +291,14 @@ import altitude.core.util.SearchQuery
      * A hidden asset is moved out of its Stack of three to another folder, or out of the Trash to it. Before the Undo its primary
      * is left as it was, moved away, put in the Trash or purged. A whole Stack is moved too, and stacked with two assets that
      * were in the other folder already, under its own primary and under one of theirs. An asset moved out of the Trash is made
-     * the primary of these two as well.
+     * the primary of these two as well. A hidden asset of a triaged Stack is sorted, twice. Before the first Undo it is made the
+     * primary of two sorted assets, and before the second the rest of the triaged Stack is sorted too.
      *
      * Assertions:
      *
-     * The hidden asset is in its Stack again where the primary is still in the folder, and on its own otherwise. One that goes
-     * back to the Trash names that primary again, so a restore finds its Stack. The whole Stack comes back as it was. The other
-     * assets stay where they are: where they lose their primary, the next of them becomes it.
+     * The hidden asset is in its Stack again where the primary is still in the folder or in Triage, and on its own otherwise. One
+     * that goes back to the Trash names that primary again, so a restore finds its Stack. The whole Stack comes back as it was.
+     * The other assets stay where they are: where they lose their primary, the next of them becomes it.
      *
      * Edge cases:
      *
@@ -365,6 +366,22 @@ import altitude.core.util.SearchQuery
     undos.undo(both).back shouldBe 2
     stackWith(former.head) shouldBe former.map(_.persistedId)
     primaryOf(single) shouldBe None
+
+    def sort(asset: Asset): String = undos.remember(testApp.service.triage.sortAssets(ids(asset))).get
+    val drafts = dated(insert(3, isTriaged = true))
+    stacked(drafts*)
+    val sorted = dated(insert(2))
+    val ofPrimary = sort(drafts.last)
+    stacked(drafts.last :: sorted*)
+    undos.undo(ofPrimary).back shouldBe 1
+    stackWith(drafts.head) shouldBe drafts.map(_.persistedId)
+    stackWith(sorted.head) shouldBe sorted.map(_.persistedId)
+
+    val ofHidden = sort(drafts.last)
+    sort(drafts.head)
+    undos.undo(ofHidden).back shouldBe 1
+    now(drafts.last).isTriaged shouldBe true
+    primaryOf(drafts.last) shouldBe None
   }
 
   test("Stacking assets waits for a recycle of one of them, and a recycle for the Stack it is joining") {

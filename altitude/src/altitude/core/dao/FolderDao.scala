@@ -28,10 +28,17 @@ trait FolderDao extends BaseDao[Folder]:
   def lockTree(): Unit
 
   /**
-   * Clears the triaged flag of the folders and of every folder above them, writing only those that still carry it; how many it
-   * wrote
+   * Clears the triaged flag of the folders and of every folder above them, writing only those that still carry it, and returns
+   * the IDs of those
    */
-  def clearTriaged(folderIds: Set[String]): Int
+  def clearTriaged(folderIds: Set[String]): Set[String]
+
+  /**
+   * Sets the triaged flag of those of the folders that may carry it again, and returns their IDs. A folder may not if it holds a
+   * sorted asset, if a Watch folder or an Import in progress sorts into it, or if a folder below it stays without the flag. What
+   * is in the Trash counts, but for the assets marked for purging.
+   */
+  def setTriaged(folderIds: Set[String]): Set[String]
 
   /** Clears the triaged flag of every folder that carries it, those in the Trash too; how many it wrote */
   def clearAllTriaged(): Int

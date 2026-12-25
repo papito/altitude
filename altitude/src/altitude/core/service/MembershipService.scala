@@ -5,8 +5,15 @@ import altitude.core.dao.MembershipDao
 import altitude.core.dao.jdbc.BaseDao
 import altitude.core.models.BaseModel
 
+object MembershipService:
+
+  /** What an add to a row did: the assets that were new, and the Triaged Location and its Category that these took into Browse */
+  case class Joined(assetIds: Set[String], intoBrowse: Set[String] = Set.empty)
+
 /** The rows that hold assets, albums and Locations: what is read, written and undone the same way for both */
 abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
+  import MembershipService.Joined
+
   override protected val dao: MembershipDao[Model]
 
   /** The row under each of the names that it can come back by where its own is taken (`NumberedNames`) */
@@ -18,26 +25,26 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
       dao.getMemberships(assetIds)
     }
 
-  /** Adds the live assets among the IDs, with those that their Stacks hide, to the row, and answers those that were new */
-  protected def added(row: Model, assetIds: Set[String]): Set[String] =
+  /** Adds the live assets among the IDs, with those that their Stacks hide, to the row, and answers what that did ([[Joined]]) */
+  protected def added(row: Model, assetIds: Set[String]): Joined =
     txManager.withTransaction {
       // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the asset
       // is then left out
       val taken = app.service.asset.withStacks(assetIds)
       app.service.asset.shareLockLive(taken)
-      val added = addMembers(row, taken)
-      logger.debug(s"Added ${added.size} of ${taken.size} asset(s) to ${dao.tableName} [${row.persistedId}]")
-      added
+      val joined = addMembers(row, taken)
+      logger.debug(s"Added ${joined.assetIds.size} of ${taken.size} asset(s) to ${dao.tableName} [${row.persistedId}]")
+      joined
     }
 
   /**
-   * Adds the live assets among the IDs to the row, and answers those that were new. `withKept` also keeps a membership aside for
-   * those that can still come back (`MembershipDao.keepAssets`). The caller share-locks the assets first.
+   * Adds the live assets among the IDs to the row, and answers what that did ([[Joined]]). `withKept` also keeps a membership
+   * aside for those that can still come back (`MembershipDao.keepAssets`). The caller share-locks the assets first.
    */
-  protected def addMembers(row: Model, assetIds: Set[String], withKept: Boolean = false): Set[String] =
+  protected def addMembers(row: Model, assetIds: Set[String], withKept: Boolean = false): Joined =
     txManager.withTransaction {
       val added = dao.addAssets(row.persistedId, assetIds)
-      if withKept then added ++ dao.keepAssets(row.persistedId, assetIds) else added
+      Joined(if withKept then added ++ dao.keepAssets(row.persistedId, assetIds) else added)
     }
 
   /** Takes the assets of the IDs, with those that their Stacks hide, out of the row, and answers those that were in it */
@@ -70,26 +77,6 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
     }
 
   /**
-   * Undoes an add: takes out the assets that it put into the row and that are still there. A row that the add made (`isNew`) is
-   * deleted too, unless it was renamed since, holds an asset, or would get one back from the Trash. Answers which assets it took
-   * out, and whether it deleted the row.
-   */
-  def undoAdd(row: Model, assetIds: Set[String], isNew: Boolean = false): (Set[String], Boolean) =
-    txManager.withTransaction {
-      val id = row.persistedId
-      app.service.asset.shareLockLive(assetIds)
-      // The row before its memberships, the order that a delete of it locks them in
-      val isAsAdded = isNew && dao.lockById(id).contains(row)
-      val removed = dao.removeAssets(id, assetIds)
-
-      val isDeleted = isAsAdded && dao.isEmpty(id)
-      if isDeleted then
-        dao.deleteById(id): Unit
-        logger.info(s"Deleted ${dao.tableName} [$id]: the add that made it was undone")
-      (removed, isDeleted)
-    }
-
-  /**
    * Undoes a delete of the row: brings it back ([[broughtBack]]) with the assets that it held. One in the Trash, or a Recoverable
    * asset, joins it once the asset itself comes back, and counts as back already. Answers which assets are back, and whether the
    * row had to be added again.
@@ -98,7 +85,7 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
     txManager.withTransaction {
       app.service.asset.shareLockRemaining(assetIds)
       val (there, isAdded) = broughtBack(row)
-      (addMembers(there, assetIds, withKept = true), isAdded)
+      (addMembers(there, assetIds, withKept = true).assetIds, isAdded)
     }
 
   /**
@@ -108,7 +95,7 @@ abstract class MembershipService[Model <: BaseModel] extends BaseService[Model]:
   def undoRemoval(row: Model, assetIds: Set[String]): Set[String] =
     txManager.withTransaction {
       app.service.asset.shareLockLive(assetIds)
-      txManager.undoingIf(addMembers(broughtBack(row)._1, assetIds))(_.isEmpty)
+      txManager.undoingIf(addMembers(broughtBack(row)._1, assetIds).assetIds)(_.isEmpty)
     }
 
   /**

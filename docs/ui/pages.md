@@ -158,8 +158,8 @@ the listeners of `js/listeners/assets.js` (**What follows**, `docs/ui/batch-ops.
   Nothing done is a warning, never a success. A sort that took fewer still takes every cell off the grid, as none of the
   asked ones is in Triage any longer.
 - **What an answer names as left stays in the grid and picked**, to be dealt with next, and the snackbar says so as a
-  warning after what was done. A move answers `{moved, restored, duplicates, external}` and a recycle
-  `{recycled, external}`, each with `undo`, the ID of its Undo, if it changed anything. `duplicates` are in the Trash
+  warning after what was done. A move answers `{moved, restored, duplicates, external}`, a recycle `{recycled, external}`
+  and a sort `{sorted}`, each with `undo`, the ID of its Undo, if it changed anything. `duplicates` are in the Trash
   still, as an asset with the same content exists.
 
 **External assets.** A move and a recycle leave them (**What a user does with its assets**, `docs/external-folders.md`).

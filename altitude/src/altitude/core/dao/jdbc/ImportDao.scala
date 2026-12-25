@@ -208,7 +208,7 @@ abstract class ImportDao(override val config: Config) extends BaseDao[Import] wi
    */
   private def lockInIdOrder(test: String, values: Any*): Set[String] =
     val sql = s"SELECT ${FieldConst.ID} FROM $tableName WHERE $test ORDER BY ${FieldConst.ID} $forUpdate"
-    manyBySqlQuery(sql, values.toList).map(_(FieldConst.ID).toString).toSet
+    idsOf(sql, values.toList)
 
   // The Imports are found by `import_05`. The paths are one JSON object, which `->>` reads by the folder of the row, so one
   // statement writes them all

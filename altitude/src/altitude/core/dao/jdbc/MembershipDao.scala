@@ -17,7 +17,7 @@ abstract class MembershipDao[Model <: BaseModel] extends BaseDao[Model] with alt
   private val assetColumn = FieldConst.RecoverableMembership.ASSET_ID
 
   // Has the same `groupColumn` as the membership table
-  private val keptTable = "recoverable_membership"
+  final protected val keptTable = "recoverable_membership"
 
   /** The creation date of a row to add, bound by [[createdAtOf]]: its own where an Undo adds it again, else the database's default */
   final protected val createdAtOrNow = "COALESCE(?, CURRENT_TIMESTAMP)"

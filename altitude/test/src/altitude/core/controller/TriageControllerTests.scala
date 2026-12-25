@@ -936,7 +936,7 @@ import altitude.core.util.TriageSubset
         (inBrowse should not).include(sortButton)
         (results(host, Map("view" -> "trashbin"), organizer) should not).include(sortButton)
 
-        testApp.service.triage.sortAssets(Set(asset.persistedId)) shouldBe 1
+        testApp.service.triage.sortAssets(Set(asset.persistedId)).numOfAssets shouldBe 1
         val nothingLeft = results(host, Map.empty, organizer)
         nothingLeft should include("""id="triageSummary"""")
         (nothingLeft should not).include(sortButton)

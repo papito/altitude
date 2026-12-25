@@ -484,10 +484,13 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
   private def putBackGroup(assets: List[Asset], recycledAt: Map[String, java.time.LocalDateTime]): Int =
     val A = FieldConst.Asset
-    val columns = List(FieldConst.ID, A.FOLDER_ID, A.STACK_PRIMARY_ID, A.IS_RECYCLED, A.RECYCLED_AT)
+    val columns =
+      List(FieldConst.ID, A.FOLDER_ID, A.IS_TRIAGED, A.SEQUENCE_ID, A.STACK_PRIMARY_ID, A.IS_RECYCLED, A.RECYCLED_AT)
     val sql = s"""
       UPDATE asset
          SET ${A.FOLDER_ID} = ${jsonRowId("former", A.FOLDER_ID)},
+             ${A.IS_TRIAGED} = CAST(${jsonRowColumn("former", A.IS_TRIAGED)} AS BOOLEAN),
+             ${A.SEQUENCE_ID} = ${jsonRowId("former", A.SEQUENCE_ID)},
              ${A.STACK_PRIMARY_ID} = ${jsonRowId("former", A.STACK_PRIMARY_ID)},
              ${A.IS_RECYCLED} = CAST(${jsonRowColumn("former", A.IS_RECYCLED)} AS BOOLEAN),
              ${A.RECYCLED_AT} = ${jsonRowInstant("former", A.RECYCLED_AT)}
@@ -496,8 +499,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     """
     val rows = assets.map {
       asset =>
-        val row = ujson.Obj(FieldConst.ID -> asset.persistedId, A.IS_RECYCLED -> asset.isRecycled)
+        val row =
+          ujson.Obj(FieldConst.ID -> asset.persistedId, A.IS_TRIAGED -> asset.isTriaged, A.IS_RECYCLED -> asset.isRecycled)
         if asset.folderId.nonEmpty then row(A.FOLDER_ID) = asset.folderId
+        asset.sequenceId.foreach(row(A.SEQUENCE_ID) = _)
         asset.stackPrimaryId.foreach(row(A.STACK_PRIMARY_ID) = _)
         recycledAt.get(asset.persistedId).foreach {
           at => row(A.RECYCLED_AT) = nativeUtcTimestamp(at.atOffset(java.time.ZoneOffset.UTC)).toString
@@ -615,7 +620,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
 
     val (stacks, values) = withStacks(assetIds)
     val sql = s"SELECT ${FieldConst.ID} FROM asset WHERE ${FieldConst.REPO_ID} = ? $stacks"
-    manyBySqlQuery(sql, RequestContext.getRepository.persistedId :: values).map(_(FieldConst.ID).toString).toSet
+    idsOf(sql, RequestContext.getRepository.persistedId :: values)
 
   override def getExternalIds(assetIds: Set[String]): Set[String] =
     if assetIds.isEmpty then return Set.empty
@@ -692,7 +697,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
         FROM asset
        WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.Asset.EXTERNAL_FOLDER_ID} = ? $live
     """
-    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, externalFolderId)).map(_(FieldConst.ID).toString).toSet
+    idsOf(sql, List(RequestContext.getRepository.persistedId, externalFolderId))
 
   // By `asset_external`, counted where they are read rather than read, as a deleted External folder may have a great many
   override def countOfExternalFolder(externalFolderId: String): (Int, Int) =

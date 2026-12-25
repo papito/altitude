@@ -145,12 +145,13 @@ function reportRecycled({ taken, external }, action) {
  * The server's count of the assets it took out of Triage: those it still found there, among a
  * selection's or among everything a search matched as it was confirmed
  */
-function reportSorted(count) {
+function reportSorted(count, action) {
     reportDone(
         count,
         count > 0
             ? `Moved ${numberOfAssets(count)} out of Triage`
             : "No assets moved out of Triage",
+        action,
     )
 }
 
@@ -169,7 +170,7 @@ const batchOpReports = {
             removedFromLocation(countedAssets(taken), name),
             action,
         ),
-    [batchOps.sort]: ({ taken }) => reportSorted(taken),
+    [batchOps.sort]: ({ taken }, action) => reportSorted(taken, action),
     [batchOps.shiftDate]: ({ shift, taken }) =>
         reportDone(taken, `${countedAssets(taken)} shifted by ${shift}`),
 }
@@ -334,9 +335,9 @@ export function createAssetActions({ context, afterChange, undoAction }) {
     }
 
     /**
-     * Takes assets out of Triage for good. The server leaves out an asset that is no longer a live
-     * triaged one (recycled or sorted meanwhile) and answers how many it sorted, which the message
-     * reports; none of the asked ones is in Triage after it, so every cell leaves the grid.
+     * Takes assets out of Triage. The server leaves out an asset that is no longer a live triaged one
+     * (recycled or sorted meanwhile) and answers how many it sorted, which the message reports; none of
+     * the asked ones is in Triage after it, so every cell leaves the grid.
      */
     async function sortAssets({ assetIds }) {
         const payload = { assetIds }
@@ -346,7 +347,9 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/asset/r/${context.getRepoId()}/sort`,
                 payload,
             )
-            reportSorted(response.data.sorted)
+            const { sorted, undo } = response.data
+
+            reportSorted(sorted, undoAction(undo))
 
             afterChange({ assetIds, left: true })
         } catch (error) {

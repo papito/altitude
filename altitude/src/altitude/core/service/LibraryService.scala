@@ -176,7 +176,8 @@ class LibraryService(
       logger.debug(s"Moved ${moved.length} assets to folder [$destFolderId], of those asked: ${Util.inBrief(assetIds)}")
 
       // The destination is as it was read, under the tree's turn, and a folder that is not triaged is under no Triaged folder
-      if destination.isTriaged && moved.exists(!_.isTriaged) then folderService.enterBrowse(Set(destFolderId)): Unit
+      val intoBrowse =
+        if destination.isTriaged && moved.exists(!_.isTriaged) then folderService.enterBrowse(Set(destFolderId)) else Set.empty
 
       val outOfStack = leavingStack ++ back.filter(_.stackPrimaryId.isEmpty).map(_.persistedId)
       val before = live ++ recycled.filterNot(asset => stayed.contains(asset.persistedId))
@@ -185,7 +186,7 @@ class LibraryService(
         moved = moved.map(_.persistedId).toSet,
         fromTrash = RestoreResult(restored = back.map(_.persistedId).toSet, duplicates = stayed.keySet),
         external = assetService.getExternalIds(assetIds),
-        change = changeOf(destFolderId, before, recycledAt, outOfStack)
+        change = changeOf(destFolderId, before, recycledAt, outOfStack, intoBrowse)
       )
     }
 
@@ -199,26 +200,29 @@ class LibraryService(
       destFolderId: String,
       before: List[Asset],
       recycledAt: Map[String, LocalDateTime],
-      outOfStack: Set[String]): LibraryChange.Move =
+      outOfStack: Set[String],
+      intoBrowse: Set[String]): LibraryChange.Move =
     val from = before
       .filter(asset => asset.isRecycled || asset.folderId != destFolderId)
       .groupMap(asset => Origin(asset.folderId, asset.isRecycled, recycledAt.get(asset.persistedId)))(_.persistedId)
-    val primaryOf =
-      for asset <- before if outOfStack.contains(asset.persistedId); primaryId <- asset.stackPrimaryId
-      yield asset.persistedId -> primaryId
-    LibraryChange.Move(destFolderId, from.map((origin, assetIds) => origin -> assetIds.toSet), primaryOf.toMap)
+    LibraryChange.Move(
+      destFolderId,
+      from.map((origin, assetIds) => origin -> assetIds.toSet),
+      StackRule.primariesOf(before, outOfStack),
+      intoBrowse)
 
   /**
    * Undoes a move, in one transaction: each of its assets that is still where the move left it, live and in the destination, goes
    * back to the folder it was in, or to none. One that was in the Trash goes back there, which takes what recycling it would,
    * with the stamp it had, by which the Undo of its recycle still finds it ([[undoRecycle]]). Answers which are back, and whether
-   * the folder that the move added is gone. Assets whose folder has been deleted for good are left too, and so are those from no
-   * folder that were sorted since, as a sorted asset is always in one.
+   * the folder that the move added is gone or one that it took into Browse is triaged again. Assets whose folder has been deleted
+   * for good are left too, and so are those from no folder that were sorted since, as a sorted asset is always in one.
    *
    * A folder that is in the Trash by now comes back for a live asset, as in [[restoreRecycledAssets]], and a Triaged folder that
    * is given a sorted asset enters Browse. An asset that the move took out of its Stack is hidden again if its primary is still
    * beside it (`StackRule.returning`). An asset that the move did not take, but that one of its assets hides by now, stays: the
-   * next of these becomes the primary. The folder that the move added goes, if it can (`FolderService.undoAdd`).
+   * next of these becomes the primary. The folder that the move added goes, if it can (`FolderService.undoAdd`), and then the
+   * folders that the move took into Browse are Triaged folders again, if they can be (`FolderService.returnToTriage`).
    */
   def undoMove(move: LibraryChange.Move): (Set[String], Boolean) =
     txManager.withTransaction {
@@ -227,7 +231,6 @@ class LibraryService(
       val existingFolders = folderService.getPaths(move.from.keySet.map(_.folderId).filter(_.nonEmpty)).keySet
       // The primaries are locked too, so that no recycle takes one away before it hides its assets again
       val locked = assetService.getAssetsToMove(originOf.keySet ++ move.primaryOf.values, isRecycled = None)
-      val lockedIds = locked.map(_.persistedId).toSet
 
       def canGoBack(asset: Asset): Boolean =
         !asset.isRecycled && asset.folderId == move.destinationId && originOf.get(asset.persistedId).exists {
@@ -235,25 +238,26 @@ class LibraryService(
         }
       def asItWas(asset: Asset): Asset =
         val origin = originOf(asset.persistedId)
-        val primaryId = move.primaryOf.get(asset.persistedId).filter(lockedIds.contains).orElse(asset.stackPrimaryId)
-        asset.copy(folderId = origin.folderId, isRecycled = origin.isRecycled, stackPrimaryId = primaryId)
+        asset.copy(folderId = origin.folderId, isRecycled = origin.isRecycled)
 
       val (goingBack, others) = locked.partition(canGoBack)
-      val (toTrash, toFolders) = goingBack.partition(asset => originOf(asset.persistedId).isRecycled)
+      val (toTrash, toFolders) =
+        StackRule.restacked(goingBack, move.primaryOf, locked).partition(asset => originOf(asset.persistedId).isRecycled)
       AssetRules.requireRecycle(toTrash)
 
       // Each row is written once: `leave` writes those that stay behind and are hidden by an asset of `toTrash`
       val staying = others.filterNot(_.isRecycled)
       val back = toFolders.map(asItWas)
-      assetDao.putBack(StackRule.unstacked(back, StackRule.returning(back, staying, Place.of))): Unit
-      assetDao.setStackPrimaries(StackRule.settle(back, staying, asset => Some(Place.of(asset))).pointers): Unit
+      assetService.putBack(back, staying)
       val recycledAt = originOf.collect { case (assetId, Origin(_, _, Some(at))) => assetId -> at }
       liveAssets.leave(toTrash, Leaving.BackToTrash(toTrash.map(asItWas), recycledAt), staying)
 
       restoreFoldersOf(back)
       folderService.enterBrowse(goingBack.filterNot(_.isTriaged).map(asItWas).map(_.folderId).toSet): Unit
-      val isFolderGone = move.added.exists(folderService.undoAdd)
-      (goingBack.map(_.persistedId).toSet, isFolderGone)
+      val gone = move.added.filter(folderService.undoAdd).map(_.id)
+      // Includes the folder that is now in the Trash: as a folder of Browse, it would keep those above it in Browse
+      val isTriagedAgain = move.intoBrowse.nonEmpty && folderService.returnToTriage(move.intoBrowse ++ gone).nonEmpty
+      (goingBack.map(_.persistedId).toSet, gone.isDefined || isTriagedAgain)
     }
 
   /**
@@ -293,7 +297,8 @@ class LibraryService(
       val folder = Option.unless(added.adopted) {
         AddedFolder(added.row.persistedId, added.row.parentId, added.row.name, added.inTrash.map(_.name))
       }
-      (added, result.copy(change = result.change.copy(added = folder)))
+      val change = result.change.copy(added = folder, intoBrowse = result.change.intoBrowse ++ added.intoBrowse)
+      (added, result.copy(change = change))
     }
 
   /**

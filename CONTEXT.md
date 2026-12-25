@@ -812,7 +812,8 @@ created in Triage that has held Triaged Locations alone. It is listed and
 marked as a Triaged folder is, and adopted as one is: a Location added in
 Browse under a Triaged Location's name, or a Category under a triaged
 Category's, takes it into Browse, a Location with its own pin and its
-Category. Text that names a Category that is one says "Triaged Category".
+Category. Only an Undo makes it triaged again, on the same terms as a Triaged
+folder. Text that names a Category that is one says "Triaged Category".
 _Avoid_: Triage-only Location, Staged Location, Hidden Location.
 
 **Triage to-do**:

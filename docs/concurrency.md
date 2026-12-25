@@ -46,13 +46,13 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 | An account's sessions (`account_session`) | after the account | only a transaction that holds the account deletes several, and a logout takes one and nothing after it |
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
 | Pairs of people kept as different (`person_distinct`) | after the people, by `person_id`, then `other_person_id` (`PersonDao.deleteFaceless`) | a pair goes by cascade with either of its people. Two deletes that meet at several pairs would otherwise reach them in the order of the people each deletes |
-| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`; `MembershipDao.shareLock` for the Undo of a removal or a delete), or one locked for its delete (`lockById`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key, and a delete takes the memberships after it. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
+| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`; `MembershipDao.shareLock` for the Undo of a removal or a delete), or one locked for its delete (`lockById`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key, and a delete takes the memberships after it. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last. A return to Triage locks `FOR UPDATE`, so the Undo of an add takes its `location` rows before it deletes memberships |
 | Album and Location memberships | after the assets: an add and a removal share-lock those first. Written in asset ID order, several albums in ID order | two adds meet at the rows in one order. A removal and a recycle delete the same rows, each in the order of its own plan, so they must meet at the assets |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports | only an account write takes both, or several of a kind. It writes those in no order, which is safe because account writes take turns at rule 2 |
 | An External folder's files | after its row, before the Imports | a completion links the file, then settles its Import file |
 | Imports (`ImportDao.lockInIdOrder`) | in ID order alone, by a statement of their own before any is written. A file that an Import has already comes before it | an account's Imports may be in every Library. `ImportService.settle` writes the file, then the Import |
 | A Watch folder's files | after its row and its Imports | a scan that records a file it cannot read writes the Import first |
-| `location` rows | last: the Locations, then the Categories, each in ID order | every writer of more than one keeps to it: an entry into Browse, a Category's delete and its Undo, a move or an add into a Category |
+| `location` rows | last: the Locations, then the Categories, each in ID order | every writer of more than one keeps to it: an entry into Browse, a return to Triage (`LocationDao.lockWithLocations`), a Category's delete and its Undo, a move or an add into a Category |
 
 ### What each writer takes
 
@@ -71,13 +71,14 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | The Undo of a folder's move (`FolderService.undoMove`) | `lockTree`, folder names, folders |
 | The Undo of a folder's delete (`undoFolderDelete`) | `lockTree`, folder names, folders, then as the Undo of a recycle |
 | Sort; Triage turned off (`endTriage`), whose assets are those in the Trash too | `lockTree`, assets, stats, the folders' flags, Locations, Categories |
+| The Undo of a sort (`undoSort`) | `lockSequences`, `lockTree`, its assets, those they hide, and the primaries of those that the sort took out of a Stack; then stats, the folders' flags, the Locations with all others of their Categories, the Categories |
 | A Stack: made, changed, ended (`StackService`) | `lockTree`, its assets, in the Trash and Recoverable ones too (`lockStacks`) |
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
 | Album, Location or Category delete (`delete`) | its row, then its memberships; a Category's Locations before its row |
-| The Undo of an add (`undoAdd`) | share of its assets, the album if the add made it, memberships |
-| The Undo of a removal (`undoRemoval`) | share of its assets, share of the album or the Location, or if that is gone share of the Location's Category and the row added again, then as an add |
+| The Undo of an add (`undoAdd`) | share of its assets, the album if the add made it, memberships. If the add took its Location into Browse: `lockTree`, share of its assets, the Location with all others of its Category, the Category, memberships |
+| The Undo of a removal (`undoRemoval`) | share of its assets; share of the album or the Location or, if that is gone, share of the Location's Category, the row added again and, for a Location of Browse, its Category; then as an add |
 | The Undo of an album's or a Location's delete (`undoDelete`) | share of its assets, in the Trash and Recoverable ones too, then as the Undo of a removal |
 | The Undo of a Category's delete (`undoCategoryDelete`) | its Locations at the top level, then the Category added again. The other way round could deadlock with a rename of one of them to the Category's name, which holds the Location and waits for the name |
 | Curation resolve | `lockSequences`, `lockTree`, the set with its Picks' Sequences and the assets it hides, stats, people, share of the albums and Locations of the frames it recycles, memberships |
@@ -121,8 +122,12 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
 - A recycle but for Curation's, a purge and an album or Location add or removal take no turn for assets given by ID, but
   have the tree's on a whole search, as every operation on one does. The Undo of an album or Location add, removal or
-  delete takes none either: two that bring back one album meet at its insert, and the second then finds it there. What a
-  recycle must then look for again is under **Stacks** (`docs/library-operations.md`).
+  delete takes none either, but for an add that took its Location into Browse: two that bring back one album meet at its
+  insert, and the second then finds it there. What a recycle must then look for again is under **Stacks**
+  (`docs/library-operations.md`).
+- Whatever makes a folder or a Location triaged again takes the tree's turn, as a sort does. Without it, the check could
+  read the asset of a sort under way as still triaged while the sort reads the Location as already in Browse, and the
+  Location would end up triaged with a sorted asset in it.
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in
   any order, and after asset rows too, as a restore, a completion, and a move and a return of External assets do.
 - A write that share-locks an account first waits for a write of that account or is waited for, never both.
@@ -135,8 +140,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 
 - Recycle, move, sort, restore and purge take no `lockSequences`, so that turn holds off none of them. Each Sequence
   writer therefore locks all it writes in its one pass: an assignment its matches with every member a merge repoints, a
-  resolve its set with its Picks' Sequences, a reopen its Picks with the frames it restores (**Locking** in
-  `docs/sequences.md`).
+  resolve its set with its Picks' Sequences, a reopen its Picks with the frames it restores, the Undo of a sort its assets
+  (**Locking** in `docs/sequences.md`).
 - An account write reaches every asset of the account, one still importing and one marked for purging included, which no
   library operation sees. So a purge's delete and a discard lock their asset before the people of its Faces.
 
@@ -190,10 +195,10 @@ this transaction's, and the two deadlock.
 
 - Put all that changes of a row in one statement, as these do: a scan its directory's row, locked first and written last
   (`ScannedDirectoryDao.scanned`), and each file it remembers (`ScannedFileDao.changed`, `ExternalFileDao.foundAgain`);
-  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`), and its Undo all that the move changed of
-  the row (`AssetDao.putBack`); a set stacked in Curation the primary
-  and the Sequence (`AssetDao.setStackPrimaries`); a file failed before the pipeline (`ImportDao.addSettled`, not
-  `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
+  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`), and the Undo of a move or a sort
+  everything that the change wrote to the row (`AssetDao.putBack`); a set stacked in Curation the primary and the
+  Sequence (`AssetDao.setStackPrimaries`); a file failed before the pipeline (`ImportDao.addSettled`, not `addPending`
+  and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
 - What does not fit one statement may go in a transaction of its own, as a memory of a time to come does where the clock
   was set back (`ExternalMemory.remember`).
 - Where a row must be written twice, share-lock first, in the order, every row its keys name that the transaction does
