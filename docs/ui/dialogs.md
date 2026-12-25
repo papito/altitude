@@ -332,8 +332,8 @@ begun or is still to come, `showWarningSnackBar` for one that applied in part or
 order, the timers and how a repeat is counted.
 
 - A success or a warning may carry one action, `{ label, run }`, such as Undo. It runs once and dismisses the message,
-  which stays longer than others. Such a message replaces an equal one rather than being counted into it, so its Undo is
-  always the latest action's. The page may have changed by then, so `run` looks up its elements again.
+  which stays longer than others. Such a message is never counted with an equal one, so each keeps its own Undo. The page
+  may have changed by then, so `run` looks up its elements again.
 - **A server's message about work still to come**, such as Scan now's, has `pending` in its success detail and shows as
   information.
 - Text is cut after two lines. The More button, which reads the number of waiting messages if there are any, opens a list

@@ -2,7 +2,7 @@
  * The snackbar's messages (`altitude/static/js/common/snackbar.js`): which one shows, for how long, and what an action
  * such as Undo does. Run by `make test-js`.
  */
-import { beforeEach, test } from "node:test"
+import { afterEach, beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 
 import { standInForBrowser } from "./stand-ins.mjs"
@@ -31,6 +31,9 @@ beforeEach(() => {
     Alpine.store(Const.state.snackbar, createSnackbarStore())
     snackbar = Alpine.store(Const.state.snackbar)
 })
+
+// The module's timer outlives a test, and clearing it would break the next test's mocked clock
+afterEach(() => snackbar.items.forEach(({ id }) => snackbar.dismiss(id)))
 
 const kept = () => snackbar.items.map(({ message, count }) => [message, count])
 const shown = () => snackbar.shown[0]?.message
@@ -66,64 +69,87 @@ for (const [type, show] of [
     })
 }
 
-test("The second click of a double click leaves the next message's action alone", (t) => {
+test("A press made for one message does not run the action of another that takes its place", (t) => {
     const clock = mockClock(t)
     const ran = []
-    const click = (detail) =>
-        snackbar.act(snackbar.shown[0].id, { type: "click", detail })
-    for (const name of ["Sam", "Pat"]) {
+    // As the box's `x-effect` does after every change
+    const syncBox = () => snackbar.syncBox({ matches: () => true })
+    const show = (name) => {
         showSuccessSnackBar(`${name} kept`, { label: "Undo", run: () => ran.push(name) })
+        syncBox()
     }
-    // A press as soon as the message shows is taken for a stray one too
+    const click = (detail) => {
+        snackbar.act(snackbar.shown[0].id, { type: "click", detail })
+        syncBox()
+    }
+    show("Sam")
     clock.pass(1000)
 
+    show("Pat")
+    clock.pass(499)
     click(1)
+    assert.deepEqual(ran, [])
+
+    clock.pass(1)
+    click(1)
+    clock.pass(500)
     click(2)
-
-    assert.deepEqual(ran, ["Sam"])
-    assert.equal(shown(), "Pat kept")
+    assert.deepEqual(ran, ["Pat"])
+    assert.equal(shown(), "Sam kept")
 })
 
-test("A message with an action replaces an equal one, and its own action runs", () => {
+test("Equal messages are counted together only without an Undo; each one with an Undo is kept with its own", () => {
     const ran = []
-    showSuccessSnackBar("Kept as different", { label: "Undo", run: () => ran.push("first") })
-    showSuccessSnackBar("Kept as different", { label: "Undo", run: () => ran.push("second") })
+    for (const name of ["first", "second"]) {
+        showSuccessSnackBar("Asset moved", { label: "Undo", run: () => ran.push(name) })
+        showSuccessSnackBar("Asset moved")
+    }
+    assert.deepEqual(kept(), [["Asset moved", 1], ["Asset moved", 1], ["Asset moved", 2]])
 
-    assert.deepEqual(kept(), [["Kept as different", 1]])
-    snackbar.act(snackbar.items[0].id)
-    assert.deepEqual(ran, ["second"])
+    snackbar.dismiss(snackbar.shown[0].id)
+    snackbar.act(snackbar.shown[0].id)
+    snackbar.act(snackbar.shown[0].id)
+    assert.deepEqual(ran, ["second", "first"])
 })
 
-test("Messages take turns in the order they came, each for its full time", (t) => {
+test("The newest message shows first, and the one it interrupted then gets the rest of its time", (t) => {
     const clock = mockClock(t)
     showSuccessSnackBar("People merged")
+    clock.pass(1000)
     showInfoSnackBar("Backup started")
+    clock.pass(2000)
     showSuccessSnackBar("Kept as different", undo)
 
-    for (const [message, lifetime] of [
-        ["People merged", 3000],
-        ["Backup started", 6000],
+    for (const [message, timeLeft] of [
         ["Kept as different", 10000],
+        ["Backup started", 4000],
+        ["People merged", 2000],
     ]) {
-        clock.pass(lifetime - 1)
+        clock.pass(timeLeft - 1)
         assert.equal(shown(), message)
         clock.pass(1)
     }
     assert.deepEqual(kept(), [])
 })
 
-test("A repeat is counted on the message it equals, which gets its full time again", (t) => {
-    const clock = mockClock(t)
-    showSuccessSnackBar("People merged")
-    clock.pass(2000)
-    showSuccessSnackBar("People merged")
-    assert.deepEqual(kept(), [["People merged", 2]])
+for (const [where, others] of [
+    ["on show", []],
+    ["behind a newer one", [["Backup started", 1]]],
+]) {
+    test(`A repeat of a message ${where} is counted with it, and shows first for its full time`, (t) => {
+        const clock = mockClock(t)
+        showSuccessSnackBar("People merged")
+        clock.pass(2000)
+        others.forEach(([message]) => showInfoSnackBar(message))
+        showSuccessSnackBar("People merged")
+        assert.deepEqual(kept(), [...others, ["People merged", 2]])
 
-    clock.pass(2999)
-    assert.equal(shown(), "People merged")
-    clock.pass(1)
-    assert.deepEqual(kept(), [])
-})
+        clock.pass(2999)
+        assert.equal(shown(), "People merged")
+        clock.pass(1)
+        assert.deepEqual(kept(), others)
+    })
+}
 
 test("An error shows first until dismissed, and the message it interrupted then gets the rest of its time", (t) => {
     const clock = mockClock(t)
@@ -131,11 +157,15 @@ test("An error shows first until dismissed, and the message it interrupted then 
     clock.pass(1000)
     showErrorSnackBar("Error moving assets")
     showErrorSnackBar("Error moving folder")
+    showErrorSnackBar("Error moving assets")
+    showInfoSnackBar("Backup started")
     assert.equal(shown(), "Error moving assets")
 
     clock.pass(60000)
     snackbar.dismiss(snackbar.shown[0].id)
     assert.equal(shown(), "Error moving folder")
+    snackbar.dismiss(snackbar.shown[0].id)
+    assert.equal(shown(), "Backup started")
     snackbar.dismiss(snackbar.shown[0].id)
 
     clock.pass(1999)

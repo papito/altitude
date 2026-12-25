@@ -1,13 +1,15 @@
 /**
- * The snackbar: short plain-text outcome messages, one at a time, in the lower left corner of the footer. An error goes
- * first and stays until dismissed. The others take turns in the order they came, each for 3 s (a success), 6 s
- * (information, a warning) or 10 s (one with an action, such as Undo). Only the message on show is timed, and its time
- * pauses while the pointer or keyboard focus is in the box, the list is open or the document is hidden.
+ * The snackbar: short plain-text outcome messages, one at a time, in the lower left corner of the footer. Errors go
+ * first, in the order they came, each until dismissed. Of the others the newest shows, for 3 s (a success), 6 s
+ * (information, a warning) or 10 s (one with an action, such as Undo). A message that a newer one interrupts shows
+ * again after it, for the time it had left. Only the message on show is timed, and its time pauses while the pointer or
+ * keyboard focus is in the box, the list is open or the document is hidden.
  *
- * Three errors and three others are kept; a fourth drops the oldest of its kind. A message equal to a kept one is not
- * added: the kept one counts it (`×n`) and gets its full time again. If either has an action, the new one replaces the
- * old, so the action shown is the latest. The box is `popover="manual"` so it paints in the top layer, above the modal
- * hosts and the map. When others wait or the text is cut, its More button opens a list of every message in full.
+ * Three errors and three others are kept; a fourth drops the oldest of its kind. A message equal to a kept one is
+ * counted with it (`×n`): the two become the newest message, with its full time again, or for an error keep the first
+ * one's place. A message with an action is never counted with another, as each has its own action to run. The box is
+ * `popover="manual"` so it paints in the top layer, above the modal hosts and the map. When others wait or the text is
+ * cut, its More button opens a list of every message in full.
  *
  * Screen readers hear messages through hidden live regions, not the box. `x-trap.inert` hides
  * everything outside an active trapped host, so while one is active the message goes into that
@@ -70,8 +72,8 @@ document.addEventListener("visibilitychange", startTimer)
 
 export function createSnackbarStore() {
     return {
-        // In arrival order: { id, type, message, action, count, remaining, leaving }. Only the last message fades out,
-        // so a `leaving` one is always alone
+        // The newest last: { id, type, message, action, count, remaining, leaving }. A message fades out only when no
+        // other is left, so a `leaving` one is always alone
         items: [],
 
         isCut: false,
@@ -81,7 +83,8 @@ export function createSnackbarStore() {
         // The message on show, if any, as an array for the box's `x-for`
         get shown() {
             const item =
-                this.items.find(({ type }) => isError(type)) ?? this.items[0]
+                this.items.find(({ type }) => isError(type)) ??
+                this.items.at(-1)
             return item ? [item] : []
         },
 
@@ -112,11 +115,17 @@ export function createSnackbarStore() {
 
             const kept = this.items.filter((item) => !item.leaving)
             const repeat = kept.find(
-                (item) => item.type === type && item.message === message,
+                (item) =>
+                    !item.action &&
+                    !action &&
+                    item.type === type &&
+                    item.message === message,
             )
-            const isCounted = Boolean(repeat && !repeat.action && !action)
-            if (isCounted) {
-                repeat.count++
+            const count = repeat ? repeat.count + 1 : 1
+            const keepsPlace =
+                repeat && (isError(type) || repeat === kept.at(-1))
+            if (keepsPlace) {
+                repeat.count = count
                 repeat.remaining = lifetimes[type]
             } else {
                 const kin = kept.filter(
@@ -134,7 +143,7 @@ export function createSnackbarStore() {
                         type,
                         message,
                         action,
-                        count: 1,
+                        count,
                         remaining: action
                             ? ACTION_LIFETIME_MS
                             : lifetimes[type],
@@ -147,13 +156,13 @@ export function createSnackbarStore() {
             announce(
                 type,
                 action ? `${message}. ${action.label} is available` : message,
-                isCounted ? repeat.count : 1,
+                count,
             )
         },
 
         /**
-         * Runs the message's action and dismisses it. The next message takes its place under the pointer, so a press that
-         * was not made for this one does nothing.
+         * Runs the message's action and dismisses it. The message under the pointer can change just before a press, so
+         * a press that was not made for this one does nothing.
          */
         act(id, event) {
             const item = this.items.find((other) => other.id === id)
@@ -405,8 +414,8 @@ function exitDuration() {
 }
 
 /**
- * Messages are appended rather than replacing one another, so a burst is announced in full. A
- * repeat carries its count, so its text differs and is announced again.
+ * Messages are appended rather than replacing one another, so a burst is announced in full, equal
+ * ones included.
  */
 function announce(type, message, count) {
     const region = findAnnouncer(isError(type) ? "assertive" : "polite")

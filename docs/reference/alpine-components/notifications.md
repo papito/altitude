@@ -56,10 +56,11 @@ It differs in that:
 
 - Producers call `showSuccessSnackBar`, `showInfoSnackBar`, `showWarningSnackBar` or `showErrorSnackBar` from
   `js/common/snackbar.js` rather than dispatching an event.
-- Messages show one at a time, in the footer's lower left corner: errors first, each until dismissed, then the others
-  in turn, timed. The box is a `popover="manual"` element in the top layer, so it paints above the modal hosts. Its More
-  button opens a list of all messages.
-- Up to three errors and three others are kept, and a repeat is merged into its equal (`×n`).
+- Messages show one at a time, in the footer's lower left corner: errors first, each until dismissed, then the newest
+  of the others, timed. The box is a `popover="manual"` element in the top layer, so it paints above the modal hosts.
+  Its More button opens a list of all messages.
+- Up to three errors and three others are kept, and a repeat is merged into its equal (`×n`), unless either has an
+  action.
 - Screen readers hear messages through separate visually hidden live regions, not the box: in each place a polite
   `role="status"` region and, for errors, an assertive `role="alert"` one, siblings rather than nested. `x-trap.inert` hides
   everything outside the active modal box, so a message is written into the region inside that box while a modal is
