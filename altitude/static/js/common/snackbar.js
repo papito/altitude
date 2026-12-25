@@ -1,27 +1,29 @@
 /**
- * The snackbar: short plain-text outcome messages in two stacks. Errors (top center) stay until
- * dismissed; successes and warnings (bottom left) dismiss themselves after 3 s and 6 s, or 10 s with
- * an action, such as Undo, with timers that pause while the pointer or focus is in the stack or the
- * document is hidden.
+ * The snackbar: short plain-text outcome messages, one at a time, in the lower left corner of the footer. An error goes
+ * first and stays until dismissed. The others take turns in the order they came, each for 3 s (a success), 6 s
+ * (information, a warning) or 10 s (one with an action, such as Undo). Only the message on show is timed, and its time
+ * pauses while the pointer or keyboard focus is in the box, the list is open or the document is hidden.
  *
- * Each stack holds three messages; a fourth dismisses the oldest. A message equal to one in its
- * stack is not added: that one counts it (`×n`) and restarts its timer. Where either has an action
- * the new one replaces it, so the action shown is the latest. Stacks are `popover="manual"` so they
- * paint in the top layer, above the modal hosts and the map.
+ * Three errors and three others are kept; a fourth drops the oldest of its kind. A message equal to a kept one is not
+ * added: the kept one counts it (`×n`) and gets its full time again. If either has an action, the new one replaces the
+ * old, so the action shown is the latest. The box is `popover="manual"` so it paints in the top layer, above the modal
+ * hosts and the map. When others wait or the text is cut, its More button opens a list of every message in full.
  *
- * Screen readers hear messages through hidden live regions, not the stacks. `x-trap.inert` hides
+ * Screen readers hear messages through hidden live regions, not the box. `x-trap.inert` hides
  * everything outside an active trapped host, so while one is active the message goes into that
  * host's regions. On a page without the store, a message is logged and dropped.
  */
 import { Alpine } from "../lib/alpine.esm.min.js"
 import { Const } from "../constants.js"
+import { focusBack, isLastPressByPointer } from "./focus.js"
 import { getActiveTrapContainer, isInModalHost } from "./modal.js"
+import { isStrayPress } from "./stray-press.js"
 
-// How long a message stays, in ms; an error stays until dismissed
+// How long a message shows, in ms; an error stays until dismissed
 const lifetimes = {
     success: 3000,
+    info: 6000,
     warning: 6000,
-    error: null,
 }
 
 const ACTION_LIFETIME_MS = 10000
@@ -29,17 +31,21 @@ const ACTION_LIFETIME_MS = 10000
 // The icon of each type, so a message's type is not given by its color alone
 const icons = {
     success: "fa-check-circle",
+    info: "fa-info-circle",
     warning: "fa-exclamation-triangle",
     error: "fa-times-circle",
 }
 
-const MAX_PER_STACK = 3
+// Errors and other messages are counted apart
+const MAX_KEPT = 3
 
-const NOTICES_STACK_ID = "snackbarNotices"
+const BOX_ID = "snackbar"
+const LIST_ID = "snackbarList"
+const DISMISS_SELECTOR = "[data-app-snackbar-dismiss]"
+const ACTION_SELECTOR = "[data-app-snackbar-action]"
+const MORE_SELECTOR = "#snackbarMore"
 
-const STAYING_DISMISS_SELECTOR = ".snackbar:not(.leaving) .snackbar-dismiss"
-
-// Its value is the politeness: "polite" (notices) or "assertive" (errors)
+// Its value is the politeness: "polite" or "assertive" (errors)
 const ANNOUNCER_ATTRIBUTE = "data-app-snackbar-announcer"
 
 // How long an announced message stays in its live region; removals are not announced
@@ -47,110 +53,143 @@ const ANNOUNCED_MS = 5000
 
 let lastId = 0
 
-// Each notice's timer by message id, outside the reactive store: `remaining` ms as of `startedAt`,
-// `handle` null while held
-const timers = new Map()
+// The running timer, if any: { item, startedAt, handle }
+let timer = null
 
-// Why the notices' timers are held: "pointer" or "focus" (a hidden document holds them too)
+// What pauses the timer: "pointer" or "focus" (an open list or a hidden document does too)
 const holds = new Set()
 
-document.addEventListener("visibilitychange", syncTimers)
+// What had the focus before the box took it
+let returnFocusEl = null
+
+// Which message the box shows, and since when
+let shownId = null
+let shownAt = 0
+
+document.addEventListener("visibilitychange", startTimer)
 
 export function createSnackbarStore() {
     return {
-        // Every message, in arrival order: { id, type, message, action, count, leaving }
+        // In arrival order: { id, type, message, action, count, remaining, leaving }. Only the last message fades out,
+        // so a `leaving` one is always alone
         items: [],
 
-        get errors() {
-            return this.items.filter((item) => isError(item.type))
+        isCut: false,
+
+        isListOpen: false,
+
+        // The message on show, if any, as an array for the box's `x-for`
+        get shown() {
+            const item =
+                this.items.find(({ type }) => isError(type)) ?? this.items[0]
+            return item ? [item] : []
         },
 
-        get notices() {
-            return this.items.filter((item) => !isError(item.type))
+        get listed() {
+            return [...this.items].reverse()
+        },
+
+        // The More button stays while the list is open, as the focus returns to it
+        get hasMore() {
+            return this.items.length > 1 || this.isCut || this.isListOpen
+        },
+
+        get moreLabel() {
+            const waiting = this.items.length - 1
+            return waiting > 0 ? `+${waiting}` : "More"
+        },
+
+        get moreName() {
+            const count = this.items.length
+            return count > 1
+                ? `Show all ${count} messages`
+                : "Show the whole message"
         },
 
         add(type, message, action = null) {
             console.debug(`Snackbar ${type}: ${message}`)
+            stopTimer()
 
-            const repeat = this.items.find(
-                (item) =>
-                    item.type === type &&
-                    item.message === message &&
-                    !item.leaving,
+            const kept = this.items.filter((item) => !item.leaving)
+            const repeat = kept.find(
+                (item) => item.type === type && item.message === message,
             )
-            if (repeat && !repeat.action && !action) {
+            const isCounted = Boolean(repeat && !repeat.action && !action)
+            if (isCounted) {
                 repeat.count++
-                startTimer(repeat, () => this.dismiss(repeat.id))
-                announce(type, message, repeat.count)
-                return
-            }
-            if (repeat) {
-                this.dismiss(repeat.id)
+                repeat.remaining = lifetimes[type]
+            } else {
+                const kin = kept.filter(
+                    (item) => isError(item.type) === isError(type),
+                )
+                const replaced =
+                    repeat ?? (kin.length === MAX_KEPT ? kin[0] : null)
+                if (replaced) {
+                    moveFocusOffRow(replaced.id)
+                }
+                this.items = [
+                    ...kept.filter((item) => item !== replaced),
+                    {
+                        id: ++lastId,
+                        type,
+                        message,
+                        action,
+                        count: 1,
+                        remaining: action
+                            ? ACTION_LIFETIME_MS
+                            : lifetimes[type],
+                        leaving: false,
+                    },
+                ]
             }
 
-            const item = {
-                id: ++lastId,
-                type,
-                message,
-                action,
-                count: 1,
-                leaving: false,
-            }
-            this.items.push(item)
-            startTimer(item, () => this.dismiss(item.id))
-
-            const staying = this.items.filter(
-                (other) =>
-                    isError(other.type) === isError(type) && !other.leaving,
-            )
-            if (staying.length > MAX_PER_STACK) {
-                this.dismiss(staying[0].id)
-            }
-
+            startTimer()
             announce(
                 type,
                 action ? `${message}. ${action.label} is available` : message,
-                1,
+                isCounted ? repeat.count : 1,
             )
         },
 
-        /** Runs the message's action and dismisses it. A second press, as it fades out, does nothing */
-        act(id, button = null) {
+        /**
+         * Runs the message's action and dismisses it. The next message takes its place under the pointer, so a press that
+         * was not made for this one does nothing.
+         */
+        act(id, event) {
             const item = this.items.find((other) => other.id === id)
-            if (!item || item.leaving) {
+            if (!item || item.leaving || isStrayPress(event, shownAt)) {
                 return
             }
 
-            this.dismiss(id, button)
+            this.dismiss(id)
             item.action.run()
         },
 
-        /**
-         * Fades the message out, then removes it. `button` is its clicked button: if it has focus,
-         * focus moves to a neighbour so a keyboard user stays in the stack.
-         */
-        dismiss(id, button = null) {
+        /** The next message takes its place at once; the last one fades out */
+        dismiss(id) {
             const item = this.items.find((other) => other.id === id)
             if (!item || item.leaving) {
                 return
             }
 
-            if (button && button === document.activeElement) {
-                focusNeighbourOf(button)
-            }
-
-            item.leaving = true
-            clearTimer(id)
-
+            stopTimer()
             const remove = () => {
                 this.items = this.items.filter((other) => other.id !== id)
-                // Once Alpine has taken the message out of the DOM
-                Alpine.nextTick(() => releaseStaleHolds(this.notices.length))
             }
 
+            if (this.items.length > 1) {
+                moveFocusOffRow(id)
+                remove()
+                startTimer()
+                return
+            }
+
+            giveFocusBack()
+            document.getElementById(LIST_ID)?.hidePopover()
             if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 remove()
             } else {
+                item.leaving = true
                 // Not `transitionend`: a hidden tab may run no transition, and a message must never
                 // stay behind as leaving
                 setTimeout(remove, exitDuration())
@@ -159,19 +198,41 @@ export function createSnackbarStore() {
 
         pause(reason) {
             holds.add(reason)
-            syncTimers()
+            startTimer()
         },
 
         resume(reason) {
             holds.delete(reason)
-            syncTimers()
+            startTimer()
         },
 
-        // Focus moving between the stack's own messages keeps the hold
-        onStackFocusOut(event) {
-            if (!event.currentTarget.contains(event.relatedTarget)) {
-                this.resume("focus")
+        // Only keyboard focus pauses the timer: after a click the focus stays on the button, and would hold every later
+        // message
+        onFocusIn({ currentTarget, relatedTarget, target }) {
+            // Null too as the window gets the focus back, with the button it had
+            if (relatedTarget && !currentTarget.contains(relatedTarget)) {
+                returnFocusEl = relatedTarget
             }
+            if (target.matches(":focus-visible")) {
+                this.pause("focus")
+            }
+        },
+
+        // Focus moving within the box and its list keeps the hold
+        onFocusOut({ currentTarget, relatedTarget, target }) {
+            if (currentTarget.contains(relatedTarget)) {
+                return
+            }
+            // It stays the active element where only the window loses the focus
+            if (document.activeElement !== target) {
+                returnFocusEl = null
+            }
+            this.resume("focus")
+        },
+
+        onListToggle({ newState }) {
+            this.isListOpen = newState === "open"
+            startTimer()
         },
 
         // Template bindings, so its expressions stay single calls
@@ -195,38 +256,71 @@ export function createSnackbarStore() {
             return item.action?.label
         },
 
-        // A stack's `x-effect`: a leaving message keeps the stack shown
-        syncStack(el, messages) {
-            const isOpen = el.matches(":popover-open")
+        // The box's `x-effect`: a leaving message keeps it open
+        syncBox(boxEl) {
+            const isOpen = boxEl.matches(":popover-open")
+            const [item] = this.shown
 
-            if (messages.length && !isOpen) {
-                el.showPopover()
-            } else if (!messages.length && isOpen) {
-                el.hidePopover()
+            if (!item) {
+                // A hidden box fires no `pointerleave`
+                holds.clear()
+                shownId = null
+                if (isOpen) {
+                    boxEl.hidePopover()
+                }
+                return
             }
+
+            if (!isOpen) {
+                boxEl.showPopover()
+            }
+            if (item.id !== shownId) {
+                shownId = item.id
+                shownAt = performance.now()
+            }
+            if (!item.action) {
+                moveFocusOffButton(ACTION_SELECTOR)
+            }
+            if (!this.hasMore) {
+                moveFocusOffButton(MORE_SELECTOR)
+            }
+        },
+
+        // Runs once per message, as each has its own text element
+        watchText(textEl) {
+            this.isCut = false
+            // Both heights are rounded, and can differ by 1 with nothing cut
+            const measure = () =>
+                (this.isCut = textEl.scrollHeight > textEl.clientHeight + 1)
+            // Waits a frame, as showing the More button resizes the text again, inside the observer's own callback
+            new ResizeObserver(() => requestAnimationFrame(measure)).observe(
+                textEl,
+            )
         },
     }
 }
 
 /**
- * Shows the open stacks again, moving them to the top of the top layer, above an element that went
- * fullscreen after them. A hidden popover leaves the top layer only at the next rendering update,
+ * Shows the open box again, moving it to the top of the top layer, above an element that went
+ * fullscreen after it. A hidden popover leaves the top layer only at the next rendering update,
  * and one shown again before then keeps its place, so the show waits a frame past the hide.
  */
-export function raiseSnackbarStacks() {
-    const stackEls = [
-        ...document.querySelectorAll(".snackbar-stack:popover-open"),
-    ]
-    stackEls.forEach((stackEl) => stackEl.hidePopover())
+export function raiseSnackbar() {
+    const boxEl = document.getElementById(BOX_ID)
+    if (!boxEl?.matches(":popover-open")) {
+        return
+    }
+    const store = Alpine.store(Const.state.snackbar)
+    // The browser closes the list as it goes fullscreen, and WebKit fires no `toggle` for it
+    store.onListToggle({ newState: "closed" })
+    boxEl.hidePopover()
 
     requestAnimationFrame(() =>
-        requestAnimationFrame(() =>
-            stackEls.forEach((stackEl) => {
-                if (stackEl.isConnected && !stackEl.matches(":popover-open")) {
-                    stackEl.showPopover()
-                }
-            }),
-        ),
+        requestAnimationFrame(() => {
+            if (store.shown.length && !boxEl.matches(":popover-open")) {
+                boxEl.showPopover()
+            }
+        }),
     )
 }
 
@@ -234,81 +328,72 @@ function isError(type) {
     return type === "error"
 }
 
-/** Starts the full lifetime over; while timers are held, the new one waits for them to resume */
-function startTimer(item, onExpire) {
-    const lifetime = item.action ? ACTION_LIFETIME_MS : lifetimes[item.type]
-    if (!lifetime) {
+/** Stops the timer and keeps the time its message has left */
+function stopTimer() {
+    if (timer) {
+        clearTimeout(timer.handle)
+        timer.item.remaining -= performance.now() - timer.startedAt
+        timer = null
+    }
+}
+
+/** Times the message on show, unless something pauses it */
+function startTimer() {
+    stopTimer()
+
+    const store = Alpine.store(Const.state.snackbar)
+    const [item] = store?.shown ?? []
+    const isHeld = holds.size > 0 || store?.isListOpen || document.hidden
+    if (!item || isError(item.type) || item.leaving || isHeld) {
         return
     }
 
-    clearTimer(item.id)
-    timers.set(item.id, {
-        handle: null,
-        remaining: lifetime,
-        startedAt: 0,
-        onExpire,
-    })
-    syncTimers()
-}
-
-function clearTimer(id) {
-    const timer = timers.get(id)
-    if (timer) {
-        clearTimeout(timer.handle)
-        timers.delete(id)
+    timer = {
+        item,
+        startedAt: performance.now(),
+        handle: setTimeout(() => store.dismiss(item.id), item.remaining),
     }
 }
 
-/** Runs every timer when nothing holds them, and otherwise holds each with the time it has left */
-function syncTimers() {
-    const run = holds.size === 0 && !document.hidden
-    const now = performance.now()
-
-    timers.forEach((timer, id) => {
-        if (run && timer.handle === null) {
-            timer.startedAt = now
-            timer.handle = setTimeout(() => {
-                timers.delete(id)
-                timer.onExpire()
-            }, timer.remaining)
-        } else if (!run && timer.handle !== null) {
-            clearTimeout(timer.handle)
-            timer.handle = null
-            timer.remaining = Math.max(
-                0,
-                timer.remaining - (now - timer.startedAt),
-            )
-        }
-    })
-}
-
-/**
- * Releases holds whose end the stack can no longer report: a hidden stack fires no `pointerleave`,
- * and removing the focused element fires no `focusout` in Firefox.
- */
-function releaseStaleHolds(noticeCount) {
-    if (!noticeCount) {
-        holds.delete("pointer")
-    }
-
-    const stack = document.getElementById(NOTICES_STACK_ID)
-    if (!stack?.contains(document.activeElement)) {
-        holds.delete("focus")
-    }
-
-    syncTimers()
-}
-
-// The dismiss button of the next staying message, else of the previous one; with neither, focus stays put
-function focusNeighbourOf(button) {
-    const stack = button.closest(".snackbar-stack")
-    const buttons = [...stack.querySelectorAll(STAYING_DISMISS_SELECTOR)]
-    const index = buttons.indexOf(
-        button.closest(".snackbar").querySelector(".snackbar-dismiss"),
+// Before a message goes from the list with the focus on its row: Firefox and WebKit fire no `focusout` for a removed element,
+// so the "focus" hold would stick
+function moveFocusOffRow(id) {
+    const rowEl = document.activeElement?.closest(
+        `[data-app-snackbar-row="${id}"]`,
     )
+    if (rowEl) {
+        const neighbourEl =
+            rowEl.nextElementSibling ?? rowEl.previousElementSibling
+        const dismissEl =
+            neighbourEl.querySelector(DISMISS_SELECTOR) ?? boxDismissEl()
+        dismissEl.focus()
+    }
+}
 
-    const neighbour = buttons[index + 1] ?? buttons[index - 1]
-    neighbour?.focus()
+// Must run before Alpine hides the box's button, as Chrome drops the focus of a hidden button at once
+function moveFocusOffButton(selector) {
+    const focusedEl = document.activeElement
+    if (
+        focusedEl?.matches(`#${BOX_ID} ${selector}`) &&
+        !focusedEl.closest(`#${LIST_ID}`)
+    ) {
+        focusBack(boxDismissEl(), isLastPressByPointer())
+    }
+}
+
+// It stays for the next message, and comes before those of the list
+function boxDismissEl() {
+    return document.querySelector(`#${BOX_ID} ${DISMISS_SELECTOR}`)
+}
+
+// No scroll, as the user may have scrolled away since
+function giveFocusBack() {
+    const boxEl = document.getElementById(BOX_ID)
+    if (boxEl?.contains(document.activeElement)) {
+        focusBack(returnFocusEl, isLastPressByPointer(), {
+            preventScroll: true,
+        })
+    }
 }
 
 // `--snackbar-exit-duration`, which is written in ms
@@ -368,6 +453,11 @@ export function announcePolitely(message) {
 /** Optional `action`: its button's `label`, and `run()`, called at most once */
 export function showSuccessSnackBar(message, action) {
     _showSnackbar({ message, action })
+}
+
+/** For an action that has only begun or is still to come; a success is for a completed one */
+export function showInfoSnackBar(message) {
+    _showSnackbar({ type: "info", message })
 }
 
 export function showWarningSnackBar(message) {

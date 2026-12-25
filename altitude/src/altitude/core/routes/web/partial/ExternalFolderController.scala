@@ -226,7 +226,7 @@ class ExternalFolderController extends BaseController:
       val id = idIn(unscrubbedJson.get)
       logger.info(s"Account [${RequestContext.getAccount.persistedId}] asked for a scan of External folder [$id]")
       externalFolders.scanNow(id): Unit
-      done(s"Scanning ${nameOf(id)}")
+      done(s"Scanning ${nameOf(id)}", isPending = true)
     }
 
   @requireLogin()
@@ -267,7 +267,9 @@ class ExternalFolderController extends BaseController:
       done(
         if externalFolders.statusIfAny(id).contains(ExternalFolderStatus.Paused) then
           s"Altitude will retry $files when scanning resumes."
-        else s"Retrying $files")
+        else s"Retrying $files",
+        isPending = true
+      )
     }
 
   /** What the removal of the files on a Removal hold takes along; where the hold is over by now, the dialog that says how it is */
@@ -682,9 +684,12 @@ class ExternalFolderController extends BaseController:
     }
     htmx.html.external_history_dialog(page, state, notice, restored, opened)
 
-  /** The answer of what was done: `message` for the snackbar, and whether the page has assets on show that are no more */
-  private def done(message: String, haveAssetsLeft: Boolean = false): Response[String] =
-    dialogSuccessResponse(ujson.Obj("message" -> message, F.ASSETS_LEFT -> haveAssetsLeft))
+  /**
+   * The answer of what was done: `message` for the snackbar, whether the page has assets on show that are no more, and whether
+   * what was asked for is still to come
+   */
+  private def done(message: String, haveAssetsLeft: Boolean = false, isPending: Boolean = false): Response[String] =
+    dialogSuccessResponse(ujson.Obj("message" -> message, F.ASSETS_LEFT -> haveAssetsLeft, F.PENDING -> isPending))
 
   /** Starts a scan after what was done, unless its resume does, as it is paused, or the return of the Library's files */
   private def scanAtOnce(id: String): Unit =

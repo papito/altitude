@@ -54,12 +54,13 @@ Altitude's snackbar has this shape: the Alpine `snackbar` store (`js/common/snac
 `views/includes/html_common.scala.html` renders it with `x-for`, and a message is removed after a timeout or a dismiss.
 It differs in that:
 
-- Producers call `showSuccessSnackBar`, `showWarningSnackBar` or `showErrorSnackBar` from `js/common/snackbar.js`
-  rather than dispatching an event.
-- There are two stacks: errors at top center, kept until dismissed, and successes and warnings at bottom left, timed.
-  Each is a `popover="manual"` element in the top layer, so it paints above the modal hosts.
-- A stack holds up to three messages, and a repeat is merged into the message already shown (`×n`).
-- Screen readers hear messages through separate visually hidden live regions, not the stacks: in each place a polite
+- Producers call `showSuccessSnackBar`, `showInfoSnackBar`, `showWarningSnackBar` or `showErrorSnackBar` from
+  `js/common/snackbar.js` rather than dispatching an event.
+- Messages show one at a time, in the footer's lower left corner: errors first, each until dismissed, then the others
+  in turn, timed. The box is a `popover="manual"` element in the top layer, so it paints above the modal hosts. Its More
+  button opens a list of all messages.
+- Up to three errors and three others are kept, and a repeat is merged into its equal (`×n`).
+- Screen readers hear messages through separate visually hidden live regions, not the box: in each place a polite
   `role="status"` region and, for errors, an assertive `role="alert"` one, siblings rather than nested. `x-trap.inert` hides
   everything outside the active modal box, so a message is written into the region inside that box while a modal is
   open.

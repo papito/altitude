@@ -326,21 +326,26 @@ The FORMS section of `core.css` gives every text-like field one style on every p
 
 ## Snackbar
 
-`showSuccessSnackBar` is for a completed action, `showWarningSnackBar` for one that applied in part or ran into a
-conflict, and `showErrorSnackBar` for a failure, which stays until dismissed. The module's comment has the stacks, the
-timers and how a repeat is counted.
+Messages show one at a time in the lower left corner of the footer, at its full height and at most
+`--snackbar-max-width` wide. `showSuccessSnackBar` is for a completed action, `showInfoSnackBar` for one that has only
+begun or is still to come, `showWarningSnackBar` for one that applied in part or ran into a conflict, and
+`showErrorSnackBar` for a failure, which goes ahead of the others and stays until dismissed. The module's comment has the
+order, the timers and how a repeat is counted.
 
 - A success may carry one action, `{ label, run }`, such as Undo. It runs once and dismisses the message, which stays
   longer than others. Such a message replaces an equal one rather than being counted into it, so its Undo is always the
   latest action's. The page may have changed by then, so `run` looks up its elements again.
-- The stacks are in the top layer, above the modal hosts. What enters that layer after a stack covers it, and
-  `raiseSnackbarStacks()` puts the stacks on top again, as on entering fullscreen.
-- Successes and warnings keep to the left of the general modal's box while it is open, by its anchor name, so that the
-  message of an action in a dialog that stays open, as the History dialog does after a Restore or a Purge now, hides
-  none of it. A window that leaves less room than `--snackbar-min-width` has them over the box's edge. Errors keep
-  their place at the top center.
+- **A server's message about work still to come**, such as Scan now's, has `pending` in its success detail and shows as
+  information.
+- Text is cut after two lines. The More button, which reads the number of waiting messages if there are any, opens a list
+  of all messages in full.
+- The box is in the top layer, above the modal hosts, on every page with `html_common`, whatever its footer holds. What
+  enters that layer after the box covers it, and `raiseSnackbar()` puts it on top again, as on entering fullscreen.
+- On the main page a message covers the Background tasks' line (**On the page**, `docs/progress.md`), and the Batch ops keep
+  clear of its room (**Batch ops**, `docs/ui/batch-ops.md`).
+- Dismissing the last message returns the focus to where it was before the box took it.
 - A click on a message is an outside click to the popover dialog, so it closes one that is open.
-- Screen readers hear messages through hidden live regions (`data-app-snackbar-announcer`), never through the stacks.
+- Screen readers hear messages through hidden live regions (`data-app-snackbar-announcer`), never through the box.
   `x-trap.inert` hides all that is outside the active modal host, so each trapped host holds a pair of its own, a
   `role="status"` and a `role="alert"` side by side. A new trapped host needs its pair, and a place in `trappedHosts`
   (`modal.js`).

@@ -87,7 +87,7 @@
     --background-tasks-line-width: 26rem;
     --background-tasks-name-width: 12rem;
     --background-tasks-bar-width: 5rem;
-    --background-tasks-panel-width: 27rem;
+    --footer-panel-width: 27rem;
     /* The explorer's share of the main page along its Dock side's axis, and the least the explorer and the results may
        be squeezed to; the script reads the minimums in px (registered lengths, below) to bound the divider */
     --explorer-share: 25%;
@@ -128,11 +128,9 @@
        so the nav still fits a narrow window */
     --nav-browse-min-width: min(18.5rem, 18vw);
 
-    --snackbar-width: 31.25rem;
-    /* The least the successes and warnings narrow to beside the general modal's box, which they lie over where the window
-       leaves less */
-    --snackbar-min-width: 16rem;
-    /* A snackbar message's entry and dismiss fade; the script reads it, in ms, to remove the message after the fade */
+    /* The widest a message gets in the footer. In a window under 67rem, 30% would hold too few words */
+    --snackbar-max-width: max(30%, 20rem);
+    /* How long a snackbar message fades in and out; the script reads it, in ms, to remove the message after the fade */
     --snackbar-exit-duration: 150ms;
     --person-avatar-size: 5rem;
     --detail-cover-size: 2.5rem;
@@ -844,6 +842,39 @@ footer {
     background: var(--theme-neutral-2);
     border-top: var(--border-hairline) var(--panel-border-color);
     box-shadow: var(--box-shadow);
+}
+
+/* The panels that open above it: the Background tasks and the snackbar's messages */
+:is(#backgroundTasksPanel, #snackbarList) {
+    width: var(--footer-panel-width);
+    max-height: 60vh;
+    padding: 0;
+    border: var(--border-hairline) var(--popover-border-color);
+    border-radius: var(--radius-large);
+    color: var(--theme-neutral-4);
+    background: var(--popover-background-color);
+    backdrop-filter: var(--popover-backdrop-filter);
+    box-shadow: var(--sheen-shadow), var(--float-shadow);
+    font-size: var(--font-size-small);
+}
+
+:is(#backgroundTasksPanel, #snackbarList):popover-open {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* Less their own padding, the title and the × line up with the rows */
+:is(#backgroundTasksPanel, #snackbarList) > .modal-toolbar {
+    padding: var(--space-5) calc(var(--space-6) - var(--space-2)) var(--space-5) calc(var(--space-6) - var(--space-5));
+    background: none;
+}
+
+:is(#backgroundTasksPanel, #snackbarList) > ul {
+    margin: 0;
+    padding: var(--space-3) 0;
+    overflow-y: auto;
+    outline-offset: -2px;
+    list-style: none;
 }
 
 /*       */
@@ -1615,61 +1646,62 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     font-size: var(--font-size-medium);
 }
 
-/* The two stacks are manual popovers in the top layer, their UA popover style reset. A closed popover keeps the UA's
-   display: none, so only an open one lays out; the gaps between messages let clicks through */
-.snackbar-stack {
+/* Over the footer's lower left corner, at its full height. It is fixed to the window, so it also shows on a page that scrolls
+   and over the modal hosts. The UA's popover style is reset; a closed popover keeps its display: none */
+#snackbar {
     position: fixed;
-    inset: auto;
+    inset: auto auto 0 0;
+    max-width: var(--snackbar-max-width);
     margin: 0;
     padding: 0;
     border: 0;
     background: none;
-    overflow: visible;
     color: inherit;
-    /* A fixed box's percentages are of the viewport less its scrollbar, which 100vw would include */
-    width: min(var(--snackbar-width), 100% - 2 * var(--viewport-gap));
-    pointer-events: none;
+    overflow: visible;
 }
 
-.snackbar-stack:popover-open {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+@media (width < 40rem) {
+    #snackbar {
+        max-width: 100%;
+    }
 }
 
-/* Errors: top center, growing downward */
-#snackbarErrors {
-    top: 50px;
-    inset-inline: 0;
-    margin-inline: auto;
-}
-
-/* Successes and warnings: bottom left, growing upward, above the main page's footer and at that height on every page.
-   While the general modal is open they keep to the left of its centered box, to hide none of a dialog that stays open after
-   an action; down to --snackbar-min-width, at which they lie over its edge. With no box displayed, or in a browser without
-   anchor-size(), the max-width is none */
-#snackbarNotices {
-    left: var(--viewport-gap);
-    bottom: calc(var(--footer-height) + var(--space-3));
-    max-width: max(var(--snackbar-min-width), (100% - anchor-size(--general-modal-box width)) / 2 - 2 * var(--viewport-gap));
-}
-
-/* The message takes the rest of the row and wraps, a long unbroken path included */
+/* The left padding puts the icon where the text of the covered Background tasks' line starts */
 .snackbar {
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
+    height: var(--footer-height);
+    padding: 0 var(--space-4) 0 calc(var(--viewport-gap) + var(--space-4));
+    border-top: var(--border-hairline) var(--message-color);
+    border-right: var(--border-hairline) var(--message-color);
     color: var(--theme-neutral-4);
+    font-size: var(--font-size-small);
     line-height: var(--line-height-text);
-    border: var(--border-hairline) var(--theme-neutral-4);
-    border-radius: var(--radius);
-    box-shadow: var(--soft-shadow);
-    pointer-events: auto;
+}
+
+:is(.snackbar, #snackbarList li).success {
+    --message-color: var(--success-color);
+}
+
+:is(.snackbar, #snackbarList li).info {
+    --message-color: var(--info-color);
+}
+
+:is(.snackbar, #snackbarList li).warning {
+    --message-color: var(--warning-color);
+}
+
+:is(.snackbar, #snackbarList li).error {
+    --message-color: var(--error-color);
 }
 
 .snackbar.success {
     background-color: var(--success-background-color);
+}
+
+.snackbar.info {
+    background-color: var(--info-background-color);
 }
 
 .snackbar.warning {
@@ -1680,15 +1712,22 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     background-color: var(--error-background-color);
 }
 
-/* A dismissed message, fading out: hovering it no longer holds the timers */
-.snackbar.leaving {
-    pointer-events: none;
+.snackbar > i {
+    font-size: var(--font-size-base);
 }
 
 .snackbar-message {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+/* The two lines that the footer has room for */
+.snackbar > .snackbar-message {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 /* How many times the message arrived, from the second on */
@@ -1714,6 +1753,26 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     cursor: pointer;
 }
 
+/* Opens the list. It reads how many other messages wait, or More where the text is cut */
+.snackbar-more {
+    padding: var(--chip-padding);
+    border: 0;
+    border-radius: var(--chip-border-radius);
+    background: hsl(from var(--theme-neutral-4) h s l / 0.14);
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+        background: hsl(from var(--theme-neutral-4) h s l / 0.26);
+    }
+}
+
+#snackbar:has(> #snackbarList:popover-open) .snackbar-more {
+    background: hsl(from var(--theme-neutral-4) h s l / 0.26);
+}
+
 /* The close control's look (.close-modal), a step smaller */
 .snackbar-dismiss {
     padding: 0 var(--space-2);
@@ -1728,10 +1787,30 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     cursor: pointer;
 }
 
-/* A message enters from its stack's edge and fades out when dismissed over --snackbar-exit-duration, which the script
-   waits out before removing it */
+/* The rest of its look is the footer panels', under FOOTER */
+#snackbarList {
+    inset: auto auto var(--footer-height) var(--viewport-gap);
+    margin: 0 0 var(--space-3);
+    max-width: calc(100% - 2 * var(--viewport-gap));
+}
+
+#snackbarList li {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-6);
+    line-height: var(--line-height-text);
+}
+
+#snackbarList li > i {
+    color: var(--message-color);
+}
+
+/* The box fades in and out over --snackbar-exit-duration, which the script waits out before removing the last message. The
+   text also rises as it enters, even when it replaces another message's */
 @media (prefers-reduced-motion: no-preference) {
-    .snackbar {
+    .snackbar,
+    .snackbar > .snackbar-message {
         transition: opacity var(--snackbar-exit-duration) ease-out, translate var(--snackbar-exit-duration) ease-out;
     }
 
@@ -1740,14 +1819,13 @@ html:is([data-dock-side="top"], [data-dock-side="bottom"]) .divider:not(.vertica
     }
 
     @starting-style {
-        #snackbarErrors .snackbar {
+        .snackbar {
             opacity: 0;
-            translate: 0 calc(-1 * var(--space-4));
         }
 
-        #snackbarNotices .snackbar {
+        .snackbar > .snackbar-message {
             opacity: 0;
-            translate: 0 var(--space-4);
+            translate: 0 var(--space-3);
         }
     }
 }
@@ -2031,10 +2109,8 @@ img[data-app-image-failed] {
     box-shadow: var(--drop-shadow);
 }
 
-/* The general modal's box wears the popover dialog's frosted surface. The successes and warnings of the snackbar keep beside it,
-   by its anchor name */
+/* The general modal's box wears the popover dialog's frosted surface */
 #modalContainer .modal-box {
-    anchor-name: --general-modal-box;
     background: var(--popover-background-color);
     backdrop-filter: var(--popover-backdrop-filter);
     border: var(--border-hairline) var(--popover-border-color);

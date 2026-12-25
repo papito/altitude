@@ -628,7 +628,7 @@ import altitude.core.util.Util
      *
      * Scan now answers at once that it scans. Pause pauses it, and Scan now is then a 409 saying so. Read again will reread the
      * unsupported text file after the resume, and says so without calling the file failed. Resume starts a scan at once, and so
-     * does Read again when nothing is paused.
+     * does Read again when nothing is paused. The answer marks a scan or a read that is still to come as pending.
      *
      * Edge cases:
      *
@@ -646,15 +646,17 @@ import altitude.core.util.Util
         def put(action: String, body: ujson.Obj = named(archive.persistedId)) = send("PUT", route(host, repoId, action), body)
         def scannedSince(before: Any) = eventually(stored(archive).lastScanAt should not be before)
 
+        def saidBy(response: requests.Response) = (messageOf(response), detailOf(response)("pending").bool)
+
         val first = stored(archive).lastScanAt
-        messageOf(put("scan")) shouldBe "Scanning Archive"
+        saidBy(put("scan")) shouldBe ("Scanning Archive", true)
         scannedSince(Some(first))
 
-        messageOf(put("pause")) shouldBe "Archive paused"
+        saidBy(put("pause")) shouldBe ("Archive paused", false)
         stored(archive).isPaused shouldBe true
         val refused = put("scan")
         (refused.statusCode, refused.text()) shouldBe (409, E.EXTERNAL_FOLDER_PAUSED)
-        messageOf(put("retry")) shouldBe "Altitude will retry 1 file in Archive when scanning resumes."
+        saidBy(put("retry")) shouldBe ("Altitude will retry 1 file in Archive when scanning resumes.", true)
         stateOfNotes shouldBe Some(ExternalFileState.Seen)
 
         val paused = stored(archive).lastScanAt
@@ -665,7 +667,7 @@ import altitude.core.util.Util
 
         Files.writeString(Path.of(archive.path, "more.txt"), "no image either")
         for (_ <- 1 to 2) scan(archive)
-        messageOf(put("retry")) shouldBe "Retrying 2 files in Archive"
+        saidBy(put("retry")) shouldBe ("Retrying 2 files in Archive", true)
         eventually(stateOfNotes shouldBe Some(ExternalFileState.Final))
 
         for (action <- List("scan", "pause", "resume", "retry", "remove-gone", "accept-changes")) withClue(s"$action: ") {
