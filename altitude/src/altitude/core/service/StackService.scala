@@ -79,8 +79,8 @@ class StackService(val app: Altitude):
   /**
    * Undoes a [[stackUnder]]: each asset that is still in the Stack of the primary names what it did `before`, or none where that
    * asset is not beside it any more. An asset added to the Stack since stays in it, and so does the primary then. For a caller
-   * that * has the tree's turn and has locked all of these. Answers the assets whose rows it wrote: those among `sequenceOf` are
-   * in the Sequence that it gives by the same write.
+   * that has the tree's turn and has locked all of these. Answers the assets whose rows it wrote: those among `sequenceOf` are in
+   * the Sequence that it gives by the same write.
    */
   private[service] def putBack(
       primaryId: String,
