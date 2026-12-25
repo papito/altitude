@@ -108,9 +108,9 @@ closes it, while a saved outcome leaves a report with Undo.
 
 ## Writes and what they leave
 
-**Stack** keeps every frame and makes the focused one the primary of a Stack of them, whatever the Picks. It ends the set
-as Keep all does (`endSet`), and its Undo ends the Stack too. The grid searches again at the close, as its cells do not
-tell which of them a Stack hides.
+**Stack** keeps every frame and makes the focused one the primary of a Stack of them, whatever the Picks. It ends the
+set as Keep all does (`endSet`), and its Undo ends the Stack too. The grid searches again at the close, as its cells do
+not tell which of them a Stack hides.
 
 Bundle recycling leaves its Picks in place. Recycling a specific stage frame also works on a Pick. Keep the
 footer's album and Location note in sync with the pending Resolve: it counts the frames to trash that are in an

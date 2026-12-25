@@ -6,17 +6,12 @@ export function hiddenBy(thumbnailEl) {
     return stackSize ? Number(stackSize) - 1 : 0
 }
 
-/** Has every cell of the asset say that it is the primary of a Stack of `size` assets, or with fewer than two of none */
+/** Has every cell of the asset say that it is the primary of a Stack of `size` assets */
 export function setStackSize(assetId, size) {
     for (const thumbnailEl of thumbnailsOf(assetId)) {
         const badgeEl = thumbnailEl.querySelector(".stack-badge")
-        badgeEl.hidden = size < 2
+        badgeEl.hidden = false
         badgeEl.querySelector(".size").textContent = size
-
-        if (size < 2) {
-            delete thumbnailEl.dataset.stackSize
-        } else {
-            thumbnailEl.dataset.stackSize = size
-        }
+        thumbnailEl.dataset.stackSize = size
     }
 }

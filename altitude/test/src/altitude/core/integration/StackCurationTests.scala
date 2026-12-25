@@ -103,6 +103,36 @@ import altitude.core.models.RestoreResult
     (frames.map(primaryOf)) shouldBe List(None, Some(first.persistedId), None, None)
   }
 
+  test("Resolving a Sequence whose Stack loses its primary hands the Stack to a kept frame, out of the Sequence") {
+
+    /**
+     * Setup:
+     *
+     * A Sequence of three frames in one Stack. The primary is recycled and the two others are kept.
+     *
+     * Assertions:
+     *
+     * The first of the kept frames is the primary of the other, and neither is in the Sequence.
+     *
+     * Edge cases:
+     *
+     * The Undo puts all three back in the Sequence. The Stack stays with its new primary, and the old one is on its own.
+     */
+    val frames = burst(3)
+    val List(first, second, third) = frames: @unchecked
+    val sequenceId = frames.last.sequenceId
+    stacked(frames*)
+
+    val outcome = curation.resolve(keepIds = ids(second, third), recycleIds = ids(first), sequenceId)
+    (outcome.recycled, outcome.sequenceOf.keySet) shouldBe (ids(first), ids(second, third))
+    stackWith(second) shouldBe List(second, third).map(_.persistedId)
+    List(second, third).map(now).flatMap(_.sequenceId) shouldBe Nil
+
+    curation.reopen(outcome.undo)
+    frames.map(now).map(_.sequenceId) shouldBe List.fill(3)(sequenceId)
+    frames.map(primaryOf) shouldBe List(None, None, Some(second.persistedId))
+  }
+
   test("A set that cannot be stacked whole is refused and left as it was") {
 
     /**

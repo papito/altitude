@@ -605,10 +605,10 @@ class SearchService(val app: Altitude):
       searchDao.countExternal(query)
     }
 
-  /** How many live assets the search's matches hide in their Stacks, or how many External ones, exactly */
-  def countHidden(query: SearchQuery, externalOnly: Boolean = false): Int =
+  /** How many live assets the search's matches hide in their Stacks, or how many External ones, or that `among` finds, exactly */
+  def countHidden(query: SearchQuery, among: Option[SearchQuery] = None, externalOnly: Boolean = false): Int =
     txManager.asReadOnly {
-      searchDao.countHidden(query, externalOnly)
+      searchDao.countHidden(query, among, externalOnly)
     }
 
   /** The search's exact count and each of its Triage subsets', in one read: what a count of the search under each subset gives */

@@ -237,7 +237,8 @@ import altitude.core.util.BatchOp
      *
      * Edge cases:
      *
-     * With the primary excluded, the dialog states the one asset left, and none hidden.
+     * With the primary excluded, the dialog states the one asset left, and none hidden. The removal of a whole album states the
+     * hidden asset that is in the album, and not the one that is not.
      */
     testContext.persistRepository()
     login()
@@ -261,24 +262,30 @@ import altitude.core.util.BatchOp
           stack.tail.flatMap(cellsOf(List(page.text()), _)) shouldBe Nil
         }
 
-        def dialog(excluded: Asset*): String = {
-          val fields = ujson.Obj(
-            Api.Field.OP -> BatchOp.Recycle.apiValue,
-            Api.Field.Search.VIEW -> Const.Search.View.DEFAULT,
-            Api.Field.EXCEPT_IDS -> excluded.map(_.persistedId).mkString(",")
-          )
+        def dialog(op: BatchOp, params: (String, ujson.Value)*): String = {
+          val fields =
+            List[(String, ujson.Value)](Api.Field.OP -> op.apiValue, Api.Field.Search.VIEW -> Const.Search.View.DEFAULT) ++ params
           val answer = requests.post(
             s"$host/htmx/batch/r/$repoId/dialogs/confirm",
             headers = Map("Content-Type" -> "application/json"),
-            data = ujson.write(fields),
+            data = ujson.write(ujson.Obj.from(fields)),
             cookies = testContext.cookies,
             check = false
           )
           answer.statusCode shouldBe 200
           plain(answer.text())
         }
-        dialog() should (include("4 assets").and(include("2 assets hidden in stacks")))
-        dialog(stack.head) should (include("1 asset").and(not).include("hidden in stacks"))
+        dialog(BatchOp.Recycle) should (include("4 assets").and(include("2 assets hidden in stacks")))
+        dialog(BatchOp.Recycle, Api.Field.EXCEPT_IDS -> stack.head.persistedId) should
+          include("1 asset").and(not.include("hidden in stacks"))
+
+        // The primary and one of the two that it hides
+        val album = testApp.service.album.add("best").persistedId
+        testApp.service.stack.unstack(stack.map(_.persistedId).toSet)
+        testApp.service.album.addAssets(album, stack.take(2).map(_.persistedId).toSet)
+        testApp.service.stack.stack(stack.map(_.persistedId))
+        dialog(BatchOp.RemoveFromAlbum, Api.Field.Search.ALBUM_ID -> album) should
+          include("2 assets").and(include("1 asset hidden in stacks"))
     }
   }
 }

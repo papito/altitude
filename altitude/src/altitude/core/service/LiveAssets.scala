@@ -95,9 +95,10 @@ class LiveAssets(app: Altitude):
   /**
    * Takes live assets, whose rows the caller's transaction has locked, out of the live ones by the way given: External assets as
    * Recoverable assets, any other asset into the Trash. `staying` are the live assets that one of these hides and that do not
-   * leave with it, their rows locked too.
+   * leave with it, their rows locked too. Those of them among `leavingSequence` leave their Sequence in the one write of their
+   * rows.
    */
-  def leave(assets: List[Asset], how: Leaving, staying: List[Asset] = Nil): Unit =
+  def leave(assets: List[Asset], how: Leaving, staying: List[Asset] = Nil, leavingSequence: Set[String] = Set.empty): Unit =
     txManager.withTransaction {
       require(assets.forall(!_.isRecycled), "Only a live asset leaves the live ones")
       require(
@@ -106,7 +107,8 @@ class LiveAssets(app: Altitude):
       if assets.nonEmpty then
         val assetIds = assets.map(_.persistedId).toSet
         val written = writtenOut(assets, how)
-        app.DAO.asset.setStackPrimaries(StackRule.settle(assets, staying, _ => None).pointers): Unit
+        val pointers = StackRule.settle(assets, staying, _ => None).pointers
+        app.DAO.asset.setStackPrimaries(pointers, pointers.keySet.intersect(leavingSequence).map(_ -> None).toMap): Unit
         app.service.stats.transition(before = assets, after = written)
         app.service.person.recycleFacesForAssets(assetIds)
         val kept = app.DAO.asset.keepMemberships(assetIds)

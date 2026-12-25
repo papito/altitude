@@ -448,10 +448,11 @@ trait AssetDao extends BaseDao[Asset]:
   def lockStacks(assetIds: Set[String]): List[Asset]
 
   /**
-   * Has each asset name the primary given, or none; how many rows changed. One statement however many they are, on rows that the
-   * caller has locked and writes nowhere else.
+   * Has each asset name the primary given, or none, and those among `sequenceOf`, which are some of these, be in the Sequence
+   * given, or in none; how many rows changed. One statement however many they are, on rows that the caller has locked and writes
+   * nowhere else.
    */
-  def setStackPrimaries(primaryOf: Map[String, Option[String]]): Int
+  def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]] = Map.empty): Int
 
   /** The live assets of the primary's Stack in the order of `StackRule.order`, the primary first: itself alone with no Stack */
   def getStack(primaryId: String): List[String]

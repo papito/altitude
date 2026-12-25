@@ -144,8 +144,6 @@ object Api:
       // In the asset detail of an External asset whose original cannot be read now, and of no other
       val ORIGINAL_UNAVAILABLE = "originalUnavailable"
 
-    // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
-    // in place.
     // A Stack in an answer: its primary's ID, and those of all its assets, the primary's first
     object Stack:
       val STACK = "stack"
@@ -154,6 +152,8 @@ object Api:
       // How many assets no Stack hides any more
       val SHOWN = "shown"
 
+    // Shared Batch op success fields. The counts distinguish assets taken, duplicates left in the Trash, and External assets left
+    // in place.
     object Batch:
       val TAKEN = "taken"
       val DUPLICATES = "duplicates"

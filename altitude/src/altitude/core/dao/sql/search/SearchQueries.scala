@@ -163,12 +163,22 @@ object SearchQueries:
    *
    * It is read from the assets that name a primary (`asset_stack`), each primary by its key. The other way round, a primary for
    * each match, it would look up every match of the search.
+   *
+   * With `among` only the hidden assets that this search finds count, as those of the album or the Location that an operation
+   * takes assets out of.
    */
-  def countHidden(engine: SearchDialect, query: SearchQuery, repositoryId: String, externalOnly: Boolean): SqlStr =
+  def countHidden(
+      engine: SearchDialect,
+      query: SearchQuery,
+      repositoryId: String,
+      among: Option[SearchQuery],
+      externalOnly: Boolean): SqlStr =
     import engine.dialect.*
 
     val hidden = AssetRow.select
       .filter(asset => (asset.repositoryId `=` repositoryId) && (asset.isRecycled `=` false) && asset.stackPrimaryId.isDefined)
+      .filterIf(among.isDefined)(
+        asset => unfolded(engine, among.get, repositoryId).filter(found => found.id `=` asset.id).map(_.id).nonEmpty)
       .filterIf(externalOnly)(isExternal)
       .filter(asset => findsPrimaryOf(engine, query, repositoryId, asset))
     statement(engine, query, repositoryId, Nil, sql"SELECT count(*) FROM (${matchingIds(engine, hidden, None)}) AS m")
@@ -883,7 +893,7 @@ object SearchQueries:
   /**
    * The Locations pinned inside the box that hold at least one matching asset, with that count. The matches among the members of
    * the box's Locations are read once into `matched`, so it is as large as those memberships and not the library. The count
-   * agrees with the grid scoped to the Location.
+   * agrees with the grid scoped to the Location, but for an asset whose primary matches elsewhere: that grid shows it.
    */
   def mapLocations(engine: SearchDialect, query: SearchQuery, repositoryId: String, bbox: BoundingBox): SqlStr =
     import engine.dialect.*

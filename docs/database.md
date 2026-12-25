@@ -184,8 +184,8 @@ Four references are single-column keys, because they are `ON DELETE SET NULL` an
 - `import_file.asset_id`, `import.watch_folder_id` and `import.external_folder_id`: `ImportService.settle`, `open` and
   `openExternal`.
 
-`asset.stack_primary_id` refers to another row of its own table and has no delete action: a purge takes the pointer off the
-assets that still name its asset before it deletes the row (`AssetDao.lockPurged`).
+`asset.stack_primary_id` refers to another row of its own table and has no delete action: a purge takes the pointer off
+the assets that still name its asset before it deletes the row (`AssetDao.lockPurged`).
 
 `external_folder.folder_id` is checked at the commit (`DEFERRABLE INITIALLY DEFERRED`), since an External folder and its
 top folder refer to each other. `recoverable_asset.external_folder_id` has no delete action: a deleted External folder's
@@ -208,8 +208,8 @@ What no `CHECK` can hold, as it spans two rows, code and a test do:
 - A Recoverable asset has its `recoverable_asset` row and no other asset has one: every writer writes both in one
   transaction, and the External folder suites check both ways (**What a Recoverable asset is**,
   `docs/external-recovery.md`).
-- A live asset that names a Stack's primary is beside it (**Stacks**, `docs/library-operations.md`). A suite about Stacks
-  extends `Stacks`, which checks that after each test.
+- A live asset that names a Stack's primary is beside it (**Stacks**, `docs/library-operations.md`). A suite about
+  Stacks extends `Stacks`, which checks that after each test.
 
 ### A new table or column
 

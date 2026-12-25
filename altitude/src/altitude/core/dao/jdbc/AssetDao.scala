@@ -501,7 +501,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return List.empty[Asset]
 
     // With the primaries that those in the Trash name, which are none of the move's unless it names them or hides them too
-    val (stacks, values) = withStacks(assetIds, withPrimaries = true)
+    val (stacks, values) = withStacks(assetIds, besides = primariesOf(assetIds))
     lockWhere(ofOriginals((stacks, values), areExternal = false), isRecycled = None, triagedOnly = false).filter {
       asset =>
         val isNamed = assetIds.contains(asset.persistedId)
@@ -936,10 +936,7 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     if assetIds.isEmpty then return List.empty[Asset]
     lockWhere(among(assetIds), isRecycled = None, triagedOnly = false)
 
-  override def lockWithPrimaries(assetIds: Set[String]): List[Asset] =
-    if assetIds.isEmpty then return List.empty[Asset]
-    val (primaries, values) = primariesOf(assetIds)
-    lockWhere((s"AND (id $inIdSet$primaries)", idSet(assetIds) :: values), isRecycled = None, triagedOnly = false)
+  override def lockWithPrimaries(assetIds: Set[String]): List[Asset] = lockCompleted(assetIds ++ primariesOf(assetIds))
 
   /**
    * Locks the repository's completed, unpurged assets ([[changeable]]) that `selection` picks, a test, empty for every row, and
@@ -961,24 +958,27 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
   private def among(assetIds: Set[String]): (String, List[Any]) = (s"AND id $inIdSet", List(idSet(assetIds)))
 
   /**
-   * The selection of these assets with the live ones that name one of them as their Stack's primary, or with `ofTrash` those in
-   * the Trash too, and `withPrimaries` with those that they name themselves. One statement reads them all, by the key and by
-   * `asset_stack`, so a lock of them is one pass in ID order.
+   * The selection of these assets, and of `besides`, with the live ones that name one of these as their Stack's primary, or with
+   * `ofTrash` those in the Trash too. One statement reads them all, by the key and by `asset_stack`, so a lock of them is one
+   * pass in ID order.
    */
-  private def withStacks(assetIds: Set[String], ofTrash: Boolean = false, withPrimaries: Boolean = false): (String, List[Any]) =
+  private def withStacks(assetIds: Set[String], ofTrash: Boolean = false, besides: Set[String] = Set.empty): (String, List[Any]) =
     val live = if ofTrash then "" else s" AND ${FieldConst.Asset.IS_RECYCLED} = FALSE"
-    val (primaries, values) = if withPrimaries then primariesOf(assetIds) else ("", Nil)
     (
-      s"AND (id $inIdSet OR (${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet$live)$primaries)",
-      idSet(assetIds) :: idSet(assetIds) :: values)
+      s"AND (id $inIdSet OR (${FieldConst.Asset.STACK_PRIMARY_ID} $inIdSet$live))",
+      List(idSet(assetIds ++ besides), idSet(assetIds)))
 
-  // An alternative of a selection: the primaries that these assets name. While the assets are in the Trash that changes under the
-  // tree's turn alone, which the callers hold
-  private def primariesOf(assetIds: Set[String]): (String, List[Any]) =
+  /**
+   * The primaries that these assets name, read ahead of the statement that locks them: a subquery in its `OR` would have
+   * PostgreSQL read every asset. What an asset names changes under the tree's turn alone, which the callers that go by it hold.
+   */
+  private def primariesOf(assetIds: Set[String]): Set[String] =
+    if assetIds.isEmpty then return Set.empty
+
     val primary = FieldConst.Asset.STACK_PRIMARY_ID
-    val named =
-      s"SELECT named.$primary FROM asset named WHERE named.${FieldConst.REPO_ID} = ? AND named.id $inIdSet AND named.$primary IS NOT NULL"
-    (s" OR id IN ($named)", List(RequestContext.getRepository.persistedId, idSet(assetIds)))
+    val sql =
+      s"SELECT DISTINCT $primary FROM asset WHERE ${FieldConst.REPO_ID} = ? AND ${FieldConst.ID} $inIdSet AND $primary IS NOT NULL"
+    manyBySqlQuery(sql, List(RequestContext.getRepository.persistedId, idSet(assetIds))).map(_(primary).toString).toSet
 
   /** Of a selection, the assets whose original the Library keeps, which are all that a user moves or recycles, or the others */
   private def ofOriginals(selection: (String, List[Any]), areExternal: Boolean): (String, List[Any]) =
@@ -1313,14 +1313,21 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
     collectBySqlQuery(sql, RequestContext.getRepository.persistedId :: values)(rec => Some(makeModel(rec))).kept
 
   // The IDs are cast to the column's type, or PostgreSQL would compare them as text and not read the assets by their key
-  override def setStackPrimaries(primaryOf: Map[String, Option[String]]): Int =
+  override def setStackPrimaries(primaryOf: Map[String, Option[String]], sequenceOf: Map[String, Option[String]]): Int =
+    require(sequenceOf.keySet.subsetOf(primaryOf.keySet), "A Sequence is written with the primary alone")
     if primaryOf.isEmpty then return 0
 
-    val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID)
+    val sequence = FieldConst.Asset.SEQUENCE_ID
+    val columns = List(FieldConst.ID, FieldConst.Asset.STACK_PRIMARY_ID, sequence)
     def id(column: String): String = s"CAST(${jsonRowColumn("named", column)} AS CHAR(36))"
+    val (sequences, inSequences) =
+      if sequenceOf.isEmpty then ("", Nil)
+      else
+        val set = s", $sequence = CASE WHEN asset.${FieldConst.ID} $inIdSet THEN ${id(sequence)} ELSE asset.$sequence END"
+        (set, List(idSet(sequenceOf.keySet)))
     val sql = s"""
       UPDATE asset
-         SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${id(FieldConst.Asset.STACK_PRIMARY_ID)}
+         SET ${FieldConst.Asset.STACK_PRIMARY_ID} = ${id(FieldConst.Asset.STACK_PRIMARY_ID)}$sequences
         FROM ${jsonRows("named", columns, json = Set.empty)}
        WHERE asset.${FieldConst.ID} = ${id(FieldConst.ID)} AND asset.${FieldConst.REPO_ID} = ?
     """
@@ -1328,9 +1335,10 @@ abstract class AssetDao(val config: Config) extends BaseDao[Asset] with altitude
       (assetId, primaryId) =>
         val row = ujson.Obj(FieldConst.ID -> assetId)
         primaryId.foreach(row(FieldConst.Asset.STACK_PRIMARY_ID) = _)
+        sequenceOf.get(assetId).flatten.foreach(row(sequence) = _)
         row
     }
-    updateByBySql(sql, List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
+    updateByBySql(sql, inSequences ::: List(jsonRowsBind(rows), RequestContext.getRepository.persistedId))
 
   override def getStack(primaryId: String): List[String] =
     val (stack, values) = withStacks(Set(primaryId))

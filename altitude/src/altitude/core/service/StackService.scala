@@ -52,7 +52,7 @@ class StackService(val app: Altitude):
       val primary = picked.find(asset => primaries.contains(asset.persistedId)).getOrElse(picked.head)
       // With those in the Trash that name one of the picked, not a picked one that is in the Trash itself
       val pickedIds = picked.map(_.persistedId).toSet
-      name(primary, live ++ inTrash.filter(_.stackPrimaryId.exists(pickedIds.contains))): Unit
+      name(primary, live ++ inTrash.filter(_.stackPrimaryId.exists(pickedIds.contains)))
       Stack(dao.getStack(primary.persistedId))
     }
     logger.info(s"Stacked ${stacked.size} assets under [${stacked.primaryId}]")
@@ -60,24 +60,32 @@ class StackService(val app: Altitude):
 
   /**
    * Stacks live assets under the primary, one of them, with all that they hide, and answers what each asset whose primary changed
-   * named before, for [[putBack]]. For a caller that has the tree's turn and has locked the assets with all that they hide.
+   * named before, for [[putBack]]. Those among `leavingSequence` leave their Sequence in the one write of their rows. For a
+   * caller that has the tree's turn and has locked the assets with all that they hide.
    */
-  private[service] def stackUnder(primaryId: String, assetIds: Set[String]): Map[String, Option[String]] =
+  private[service] def stackUnder(
+      primaryId: String,
+      assetIds: Set[String],
+      leavingSequence: Set[String]): Map[String, Option[String]] =
     txManager.withTransaction {
       val live = dao.lockLiveStacks(assetIds)
       requireStackable(live)
       val primary = live.find(_.persistedId == primaryId).getOrElse(throw NotFoundException.selectedAssets(Set(primaryId)))
-      val changed = name(primary, live)
+      name(primary, live, leavingSequence)
       logger.info(s"Stacked ${live.size} assets under [$primaryId]")
-      live.filter(asset => changed.contains(asset.persistedId)).map(asset => asset.persistedId -> asset.stackPrimaryId).toMap
+      live.filter(changes(primary)).map(asset => asset.persistedId -> asset.stackPrimaryId).toMap
     }
 
   /**
    * Undoes a [[stackUnder]]: each asset that is still in the Stack of the primary names what it did `before`, or none where that
    * asset is not beside it any more. An asset added to the Stack since stays in it, and so does the primary then. For a caller
-   * that has the tree's turn and has locked all of these. Answers how many assets left the Stack.
+   * that * has the tree's turn and has locked all of these. Answers the assets whose rows it wrote: those among `sequenceOf` are
+   * in the Sequence that it gives by the same write.
    */
-  private[service] def putBack(primaryId: String, before: Map[String, Option[String]]): Int =
+  private[service] def putBack(
+      primaryId: String,
+      before: Map[String, Option[String]],
+      sequenceOf: Map[String, String]): Set[String] =
     txManager.withTransaction {
       val stack = dao.getByIds(dao.getStack(primaryId).toSet).filterNot(_.isRecycled)
       val isGrown = stack.exists(asset => asset.persistedId != primaryId && !before.contains(asset.persistedId))
@@ -87,8 +95,11 @@ class StackService(val app: Altitude):
       AssetRules.requireStack(back)
       val primaries = dao.getByIds(back.flatMap(_.stackPrimaryId).toSet -- back.map(_.persistedId)).filterNot(_.isRecycled)
       val onTheirOwn = StackRule.returning(back, primaries, StackRule.Place.of)
-      dao.setStackPrimaries(
-        back.map(asset => asset.persistedId -> asset.stackPrimaryId.filterNot(_ => onTheirOwn.contains(asset.persistedId))).toMap)
+      val primaryOf = back
+        .map(asset => asset.persistedId -> asset.stackPrimaryId.filterNot(_ => onTheirOwn.contains(asset.persistedId)))
+        .toMap
+      dao.setStackPrimaries(primaryOf, sequenceOf.filter((id, _) => primaryOf.contains(id)).view.mapValues(Some(_)).toMap): Unit
+      primaryOf.keySet
     }
 
   /** Makes an asset that its Stack hides the primary of it, and answers the Stack; a primary stays as it is */
@@ -96,7 +107,7 @@ class StackService(val app: Altitude):
     txManager.withTransaction {
       val (asset, locked) = lockStackOf(assetId)
       if asset.stackPrimaryId.isDefined then
-        name(asset, locked): Unit
+        name(asset, locked)
         logger.info(s"Asset [$assetId] is the primary of the Stack of [${asset.stackPrimaryId.get}] now")
       Stack(dao.getStack(assetId))
     }
@@ -122,11 +133,12 @@ class StackService(val app: Altitude):
     txManager.withTransaction {
       app.service.folder.lockTree()
       val primaryIds = dao.getByIds(assetIds).map(asset => asset.stackPrimaryId.getOrElse(asset.persistedId)).toSet
-      val locked = dao.lockStacks(primaryIds).filter(_.stackPrimaryId.exists(primaryIds.contains))
+      val locked = dao.lockStacks(primaryIds)
       AssetRules.requireStack(locked.filterNot(_.isRecycled))
       // Those in the Trash too, or a restore would have one hidden again
-      dao.setStackPrimaries(locked.map(_.persistedId -> None).toMap): Unit
-      val shown = locked.filterNot(_.isRecycled).map(_.persistedId).toSet
+      val hidden = locked.filter(_.stackPrimaryId.exists(primaryIds.contains))
+      dao.setStackPrimaries(hidden.map(_.persistedId -> None).toMap): Unit
+      val shown = hidden.filterNot(_.isRecycled).map(_.persistedId).toSet
       logger.info(s"Unstacked ${shown.size} hidden assets of the Stacks of ${assetIds.size} assets")
       shown
     }
@@ -167,10 +179,15 @@ class StackService(val app: Altitude):
     if live.map(_.folderId).distinct.size > 1 then throw IllegalOperationException(Const.Msg.Err.STACK_OF_FOLDERS)
     AssetRules.requireStack(live)
 
-  /** Has the assets name the primary, which then names none, and answers the changes; a row that says so already is not written */
-  private def name(primary: Asset, assets: List[Asset]): Set[String] =
-    val primaryOf = assets
-      .map(asset => asset -> Option.when(asset.persistedId != primary.persistedId)(primary.persistedId))
-      .collect { case (asset, named) if asset.stackPrimaryId != named => asset.persistedId -> named }
-    dao.setStackPrimaries(primaryOf.toMap): Unit
-    primaryOf.map(_._1).toSet
+  /** The primary that an asset of the Stack names, none for the primary itself */
+  private def named(primary: Asset)(asset: Asset): Option[String] =
+    Option.when(asset.persistedId != primary.persistedId)(primary.persistedId)
+
+  private def changes(primary: Asset)(asset: Asset): Boolean = asset.stackPrimaryId != named(primary)(asset)
+
+  /** Has the assets name the primary, which then names none, and those `leavingSequence` be in none; no other row is written */
+  private def name(primary: Asset, assets: List[Asset], leavingSequence: Set[String] = Set.empty): Unit =
+    val written = assets.filter(asset => changes(primary)(asset) || leavingSequence.contains(asset.persistedId))
+    dao.setStackPrimaries(
+      written.map(asset => asset.persistedId -> named(primary)(asset)).toMap,
+      leavingSequence.map(_ -> None).toMap): Unit

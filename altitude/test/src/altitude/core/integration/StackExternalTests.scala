@@ -63,6 +63,33 @@ import altitude.core.Altitude
     testApp.service.stack.stackOf(assets.getById(rest.head)).map(_.assetIds) shouldBe Some(rest)
   }
 
+  test("Assets that a scan leaves in their folder leave a Stack whose primary it moves away") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with a Stack of three in one directory. A scan follows all three files in one go: the primary's into
+     * another directory, and the others as their directory is renamed in case alone.
+     *
+     * Assertions:
+     *
+     * The others are in their folder under their names, so nothing of their rows changes but the Stack: neither names the
+     * primary, which is in another folder.
+     */
+    val archive = withImages(directory(), List("Trip/1.png", "Trip/2.png", "Trip/3.png"))
+    val List(primary, second, third) = (1 to 3).toList.map(n => assetAt(archive, s"Trip/$n.png")): @unchecked
+    stacked(primary, second, third)
+
+    val paths = Map(primary -> "Alone/1.png", second -> "trip/2.png", third -> "trip/3.png")
+    testApp.service.library.placeExternalAssets(
+      archive,
+      paths.map((asset, path) => asset.persistedId -> path),
+      mirrored = Set(List("Alone"), List("trip")))
+
+    now(primary).folderId should not be second.folderId
+    List(second, third).map(asset => (now(asset).folderId, primaryOf(asset))) shouldBe List.fill(2)((second.folderId, None))
+  }
+
   test("The primary's file goes and another takes its place, and comes back on its own") {
 
     /**

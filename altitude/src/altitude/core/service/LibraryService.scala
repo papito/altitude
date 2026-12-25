@@ -338,11 +338,14 @@ class LibraryService(val app: Altitude):
   /** The exact number of assets that an operation on everything a search matches takes now, scoped like `search` */
   def count(query: SearchQuery): Int = countTaken(query).taken
 
-  /** What [[count]] counts, and how many of it the matches hide in their Stacks, both read from one snapshot */
-  def countTaken(query: SearchQuery): BatchCounts =
+  /**
+   * What [[count]] counts, and how many of it the matches hide in their Stacks, both read from one snapshot. With `among` only
+   * the hidden assets that it finds are taken, as a removal takes those of its album or Location.
+   */
+  def countTaken(query: SearchQuery, among: Option[SearchQuery] = None): BatchCounts =
     txManager.asReadOnly {
       val scoped = app.service.search.withResolvedScope(query)
-      val hidden = app.service.search.countHidden(scoped)
+      val hidden = app.service.search.countHidden(scoped, among)
       BatchCounts(taken = app.service.search.count(scoped) + hidden, hidden = hidden)
     }
 
@@ -361,7 +364,7 @@ class LibraryService(val app: Altitude):
 
   /**
    * The exact counts of the Triage view and each of its Triage subsets, scoped like `count` and read in one statement, so each is
-   * what `count` gives for the Triage view under that subset
+   * how many results the Triage view has under that subset
    */
   def triageSummary(): TriageSummary =
     txManager.asReadOnly {
@@ -750,10 +753,19 @@ class LibraryService(val app: Altitude):
    * does ([[removeExternalAssets]]). Answers the assets it recycled and the External ones it left. All else that leaving the live
    * assets takes, the move of their covers included, is in [[LiveAssets.leave]].
    *
-   * A primary takes the assets that its Stack hides along. Without `withStacks` it takes the assets named alone, as Curation
-   * does, where each was on show: the next asset of the Stack is the primary then.
+   * * A primary takes the assets that its Stack hides along.
    */
-  def recycleAssets(assetIds: Set[String], withStacks: Boolean = true): RecycleResult =
+  def recycleAssets(assetIds: Set[String]): RecycleResult = recycled(assetIds, withStacks = true)
+
+  /**
+   * [[recycleAssets]] of the assets named alone, for Curation, where each was on show: the next asset of a Stack that loses its
+   * primary is the primary then. Those of the assets that stay behind and are among `leavingSequence` leave their Sequence too,
+   * in the same write of their rows. The caller has the tree's turn, as this writes assets that it does not take.
+   */
+  private[service] def recycleFrames(assetIds: Set[String], leavingSequence: Set[String] = Set.empty): RecycleResult =
+    recycled(assetIds, withStacks = false, leavingSequence)
+
+  private def recycled(assetIds: Set[String], withStacks: Boolean, leavingSequence: Set[String] = Set.empty): RecycleResult =
     txManager.withTransaction {
       val (assetsToRecycle, staying) =
         app.service.asset.getAssetsToRecycle(assetIds).partition(asset => withStacks || assetIds.contains(asset.persistedId))
@@ -765,7 +777,7 @@ class LibraryService(val app: Altitude):
       else
         // One stamp for the whole recycle, which a Curation Undo holds and restores by, in the update that recycles the rows
         val recycledAt = Util.utcNow
-        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt), staying)
+        liveAssets.leave(assetsToRecycle, Leaving.ToTrash(recycledAt), staying, leavingSequence)
         RecycleResult(assetsToRecycle.map(_.persistedId).toSet, Some(recycledAt.toLocalDateTime), external)
     }
 
@@ -774,7 +786,7 @@ class LibraryService(val app: Altitude):
    * many it left
    */
   def recycleMatching(query: SearchQuery, description: Option[String]): BatchCounts =
-    onMatching("Recycle", query, description)(recycleAssets(_)).counts
+    onMatching("Recycle", query, description)(recycleAssets).counts
 
   def purgeRecycleBin(): Unit =
     logger.debug("Purging the recycle bin")
@@ -937,7 +949,7 @@ class LibraryService(val app: Altitude):
       // Each row is written once, the folder and the name together, as a second write of it would share-lock its owner, whom an
       // account write holds (**Lock order**): those moved alone a folder at a time
       val (renamed, kept) = placed.partition((asset, _, fileName) => asset.fileName != fileName)
-      val moved = kept.map(_._1).filter(asset => asset.folderId != folderOf(asset.persistedId))
+      val moved = kept.map(_._1).filter(asset => asset.folderId != folderOf(asset.persistedId) || leavesStack(asset))
       moved.groupBy(asset => (folderOf(asset.persistedId), leavesStack(asset))).foreach {
         case ((folderId, leaves), assets) =>
           val changes = Map[String, Any](FieldConst.Asset.FOLDER_ID -> folderId) ++

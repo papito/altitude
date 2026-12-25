@@ -72,6 +72,7 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
 | Curation resolve | `lockSequences`, `lockTree`, the set with its Picks' Sequences and the assets it hides, stats, people, share of the albums and Locations of the frames it recycles, memberships |
+| Curation recycle | `lockTree`, then as a recycle |
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores and their primaries, then as a restore |
 | A purge's delete (`deletePurgedAsset`) | the marked asset with those that still name it as their primary, people, the pairs of those it deletes |
 | Two people kept as different (`markAsDistinct`) | the two people, then the pair's row. Its undo (`unmarkAsDistinct`) locks neither |
@@ -108,9 +109,9 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   of the path, or the External folder's removal, is done or has not begun. The end of the Recovery windows takes none:
   its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
-- A recycle, a purge and an album or Location add or removal take no turn for assets given by ID, but have the tree's on
-  a whole search, as every operation on one does. What a recycle must then look for again is under **Stacks**
-  (`docs/library-operations.md`).
+- A recycle but for Curation's, a purge and an album or Location add or removal take no turn for assets given by ID, but
+  have the tree's on a whole search, as every operation on one does. What a recycle must then look for again is under
+  **Stacks** (`docs/library-operations.md`).
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in
   any order, and after asset rows too, as a restore, a completion, and a move and a return of External assets do.
 - A write that share-locks an account first waits for a write of that account or is waited for, never both.
@@ -178,8 +179,9 @@ this transaction's, and the two deadlock.
 
 - Put all that changes of a row in one statement, as these do: a scan its directory's row, locked first and written last
   (`ScannedDirectoryDao.scanned`), and each file it remembers (`ScannedFileDao.changed`, `ExternalFileDao.foundAgain`);
-  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`); a file failed before the pipeline
-  (`ImportDao.addSettled`, not `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
+  a move the folder, the way out of the Trash and the stamp (`AssetDao.moveTo`); a set stacked in Curation the primary
+  and the Sequence (`AssetDao.setStackPrimaries`); a file failed before the pipeline (`ImportDao.addSettled`, not
+  `addPending` and `fileSettled`); the end of a Removal hold (`ExternalFolderDao.settled`).
 - What does not fit one statement may go in a transaction of its own, as a memory of a time to come does where the clock
   was set back (`ExternalMemory.remember`).
 - Where a row must be written twice, share-lock first, in the order, every row its keys name that the transaction does

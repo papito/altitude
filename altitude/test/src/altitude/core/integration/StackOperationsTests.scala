@@ -275,14 +275,15 @@ import altitude.core.util.SearchQuery
     /**
      * Setup:
      *
-     * On PostgreSQL, four writers in pairs: a recycle of an asset, and a stacking of others under it. In the first pair the
-     * recycle is first, in the second the stacking. In a third pair a restore of a hidden asset is under way as its primary is
-     * recycled.
+     * On PostgreSQL, writers in pairs: a recycle of an asset, and a stacking of others under it. In the first pair the recycle is
+     * first, in the second the stacking. In a third pair a restore of a hidden asset is under way as its primary is recycled. In
+     * a fourth Curation recycles a primary alone, while an asset that it hides is stacked under another.
      *
      * Assertions:
      *
      * Neither fails. Stacked after the recycle, the others have too few assets left, and nothing is hidden. Recycled after the
-     * stacking, the asset takes along those that were stacked under it while its recycle waited, and the restored asset too.
+     * stacking, the asset takes along those that were stacked under it while its recycle waited, and the restored asset too. No
+     * asset is left hidden by one that is hidden itself.
      */
     assume(testApp.dataSourceType == altitude.core.Const.DbEngineName.POSTGRES)
     val List(a, b) = insert(2)
@@ -301,5 +302,9 @@ import altitude.core.util.SearchQuery
       first = library.restoreRecycledAssets(ids(hidden)).restored shouldBe ids(hidden),
       second = library.recycleAssets(ids(primary)).recycled shouldBe ids(primary, hidden)
     )
+
+    val List(gone, next, _) = { val stack = insert(3, isTriaged = true); stacked(stack*); stack }: @unchecked
+    val other = insert(1, isTriaged = true).head
+    contend(first = testApp.service.curation.recycle(ids(gone)).recycled shouldBe ids(gone), second = stacked(other, next))
   }
 }

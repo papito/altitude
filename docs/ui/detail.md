@@ -53,23 +53,23 @@ The toolbar survives steps and later opens. Bind toolbar controls in `start` and
 fragment in `attach`. Opening reads the asset from fragment attributes while stepping reads JSON. Both paths
 use `showMedia`, then tell the Edit panel whether a still image could be drawn.
 
-Asset detail opened from no cell (a map pin, an asset's URL) can step only within a Stack. A search that swaps the grid under the open
-detail disconnects its cell: stepping then goes on from the asset's first cell in the new grid (`currentCellEl`), and while
-there is none, there is nowhere to step.
+Asset detail opened from no cell (a map pin, an asset's URL) can step only within a Stack. A search that swaps the grid
+under the open detail disconnects its cell: stepping then goes on from the asset's first cell in the new grid
+(`currentCellEl`), and while there is none, there is nowhere to step.
 
 A Video plays as it is shown, muted where the browser refuses sound. Closing unloads it rather than pausing it, or the
 system's media controls could play it behind the closed dialog.
 
 **In a Stack** the toolbar says which of its assets is on show, "2 of 5", and toggles its members
-(`js/search-results/detail-stack.js`). With them shown the cell of a Stack is a step for each of its assets, and stays the
-cell that stepping is at. `stack-walk.js` beside it decides, free of DOM access.
+(`js/search-results/detail-stack.js`). With them shown the cell of a Stack is a step for each of its assets, and stays
+the cell that stepping is at. `stack-walk.js` beside it decides, free of DOM access.
 
-- Off, as it is until a user turns it on, a step goes from cell to cell. Turned off on a member, the member stays on show,
-  and the next step leaves the Stack.
+- Off, as it is until a user turns it on, a step goes from cell to cell. Turned off on a member, the member stays on
+  show, and the next step leaves the Stack.
 - The Stack comes with both answers of the asset, `stack` with the primary first. A step back enters a Stack at its last
   asset, which only the primary's answer names.
-- A hidden asset that a search found by itself (**Stacks in the results**, `docs/search.md`) has a cell of its own, with no
-  size on it, and is one step.
+- A hidden asset that a search found by itself (**Stacks in the results**, `docs/search.md`) has a cell of its own, with
+  no size on it, and is one step.
 
 **Asset detail's URL** names the asset and whether the Detail panel is open, and no search. While it is on show, a search's
 `HX-Replace-Url` is held and applied on closing. A page loaded on such a URL owns no history entry: closing replaces the
@@ -117,9 +117,9 @@ combobox announces a pick and sends nothing.
 - **Read-only.** For an asset in the trash, or without Edit metadata, a row offers Search alone. The server refuses the
   corrections as well.
 
-**The Stack row** has the place of the asset and, for who may change the Stack (`AssetRules.mayStack`), Make primary, Remove
-from stack and Unstack. A change reads the sections again and leaves the grid as it is, whose cells stepping goes by. The
-search runs again as Asset detail closes.
+**The Stack row** has the place of the asset and, for who may change the Stack (`AssetRules.mayStack`), Make primary,
+Remove from stack and Unstack. A change reads the sections again and leaves the grid as it is, whose cells stepping goes
+by. The search runs again as Asset detail closes.
 
 **Face highlights** are placed as fractions of the shown media. A Face's box is in the pixels of the upright original, and
 the browser turns an image as the detector did, so the two are one space. Whatever changes what the stage shows hands the

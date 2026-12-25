@@ -270,7 +270,7 @@ import altitude.core.util.TriageSubset
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse, repositoryId), "asset"),
         indexOnlyPlanOf(SearchQueries.count(searchDialect, browse.copy(params = SearchQuery.TRIAGE_VIEW), repositoryId), "asset"),
         planOf(SearchQueries.count(searchDialect, browse.copy(personIds = Set(face.personId.value)), repositoryId)),
-        planOf(SearchQueries.countHidden(searchDialect, browse, repositoryId, externalOnly = false))
+        planOf(SearchQueries.countHidden(searchDialect, browse, repositoryId, among = None, externalOnly = false))
       )
     }
 

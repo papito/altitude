@@ -63,7 +63,13 @@ object BatchOpForm:
         val counts = library.countManaged(query)
         CountedSearch(this, counts.taken, counts.external, counts.hidden)
       else
-        val counts = library.countTaken(query)
+        val counts = library.countTaken(
+          query,
+          among = op match
+            case BatchOp.RemoveFromAlbum => Some(new SearchQuery(albumIds = query.albumIds))
+            case BatchOp.RemoveFromLocation => Some(new SearchQuery(locationIds = query.locationIds))
+            case _ => None
+        )
         CountedSearch(this, counts.taken, hidden = counts.hidden)
 
     /** Whether the search can match a triaged asset: one of Triage does, and one of Browse with the triaged items shown */
