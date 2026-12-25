@@ -99,6 +99,7 @@ CREATE TRIGGER setting_updated_at AFTER UPDATE ON setting BEGIN
 END;
 
 INSERT INTO setting (name, value, default_value) VALUES
+  ('feature.import.enabled', 'true', 'true'),
   ('feature.triage.enabled', 'true', 'true'),
   ('feature.albums.enabled', 'true', 'true'),
   ('feature.locations.enabled', 'true', 'true'),

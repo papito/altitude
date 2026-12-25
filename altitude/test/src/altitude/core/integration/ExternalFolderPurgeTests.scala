@@ -106,13 +106,13 @@ import altitude.core.util.Sha256
      * Setup:
      *
      * For each case, an External folder with six images, two in "usb", whose first is deleted and removed by two scans. 31 days
-     * pass, longer than the window of 30. The case then holds the window open: the External folder is paused, its directory is
-     * moved away, most of its files are moved away, which puts it on a Removal hold, or its path is edited to a copy. Or its last
-     * walk is before the end of the window, or a file of the asset's name is found and not read. Or a file is to be read again,
-     * since the upload that had its content, and so kept it from bringing the asset back, is purged: a copy of the asset's file,
-     * or a file of its name and picture with other metadata. Or the asset's file was on a volume that no remembered file is on, a
-     * new directory cannot be listed, or all its other assets are removed and the directory is then empty. The daily job runs;
-     * then the case ends, and the job runs again.
+     * pass, longer than the window of 30. The case then holds the window open: the External folder is paused, its Library's
+     * Import is turned off, its directory is moved away, most of its files are moved away, which puts it on a Removal hold, or
+     * its path is edited to a copy. Or its last walk is before the end of the window, or a file of the asset's name is found and
+     * not read. Or a file is to be read again, since the upload that had its content, and so kept it from bringing the asset
+     * back, is purged: a copy of the asset's file, or a file of its name and picture with other metadata. Or the asset's file was
+     * on a volume that no remembered file is on, a new directory cannot be listed, or all its other assets are removed and the
+     * directory is then empty. The daily job runs; then the case ends, and the job runs again.
      *
      * Assertions:
      *
@@ -121,10 +121,10 @@ import altitude.core.util.Sha256
      *
      * Edge cases:
      *
-     * A resume is a gap in the scans, after which the window ends only once a scan has walked. The volume that had the file no
-     * longer holds the window open once it has a remembered file from before the removal, even one found again since, as after a
-     * remount. Where the server can read a directory whatever its permissions say, as root, the case of one that cannot be listed
-     * is left out.
+     * A resume is a gap in the scans, and so is Import turned on again, after which the window ends only once a scan has walked.
+     * The volume that had the file no longer holds the window open once it has a remembered file from before the removal, even
+     * one found again since, as after a remount. Where the server can read a directory whatever its permissions say, as root, the
+     * case of one that cannot be listed is left out.
      */
     // The case: it holds the window open, checks that it stays open for the given reason, and ends
     type Case = (Path, ExternalFolder, Asset, Array[Byte], String => Unit) => Unit
@@ -156,6 +156,17 @@ import altitude.core.util.Sha256
           externalFolders.pause(archive.persistedId)
           held("Paused")
           externalFolders.resume(archive.persistedId)
+          held("NotWalkedSince")
+          scanAndSettle(archive)
+        }),
+      (
+        "with Import off",
+        (_, archive, _, _, held) => {
+          turnImport(isOn = false)
+          held("Paused")
+          scan(archive) shouldBe ScanResult.Blocked(C.IMPORT_OFF)
+          held("Paused")
+          turnImport(isOn = true)
           held("NotWalkedSince")
           scanAndSettle(archive)
         }),
@@ -327,6 +338,36 @@ import altitude.core.util.Sha256
     started(archive).map(_.message) should contain(purging(archive, 1))
     statusOf(archive) shouldBe ExternalFolderStatus.Available
     purged(gone)
+  }
+
+  test("An asset whose file comes back while Import is off returns once it is on, though its Recovery window has ended") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with six images, whose first is deleted and removed by two scans, and 31 days pass, longer than the
+     * window of 30. Import is turned off, and the scan that starts then is held back. Then the file is back.
+     *
+     * Assertions:
+     *
+     * The daily job purges nothing while Import is off, nor once it is on and no scan has looked yet, and neither does a start
+     * with Import off. The next scans bring the asset back.
+     */
+    val (dir, archive, gone, bytes) = withRemoved()
+    letDaysPass(31)
+    turnImport(isOn = false)
+    scan(archive) shouldBe ScanResult.Blocked(C.IMPORT_OFF)
+    written(dir, "usb/1.png", bytes)
+    started(archive).map(_.message) should contain(stays(archive, "Paused"))
+
+    externalFolders.endRecoveryWindows()
+    turnImport(isOn = true)
+    externalFolders.endRecoveryWindows()
+    keptOf(gone.persistedId).isRecoverable shouldBe true
+
+    scanTwice(archive)
+    liveAssets should contain(gone.persistedId)
+    assetAt(archive, "usb/1.png").persistedId shouldBe gone.persistedId
   }
 
   test("Changing the Recovery window Setting updates expiration for existing Recoverable assets") {

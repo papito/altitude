@@ -21,6 +21,7 @@ import altitude.core.models.ExternalHistoryCause.HoldDecided
 import altitude.core.models.ExternalHistoryCause.Missed
 import altitude.core.models.ExternalHistoryKind
 import altitude.core.models.ExternalHistoryReason
+import altitude.core.models.Feature
 import altitude.core.models.HoldInDetail
 import altitude.core.models.HoldReason
 import altitude.core.models.KeptFile
@@ -451,6 +452,7 @@ class ExternalRemovals(
 
   // Does an Admin's work on an External folder that can be scanned, while no scan of it runs; refused otherwise
   private def inPlaceOfScan[A](id: String)(work: FolderRead => A): A =
+    app.settings.requireFeature(Feature.Import)
     if txManager.asReadOnly(dao.getById(id)).isPaused then throw IllegalOperationException(E.EXTERNAL_FOLDER_PAUSED)
     rounds
       .inPlaceOfScan(id)(work(runs.readOf(id).getOrElse(throw dao.notFound(id))))

@@ -1,7 +1,9 @@
 package altitude.core.controller
 
-import altitude.test.{ TestContext, TestObjectStore }
+import altitude.test.{ IntegrationTestUtil, TestContext, TestObjectStore }
 import altitude.test.Markup.{ divIn, errorsIn, hiddenFieldsOf, plain }
+import java.nio.file.Files
+import java.nio.file.Path
 import org.scalatest.DoNotDiscover
 import org.scalatest.matchers.should.Matchers.{ be, contain, empty, include, not, should, shouldBe }
 
@@ -12,12 +14,14 @@ import altitude.core.App
 import altitude.core.RequestContext
 import altitude.core.models.AccountType
 import altitude.core.models.Asset
+import altitude.core.models.ExternalFolderSpec
 import altitude.core.models.Feature
 import altitude.core.models.Permissions
 import altitude.core.models.Repository
 import altitude.core.models.Settings
 import altitude.core.models.SettingScope
 import altitude.core.models.Storage
+import altitude.core.models.WatchFolderSpec
 
 /**
  * The settings pages: Defaults and Library overrides, an Admin's pages and saves, refused to everyone else; Library statistics,
@@ -413,6 +417,49 @@ import altitude.core.models.Storage
         RequestContext.repository.withValue(Some(library)) {
           (testApp.service.asset.getById(left.persistedId): Asset).isTriaged shouldBe false
         }
+    }
+  }
+
+  test("Turning Import on scans the Library's Watch folders and External folders at once") {
+
+    /**
+     * Setup:
+     *
+     * A Library with Import off, with a Watch folder and an External folder on a directory of one image each, on a running server
+     * whose next round of scans is minutes away.
+     *
+     * Assertions:
+     *
+     * Neither folder remembers its file while Import is off. Both do soon after an Admin turns it on in Library overrides.
+     */
+    val repoId = loginAs(AccountType.Admin, Permissions.all)
+    val library = testContext.repository
+    def withImage(name: String): Path = {
+      val dir = Files.createTempDirectory(name).toRealPath()
+      Files.write(dir.resolve("a.png"), IntegrationTestUtil.generateRandomImagBytesBgr())
+      dir
+    }
+
+    withServer(App) {
+      host =>
+        App.altitude.settings.load()
+        saveOverrides(host, repoId, ujson.Obj(Feature.Import.setting -> "false")).statusCode shouldBe 200
+        val (watched, archive) = RequestContext.repository.withValue(Some(library)) {
+          (
+            App.altitude.service.watchFolder.add(WatchFolderSpec("Phone sync", withImage("watched").toString)),
+            App.altitude.service.externalFolder.add(ExternalFolderSpec("Archive", withImage("archive").toString)))
+        }
+        def remembered: (Int, Int) = RequestContext.repository.withValue(Some(library)) {
+          (testContext.watchFolderMemory(watched.persistedId).size, testContext.externalMemory(archive).size)
+        }
+        App.altitude.service.watchFolder.scanLibrary(repoId)
+        App.altitude.service.externalFolder.scanLibrary(repoId)
+        // Nothing tells that a scan was held back, so this is long enough for one to have remembered the file
+        Thread.sleep(500)
+        remembered shouldBe (0, 0)
+
+        saveOverrides(host, repoId, ujson.Obj(Feature.Import.setting -> "true")).statusCode shouldBe 200
+        eventually(remembered shouldBe (1, 1))
     }
   }
 

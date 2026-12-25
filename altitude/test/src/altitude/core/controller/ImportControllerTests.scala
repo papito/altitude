@@ -458,6 +458,55 @@ object ImportControllerTests {
     }
   }
 
+  test("Turning Import off during an upload refuses its next file, and what was sent is still imported") {
+
+    /**
+     * Setup:
+     *
+     * A User logged in with Import alone, who has opened an upload of three files and sent one. Then an Admin turns Import off.
+     *
+     * Assertions:
+     *
+     * The second file is a 409 in JSON whose words the page shows, and it is neither staged nor recorded. No other Import can be
+     * opened. The file that was sent is imported. The page can still have a file recorded as failed and close the Import, which
+     * so does not stay in progress.
+     */
+    val repoId = loginAs(AccountType.User, Permissions.of(Permission.Import))
+    def stagedFiles: Int = Option(App.altitude.service.staging.dir.toFile.listFiles).fold(0)(_.length)
+
+    withServer(App) {
+      host =>
+        App.altitude.settings.load()
+        val importId = openedImport(host, repoId)
+        sendFile(host, repoId, importId, "first.jpg", imageBytes()).statusCode shouldBe 200
+        RequestContext.repository.withValue(Some(testContext.repository)) {
+          App.altitude.settings.saveOverrides(Map(Feature.Import.setting -> Some("false")))
+        }
+        eventually(testContext.importFiles(importId).map(_.outcome) shouldBe List(ImportOutcome.Imported))
+        val stagedBefore = stagedFiles
+
+        for (refused <- List(sendFile(host, repoId, importId, "second.jpg", imageBytes()), openImport(host, repoId))) {
+          refused.statusCode shouldBe 409
+          ujson.read(refused.text())("error").str shouldBe Const.Msg.Err.FEATURE_OFF.format(Feature.Import.label)
+        }
+        (testContext.imports.size, testContext.importFiles(importId).size, stagedFiles) shouldBe (1, 1, stagedBefore)
+
+        requests
+          .post(
+            s"$host/import/r/$repoId/imports/$importId/failures",
+            cookies = testContext.cookies,
+            headers = JSON,
+            data = ujson.write(ujson.Obj(Api.Field.Import.REL_PATH -> "third.jpg")),
+            check = false
+          )
+          .statusCode shouldBe 200
+        closeImport(host, repoId, importId).statusCode shouldBe 200
+        eventually(testApp.service.imports.getById(importId).closedAt should not be empty)
+        val closed = testApp.service.imports.getById(importId)
+        (closed.count(ImportOutcome.Imported), closed.count(ImportOutcome.Failed)) shouldBe (1, 1)
+    }
+  }
+
   test("Opening an Import with a destination requires Organize and Import, and only the uploader can send files to it") {
 
     /**

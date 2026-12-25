@@ -9,10 +9,12 @@ import altitude.core.Urls
 import altitude.core.ValidationException
 import altitude.core.Validators.ApiRequestValidator
 import altitude.core.actors.ImportStatusWsActor
+import altitude.core.models.Feature
 import altitude.core.models.ImportFile
 import altitude.core.models.Permission
 import altitude.core.routes.BaseController
 import altitude.core.routes.decorators.rememberRepository
+import altitude.core.routes.decorators.requireFeatures
 import altitude.core.routes.decorators.requireLogin
 import altitude.core.routes.decorators.requirePermission
 import altitude.core.routes.web.partial.WatchFolderController
@@ -20,11 +22,15 @@ import altitude.core.routes.web.partial.WatchFolderController
 class ImportController(using caskLogger: cask.Logger, context: castor.Context) extends BaseController:
   private def imports = App.altitude.service.imports
 
+  /** With Import off an old link to the page leads to Browse */
   @requireLogin()
   @requirePermission(Permission.Import)
   @rememberRepository()
   @cask.get(Urls.Page.imports.path)
   def pipeline(repoId: String): cask.Response[String] =
+    if !App.altitude.settings.library.has(Feature.Import) then
+      return cask.Response("", 302, Seq("Location" -> Urls.Page.library()), Nil)
+
     val stats = App.altitude.service.stats.getStats
     val history = imports.history(Const.ImportHistory.IMPORTS_STEP)
     val files = App.altitude.service.fileStores.stateOf(RequestContext.getRepository)
@@ -39,6 +45,7 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
   @cask.post(Urls.Import.uploads.path)
   def openImport(repoId: String)(using request: cask.Request): cask.Response[String] =
     answeringJson {
+      requireFeatures(List(Feature.Import))
       val json = unscrubbedJson.get
       ApiRequestValidator(maxLengths = Map(Api.Field.Import.NAME -> Api.Constraints.MAX_IMPORT_NAME_LENGTH)).validate(json)
 
@@ -66,14 +73,15 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
    * the page does not send it again; so is a file whose destination folder is in the Trash, recorded failed and never staged.
    *
    * A refused file (a bad path, an empty file) is a 400 and is not recorded, refused before its body is read where the path says
-   * so. An Import that is not the account's own upload is a 403, one that takes no more files a 409, and any a 503 while the
-   * Library is Unreachable, also before the body is read; the page stops on each of them.
+   * so. An Import that is not the account's own upload is a 403, one that takes no more files a 409, as is any once Import is
+   * off, and any a 503 while the Library is Unreachable, also before the body is read; the page stops on each of them.
    */
   @requireLogin()
   @requirePermission(Permission.Import)
   @cask.post("/import/r/:repoId/imports/:importId/files")
   def uploadFile(repoId: String, importId: String, relPath: String = "")(using request: cask.Request): cask.Response[String] =
     answeringUpload {
+      requireFeatures(List(Feature.Import))
       imports.requireTakes(importId, relPath)
 
       // A request that says its length, as a browser's does, is failed for a lost destination before its body is staged
@@ -83,7 +91,11 @@ class ImportController(using caskLogger: cask.Logger, context: castor.Context) e
       fileResponse(lost.getOrElse(imports.upload(importId, relPath, App.altitude.service.staging.stage(request.data))))
     }
 
-  /** Records as failed a file the page could not send after its retries; refused as [[uploadFile]] refuses a path and an Import */
+  /**
+   * Records as failed a file the page could not send after its retries; refused as [[uploadFile]] refuses a path and an Import,
+   * but for Import that is off: it and [[closeImport]] end what was begun before, or that would stay in progress until the next
+   * start
+   */
   @requireLogin()
   @requirePermission(Permission.Import)
   @cask.post("/import/r/:repoId/imports/:importId/failures")

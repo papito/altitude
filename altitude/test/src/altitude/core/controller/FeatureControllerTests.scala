@@ -30,6 +30,13 @@ import altitude.core.util.TriageSubset
       otherRoutes: Seq[(String, String)] = Nil)
 
   private def tracesOf(feature: Feature): Traces = feature match {
+    case Feature.Import =>
+      Traces(
+        searches = Nil,
+        batchOps = Nil,
+        shown = Seq("<div class=\"menu import\""),
+        otherRoutes = Seq("post" -> Urls.Import.uploads.path, "post" -> "/import/r/:repoId/imports/:importId/files")
+      )
     case Feature.Albums =>
       Traces(
         searches = Seq(Api.Field.Search.ALBUM_ID -> randomId),
@@ -212,12 +219,12 @@ import altitude.core.util.TriageSubset
      *
      * With every Feature on, the main page, the results, the panels, the Detail panel, the Import page, a Watch folder's form and
      * the statistics hold each Feature's tab, controls and rows. With one off they hold none of its own, and still those of the
-     * others.
+     * others. With Import off there is no Import page and no Watch folder's form, so of the others only what the rest show.
      *
      * Edge cases:
      *
-     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused. Triage's
-     * own address leads to Browse while Triage is off.
+     * Results asked for grouped by Location, as a page or a link from before asks, are not grouped rather than refused. The
+     * addresses of Triage and of the Import page lead to Browse while their Feature is off.
      */
     loginAs(AccountType.Admin, Permissions.all): Unit
     val library = testContext.repository
@@ -229,17 +236,20 @@ import altitude.core.util.TriageSubset
 
     withServer(App) {
       host =>
-        def pages(): String = Seq(
+        val pagesOfImport = Seq(
+          Urls.Page.imports(library.persistedId),
+          Urls.WatchFolder.addDialog.path.replace(":repoId", library.persistedId)
+        )
+        val otherPages = Seq(
           Urls.Page.library(library.persistedId),
           s"/htmx/search/r/${library.persistedId}",
           s"/htmx/search/r/${library.persistedId}?groupBy=location",
           s"/htmx/search/r/${library.persistedId}/panel",
           s"/htmx/view-settings/r/${library.persistedId}/dialogs/view-settings",
           s"/htmx/asset/r/${library.persistedId}/detail-panel/${asset.persistedId}",
-          Urls.Page.imports(library.persistedId),
-          Urls.WatchFolder.addDialog.path.replace(":repoId", library.persistedId),
           Urls.Page.statistics(library.persistedId)
-        ).map {
+        )
+        def textOf(paths: Seq[String]): String = paths.map {
           path =>
             val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false)
             withClue(s"$path: ")(answer.statusCode shouldBe 200)
@@ -249,24 +259,28 @@ import altitude.core.util.TriageSubset
         def featuresIn(page: String): List[String] =
           """data-app-features="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).split(" ").toList
 
-        val whole = pages()
+        def redirectOf(path: String): Option[String] = {
+          val answer = requests.get(s"$host$path", cookies = testContext.cookies, check = false, maxRedirects = 0)
+          answer.headers.get("location").map(_.head)
+        }
+
+        val whole = textOf(otherPages ++ pagesOfImport)
         featuresIn(whole) shouldBe Feature.values.toList.map(_.apiValue)
         for (feature <- Feature.values; trace <- tracesOf(feature).shown)
           withClue(s"$feature on: ")(whole should include(trace))
 
         for (feature <- Feature.values) {
+          val shown = if (feature == Feature.Import) otherPages else otherPages ++ pagesOfImport
+          val before = textOf(shown)
           turn(feature, library, isOn = false)
-          val without = pages()
+          val without = textOf(shown)
           featuresIn(without) shouldBe Feature.values.toList.diff(List(feature)).map(_.apiValue)
           for (other <- Feature.values; trace <- tracesOf(other).shown)
-            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature))
-          val triage = requests.get(
-            s"$host${Urls.Page.library(library.persistedId)}?view=triage",
-            cookies = testContext.cookies,
-            check = false,
-            maxRedirects = 0)
-          triage.statusCode shouldBe (if (feature == Feature.Triage) 302 else 200)
-          if (feature == Feature.Triage) triage.headers("location") shouldBe Seq(Urls.Page.library(library.persistedId))
+            withClue(s"$trace with $feature off: ")(without.contains(trace) shouldBe (other != feature && before.contains(trace)))
+
+          val browse = Urls.Page.library(library.persistedId)
+          for ((owner, path) <- Seq(Feature.Triage -> s"$browse?view=triage", Feature.Import -> pagesOfImport.head))
+            withClue(s"$path with $feature off: ")(redirectOf(path) shouldBe Option.when(owner == feature)(browse))
           turn(feature, library, isOn = true)
         }
     }

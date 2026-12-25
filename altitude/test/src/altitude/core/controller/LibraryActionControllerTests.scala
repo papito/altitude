@@ -19,6 +19,7 @@ import altitude.core.Api
 import altitude.core.App
 import altitude.core.Const as C
 import altitude.core.ObjectStoreException.Reason
+import altitude.core.Urls
 import altitude.core.models.AccountType
 import altitude.core.models.Feature
 import altitude.core.models.Permission
@@ -195,16 +196,17 @@ import altitude.core.util.Util
      * Setup:
      *
      * An Admin logged in to a Library, on a server whose Defaults have People off. The dialog is opened, and its form submitted
-     * with People and Albums checked and the two others unchecked: first with a name that is refused, then with a valid one.
+     * with People and Albums checked and the others unchecked: first with a name that is refused, then with a valid one.
      *
      * Assertions:
      *
      * The dialog has every Feature but People checked. The refused form keeps the choices. The new Library has People and Albums
-     * alone, and the Library that the Admin came from follows the Defaults as before.
+     * alone, and opens on Browse, as it has no Import page. The Library that the Admin came from follows the Defaults as before.
      *
      * Edge cases:
      *
-     * A request that does not say that it showed the Features gets a Library that follows the Defaults.
+     * A request that does not say that it showed the Features gets a Library that follows the Defaults, and opens on its Import
+     * page.
      */
     val repoId = loginAs(AccountType.Admin, Permissions.all)
     val library = testContext.repository
@@ -223,11 +225,13 @@ import altitude.core.util.Util
           val expected = Feature.values.map(feature => feature -> Set(Feature.People, Feature.Albums)(feature)).toMap
           featuresAsked(create(host, repoId, "C", features = chosen).text()) shouldBe expected
 
-          create(host, repoId, names.head, features = chosen).headers.contains("hx-redirect") shouldBe true
+          val withoutImport = create(host, repoId, names.head, features = chosen)
+          withoutImport.headers("hx-redirect") shouldBe Seq(Urls.Page.library(created(names.head).persistedId))
           featuresOn(created(names.head)) shouldBe Set(Feature.People, Feature.Albums)
           featuresOn(library) shouldBe Feature.values.toSet - Feature.People
 
-          create(host, repoId, names.last).headers.contains("hx-redirect") shouldBe true
+          val asDefault = create(host, repoId, names.last)
+          asDefault.headers("hx-redirect") shouldBe Seq(Urls.Page.imports(created(names.last).persistedId))
           featuresOn(created(names.last)) shouldBe Feature.values.toSet - Feature.People
         } finally App.altitude.settings.save(Map(Feature.People.setting -> "true"))
     }

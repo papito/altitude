@@ -1695,25 +1695,25 @@ import altitude.core.util.Sha256
     service.cards().map(_.isKeeping) shouldBe List(false)
   }
 
-  test("Pausing, disabling deletion or stopping a Watch folder during a listing prevents deletion") {
+  test("Pausing, disabling deletion, turning Import off or stopping a Watch folder during a listing prevents deletion") {
 
     /**
      * Setup:
      *
      * A Watch folder that deletes imported files, on a directory with an image, and an External folder that does not show it. As
-     * the External folder's directory is listed, the Watch folder is paused, or edited to delete nothing, or the scans are
-     * stopped, as the server stops.
+     * the External folder's directory is listed, the Watch folder is paused, or edited to delete nothing, or the Library's Import
+     * is turned off, or the scans are stopped, as the server stops.
      *
      * Assertions:
      *
-     * The image is imported and stays, remembered as imported. Once the Watch folder is resumed, is set to delete again, or is
-     * scanned after the next start, a scan has the image deleted.
+     * The image is imported and stays, remembered as imported. Once the Watch folder is resumed, is set to delete again, has
+     * Import on again, or is scanned after the next start, a scan has the image deleted.
      *
      * Edge cases:
      *
      * While deletion is off, a scan leaves the image.
      */
-    for (meanwhile <- List("paused", "edited", "stopped")) withClue(s"$meanwhile: ") {
+    for (meanwhile <- List("paused", "edited", "off", "stopped")) withClue(s"$meanwhile: ") {
       val (dir, shown) = (directory("watched"), directory("shown"))
       val file = image(dir, "a.png")
       textFile(shown, "notes.txt")
@@ -1730,6 +1730,7 @@ import altitude.core.util.Sha256
           if (isDone.compareAndSet(false, true)) meanwhile match {
             case "paused" => asAdmin(repository)(watchFolders.pause(id))
             case "edited" => asAdmin(repository)(edit(deletesImported = false))
+            case "off" => asAdmin(repository)(turnImport(isOn = false))
             case "stopped" => stop()
           })
       }
@@ -1740,6 +1741,7 @@ import altitude.core.util.Sha256
       kept(file)
       memory(watchFolder) shouldBe Map("a.png" -> (State.Imported, 0))
       if (meanwhile == "paused") watchFolders.resume(id)
+      if (meanwhile == "off") turnImport(isOn = true)
       if (meanwhile == "edited") {
         scanAndSettle(watchFolder) shouldBe ScanResult.Scanned(0)
         kept(file)

@@ -23,6 +23,7 @@ import scala.jdk.CollectionConverters.*
 import altitude.core.Altitude
 import altitude.core.Api
 import altitude.core.Const
+import altitude.core.FeatureOffException
 import altitude.core.IllegalOperationException
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
@@ -1125,6 +1126,69 @@ import altitude.core.util.Sha256
     Await.result(externalFolders.scanNow(theirs.persistedId), 60.seconds) shouldBe ScanResult.Scanned(0)
     memory(theirs) shouldBe Map("a.png" -> (State.Seen, 0))
     stored(theirs).accountId shouldBe admin.persistedId
+  }
+
+  test("With Import off an External folder and its assets stay as they are, and scans catch up once it is on") {
+
+    /**
+     * Setup:
+     *
+     * An External folder with six images, one of which is deleted and missed by one scan. Two more images arrive, and the next
+     * scan runs through a pipeline that turns the Library's Import off as the scan offers the first. Then another image is
+     * deleted, one is rewritten with another picture, and 31 days pass, in which the External folder is scanned as often as it
+     * takes to remove an asset.
+     *
+     * Assertions:
+     *
+     * The first new image is imported, as it was taken before, and the second is not. That scan removes nothing either, and no
+     * later one reads, remembers, removes or refreshes anything. The status is Paused, and Scan now is refused. Turned on again,
+     * the first scan still removes nothing, as a file counts as gone only once two have missed it. Then the second image is
+     * imported, the rewritten one is refreshed, and the two whose files are gone are Recoverable assets.
+     *
+     * Edge cases:
+     *
+     * An External folder of another Library is scanned meanwhile.
+     */
+    val dir = directory()
+    val archive = withImages(dir, numbered(1 to 6))
+    val (first, second, rewritten) = (assetAt(archive, "1.png"), assetAt(archive, "2.png"), assetAt(archive, "3.png"))
+    Files.delete(dir.resolve("1.png"))
+    val (new1, new2) = (image(dir, "7.png", size = 51), image(dir, "8.png", size = 52))
+    scanAndSettle(archive)
+    val repository = testContext.repository
+    withPipeline(pipelineThat(asAdmin(repository)(turnImport(isOn = false)))) {
+      turningOff => scan(archive, turningOff) shouldBe ScanResult.Scanned(1)
+    }
+    settle(archive)
+    (assetOf(new1).isDefined, assetOf(new2).isDefined) shouldBe (true, false)
+
+    Files.delete(dir.resolve("2.png"))
+    image(dir, "3.png", size = 61)
+    val (assetsBefore, memoryBefore) = (allAssets, memory(archive))
+    for (_ <- 1 to 3) {
+      scanAndSettle(archive) shouldBe ScanResult.Blocked(Const.ScannedDirectory.IMPORT_OFF)
+      letDaysPass(31)
+    }
+    externalFolders.scanAll()
+    settle(archive)
+    (allAssets, memory(archive)) shouldBe (assetsBefore, memoryBefore)
+    recoverable shouldBe empty
+    statusOf(archive) shouldBe ExternalFolderStatus.Paused
+    intercept[FeatureOffException](externalFolders.scanNow(archive.persistedId))
+
+    switchContextRepo(addLibrary())
+    val elsewhere = external(directory("elsewhere"), name = "Elsewhere")
+    scan(elsewhere) shouldBe ScanResult.Scanned(0)
+    switchContextRepo(repository)
+
+    turnImport(isOn = true)
+    statusOf(archive) shouldBe ExternalFolderStatus.Available
+    scanAndSettle(archive)
+    recoverable shouldBe empty
+    scanTwice(archive)
+    recoverable shouldBe Set(first, second).map(_.persistedId)
+    assetOf(new2) should not be empty
+    eventually(assets.getById(rewritten.persistedId).checksum shouldBe Sha256.hex(dir.resolve("3.png")))
   }
 
   test("A scan discards findings from the old directory if the folder's path changes") {

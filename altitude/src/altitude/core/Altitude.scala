@@ -340,6 +340,14 @@ class Altitude(
   service.fileStores.onChange((libraryId, state) => actorSystem ! ProgressWsActor.FilesChanged(libraryId, state))
 
   settings.onFeatures((libraryId, changed) => if changed.contains(Feature.People) then service.faceScan.start(libraryId))
+  // Turned off too: a scan that is held back ends the watch of its directory, and has none of its files taken for gone by what an
+  // earlier scan missed
+  settings.onFeatures {
+    (libraryId, changed) =>
+      if changed.contains(Feature.Import) then
+        service.watchFolder.scanLibrary(libraryId)
+        service.externalFolder.scanLibrary(libraryId)
+  }
   // On the thread of the save, so that its answer comes once Triage is empty
   settings.onFeatures {
     (libraryId, changed) =>

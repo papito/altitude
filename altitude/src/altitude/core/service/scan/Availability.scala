@@ -8,9 +8,22 @@ import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.RequestContext
 import altitude.core.dao.ScannedDirectoryDao
+import altitude.core.models.Feature
 import altitude.core.models.ScannedDirectory
 import altitude.core.models.User
 import altitude.core.util.Util
+
+object Availability:
+
+  /**
+   * Why no directory of the context Library is scanned now, whichever it is, if anything. A scan under way asks before each file:
+   * what it takes from there on would come to nothing, or into a Library that takes nothing.
+   */
+  def whyNoneIsScanned(app: Altitude): Option[String] =
+    if !app.settings.library.has(Feature.Import) then Some(Const.ScannedDirectory.IMPORT_OFF)
+    else
+      val isReachable = app.service.fileStores.isReachable(RequestContext.getRepository)
+      Option.unless(isReachable)(Const.ScannedDirectory.FILES_UNREACHABLE)
 
 /**
  * Tracks scan availability and logs transitions. Status writes call `changed` in their transaction. A pause triggered by the
@@ -29,9 +42,9 @@ class Availability(
   private val notScanned = ConcurrentHashMap[String, String]()
 
   /**
-   * If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state. While
-   * the context Library's files cannot be reached, or that is not known yet, each file would be read for nothing. No scan waits
-   * for them: it would hold a thread, and one starts once they can be (`FileStores.onChange`).
+   * If pausing for an ineligible owner loses to a concurrent edit, skip this scan and let the next one read fresh state. No scan
+   * waits for what holds back all those of the Library ([[Availability.whyNoneIsScanned]]): it would hold a thread, and one
+   * starts once Import is on (`SettingsService.onFeatures`) or the files can be reached (`FileStores.onChange`).
    */
   def heldBack(directory: ScannedDirectory, name: String, owner: User, lost: Option[String] = None): Option[ScanResult] =
     val id = directory.persistedId
@@ -50,8 +63,7 @@ class Availability(
           logger.info(s"$named [$id] \"$name\" changed since its scan read it, which is not started: the next one reads it again")
           Some(ScanResult.NotStarted)
     else
-      val isReachable = app.service.fileStores.isReachable(RequestContext.getRepository)
-      lost.orElse(Option.unless(isReachable)(Const.ScannedDirectory.FILES_UNREACHABLE)).map(blocked).getOrElse {
+      lost.orElse(Availability.whyNoneIsScanned(app)).map(blocked).getOrElse {
         if notScanned.remove(id) != null then logger.info(s"$named [$id] \"$name\" is scanned again")
         None
       }

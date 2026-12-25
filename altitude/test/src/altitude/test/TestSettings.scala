@@ -9,6 +9,7 @@ object TestSettings {
 
   /** The seed values of `all.sql`, which the table's default_value column carries */
   val seeds: Map[String, String] = Map(
+    Feature.Import.setting -> "true",
     Feature.Triage.setting -> "true",
     Feature.Albums.setting -> "true",
     Feature.Locations.setting -> "true",

@@ -271,7 +271,7 @@ function _ensureAddControl(rootFolder, repoId) {
             buttonClass: "action-button small",
         }),
     )
-    if (context.isAdmin()) {
+    if (context.isAdmin() && context.hasFeature(Const.features.import)) {
         hostEl.appendChild(
             buildModalTriggerCtrl({
                 triggerId: "addExternalFolderBtn",
