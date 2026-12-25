@@ -46,7 +46,7 @@ Folder rows have no place in it: whoever writes one holds the tree's turn.
 | An account's sessions (`account_session`) | after the account | only a transaction that holds the account deletes several, and a logout takes one and nothing after it |
 | An asset's Edit (`AssetEditDao.getForUpdate`) | after its asset | a purge's delete takes the asset, then the Edit by cascade |
 | Pairs of people kept as different (`person_distinct`) | after the people, by `person_id`, then `other_person_id` (`PersonDao.deleteFaceless`) | a pair goes by cascade with either of its people. Two deletes that meet at several pairs would otherwise reach them in the order of the people each deletes |
-| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
+| Albums, then Locations, share-locked as memberships are kept aside or put back (`AssetDao.keepMemberships`, `returnMemberships`; `MembershipDao.shareLock` for the Undo of a removal), or an album locked for its delete (`lockById`) | after the people, before the memberships, each in ID order | a delete of one that commits meanwhile would fail the write at its key, and a delete takes the memberships after it, by cascade. An entry into Browse and a move into a Category lock `FOR NO KEY UPDATE`, which the share lock lets through, so for them `location` rows stay last |
 | Album and Location memberships | after the assets: an add and a removal share-lock those first. Written in asset ID order, several albums in ID order | two adds meet at the rows in one order. A removal and a recycle delete the same rows, each in the order of its own plan, so they must meet at the assets |
 | Watch folders, then External folders (`ScannedDirectoryDao.lock`) | before their files and Imports | only an account write takes both, or several of a kind. It writes those in no order, which is safe because account writes take turns at rule 2 |
 | An External folder's files | after its row, before the Imports | a completion links the file, then settles its Import file |
@@ -73,6 +73,8 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
 | Folder delete | `lockTree`, then as a recycle |
 | Any operation on a whole search (`onMatching`) | `lockTree`, then as for a selection |
 | Album or Location add, removal | share of the assets, memberships; a Location add then the Location and its Category |
+| The Undo of an add (`undoAdd`) | share of its assets, the album if the add made it, memberships |
+| The Undo of a removal (`undoRemoval`) | share of its assets, share of the album or the Location, or if that is gone share of the Location's Category and the row added again, then as an add |
 | Curation resolve | `lockSequences`, `lockTree`, the set with its Picks' Sequences and the assets it hides, stats, people, share of the albums and Locations of the frames it recycles, memberships |
 | Curation recycle | `lockTree`, then as a recycle |
 | Curation reopen | `lockSequences`, `lockTree`, the Picks with the frames it restores and their primaries, then as a restore |
@@ -113,8 +115,9 @@ Each takes what is listed from left to right. "Share" is `FOR KEY SHARE`.
   its assets stay where they are, and a return locks one only while it is a Recoverable asset, so the second of the two
   finds the first done. Purge now of a deleted External folder takes it, as the deletion and the Restore do.
 - A recycle but for Curation's, a purge and an album or Location add or removal take no turn for assets given by ID, but
-  have the tree's on a whole search, as every operation on one does. What a recycle must then look for again is under
-  **Stacks** (`docs/library-operations.md`).
+  have the tree's on a whole search, as every operation on one does. The Undo of an add or a removal takes none either:
+  two that bring back one album meet at its insert, and the second then finds it there. What a recycle must then look
+  for again is under **Stacks** (`docs/library-operations.md`).
 - Folder names are locked only under the tree's turn, which one transaction has at a time. So several may be taken in
   any order, and after asset rows too, as a restore, a completion, and a move and a return of External assets do.
 - A write that share-locks an account first waits for a write of that account or is waited for, never both.

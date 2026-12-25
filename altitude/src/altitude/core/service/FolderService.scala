@@ -1,10 +1,6 @@
 package altitude.core.service
 
-import java.text.BreakIterator
-import java.util.Locale
-
 import scala.collection.mutable
-import scala.util.Try
 
 import altitude.core.{ Const => C }
 import altitude.core.Altitude
@@ -23,6 +19,7 @@ import altitude.core.models.ExternalFolder
 import altitude.core.models.Folder
 import altitude.core.models.LibraryChange.AddedFolder
 import altitude.core.util.NameKey
+import altitude.core.util.NumberedNames
 import altitude.core.util.Query
 import altitude.core.util.SortKey
 import altitude.core.util.Util
@@ -487,9 +484,8 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
    * it is read
    */
   private def freeNumberedName(folder: Folder): String =
-    Iterator
-      .from(2)
-      .map(n => numbered(folder.name, n))
+    NumberedNames
+      .of(folder.name)(validName)
       .find {
         candidate =>
           val key = NameKey.of(candidate)
@@ -497,21 +493,6 @@ class FolderService(val app: Altitude) extends BaseService[Folder]:
           dao.getChild(folder.parentId, key).forall(_.persistedId == folder.persistedId)
       }
       .get
-
-  /**
-   * `name` followed by " (n)", the name shortened by whole characters (grapheme clusters, so a combining mark never loses its
-   * base) until the folder rule accepts it: the number can take a long name past its length or its key past
-   * `NameKey.MAX_KEY_BYTES`
-   */
-  private def numbered(name: String, n: Int): String =
-    val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT)
-    boundaries.setText(name)
-    // From the whole name down to none of it; the number alone always passes
-    Iterator
-      .iterate(boundaries.last())(_ => boundaries.previous())
-      .takeWhile(_ != BreakIterator.DONE)
-      .flatMap(end => Try(validName(name.substring(0, end) + s" ($n)")).toOption)
-      .next()
 
   /** The folder, or `IllegalOperationException` with `refusal` when it is in the Trash */
   def requireLive(folder: Folder, refusal: String): Folder =

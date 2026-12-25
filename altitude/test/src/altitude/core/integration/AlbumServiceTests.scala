@@ -18,6 +18,7 @@ import altitude.core.ValidationException
 import altitude.core.models.Album
 import altitude.core.models.Asset
 import altitude.core.models.Folder
+import altitude.core.models.LibraryChange
 import altitude.core.models.Repository
 import altitude.core.util.SearchQuery
 
@@ -334,9 +335,10 @@ import altitude.core.util.SearchQuery
     val asset1: Asset = testContext.persistAsset()
     val asset2: Asset = testContext.persistAsset()
 
-    val (album, added) = testApp.service.album.addAssetsToNewAlbum("  Beach  ", Set(asset1.persistedId, asset2.persistedId))
+    val added = testApp.service.album.addAssetsToNewAlbum("  Beach  ", Set(asset1.persistedId, asset2.persistedId))
+    val album = added.album
 
-    added shouldEqual 2
+    added.assetIds.size shouldBe 2
     album.name shouldEqual "Beach"
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset1.persistedId, asset2.persistedId)
 
@@ -373,15 +375,15 @@ import altitude.core.util.SearchQuery
     val album: Album = albums.add("album")
     albums.addAssets(album.persistedId, search.left)
 
-    search.run(albums.addMatching(album.persistedId, _, _)) shouldBe 3
-    search.run(albums.addMatching(album.persistedId, _, _)) shouldBe 1
+    search.run(albums.addMatching(album.persistedId, _, _)).assetIds.size shouldBe 3
+    search.run(albums.addMatching(album.persistedId, _, _)).assetIds.size shouldBe 1
     albums.getAssetIds(album.persistedId) shouldBe search.matches ++ search.left
 
-    val (created, added) = search.run(albums.addMatchingToNewAlbum("new", _, _))
-    added shouldBe 5
-    albums.getAssetIds(created.persistedId) shouldBe search.matches
+    val added = search.run(albums.addMatchingToNewAlbum("new", _, _))
+    added.assetIds.size shouldBe 5
+    albums.getAssetIds(added.album.persistedId) shouldBe search.matches
 
-    search.run(albums.removeMatching(album.persistedId, _, _)) shouldBe 4
+    search.run(albums.removeMatching(album.persistedId, _, _)).assetIds.size shouldBe 4
     albums.getAssetIds(album.persistedId) shouldBe search.left
   }
 
@@ -430,9 +432,9 @@ import altitude.core.util.SearchQuery
 
     val arrived =
       whileTheTreeIsHeld(recycled, arriving = asset => albums.addAssets(emptied.persistedId, Set(asset.persistedId)): Unit)(
-        () => (albums.addMatching(filled.persistedId, browse, None) shouldBe 2): Unit,
-        () => (albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 2): Unit,
-        () => (albums.removeMatching(emptied.persistedId, browse, None) shouldBe 2): Unit
+        () => (albums.addMatching(filled.persistedId, browse, None).assetIds.size shouldBe 2): Unit,
+        () => (albums.addMatchingToNewAlbum("new", browse, None).assetIds.size shouldBe 2): Unit,
+        () => (albums.removeMatching(emptied.persistedId, browse, None).assetIds.size shouldBe 2): Unit
       )
 
     val inBrowse = Set(other.persistedId, arrived.persistedId)
@@ -458,7 +460,7 @@ import altitude.core.util.SearchQuery
 
     val added = testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId, recycled.persistedId, "bogus"))
 
-    added shouldEqual 1
+    added.assetIds shouldEqual Set(asset.persistedId)
     testApp.service.album.getAssetIds(album.persistedId) shouldEqual Set(asset.persistedId)
   }
 
@@ -484,8 +486,9 @@ import altitude.core.util.SearchQuery
     val counts = new java.util.concurrent.ConcurrentLinkedQueue[Int]()
 
     contend(
-      first = counts.add(testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId))): Unit,
-      second = counts.add(testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId, asset2.persistedId))): Unit
+      first = counts.add(testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId)).assetIds.size): Unit,
+      second = counts.add(
+        testApp.service.album.addAssets(album.persistedId, Set(asset1.persistedId, asset2.persistedId)).assetIds.size): Unit
     )
 
     counts.toArray.toList shouldEqual List(1, 1)
@@ -521,7 +524,7 @@ import altitude.core.util.SearchQuery
       // The one read this add may use: by the ID index, or a sequential scan in the table's physical order
       List("enable_bitmapscan", "enable_indexonlyscan", scans).foreach(setting => update(s"SET LOCAL $setting = off"))
       update(s"SET LOCAL test.pause_on = '${pauseOn.persistedId}'")
-      counts.add(testApp.service.album.addAssets(target.persistedId, both)): Unit
+      counts.add(testApp.service.album.addAssets(target.persistedId, both).assetIds.size): Unit
     }
 
     val cleanup = pausingInserts("album_asset")
@@ -559,7 +562,7 @@ import altitude.core.util.SearchQuery
 
     contend(
       first = testApp.service.library.recycleAssets(Set(asset.persistedId)),
-      second = added.set(testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId)))
+      second = added.set(testApp.service.album.addAssets(album.persistedId, Set(asset.persistedId)).assetIds.size)
     )
 
     added.get shouldEqual 0
@@ -599,6 +602,51 @@ import altitude.core.util.SearchQuery
     inTheTrash(Set(member.persistedId, other.persistedId)) shouldEqual Set(other.persistedId)
   }
 
+  test("An Undo succeeds while the album is deleted or another Undo brings it back") {
+
+    /**
+     * Setup:
+     *
+     * Two assets are removed from the album "Best" one by one. A delete of the album holds its transaction open until the Undo of
+     * the first removal waits for it (`contend`). Then the album is deleted again, and the Undo of each removal is run, the first
+     * held open until the second waits for it. On PostgreSQL an asset is also added to a new album, a transaction holds the
+     * album's row, and a delete of the album and then the Undo of the add wait for it (`whileHolding`).
+     *
+     * Assertions:
+     *
+     * Nothing fails. The first Undo brings the album back with its asset. The two Undos leave one album "Best" with both assets.
+     * The new album is gone.
+     *
+     * Edge cases:
+     *
+     * An Undo of the add that took the memberships before the album would hold what the delete's cascade wants next, and wait for
+     * the album that the delete holds: a deadlock.
+     */
+    val albums = testApp.service.album
+    val List(first, second) = List.fill(2)(testContext.insertAsset().persistedId)
+    val best = albums.add("Best").persistedId
+    albums.addAssets(best, Set(first, second))
+    val List(ofFirst, ofSecond) = List(first, second).map(id => albums.removeAssets(best, Set(id)))
+    def undo(removal: LibraryChange.RemoveFromAlbum): Unit =
+      albums.undoRemoval(removal.album, removal.assetIds) shouldBe removal.assetIds
+
+    contend(first = albums.deleteById(best), second = undo(ofFirst))
+    albums.getAssetIds(best) shouldBe Set(first)
+
+    albums.deleteById(best)
+    contend(first = undo(ofFirst), second = undo(ofSecond))
+    albums.getAssetIds(best) shouldBe Set(first, second)
+
+    if (testApp.dataSourceType == Const.DbEngineName.POSTGRES) {
+      val add = albums.addAssetsToNewAlbum("New", Set(first))
+      whileHolding(query("SELECT id FROM album WHERE id = ? FOR KEY SHARE", add.album.persistedId): Unit)(
+        () => albums.deleteById(add.album.persistedId): Unit,
+        () => albums.undoAdd(add): Unit
+      )
+    }
+    albums.getAll.map(_.name) shouldBe List("Best")
+  }
+
   test("A selection larger than a statement's parameter limit is added to and removed from an album", SkipCi) {
 
     /**
@@ -615,9 +663,9 @@ import altitude.core.util.SearchQuery
     val asset: Asset = testContext.persistAsset()
     val selection = amongManyUnknownIds(Set(asset.persistedId))
 
-    testApp.service.album.addAssets(album.persistedId, selection) shouldEqual 1
-    testApp.service.album.removeAssets(album.persistedId, selection) shouldEqual 1
-    testApp.service.album.addAssets(album.persistedId, selection) shouldEqual 1
+    testApp.service.album.addAssets(album.persistedId, selection).assetIds.size shouldBe 1
+    testApp.service.album.removeAssets(album.persistedId, selection).assetIds.size shouldBe 1
+    testApp.service.album.addAssets(album.persistedId, selection).assetIds.size shouldBe 1
     testApp.service.album.removeAssetsFromAllAlbums(selection) shouldEqual 1
   }
 

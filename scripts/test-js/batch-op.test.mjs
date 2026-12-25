@@ -805,10 +805,11 @@ test("Picked-asset actions report the outcome with the server's count", async ()
     assert.match(movedWithDuplicates, /\b2\b/)
 })
 
-test("The message of a move or a recycle of picked assets has the Undo of its answer, or none", async () => {
+test("The message of a change to picked assets has the Undo of its answer, or none", async () => {
     const move = (assetIds) =>
         actions.moveAssets({ folderId: "Summer", assetIds })
     const recycle = (assetIds) => actions.recycleAssets({ assetIds })
+    const of = (name) => (assetIds) => actions[name]({ assetIds })
     const moved = { moved: 1, restored: [], duplicates: [] }
 
     for (const [act, answered, type] of [
@@ -816,6 +817,10 @@ test("The message of a move or a recycle of picked assets has the Undo of its an
         [move, { ...moved, external: ["X"] }, "warning"],
         [recycle, { recycled: 1, external: [] }, "success"],
         [recycle, { recycled: 1, external: ["X"] }, "warning"],
+        [of("addAssetsToAlbum"), { added: 1 }, "success"],
+        [of("removeAssetsFromAlbum"), { removed: 1 }, "success"],
+        [of("addAssetsToLocation"), { added: 1 }, "success"],
+        [of("removeAssetsFromLocation"), { removed: 1 }, "success"],
     ]) {
         for (const [undo, expected] of [
             ["change-1", ["change-1"]],

@@ -14,8 +14,6 @@ trait LocationDao extends MembershipDao[Location]:
    */
   def getAll: List[Location]
 
-  def removeAssets(locationId: String, assetIds: Set[String]): Int
-
   def removeAssetsFromAllLocations(assetIds: Set[String]): Int
 
   def getAssetIds(locationId: String): Set[String]

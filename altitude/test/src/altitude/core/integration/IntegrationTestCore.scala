@@ -327,7 +327,7 @@ abstract class IntegrationTestCore
   final class InAlbumsAndLocations(kind: String) {
     val id: String = testContext.insertAsset().persistedId
     private val albums =
-      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id))._1.persistedId)
+      List.fill(2)(testApp.service.album.addAssetsToNewAlbum(s"Album ${UUID.randomUUID()}", Set(id)).album.persistedId)
     private val locations = List.fill(2)(testApp.service.location.addLocation(s"Place ${UUID.randomUUID()}", 1, 2).persistedId)
     locations.foreach(testApp.service.location.addAssets(_, Set(id)))
     private val gone = if (kind == "album") albums.head else locations.head

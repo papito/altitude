@@ -103,9 +103,10 @@ What an op left follows after "; ", or stands alone where it did nothing:
 - "one asset is in an External folder and cannot be moved" · "{n} assets are in External folders and cannot be moved", and "moved to Trash" for Move to Trash
 - With External assets alone, use the corresponding message from Move to folder or Move to Trash.
 
-**With an Undo button**: the messages of Move and Move to Trash, also where some assets were left, but not where nothing
-changed. A Move that only added its folder has one after "No assets moved to folder "{name}"". Screen readers are told
-". Undo is available" after the message.
+**With an Undo button**: the messages of Move, Move to Trash, Remove from album, Remove from location, and of the adds (**Add
+to album**, **Add to location**), also where some assets were left, but not where nothing changed. A Move that only added
+its folder has one after "No assets moved to folder "{name}"", and an add that only created its album after "No assets added
+to album "{name}"". Screen readers are told ". Undo is available" after the message.
 
 **After Undo**, in the snackbar, for every kind of change. `{assets}` is "1 asset" or "{n} assets":
 
@@ -1929,8 +1930,8 @@ all results (in new tab)" in Triage.
 **Select all tooltip:** "Select all results ({keys})"
 
 **Snackbars:**
-- "This folder is no longer in the Library", a warning, where the folder searched was deleted for good. The search runs
-  again without it.
+- "This folder is no longer in the Library" · "This album is no longer in the Library" · "This Location is no longer in the
+  Library", a warning, where the one searched was deleted for good. The search runs again without it.
 - "The search took too long", where a read of the results or the map passes the time limit.
 - "Triage to-dos took too long to load.", where Triage's TODO rows pass it.
 - "Locations took too long to load.", where the cells' Location rows pass it.

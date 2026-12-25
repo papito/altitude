@@ -10,11 +10,14 @@ import org.scalatest.matchers.should.Matchers.*
 import altitude.core.Altitude
 import altitude.core.Const
 import altitude.core.IllegalOperationException
+import altitude.core.NotFoundException
 import altitude.core.RequestContext
+import altitude.core.models.Album
 import altitude.core.models.Asset
 import altitude.core.models.Folder
 import altitude.core.models.ImportSource
 import altitude.core.models.LibraryChange
+import altitude.core.models.Location
 import altitude.core.models.Person
 import altitude.core.models.Undone
 import altitude.core.models.WatchFolder
@@ -25,7 +28,11 @@ import altitude.core.util.SearchQuery
 @DoNotDiscover class UndoServiceTests(override val testApp: Altitude) extends Stacks {
   private def library = testApp.service.library
   private def folders = testApp.service.folder
+  private def albums = testApp.service.album
+  private def locations = testApp.service.location
   private def undos = testApp.service.undo
+
+  private def undone(change: LibraryChange): Undone = undos.undo(undos.remember(change).get)
 
   /**
    * An operation on the assets given, which answers the change that it made, and what may become of one of them `since`.
@@ -37,6 +44,40 @@ import altitude.core.util.SearchQuery
       since: List[(String, Asset => Unit)] = Nil,
       prepare: List[Asset] => Unit = _ => ())
 
+  /** An album or a Location, whose assets are added and removed alike */
+  private case class Holder(
+      kind: String,
+      make: String => String,
+      add: (String, Set[String]) => LibraryChange,
+      remove: (String, Set[String]) => LibraryChange,
+      addMatching: (String, SearchQuery, Option[String]) => LibraryChange,
+      removeMatching: (String, SearchQuery, Option[String]) => LibraryChange,
+      delete: String => Unit,
+      nameAndAssets: String => (String, Set[String]))
+
+  private def holders: List[Holder] = List(
+    Holder(
+      "an album",
+      albums.add(_).persistedId,
+      albums.addAssets,
+      albums.removeAssets,
+      albums.addMatching,
+      albums.removeMatching,
+      albums.deleteById(_): Unit,
+      id => ((albums.getById(id): Album).name, albums.getAssetIds(id))
+    ),
+    Holder(
+      "a Location",
+      locations.addLocation(_, 38.7, -9.1).persistedId,
+      locations.addAssets,
+      locations.removeAssets,
+      locations.addMatching,
+      locations.removeMatching,
+      locations.deleteById(_): Unit,
+      id => ((locations.getById(id): Location).name, locations.getAssetIds(id))
+    )
+  )
+
   /**
    * In a folder, an asset that is in an album and at a Location, with the Face that is the cover of a Person, and a Stack of
    * three. In Triage, two assets of a Sequence, and one in a Triaged folder.
@@ -44,10 +85,7 @@ import altitude.core.util.SearchQuery
   private class Fixture {
     private val folder = folders.add(s"Trip ${UUID.randomUUID}")
     val held: Asset = testContext.insertAssetIn(folder)
-    private val album = testApp.service.album.add(s"Best ${UUID.randomUUID}")
-    private val location = testApp.service.location.addLocation(s"Lisbon ${UUID.randomUUID}", 38.7, -9.1)
-    testApp.service.album.addAssets(album.persistedId, ids(held))
-    testApp.service.location.addAssets(location.persistedId, ids(held))
+    holders.foreach(holder => holder.add(holder.make(s"Best ${UUID.randomUUID}"), ids(held)))
     testContext.addTestFace(testApp.service.person.addPerson(Person()), held, TestContext.unitVector(1))
     val stack: List[Asset] = List.fill(3)(testContext.insertAssetIn(folder))
     stacked(stack*)
@@ -66,6 +104,7 @@ import altitude.core.util.SearchQuery
     def restore(asset: Asset): Unit = library.restoreRecycledAssets(ids(asset)): Unit
     def recycle(asset: Asset): Unit = library.recycleAssets(ids(asset)): Unit
     def purge(asset: Asset): Unit = testApp.service.purge.purgeSelectedAssets(ids(asset)): Unit
+    def purgeLive(asset: Asset): Unit = { recycle(asset); purge(asset) }
     def moveTo(folderId: String)(asset: Asset): Unit = library.moveAssetsToFolder(ids(asset), folderId): Unit
     def matching(assetIds: Set[String]): SearchQuery = {
       val view = SearchQuery.repositoryView(withTriaged = true)
@@ -73,7 +112,45 @@ import altitude.core.util.SearchQuery
       new SearchQuery(params = view, exceptIds = others)
     }
 
-    List(
+    val ofMembers = holders.flatMap {
+      holder =>
+        val List(target, source) = List.fill(2)(holder.make(s"Best ${UUID.randomUUID}")): @unchecked
+        def fill(assets: List[Asset]): Unit = holder.add(source, ids(assets*)): Unit
+        List(
+          Operation(
+            s"add to ${holder.kind}",
+            holder.add(target, _),
+            List(
+              "taken out" -> (asset => holder.remove(target, ids(asset)): Unit),
+              "put in the Trash" -> recycle,
+              "purged" -> purgeLive)
+          ),
+          Operation(
+            s"add to ${holder.kind} that two are in already",
+            holder.add(target, _),
+            prepare = assets => holder.add(target, ids(assets.take(2)*)): Unit),
+          Operation(s"add of a whole search to ${holder.kind}", assetIds => holder.addMatching(target, matching(assetIds), None)),
+          Operation(
+            s"removal from ${holder.kind}",
+            holder.remove(source, _),
+            List(
+              "added again" -> (asset => holder.add(source, ids(asset)): Unit),
+              "put in the Trash" -> recycle,
+              "purged" -> purgeLive),
+            prepare = fill
+          ),
+          Operation(
+            s"removal of a whole search from ${holder.kind}",
+            assetIds => holder.removeMatching(source, matching(assetIds), None),
+            prepare = fill)
+        )
+    }
+
+    ofMembers ++ List(
+      Operation("add to a new album", albums.addAssetsToNewAlbum(s"New ${UUID.randomUUID}", _)),
+      Operation(
+        "add of a whole search to a new album",
+        assetIds => albums.addMatchingToNewAlbum(s"New ${UUID.randomUUID}", matching(assetIds), None)),
       Operation(
         "recycle",
         library.recycleAssets(_).change,
@@ -88,10 +165,7 @@ import altitude.core.util.SearchQuery
       Operation(
         "move",
         library.moveAssetsToFolder(_, elsewhere).change,
-        List(
-          "moved on" -> moveTo(further),
-          "put in the Trash" -> recycle,
-          "purged" -> (asset => { recycle(asset); purge(asset) }))
+        List("moved on" -> moveTo(further), "put in the Trash" -> recycle, "purged" -> purgeLive)
       ),
       Operation(
         "move, of two out of the Trash",
@@ -125,17 +199,19 @@ import altitude.core.util.SearchQuery
      *
      * For each operation, in a Library with one more of each kind of asset (`Fixture`): it takes all seven assets, the Stack by
      * its primary alone, then the last asset of a Stack by itself, and then none. Each time it is undone, and the sweep of spent
-     * folders runs. Two of the seven are in the Trash before one of the moves.
+     * folders runs. Two of the seven are in the Trash before one of the moves, and in the album or at the Location before one of
+     * the adds.
      *
      * Assertions:
      *
      * An operation has an Undo exactly when it changes a row of the Library, as it does with all seven. The Undo leaves no asset.
-     * Every row is then as it was before the operation, with no folder left of a move that added one.
+     * Every row is then as it was before the operation, with no folder left of a move that added one, no album left of an add
+     * that made one, and the assets that an add found in its album or Location still there.
      *
      * Edge cases:
      *
      * A search finds no asset that a Stack hides, so with that one alone a whole search changes nothing. A move to a new folder
-     * has an Undo even with no asset, which takes the folder away.
+     * and an add to a new album have an Undo even with no asset, which takes the folder or the album away.
      */
     for (operation <- operations) withClue(s"${operation.name}: ") {
       val fixture = new Fixture
@@ -229,7 +305,6 @@ import altitude.core.util.SearchQuery
     val elsewhere = folders.add("Elsewhere")
     def moveTo(folder: Folder, assets: Asset*): LibraryChange =
       library.moveAssetsToFolder(ids(assets*), folder.persistedId).change
-    def undone(change: LibraryChange): Undone = undos.undo(undos.remember(change).get)
     def delete(folder: Folder): Unit = library.deleteFolderById(folder.persistedId)
     def rename(folder: Folder, name: String): Unit = folders.rename(folder.persistedId, name): Unit
     def pathOf(asset: Asset): List[String] = folders.getPath(now(asset).folderId).map(_.name)
@@ -317,6 +392,110 @@ import altitude.core.util.SearchQuery
     rows shouldBe before
   }
 
+  test("The Undo of a removal brings back an album or Location deleted since, and that of an add takes away the album it made") {
+
+    /**
+     * Setup:
+     *
+     * Two assets are removed one by one from an album and from a Location that keep a third. It is then deleted, and its name
+     * taken, or also the next name. A Triaged Location in a triaged Category loses a triaged and a sorted asset and is deleted,
+     * once with its Category. Then an asset, or none, is added to a new album. Before each Undo but one, something changes that
+     * album from what the add left.
+     *
+     * Assertions:
+     *
+     * The Undo of the first removal brings the album or the Location back with its ID, as "Best (2)" or "Best (3)" where its name
+     * is taken, and with the asset of that removal alone. The Undo of the second adds its own asset to it. The Location has its
+     * pin, and its Category or none where that is deleted. The album that an add made goes only where it has its name and no
+     * asset, one that would come back from the Trash included.
+     *
+     * Edge cases:
+     *
+     * Nothing comes back for an asset that is in the Trash by now. The Triaged Location stays one with the triaged asset, and
+     * enters Browse with the sorted one. An album that is gone by the Undo of the add is no error.
+     */
+    def undoneOf(back: Int, left: Int = 0, isUndone: Boolean = true) = (isUndone, back, left)
+    def outcome(change: LibraryChange) = { val it = undone(change); (it.isUndone, it.back, it.left) }
+
+    for (
+      holder <- holders;
+      (what, taken, suffix) <- List(
+        ("deleted", Nil, ""),
+        ("its name taken", List(""), " (2)"),
+        ("the next name taken too", List("", " (2)"), " (3)"))
+    ) withClue(s"${holder.kind}, $what: ") {
+      val name = s"Best, $what"
+      val assets @ List(first, second, _) = List.fill(3)(testContext.insertAsset()): @unchecked
+      val id = holder.make(name)
+      holder.add(id, ids(assets*))
+      val List(ofFirst, ofSecond, ofNone) = List(first, second, first).map {
+        asset =>
+          holder.add(id, ids(asset))
+          holder.remove(id, ids(asset))
+      }: @unchecked
+      holder.delete(id)
+      taken.foreach(suffix => holder.make(name.toUpperCase + suffix))
+
+      library.recycleAssets(ids(first))
+      outcome(ofNone) shouldBe undoneOf(back = 0, left = 1, isUndone = false)
+      a[NotFoundException] should be thrownBy holder.nameAndAssets(id)
+      library.restoreRecycledAssets(ids(first))
+
+      outcome(ofFirst) shouldBe undoneOf(back = 1)
+      holder.nameAndAssets(id) shouldBe (name + suffix, ids(first))
+      outcome(ofSecond) shouldBe undoneOf(back = 1)
+      holder.nameAndAssets(id) shouldBe (name + suffix, ids(first, second))
+    }
+
+    for (isCategoryDeleted <- List(false, true)) withClue(s"Category deleted: $isCategoryDeleted: ") {
+      val category = locations.addCategory(s"Portugal $isCategoryDeleted", fromTriage = true)
+      val porto = locations.addLocation(s"Porto $isCategoryDeleted", 41.1, -8.6, category.id, fromTriage = true)
+      def stored: Location = locations.getById(porto.persistedId)
+      val triaged = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+      val sorted = testContext.insertAsset(testContext.makeAsset(isTriaged = true))
+      locations.addAssets(porto.persistedId, ids(triaged, sorted))
+      val List(ofTriaged, ofSorted) =
+        List(triaged, sorted).map(asset => locations.removeAssets(porto.persistedId, ids(asset))): @unchecked
+      testApp.service.triage.sortAssets(ids(sorted))
+      locations.deleteById(porto.persistedId)
+      if (isCategoryDeleted) locations.deleteById(category.persistedId)
+
+      val back = if (isCategoryDeleted) porto.copy(categoryId = None) else porto
+      outcome(ofTriaged) shouldBe undoneOf(back = 1)
+      stored shouldBe back
+      outcome(ofSorted) shouldBe undoneOf(back = 1)
+      stored shouldBe back.copy(isTriaged = false)
+      if (!isCategoryDeleted) (locations.getById(category.persistedId): Location).isTriaged shouldBe false
+    }
+
+    for (
+      (what, since, isGone, back) <- List[(String, (Album, Asset) => Unit, Boolean, Int)](
+        ("nothing", (_, _) => (), true, 1),
+        (
+          "another asset in it",
+          (album, _) => albums.addAssets(album.persistedId, ids(testContext.insertAsset())): Unit,
+          false,
+          1),
+        ("renamed", (album, _) => albums.rename(album.persistedId, "Other"): Unit, false, 1),
+        ("its asset in the Trash", (_, asset) => library.recycleAssets(ids(asset)): Unit, false, 0),
+        ("its asset taken out", (album, asset) => albums.removeAssets(album.persistedId, ids(asset)): Unit, true, 0)
+      )
+    ) withClue(s"$what: ") {
+      val asset = testContext.insertAsset()
+      val add = albums.addAssetsToNewAlbum(s"New, $what", ids(asset))
+      since(add.album, asset)
+      outcome(add) shouldBe undoneOf(back, left = 1 - back, isUndone = isGone || back == 1)
+      albums.getAll.exists(_.id == add.album.id) shouldBe !isGone
+    }
+
+    val empty = albums.addAssetsToNewAlbum("Empty", Set.empty)
+    val deleted = albums.addAssetsToNewAlbum("Deleted", ids(testContext.insertAsset()))
+    albums.deleteById(deleted.album.persistedId)
+    outcome(empty) shouldBe undoneOf(back = 0)
+    outcome(deleted) shouldBe undoneOf(back = 0, left = 1, isUndone = false)
+    albums.getAll.map(_.name).intersect(List("Empty", "Deleted")) shouldBe Nil
+  }
+
   test("An Undo works once, for its account and Library alone, and only while it is one of the last three") {
 
     /**
@@ -340,7 +519,7 @@ import altitude.core.util.SearchQuery
      * works. On PostgreSQL, a second press is refused while the first still waits to begin.
      */
     var passed = Duration.ZERO
-    val service = new UndoService(library) {
+    val service = new UndoService(library, albums, locations) {
       override protected def now(): Instant = Instant.now.plus(passed)
     }
     val (owner, home) = (testContext.user, testContext.repository)

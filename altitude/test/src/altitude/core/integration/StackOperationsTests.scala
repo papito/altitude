@@ -49,7 +49,7 @@ import altitude.core.util.SearchQuery
     val List(place, placeToLeave) =
       List.fill(2)(locations.addLocation(s"Place ${UUID.randomUUID}", 38.7, -9.1).persistedId)
     def in(members: String => Set[String], group: String)(asset: Asset) = members(group).contains(asset.persistedId)
-    def allIn(add: (String, Set[String]) => Int, group: String): Unit =
+    def allIn(add: (String, Set[String]) => Any, group: String): Unit =
       add(
         group,
         testApp.service.asset
@@ -66,22 +66,26 @@ import altitude.core.util.SearchQuery
         library.moveAssetsToFolder(_, folder).counts.taken,
         library.moveMatching(_, None, folder).counts.taken,
         now(_).folderId == folder),
-      Operation("add to album", albums.addAssets(album, _), albums.addMatching(album, _, None), in(albums.getAssetIds, album)),
+      Operation(
+        "add to album",
+        albums.addAssets(album, _).assetIds.size,
+        albums.addMatching(album, _, None).assetIds.size,
+        in(albums.getAssetIds, album)),
       Operation(
         "remove from album",
-        ids => { allIn(albums.addAssets, toLeave); albums.removeAssets(toLeave, ids) },
-        query => { allIn(albums.addAssets, toLeave); albums.removeMatching(toLeave, query, None) },
+        ids => { allIn(albums.addAssets, toLeave); albums.removeAssets(toLeave, ids).assetIds.size },
+        query => { allIn(albums.addAssets, toLeave); albums.removeMatching(toLeave, query, None).assetIds.size },
         !in(albums.getAssetIds, toLeave)(_)
       ),
       Operation(
         "add to Location",
-        locations.addAssets(place, _),
-        locations.addMatching(place, _, None),
+        locations.addAssets(place, _).assetIds.size,
+        locations.addMatching(place, _, None).assetIds.size,
         in(locations.getAssetIds, place)),
       Operation(
         "remove from Location",
-        ids => { allIn(locations.addAssets, placeToLeave); locations.removeAssets(placeToLeave, ids) },
-        query => { allIn(locations.addAssets, placeToLeave); locations.removeMatching(placeToLeave, query, None) },
+        ids => { allIn(locations.addAssets, placeToLeave); locations.removeAssets(placeToLeave, ids).assetIds.size },
+        query => { allIn(locations.addAssets, placeToLeave); locations.removeMatching(placeToLeave, query, None).assetIds.size },
         !in(locations.getAssetIds, placeToLeave)(_)
       ),
       Operation(
@@ -172,7 +176,7 @@ import altitude.core.util.SearchQuery
     val folder = testApp.service.folder.add("elsewhere", fromTriage = true).persistedId
     val album = albums.add("best").persistedId
 
-    albums.addAssets(album, ids(moved)) shouldBe 1
+    albums.addAssets(album, ids(moved)).assetIds.size shouldBe 1
     library.moveAssetsToFolder(ids(moved), folder).moved shouldBe ids(moved)
     testApp.service.triage.sortAssets(ids(sorted)) shouldBe 1
     List(moved, sorted).map(primaryOf) shouldBe List(None, None)

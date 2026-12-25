@@ -20,7 +20,7 @@ object UndoService:
  * (**Undo**, `docs/library-operations.md`). A change is taken back by the service whose operation it was, which decides under its
  * own locks what is still as the change left it. Curation has an Undo of its own (`UndoSigner`), which outlives a restart.
  */
-class UndoService(libraryService: LibraryService):
+class UndoService(libraryService: LibraryService, albumService: AlbumService, locationService: LocationService):
   import UndoService.*
 
   private val logger: Logger = LoggerFactory.getLogger(getClass)
@@ -73,6 +73,14 @@ class UndoService(libraryService: LibraryService):
       case move: LibraryChange.Move =>
         val (backIds, isFolderGone) = libraryService.undoMove(move)
         (move.from.values.map(_.size).sum, backIds.size, isFolderGone)
+      case add: LibraryChange.AddToAlbum =>
+        val (backIds, isAlbumGone) = albumService.undoAdd(add)
+        (add.assetIds.size, backIds.size, isAlbumGone)
+      case LibraryChange.RemoveFromAlbum(album, assetIds) =>
+        (assetIds.size, albumService.undoRemoval(album, assetIds).size, false)
+      case add: LibraryChange.AddToLocation => (add.assetIds.size, locationService.undoAdd(add).size, false)
+      case LibraryChange.RemoveFromLocation(location, assetIds) =>
+        (assetIds.size, locationService.undoRemoval(location, assetIds).size, false)
 
     val undone = Undone(change.kind, isUndone = back > 0 || isOtherUndone, back, left = assets - back)
     logger.info(

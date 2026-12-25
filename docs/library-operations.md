@@ -214,7 +214,7 @@ that rolls back whole. What follows from it:
 | The page asks for the dialog (`BatchController.confirmDialog`) | The op, the search's parameters, the Exclusions (`exceptIds`), and the `targetId` of a move or an add that was dropped on a row | `BatchOpForm.wholeSearch`, which reads the submit too |
 | The dialog | How many assets the op would take now. As hidden fields, the filters as they were sent, the Exclusions, the target and a purge's bound | `count`; for a move and a recycle `countManaged`, with the External assets apart; for a purge `countPurge` |
 | The submit | Those fields | The op's twin, which resolves the search again |
-| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move and a recycle that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
+| The answer | `taken`, `duplicates` and `external` (`Api.Field.Batch`), for every op but the adds and the export; for a move, a recycle, an add and a removal that changed anything, `undo` (**Undo**) | What was done, which can differ from the dialog's number |
 
 - A submit answers numbers, never lists of IDs: its success detail is a response header, which cannot hold thousands.
 - The target of a move or an add is `targetId`, since `folderId`, `albumId` and `locationId` are filters of the search.
@@ -312,7 +312,8 @@ Add to album for a new album, and a missing one must never be read so.
 made to a Library. Curation has an Undo of its own, sealed by `UndoSigner` and good for a day, even after a restart
 (**The Undo of an outcome**, `docs/sequences.md`). An Undo goes through these steps:
 
-1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it.
+1. The result of the operation has a `change`, a case of `LibraryChange`: what the operation did, as its Undo needs it. That
+   of an add to an album or a Location, or of a removal, is the change itself.
 2. Once the operation has committed, its route has `UndoService.remember` keep the change, and adds the ID that this gives
    to its answer, as `undo` (`BaseController.withUndo`). A change of nothing has none.
 3. The request for the Undo names that ID. Its route (`UndoController`) reads the change (`changeOf`) and checks the
@@ -338,6 +339,8 @@ What holds for all of them:
 |---|---|---|
 | `Recycle` | An asset in the Trash with the stamp of that recycle. A later recycle gave it another | `LibraryService.undoRecycle`, a restore of these assets. A reopen in Curation runs it too |
 | `Move` | An asset live in the destination. One that was there before the move is not part of the change | `LibraryService.undoMove`, to the folder it was in, to none, or to the Trash |
+| `AddToAlbum`, `AddToLocation` | An asset live in the album or the Location. One that was in it before the add is not part of the change | `undoAdd` of `AlbumService` and `LocationService`, which takes it out |
+| `RemoveFromAlbum`, `RemoveFromLocation` | An asset live and not in the album or the Location. One added again since stays in it | `MembershipService.undoRemoval`, which adds it back |
 
 **The Undo of a move** has rules of its own:
 
@@ -348,10 +351,21 @@ What holds for all of them:
 - The folder that the move added, or brought back from the Trash, goes to the Trash if it is as the move left it and
   nothing uses it (`FolderService.undoAdd`). A move that only added its folder has an Undo for that.
 
+**The Undo of an add or a removal**, of an album or a Location:
+
+- One that was deleted since the removal comes back for an asset, but not for none (`MembershipService.broughtBack`). It
+  is as the removal found it, a Location with its pin and its Category, if that is still there. It has the assets of this
+  removal alone, not those that it held as it was deleted.
+- It comes back with its ID, so that the Undos of several changes to it all find the same one. Where its name has been
+  taken, it is "Best (2)", numbered as a folder is (`NumberedNames`).
+- The album that an add made is deleted if it still has the name that the add gave it and holds no asset. One that would
+  come back to it from the Trash counts as held.
+
 **An operation that gets an Undo** takes:
 
-1. A case of `LibraryChange`, which holds IDs and no rows, as a change can be of every asset of a Library. Its Permissions
-   and its Feature are those of the operation's `BatchOp`, where it is one. `isNothing` says when there is no Undo.
+1. A case of `LibraryChange`, which holds the IDs of its assets and none of their rows, as a change can be of every asset of
+   a Library. Its Permissions and its Feature are those of the operation's `BatchOp`, where it is one. `isNothing` says
+   when there is no Undo.
 2. A `change` of the operation's result, gathered in the operation's own transaction from the rows that it locked.
 3. The way back, beside the operation in its service, as one transaction: an Undo that fails is used up, so it must leave
    nothing half done. `UndoService.undo` calls it, and it answers the assets that are back and whether anything else was

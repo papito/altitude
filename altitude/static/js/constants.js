@@ -471,8 +471,8 @@ export const Const = {
     http: {
         // JSON the server adds to a dialog operation's success detail (`Api.Field.SUCCESS_DETAIL_HEADER`)
         successDetailHeader: "App-Success-Detail",
-        // The search parameter whose ID a search's 404 found nothing by, a folder that is no longer in the Library
-        // (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
+        // The search parameter whose ID a search's 404 found nothing by, of a folder, an album or a Location that is no longer
+        // in the Library (`Api.Field.NOT_FOUND_HEADER`, `search-results/not-found.js`)
         notFoundHeader: "App-Not-Found",
         // How long a request something waits on gives up after: Curation's reads and writes, the Sequences to curate
         // count, the rows of cells. One that never answers (a dropped connection, a proxy) then fails, so nothing waits on

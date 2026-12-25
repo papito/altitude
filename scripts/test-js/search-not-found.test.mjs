@@ -1,23 +1,29 @@
 /**
- * A search that named a folder which is no longer in the Library (`js/search-results/not-found.js`): the server answers it with a
- * 404 that names the parameter (`App-Not-Found`), and the page says why, searches on without the folder and reads the tree again.
- * Any other failure is not that. The modules are the page's own, with Alpine's own stores; htmx notes the searches, the HTTP
- * client the reads of the tree. Run by `make test-js`.
+ * A search that named a folder, an album or a Location which is no longer in the Library (`js/search-results/not-found.js`): the
+ * server answers it with a 404 that names the parameter (`App-Not-Found`), and the page says why, searches on without it and reads
+ * the explorer's list again. Any other failure is not that. The modules are the page's own, with Alpine's own stores; htmx notes
+ * the searches, the HTTP client the reads of the lists. Run by `make test-js`.
  */
 import { beforeEach, test } from "node:test"
 import assert from "node:assert/strict"
 import { standInForBrowser, turn } from "./stand-ins.mjs"
 
-/** The searches htmx was asked for, what the user was told, and how many times the tree was read */
+/** The searches htmx was asked for, what the user was told, and the lists of the explorer that were read */
 let searches = []
 let said = []
-let reads = 0
+let reads = []
 
 standInForBrowser({
+    // The explorer has every list, though a page shows one at a time
+    page: {
+        getElementById: (id) =>
+            ["albumList", "locationList"].includes(id) ? {} : null,
+    },
     http: {
-        get: async () => {
-            reads++
-            return { data: { id: "root", children: [] } }
+        // Never answered: what a list makes of its answer is not this suite's
+        get: (url) => {
+            reads.push(url)
+            return new Promise(() => {})
         },
     },
 })
@@ -58,11 +64,11 @@ function answer(query, { status = 404, text = "", headers = {} } = {}) {
     }
 }
 
-const GONE = "This folder is no longer in the Library"
-const goneAnswer = (query) =>
+const GONE = "This is no longer in the Library"
+const goneAnswer = (query, param = "folderId") =>
     answer(query, {
         text: GONE,
-        headers: { [Const.http.notFoundHeader]: "folderId" },
+        headers: { [Const.http.notFoundHeader]: param },
     })
 
 beforeEach(() => {
@@ -72,26 +78,35 @@ beforeEach(() => {
     })
     searches = []
     said = []
-    reads = 0
+    reads = []
 })
 
-test("A missing folder triggers a notice, reloads the tree and retries the search with its other filters", async () => {
-    const query = "view=repository&folderId=gone&takenFrom=2019-01-01"
-    searchParams().seedFromLocation(`?${query}`)
+for (const [param, list] of [
+    ["folderId", "/api/folder/r/library/tree"],
+    ["albumId", "/api/album/r/library/list"],
+    ["locationId", "/api/location/r/library/list"],
+]) {
+    test(`A search whose ${param} is gone gives a notice, reads the list again and runs without it`, async () => {
+        const query = `view=repository&${param}=gone&triaged=true`
+        searchParams().seedFromLocation(`?${query}`)
 
-    assert.equal(searchWithoutWhatIsGone(goneAnswer(query)), true)
-    await turn()
+        assert.equal(searchWithoutWhatIsGone(goneAnswer(query, param)), true)
+        await turn()
 
-    assert.deepEqual(said, [["warning", GONE]])
-    assert.deepEqual(
-        searches.map((params) => [
-            params.get("folderId"),
-            params.get("takenFrom"),
-        ]),
-        [[null, "2019-01-01"]],
-    )
-    assert.equal(reads, 1)
-})
+        assert.deepEqual(said, [["warning", GONE]])
+        assert.deepEqual(
+            searches.map((params) => [
+                params.get(param),
+                params.get("triaged"),
+            ]),
+            [[null, "true"]],
+        )
+        assert.deepEqual(
+            reads.map((url) => url.split("?")[0]),
+            [list],
+        )
+    })
+}
 
 test("A missing-folder response is ignored when a newer search no longer uses that folder", async () => {
     searchParams().seedFromLocation("?view=repository&folderId=trips")

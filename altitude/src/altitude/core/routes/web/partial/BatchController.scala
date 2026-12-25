@@ -173,10 +173,9 @@ class BatchController extends BaseController:
   def removeFromAlbum(repoId: String)(using request: Request): Response[String] =
     submitted(BatchOp.RemoveFromAlbum) {
       search =>
-        // Read here too: the removal reads it only once its search has matched something
         val albumId = albumOf(search).persistedId
-        val removed = App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description)
-        batchOpResponse(BatchCounts(removed))
+        val change = App.altitude.service.album.removeMatching(albumId, search.query, search.scope.description)
+        batchOpResponse(BatchCounts(change.assetIds.size), withUndo(ujson.Obj(), change))
     }
 
   @requireLogin()
@@ -186,8 +185,8 @@ class BatchController extends BaseController:
     submitted(BatchOp.RemoveFromLocation) {
       search =>
         val locationId = locationOf(search).persistedId
-        val removed = App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description)
-        batchOpResponse(BatchCounts(removed))
+        val change = App.altitude.service.location.removeMatching(locationId, search.query, search.scope.description)
+        batchOpResponse(BatchCounts(change.assetIds.size), withUndo(ujson.Obj(), change))
     }
 
   /**

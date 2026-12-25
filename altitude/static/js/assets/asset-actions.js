@@ -42,8 +42,8 @@ const removedFromLocation = (assets, name) =>
     `${assets} removed from Location "${name}"`
 
 /**
- * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move of none can still
- * have an Undo (`action`), for the folder it added
+ * Nothing done is no success: the assets can have gone between the asking and the server's reading them. A move or an add of none
+ * can still have an Undo (`action`), for the folder or the album it made
  */
 function reportDone(count, message, action) {
     if (count > 0) {
@@ -161,10 +161,14 @@ const batchOpReports = {
         reportRestored(taken, duplicates),
     [batchOps.purge]: ({ taken }) =>
         reportDone(taken, purged(countedAssets(taken))),
-    [batchOps.removeFromAlbum]: ({ name, taken }) =>
-        reportDone(taken, removedFromAlbum(countedAssets(taken), name)),
-    [batchOps.removeFromLocation]: ({ name, taken }) =>
-        reportDone(taken, removedFromLocation(countedAssets(taken), name)),
+    [batchOps.removeFromAlbum]: ({ name, taken }, action) =>
+        reportDone(taken, removedFromAlbum(countedAssets(taken), name), action),
+    [batchOps.removeFromLocation]: ({ name, taken }, action) =>
+        reportDone(
+            taken,
+            removedFromLocation(countedAssets(taken), name),
+            action,
+        ),
     [batchOps.sort]: ({ taken }) => reportSorted(taken),
     [batchOps.shiftDate]: ({ shift, taken }) =>
         reportDone(taken, `${countedAssets(taken)} shifted by ${shift}`),
@@ -365,7 +369,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
      * dialog passes `name`: the album's row is not rendered under another explorer tab, nor yet for a
      * created album.
      */
-    function reportAddedToAlbum({ albumId, added, name, created }) {
+    function reportAddedToAlbum({ albumId, added, name, created, undo }) {
         const label = name ?? albumName(albumId)
 
         if (added === 0 && !created) {
@@ -373,7 +377,11 @@ export function createAssetActions({ context, afterChange, undoAction }) {
             return
         }
 
-        reportDone(added, `${countedAssets(added)} added to album "${label}"`)
+        reportDone(
+            added,
+            `${countedAssets(added)} added to album "${label}"`,
+            undoAction(undo),
+        )
     }
 
     /**
@@ -397,11 +405,9 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/album/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            assetsAddedToAlbum({
-                albumId,
-                assetIds,
-                added: response.data.added,
-            })
+            const { added, undo } = response.data
+
+            assetsAddedToAlbum({ albumId, assetIds, added, undo })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to album: ${getHttpErrorMessage(error)}`,
@@ -418,11 +424,12 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/album/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed } = response.data
+            const { removed, undo } = response.data
 
             reportDone(
                 removed,
                 removedFromAlbum(countedAssets(removed), albumName(albumId)),
+                undoAction(undo),
             )
 
             afterChange({ assetIds, left: true, only: ALBUMS })
@@ -441,7 +448,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
     }
 
     /** As `reportAddedToAlbum`; the dialog passes `name` from its select */
-    function reportAddedToLocation({ locationId, added, name }) {
+    function reportAddedToLocation({ locationId, added, name, undo }) {
         const label = name ?? locationName(locationId)
 
         if (added === 0) {
@@ -451,6 +458,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
 
         showSuccessSnackBar(
             `${countedAssets(added)} added to Location "${label}"`,
+            undoAction(undo),
         )
     }
 
@@ -472,11 +480,9 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/location/r/${context.getRepoId()}/assets`,
                 payload,
             )
-            assetsAddedToLocation({
-                locationId,
-                assetIds,
-                added: response.data.added,
-            })
+            const { added, undo } = response.data
+
+            assetsAddedToLocation({ locationId, assetIds, added, undo })
         } catch (error) {
             showErrorSnackBar(
                 `Error adding assets to a Location: ${getHttpErrorMessage(error)}`,
@@ -493,7 +499,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                 `/api/location/r/${context.getRepoId()}/assets`,
                 { data: payload },
             )
-            const { removed } = response.data
+            const { removed, undo } = response.data
 
             reportDone(
                 removed,
@@ -501,6 +507,7 @@ export function createAssetActions({ context, afterChange, undoAction }) {
                     countedAssets(removed),
                     locationName(locationId),
                 ),
+                undoAction(undo),
             )
 
             afterChange({ assetIds, left: true, only: LOCATIONS })

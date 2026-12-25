@@ -6,6 +6,8 @@ import altitude.core.FieldConst
 import altitude.core.Validators
 import altitude.core.dao.AlbumDao
 import altitude.core.models.Album
+import altitude.core.models.LibraryChange
+import altitude.core.util.NumberedNames
 import altitude.core.util.SearchQuery
 import altitude.core.util.Util
 
@@ -18,6 +20,9 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Album.NAME, Api.Constraints.MAX_ALBUM_NAME_LENGTH)
+
+  override protected def renumbered(album: Album): Iterator[Album] =
+    NumberedNames.of(album.name)(validName).map(name => album.copy(name = name))
 
   def add(name: String): Album =
     txManager.withTransaction {
@@ -41,59 +46,74 @@ class AlbumService(val app: Altitude) extends MembershipService[Album]:
       renamed
     }
 
-  /** Adds the live assets among the IDs, and those that the Stack of one hides, to the album; how many were new */
-  def addAssets(albumId: String, assetIds: Set[String]): Int =
-    if assetIds.isEmpty then return 0
-
+  /** Adds the live assets among the IDs, and those that the Stack of one hides, to the album; the change has those that were new */
+  def addAssets(albumId: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
     txManager.withTransaction {
       // Scopes the album to the repository
-      getById(albumId)
+      val album: Album = getById(albumId)
 
       // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the asset
       // is then left out
       val taken = app.service.asset.withStacks(assetIds)
       app.service.asset.shareLockLive(taken)
-      val added = dao.addAssets(albumId, taken)
-      logger.debug(s"Added $added of ${taken.size} asset(s) to album [$albumId]")
-      added
+      val added = addMembers(album, taken)
+      logger.debug(s"Added ${added.size} of ${taken.size} asset(s) to album [$albumId]")
+      LibraryChange.AddToAlbum(album, added)
     }
 
   /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
-  def addMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
+  def addMatching(albumId: String, query: SearchQuery, description: Option[String]): LibraryChange.AddToAlbum =
     app.service.librarySearch.onMatching("Add to album", query, description)(addAssets(albumId, _))
 
-  /** In one transaction, so a failed add leaves no empty album behind; returns the album and how many assets it added */
-  def addAssetsToNewAlbum(name: String, assetIds: Set[String]): (Album, Int) =
+  /** [[addAssets]] to an album added for them, in one transaction, so a failed add leaves no empty album behind */
+  def addAssetsToNewAlbum(name: String, assetIds: Set[String]): LibraryChange.AddToAlbum =
     txManager.withTransaction {
-      val album: Album = add(name)
-      val added = addAssets(album.persistedId, assetIds)
-      logger.info(s"Created album [${album.name}] with $added asset(s)")
-      (album, added)
+      val change = addAssets(add(name).persistedId, assetIds)
+      logger.info(s"Created album [${change.album.name}] with ${change.assetIds.size} asset(s)")
+      change.copy(isNew = true)
     }
 
   /** [[addAssetsToNewAlbum]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
-  def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): (Album, Int) =
+  def addMatchingToNewAlbum(name: String, query: SearchQuery, description: Option[String]): LibraryChange.AddToAlbum =
     app.service.librarySearch.onMatching("Add to new album", query, description)(addAssetsToNewAlbum(name, _))
 
-  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the album; how many were in it */
-  def removeAssets(albumId: String, assetIds: Set[String]): Int =
-    if assetIds.isEmpty then return 0
+  /**
+   * Undoes an add: takes the assets that it put into the album, where they are still in it, out again. The album that the add
+   * made goes too, unless it was renamed since or an asset is in it, or would come back to it from the Trash. Answers which
+   * assets it took out, and whether the album is gone.
+   */
+  def undoAdd(change: LibraryChange.AddToAlbum): (Set[String], Boolean) =
+    txManager.withTransaction {
+      val albumId = change.album.persistedId
+      app.service.asset.shareLockLive(change.assetIds)
+      // Before its memberships, as a delete of the album takes them
+      val isAsAdded = change.isNew && dao.lockById(albumId).exists(_.name == change.album.name)
+      val removed = dao.removeAssets(albumId, change.assetIds)
 
+      val isGone = isAsAdded && dao.isEmpty(albumId)
+      if isGone then
+        dao.deleteById(albumId): Unit
+        logger.info(s"Album [$albumId] is deleted: the add that made it was undone")
+      (removed, isGone)
+    }
+
+  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the album; the change has those that were in it */
+  def removeAssets(albumId: String, assetIds: Set[String]): LibraryChange.RemoveFromAlbum =
     txManager.withTransaction {
       // Scopes the album to the repository
-      getById(albumId)
+      val album: Album = getById(albumId)
 
       // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
       // removal at the assets, or is waited for there, so neither holds a membership the other wants
       val taken = app.service.asset.withStacks(assetIds)
       app.service.asset.shareLockLive(taken)
       val removed = dao.removeAssets(albumId, taken)
-      logger.debug(s"Removed $removed asset(s) from album [$albumId]")
-      removed
+      logger.debug(s"Removed ${removed.size} asset(s) from album [$albumId]")
+      LibraryChange.RemoveFromAlbum(album, removed)
     }
 
   /** [[removeAssets]] of every asset a search matches as the removal runs (`LibrarySearchService.onMatching`) */
-  def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): Int =
+  def removeMatching(albumId: String, query: SearchQuery, description: Option[String]): LibraryChange.RemoveFromAlbum =
     app.service.librarySearch.onMatching("Remove from album", query, description)(removeAssets(albumId, _))
 
   def removeAssetsFromAllAlbums(assetIds: Set[String]): Int =

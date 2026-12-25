@@ -82,8 +82,9 @@ Albums and Locations hold assets in the same way, through `MembershipService` an
 both:
 
 - A membership only points at an asset. No write of an album, a Location or a membership writes an asset.
-- An add leaves out an asset that is recycled, unknown, another Library's or a member already, and answers how many were
-  new. So report what the server answers, never how many were picked.
+- An add leaves out an asset that is recycled, unknown, another Library's or a member already, and a removal one that is no
+  member. Each answers those that it changed, for its Undo (**Undo**, `docs/library-operations.md`), and its route how many
+  they are. So report what the server answers, never how many were picked.
 - A recycle takes its assets out of every album and Location until they leave the Trash (**What an operation leaves**,
   `docs/library-operations.md`).
 - `numOfAssets` is counted by `getAll` alone. Any other read answers 0, not the number.
@@ -204,7 +205,7 @@ needs it:
 | A move of assets into a folder | That folder | One of the assets is sorted, one taken out of the Trash included |
 | The Undo of a move of assets | The folders they go back to | One of the assets is sorted, one that goes back to the Trash included |
 | An import sorted on arrival, an External asset put where its file is (`ensurePath`) | The folder the file is in | Always, whatever the asset is |
-| Assets added to a Location | The Location | One of them is sorted |
+| Assets added to a Location, or put back into it by the Undo of a removal | The Location | One of them is sorted |
 | A folder moved | The destination | The folder is one of Browse |
 | A Location moved into a Category | The Category | The Location is one of Browse |
 | An add in Browse of a folder, a Location or a Category | The parent or the Category it goes into, a folder it restores, a row it adopts | Always, where its flag is set |

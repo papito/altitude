@@ -11,9 +11,10 @@ import altitude.core.models.Location
 import altitude.core.models.LocationKind
 import altitude.core.util.SortKey
 
-abstract class LocationDao(override val config: Config) extends BaseDao[Location] with altitude.core.dao.LocationDao:
+abstract class LocationDao(override val config: Config) extends MembershipDao[Location] with altitude.core.dao.LocationDao:
   final override val tableName = "location"
-  private val membershipTable = "location_asset"
+  override protected val membershipTable = "location_asset"
+  override protected val groupColumn: String = FieldConst.Location.LOCATION_ID
 
   final override type Row[T[_]] = LocationRow[T]
   final override protected def table: Table[Row] = LocationRow
@@ -96,37 +97,6 @@ abstract class LocationDao(override val config: Config) extends BaseDao[Location
 
     val repositoryId = RequestContext.getRepository.persistedId
     manyBySqlQuery(sql, List(repositoryId, repositoryId)).map(makeModel)
-
-  override def addAssets(locationId: String, assetIds: Set[String]): Int =
-    // Selected from `asset` to drop unknown, foreign and recycled IDs. A member is skipped by the unique index rather than by a
-    // test of the table, which cannot see a concurrent add's uncommitted row: that add's row is waited for, then skipped. The
-    // rows are written in ID order, so two adds of the same assets wait on each other's rows in one order whatever each reads
-    // them by. The count is of the rows that were new. The `WHERE` stays ahead of the `ORDER BY`: SQLite reads an upsert after
-    // a `SELECT` with none as a join's `ON`.
-    val sql = s"""
-      INSERT INTO $membershipTable (${FieldConst.REPO_ID}, ${FieldConst.Location.LOCATION_ID}, ${FieldConst.Location.ASSET_ID})
-      SELECT asset.${FieldConst.REPO_ID}, ?, asset.${FieldConst.ID}
-        FROM asset
-       WHERE asset.${FieldConst.REPO_ID} = ?
-         AND asset.${FieldConst.ID} $inIdSet
-         AND asset.${FieldConst.Asset.IS_RECYCLED} = ?
-       ORDER BY asset.${FieldConst.ID}
-          ON CONFLICT DO NOTHING
-    """
-
-    val values: List[Any] = List(locationId, RequestContext.getRepository.persistedId, idSet(assetIds), nativeBool(false))
-
-    updateByBySql(sql, values)
-
-  override def removeAssets(locationId: String, assetIds: Set[String]): Int =
-    val sql = s"""
-      DELETE FROM $membershipTable
-       WHERE ${FieldConst.REPO_ID} = ?
-         AND ${FieldConst.Location.LOCATION_ID} = ?
-         AND ${FieldConst.Location.ASSET_ID} $inIdSet
-    """
-
-    updateByBySql(sql, List(RequestContext.getRepository.persistedId, locationId, idSet(assetIds)))
 
   override def removeAssetsFromAllLocations(assetIds: Set[String]): Int =
     val sql = s"""

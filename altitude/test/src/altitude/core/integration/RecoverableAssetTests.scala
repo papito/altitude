@@ -607,10 +607,14 @@ import altitude.core.util.SortDirection
         Write("a restore of the Trash's search", LeavesOut(none))(() => library.restoreMatching(trash, None)),
         Write("a purge of the Trash's search", LeavesOut(0))(
           () => testApp.service.purge.purgeMatching(trash, None, testApp.service.purge.countPurge(trash).bound)),
-        Write("an add to an album", LeavesOut(0))(() => testApp.service.album.addAssets(ownAlbum.persistedId, ids)),
-        Write("a removal from the album it was in", LeavesOut(0))(() => testApp.service.album.removeAssets(album, ids)),
-        Write("an add to a Location", LeavesOut(0))(() => testApp.service.location.addAssets(ownLocation.persistedId, ids)),
-        Write("a removal from the Location it was in", LeavesOut(0))(() => testApp.service.location.removeAssets(location, ids)),
+        Write("an add to an album", LeavesOut(Set.empty[String]))(
+          () => testApp.service.album.addAssets(ownAlbum.persistedId, ids).assetIds),
+        Write("a removal from the album it was in", LeavesOut(Set.empty[String]))(
+          () => testApp.service.album.removeAssets(album, ids).assetIds),
+        Write("an add to a Location", LeavesOut(Set.empty[String]))(
+          () => testApp.service.location.addAssets(ownLocation.persistedId, ids).assetIds),
+        Write("a removal from the Location it was in", LeavesOut(Set.empty[String]))(
+          () => testApp.service.location.removeAssets(location, ids).assetIds),
         Write("a Curation recycling", LeavesOut(Set.empty[String]))(() => curation.recycle(ids).recycled),
         Write("a removal of its External folder's assets", LeavesOut(0)) {
           () => testApp.service.externalAsset.removeExternalAssets(archive.persistedId)(ids)(_ => ())

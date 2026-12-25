@@ -131,8 +131,8 @@ import altitude.core.util.TriageSubset
 
   /**
    * How many assets a submit's success detail says it took, and how many it left in the Trash as duplicates, which is all it says
-   * for any op but a move and a recycle, whose `more` it has besides. The op has no External assets, so the detail says that it
-   * left none ([[takenAndLeft]])
+   * for any op but a move, a recycle and a removal, whose `more` it has besides. The op has no External assets, so the detail
+   * says that it left none ([[takenAndLeft]])
    */
   private def countsOf(response: requests.Response, more: String*): (Int, Int) = {
     val detail = detailOf(response)
@@ -2170,11 +2170,13 @@ import altitude.core.util.TriageSubset
           .filter(id => testApp.service.location.getLocationsOfAsset(id).nonEmpty)
           .toSet
 
-        countsOf(submit(host, BatchOp.RemoveFromAlbum, searches(BatchOp.RemoveFromAlbum)._1 + inTrips + excluded)) shouldBe (2, 0)
+        val fromPortfolio = searches(BatchOp.RemoveFromAlbum)._1 + inTrips + excluded
+        countsOf(submit(host, BatchOp.RemoveFromAlbum, fromPortfolio), "undo") shouldBe (2, 0)
         testApp.service.album.getAssetIds(portfolio.persistedId) shouldBe Set(browsed.head.persistedId, outside.persistedId)
         inLisbon should have size 4
 
-        countsOf(submit(host, BatchOp.RemoveFromLocation, searches(BatchOp.RemoveFromLocation)._1 + excluded)) shouldBe (3, 0)
+        val fromLisbon = searches(BatchOp.RemoveFromLocation)._1 + excluded
+        countsOf(submit(host, BatchOp.RemoveFromLocation, fromLisbon), "undo") shouldBe (3, 0)
         inLisbon shouldBe Set(browsed.head.persistedId)
         (outside :: browsed).map(stored(_).isRecycled).toSet shouldBe Set(false)
     }

@@ -620,8 +620,8 @@ import altitude.core.models.Permissions
      * Assertions:
      *
      * The add of Trips in Browse to Lisbon, one of the three excluded, adds the one other asset that was not a member, and the
-     * success detail is the number added. The add to Faro adds the three and takes Faro into Browse; the one of Trips in Triage
-     * to Sintra adds the triaged asset alone and leaves Sintra triaged.
+     * success detail is the number added, with an Undo unless that is 0. The add to Faro adds the three and takes Faro into
+     * Browse; the one of Trips in Triage to Sintra adds the triaged asset alone and leaves Sintra triaged.
      *
      * Edge cases:
      *
@@ -645,8 +645,9 @@ import altitude.core.models.Permissions
           response.statusCode shouldBe 200
           response.text() shouldBe ""
           val detail = successDetail(response)
-          detail.obj.keySet shouldBe Set("added")
-          detail("added").num.toInt
+          val added = detail("added").num.toInt
+          detail.obj.keySet shouldBe Set("added") ++ Option.when(added > 0)("undo")
+          added
         }
         def inTrips(view: (String, ujson.Value), target: String, others: (String, ujson.Value)*) =
           ujson.Obj(

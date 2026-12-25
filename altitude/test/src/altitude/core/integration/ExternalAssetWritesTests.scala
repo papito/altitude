@@ -287,20 +287,20 @@ import altitude.core.util.SearchQuery
     for (
       (add, remove) <- List(
         (
-          () => (albums.addAssets(album, all), locations.addAssets(lisbon, all)),
-          () => (albums.removeAssets(album, all), locations.removeAssets(lisbon, all))),
+          () => (albums.addAssets(album, all).assetIds, locations.addAssets(lisbon, all).assetIds),
+          () => (albums.removeAssets(album, all).assetIds, locations.removeAssets(lisbon, all).assetIds)),
         (
-          () => (albums.addMatching(album, browse(), None), locations.addMatching(lisbon, browse(), None)),
-          () => (albums.removeMatching(album, browse(), None), locations.removeMatching(lisbon, browse(), None))
+          () => (albums.addMatching(album, browse(), None).assetIds, locations.addMatching(lisbon, browse(), None).assetIds),
+          () => (albums.removeMatching(album, browse(), None).assetIds, locations.removeMatching(lisbon, browse(), None).assetIds)
         )
       )
     ) {
-      add() shouldBe (3, 3)
+      add() shouldBe (all, all)
       members shouldBe (all, all)
-      remove() shouldBe (3, 3)
+      remove() shouldBe (all, all)
       members shouldBe (Set.empty, Set.empty)
     }
-    albums.addMatchingToNewAlbum("All", browse(), None)._2 shouldBe 3
+    albums.addMatchingToNewAlbum("All", browse(), None).assetIds.size shouldBe 3
 
     val id = external.head.persistedId
     val field = metadata.addField(UserMetadataField(name = "Mood", fieldType = FieldType.KEYWORD)).persistedId

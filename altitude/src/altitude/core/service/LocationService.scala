@@ -8,8 +8,10 @@ import altitude.core.FieldConst
 import altitude.core.IllegalOperationException
 import altitude.core.Validators
 import altitude.core.dao.LocationDao
+import altitude.core.models.LibraryChange
 import altitude.core.models.Location
 import altitude.core.models.LocationKind
+import altitude.core.util.NumberedNames
 import altitude.core.util.Query
 import altitude.core.util.SearchQuery
 import altitude.core.util.Util
@@ -23,6 +25,9 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
 
   private def validName(name: String): String =
     Validators.validName(name, Api.Field.Location.NAME, Api.Constraints.MAX_LOCATION_NAME_LENGTH)
+
+  override protected def renumbered(location: Location): Iterator[Location] =
+    NumberedNames.of(location.name)(validName).map(name => location.copy(name = name))
 
   /** [[addOrAdoptLocation]], for a caller that only needs the Location */
   def addLocation(
@@ -219,49 +224,70 @@ class LocationService(val app: Altitude) extends MembershipService[Location]:
     }
 
   /**
-   * Adds the live assets among the IDs, and those that the Stack of one hides, to the Location; how many were new. A Triaged
-   * Location given a sorted asset enters Browse with its Category ([[enterBrowse]]); triaged assets alone leave it triaged.
+   * Adds the live assets among the IDs, and those that the Stack of one hides, to the Location; the change has those that were
+   * new. A Triaged Location given a sorted asset enters Browse with its Category ([[enterBrowse]]); triaged assets alone leave it
+   * triaged.
    */
-  def addAssets(locationId: String, assetIds: Set[String]): Int =
+  def addAssets(locationId: String, assetIds: Set[String]): LibraryChange.AddToLocation =
     txManager.withTransaction {
       val location = requireLocation(locationId)
-      if assetIds.isEmpty then 0
-      else
-        // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the
-        // asset is then left out
-        val taken = app.service.asset.withStacks(assetIds)
-        app.service.asset.shareLockLive(taken)
-        val added = dao.addAssets(locationId, taken)
-        logger.debug(s"Added $added of ${taken.size} asset(s) to location [$locationId]")
+      // A recycle of one of them meanwhile either waits for this add and then drops the member, or is waited for, and the asset
+      // is then left out
+      val taken = app.service.asset.withStacks(assetIds)
+      app.service.asset.shareLockLive(taken)
+      val added = addMembers(location, taken)
+      logger.debug(s"Added ${added.size} of ${taken.size} asset(s) to location [$locationId]")
+      LibraryChange.AddToLocation(locationId, added)
+    }
 
-        // A Location read as not triaged stays so, and then nothing is read. Whether an asset is sorted is read under the share
-        // locks: a sort of one of them has committed by now, or waits for this add and then takes the Locations it finds the
-        // asset in. A sorted asset that was already a member took the Location into Browse when it joined or was sorted
-        if location.isTriaged && app.service.asset.anySorted(taken) then enterBrowse(Set(locationId)): Unit
-        added
+  /** A Triaged Location given a sorted asset enters Browse with its Category ([[enterBrowse]]) */
+  override protected def addMembers(location: Location, assetIds: Set[String]): Set[String] =
+    txManager.withTransaction {
+      val added = super.addMembers(location, assetIds)
+
+      // A Location read as not triaged stays so, and then nothing is read. Whether an asset is sorted is read under the share
+      // locks: a sort of one of them has committed by now, or waits for this add and then takes the Locations it finds the
+      // asset in. A sorted asset that was already a member took the Location into Browse when it joined or was sorted
+      if location.isTriaged && app.service.asset.anySorted(assetIds) then enterBrowse(Set(location.persistedId)): Unit
+      added
+    }
+
+  /** A Location whose Category was deleted meanwhile is added at the top level, where that delete would have moved it */
+  override protected def addedIfFree(location: Location): Option[Location] =
+    txManager.withTransaction {
+      if location.isTriaged then app.service.triage.endTriageIfOffAfterCommit()
+      super.addedIfFree(location.copy(categoryId = location.categoryId.flatMap(dao.shareLock).map(_.persistedId)))
+    }
+
+  /** Undoes an add: takes the assets that it put into the Location, where they are still in it, out again; which they are */
+  def undoAdd(change: LibraryChange.AddToLocation): Set[String] =
+    txManager.withTransaction {
+      app.service.asset.shareLockLive(change.assetIds)
+      dao.removeAssets(change.locationId, change.assetIds)
     }
 
   /** [[addAssets]] of every asset a search matches as the add runs (`LibrarySearchService.onMatching`) */
-  def addMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
+  def addMatching(locationId: String, query: SearchQuery, description: Option[String]): LibraryChange.AddToLocation =
     app.service.librarySearch.onMatching("Add to Location", query, description)(addAssets(locationId, _))
 
-  /** Takes the assets among the IDs, and those that the Stack of one hides, out of the Location; how many were in it */
-  def removeAssets(locationId: String, assetIds: Set[String]): Int =
+  /**
+   * Takes the assets among the IDs, and those that the Stack of one hides, out of the Location; the change has those that were in
+   * it
+   */
+  def removeAssets(locationId: String, assetIds: Set[String]): LibraryChange.RemoveFromLocation =
     txManager.withTransaction {
-      requireLocation(locationId): Unit
-      if assetIds.isEmpty then 0
-      else
-        // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
-        // removal at the assets, or is waited for there, so neither holds a membership the other wants
-        val taken = app.service.asset.withStacks(assetIds)
-        app.service.asset.shareLockLive(taken)
-        val removed = dao.removeAssets(locationId, taken)
-        logger.debug(s"Removed $removed asset(s) from location [$locationId]")
-        removed
+      val location = requireLocation(locationId)
+      // A recycle of one of them deletes the same memberships, which it may reach in another order than this: it waits for this
+      // removal at the assets, or is waited for there, so neither holds a membership the other wants
+      val taken = app.service.asset.withStacks(assetIds)
+      app.service.asset.shareLockLive(taken)
+      val removed = dao.removeAssets(locationId, taken)
+      logger.debug(s"Removed ${removed.size} asset(s) from location [$locationId]")
+      LibraryChange.RemoveFromLocation(location, removed)
     }
 
   /** [[removeAssets]] of every asset a search matches as the removal runs (`LibrarySearchService.onMatching`) */
-  def removeMatching(locationId: String, query: SearchQuery, description: Option[String]): Int =
+  def removeMatching(locationId: String, query: SearchQuery, description: Option[String]): LibraryChange.RemoveFromLocation =
     app.service.librarySearch.onMatching("Remove from Location", query, description)(removeAssets(locationId, _))
 
   def removeAssetsFromAllLocations(assetIds: Set[String]): Int =

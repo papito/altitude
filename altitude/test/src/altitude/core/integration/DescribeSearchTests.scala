@@ -747,8 +747,8 @@ object DescribeSearchTests {
     val lisbon = testApp.service.location.addLocation("Lisbon", 38.72, -9.14)
     val porto = testApp.service.location.addLocation("Porto", 41.15, -8.61)
     val sorted = List(0.40, 0.36, 0.29, 0.25).zipWithIndex.map((cosine, seed) => placed(description, cosine, seed).id)
-    testApp.service.location.addAssets(lisbon.persistedId, Set(sorted(0), sorted(2))) shouldBe 2
-    testApp.service.location.addAssets(porto.persistedId, Set(sorted(1))) shouldBe 1
+    testApp.service.location.addAssets(lisbon.persistedId, Set(sorted(0), sorted(2))).assetIds.size shouldBe 2
+    testApp.service.location.addAssets(porto.persistedId, Set(sorted(1))).assetIds.size shouldBe 1
     val inTriage =
       List(0.39, 0.33, 0.21).zipWithIndex.map((cosine, seed) => placed(description, cosine, seed + 10, isTriaged = true).id)
     val byLocation = SearchGrouping(GroupBy.Location)
@@ -1415,7 +1415,7 @@ object DescribeSearchTests {
 
     atScale {
       seedEmbedded(template.persistedId, 2500, prefix)
-      testApp.service.location.addAssets(lisbon.persistedId, members) shouldBe 1250
+      testApp.service.location.addAssets(lisbon.persistedId, members).assetIds.size shouldBe 1250
     } {
       preferVectorIndex()
       val query = testApp.service.search.withResolvedScope(filters.query())

@@ -14,7 +14,8 @@ object LibraryChange:
 
 /**
  * A change that an account made to a Library, with all that its Undo needs to take it back (`UndoService`). It is kept in memory
- * and can be of every asset of a Library, so a case holds IDs and no rows, grouped by what they have in common.
+ * and can be of every asset of a Library, so a case holds the IDs of its assets and no rows of them, grouped by what they have in
+ * common.
  *
  * @param kind
  *   Names the change in the answer of its Undo
@@ -41,9 +42,25 @@ enum LibraryChange(val kind: String, val anyOf: Seq[Permission], val feature: Op
       primaryOf: Map[String, String],
       added: Option[LibraryChange.AddedFolder] = None) extends LibraryChange(BatchOp.Move)
 
+  /** The assets that one add put into the album, without those that were in it already. `isNew` where the add made the album. */
+  case AddToAlbum(album: Album, assetIds: Set[String], isNew: Boolean = false) extends LibraryChange(BatchOp.AddToAlbum)
+
+  /** The assets that one removal took out of the album, and the album as it was, in case it is deleted before the Undo */
+  case RemoveFromAlbum(album: Album, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromAlbum)
+
+  /** The assets that one add put into the Location, without those that were in it already */
+  case AddToLocation(locationId: String, assetIds: Set[String]) extends LibraryChange(BatchOp.AddToLocation)
+
+  /** As [[RemoveFromAlbum]], of a Location */
+  case RemoveFromLocation(location: Location, assetIds: Set[String]) extends LibraryChange(BatchOp.RemoveFromLocation)
+
   def isNothing: Boolean = this match
     case Recycle(assetIds, _) => assetIds.isEmpty
     case Move(_, from, _, added) => from.isEmpty && added.isEmpty
+    case AddToAlbum(_, assetIds, isNew) => assetIds.isEmpty && !isNew
+    case RemoveFromAlbum(_, assetIds) => assetIds.isEmpty
+    case AddToLocation(_, assetIds) => assetIds.isEmpty
+    case RemoveFromLocation(_, assetIds) => assetIds.isEmpty
 
 /**
  * What the Undo of a change did: the [[LibraryChange.kind]] of the change, whether anything of it was undone, how many of its

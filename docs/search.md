@@ -261,9 +261,9 @@ by `BatchOpForm.wholeSearch`. What the parser does not show:
 
 **IDs that name nothing.** A Filtered search (`SearchResultsController.isFiltered`) is titled by a chip for each filter
 (**Results title**, `docs/ui/results.md`), read on a first page alone. An ID in it that names nothing in the Library
-matches nothing and has no chip. Any other search names one scope at most, and an unknown one is a 404. Of a folder the
-404 also names the parameter (`Api.Field.NOT_FOUND_HEADER`), so that the page searches on without it, since the folder
-can be deleted while a page lists it.
+matches nothing and has no chip. In any other search an unknown one is a 404. Of a folder, an album or a Location the 404
+also names the parameter (`Api.Field.NOT_FOUND_HEADER`), so that the page searches on without it, since each can be deleted
+while a page lists it or shows what it holds.
 
 ### A new search parameter
 

@@ -640,7 +640,7 @@ import altitude.core.util.Util
     val albumId = idOf(repos, "album")
     val assetId = idOf(repos, "asset")
 
-    testApp.txManager.withTransaction(testApp.DAO.album.removeAssets(albumId, Set(assetId))) shouldBe 0
+    testApp.txManager.withTransaction(testApp.DAO.album.removeAssets(albumId, Set(assetId))) shouldBe empty
     intercept[NotFoundException](testApp.service.album.removeAssets(albumId, Set(assetId)))
     intercept[NotFoundException](testApp.service.album.deleteById(albumId))
     testApp.service.album.getAssetIds(albumId) shouldBe empty
@@ -666,7 +666,7 @@ import altitude.core.util.Util
     val locationId = idOf(repos, "location")
     val assetId = idOf(repos, "asset")
 
-    testApp.txManager.withTransaction(testApp.DAO.location.removeAssets(locationId, Set(assetId))) shouldBe 0
+    testApp.txManager.withTransaction(testApp.DAO.location.removeAssets(locationId, Set(assetId))) shouldBe empty
     intercept[NotFoundException](testApp.service.location.removeAssets(locationId, Set(assetId)))
     testApp.service.location.getAssetIds(locationId) shouldBe empty
 
@@ -793,11 +793,11 @@ import altitude.core.util.Util
 
     library.moveMatching(browse, None, folder).counts shouldBe BatchCounts(taken = 1, duplicates = 0)
     library.moveMatchingToNewFolder(browse, None, "new", folder)._2.moved.size shouldBe 1
-    albums.addMatching(album, browse, None) shouldBe 1
-    albums.addMatchingToNewAlbum("new", browse, None)._2 shouldBe 1
-    albums.removeMatching(album, browse, None) shouldBe 1
-    locations.addMatching(location, browse, None) shouldBe 1
-    locations.removeMatching(location, browse, None) shouldBe 1
+    albums.addMatching(album, browse, None).assetIds.size shouldBe 1
+    albums.addMatchingToNewAlbum("new", browse, None).assetIds.size shouldBe 1
+    albums.removeMatching(album, browse, None).assetIds.size shouldBe 1
+    locations.addMatching(location, browse, None).assetIds.size shouldBe 1
+    locations.removeMatching(location, browse, None).assetIds.size shouldBe 1
     library.recycleMatching(browse, None).recycled.size shouldBe 1
     library.restoreMatching(trash, None) shouldBe BatchCounts(taken = 1, duplicates = 0)
     library.recycleMatching(browse, None).recycled.size shouldBe 1

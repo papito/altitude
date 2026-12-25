@@ -722,7 +722,7 @@ import altitude.core.util.Sha256
         val List(left, deleted) = List("Left", "Deleted").map {
           name =>
             val title = s"$name ${UUID.randomUUID}"
-            if (kind == "album") albums.addAssetsToNewAlbum(title, Set(id))._1.persistedId
+            if (kind == "album") albums.addAssetsToNewAlbum(title, Set(id)).album.persistedId
             else {
               val location = locations.addLocation(title, 1, 2)
               locations.addAssets(location.persistedId, Set(id))

@@ -39,19 +39,20 @@ import altitude.core.util.BatchOp
 
   private def isRecycled(asset: Asset): Boolean = testApp.service.asset.getById(asset.persistedId).isRecycled
 
-  test("A move and a recycle answer the Undo that takes them back, for picked assets and after Select all") {
+  test("Each change answers the Undo that takes it back, for picked assets and after Select all") {
 
     /**
      * Setup:
      *
-     * A logged-in User holding every Permission, whose Library has two sorted assets and the empty folder "Trip". Both assets are
-     * moved to Trip and recycled, each time as picked assets by the asset API, and as all of Browse by the submit of the op's
-     * dialog.
+     * A logged-in User holding every Permission, whose Library has two sorted assets, the empty folder "Trip", and an album and a
+     * Location that hold both and one of each that hold none. Both assets are moved to Trip, recycled, added to the empty album
+     * and Location and to a new album, and removed from the full ones, as picked assets and as all of Browse, by the JSON API and
+     * by the submits of the dialogs.
      *
      * Assertions:
      *
-     * Each changes where the assets are, and names an Undo: the asset API in its JSON, and the submit in its success detail. The
-     * Undo of that ID answers the kind of change and that both assets are back, and they are where they were.
+     * Each changes where the assets are, and names an Undo: the API in its JSON, and a submit in its success detail. The Undo of
+     * that ID answers the kind of change and that both assets are back, and they are where they were.
      *
      * Edge cases:
      *
@@ -60,14 +61,26 @@ import altitude.core.util.BatchOp
     val repoId = loginAs(AccountType.User, Permissions.all)
     val assetIds = List.fill(2)(testContext.insertAsset().persistedId)
     val trip = testApp.service.folder.add("Trip").persistedId
-    def places: List[(String, Boolean)] =
-      assetIds.map(id => testApp.service.asset.getById(id)).map(asset => (asset.folderId, asset.isRecycled))
+    val (albums, locations) = (testApp.service.album, testApp.service.location)
+    val List(best, fullAlbum) = List("Best", "Holiday").map(albums.add(_).persistedId)
+    val List(lisbon, fullLocation) = List("Lisbon", "Porto").map(locations.addLocation(_, 38.7, -9.1).persistedId)
+    albums.addAssets(fullAlbum, assetIds.toSet)
+    locations.addAssets(fullLocation, assetIds.toSet)
+    def places = (
+      assetIds.map(id => testApp.service.asset.getById(id)).map(asset => (asset.folderId, asset.isRecycled)),
+      albums.getMemberships(assetIds.toSet),
+      locations.getMemberships(assetIds.toSet))
     val before = places
 
-    val picked = ujson.Obj(Api.Field.ASSET_IDS -> assetIds)
-    val pickedToTrip = ujson.Obj(Api.Field.ASSET_IDS -> assetIds, Api.Field.FOLDER_ID -> trip)
-    val all = ujson.Obj(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT)
-    val allToTrip = ujson.Obj(Api.Field.Search.VIEW -> Const.Search.View.DEFAULT, Api.Field.TARGET_ID -> trip)
+    def picked(more: (String, ujson.Value)*) = ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Arr.from(assetIds)) +: more)
+    def pickedInForm(more: (String, ujson.Value)*) =
+      ujson.Obj.from((Api.Field.ASSET_IDS -> ujson.Str(assetIds.mkString(","))) +: more)
+    def all(more: (String, ujson.Value)*) =
+      ujson.Obj.from((Api.Field.Search.VIEW -> ujson.Str(Const.Search.View.DEFAULT)) +: more)
+    def ofAlbum(id: String) = Api.Field.Album.ALBUM_ID -> ujson.Str(id)
+    def ofLocation(id: String) = Api.Field.Location.LOCATION_ID -> ujson.Str(id)
+    def to(id: String) = Api.Field.TARGET_ID -> ujson.Str(id)
+    val named = Api.Field.Album.NAME -> ujson.Str("New")
     def inBody(answer: requests.Response): ujson.Value = ujson.read(answer.text())
     def inDetail(answer: requests.Response): ujson.Value =
       ujson.read(answer.headers(Api.Field.SUCCESS_DETAIL_HEADER.toLowerCase).head)
@@ -76,12 +89,22 @@ import altitude.core.util.BatchOp
       host =>
         for (
           (kind, method, url, body, detailOf) <- List(
-            ("move", "PUT", s"/api/asset/r/$repoId/move", pickedToTrip, inBody),
-            ("recycle", "DELETE", s"/api/asset/r/$repoId/move", picked, inBody),
-            ("move", "POST", BatchOp.Move.submitUrl(repoId), allToTrip, inDetail),
-            ("recycle", "POST", BatchOp.Recycle.submitUrl(repoId), all, inDetail)
+            ("move", "PUT", s"/api/asset/r/$repoId/move", picked(Api.Field.FOLDER_ID -> trip), inBody),
+            ("recycle", "DELETE", s"/api/asset/r/$repoId/move", picked(), inBody),
+            ("addToAlbum", "PUT", s"/api/album/r/$repoId/assets", picked(ofAlbum(best)), inBody),
+            ("removeFromAlbum", "DELETE", s"/api/album/r/$repoId/assets", picked(ofAlbum(fullAlbum)), inBody),
+            ("addToLocation", "PUT", s"/api/location/r/$repoId/assets", picked(ofLocation(lisbon)), inBody),
+            ("removeFromLocation", "DELETE", s"/api/location/r/$repoId/assets", picked(ofLocation(fullLocation)), inBody),
+            ("move", "POST", BatchOp.Move.submitUrl(repoId), all(to(trip)), inDetail),
+            ("recycle", "POST", BatchOp.Recycle.submitUrl(repoId), all(), inDetail),
+            ("addToAlbum", "PUT", BatchOp.AddToAlbum.submitUrl(repoId), pickedInForm(ofAlbum(best)), inDetail),
+            ("addToAlbum", "PUT", BatchOp.AddToAlbum.submitUrl(repoId), all(to(""), named), inDetail),
+            ("removeFromAlbum", "POST", BatchOp.RemoveFromAlbum.submitUrl(repoId), all(ofAlbum(fullAlbum)), inDetail),
+            ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), pickedInForm(ofLocation(lisbon)), inDetail),
+            ("addToLocation", "PUT", BatchOp.AddToLocation.submitUrl(repoId), all(to(lisbon)), inDetail),
+            ("removeFromLocation", "POST", BatchOp.RemoveFromLocation.submitUrl(repoId), all(ofLocation(fullLocation)), inDetail)
           )
-        ) withClue(s"$method $url: ") {
+        ) withClue(s"$method $url $body: ") {
           val answer = send(method, host + url, ujson.write(body))
           answer.statusCode shouldBe 200
           places should not be before
@@ -91,7 +114,7 @@ import altitude.core.util.BatchOp
           places shouldBe before
         }
 
-        val undo = inBody(send("DELETE", s"$host/api/asset/r/$repoId/move", ujson.write(picked)))(Name.UNDO)
+        val undo = inBody(send("DELETE", s"$host/api/asset/r/$repoId/move", ujson.write(picked())))(Name.UNDO)
         testApp.service.library.restoreRecycledAssets(assetIds.toSet)
         post(host, repoId, naming(undo)) shouldBe undone("recycle", isUndone = false, back = 0, left = 2)
     }

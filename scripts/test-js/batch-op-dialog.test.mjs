@@ -1886,7 +1886,7 @@ test("Move dialogs record Recent destinations by Library, newest first, includin
     ])
 })
 
-test("The message of a move or a recycle confirmed in a dialog has the Undo of its answer, or none", async () => {
+test("The message of a change confirmed in a dialog has the Undo of its answer, or none", async () => {
     const openNewFolder = async () => {
         await openMoveOfPicked()
         newFolderIn("root", "trips").type("Lisbon")
@@ -1901,6 +1901,15 @@ test("The message of a move or a recycle confirmed in a dialog has the Undo of i
         [openNewFolder, toNewLisbon(false, 0).header],
         [() => openWhole(batchOps.recycle), { taken: 1 }],
         [() => openWhole(batchOps.recycle), { taken: 1, external: 1 }],
+        [() => openWhole(batchOps.addToAlbum), { added: 1 }],
+        // One that added nothing has still made its album
+        [
+            () => openWhole(batchOps.addToAlbum),
+            { added: 0, created: true, albumId: "new", name: "New" },
+        ],
+        [() => openWhole(batchOps.addToLocation), { added: 1 }],
+        [() => openWhole(batchOps.removeFromAlbum), { taken: 1 }],
+        [() => openWhole(batchOps.removeFromLocation), { taken: 1 }],
     ]) {
         for (const [undo, expected] of [
             ["change-1", ["change-1"]],
