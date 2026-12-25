@@ -14,10 +14,10 @@ _Avoid_: Repository, Repo, Catalog, Collection in user-facing text.
 
 **Feature**:
 One of Triage, Albums, Locations and People, which a Library can be without.
-Whoever creates a Library chooses its Features, and an Admin turns one off or
-on later, for one Library or by the Default. One that is off is nowhere in the
-app and keeps what it holds, but for Triage: turning it off sorts everything
-in it.
+The New library dialog asks which ones the Library has; the first Library, made
+in Setup, follows the Defaults. An Admin turns one off or on later, for one
+Library or by the Default. One that is off is nowhere in the app and keeps what
+it holds, but for Triage: turning it off sorts everything in it.
 _Avoid_: Module, Option, Capability, Permission (what an account may do).
 
 **Storage**:

@@ -29,7 +29,6 @@
         }
     </div>
     @includes.html.storage_field(formJson, fieldErrors)
-    @includes.html.feature_fields(formJson)
     <div id="dbEngine">Database: @{ App.altitude.config.getString(Const.Conf.DB_ENGINE) }</div>
     <div>
         <label for="@{ Api.Field.Setup.ADMIN_NAME }">Administrator Name</label>

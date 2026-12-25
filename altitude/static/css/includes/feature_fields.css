@@ -1,5 +1,4 @@
-/* The Features of a new Library, in the New library dialog and Setup: a box with its label, and what the Feature is under the
-   label */
+/* The Features in the New library dialog: a box with its label, and what the Feature is under the label */
 .feature-fields {
   display: grid;
   row-gap: var(--space-5);
@@ -19,8 +18,7 @@
   column-gap: var(--space-4);
 }
 
-#newLibrary .feature-fields label,
-#setupForm .feature-fields label {
+#newLibrary .feature-fields label {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -40,9 +38,4 @@
 .feature-fields .help {
   color: var(--theme-neutral-3);
   font-size: var(--font-size-small);
-}
-
-/* Setup's own palette (pages/setup.css) */
-#setupForm .feature-fields input[type="checkbox"] {
-  accent-color: var(--setup-form-accent);
 }
