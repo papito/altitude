@@ -8,37 +8,45 @@ import org.slf4j.LoggerFactory
 
 import scala.concurrent.Await
 import scala.concurrent.ExecutionContext
+import scala.concurrent.ExecutionContextExecutor
 import scala.concurrent.Future
 import scala.concurrent.Promise
 import scala.concurrent.TimeoutException
-import scala.concurrent.duration.DurationInt
+import scala.concurrent.duration.FiniteDuration
 import scala.jdk.CollectionConverters._
 
-import altitude.core.Altitude
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.PipelineUtils.withContext
 
+/** The few threads that all render queues share, and how each such queue stops and recovers */
+final class RenderPool(
+    val system: ActorSystem[?],
+    val dispatcher: ExecutionContextExecutor,
+    val parallelism: Int,
+    val shutdownTimeout: () => FiniteDuration,
+    val restartOnFailure: Boolean)
+
 /**
  * A queue of assets, by their IDs, whose images `work` makes in the context that each was offered with. All such queues share the
- * few threads of `Altitude.renderDispatcher`, as each work decodes a whole original. `work` handles its own failures but the
- * fatal ones, `describe` names what it makes of an asset in the log, and `whenFailed` is [[QueuedPipeline]]'s.
+ * few threads of the [[RenderPool]], as each work decodes a whole original. `work` handles its own failures but the fatal ones,
+ * `describe` names what it makes of an asset in the log, and `whenFailed` is [[QueuedPipeline]]'s.
  */
 class RenderQueue(
-    app: Altitude,
+    pool: RenderPool,
     name: String,
     describe: String => String,
     work: String => Unit,
     whenFailed: () => Unit = () => ()):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private given system: ActorSystem[?] = app.actorSystem
+  private given system: ActorSystem[?] = pool.system
 
   // The work under way, which `stop` waits for
   private val underWay = ConcurrentHashMap.newKeySet[Future[Unit]]()
 
   private val queue = QueuedPipeline[(String, PipelineContext)](
     name,
-    Flow[(String, PipelineContext)].mapAsyncUnordered(app.renderParallelism) {
+    Flow[(String, PipelineContext)].mapAsyncUnordered(pool.parallelism) {
       (assetId, context) =>
         val done = onDispatcher(assetId, context)
         underWay.add(done)
@@ -47,9 +55,9 @@ class RenderQueue(
     },
     describe = (assetId, _) => describe(assetId),
     // What the queue holds is dropped at shutdown and found again at startup, so it need hold no more than is worked on at once
-    bufferSize = app.renderParallelism,
-    shutdownTimeout = () => app.settings.server.pipelineShutdownTimeout.seconds,
-    restartOnFailure = app.isPipelineRestartEnabled,
+    bufferSize = pool.parallelism,
+    shutdownTimeout = pool.shutdownTimeout,
+    restartOnFailure = pool.restartOnFailure,
     whenFailed = whenFailed
   )
 
@@ -58,7 +66,7 @@ class RenderQueue(
   /** Drops what is queued and waits up to the shutdown timeout for the work under way */
   def stop(): Unit =
     queue.stop()
-    val timeout = app.settings.server.pipelineShutdownTimeout.seconds
+    val timeout = pool.shutdownTimeout()
     try Await.ready(Future.sequence(underWay.asScala.toList)(using implicitly, system.executionContext), timeout): Unit
     catch case _: TimeoutException => logger.warn(s"Work of the $name queue still under way after $timeout is left as it is")
 
@@ -69,7 +77,7 @@ class RenderQueue(
    */
   private def onDispatcher(assetId: String, context: PipelineContext): Future[Unit] =
     val done = Promise[Unit]()
-    app.renderDispatcher.execute {
+    pool.dispatcher.execute {
       () =>
         try withContext(context)(work(assetId))
         catch

@@ -170,7 +170,16 @@ import altitude.core.util.Sha256
      */
     val asset = imported()
     markNeedingPreview(asset.persistedId)
-    val stopped = new PreviewService(testApp)
+    val services = testApp.service
+    val stopped = new PreviewService(
+      testApp.txManager,
+      testApp.DAO.asset,
+      services.asset,
+      services.editRender,
+      services.progress,
+      services.repository,
+      services.fileStores,
+      testApp.renderPool)
     stopped.shutdown()
     val reports = reportsOf(TaskPhase.RestoringPreviews)
 

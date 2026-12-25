@@ -31,6 +31,7 @@ import altitude.core.dao.Daos
 import altitude.core.models.Feature
 import altitude.core.models.Report
 import altitude.core.models.Repository
+import altitude.core.pipeline.RenderPool
 import altitude.core.service.AccountChanges
 import altitude.core.service.AlbumService
 import altitude.core.service.AssetEditService
@@ -210,8 +211,13 @@ class Altitude(
     actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.import-dispatcher"))
 
   /** Runs the work of every `RenderQueue` */
-  final val renderDispatcher: ExecutionContextExecutor =
-    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.render-dispatcher"))
+  final val renderPool: RenderPool = RenderPool(
+    actorSystem,
+    actorSystem.dispatchers.lookup(DispatcherSelector.fromConfig("altitude.render-dispatcher")),
+    renderParallelism,
+    shutdownTimeout = () => settings.server.pipelineShutdownTimeout.seconds,
+    restartOnFailure = isPipelineRestartEnabled
+  )
 
   /** Share resolutions across scan features so a stalled path uses a single in-flight call. */
   final val realPaths: RealPaths = RealPaths()
@@ -254,7 +260,6 @@ class Altitude(
     val asset: AssetService = AssetService(app)
     val assetEdit: AssetEditService = AssetEditService(app)
     val editRender: EditRenderService = EditRenderService(app)
-    val preview: PreviewService = PreviewService(app)
     val folder: FolderService = FolderService(app)
     val album: AlbumService = AlbumService(app)
     val location: LocationService = LocationService(app)
@@ -329,6 +334,8 @@ class Altitude(
       externalFolder,
       faceScan,
       triage)
+    val preview: PreviewService =
+      PreviewService(txManager, DAO.asset, asset, editRender, progress, repository, fileStores, renderPool)
 
     /** The store of the context's Library; a `StorageException` when its Storage names none */
     def fileStore: FileStoreService = fileStores.of(RequestContext.getRepository)

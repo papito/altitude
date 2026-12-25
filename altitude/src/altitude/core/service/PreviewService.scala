@@ -6,7 +6,6 @@ import org.slf4j.LoggerFactory
 import scala.concurrent.ExecutionContext
 import scala.util.control.NonFatal
 
-import altitude.core.Altitude
 import altitude.core.NotFoundException
 import altitude.core.RequestContext
 import altitude.core.StorageException
@@ -19,7 +18,9 @@ import altitude.core.models.TaskPhase
 import altitude.core.models.TaskScope
 import altitude.core.pipeline.PipelineTypes.PipelineContext
 import altitude.core.pipeline.QueueTally
+import altitude.core.pipeline.RenderPool
 import altitude.core.pipeline.RenderQueue
+import altitude.core.service.filestore.FileStores
 import altitude.core.service.filestore.FileStoreService
 import altitude.core.transactions.TransactionManager
 import altitude.core.util.Sha256
@@ -30,16 +31,22 @@ import altitude.core.util.Sha256
  * Edit, so a stop only puts the rest off to the next start. Only an asset whose original belongs in the store on This server is
  * marked: never an External one, whose refresh could store another Preview meanwhile.
  */
-class PreviewService(app: Altitude):
+class PreviewService(
+    txManager: TransactionManager,
+    assetDao: AssetDao,
+    assetService: AssetService,
+    editRenderService: EditRenderService,
+    progressService: ProgressService,
+    repositoryService: RepositoryService,
+    fileStores: FileStores,
+    renderPool: RenderPool):
   private val logger: Logger = LoggerFactory.getLogger(getClass)
-  private val dao: AssetDao = app.DAO.asset
-  private val txManager: TransactionManager = app.txManager
 
-  // Keyed by Library ID. Lazy: `app.service` cannot be read while it is being built.
-  private lazy val tally = QueueTally(app.service.progress, TaskClass.Preview, TaskPhase.RestoringPreviews)
+  // Keyed by Library ID
+  private val tally = QueueTally(progressService, TaskClass.Preview, TaskPhase.RestoringPreviews)
 
   private val queue = RenderQueue(
-    app,
+    renderPool,
     "preview",
     describe = assetId => s"the Preview of asset [$assetId]",
     work = assetId =>
@@ -49,9 +56,9 @@ class PreviewService(app: Altitude):
   )
 
   /** Queues the marked assets of every repository, as `EditRenderService.requeuePendingRenders` queues the Edits */
-  def queueMissing(): Unit = app.service.repository.forEachRepository {
+  def queueMissing(): Unit = repositoryService.forEachRepository {
     repository =>
-      val assetIds = txManager.asReadOnly(dao.getNeedingPreview)
+      val assetIds = txManager.asReadOnly(assetDao.getNeedingPreview)
       if assetIds.nonEmpty then
         logger.info(s"Queueing ${assetIds.size} Previews to make again. Repo: ${repository.name}")
         val libraryId = repository.persistedId
@@ -73,8 +80,8 @@ class PreviewService(app: Altitude):
    */
   private[core] def make(assetId: String): Unit =
     try
-      val original = AssetWithData(app.service.asset.getById(assetId), app.service.fileStores.disk.pathOfOriginal(assetId))
-      try app.service.asset.addPreview(original)
+      val original = AssetWithData(assetService.getById(assetId), fileStores.disk.pathOfOriginal(assetId))
+      try assetService.addPreview(original)
       catch
         case failure @ (_: UnreadableFileException | _: StorageException) => throw failure
         case NonFatal(failure) =>
@@ -83,12 +90,13 @@ class PreviewService(app: Altitude):
           logger.warn(s"The original of asset [$assetId] cannot be decoded, so the asset has no Preview", failure)
 
       // Its Edit is in the queue of the Edits too, and whichever comes second finds it rendered
-      if original.asset.editRev > 0 then app.service.editRender.render(assetId): Unit
+      if original.asset.editRev > 0 then editRenderService.render(assetId): Unit
 
-      val isThere = txManager.withTransaction(dao.clearNeedsPreview(assetId)) > 0
+      val isThere = txManager.withTransaction(assetDao.clearNeedsPreview(assetId)) > 0
       // Not by `AssetService.discardImages`, which would leave it to the purge: that may have deleted the asset's files already
       if !isThere then
-        FileStoreService.deleteOrLog(app.service.fileStore.deleteImage(assetId, AssetImage.Preview(contentKey = None)))
+        FileStoreService.deleteOrLog(
+          fileStores.of(RequestContext.getRepository).deleteImage(assetId, AssetImage.Preview(contentKey = None)))
     catch
       case _: NotFoundException => logger.debug(s"Asset [$assetId] is gone: its Preview is not made")
       case NonFatal(failure) =>

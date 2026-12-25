@@ -131,7 +131,7 @@ class EditRenderService(app: Altitude):
   // renders every Edit that is left
   private val waiting = ConcurrentHashMap[String, String]()
 
-  private val queue = RenderQueue(app, "edit-render", assetId => s"the Edit of asset [$assetId]", renderOrLog)
+  private val queue = RenderQueue(app.renderPool, "edit-render", assetId => s"the Edit of asset [$assetId]", renderOrLog)
 
   /** Queues the asset's Edit, in the context repository, to render after `delay`; each call restarts a waiting render's delay */
   def enqueue(assetId: String, delay: FiniteDuration = debounce): Unit =
