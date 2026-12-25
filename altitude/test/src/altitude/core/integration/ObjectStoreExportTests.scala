@@ -24,8 +24,11 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
 /** Exports of a Library on an Object store */
 @DoNotDiscover class ObjectStoreExportTests(override val testApp: Altitude) extends OnObjectStore with ExportedArchives {
 
+  // Once an Object store is back, the app reads the originals that still need a face scan or a render. The assets below need
+  // neither, as such a read could notice a test's next outage before the export does.
+
   private def added(name: String, original: Array[Byte]): Asset =
-    val asset = testContext.insertAsset(testContext.makeAsset(filename = name))
+    val asset = testContext.insertAsset(testContext.makeAsset(filename = name).copy(isFaceScanned = Some(true)))
     testApp.service.fileStore.addAsset(AssetWithData(asset, testApp.service.staging.stage(original)))
     asset
 
@@ -33,6 +36,7 @@ import altitude.core.util.ExportNames.NOT_EXPORTED
   private def edited(): Asset =
     val photo = testContext.persistAsset()
     edit(photo, brighter)
+    testApp.service.editRender.render(photo.persistedId)
     photo
 
   private def readsOriginalOf(asset: Asset)(request: SdkHttpRequest): Boolean =
